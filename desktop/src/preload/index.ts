@@ -53,6 +53,8 @@ const kalki = {
     onboarded: () => ipcRenderer.send('pet:onboarded'),
     dock: () => ipcRenderer.send('pet:dock'),
     undock: () => ipcRenderer.send('pet:undock'),
+    pullOut: () => ipcRenderer.send('pet:pullOut'),
+    onCarry: (fn: Listener<{ carrying: boolean; vx: number }>) => subscribe('pet:carry', fn),
     onUndocked: (fn: Listener<void>) => subscribe('pet:undocked', fn),
   },
   voice: {

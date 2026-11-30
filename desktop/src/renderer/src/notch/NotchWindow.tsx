@@ -174,7 +174,7 @@ export function NotchWindow() {
           </span>
         </>
       ) : docked ? (
-        <button type="button" onClick={() => kalki().pet.undock()} title="Bring the pet back out" aria-label="Bring the pet back out"
+        <button type="button" onPointerDown={(e) => { if (e.button === 0) kalki().pet.pullOut() }} title="Drag the pet out" aria-label="Drag the pet out of the notch"
           className="-mb-3 h-[44px] overflow-hidden">
           <div className="translate-y-[2px]"><Mascot pose="sleep" size={48} /></div>
         </button>
@@ -194,7 +194,7 @@ export function NotchWindow() {
         </span>
         <IconButton label="Open KALKI" onClick={() => kalki().showMain()}><ExternalLink size={15} /></IconButton>
         {docked && (
-          <button type="button" onClick={() => { play('pop'); kalki().pet.undock() }} title="Bring the pet back out"
+          <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('pop'); kalki().pet.pullOut() } }} title="Drag the pet out, or click to wake it"
             className="flex h-9 items-center gap-1.5 overflow-hidden rounded-full bg-[#161616] pl-1 pr-3 text-[12px] text-[#bdbdbd] hover:bg-[#222] hover:text-white">
             <span className="-mb-2"><Mascot pose="sleep" size={34} /></span>Wake up
           </button>

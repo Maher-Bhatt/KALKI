@@ -93,6 +93,8 @@ interface KalkiBridge {
     onboarded(): void
     dock(): void
     undock(): void
+    pullOut(): void
+    onCarry(fn: (c: { carrying: boolean; vx: number }) => void): () => void
     onUndocked(fn: () => void): () => void
   }
   voice: {
