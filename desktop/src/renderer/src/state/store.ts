@@ -108,15 +108,15 @@ function finish(id: string, end: ChatEnd): void {
     error: end.error && !m.content ? end.error : undefined,
   }))
   useStore.setState({ streamingId: null })
-  saveThread()
+  void saveThread()
 }
 
 /** Keep the conversation in KALKI's history, so it's there in the classic app and for voice. */
-function saveThread(): void {
+async function saveThread(): Promise<void> {
   const { threadId, messages } = useStore.getState()
   const first = messages.find((m) => m.role === 'user')
   if (!first) return
-  kalki().post('/api/threads/save', {
+  const r = await kalki().post('/api/threads/save', {
     thread: {
       id: threadId,
       title: first.content.slice(0, 60),
@@ -126,6 +126,7 @@ function saveThread(): void {
       })),
     },
   })
+  if (r.ok) void kalki().sync.now()
 }
 
 function onFrame({ id, payload }: ChatFrame): void {

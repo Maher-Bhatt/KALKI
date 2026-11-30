@@ -79,6 +79,13 @@ export type AccountState =
   | { phase: 'waiting'; provider?: Provider }
   | { phase: 'signedIn'; user: AccountUser; offline?: boolean }
 
+export type SyncPhase = 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
+export interface SyncState {
+  phase: SyncPhase
+  lastSyncedAt: number | null
+  error?: string
+}
+
 interface KalkiBridge {
   platform: string
   sidecar(): Promise<SidecarState>
@@ -109,6 +116,11 @@ interface KalkiBridge {
     cancel(): Promise<boolean>
     signOut(): Promise<boolean>
     sync(): Promise<AccountProfile | null>
+  }
+  sync: {
+    get(): Promise<SyncState>
+    now(): Promise<SyncState>
+    onChange(fn: (s: SyncState) => void): () => void
   }
   authWindow: { close(): void; minimize(): void }
   overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }

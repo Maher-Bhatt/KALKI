@@ -4,8 +4,8 @@
  * talk-button settings belong to this app (prefs). Everything else is in classic KALKI.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink, LogOut } from 'lucide-react'
-import { kalki, type AccountState, type Prefs } from '@/lib/bridge'
+import { ExternalLink, LogOut, RefreshCw } from 'lucide-react'
+import { kalki, type AccountState, type Prefs, type SyncState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 
 type Values = Record<string, unknown>
@@ -56,6 +56,18 @@ function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange:
   )
 }
 
+function formatSyncTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+function syncHint(sync: SyncState): string {
+  if (sync.phase === 'syncing') return 'Syncing chats…'
+  if (sync.phase === 'synced' && sync.lastSyncedAt) return `Chats synced · ${formatSyncTime(sync.lastSyncedAt)}`
+  if (sync.phase === 'offline') return sync.lastSyncedAt ? `Sync offline · last synced ${formatSyncTime(sync.lastSyncedAt)}` : 'Sync offline'
+  if (sync.phase === 'error') return sync.error || 'Chat sync failed'
+  return sync.lastSyncedAt ? `Chats synced · ${formatSyncTime(sync.lastSyncedAt)}` : 'Chats not synced yet'
+}
+
 export function SettingsPage() {
   const [values, setValues] = useState<Values | null>(null)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
@@ -65,10 +77,14 @@ export function SettingsPage() {
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  const [sync, setSync] = useState<SyncState>({ phase: 'idle', lastSyncedAt: null })
 
   useEffect(() => {
     kalki().account.get().then(setAccount)
-    return kalki().account.onChange(setAccount)
+    const offAccount = kalki().account.onChange(setAccount)
+    kalki().sync.get().then(setSync)
+    const offSync = kalki().sync.onChange(setSync)
+    return () => { offAccount(); offSync() }
   }, [])
 
   useEffect(() => {
@@ -132,9 +148,14 @@ export function SettingsPage() {
 
         <Group title="Account">
           {account.phase === 'signedIn' ? (
-            <Row title={account.user.name} hint={`${account.user.email}${account.offline ? ' · offline, using your saved sign-in' : ''}`}>
-              <div className="flex items-center gap-3">
+            <Row title={account.user.name}
+              hint={`${account.user.email}${account.offline ? ' · offline, using your saved sign-in' : ''} · ${syncHint(sync)}`}>
+              <div className="flex items-center gap-2.5">
                 {account.user.imageUrl && <img src={account.user.imageUrl} alt="" className="size-9 rounded-full" />}
+                <button type="button" disabled={sync.phase === 'syncing'} onClick={() => { play('tick'); void kalki().sync.now() }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">
+                  <RefreshCw size={13} className={sync.phase === 'syncing' ? 'animate-spin' : ''} /> Sync now
+                </button>
                 <button type="button" onClick={() => void kalki().account.signOut()}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
                   <LogOut size={13} /> Sign out

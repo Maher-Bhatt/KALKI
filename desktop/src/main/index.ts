@@ -16,6 +16,7 @@ import {
   accountState, cancelSignIn, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
+import { initSync, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth'
 
@@ -33,8 +34,10 @@ const PET = { width: 300, height: 420 }
 const PET_FIGURE = 140
 
 // Electron would otherwise use %APPDATA%\KALKI itself, which is the Python service's data
-// folder. Keep the desktop app's caches and prefs in their own subfolder.
-app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
+// folder. Keep the desktop app's caches and prefs in their own subfolder (unless overridden).
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
+}
 
 // kalki:// brings the browser sign-in back to the app.
 registerProtocol(app.getAppPath())
@@ -336,6 +339,9 @@ function registerIpc(): void {
   ipcMain.handle('kalki:request', async (_e, method: unknown, path: unknown, body: unknown) => {
     const clean = safePath(path)
     if (!clean || (method !== 'GET' && method !== 'POST')) return { ok: false, status: 400, data: { error: 'bad request' } }
+    if (method === 'POST' && clean === '/api/threads/save' && body && typeof body === 'object') {
+      noteLocalThreadOwner((body as { thread?: { id?: unknown } }).thread?.id)
+    }
     return sidecar.request(method, clean, body)
   })
 
@@ -518,6 +524,8 @@ function registerIpc(): void {
   ipcMain.handle('kalki:account:cancel', () => { cancelSignIn(); return true })
   ipcMain.handle('kalki:account:signOut', () => { signOut(); return true })
   ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
+  ipcMain.handle('kalki:sync:get', () => syncState())
+  ipcMain.handle('kalki:sync:now', () => syncNow())
   ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
   ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
 
@@ -579,6 +587,7 @@ async function boot(): Promise<void> {
     broadcast('kalki:sidecar', state)
   })
   createTray()
+  initSync(sidecar, (s) => broadcast('kalki:sync', s))
   onAccountChange(onAccount)
   void sidecar.start()
   await initAccount()
@@ -621,6 +630,7 @@ function showForAccount(): void {
 
 function leaveApp(): void {
   inApp = false
+  stopSync()
   for (const kind of ['main', 'notch', 'pet'] as const) {
     const win = windows[kind]
     if (win && !win.isDestroyed()) {
@@ -648,6 +658,7 @@ function enterApp(user: User): void {
   windows.pet = createPet()
   windows.main = createMain()
   applyPrefs(prefs())
+  startSync()
 }
 
 function onAccount(state: AccountState): void {
@@ -698,6 +709,7 @@ async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null>
 app.on('before-quit', () => {
   quitting = true
   for (const controller of chats.values()) controller.abort()
+  stopSync()
   stopHotkey()
   sidecar.stop()
 })

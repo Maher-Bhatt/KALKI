@@ -87,8 +87,11 @@ function load(): Stored | null {
   }
 }
 
-async function api<T>(path: string, init: RequestInit = {}): Promise<{ status: number; data: T | null }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+export async function accountFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<{ status: number; data: T | null }> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init.headers as Record<string, string> | undefined),
+  }
   if (stored) headers.Authorization = `Bearer ${stored.token}`
   const res = await fetch(`${ACCOUNT_URL}${path}`, { ...init, headers, signal: AbortSignal.timeout(15_000) })
   let data: T | null = null
@@ -99,7 +102,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<{ status: n
 /** Ask the account site who we are. Offline? Keep the last known user. */
 async function refreshUser(): Promise<void> {
   try {
-    const r = await api<User>('/api/desktop/me')
+    const r = await accountFetch<User>('/api/desktop/me')
     if (r.status === 200 && r.data) {
       save({ ...stored!, user: r.data })
       set({ phase: 'signedIn', user: r.data })
@@ -162,7 +165,7 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
   }
   try {
     stored = null
-    const r = await api<{ token?: string; expiresAt?: number; error?: string }>('/api/desktop/token', {
+    const r = await accountFetch<{ token?: string; expiresAt?: number; error?: string }>('/api/desktop/token', {
       method: 'POST', body: JSON.stringify({ code, verifier: mine.verifier }),
     })
     if (r.status !== 200 || !r.data?.token || !r.data.expiresAt) {
@@ -181,7 +184,7 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
 export async function saveProfile(patch: Partial<Profile>): Promise<Profile | null> {
   if (!stored || state.phase !== 'signedIn') return null
   try {
-    const r = await api<{ profile?: Profile }>('/api/desktop/profile', { method: 'POST', body: JSON.stringify(patch) })
+    const r = await accountFetch<{ profile?: Profile }>('/api/desktop/profile', { method: 'POST', body: JSON.stringify(patch) })
     if (r.status === 200 && r.data?.profile) {
       const user = { ...state.user, profile: r.data.profile }
       save({ ...stored, user })
