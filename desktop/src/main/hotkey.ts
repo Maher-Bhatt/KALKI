@@ -19,6 +19,12 @@ let down = false
 let onDown: Handler = () => {}
 let onUp: Handler = () => {}
 let capture: ((k: TalkKey | null) => void) | null = null
+let leftUp: (() => void) | null = null
+
+/** Call `fn` once, the next time the left mouse button is released anywhere. */
+export function onceLeftMouseUp(fn: () => void): void {
+  leftUp = fn
+}
 
 function keyLabel(code: number): string {
   const name = KEY_NAMES.get(code)
@@ -60,7 +66,14 @@ export function startHotkey(handlers: { down: Handler; up: Handler }): void {
     if (!MOUSE_NAMES[button]) return
     press({ kind: 'mouse', code: button, label: MOUSE_NAMES[button] })
   })
-  uIOhook.on('mouseup', (e: UiohookMouseEvent) => release({ kind: 'mouse', code: Number(e.button), label: '' }))
+  uIOhook.on('mouseup', (e: UiohookMouseEvent) => {
+    if (Number(e.button) === 1 && leftUp) {
+      const fn = leftUp
+      leftUp = null
+      fn()
+    }
+    release({ kind: 'mouse', code: Number(e.button), label: '' })
+  })
   try {
     uIOhook.start()
     started = true

@@ -1,0 +1,217 @@
+# KALKI Handbook — read this first
+
+The single source of truth for anyone (human or AI agent) working on KALKI v2. Keep it
+current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
+same commit.** If something here contradicts the code, the code wins — fix this file.
+
+Last updated: 2026-11-30 · branch `feat/phase-1-backend`
+
+---
+
+## 1. What we're building
+
+KALKI is turning from a Python desktop assistant (v1.5) into a **sellable, Dexter-class
+desktop companion** (v2): a calm main window, a **notch** at the top of the screen, a
+**desktop pet** that lives on screen, **hold-to-talk** from anywhere, and later accounts,
+billing and a hosted AI service so users never need their own API keys.
+
+Owner: Maher Bhatt. Product decisions are his; ask before changing direction.
+
+### The reference app, and the rule about it
+Dexter (Dexter Forge Inc., installed at `C:\Users\maher\AppData\Local\Programs\Dexter`) is the
+quality bar. We **study its behaviour** (window flags, interaction patterns, timings, settings
+shape) and **write everything ourselves**. Never copy its code, images, sprites, sounds,
+fonts, names (Dex, Toxic/Cutie/NPC…) or copy text, and don't make KALKI look like a clone. This
+protects a product we intend to sell. Before launch a lawyer reviews Dexter's EULA against
+how the study was done.
+
+---
+
+## 2. Architecture
+
+```
+desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Python, local service)
+ ├─ main process: windows, tray, hotkey, prefs, sidecar  ──HTTP──▶  server.py on 127.0.0.1:PORT
+ │    every API call goes through here (token never in pages)       + listener.py (wake word)
+ ├─ ?win=main   main window (Home, Settings)                        SQLite store (db.py), DPAPI vault
+ ├─ ?win=notch  notch overlay + the voice engine                    tool_policy / approvals
+ └─ ?win=pet    pet overlay + pet-led setup                         personas, voice_turn, research…
+```
+
+- **Python stays the brain.** 145+ routes, security, vault, AI routing, voice, research,
+  skills. Plan: move `server.py` to FastAPI (Phase 0, see `KALKI_V2_PLAN.md` §4) without
+  changing the API contract.
+- **Electron is the body.** One renderer bundle, three windows chosen by `?win=`.
+  `index.html` (main, with boot splash) and `overlay.html` (notch/pet, transparent).
+- **Sidecar supervisor** (`desktop/src/main/sidecar.ts`) attaches to a running KALKI on the
+  configured port or starts `server.py` + `listener.py` with the repo `.venv`, and stops only
+  what it started. Token: `%APPDATA%\KALKI\data\api_token.txt` (or `KALKI_SANDBOX_DATA_DIR`).
+- **Security model (don't weaken):** sandboxed renderers, `contextIsolation`, no
+  `nodeIntegration`, strict CSP, IPC accepts only `/api/...` paths and GET/POST, no popups or
+  navigation, http(s) links open in the user's browser. Overlays are click-through except
+  elements marked `data-hit`.
+
+### Key files
+| Area | File |
+|---|---|
+| App lifecycle, windows, tray, IPC, dock/carry | `desktop/src/main/index.ts` |
+| Service attach/launch, token, streaming | `desktop/src/main/sidecar.ts` |
+| Desktop prefs (talk key, pet, notch, login start) | `desktop/src/main/prefs.ts` → `%APPDATA%\kalki-desktop\desktop.json` |
+| Global key/mouse hook (uiohook-napi) | `desktop/src/main/hotkey.ts` |
+| Page bridge (typed) | `desktop/src/preload/index.ts`, `desktop/src/renderer/src/lib/bridge.ts` |
+| Voice engine (record → transcribe → chat → speak) | `desktop/src/renderer/src/audio/voiceEngine.ts` |
+| Procedural sounds | `desktop/src/renderer/src/audio/sfx.ts` |
+| Pet art + animations | `desktop/src/renderer/src/pet/Mascot.tsx`, `pet.css` |
+| Pet behaviour, drag, dock, poke | `desktop/src/renderer/src/pet/PetWindow.tsx` |
+| Pet-led first run | `desktop/src/renderer/src/pet/Onboarding.tsx` |
+| Notch | `desktop/src/renderer/src/notch/NotchWindow.tsx` |
+| Main window shell / Home / Settings | `components/Shell.tsx`, `pages/Home.tsx`, `pages/Settings.tsx` |
+| Personas (Buddy/Savage/Calm) | `app/persona.py`, `app/ui/lib/persona.js` |
+
+---
+
+## 3. Design language
+
+- **Surfaces:** plain near-black. `void #0a0a0a`, `base #0f0f0f`, `raised #141414`,
+  `overlay #1b1b1b`. Hairlines `#1c1c1c`/`#262626` or `inset 0 -1px rgba(255,255,255,.06)`.
+- **Text:** `#ededed` / `#c9c9c9` / muted `#8f8f8f` / faint `#6b6b6b`.
+- **One accent:** KALKI filament `#efe3cf` (on-accent `#141210`). Status: ok `#5fb87a`, warn
+  `#d99a4e`, danger `#e06a5f`. Tokens live in `desktop/src/renderer/src/styles.css` (`@theme`).
+- **Type:** Segoe UI Variable (UI), Cascadia Mono for labels, metrics and section headers
+  (uppercase, wide tracking).
+- **Layout grammar:** settings and lists are hairline-ruled rows (label + hint left, control
+  right), not stacked cards. Notch tiles are 18px-radius blocks on black.
+- **Motion:** purposeful and short; everything respects `prefers-reduced-motion`.
+- **Mascot:** KALKI's own round red-panda-ish character, cream fur, saffron ear tips and
+  scarf, gold round reading glasses, striped tail. Never reuse another product's character.
+- **Sound:** synthesised in `sfx.ts`, quiet, never audio files from elsewhere.
+- **Honesty rule:** no fake UI. Every dot, number and state comes from the service, the
+  voice engine or prefs. If something isn't connected, say so.
+
+---
+
+## 4. Behaviour specs (what "done" looks like)
+
+**Pet**
+- Idle habits every 7–15 s, weighted, with cooldowns: look left/right, clean glasses (≥4 min
+  apart), stretch (≥3 min), wander 80–220 px (≥90 s).
+- Naps after 120 s of no keyboard/mouse (`powerMonitor`), wakes on activity.
+- Click → talk toggle. 5 clicks in 3 s → annoyed + walks off. Right-click → menu.
+- Drag: held by the head, swings with horizontal speed (±40°), thud on landing.
+- Drop with the cursor ≤48 px from the top and ≤230 px from centre → docks in the notch.
+- Docked: sleeps in the collapsed notch; in the open notch a "Wake up" chip. Pressing it
+  starts a carry (main process follows the cursor until the left button is released);
+  releasing back over the notch re-docks.
+- Voice states: ears up while listening, dots while thinking, mouth follows real audio level.
+
+**Notch**
+- Collapsed 200×34 black tab; grows to show waveform + heard/reply while talking.
+- Opens on hover; closes 380 ms after the cursor leaves (main process watches the cursor).
+- Tiles: Talk, Now playing (+controls), Focus 25:00, Next event, Approvals, This PC, Mail.
+  Chat tab: last exchange + typed question (takes focus only while typing).
+- Modes: Always / Only on hover / Off.
+
+**Voice**
+- Hold the talk key (any key except Esc/Enter/Backspace/Tab, or Middle/Mouse 4/Mouse 5).
+- 16 kHz mono via AudioWorklet → `/api/voice/transcribe` (Groq/OpenAI Whisper if keys, else
+  free Google STT) → `/api/chat` (`source: voice-mode`, `clientSpeech: true`) →
+  `/api/voice/speak` (edge-tts, free) → played with live level. Pressing again interrupts.
+
+**First run (pet-led)** hello → name → persona → talk key (captured live) → try it → done.
+No API keys asked. Replay from Settings → "Meet the pet again".
+
+---
+
+## 5. How to run and test
+
+```powershell
+# Python side (once)
+python -m venv .venv; .venv\Scripts\pip install -r app/requirements.txt -c app/requirements.lock.txt -r requirements-dev.txt
+.venv\Scripts\python -m pytest            # must stay green (~600 tests)
+
+# Desktop
+cd desktop; npm install; npm run build; npx electron .
+npm run typecheck                         # both tsconfigs
+```
+
+**Never test against the owner's real profile.** Run an isolated service on another port
+with `KALKI_SANDBOX_DATA_DIR` set (server.py supports it), then start Electron with
+`KALKI_PORT=<port>` and the same `KALKI_SANDBOX_DATA_DIR`. A reusable runner lived in the
+session scratchpad (`run_ui_review.py`); recreate it from this description if missing:
+set APPDATA/HOME to a temp dir, `KALKI_TEST=1`, `KALKI_SANDBOX_DATA_DIR`, import `server`,
+stub `server.speak`, serve `server.Handler` on the port without calling `main()`.
+
+Debugging pages: launch Electron with `--remote-debugging-port=9333` (test runs only) and
+evaluate in a page through CDP (`http://127.0.0.1:9333/json`).
+
+Gotchas learned the hard way:
+- Sandboxed preloads must be **CommonJS** (`out/preload/index.js`).
+- TypeScript 7 removed `baseUrl`; paths must be `./`-relative.
+- A click-through overlay doesn't get `mouseleave` when the cursor jumps out; the main
+  process polls the cursor instead. Don't restart a pending close timer on every poll.
+- During a drag, lock the overlay hit (`lockOverlayHit`) or the window turns click-through
+  and loses the mouse-up.
+- Focused windows can cover non-focusable topmost ones on Windows; overlays use the
+  `screen-saver` level and are raised on main-window focus.
+
+---
+
+## 6. Status (keep this current)
+
+Done and pushed on `feat/phase-1-backend`:
+- v2 plan (`docs/KALKI_V2_PLAN.md`), this handbook.
+- Personas Buddy / Savage / Calm + humour, reply length, notes (Python + classic UI + tests).
+- Electron app: supervisor, tray/background mode, plain near-black UI, Home (voice orb +
+  chat), native Settings, notch, pet with habits/drag/dock/carry, hold-to-talk, pet-led setup,
+  procedural sounds.
+
+Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
+open/close, dock, wake, drag out of notch. Not yet verified: multi-monitor, 125/150 % DPI
+edge cases, real speech with a live mic, packaged build.
+
+## 7. Next (in order, unless the owner says otherwise)
+
+1. **Accounts + KALKI Cloud** (owner asked; needs his provider choice and console setup) —
+   see §8.
+2. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
+   thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
+3. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
+4. Pet polish: more reactions, sound governor (quiet hours, per-minute cap), pointer overlay
+   that walks to a screen location.
+5. Port classic screens (Today, Memory, Workbench, Security) into the new app.
+6. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
+   Electron fuses, lean PyInstaller `--onedir` sidecar.
+
+## 8. Accounts and KALKI Cloud (design, not built yet)
+
+What the reference does: Clerk, sign-in in the **system browser** (Google, Discord, Twitch,
+email code/link, passkeys), back into the app through its own URL scheme; a hosted backend
+holds the AI keys so users don't need any.
+
+KALKI plan:
+- **Sign-in options:** Email (magic link or 6-digit code), Google, GitHub, Discord, Microsoft
+  (free via Azure app registration). Apple needs a paid Apple Developer account
+  ($99/year) — add when that exists.
+- **Provider (to decide):** Supabase Auth (free tier, open source, all of the above, Postgres
+  included — recommended) or Clerk (polished UI, paid beyond free tier).
+- **Desktop flow:** "Sign in" opens the system browser at the auth page (PKCE); success
+  redirects to `kalki://auth/callback?...`; Electron registers `kalki` with
+  `app.setAsDefaultProtocolClient`, receives it via `second-instance`/`open-url`, exchanges
+  the code, stores the refresh token with Electron `safeStorage` (DPAPI on Windows). Never
+  embed the sign-in page in an Electron window.
+- **KALKI Cloud service:** FastAPI on Fly.io or Railway + Postgres. Accounts, plans,
+  Razorpay (India) + Stripe or Lemon Squeezy webhooks, a metered AI proxy (chat, STT, TTS)
+  with per-user quotas, update feed, crash reports. Bring-your-own-key and Ollama keep
+  working offline and never touch our server.
+- **Needs from the owner:** pick the provider; create the project and the OAuth apps in each
+  provider console (Google Cloud, GitHub, Discord, Azure); give agents the public project
+  URL/keys (never secrets in the repo).
+
+## 9. Working rules for agents
+
+- Read this file and `docs/KALKI_V2_PLAN.md` before changing anything.
+- Small, verified steps; run `pytest` and `npm run typecheck` before every commit.
+- Commit with clear messages; push to the working branch; never force-push.
+- Update §6 Status and §7 Next in the same commit as the work.
+- Ask the owner before: new paid services, changing product direction, deleting data,
+  anything that sends data off the user's PC.

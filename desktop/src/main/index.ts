@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
-import { cancelCapture, captureNextKey, hotkeyAvailable, setTalkKey, startHotkey, stopHotkey } from './hotkey'
+import { cancelCapture, captureNextKey, hotkeyAvailable, onceLeftMouseUp, setTalkKey, startHotkey, stopHotkey } from './hotkey'
 
 type Win = 'main' | 'notch' | 'pet'
 
@@ -417,6 +417,46 @@ function registerIpc(): void {
     pet.setPosition(Math.round(n.x + (n.width - PET.width) / 2), n.y + 40 - (PET.height - PET_FIGURE))
     pet.showInactive()
     pet.webContents.send('pet:undocked')
+  })
+  // Pulled straight out of the notch: the pet follows the cursor, held by the head, until
+  // the button is released. The pet page can't see this drag (it started in the notch), so
+  // the main process carries it.
+  ipcMain.on('pet:pullOut', () => {
+    const pet = windows.pet
+    if (!pet || !hotkeyAvailable()) {
+      ipcMain.emit('pet:undock')
+      return
+    }
+    applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
+    const place = () => {
+      const c = screen.getCursorScreenPoint()
+      const p = clampToDisplay(c.x - PET.width / 2, c.y - (PET.height - PET_FIGURE) - 24)
+      pet.setPosition(p.x, p.y)
+      return c.x
+    }
+    let lastX = place()
+    pet.showInactive()
+    pet.webContents.send('pet:carry', { carrying: true, vx: 0 })
+    const timer = setInterval(() => {
+      const x = place()
+      pet.webContents.send('pet:carry', { carrying: true, vx: x - lastX })
+      lastX = x
+    }, 16)
+    onceLeftMouseUp(() => {
+      clearInterval(timer)
+      const c = screen.getCursorScreenPoint()
+      const area = screen.getDisplayNearestPoint(c).workArea
+      if (c.y <= area.y + 48 && Math.abs(c.x - (area.x + area.width / 2)) < 230) {
+        // Let go right back over the notch: back to bed.
+        pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+        pet.hide()
+        applyPrefs(updatePrefs({ petDocked: true }))
+        return
+      }
+      const [x, y] = pet.getPosition()
+      updatePrefs({ petPosition: { x, y } })
+      pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+    })
   })
   ipcMain.on('pet:onboarded', () => {
     applyPrefs(updatePrefs({ onboarded: true }))

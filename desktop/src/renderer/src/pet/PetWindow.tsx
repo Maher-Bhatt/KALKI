@@ -65,9 +65,26 @@ export function PetWindow() {
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
     const offUndock = k.pet.onUndocked(() => { play('whooshOut'); void act('drop', 600) })
+    // Carried out of the notch by the main process: dangle and swing, then land.
+    let lean = 0
+    const offCarry = k.pet.onCarry(({ carrying, vx }) => {
+      if (carrying) {
+        dragging.current = true
+        asleep.current = false
+        lean = lean * 0.75 + Math.max(-40, Math.min(40, -vx * 3)) * 0.25
+        setTilt(lean)
+        setPose('drag')
+      } else {
+        dragging.current = false
+        lean = 0
+        setTilt(0)
+        play('thud')
+        void act('drop', 560)
+      }
+    })
     play('whooshIn')
     const settle = setTimeout(() => setPose('idle'), 950)
-    return () => { offPrefs(); offVoice(); offHits(); offUndock(); clearTimeout(settle) }
+    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCarry(); clearTimeout(settle) }
   }, [])
 
   const say = useCallback((text: string, ms = 6000) => {
@@ -206,7 +223,7 @@ export function PetWindow() {
       lastX = ev.screenX
       lastT = now
       end = { x: ev.screenX, y: ev.screenY }
-      lean = lean * 0.7 + Math.max(-28, Math.min(28, -vx * 2.2)) * 0.3
+      lean = lean * 0.75 + Math.max(-40, Math.min(40, -vx * 3)) * 0.25
       setTilt(lean)
       kalki().pet.moveTo(ev.screenX - offX, ev.screenY - offY)
     }
