@@ -14,6 +14,7 @@ import { openDialog, confirmDialog, promptDialog } from '../components/dialog.js
 import { ok, err } from '../state/toasts.js';
 import { openDiagnostics } from './diagnostics.js';
 import { shortcuts, label as keyLabel } from '../lib/keys.js';
+import { PERSONAS, currentPersona } from '../lib/persona.js';
 import { getPetState, savePetState, openPetSettings } from './pet.js';
 
 const SECTIONS = [
@@ -526,6 +527,47 @@ function textRow(label, desc, key, placeholder) {
   return h('div.row.sb', { style: { margin: '8px 0' } }, h('span.sm', null, label), input);
 }
 
+/** A row of buttons where exactly one is chosen. options: [[value, label], ...] */
+function choiceRow(label, desc, current, options, onPick) {
+  const group = h('div.seg', { role: 'radiogroup', 'aria-label': label, style: { justifyContent: 'flex-end', flexWrap: 'nowrap', flexShrink: '0' } },
+    ...options.map(([value, text]) => h('button.btn' + (value === current ? '.a' : ''), {
+      type: 'button', role: 'radio', 'aria-checked': String(value === current),
+      onClick: () => { if (value !== current) onPick(value); },
+    }, text)));
+  return row(label, desc, group);
+}
+
+function personalityCard() {
+  const values = store.settings.values;
+  const persona = currentPersona(values);
+  const [, personaLabel, personaDesc] = PERSONAS.find(([id]) => id === persona);
+  const humor = [0, 1, 2].includes(values.HUMOR_LEVEL) ? values.HUMOR_LEVEL : 1;
+  const length = ['short', 'normal', 'detailed'].includes(values.REPLY_LENGTH) ? values.REPLY_LENGTH : 'normal';
+  const notes = typeof values.BEHAVIOR_NOTES === 'string' ? values.BEHAVIOR_NOTES : '';
+  const counter = h('div.xs.mut', { style: { textAlign: 'right' } }, `${notes.length}/800`);
+  return h('div.card.col.g12', null,
+    h('h2', null, 'Personality'),
+    h('div.sub', null, 'How KALKI talks to you in chat, voice and Telegram.'),
+    choiceRow('Persona', personaDesc, persona, PERSONAS.map(([id, text]) => [id, text]),
+      (id) => save({ PERSONA: id, ROAST_MODE: id === 'savage' }, `KALKI is now ${PERSONAS.find(([p]) => p === id)[1]}`)),
+    choiceRow('Humour', 'How playful KALKI is.', humor, [[0, 'None'], [1, 'Light'], [2, 'High']],
+      (v) => save({ HUMOR_LEVEL: v }, 'Humour saved')),
+    choiceRow('Reply length', 'How much KALKI says when it answers.', length,
+      [['short', 'Short'], ['normal', 'Normal'], ['detailed', 'Detailed']],
+      (v) => save({ REPLY_LENGTH: v }, 'Reply length saved')),
+    h('div', { style: { margin: '8px 0' } },
+      h('label.sm', { for: 'behavior-notes' }, 'Your notes for KALKI'),
+      h('div.xs.mut', null, `Anything ${personaLabel} should know, like what to call you or topics to avoid.`),
+      h('textarea.textarea', {
+        id: 'behavior-notes', rows: 3, maxlength: 800, placeholder: 'For example: call me Boss, keep answers about code short.',
+        value: notes, style: { marginTop: '6px', width: '100%' },
+        onInput: (e) => { counter.textContent = `${e.target.value.length}/800`; },
+        onChange: (e) => save({ BEHAVIOR_NOTES: e.target.value.slice(0, 800) }, 'Notes saved'),
+      }),
+      counter)
+  );
+}
+
 function secretRow([key, label]) {
   const statusText = store.settings.secretStatus?.[key];
   const isSet = typeof statusText === 'boolean'
@@ -593,10 +635,7 @@ const SECTION_BODY = {
       textRow('State', null, 'OWNER_STATE', 'State'),
       textRow('Country', null, 'OWNER_COUNTRY', 'Country')
     ),
-    h('div.card.col.g12', null,
-      h('h2', null, 'Personality'),
-      toggleRow('Savage mode', 'Blunt, witty and free to swear. Insults get roasted back in your own language. The AI service still applies its own rules.', 'ROAST_MODE')
-    )
+    personalityCard()
   ],
 
   briefing: () => {

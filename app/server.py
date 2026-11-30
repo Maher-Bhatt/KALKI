@@ -119,6 +119,7 @@ import commands_private
 import routes_backup
 import command_intent
 import mood
+import persona
 import routes_calendar
 import routes_pet
 import routes_settings
@@ -4155,18 +4156,9 @@ def _lock_pc_soon(seconds=4):
 
 
 def _tone_block():
-    """KALKI's voice for every reply: always in the user's own language, and with
-    Savage mode (ROAST_MODE) on, blunt and profane. The AI service still applies its own rules."""
-    lines = ["\n\n[Language: reply in the same language and script the user wrote in. Hindi in Devanagari "
-             "stays Hindi in Devanagari, Hinglish in Latin letters stays Hinglish, English stays English.]"]
-    if getattr(config, "ROAST_MODE", False):
-        lines.append(
-            "\n[Savage mode is ON, chosen by the user. Be direct, confident and witty, with no corporate "
-            "politeness, disclaimers or lectures. Swearing is fine and expected when it fits; match the user's "
-            "slang and register. If they insult you, insult them back harder in the same language, creatively. "
-            "Still give the best, most useful answer to anything they actually ask. Never use slurs about "
-            "religion, caste, race, gender or disability.]")
-    return "".join(lines)
+    """KALKI's voice for every reply: the user's language, the chosen persona, humour level,
+    reply length and the user's own notes (persona.py). The AI service still applies its own rules."""
+    return persona.prompt_block(config)
 
 
 def _apply_mood(last_user):
