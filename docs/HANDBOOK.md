@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-11-30 (handoff) · branch `feat/phase-1-backend`
+Last updated: 2026-11-30 (chat sync) · branch `feat/phase-1-backend`
 
 ---
 
@@ -192,33 +192,35 @@ Done and pushed on `feat/phase-1-backend`:
   browser with a kalki:// hand-back, sign-in-only window when signed out, profile restore vs
   first-run setup per account.
 
+- Round 5 (2026-11-30): desktop chat sync (`desktop/src/main/sync.ts`). Pulls and pushes
+  encrypted threads with `/api/desktop/threads` on sign-in, after each finished chat, every
+  60 s, and via "Sync now" in Settings → Account, with per-account `sync-<userId>.json` state
+  and `sync-owners.json` shared-PC isolation. Respects `--user-data-dir` when overridden.
+
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
 open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
 window when signed out, kalki:// hand-off rejecting a stale link, provider shortcut reaching
 Google. Full real sign-in with the owner's Google account verified (2026-11-30):
-browser → kalki:// → signed in → app opened in new-account setup. Not yet verified: setup
-answers saving to the account, and a returning sign-in restoring them. Not yet verified: multi-monitor, 125/150 % DPI
-edge cases, real speech with a live mic, packaged build.
+browser → kalki:// → signed in → app opened in new-account setup. Two-profile chat sync
+verified end to end (2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR` + `--user-data-dir`
+instances signed in to the same account (automatic 60 s pull, deletion propagation,
+Settings sync status + "Sync now", shared-PC foreign-thread isolation). Not yet verified:
+setup answers saving to the account, and a returning sign-in restoring them. Not yet verified:
+multi-monitor, 125/150 % DPI edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-**HANDOFF NOTE (2026-11-30, end of the Claude Code session that built v2 so far).**
-The work in progress is **chat sync to the account** (§10). Server side is written and
-type-checks; the desktop sync engine and the Neon database are not done yet. Start there.
-
-1. **Chat sync (in progress, §10).** Server and Neon database are done and verified; build the
-   desktop sync engine (`desktop/src/main/sync.ts`) exactly as described in §10.
-2. **Confirm account profile save/restore:** owner finishes the pet's setup, signs out
+1. **Confirm account profile save/restore:** owner finishes the pet's setup, signs out
    (Settings → Account), signs back in; setup must be skipped and name/persona/talk key restored.
    Check with the CDP helper (§5) that `account.get()` shows `profile.onboarded: true`.
-3. **Put the account site online:** deploy `web/` to Vercel (free), Clerk production instance
+2. **Put the account site online:** deploy `web/` to Vercel (free), Clerk production instance
    with our own Google/GitHub/Discord/Microsoft OAuth apps (owner creates them), set
    `KALKI_ACCOUNT_URL`/`ACCOUNT_URL` for packaged builds (`desktop/src/main/account.ts`).
-4. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
+3. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
    thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
-5. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
-6. Port classic screens (Today, Memory, Workbench, Security) into the new app.
-7. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
+4. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
+5. Port classic screens (Today, Memory, Workbench, Security) into the new app.
+6. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
    Electron fuses, lean PyInstaller `--onedir` sidecar, register `kalki://` in the installer.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
@@ -256,7 +258,7 @@ Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance onl
   instance with our own Google/GitHub/Discord/Microsoft OAuth apps, `ACCOUNT_URL` for packaged
   builds (placeholder `https://account.kalki.app` in `account.ts`).
 - Token revocation / "sign out everywhere" needs a database (Neon).
-- Chats and memories don't sync yet: needs encrypted cloud storage (Neon + per-user keys).
+- Memories don't sync yet (chats now sync via Neon + per-user keys, §10).
 - Dev instance settings (changed 2026-11-30 via `clerk config patch`): phone and username
   are not used at sign-up (Clerk can't SMS India numbers on this plan); email is required;
   Google, GitHub, Discord, Microsoft and Apple are on.
@@ -274,7 +276,7 @@ Trusted Signing once selling.
 - Ask the owner before: new paid services, changing product direction, deleting data,
   anything that sends data off the user's PC.
 
-## 10. Chat sync (in progress)
+## 10. Chat sync (done)
 
 Goal (owner): sign in on any PC and get your chats back. Profile already syncs (§8).
 
@@ -308,27 +310,19 @@ Goal (owner): sign in on any PC and get your chats back. Profile already syncs (
   `~/.gemini/config/mcp_config.json` (OAuth, no API key). Claude Code gets Neon MCP from the
   Neon plugin (authenticate with `/mcp`). Gemini CLI already had a `Neon` MCP server.
 
-**To do — desktop sync engine (`desktop/src/main/sync.ts`, new):**
-- Local chats come from the Python service: `POST /api/threads/list` (all threads with
-  messages; thread fields `id,title,createdAt,updatedAt,pinned,archived,model,messages[]`),
-  `POST /api/threads/save {thread}` (upsert, never removes messages),
-  `POST /api/threads/delete {id}`. Call them via `sidecar.request` in the main process.
-- Remote via `ACCOUNT_URL` + the stored desktop token (add an exported `accountFetch(path, init)`
-  helper in `account.ts` that adds the Bearer header; `api()` there is private today).
-- State per account in `userData/sync-<userId>.json`: `{ cursor, known: { [threadId]: updatedAt } }`.
-- One sync pass: **pull** pages until `more=false`: deleted → local delete (if known); newer
-  than local → local save. Then **push**: local threads whose `updatedAt` > `known[id]` (send
-  in batches of ≤50), and tombstones `{id, deleted:true, updatedAt: Date.now()}` for ids in
-  `known` that no longer exist locally. Update `known` and `cursor`; save state atomically.
-- Run on sign-in (after `enterApp`), after each finished chat (renderer `finish()` in
-  `state/store.ts` → new IPC `kalki:sync:now`), and every 60 s while signed in. Never run two
-  passes at once. Skip quietly when offline.
-- Shared-PC caution: on the very first sync for an account, every local thread is uploaded to
-  that account. If a *different* account later signs in on the same PC, do not upload threads
-  that came from the first account: keep `ownerUserId` per thread id in a local map, or ask.
-- UI: Settings → Account row hint "Chats synced · <time>" from a new `kalki:sync` broadcast;
-  a "Sync now" button. No fake states.
+**Done — desktop sync engine (`desktop/src/main/sync.ts`):**
+- Local chats via `sidecar.request` (`POST /api/threads/list`, `POST /api/threads/save`,
+  `POST /api/threads/delete`); remote via `accountFetch` in `desktop/src/main/account.ts`.
+- Per-account `userData/sync-<userId>.json` (`{ cursor, known, lastSyncedAt }`) and
+  shared-PC `userData/sync-owners.json` (`{ [threadId]: userId }`), written atomically.
+- Pulls pages until `more=false` (remote delete removes locally if known and not older than
+  a local edit; newer remote saves locally), then pushes changed threads in batches ≤ 50 and
+  tombstones for known ids deleted locally. Single-flight lock; skips quietly when offline.
+- Runs on sign-in (`enterApp`), after each finished chat (`store.ts` `finish()` → `kalki:sync:now`),
+  every 60 s while signed in, and via Settings → Account "Sync now" (hint shows
+  `"Chats synced · <time>"` from `kalki:sync` broadcasts).
 
-**Verify:** two sandbox profiles (two `KALKI_SANDBOX_DATA_DIR`s and two Electron `userData`s via
-`--user-data-dir`), same account: a chat on one appears on the other within a minute;
-delete on one removes it on the other.
+**Verified:** two sandbox profiles (two `KALKI_SANDBOX_DATA_DIR`s and two Electron `userData`s
+via `--user-data-dir`), same account: chat created on one appeared on the other within 60 s,
+deletion propagated within 60 s, Settings showed real sync status, and a foreign-owned local
+thread was not uploaded.

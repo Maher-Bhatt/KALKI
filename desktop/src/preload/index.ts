@@ -45,6 +45,11 @@ const kalki = {
     signOut: () => ipcRenderer.invoke('kalki:account:signOut'),
     sync: () => ipcRenderer.invoke('kalki:account:sync'),
   },
+  sync: {
+    get: () => ipcRenderer.invoke('kalki:sync:get'),
+    now: () => ipcRenderer.invoke('kalki:sync:now'),
+    onChange: (fn: Listener<unknown>) => subscribe('kalki:sync', fn),
+  },
   authWindow: {
     close: () => ipcRenderer.send('kalki:auth:close'),
     minimize: () => ipcRenderer.send('kalki:auth:minimize'),
