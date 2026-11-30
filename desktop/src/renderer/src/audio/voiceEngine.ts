@@ -1,0 +1,198 @@
+/**
+ * Hold-to-talk, end to end. Runs in the notch page, which is always open.
+ *
+ *   hold the talk button → record the mic (16 kHz mono)
+ *   let go               → /api/voice/transcribe (a free engine works with no keys)
+ *                        → /api/chat in voice mode → /api/voice/speak → play it
+ *
+ * Pressing again while KALKI is thinking or talking cuts it off and listens instead.
+ * Every step reports its real state to all windows, so the pet and notch show the truth.
+ */
+import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
+import { play } from './sfx'
+import { speak, type Playback } from './speech'
+
+const RATE = 16000
+const MIN_MS = 350
+const MAX_MS = 60_000
+
+let state: VoiceState = { ...IDLE_VOICE }
+let mic: MediaStream | null = null
+let micCtx: AudioContext | null = null
+let chunks: Float32Array[] = []
+let startedAt = 0
+let maxTimer: ReturnType<typeof setTimeout> | null = null
+let turn = 0
+let player: Playback | null = null
+let lastLevelSent = 0
+
+function report(patch: Partial<VoiceState>): void {
+  state = { ...state, ...patch }
+  kalki().voice.report(state)
+}
+
+function reportLevel(level: number): void {
+  const now = performance.now()
+  if (now - lastLevelSent < 50) return
+  lastLevelSent = now
+  report({ level: Math.min(1, level) })
+}
+
+export function voiceState(): VoiceState {
+  return state
+}
+
+function stopPlayback(): void {
+  player?.stop()
+  player = null
+}
+
+async function interrupt(): Promise<void> {
+  turn++
+  stopPlayback()
+  if (state.phase === 'thinking' || state.phase === 'speaking') await kalki().post('/api/stop', {})
+}
+
+export async function startListening(): Promise<void> {
+  if (state.phase === 'listening') return
+  await interrupt()
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    })
+  } catch (error) {
+    play('error')
+    report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+    return
+  }
+  micCtx = new AudioContext({ sampleRate: RATE })
+  await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
+  const source = micCtx.createMediaStreamSource(mic)
+  const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
+  chunks = []
+  tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+    chunks.push(e.data.samples)
+    reportLevel(e.data.rms * 6)
+  }
+  source.connect(tap)
+  startedAt = performance.now()
+  maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
+  play('listenStart')
+  report({ ...IDLE_VOICE, phase: 'listening' })
+}
+
+function micError(error: unknown): string {
+  const name = (error as DOMException)?.name
+  if (name === 'NotAllowedError') return 'KALKI isn\'t allowed to use the microphone. Turn it on in Windows Settings → Privacy → Microphone.'
+  if (name === 'NotFoundError') return 'No microphone was found.'
+  return 'The microphone couldn\'t start.'
+}
+
+function releaseMic(): void {
+  if (maxTimer) clearTimeout(maxTimer)
+  maxTimer = null
+  mic?.getTracks().forEach((t) => t.stop())
+  mic = null
+  micCtx?.close()
+  micCtx = null
+}
+
+function wav(samples: Float32Array[]): string {
+  const length = samples.reduce((n, s) => n + s.length, 0)
+  const buffer = new ArrayBuffer(44 + length * 2)
+  const view = new DataView(buffer)
+  const text = (at: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)) }
+  text(0, 'RIFF'); view.setUint32(4, 36 + length * 2, true); text(8, 'WAVE')
+  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true)
+  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true)
+  text(36, 'data'); view.setUint32(40, length * 2, true)
+  let at = 44
+  for (const chunk of samples) {
+    for (let i = 0; i < chunk.length; i++, at += 2) {
+      const v = Math.max(-1, Math.min(1, chunk[i]))
+      view.setInt16(at, v < 0 ? v * 0x8000 : v * 0x7fff, true)
+    }
+  }
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
+export async function stopListening(): Promise<void> {
+  if (state.phase !== 'listening') return
+  const heldMs = performance.now() - startedAt
+  const recorded = chunks
+  chunks = []
+  releaseMic()
+  play('listenStop')
+  if (heldMs < MIN_MS) {
+    report({ ...IDLE_VOICE, phase: 'error', error: 'Hold the talk button while you speak.' })
+    return
+  }
+  const mine = ++turn
+  report({ phase: 'transcribing', level: 0 })
+  const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded) })
+  if (mine !== turn) return
+  const text = heard.data?.text?.trim() ?? ''
+  if (!heard.ok || !heard.data?.ok) {
+    play('error')
+    report({ ...IDLE_VOICE, phase: 'error', error: heard.data?.error || "I couldn't hear that." })
+    return
+  }
+  if (!text) {
+    report({ ...IDLE_VOICE, phase: 'error', error: "I didn't catch that. Try again?" })
+    return
+  }
+  await ask(text, mine)
+}
+
+/** Send what was said (or typed in voice context) and speak the answer. */
+export async function ask(text: string, mine = ++turn): Promise<void> {
+  report({ phase: 'thinking', heard: text, reply: '', error: '', level: 0 })
+  const answer = await kalki().post<{ reply?: string; error?: string }>('/api/chat', {
+    messages: [{ role: 'user', content: text }],
+    source: 'voice-mode', voiceMode: true, clientSpeech: true,
+  })
+  if (mine !== turn) return
+  const reply = answer.data?.reply?.trim() ?? ''
+  if (!answer.ok || !reply) {
+    play('error')
+    report({ phase: 'error', error: answer.data?.error || "KALKI couldn't answer that." })
+    return
+  }
+  play('done')
+  report({ phase: 'speaking', reply })
+  await say(reply, mine)
+}
+
+/** Speak a line in KALKI's voice, moving the level with the real audio. */
+export async function say(text: string, mine = ++turn): Promise<void> {
+  if (state.phase !== 'speaking') report({ phase: 'speaking', reply: state.reply || text })
+  const playback = await speak(text, reportLevel)
+  if (!playback) {
+    if (mine === turn) report({ phase: 'idle', level: 0 })
+    return
+  }
+  if (mine !== turn) { playback.stop(); return }
+  player = playback
+  await playback.done
+  if (player === playback) player = null
+  if (mine === turn) report({ phase: 'idle', level: 0 })
+}
+
+let engineStarted = false
+
+export function startVoiceEngine(): void {
+  if (engineStarted) return
+  engineStarted = true
+  const v = kalki().voice
+  v.onPttDown(() => { void startListening() })
+  v.onPttUp(() => { void stopListening() })
+  v.onToggle(() => {
+    if (state.phase === 'listening') void stopListening()
+    else if (state.phase === 'thinking' || state.phase === 'speaking') { void interrupt().then(() => report({ ...IDLE_VOICE })) }
+    else void startListening()
+  })
+  report({ ...IDLE_VOICE })
+}

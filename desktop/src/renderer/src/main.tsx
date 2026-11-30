@@ -1,11 +1,19 @@
-import { StrictMode, useEffect } from 'react'
+/** One bundle, three windows: ?win=main (default), ?win=notch, ?win=pet. */
+import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
+import { kalki } from '@/lib/bridge'
 import { startStore } from '@/state/store'
-import { Shell } from '@/components/Shell'
+import { Shell, type Page } from '@/components/Shell'
 import { Home } from '@/pages/Home'
+import { SettingsPage } from '@/pages/Settings'
+import { NotchWindow } from '@/notch/NotchWindow'
+import { PetWindow } from '@/pet/PetWindow'
 
-function App() {
+const win = new URLSearchParams(location.search).get('win') ?? 'main'
+
+function MainApp() {
+  const [page, setPage] = useState<Page>('home')
   useEffect(() => {
     // The first real screen has painted: fade the splash out.
     requestAnimationFrame(() => {
@@ -13,15 +21,21 @@ function App() {
       boot?.classList.add('gone')
       setTimeout(() => boot?.remove(), 300)
     })
+    return kalki().onRoute((route) => { if (route === 'settings' || route === 'home') setPage(route) })
   }, [])
   return (
-    <Shell>
-      <Home />
+    <Shell page={page} onPage={setPage}>
+      {page === 'settings' ? <SettingsPage /> : <Home />}
     </Shell>
   )
 }
 
-// Acrylic is a Windows 11 backdrop. Anywhere else the window is solid.
-if (window.kalki?.platform !== 'win32') document.documentElement.classList.add('solid')
-startStore()
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+const root = createRoot(document.getElementById('root')!)
+if (win === 'notch') {
+  root.render(<StrictMode><NotchWindow /></StrictMode>)
+} else if (win === 'pet') {
+  root.render(<StrictMode><PetWindow /></StrictMode>)
+} else {
+  startStore()
+  root.render(<StrictMode><MainApp /></StrictMode>)
+}

@@ -1,0 +1,126 @@
+/* Every pet animation. Transforms use the SVG's own box so parts pivot where they join. */
+
+.mascot { overflow: visible; display: block; }
+.mascot * { transform-box: fill-box; }
+.m-root { transform-origin: 50% 100%; transform-box: view-box; }
+.m-flip { transform-origin: 50% 50%; transform: scaleX(var(--facing, 1)); transform-box: view-box; }
+.m-squash { transform-origin: 50% 100%; transform-box: view-box; animation: m-breathe 3.2s ease-in-out infinite; }
+.m-head { transform-origin: 50% 90%; }
+.m-ear-l { transform-origin: 80% 100%; }
+.m-ear-r { transform-origin: 20% 100%; }
+.m-arm-l { transform-origin: 70% 10%; }
+.m-arm-r { transform-origin: 30% 10%; }
+.m-tail { transform-origin: 0% 100%; animation: m-tail 2.8s ease-in-out infinite; }
+.m-scarf-tail { transform-origin: 50% 0%; animation: m-sway 3.6s ease-in-out infinite; }
+.m-cloth, .m-zzz, .m-dots { opacity: 0; }
+.m-pupils { transition: transform 260ms ease; }
+.m-eyes-open { transform-origin: 50% 50%; animation: m-blink 5.5s infinite; }
+.m-glasses { transform-origin: 50% 50%; transition: transform 400ms ease; }
+
+@keyframes m-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.015, 0.985); } }
+@keyframes m-tail { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-8deg); } }
+@keyframes m-sway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(6deg); } }
+@keyframes m-blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+
+/* Looking around. */
+.pose-look-left .m-pupils { transform: translateX(-6px); }
+.pose-look-right .m-pupils { transform: translateX(6px); }
+.pose-look-left .m-head { animation: m-turn-l 2.4s ease-in-out; }
+.pose-look-right .m-head { animation: m-turn-r 2.4s ease-in-out; }
+@keyframes m-turn-l { 30%, 70% { transform: rotate(-6deg); } }
+@keyframes m-turn-r { 30%, 70% { transform: rotate(6deg); } }
+
+/* Cleaning the glasses: they come down to the paw, get wiped, go back up. */
+.pose-clean .m-glasses { animation: m-glasses-off 3.6s ease-in-out; }
+.pose-clean .m-arm-r { animation: m-wipe 3.6s ease-in-out; }
+.pose-clean .m-cloth { animation: m-cloth 3.6s ease-in-out; }
+.pose-clean .m-pupils { transform: translateY(5px); }
+@keyframes m-glasses-off { 15%, 85% { transform: translate(28px, 70px) rotate(-14deg) scale(0.7); } }
+@keyframes m-wipe {
+  15% { transform: rotate(-30deg); }
+  25%, 45%, 65% { transform: rotate(-40deg) translate(-4px, -2px); }
+  35%, 55%, 75% { transform: rotate(-24deg) translate(4px, 2px); }
+  90% { transform: rotate(-10deg); }
+}
+@keyframes m-cloth { 0%, 18%, 82%, 100% { opacity: 0; } 22%, 78% { opacity: 1; } }
+
+/* Stretching and yawning. */
+.pose-stretch .m-arm-l { animation: m-stretch-l 2.6s ease-in-out; }
+.pose-stretch .m-arm-r { animation: m-stretch-r 2.6s ease-in-out; }
+.pose-stretch .m-squash { animation: m-tall 2.6s ease-in-out; }
+@keyframes m-stretch-l { 30%, 70% { transform: rotate(140deg); } }
+@keyframes m-stretch-r { 30%, 70% { transform: rotate(-140deg); } }
+@keyframes m-tall { 30%, 70% { transform: scale(0.96, 1.06); } }
+
+/* Sleeping: slumped, slow breath, floating Zs, glasses slipped down. */
+.pose-sleep .m-squash { animation: m-sleep-breathe 4.5s ease-in-out infinite; }
+.pose-sleep .m-head { transform: rotate(8deg) translateY(4px); }
+.pose-sleep .m-glasses { transform: translateY(10px) rotate(6deg); }
+.pose-sleep .m-ear-l, .pose-sleep .m-ear-r { transform: rotate(0deg) scaleY(0.85); }
+.pose-sleep .m-zzz { animation: m-zzz 3s ease-in-out infinite; }
+.pose-sleep .m-tail { animation-duration: 6s; }
+@keyframes m-sleep-breathe { 0%, 100% { transform: scale(1.03, 0.94); } 50% { transform: scale(1.06, 0.91); } }
+@keyframes m-zzz { 0% { opacity: 0; transform: translateY(8px); } 30%, 70% { opacity: 0.9; } 100% { opacity: 0; transform: translateY(-10px); } }
+.pose-wake .m-squash { animation: m-wake 1.4s ease-out; }
+@keyframes m-wake { 0% { transform: scale(1.05, 0.92); } 40% { transform: scale(0.97, 1.05); } 100% { transform: scale(1, 1); } }
+
+/* Waving hello. */
+.pose-wave .m-arm-r, .pose-enter .m-arm-r { animation: m-wave 1.6s ease-in-out; }
+@keyframes m-wave { 15%, 85% { transform: rotate(-150deg); } 30%, 60% { transform: rotate(-120deg); } 45%, 75% { transform: rotate(-165deg); } }
+
+/* Listening: ears up, leaning in. */
+.pose-listen .m-ear-l { transform: rotate(-10deg) scaleY(1.12); }
+.pose-listen .m-ear-r { transform: rotate(10deg) scaleY(1.12); }
+.pose-listen .m-head { transform: rotate(-4deg) translateY(-2px); transition: transform 200ms ease; }
+.pose-listen .m-ear-l, .pose-listen .m-ear-r { transition: transform 200ms ease; }
+
+/* Thinking: eyes up, dots. */
+.pose-think .m-pupils { transform: translate(4px, -5px); }
+.pose-think .m-dots { animation: m-dots 1.2s ease-in-out infinite; }
+.pose-think .m-head { transform: rotate(4deg); transition: transform 300ms ease; }
+@keyframes m-dots { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+/* Speaking: a gentle bob. The mouth follows the real audio level. */
+.pose-speak .m-head { animation: m-talk 0.5s ease-in-out infinite; }
+@keyframes m-talk { 50% { transform: rotate(-2deg) translateY(-1px); } }
+
+/* Walking: feet and body bounce. */
+.pose-walk .m-squash { animation: m-walk-bob 0.5s ease-in-out infinite; }
+.pose-walk .m-foot-l { animation: m-step 0.5s ease-in-out infinite; }
+.pose-walk .m-foot-r { animation: m-step 0.5s ease-in-out infinite 0.25s; }
+.pose-walk .m-arm-l { animation: m-swing 0.5s ease-in-out infinite; }
+.pose-walk .m-arm-r { animation: m-swing 0.5s ease-in-out infinite 0.25s; }
+@keyframes m-walk-bob { 50% { transform: translateY(-4px); } }
+@keyframes m-step { 50% { transform: translateY(-5px); } }
+@keyframes m-swing { 50% { transform: rotate(14deg); } }
+
+/* Being carried: dangling, leaning with the drag. */
+.pose-drag .m-root { transform: rotate(var(--tilt, 0deg)); transition: transform 90ms linear; transform-origin: 50% 10%; }
+.pose-drag .m-squash { animation: none; transform: scale(0.96, 1.06); }
+.pose-drag .m-arm-l { transform: rotate(60deg); }
+.pose-drag .m-arm-r { transform: rotate(-60deg); }
+.pose-drag .m-foot-l { transform: translateY(6px) rotate(10deg); }
+.pose-drag .m-foot-r { transform: translateY(6px) rotate(-10deg); }
+.pose-drag .m-pupils { transform: translateY(-3px); }
+.pose-drag .m-tail { animation: m-tail 0.6s ease-in-out infinite; }
+
+/* Landing. */
+.pose-drop .m-squash { animation: m-land 520ms cubic-bezier(.3,1.6,.5,1); }
+@keyframes m-land { 0% { transform: scale(1.18, 0.78); } 50% { transform: scale(0.94, 1.06); } 100% { transform: scale(1, 1); } }
+
+/* Reactions. */
+.pose-annoyed .m-head { animation: m-shake 0.5s ease-in-out 2; }
+.pose-annoyed .m-ear-l, .pose-annoyed .m-ear-r { transform: scaleY(0.8); }
+@keyframes m-shake { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+.pose-happy .m-squash { animation: m-hop 0.6s ease-in-out 2; }
+@keyframes m-hop { 50% { transform: translateY(-14px) scale(0.97, 1.04); } }
+.pose-sad .m-head { transform: rotate(-6deg) translateY(4px); transition: transform 300ms ease; }
+.pose-sad .m-ear-l, .pose-sad .m-ear-r { transform: rotate(0) scaleY(0.8); }
+
+/* Arriving on screen. */
+.pose-enter .m-root { animation: m-enter 900ms cubic-bezier(.2,1.4,.4,1); }
+@keyframes m-enter { 0% { transform: translateY(-160px) scale(0.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot *, .mascot { animation: none !important; transition: none !important; }
+}

@@ -1,19 +1,30 @@
 /**
- * The frame: a 36px title bar (Windows draws its own buttons on the right) and a rail.
- * Screens not rebuilt yet open in classic KALKI, and say so.
+ * The main window frame: a 40px title bar (Windows draws its own buttons on the right),
+ * a quiet rail, and the page. Screens not rebuilt yet open classic KALKI and say so.
  */
 import type { ReactNode } from 'react'
-import { CalendarDays, Brain, Home, ExternalLink, Settings, Shield, SquarePen, Wrench } from 'lucide-react'
+import { Brain, CalendarDays, ExternalLink, Home, Settings, Shield, SquarePen, Wrench } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
+
+export type Page = 'home' | 'settings'
 
 const CLASSIC: Array<[string, string, typeof Home]> = [
   ['today', 'Today', CalendarDays],
   ['memory', 'Memory', Brain],
   ['workbench', 'Workbench', Wrench],
   ['security', 'Security', Shield],
-  ['settings', 'Settings', Settings],
 ]
+
+function Mark() {
+  return (
+    <svg viewBox="0 0 20 20" className="size-[18px]" aria-hidden="true">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="#3a3a3a" strokeWidth="1.6" />
+      <path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="#efe3cf" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="10" cy="10" r="2.4" fill="#efe3cf" />
+    </svg>
+  )
+}
 
 function TitleBar() {
   const sidecar = useStore((s) => s.sidecar)
@@ -25,9 +36,10 @@ function TitleBar() {
   else if (sidecar.phase === 'ready' && waiting) state = { tone: 'bg-warn', text: waiting === 1 ? '1 approval waiting' : `${waiting} approvals waiting` }
   else if (sidecar.phase === 'ready' && status) state = { tone: 'bg-ok', text: 'Ready' }
   return (
-    <header className="drag flex h-9 shrink-0 items-center gap-3 pl-4 pr-[150px]">
-      <span className="font-display text-[12px] font-semibold tracking-[0.18em] text-t2">KALKI</span>
-      <span className="ml-auto inline-flex items-center gap-1.5 text-[11.5px] text-mut" role="status">
+    <header className="drag flex h-10 shrink-0 items-center gap-2.5 pl-4 pr-[150px]">
+      <Mark />
+      <span className="font-mono text-[12px] font-semibold tracking-[0.22em] text-t2">KALKI</span>
+      <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-mut" role="status">
         <span className={`size-1.5 rounded-full ${state.tone}`} aria-hidden="true" />
         {state.text}
       </span>
@@ -40,37 +52,47 @@ function RailButton({ label, icon: Icon, active, onClick, external }: {
 }) {
   return (
     <button type="button" onClick={onClick} aria-current={active ? 'page' : undefined}
-      className={`group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] ${
-        active ? 'bg-overlay text-text' : 'text-mut hover:bg-raised hover:text-t2'}`}>
-      <Icon size={16} aria-hidden="true" />
+      className={`group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
+        active ? 'bg-raised text-text' : 'text-mut hover:bg-raised/60 hover:text-t2'}`}>
+      {active && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-fil" aria-hidden="true" />}
+      <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
       <span className="flex-1">{label}</span>
-      {external && <ExternalLink size={12} className="opacity-0 group-hover:opacity-60" aria-label="opens classic KALKI" />}
+      {external && <ExternalLink size={12} className="opacity-0 transition-opacity group-hover:opacity-60" aria-label="opens classic KALKI" />}
     </button>
   )
 }
 
-export function Shell({ children }: { children: ReactNode }) {
+function Section({ children }: { children: ReactNode }) {
+  return <div className="mt-5 mb-1.5 px-3 font-mono text-[10.5px] uppercase tracking-[0.16em] text-faint">{children}</div>
+}
+
+export function Shell({ page, onPage, children }: { page: Page; onPage: (p: Page) => void; children: ReactNode }) {
   const newConversation = useStore((s) => s.newConversation)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
   const name = status?.owner && status.owner !== 'YourName' ? status.owner : ''
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-void">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Main" className="flex w-[200px] shrink-0 flex-col gap-1 px-3 pb-3">
-          <RailButton label="Home" icon={Home} active onClick={() => {}} />
-          <RailButton label="New conversation" icon={SquarePen} onClick={newConversation} />
-          <div className="mt-4 mb-1 px-2.5 text-[10.5px] font-medium uppercase tracking-[0.12em] text-faint">In classic KALKI</div>
+        <nav aria-label="Main" className="flex w-[216px] shrink-0 flex-col px-3 pb-3">
+          <RailButton label="Home" icon={Home} active={page === 'home'} onClick={() => onPage('home')} />
+          <RailButton label="New conversation" icon={SquarePen} onClick={() => { newConversation(); onPage('home') }} />
+          <RailButton label="Settings" icon={Settings} active={page === 'settings'} onClick={() => onPage('settings')} />
+          <Section>In classic KALKI</Section>
           {CLASSIC.map(([route, label, icon]) => (
             <RailButton key={route} label={label} icon={icon} external onClick={() => ready && kalki().openClassic(route)} />
           ))}
-          <div className="mt-auto flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-mut">
-            <span className="grid size-7 place-items-center rounded-full bg-overlay text-[12px] text-t2">{(name || 'K').slice(0, 1).toUpperCase()}</span>
-            <span className="truncate">{name || 'Set your name in Settings'}</span>
-          </div>
+          <button type="button" onClick={() => onPage('settings')}
+            className="mt-auto flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-raised/60">
+            <span className="grid size-8 place-items-center rounded-full bg-overlay font-mono text-[12px] text-t2">{(name || 'K').slice(0, 1).toUpperCase()}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] text-t2">{name || 'Set your name'}</span>
+              <span className="block font-mono text-[10.5px] uppercase tracking-wider text-faint">Local profile</span>
+            </span>
+          </button>
         </nav>
-        <main className={`flex min-w-0 flex-1 flex-col rounded-tl-xl border-t border-l border-ls bg-base/80`}>
+        <main className="flex min-w-0 flex-1 flex-col rounded-tl-2xl border-t border-l border-ls bg-base">
           {children}
         </main>
       </div>
