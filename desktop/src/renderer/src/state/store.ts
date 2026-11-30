@@ -17,6 +17,8 @@ export interface Status {
   micLevel: number
   pendingApprovals: number
   groqConfigured: boolean
+  cloudConfigured?: boolean
+  aiConfigured?: boolean
   ollamaOnline: boolean
   gcalConfigured: boolean
   spotifyConfigured: boolean
