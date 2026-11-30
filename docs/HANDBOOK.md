@@ -193,9 +193,12 @@ Done and pushed on `feat/phase-1-backend`:
   first-run setup per account.
 
 - Round 5 (2026-11-30): desktop chat sync (`desktop/src/main/sync.ts`). Pulls and pushes
-  encrypted threads with `/api/desktop/threads` on sign-in, after each finished chat, every
-  60 s, and via "Sync now" in Settings → Account, with per-account `sync-<userId>.json` state
-  and `sync-owners.json` shared-PC isolation. Respects `--user-data-dir` when overridden.
+  encrypted threads with `/api/desktop/threads` on sign-in, after each finished chat, after
+  voice replies, every 60 s, and via "Sync now" in Settings → Account. Uses per-account
+  `sync-<userId>.json` state, `sync-owners.json` shared-PC privacy (filtering `/api/threads/list`
+  and blocking cross-account saves/deletes/truncations in `index.ts`), lightweight
+  `summary`/`since`/`ids` thread queries, and `replaceMessages: true` on pulled saves so
+  edit-and-resend truncations propagate. Respects `--user-data-dir` when overridden.
 
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
 open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
@@ -203,10 +206,12 @@ window when signed out, kalki:// hand-off rejecting a stale link, provider short
 Google. Full real sign-in with the owner's Google account verified (2026-11-30):
 browser → kalki:// → signed in → app opened in new-account setup. Two-profile chat sync
 verified end to end (2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR` + `--user-data-dir`
-instances signed in to the same account (automatic 60 s pull, deletion propagation,
-Settings sync status + "Sync now", shared-PC foreign-thread isolation). Not yet verified:
-setup answers saving to the account, and a returning sign-in restoring them. Not yet verified:
-multi-monitor, 125/150 % DPI edge cases, real speech with a live mic, packaged build.
+instances signed in to the same account (automatic 60 s pull, edit-and-resend truncation
+sync, deletion propagation, lightweight `summary`/`since`/`ids` queries, Settings sync
+status + "Sync now", shared-PC chat list filtering and foreign-thread upload/delete block).
+Not yet verified: setup answers saving to the account, and a returning sign-in restoring
+them. Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech with a live
+mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
@@ -311,18 +316,26 @@ Goal (owner): sign in on any PC and get your chats back. Profile already syncs (
   Neon plugin (authenticate with `/mcp`). Gemini CLI already had a `Neon` MCP server.
 
 **Done — desktop sync engine (`desktop/src/main/sync.ts`):**
-- Local chats via `sidecar.request` (`POST /api/threads/list`, `POST /api/threads/save`,
-  `POST /api/threads/delete`); remote via `accountFetch` in `desktop/src/main/account.ts`.
+- Local chats via `sidecar.request` (`POST /api/threads/list` with `{ summary: true }`,
+  `{ ids }`, or `{ since }`, `POST /api/threads/save` with `replaceMessages: true` on pull
+  so truncated threads drop deleted turns, `POST /api/threads/delete`); remote via
+  `accountFetch` in `desktop/src/main/account.ts`.
 - Per-account `userData/sync-<userId>.json` (`{ cursor, known, lastSyncedAt }`) and
   shared-PC `userData/sync-owners.json` (`{ [threadId]: userId }`), written atomically.
+  `kalki:request` filters `/api/threads/list` to the signed-in account and blocks
+  cross-account saves/deletes/truncations (HTTP 403).
 - Pulls pages until `more=false` (remote delete removes locally if known and not older than
-  a local edit; newer remote saves locally), then pushes changed threads in batches ≤ 50 and
-  tombstones for known ids deleted locally. Single-flight lock; skips quietly when offline.
-- Runs on sign-in (`enterApp`), after each finished chat (`store.ts` `finish()` → `kalki:sync:now`),
-  every 60 s while signed in, and via Settings → Account "Sync now" (hint shows
-  `"Chats synced · <time>"` from `kalki:sync` broadcasts).
+  a local edit; newer remote saves locally with `replaceMessages: true`), then checks local
+  `summary` and fetches full threads (`{ ids }`) only for changed threads, pushing in
+  batches ≤ 50 plus tombstones for known ids deleted locally. Single-flight lock; skips
+  quietly when offline.
+- Runs on sign-in (`enterApp`), after each finished chat (`store.ts` `finish()` → `kalki:sync:now`)
+  and voice reply (`voiceEngine.ts`), every 60 s while signed in, and via Settings → Account
+  "Sync now" (hint shows `"Chats synced · <time>"` from `kalki:sync` broadcasts).
 
 **Verified:** two sandbox profiles (two `KALKI_SANDBOX_DATA_DIR`s and two Electron `userData`s
 via `--user-data-dir`), same account: chat created on one appeared on the other within 60 s,
-deletion propagated within 60 s, Settings showed real sync status, and a foreign-owned local
-thread was not uploaded.
+edit-and-resend truncation (`replaceMessages: true`) removed old turns on the second profile,
+deletion propagated within 60 s, `summary`/`since`/`ids` list modes worked, Settings showed
+real sync status, and a foreign-owned local thread was hidden from `/api/threads/list`,
+blocked from delete (403), and not uploaded.

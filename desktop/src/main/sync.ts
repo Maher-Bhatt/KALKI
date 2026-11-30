@@ -35,6 +35,11 @@ interface LocalThread {
   [key: string]: unknown
 }
 
+interface LocalThreadSummary {
+  id: string
+  updatedAt: number
+}
+
 interface RemoteItem {
   id: string
   updatedAt: number
@@ -149,11 +154,29 @@ async function waitForSidecar(sidecar: Sidecar, ms = 15_000): Promise<boolean> {
   return phase() === 'ready'
 }
 
-async function listLocalThreads(sidecar: Sidecar): Promise<LocalThread[] | null> {
-  const r = await sidecar.request('POST', '/api/threads/list', {})
+async function listLocalSummary(sidecar: Sidecar): Promise<LocalThreadSummary[] | null> {
+  const r = await sidecar.request('POST', '/api/threads/list', { summary: true })
   const threads = (r.data as { threads?: unknown } | null)?.threads
   if (!r.ok || !Array.isArray(threads)) return null
-  return threads.filter((t): t is LocalThread => !!t && typeof t === 'object' && typeof (t as LocalThread).id === 'string')
+  return threads.filter(
+    (t): t is LocalThreadSummary =>
+      !!t && typeof t === 'object' && typeof (t as LocalThreadSummary).id === 'string' &&
+      typeof (t as LocalThreadSummary).updatedAt === 'number',
+  )
+}
+
+async function listLocalByIds(sidecar: Sidecar, ids: string[]): Promise<LocalThread[] | null> {
+  if (!ids.length) return []
+  const out: LocalThread[] = []
+  for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+    const r = await sidecar.request('POST', '/api/threads/list', { ids: ids.slice(i, i + BATCH_SIZE) })
+    const threads = (r.data as { threads?: unknown } | null)?.threads
+    if (!r.ok || !Array.isArray(threads)) return null
+    for (const t of threads) {
+      if (t && typeof t === 'object' && typeof (t as LocalThread).id === 'string') out.push(t as LocalThread)
+    }
+  }
+  return out
 }
 
 export function initSync(sidecar: Sidecar, onChange: (s: SyncState) => void): void {
@@ -163,6 +186,29 @@ export function initSync(sidecar: Sidecar, onChange: (s: SyncState) => void): vo
 
 export function syncState(): SyncState {
   return state
+}
+
+/** True when a local thread belongs to a different account than the one currently signed in. */
+export function isForeignThread(threadId: unknown): boolean {
+  if (typeof threadId !== 'string' || !threadId) return false
+  const owner = loadOwners()[threadId]
+  if (!owner) return false
+  const acc = accountState()
+  return acc.phase !== 'signedIn' || owner !== acc.user.id
+}
+
+/** Filter local threads so an account never sees another account's threads on a shared PC. */
+export function filterOwnedThreads<T>(threads: T[]): T[] {
+  const owners = loadOwners()
+  const acc = accountState()
+  const currentUserId = acc.phase === 'signedIn' ? acc.user.id : null
+  return threads.filter((item) => {
+    if (!item || typeof item !== 'object') return false
+    const id = (item as { id?: unknown }).id
+    if (typeof id !== 'string') return false
+    const owner = owners[id]
+    return !owner || (currentUserId !== null && owner === currentUserId)
+  })
 }
 
 /** Remember which account created/saved a local thread so another account won't upload it later. */
@@ -231,13 +277,13 @@ async function runPass(): Promise<SyncState> {
 
   setState({ phase: 'syncing', lastSyncedAt: prevSyncedAt })
 
-  const initialLocal = await listLocalThreads(sidecar)
-  if (!initialLocal) {
+  const initialSummary = await listLocalSummary(sidecar)
+  if (!initialSummary) {
     return stillSignedIn(userId, session)
       ? setState({ phase: 'error', lastSyncedAt: prevSyncedAt, error: "Couldn't read local chats." })
       : state
   }
-  const localMap = new Map<string, LocalThread>(initialLocal.map((t) => [t.id, t]))
+  const localMap = new Map<string, number>(initialSummary.map((t) => [t.id, t.updatedAt]))
 
   // ── 1. Pull ────────────────────────────────────────────────────────────────
   let more = true
@@ -263,14 +309,14 @@ async function runPass(): Promise<SyncState> {
 
     for (const item of res.data.threads) {
       if (!item || typeof item.id !== 'string' || typeof item.updatedAt !== 'number') continue
-      const local = localMap.get(item.id)
+      const localUpdatedAt = localMap.get(item.id)
       const knownAt = syncData.known[item.id]
 
       if (item.deleted) {
         // Delete locally only if known to this account, and don't clobber a newer local edit.
         if (knownAt !== undefined) {
-          if (local && local.updatedAt > item.updatedAt) continue
-          if (local) {
+          if (localUpdatedAt !== undefined && localUpdatedAt > item.updatedAt) continue
+          if (localUpdatedAt !== undefined) {
             const del = await sidecar.request('POST', '/api/threads/delete', { id: item.id })
             if (!del.ok) continue
             localMap.delete(item.id)
@@ -280,11 +326,11 @@ async function runPass(): Promise<SyncState> {
         }
       } else if (item.thread && typeof item.thread === 'object') {
         if (owners[item.id] && owners[item.id] !== userId) continue
-        if (!local || item.updatedAt > local.updatedAt) {
+        if (localUpdatedAt === undefined || item.updatedAt > localUpdatedAt) {
           const toSave: LocalThread = { ...item.thread, id: item.id, updatedAt: item.updatedAt }
-          const saved = await sidecar.request('POST', '/api/threads/save', { thread: toSave })
+          const saved = await sidecar.request('POST', '/api/threads/save', { thread: toSave, replaceMessages: true })
           if (!saved.ok) continue
-          localMap.set(item.id, toSave)
+          localMap.set(item.id, item.updatedAt)
           syncData.known[item.id] = item.updatedAt
           owners[item.id] = userId
         } else {
@@ -304,25 +350,40 @@ async function runPass(): Promise<SyncState> {
 
   // ── 2. Push ────────────────────────────────────────────────────────────────
   if (!stillSignedIn(userId, session)) return state
-  const currentLocal = await listLocalThreads(sidecar)
-  if (!currentLocal) {
+  const currentSummary = await listLocalSummary(sidecar)
+  if (!currentSummary) {
     return stillSignedIn(userId, session)
       ? setState({ phase: 'error', lastSyncedAt: prevSyncedAt, error: "Couldn't read local chats." })
       : state
   }
-  const currentMap = new Map<string, LocalThread>(currentLocal.map((t) => [t.id, t]))
+  const currentIds = new Set(currentSummary.map((t) => t.id))
+
+  const changedIds: string[] = []
+  for (const entry of currentSummary) {
+    if (owners[entry.id] && owners[entry.id] !== userId) continue
+    if (!Number.isFinite(entry.updatedAt) || entry.updatedAt <= 0) continue
+    if (oversized.get(entry.id) === entry.updatedAt) continue
+    if (entry.updatedAt > (syncData.known[entry.id] ?? 0)) {
+      changedIds.push(entry.id)
+    }
+  }
 
   const toPush: PushItem[] = []
-  for (const thread of currentLocal) {
-    if (owners[thread.id] && owners[thread.id] !== userId) continue
-    if (typeof thread.updatedAt !== 'number' || !Number.isFinite(thread.updatedAt) || thread.updatedAt <= 0) continue
-    if (oversized.get(thread.id) === thread.updatedAt) continue
-    if (thread.updatedAt > (syncData.known[thread.id] ?? 0)) {
-      toPush.push({ id: thread.id, updatedAt: thread.updatedAt, thread })
+  if (changedIds.length > 0) {
+    const changedThreads = await listLocalByIds(sidecar, changedIds)
+    if (!changedThreads) {
+      return stillSignedIn(userId, session)
+        ? setState({ phase: 'error', lastSyncedAt: prevSyncedAt, error: "Couldn't read local chats." })
+        : state
+    }
+    for (const thread of changedThreads) {
+      if (typeof thread.updatedAt === 'number' && Number.isFinite(thread.updatedAt) && thread.updatedAt > 0) {
+        toPush.push({ id: thread.id, updatedAt: thread.updatedAt, thread })
+      }
     }
   }
   for (const [id, prevUpdatedAt] of Object.entries(syncData.known)) {
-    if (!currentMap.has(id) && (!owners[id] || owners[id] === userId)) {
+    if (!currentIds.has(id) && (!owners[id] || owners[id] === userId)) {
       toPush.push({ id, deleted: true, updatedAt: Math.max(Date.now(), prevUpdatedAt + 1) })
     }
   }
