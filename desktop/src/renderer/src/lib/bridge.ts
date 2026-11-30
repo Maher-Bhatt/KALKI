@@ -84,6 +84,7 @@ export interface SyncState {
   phase: SyncPhase
   lastSyncedAt: number | null
   error?: string
+  notice?: string
 }
 
 interface KalkiBridge {

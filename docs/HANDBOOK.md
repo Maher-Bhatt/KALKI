@@ -195,10 +195,12 @@ Done and pushed on `feat/phase-1-backend`:
 - Round 5 (2026-11-30): desktop chat sync (`desktop/src/main/sync.ts`). Pulls and pushes
   encrypted threads with `/api/desktop/threads` on sign-in, after each finished chat, after
   voice replies, every 60 s, and via "Sync now" in Settings → Account. Uses per-account
-  `sync-<userId>.json` state, `sync-owners.json` shared-PC privacy (filtering `/api/threads/list`
-  and blocking cross-account saves/deletes/truncations in `index.ts`), lightweight
-  `summary`/`since`/`ids` thread queries, and `replaceMessages: true` on pulled saves so
-  edit-and-resend truncations propagate. Respects `--user-data-dir` when overridden.
+  `sync-<userId>.json` state, `sync-owners.json` shared-PC privacy (filtering `/api/threads/list`,
+  blocking cross-account saves/deletes/truncations in `index.ts`, and showing a Settings
+  notice when first sync claims pre-existing unowned chats), lightweight `summary`/`since`/`ids`
+  thread queries, `replaceMessages: true` on pulled saves so edit-and-resend truncations
+  propagate, and clean sign-out (pauses sync, aborts active streams, clears renderer chat
+  state). Respects `--user-data-dir` when overridden.
 
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
 open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
@@ -207,11 +209,11 @@ Google. Full real sign-in with the owner's Google account verified (2026-11-30):
 browser → kalki:// → signed in → app opened in new-account setup. Two-profile chat sync
 verified end to end (2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR` + `--user-data-dir`
 instances signed in to the same account (automatic 60 s pull, edit-and-resend truncation
-sync, deletion propagation, lightweight `summary`/`since`/`ids` queries, Settings sync
-status + "Sync now", shared-PC chat list filtering and foreign-thread upload/delete block).
-Not yet verified: setup answers saving to the account, and a returning sign-in restoring
-them. Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech with a live
-mic, packaged build.
+sync, deletion propagation, lightweight `summary`/`since`/`ids` queries, legacy-claim notice
+in Settings, clean sign-out, shared-PC chat list filtering and foreign-thread upload/delete
+block). Not yet verified: setup answers saving to the account, and a returning sign-in
+restoring them. Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech with
+a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
@@ -337,5 +339,6 @@ Goal (owner): sign in on any PC and get your chats back. Profile already syncs (
 via `--user-data-dir`), same account: chat created on one appeared on the other within 60 s,
 edit-and-resend truncation (`replaceMessages: true`) removed old turns on the second profile,
 deletion propagated within 60 s, `summary`/`since`/`ids` list modes worked, Settings showed
-real sync status, and a foreign-owned local thread was hidden from `/api/threads/list`,
-blocked from delete (403), and not uploaded.
+real sync status and the legacy-claim notice, sign-out paused sync cleanly, and a
+foreign-owned local thread was hidden from `/api/threads/list`, blocked from delete (403),
+and not uploaded.

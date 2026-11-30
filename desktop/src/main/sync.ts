@@ -21,6 +21,7 @@ export interface SyncState {
   phase: SyncPhase
   lastSyncedAt: number | null
   error?: string
+  notice?: string
 }
 
 interface LocalThread {
@@ -236,6 +237,7 @@ export function startSync(): void {
 export function stopSync(): void {
   activeSession++
   rerun = false
+  oversized.clear()
   if (intervalId) clearInterval(intervalId)
   intervalId = null
   setState({ phase: 'idle', lastSyncedAt: null })
@@ -266,16 +268,19 @@ async function runPass(): Promise<SyncState> {
 
   const userId = acc.user.id
   const session = activeSession
+  const isFirstSync = !existsSync(syncFile(userId))
   const syncData = loadSyncFile(userId)
   const owners = loadOwners()
   const prevSyncedAt = state.lastSyncedAt ?? syncData.lastSyncedAt
+  const prevNotice = state.notice
+  let claimedLegacy = 0
 
   if (!(await waitForSidecar(sidecar))) {
     return stillSignedIn(userId, session) ? state : setState({ phase: 'idle', lastSyncedAt: null })
   }
   if (!stillSignedIn(userId, session)) return state
 
-  setState({ phase: 'syncing', lastSyncedAt: prevSyncedAt })
+  setState({ phase: 'syncing', lastSyncedAt: prevSyncedAt, ...(prevNotice ? { notice: prevNotice } : {}) })
 
   const initialSummary = await listLocalSummary(sidecar)
   if (!initialSummary) {
@@ -422,6 +427,7 @@ async function runPass(): Promise<SyncState> {
         delete syncData.known[item.id]
         if (owners[item.id] === userId) delete owners[item.id]
       } else {
+        if (isFirstSync && !owners[item.id]) claimedLegacy++
         syncData.known[item.id] = item.updatedAt
         owners[item.id] = userId
       }
@@ -430,8 +436,12 @@ async function runPass(): Promise<SyncState> {
     writeAtomic(ownersFile(), owners)
   }
 
+  if (!stillSignedIn(userId, session)) return state
   const now = Date.now()
   syncData.lastSyncedAt = now
   writeAtomic(syncFile(userId), syncData)
-  return setState({ phase: 'synced', lastSyncedAt: now })
+  const notice = claimedLegacy > 0
+    ? `Moved ${claimedLegacy} existing local chat${claimedLegacy === 1 ? '' : 's'} to your account.`
+    : prevNotice
+  return setState({ phase: 'synced', lastSyncedAt: now, ...(notice ? { notice } : {}) })
 }
