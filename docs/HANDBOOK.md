@@ -229,18 +229,28 @@ queries, legacy-claim notice in Settings, clean sign-out, shared-PC chat list fi
 foreign-thread upload/delete block). Live M3 hosted AI verified end to end (2026-11-30)
 against `https://www.getkalki.xyz` with zero local keys: streamed chat reply, hosted
 Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns returning
-`QUOTA_EXCEEDED`). Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech
-with a live mic, packaged build.
+`QUOTA_EXCEEDED`).
+
+- Round 8 (2026-12-01, M4): Phase 0 backend modernisation. FastAPI + Uvicorn sidecar
+  (`app/api_app.py`, `uvicorn.Server` in `app/server.py`, `KALKI_LEGACY_HTTP=1` fallback)
+  with Host/Origin/token security parity and in-memory legacy bridge (`dispatch_legacy_http`),
+  single-OS-thread streaming (`/api/chat` via `run_chat_turn` so `tool_policy` taint state and
+  `_tool_cards` never hop threads), thread-safe WebSocket pub/sub hub (`app/events.py`,
+  `/ws/events`, `/ws/voice`), SQLite FTS5 search (`app/db.py` migration 6: `notes_fts`,
+  `threads_fts`, `thread_messages_fts` + triggers; `app/search_fts.py` `/api/search/all` &
+  `/api/threads/search`; encrypted `memories` searched in RAM only), and desktop renderer switch
+  from 1.5 s `/api/status` polling to main-process `/ws/events` subscription (`sidecar.ts` →
+  `kalki:event` → `store.ts`) plus shared-PC filtering on `/api/search/all` and
+  `/api/threads/search`. Full `pytest` green (`613 passed`), desktop typecheck + build green,
+  web typecheck green, and live FTS5 + `/ws/events` verified against the sandboxed FastAPI sidecar.
+  Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M4 Phase 0 backend (now):** FastAPI sidecar, FTS5 search across chats/notes/memories,
-   `/ws/events` (replace 1.5 s polling), `/ws/voice`, thread-safe streaming. Plan in
-   `KALKI_V2_PLAN.md` §4.
-3. **M5 Finish desktop app:** Notch notifications (coalesce bursts within 6 s), approvals inline
-   in the notch, port classic screens (Today, Memory, Workbench, Security), Ctrl+K palette,
-   memory sync, wake word.
-4. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
+1. **M5 Finish desktop app (now):** Notch notifications (coalesce bursts within 6 s), approvals
+   inline in the notch, port classic screens (Today, Memory, Notes, Workbench, Security, full
+   Settings), Ctrl+K palette, memory sync, wake word.
+2. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 

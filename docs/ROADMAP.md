@@ -45,15 +45,21 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] **Done when:** verified live against `https://www.getkalki.xyz` with zero local keys
   (streamed chat, hosted Whisper STT, and daily quota stop at 30 messages / 20 voice turns).
 
-## M4 · Backend modernisation (handbook Phase 0) (now)
-- FastAPI sidecar replacing `server.py`'s `http.server`, same API contract, legacy bridge
-  for unported routes; thread-safe streaming (taint state stays on one thread).
-- `/ws/events` replaces the 1.5 s status polling in all windows; `/ws/voice` for streaming.
-- SQLite FTS5 search across chats, notes and memories (memories decrypted in memory, never
-  indexed in plaintext).
-- **Done when:** full pytest green, the desktop app runs with no polling, search is instant.
+## M4 · Backend modernisation (done 2026-12-01)
+- [x] FastAPI sidecar replacing `server.py`'s `http.server` (`app/api_app.py`), same
+  Host/Origin/token security contract, in-memory legacy bridge (`dispatch_legacy_http`) for
+  unported routes, and single-OS-thread streaming (`run_chat_turn` keeps `tool_policy` taint
+  state and `_tool_cards` on one thread).
+- [x] `/ws/events` replaces the 1.5 s `/api/status` polling across desktop windows (`sidecar.ts`
+  WebSocket client → `kalki:event` IPC → `store.ts`); `/ws/voice` streams voice turns.
+- [x] SQLite FTS5 search (`db.py` migration 6 + `app/search_fts.py`) across chats (`threads_fts`,
+  `thread_messages_fts`) and notes (`notes_fts`), plus RAM-only decrypted search for `memories`
+  (never indexed in plaintext).
+- [x] **Done when:** full pytest green (`613 passed`), desktop builds and runs without 1.5 s
+  polling (`npm --prefix desktop run typecheck` + `build`), live FTS5 `/api/search/all` &
+  `/ws/events` verified against the sandboxed FastAPI sidecar.
 
-## M5 · Finish the desktop app (retire classic KALKI)
+## M5 · Finish the desktop app (now — retire classic KALKI)
 - Port remaining screens into the new app: Today (briefing, tasks, reminders, calendar),
   Memory, Notes (rich editor), Workbench, Security, full Settings (AI models, keys,
   integrations, privacy, backups).

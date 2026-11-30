@@ -1,0 +1,293 @@
+"""M4 tests: FTS5 search, FastAPI sidecar & security, single-thread streaming taint isolation, WebSockets."""
+
+import os
+import sys
+
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, TESTS_DIR)
+import _isolation  # noqa: E402,F401  isolated sandbox profile before importing app modules
+
+import json  # noqa: E402
+import threading  # noqa: E402
+import unittest  # noqa: E402
+from pathlib import Path  # noqa: E402
+from unittest import mock  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "app"))
+
+from fastapi.testclient import TestClient  # noqa: E402
+from starlette.websockets import WebSocketDisconnect  # noqa: E402
+
+import api_app  # noqa: E402
+import db  # noqa: E402
+import events  # noqa: E402
+import notes  # noqa: E402
+import runtime_security  # noqa: E402
+import search_fts  # noqa: E402
+import semantic_memory  # noqa: E402
+import server  # noqa: E402
+import threads  # noqa: E402
+import tool_policy  # noqa: E402
+
+
+TOKEN = runtime_security.get_api_token()
+PORT = server.config.PORT
+BASE_URL = f"http://127.0.0.1:{PORT}"
+AUTH_HEADERS = {runtime_security.TOKEN_HEADER: TOKEN}
+
+
+def make_client() -> TestClient:
+    return TestClient(api_app.create_app(), base_url=BASE_URL)
+
+
+class TestFTS5Search(unittest.TestCase):
+    def setUp(self):
+        self._clear()
+        self.addCleanup(self._clear)
+
+    def _clear(self):
+        with db.connect() as conn:
+            conn.execute("DELETE FROM notes")
+            conn.execute("DELETE FROM thread_messages")
+            conn.execute("DELETE FROM threads")
+            conn.execute("DELETE FROM memories")
+        semantic_memory.memory.reload()
+
+    def test_fts_tables_exist_and_memories_stay_encrypted_only(self):
+        with db.connect() as conn:
+            names = {
+                row["name"]
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+        self.assertIn("notes_fts", names)
+        self.assertIn("threads_fts", names)
+        self.assertIn("thread_messages_fts", names)
+        self.assertFalse(any("memories_fts" in n or "memory_fts" in n for n in names))
+
+        secret_fact = "User passport secret token ZQ99123 lives here"
+        with mock.patch.object(semantic_memory, "get_embedding", return_value=None):
+            semantic_memory.memory.add_memory(secret_fact, tags=["privacy"], topic="Identity")
+
+        with db.connect() as conn:
+            payloads = [r["payload"] for r in conn.execute("SELECT payload FROM memories").fetchall()]
+        self.assertEqual(len(payloads), 1)
+        self.assertNotIn("ZQ99123", payloads[0])
+
+    def test_search_all_across_chats_notes_and_ram_memories(self):
+        nid = notes.add_note("Quarterly roadmap review with Priya #planning")
+        threads.save({
+            "id": "th_fts_1",
+            "title": "Architecture roadmap session",
+            "createdAt": 1000,
+            "updatedAt": 2000,
+            "pinned": False,
+            "archived": False,
+            "model": "auto",
+            "messages": [
+                {"id": "m1", "role": "user", "content": "Let's finalize the roadmap milestones.", "ts": 1500},
+                {"id": "m2", "role": "assistant", "content": "Milestones locked for Q4.", "ts": 1600},
+            ],
+        })
+        threads.save({
+            "id": "th_fts_archived",
+            "title": "Archived roadmap chat",
+            "createdAt": 900,
+            "updatedAt": 950,
+            "pinned": False,
+            "archived": True,
+            "model": "auto",
+            "messages": [{"id": "ma1", "role": "user", "content": "roadmap old draft", "ts": 920}],
+        })
+        with mock.patch.object(semantic_memory, "get_embedding", return_value=None):
+            semantic_memory.memory.add_memory("Prefers Friday roadmap syncs", tags=["work"], topic="Schedule")
+
+        res = search_fts.search_all("roadmap")
+        self.assertTrue(res["ok"])
+        self.assertEqual([n["id"] for n in res["notes"]], [nid])
+        self.assertEqual([c["id"] for c in res["chats"]], ["th_fts_1"])
+        self.assertEqual(len(res["memories"]), 1)
+        self.assertIn("Friday roadmap syncs", res["memories"][0]["text"])
+
+        # Updating a note updates the FTS index automatically via triggers.
+        notes.update_note(nid, "Completely renamed brainstorm #ideas")
+        self.assertEqual(search_fts.search_notes("roadmap"), [])
+        self.assertEqual([n["id"] for n in search_fts.search_notes("brainstorm")], [nid])
+
+        # Special punctuation / unbalanced quotes must never break FTS5.
+        for tricky in ('"unmatched', "foo-bar:baz()", "100%", "OR AND NOT", "   "):
+            out = search_fts.search_all(tricky)
+            self.assertTrue(out["ok"])
+
+        client = make_client()
+        r_get = client.get("/api/search/all", params={"q": "Milestones"}, headers=AUTH_HEADERS)
+        self.assertEqual(r_get.status_code, 200)
+        self.assertEqual([c["id"] for c in r_get.json()["chats"]], ["th_fts_1"])
+
+        r_post = client.post("/api/threads/search", json={"q": "roadmap", "includeArchived": True}, headers=AUTH_HEADERS)
+        self.assertEqual(r_post.status_code, 200)
+        ids = {t["id"] for t in r_post.json()["threads"]}
+        self.assertEqual(ids, {"th_fts_1", "th_fts_archived"})
+
+
+class TestFastAPISidecarSecurityAndBridge(unittest.TestCase):
+    def test_security_host_origin_token_and_legacy_bridge(self):
+        client = make_client()
+
+        self.assertEqual(client.get("/api/health").status_code, 200)
+        self.assertEqual(client.get("/api/status").status_code, 401)
+        self.assertEqual(client.get("/api/search/all?q=test").status_code, 401)
+
+        bad_host = TestClient(api_app.create_app(), base_url=f"http://evil.com:{PORT}")
+        self.assertEqual(bad_host.get("/api/health").status_code, 403)
+
+        bad_origin = client.get("/api/status", headers={**AUTH_HEADERS, "Origin": "http://evil.com"})
+        self.assertEqual(bad_origin.status_code, 403)
+
+        good_origin = client.get("/api/status", headers={**AUTH_HEADERS, "Origin": BASE_URL})
+        self.assertEqual(good_origin.status_code, 200)
+        self.assertEqual(good_origin.headers.get("access-control-allow-origin"), BASE_URL)
+
+        # Legacy bridge route roundtrip
+        r_add = client.post("/api/notes/add", json={"text": "Legacy bridge note #m4"}, headers=AUTH_HEADERS)
+        self.assertEqual(r_add.status_code, 200)
+        nid = r_add.json()["id"]
+        try:
+            r_list = client.post("/api/notes/list", json={"n": 10}, headers=AUTH_HEADERS)
+            self.assertEqual(r_list.status_code, 200)
+            self.assertTrue(any(n["id"] == nid for n in r_list.json()["notes"]))
+        finally:
+            client.post("/api/notes/delete", json={"id": nid}, headers=AUTH_HEADERS)
+
+
+class TestStreamingThreadIsolation(unittest.TestCase):
+    def test_streaming_chat_keeps_taint_on_single_os_thread(self):
+        client = make_client()
+        seen = {"tids": [], "tainted_after_step": []}
+
+        def fake_stream(messages):
+            prompt = messages[-1]["content"]
+            t0 = threading.get_ident()
+            seen["tids"].append(t0)
+            if "taint-me" in prompt:
+                tool_policy.label_output("read_url", "https://untrusted.example")
+                yield "first "
+                seen["tids"].append(threading.get_ident())
+                seen["tainted_after_step"].append(tool_policy.is_tainted())
+                yield "second"
+                seen["tids"].append(threading.get_ident())
+                seen["tainted_after_step"].append(tool_policy.is_tainted())
+            else:
+                yield "clean-ok"
+
+        with mock.patch.object(server, "ask_ai_stream", side_effect=fake_stream), \
+                mock.patch.object(server, "speak", return_value=True):
+            with client.stream(
+                "POST",
+                "/api/chat",
+                json={
+                    "messages": [{"role": "user", "content": "please taint-me explain"}],
+                    "stream": True,
+                    "clientSpeech": True,
+                },
+                headers=AUTH_HEADERS,
+            ) as resp:
+                self.assertEqual(resp.status_code, 200)
+                body_text = "".join(resp.iter_text())
+
+            self.assertIn('"token": "first "', body_text)
+            self.assertIn('"token": "second"', body_text)
+            self.assertIn('"done": true', body_text)
+            self.assertEqual(len(set(seen["tids"])), 1)
+            self.assertEqual(seen["tainted_after_step"], [True, True])
+
+            # Subsequent clean request starts untainted even on a fresh thread.
+            seen["tids"].clear()
+            with client.stream(
+                "POST",
+                "/api/chat",
+                json={
+                    "messages": [{"role": "user", "content": "just explain clouds"}],
+                    "stream": True,
+                    "clientSpeech": True,
+                },
+                headers=AUTH_HEADERS,
+            ) as clean_resp:
+                self.assertEqual(clean_resp.status_code, 200)
+                clean_text = "".join(clean_resp.iter_text())
+            self.assertIn("clean-ok", clean_text)
+
+
+class TestWebSockets(unittest.TestCase):
+    def test_ws_events_auth_initial_status_and_live_push(self):
+        client = make_client()
+        ws_base = f"ws://127.0.0.1:{PORT}"
+
+        with self.assertRaises(WebSocketDisconnect):
+            with client.websocket_connect(f"{ws_base}/ws/events"):
+                pass
+
+        with self.assertRaises(WebSocketDisconnect):
+            with client.websocket_connect(f"ws://evil.com:{PORT}/ws/events?token={TOKEN}"):
+                pass
+
+        with self.assertRaises(WebSocketDisconnect):
+            with client.websocket_connect(
+                f"{ws_base}/ws/events?token={TOKEN}",
+                headers={"Origin": "http://evil.com"},
+            ):
+                pass
+
+        with client.websocket_connect(f"{ws_base}/ws/events?token={TOKEN}") as ws:
+            first = ws.receive_json()
+            self.assertEqual(first["type"], "status")
+            self.assertTrue(first["data"]["ok"])
+
+            ws.send_json({"type": "ping"})
+            pong = ws.receive_json()
+            self.assertEqual(pong["type"], "pong")
+
+            events.publish("speaking", {"speaking": True})
+            ev = ws.receive_json()
+            self.assertEqual(ev["type"], "speaking")
+            self.assertEqual(ev["data"], {"speaking": True})
+
+    def test_ws_voice_turn_streaming_and_stop(self):
+        client = make_client()
+        ws_base = f"ws://127.0.0.1:{PORT}"
+
+        with self.assertRaises(WebSocketDisconnect):
+            with client.websocket_connect(f"{ws_base}/ws/voice"):
+                pass
+
+        def fake_voice_stream(messages):
+            yield "Hello "
+            yield "Maher."
+
+        with mock.patch.object(server, "ask_ai_stream", side_effect=fake_voice_stream), \
+                mock.patch.object(server, "speak", return_value=True):
+            with client.websocket_connect(f"{ws_base}/ws/voice?token={TOKEN}") as ws:
+                ready = ws.receive_json()
+                self.assertEqual(ready["type"], "ready")
+
+                ws.send_json({"type": "turn", "text": "say hi quickly", "clientSpeech": True})
+                frames = []
+                while True:
+                    msg = ws.receive_json()
+                    frames.append(msg)
+                    if msg["type"] in ("done", "error"):
+                        break
+                tokens = "".join(
+                    f["data"].get("token", "") for f in frames if f["type"] == "token"
+                )
+                self.assertEqual(tokens, "Hello Maher.")
+                self.assertEqual(frames[-1]["type"], "done")
+
+                ws.send_json({"type": "stop"})
+                stopped = ws.receive_json()
+                self.assertEqual(stopped["type"], "stopped")
+                self.assertTrue(stopped["data"]["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

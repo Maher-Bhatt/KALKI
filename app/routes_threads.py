@@ -2,6 +2,7 @@
 
 from typing import Any, Callable, Dict, Optional, Tuple
 
+import search_fts
 import threads
 
 Result = Tuple[Dict[str, Any], int]
@@ -45,10 +46,22 @@ def clear_threads(body: Dict[str, Any]) -> Result:
     return {"ok": True}, 200
 
 
+def search_threads(body: Dict[str, Any]) -> Result:
+    q = str(body.get("q") or body.get("query") or "").strip()
+    limit = body.get("limit", 20)
+    include_archived = bool(body.get("includeArchived"))
+    return {
+        "ok": True,
+        "query": q,
+        "threads": search_fts.search_chats(q, limit=limit, include_archived=include_archived),
+    }, 200
+
+
 POST_ROUTES: Dict[str, Callable[[Dict[str, Any]], Result]] = {
     "/api/threads/list": list_threads,
     "/api/threads/save": save_thread,
     "/api/threads/truncate": truncate_thread,
     "/api/threads/delete": delete_thread,
     "/api/threads/clear": clear_threads,
+    "/api/threads/search": search_threads,
 }

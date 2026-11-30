@@ -110,6 +110,63 @@ MIGRATIONS: List[Tuple[int, str]] = [
     );
     CREATE INDEX focus_sessions_started ON focus_sessions (started);
     """),
+    (6, """
+    CREATE VIRTUAL TABLE notes_fts USING fts5(
+        text,
+        tags,
+        content='notes',
+        content_rowid='id',
+        tokenize='unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes BEGIN
+        INSERT INTO notes_fts(rowid, text, tags) VALUES (new.id, new.text, new.tags);
+    END;
+    CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes BEGIN
+        INSERT INTO notes_fts(notes_fts, rowid, text, tags) VALUES ('delete', old.id, old.text, old.tags);
+    END;
+    CREATE TRIGGER notes_fts_au AFTER UPDATE ON notes BEGIN
+        INSERT INTO notes_fts(notes_fts, rowid, text, tags) VALUES ('delete', old.id, old.text, old.tags);
+        INSERT INTO notes_fts(rowid, text, tags) VALUES (new.id, new.text, new.tags);
+    END;
+    INSERT INTO notes_fts(notes_fts) VALUES('rebuild');
+
+    CREATE VIRTUAL TABLE threads_fts USING fts5(
+        id UNINDEXED,
+        title,
+        tokenize='unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER threads_fts_ai AFTER INSERT ON threads BEGIN
+        INSERT INTO threads_fts(rowid, id, title) VALUES (new.rowid, new.id, new.title);
+    END;
+    CREATE TRIGGER threads_fts_ad AFTER DELETE ON threads BEGIN
+        DELETE FROM threads_fts WHERE rowid = old.rowid;
+    END;
+    CREATE TRIGGER threads_fts_au AFTER UPDATE ON threads BEGIN
+        DELETE FROM threads_fts WHERE rowid = old.rowid;
+        INSERT INTO threads_fts(rowid, id, title) VALUES (new.rowid, new.id, new.title);
+    END;
+    INSERT INTO threads_fts(rowid, id, title) SELECT rowid, id, title FROM threads;
+
+    CREATE VIRTUAL TABLE thread_messages_fts USING fts5(
+        thread_id UNINDEXED,
+        msg_id UNINDEXED,
+        content,
+        content='thread_messages',
+        content_rowid='pos',
+        tokenize='unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER thread_messages_fts_ai AFTER INSERT ON thread_messages BEGIN
+        INSERT INTO thread_messages_fts(rowid, thread_id, msg_id, content) VALUES (new.pos, new.thread_id, new.msg_id, new.content);
+    END;
+    CREATE TRIGGER thread_messages_fts_ad AFTER DELETE ON thread_messages BEGIN
+        INSERT INTO thread_messages_fts(thread_messages_fts, rowid, thread_id, msg_id, content) VALUES ('delete', old.pos, old.thread_id, old.msg_id, old.content);
+    END;
+    CREATE TRIGGER thread_messages_fts_au AFTER UPDATE ON thread_messages BEGIN
+        INSERT INTO thread_messages_fts(thread_messages_fts, rowid, thread_id, msg_id, content) VALUES ('delete', old.pos, old.thread_id, old.msg_id, old.content);
+        INSERT INTO thread_messages_fts(rowid, thread_id, msg_id, content) VALUES (new.pos, new.thread_id, new.msg_id, new.content);
+    END;
+    INSERT INTO thread_messages_fts(thread_messages_fts) VALUES('rebuild');
+    """),
 ]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 

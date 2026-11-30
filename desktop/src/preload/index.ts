@@ -16,6 +16,9 @@ const kalki = {
   platform: process.platform,
   sidecar: () => ipcRenderer.invoke('kalki:sidecar'),
   onSidecar: (fn: Listener<unknown>) => subscribe('kalki:sidecar', fn),
+  events: {
+    on: (fn: Listener<unknown>) => subscribe('kalki:event', fn),
+  },
   get: (path: string) => ipcRenderer.invoke('kalki:request', 'GET', path),
   post: (path: string, body?: unknown) => ipcRenderer.invoke('kalki:request', 'POST', path, body),
   chat: {
