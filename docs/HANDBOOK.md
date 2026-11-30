@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-11-30 (chat sync) · branch `feat/phase-1-backend`
+Last updated: 2026-11-30 (M2 accounts online) · branch `feat/phase-1-backend`
 
 ---
 
@@ -202,33 +202,38 @@ Done and pushed on `feat/phase-1-backend`:
   propagate, and clean sign-out (pauses sync, aborts active streams, clears renderer chat
   state). Respects `--user-data-dir` when overridden.
 
+- Round 6 (2026-11-30, M2): account site deployed to Vercel (`kalki-account`, custom domain
+  `https://www.getkalki.xyz` + `getkalki.xyz`), Clerk Production instance live with own
+  Google + GitHub OAuth apps, `ACCOUNT_URL` updated to `https://www.getkalki.xyz` for packaged
+  builds, `AuthWindow.tsx` matched to Google + GitHub + Email, and Neon Postgres rate limiting
+  added to `/api/desktop/*` (`web/lib/rateLimit.ts`).
+
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
 open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
 window when signed out, kalki:// hand-off rejecting a stale link, provider shortcut reaching
-Google. Full real sign-in with the owner's Google account verified (2026-11-30):
-browser → kalki:// → signed in → app opened in new-account setup. Two-profile chat sync
-verified end to end (2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR` + `--user-data-dir`
-instances signed in to the same account (automatic 60 s pull, edit-and-resend truncation
-sync, deletion propagation, lightweight `summary`/`since`/`ids` queries, legacy-claim notice
-in Settings, clean sign-out, shared-PC chat list filtering and foreign-thread upload/delete
-block). Not yet verified: setup answers saving to the account, and a returning sign-in
-restoring them. Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech with
-a live mic, packaged build.
+Google. Full real sign-in with the owner's Google account verified (2026-11-30) on both dev
+and Production (`https://www.getkalki.xyz`). Two-profile chat sync verified end to end
+(2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR` + `--user-data-dir` instances signed in
+to the same account (automatic 60 s pull, edit-and-resend truncation sync, deletion
+propagation, lightweight `summary`/`since`/`ids` queries, legacy-claim notice in Settings,
+clean sign-out, shared-PC chat list filtering and foreign-thread upload/delete block). Not yet
+verified: setup answers saving to the account and returning sign-in restoring them (M1 Owner
+check); desktop app signing in and syncing against `https://www.getkalki.xyz` after merge to
+`main`; multi-monitor, 125/150 % DPI edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Confirm account profile save/restore:** owner finishes the pet's setup, signs out
-   (Settings → Account), signs back in; setup must be skipped and name/persona/talk key restored.
-   Check with the CDP helper (§5) that `account.get()` shows `profile.onboarded: true`.
-2. **Put the account site online:** deploy `web/` to Vercel (free), Clerk production instance
-   with our own Google/GitHub/Discord/Microsoft OAuth apps (owner creates them), set
-   `KALKI_ACCOUNT_URL`/`ACCOUNT_URL` for packaged builds (`desktop/src/main/account.ts`).
-3. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
+1. **Finish M1 + M2 verification:** owner confirms profile save/restore (finish setup, sign out,
+   sign back in); merge `feat/phase-1-backend` → `main` so Vercel deploys rate limits, then test
+   desktop sign-in + chat sync against `https://www.getkalki.xyz`.
+2. **M3 Hosted AI (`docs/ROADMAP.md`):** `/api/desktop/ai/chat` streaming proxy + per-user daily
+   quotas in Neon + "KALKI Cloud" provider in Python.
+3. **M4 Phase 0 backend:** FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
    thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
-4. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
-5. Port classic screens (Today, Memory, Workbench, Security) into the new app.
-6. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
-   Electron fuses, lean PyInstaller `--onedir` sidecar, register `kalki://` in the installer.
+4. **M5 Finish desktop app:** Notch notifications (coalesce bursts within 6 s), approvals inline
+   in the notch, port classic screens (Today, Memory, Workbench, Security), Ctrl+K palette,
+   memory sync, wake word.
+5. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 
@@ -260,15 +265,17 @@ Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance onl
 - Offline with a saved sign-in: the app opens with the cached user ("Offline").
 - Development registers `kalki://` in HKCU pointing at the repo's Electron.
 
+**Done (M2, 2026-11-30)**
+- Production account site live on Vercel (`kalki-account`, `https://www.getkalki.xyz`), Clerk
+  Production instance on `getkalki.xyz` with Google + GitHub OAuth apps (3rd free slot open;
+  email required, phone/username off).
+- Packaged `ACCOUNT_URL` in `desktop/src/main/account.ts` set to `https://www.getkalki.xyz`.
+- Neon Postgres rate limiting (`web/lib/rateLimit.ts`) active on `/api/desktop/*` (`token`,
+  `me`, `profile`, `threads`).
+
 **Not done yet**
-- Production: a real domain for the account site (deploy `web/` to Vercel), Clerk production
-  instance with our own Google/GitHub/Discord/Microsoft OAuth apps, `ACCOUNT_URL` for packaged
-  builds (placeholder `https://account.kalki.app` in `account.ts`).
-- Token revocation / "sign out everywhere" needs a database (Neon).
+- Token revocation / "sign out everywhere" needs a database table (Neon).
 - Memories don't sync yet (chats now sync via Neon + per-user keys, §10).
-- Dev instance settings (changed 2026-11-30 via `clerk config patch`): phone and username
-  are not used at sign-up (Clerk can't SMS India numbers on this plan); email is required;
-  Google, GitHub, Discord, Microsoft and Apple are on.
 
 **KALKI Cloud (later, low cost):** Neon for data, Groq free tier for a hosted AI proxy, GitHub
 Releases for installers and updates, Razorpay (India) + Lemon Squeezy (international), Azure

@@ -1,5 +1,6 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { pullThreads, pushThreads } from "@/lib/chatStore";
+import { rateLimit } from "@/lib/rateLimit";
 
 const noStore = { "Cache-Control": "no-store" };
 
@@ -7,6 +8,8 @@ const noStore = { "Cache-Control": "no-store" };
 export async function GET(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const limited = await rateLimit(request, "threads", 120, 60_000, userId);
+  if (limited) return limited;
   const after = Number(new URL(request.url).searchParams.get("after") ?? "0");
   try {
     const page = await pullThreads(userId, Number.isFinite(after) && after >= 0 ? Math.floor(after) : 0);
@@ -21,6 +24,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const limited = await rateLimit(request, "threads", 120, 60_000, userId);
+  if (limited) return limited;
   let body: { threads?: unknown };
   try {
     body = await request.json();

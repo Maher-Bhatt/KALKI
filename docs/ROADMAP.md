@@ -22,17 +22,14 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - **Done when:** two-profile sandbox test passes for create, edit-and-resend, delete and a
   second account on the same PC (verified); profile restore confirmed; all checks green.
 
-## M2 · Put accounts online (free tier)
-- Deploy `web/` to **Vercel** (free) — `kalki-account.vercel.app` first; a real domain later.
-- Clerk **production** instance; own OAuth apps for Google, GitHub, Discord, Microsoft.
-- Set all env vars on Vercel (Clerk keys, `KALKI_DESKTOP_SECRET`, `KALKI_DATA_KEY`,
-  `DATABASE_URL`). Back up `KALKI_DATA_KEY` and `KALKI_DESKTOP_SECRET` in a password manager.
-- `ACCOUNT_URL` for packaged builds points at the deployed site.
-- Basic protection on `/api/desktop/*`: rate limits per user/IP (Upstash free or Vercel
-  firewall), request size limits already exist.
-- **Owner:** create the Vercel account and the OAuth apps in each provider's console
-  (guided step by step), approve the Clerk production switch.
-- **Done when:** a packaged-style build signs in against the hosted site and syncs chats.
+## M2 · Put accounts online (free tier, ready to test hosted)
+- [x] Deploy `web/` to **Vercel** (free) — live at `https://www.getkalki.xyz` (`getkalki.xyz` redirects 308 → `www.getkalki.xyz`).
+- [x] Clerk **production** instance on `getkalki.xyz`; own OAuth apps for Google and GitHub (free tier allows up to 3 social providers; Discord/Microsoft left off in `AuthWindow.tsx` for now).
+- [x] Set all env vars on Vercel (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `KALKI_DESKTOP_SECRET`, `KALKI_DATA_KEY`, `DATABASE_URL`). `KALKI_DATA_KEY` and `KALKI_DESKTOP_SECRET` backed up by owner.
+- [x] `ACCOUNT_URL` for packaged builds points at `https://www.getkalki.xyz`.
+- [x] Basic protection on `/api/desktop/*`: fixed-window rate limits per user/IP backed by Neon (`web/lib/rateLimit.ts`), request size limits already exist.
+- [x] **Owner:** created the Vercel project, bought `getkalki.xyz`, registered Google + GitHub OAuth apps, switched Clerk to Production, verified live Google sign-in.
+- **Done when:** a packaged-style build (or `KALKI_ACCOUNT_URL=https://www.getkalki.xyz`) signs in against the hosted site and syncs chats.
 
 ## M3 · Hosted AI — "no API keys needed"
 - Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider

@@ -1,7 +1,10 @@
 import { redeemCode } from "@/lib/desktopAuth";
+import { rateLimit } from "@/lib/rateLimit";
 
 /** The desktop app redeems its one-time code (plus the verifier only it holds) for a desktop token. */
 export async function POST(request: Request) {
+  const limited = await rateLimit(request, "token", 20, 60_000);
+  if (limited) return limited;
   let body: unknown;
   try {
     body = await request.json();
