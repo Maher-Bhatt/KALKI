@@ -6,6 +6,13 @@ Boots the real server in-process against a throwaway profile. Side effects are
 stubbed: no speech, no browser, no AI calls, no update downloads. Nothing here
 reads a real Wi-Fi key: netsh is always faked.
 """
+
+import os as _os
+import sys as _sys
+
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolation  # noqa: E402,F401  Before anything from the app: a throwaway profile.
+
 import ast
 import http.client
 import json
@@ -54,6 +61,7 @@ updater.start_update_daemon = lambda *a, **k: None
 
 import server  # noqa: E402
 
+server._original_speak = getattr(server, "_original_speak", server.speak)  # kept for tests of speak itself
 server.speak = lambda *a, **k: None
 _real_ask_ai = server.ask_ai
 _real_ask_ai_stream = server.ask_ai_stream
@@ -618,9 +626,16 @@ class HonestUi(unittest.TestCase):
         self.assertNotIn("act.ts", text)
 
     def test_banner_can_approve_from_any_screen(self):
-        text = open(os.path.join(APP, "ui", "features", "shell.js"), encoding="utf-8", errors="replace").read()
-        for piece in ("approvals.list", "approvals.decide", "a.description", "'Approve'", "'Deny'"):
-            self.assertIn(piece, text)
+        def read(*parts):
+            return open(os.path.join(APP, "ui", *parts), encoding="utf-8", errors="replace").read()
+
+        shell, card, state = read("features", "shell.js"), read("components", "approval.js"), read("state", "approvals.js")
+        self.assertIn("approvalCard(", shell)
+        self.assertIn("approvalCard(", read("features", "ask.js"))
+        for piece in ("item?.description", "'Approve'", "'Deny'"):
+            self.assertIn(piece, card)
+        for piece in ("api.list()", "api.decide(id, decision)"):
+            self.assertIn(piece, state)
 
     def test_wifi_tab_is_wired(self):
         text = open(os.path.join(APP, "ui", "features", "security.js"), encoding="utf-8", errors="replace").read()
@@ -1088,11 +1103,11 @@ class CommandBehaviour(unittest.TestCase):
         self.assertEqual(server.taskmod.list_reminders()[0]["text"], "Call Mom")
 
     def test_reminder_without_a_time_becomes_a_task(self):
-        self.assertIn("logged as task", self.say("remind me to Call Mom"))
+        self.assertIn("added it as task", self.say("remind me to Call Mom"))
         self.assertEqual(self.open_tasks(), ["Call Mom"])
 
     def test_listing_reminders(self):
-        self.assertIn("No active reminders", self.say("list reminders"))
+        self.assertIn("No reminders set", self.say("list reminders"))
         self.say("remind me to stretch in 10 minutes")
         self.assertIn("1 reminder.", self.say("my reminders"))
 
@@ -1104,6 +1119,10 @@ class CommandBehaviour(unittest.TestCase):
         self.assertIn("Buy Paint", self.say("show my notes"))
         self.assertIn("Buy Paint", self.say("search notes for paint"))
         self.assertIn("Buy Paint", self.say("notes this week"))
+        for number in range(6):
+            server.notesmod.add_note(f"older filler {number}")
+        server.notesmod.add_note("Newest Thing")
+        self.assertIn("Newest Thing", self.say("notes this week"))
         self.assertIsInstance(self.say("notes from yesterday"), str)
         server.notesmod.delete_note(recent["id"])
 
@@ -1389,7 +1408,7 @@ class HistoryAndActivity(unittest.TestCase):
         act_id = server.add_activity("did a thing", "test", reversible=True, undo_fn=lambda: calls.append(1))
         listed = {a["id"]: a for a in json.loads(request("POST", "/api/activity/list", {}, AUTH)[2])["activities"]}
         self.assertTrue(listed[act_id]["reversible"])
-        with mock.patch.object(server, "_activity_log", []):  # what a restart looks like
+        with mock.patch.object(server.activity, "items", []):  # what a restart looks like
             listed = {a["id"]: a for a in json.loads(request("POST", "/api/activity/list", {}, AUTH)[2])["activities"]}
             self.assertEqual(listed[act_id]["action"], "did a thing")
             self.assertFalse(listed[act_id]["reversible"])
@@ -1528,7 +1547,7 @@ class StaticSafety(unittest.TestCase):
 
     def test_silent_except_count_can_only_go_down(self):
         """`except: pass` hides real failures. Lower this number as they get fixed."""
-        budget = 165
+        budget = 149
         count = 0
         for path in self._files():
             tree = ast.parse(open(path, encoding="utf-8", errors="replace").read())

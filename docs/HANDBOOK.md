@@ -1,0 +1,344 @@
+# KALKI Handbook — read this first
+
+The single source of truth for anyone (human or AI agent) working on KALKI v2. Keep it
+current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
+same commit.** If something here contradicts the code, the code wins — fix this file.
+
+Last updated: 2026-11-30 (chat sync) · branch `feat/phase-1-backend`
+
+---
+
+## 1. What we're building
+
+KALKI is turning from a Python desktop assistant (v1.5) into a **sellable, Dexter-class
+desktop companion** (v2): a calm main window, a **notch** at the top of the screen, a
+**desktop pet** that lives on screen, **hold-to-talk** from anywhere, and later accounts,
+billing and a hosted AI service so users never need their own API keys.
+
+Owner: Maher Bhatt. Product decisions are his; ask before changing direction.
+
+### The reference app, and the rule about it
+Dexter (Dexter Forge Inc., installed at `C:\Users\maher\AppData\Local\Programs\Dexter`) is the
+quality bar. We **study its behaviour** (window flags, interaction patterns, timings, settings
+shape) and **write everything ourselves**. Never copy its code, images, sprites, sounds,
+fonts, names (Dex, Toxic/Cutie/NPC…) or copy text, and don't make KALKI look like a clone. This
+protects a product we intend to sell. Before launch a lawyer reviews Dexter's EULA against
+how the study was done.
+
+---
+
+## 2. Architecture
+
+```
+desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Python, local service)
+ ├─ main process: windows, tray, hotkey, prefs, sidecar  ──HTTP──▶  server.py on 127.0.0.1:PORT
+ │    every API call goes through here (token never in pages)       + listener.py (wake word)
+ ├─ ?win=main   main window (Home, Settings)                        SQLite store (db.py), DPAPI vault
+ ├─ ?win=notch  notch overlay + the voice engine                    tool_policy / approvals
+ └─ ?win=pet    pet overlay + pet-led setup                         personas, voice_turn, research…
+```
+
+- **Python stays the brain.** 145+ routes, security, vault, AI routing, voice, research,
+  skills. Plan: move `server.py` to FastAPI (Phase 0, see `KALKI_V2_PLAN.md` §4) without
+  changing the API contract.
+- **Electron is the body.** One renderer bundle, three windows chosen by `?win=`.
+  `index.html` (main, with boot splash) and `overlay.html` (notch/pet, transparent).
+- **Sidecar supervisor** (`desktop/src/main/sidecar.ts`) attaches to a running KALKI on the
+  configured port or starts `server.py` + `listener.py` with the repo `.venv`, and stops only
+  what it started. Token: `%APPDATA%\KALKI\data\api_token.txt` (or `KALKI_SANDBOX_DATA_DIR`).
+- **Security model (don't weaken):** sandboxed renderers, `contextIsolation`, no
+  `nodeIntegration`, strict CSP, IPC accepts only `/api/...` paths and GET/POST, no popups or
+  navigation, http(s) links open in the user's browser. Overlays are click-through except
+  elements marked `data-hit`.
+
+### Key files
+| Area | File |
+|---|---|
+| App lifecycle, windows, tray, IPC, dock/carry | `desktop/src/main/index.ts` |
+| Service attach/launch, token, streaming | `desktop/src/main/sidecar.ts` |
+| Desktop prefs (talk key, pet, notch, login start) | `desktop/src/main/prefs.ts` → `%APPDATA%\kalki-desktop\desktop.json` |
+| Global key/mouse hook (uiohook-napi) | `desktop/src/main/hotkey.ts` |
+| Page bridge (typed) | `desktop/src/preload/index.ts`, `desktop/src/renderer/src/lib/bridge.ts` |
+| Voice engine (record → transcribe → chat → speak) | `desktop/src/renderer/src/audio/voiceEngine.ts` |
+| Procedural sounds | `desktop/src/renderer/src/audio/sfx.ts` |
+| Pet art + animations | `desktop/src/renderer/src/pet/Mascot.tsx`, `pet.css` |
+| Pet behaviour, drag, dock, poke | `desktop/src/renderer/src/pet/PetWindow.tsx` |
+| Pet-led first run | `desktop/src/renderer/src/pet/Onboarding.tsx` |
+| Notch | `desktop/src/renderer/src/notch/NotchWindow.tsx` |
+| Main window shell / Home / Settings | `components/Shell.tsx`, `pages/Home.tsx`, `pages/Settings.tsx` |
+| Personas (Buddy/Savage/Calm) | `app/persona.py`, `app/ui/lib/persona.js` |
+| Account (desktop): browser sign-in, kalki://, encrypted token | `desktop/src/main/account.ts` |
+| Sign-in window (signed out) | `desktop/src/renderer/src/pages/AuthWindow.tsx` |
+| Account site (Next.js + Clerk) | `web/` — `lib/desktopAuth.ts`, `lib/profile.ts`, `lib/chatStore.ts`, `app/desktop/*`, `app/api/desktop/*` |
+| Dev/test helpers | `tools/dev/` (sandboxed service runner, CDP eval and screenshot) |
+
+---
+
+## 3. Design language
+
+- **Surfaces:** plain near-black. `void #0a0a0a`, `base #0f0f0f`, `raised #141414`,
+  `overlay #1b1b1b`. Hairlines `#1c1c1c`/`#262626` or `inset 0 -1px rgba(255,255,255,.06)`.
+- **Text:** `#ededed` / `#c9c9c9` / muted `#8f8f8f` / faint `#6b6b6b`.
+- **One accent:** KALKI filament `#efe3cf` (on-accent `#141210`). Status: ok `#5fb87a`, warn
+  `#d99a4e`, danger `#e06a5f`. Tokens live in `desktop/src/renderer/src/styles.css` (`@theme`).
+- **Type:** Segoe UI Variable (UI), Cascadia Mono for labels, metrics and section headers
+  (uppercase, wide tracking).
+- **Layout grammar:** settings and lists are hairline-ruled rows (label + hint left, control
+  right), not stacked cards. Notch tiles are 18px-radius blocks on black.
+- **Motion:** purposeful and short; everything respects `prefers-reduced-motion`.
+- **Mascot (v2, chosen for the owner):** a small hovering companion bot. Warm-white shell,
+  dark glass visor whose glowing eyes carry every expression (open, happy, sleep, listen,
+  think dots, surprised, annoyed, sad, squint, talking equaliser), gamer headphones with
+  saffron rings, a saffron flame crest (KALKI's flame), floating mitts, thruster glow. Never
+  reuse another product's character. Art: `pet/Mascot.tsx`; motion: `pet/pet.css`.
+- **Glass:** the main window uses real Windows 11 acrylic (`backgroundMaterial`) with a
+  translucent base and saffron/teal blooms (`styles.css`, `.glass-panel`, `.glass-card`).
+  Overlays can't blur the desktop, so the notch uses smoked glass (gradients, lit edges).
+- **Sound:** synthesised in `sfx.ts`, quiet, never audio files from elsewhere.
+- **Honesty rule:** no fake UI. Every dot, number and state comes from the service, the
+  voice engine or prefs. If something isn't connected, say so.
+
+---
+
+## 4. Behaviour specs (what "done" looks like)
+
+**Pet**
+- Idle habits every 7–15 s, weighted, with cooldowns: look left/right, clean glasses (≥4 min
+  apart), stretch (≥3 min), wander 80–220 px (≥90 s).
+- Naps after 120 s of no keyboard/mouse (`powerMonitor`), wakes on activity.
+- Click → talk toggle. 5 clicks in 3 s → annoyed + walks off. Right-click → menu.
+- Drag: held by the head, swings with horizontal speed (±40°), thud on landing.
+- Drop with the cursor ≤48 px from the top and ≤160 px from centre → docks in the notch.
+- Docked: sleeps in the collapsed notch; in the open notch a "Wake up" chip. Pressing it
+  starts a carry (main process follows the cursor until the left button is released);
+  releasing back over the notch re-docks.
+- Voice states: ears up while listening, dots while thinking, mouth follows real audio level.
+
+**Notch**
+- Resting 130×28 black tab (150×36 with the pet docked, its sleeping head peeking up from
+  inside); 320×32 with waveform + heard/reply while talking. Opens into a 540×288 smoked-glass
+  panel with a spring morph. Notch window is 600×340.
+- Opens on hover; closes 380 ms after the cursor leaves (main process watches the cursor).
+- Tiles: Talk, Now playing (+controls), Focus 25:00, Next event, Approvals, This PC, Mail.
+  Chat tab: last exchange + typed question (takes focus only while typing).
+- Modes: Always / Only on hover / Off.
+
+**Voice**
+- Hold the talk key (any key except Esc/Enter/Backspace/Tab, or Middle/Mouse 4/Mouse 5).
+- 16 kHz mono via AudioWorklet → `/api/voice/transcribe` (Groq/OpenAI Whisper if keys, else
+  free Google STT) → `/api/chat` (`source: voice-mode`, `clientSpeech: true`) →
+  `/api/voice/speak` (edge-tts, free) → played with live level. Pressing again interrupts.
+
+**First run (pet-led)** hello → name → persona → talk key (captured live) → try it → done.
+No API keys asked. Replay from Settings → "Meet the pet again".
+
+---
+
+## 5. How to run and test
+
+```powershell
+# Python side (once)
+python -m venv .venv; .venv\Scripts\pip install -r app/requirements.txt -c app/requirements.lock.txt -r requirements-dev.txt
+.venv\Scripts\python -m pytest            # must stay green (~600 tests)
+
+# Desktop
+cd desktop; npm install; npm run build; npx electron .
+npm run typecheck                         # both tsconfigs
+```
+
+**Never test against the owner's real profile.** Run an isolated service on another port
+with `KALKI_SANDBOX_DATA_DIR` set (server.py supports it), then start Electron with
+`KALKI_PORT=<port>` and the same `KALKI_SANDBOX_DATA_DIR`. A reusable runner lived in the
+session scratchpad (`run_ui_review.py`); recreate it from this description if missing:
+set APPDATA/HOME to a temp dir, `KALKI_TEST=1`, `KALKI_SANDBOX_DATA_DIR`, import `server`,
+stub `server.speak`, serve `server.Handler` on the port without calling `main()`.
+
+Debugging pages: launch Electron with `--remote-debugging-port=9333` (test runs only) and
+evaluate in a page through CDP (`http://127.0.0.1:9333/json`).
+
+Gotchas learned the hard way:
+- Sandboxed preloads must be **CommonJS** (`out/preload/index.js`).
+- TypeScript 7 removed `baseUrl`; paths must be `./`-relative.
+- A click-through overlay doesn't get `mouseleave` when the cursor jumps out; the main
+  process polls the cursor instead. Don't restart a pending close timer on every poll.
+- During a drag, lock the overlay hit (`lockOverlayHit`) or the window turns click-through
+  and loses the mouse-up.
+- Focused windows can cover non-focusable topmost ones on Windows; overlays use the
+  `screen-saver` level and are raised on main-window focus.
+- **Overlay click-through is decided in the main process**: pages report their `data-hit`
+  rectangles, main checks the real cursor 25×/s. Mouse-move tracking alone left invisible
+  areas catching clicks ("clicking elsewhere jumps to KALKI").
+- **Never move the pet with `setPosition`**: at 125/150 % scaling Windows slowly grows
+  frameless windows. Use `placePet()` (setBounds with the fixed size).
+- Electron's userData is forced to `%APPDATA%\KALKI\desktop`; by default it would write
+  caches into the Python service's data folder `%APPDATA%\KALKI`.
+
+---
+
+## 6. Status (keep this current)
+
+Done and pushed on `feat/phase-1-backend`:
+- v2 plan (`docs/KALKI_V2_PLAN.md`), this handbook.
+- Personas Buddy / Savage / Calm + humour, reply length, notes (Python + classic UI + tests).
+- Electron app: supervisor, tray/background mode, plain near-black UI, Home (voice orb +
+  chat), native Settings, notch, pet with habits/drag/dock/carry, hold-to-talk, pet-led setup,
+  procedural sounds.
+
+- Round 3 (2026-11-30): new companion bot, compact smoked-glass notch with peeking docked pet,
+  acrylic main window with greeting, quick actions and live cards; fixed click-stealing,
+  pet window size drift at 150 %, and Electron writing into the service's data folder.
+
+- Round 4 (2026-11-30): accounts. `web/` account site on Clerk, desktop sign-in through the
+  browser with a kalki:// hand-back, sign-in-only window when signed out, profile restore vs
+  first-run setup per account.
+
+- Round 5 (2026-11-30): desktop chat sync (`desktop/src/main/sync.ts`). Pulls and pushes
+  encrypted threads with `/api/desktop/threads` on sign-in, after each finished chat, after
+  voice replies, every 60 s, and via "Sync now" in Settings → Account. Uses per-account
+  `sync-<userId>.json` state, `sync-owners.json` shared-PC privacy (filtering `/api/threads/list`,
+  blocking cross-account saves/deletes/truncations in `index.ts`, and showing a Settings
+  notice when first sync claims pre-existing unowned chats), lightweight `summary`/`since`/`ids`
+  thread queries, `replaceMessages: true` on pulled saves so edit-and-resend truncations
+  propagate, and clean sign-out (pauses sync, aborts active streams, clears renderer chat
+  state). Respects `--user-data-dir` when overridden.
+
+Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
+open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
+window when signed out, kalki:// hand-off rejecting a stale link, provider shortcut reaching
+Google. Full real sign-in with the owner's Google account verified (2026-11-30):
+browser → kalki:// → signed in → app opened in new-account setup. Two-profile chat sync
+verified end to end (2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR` + `--user-data-dir`
+instances signed in to the same account (automatic 60 s pull, edit-and-resend truncation
+sync, deletion propagation, lightweight `summary`/`since`/`ids` queries, legacy-claim notice
+in Settings, clean sign-out, shared-PC chat list filtering and foreign-thread upload/delete
+block). Not yet verified: setup answers saving to the account, and a returning sign-in
+restoring them. Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech with
+a live mic, packaged build.
+
+## 7. Next (in order, unless the owner says otherwise)
+
+1. **Confirm account profile save/restore:** owner finishes the pet's setup, signs out
+   (Settings → Account), signs back in; setup must be skipped and name/persona/talk key restored.
+   Check with the CDP helper (§5) that `account.get()` shows `profile.onboarded: true`.
+2. **Put the account site online:** deploy `web/` to Vercel (free), Clerk production instance
+   with our own Google/GitHub/Discord/Microsoft OAuth apps (owner creates them), set
+   `KALKI_ACCOUNT_URL`/`ACCOUNT_URL` for packaged builds (`desktop/src/main/account.ts`).
+3. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
+   thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
+4. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
+5. Port classic screens (Today, Memory, Workbench, Security) into the new app.
+6. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
+   Electron fuses, lean PyInstaller `--onedir` sidecar, register `kalki://` in the installer.
+
+## 8. Accounts (built: Clerk) and KALKI Cloud (next)
+
+**Decision (2026-11-30):** Clerk for sign-in. The owner's Supabase free projects were both in
+use, so Supabase was dropped. Neon (free Postgres) is planned for cloud data (chats, plans).
+Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance only so far.
+
+**How it works**
+- `web/` is the KALKI account site (Next.js 16 + `@clerk/nextjs` 7, Tailwind 4,
+  `cacheComponents` on: request reads must sit inside `<Suspense>`). Keys live in
+  `web/.env.local` (git-ignored): Clerk keys plus `KALKI_DESKTOP_SECRET` (signs desktop codes
+  and tokens). Never print or commit them. Run: `npm --prefix web run dev` (port 3000).
+- Desktop sign-in never happens inside Electron. `desktop/src/main/account.ts`:
+  1. makes a random verifier + `challenge = b64url(sha256(verifier))` and a `state`;
+  2. opens `/desktop/sign-in?state&challenge[&provider=oauth_google|github|discord|microsoft]`
+     in the user's browser (a provider skips Clerk's chooser);
+  3. `/desktop/complete` mints a 2-minute HMAC code bound to user + challenge and opens
+     `kalki://auth/callback?code&state`;
+  4. Windows hands the link to the running app (`second-instance`); the app checks `state`,
+     posts code + verifier to `/api/desktop/token`, gets a 30-day desktop token;
+  5. the token is stored encrypted with `safeStorage` (DPAPI) in `%APPDATA%\KALKI\desktopccount.bin`.
+- `/api/desktop/me` returns the user plus the KALKI profile kept in Clerk **privateMetadata**
+  (`kalki`: onboarded, name, persona, humor, replyLength, talkKey); `/api/desktop/profile`
+  saves it (validated in `web/lib/profile.ts`).
+- **Gate:** signed out → only the 440×600 sign-in window (`?win=auth`, `pages/AuthWindow.tsx`).
+  Signed in → the app. A returning account (`profile.onboarded`) restores its name,
+  personality and talk key and skips setup; a new account gets the pet's first-run setup,
+  whose answers are saved to the account when it finishes. Settings changes sync too.
+- Offline with a saved sign-in: the app opens with the cached user ("Offline").
+- Development registers `kalki://` in HKCU pointing at the repo's Electron.
+
+**Not done yet**
+- Production: a real domain for the account site (deploy `web/` to Vercel), Clerk production
+  instance with our own Google/GitHub/Discord/Microsoft OAuth apps, `ACCOUNT_URL` for packaged
+  builds (placeholder `https://account.kalki.app` in `account.ts`).
+- Token revocation / "sign out everywhere" needs a database (Neon).
+- Memories don't sync yet (chats now sync via Neon + per-user keys, §10).
+- Dev instance settings (changed 2026-11-30 via `clerk config patch`): phone and username
+  are not used at sign-up (Clerk can't SMS India numbers on this plan); email is required;
+  Google, GitHub, Discord, Microsoft and Apple are on.
+
+**KALKI Cloud (later, low cost):** Neon for data, Groq free tier for a hosted AI proxy, GitHub
+Releases for installers and updates, Razorpay (India) + Lemon Squeezy (international), Azure
+Trusted Signing once selling.
+
+## 9. Working rules for agents
+
+- Read this file and `docs/KALKI_V2_PLAN.md` before changing anything.
+- Small, verified steps; run `pytest` and `npm run typecheck` before every commit.
+- Commit with clear messages; push to the working branch; never force-push.
+- Update §6 Status and §7 Next in the same commit as the work.
+- Ask the owner before: new paid services, changing product direction, deleting data,
+  anything that sends data off the user's PC.
+
+## 10. Chat sync (done)
+
+Goal (owner): sign in on any PC and get your chats back. Profile already syncs (§8).
+
+**Done — server (`web/`, type-checks, not yet run against a database):**
+- `web/lib/chatStore.ts`: Neon (`@neondatabase/serverless`) table `kalki_threads`
+  `(user_id, thread_id, updated_at, deleted, blob, size, seq)`, created on first use.
+  Each thread is one AES-256-GCM blob, AAD = `userId:threadId`. Per-account 256-bit chat key,
+  created on first use, stored in Clerk privateMetadata `kalkiChatKey`, wrapped with
+  `KALKI_DATA_KEY` (already generated into `web/.env.local`; losing it loses synced chats —
+  back it up when deploying). Last write wins by thread `updatedAt`; pulls page by server
+  `seq` so client clocks can't hide updates. Limits: 50 threads per push, 2 MB per thread.
+- `web/app/api/desktop/threads/route.ts`:
+  - `GET ?after=<cursor>` → `{ threads: [{id, updatedAt, deleted, thread|null}], cursor, more }`
+  - `POST { threads: [{id, updatedAt, deleted?, thread?}] }` → `{ saved, skipped }`
+  Both need `Authorization: Bearer <desktop token>` (same as `/api/desktop/me`).
+- Honest privacy note for the owner/UI: the database holds only ciphertext, but our server
+  can decrypt. Optional end-to-end (user passphrase) can come later.
+
+**Done — database (2026-11-30):**
+- Neon org `Maher` (`org-broad-poetry-17321436`), project **`kalki`** (`square-grass-53498621`),
+  region `aws-ap-southeast-1` (Singapore; Mumbai is no longer offered). The owner's other
+  Neon projects (maher-portfolio, janmind-db) are unrelated: don't touch them.
+- `DATABASE_URL` (pooled) is in `web/.env.local`. `neon link` also wrote `.neon` and a root
+  `.env.local` (DATABASE_URL, DATABASE_URL_UNPOOLED, NEON_BRANCH*, both git-ignored).
+- Verified end to end with `tools/dev/chat_smoke.mjs` (`KALKI_TEST_EMAIL=<email>`, account site
+  on :3000): push, decrypted pull, ciphertext-only DB, older write ignored, delete synced,
+  no-token 401. The owner's account now has its `kalkiChatKey`.
+- Neon tooling: CLI `neon` (global 9.2.0; `npx neon@latest` is 9.10). Signed in via OAuth.
+  Neon agent skills updated (user level) and installed for Antigravity
+  (`~/.gemini/config/skills/neon`); Neon MCP for Antigravity in
+  `~/.gemini/config/mcp_config.json` (OAuth, no API key). Claude Code gets Neon MCP from the
+  Neon plugin (authenticate with `/mcp`). Gemini CLI already had a `Neon` MCP server.
+
+**Done — desktop sync engine (`desktop/src/main/sync.ts`):**
+- Local chats via `sidecar.request` (`POST /api/threads/list` with `{ summary: true }`,
+  `{ ids }`, or `{ since }`, `POST /api/threads/save` with `replaceMessages: true` on pull
+  so truncated threads drop deleted turns, `POST /api/threads/delete`); remote via
+  `accountFetch` in `desktop/src/main/account.ts`.
+- Per-account `userData/sync-<userId>.json` (`{ cursor, known, lastSyncedAt }`) and
+  shared-PC `userData/sync-owners.json` (`{ [threadId]: userId }`), written atomically.
+  `kalki:request` filters `/api/threads/list` to the signed-in account and blocks
+  cross-account saves/deletes/truncations (HTTP 403).
+- Pulls pages until `more=false` (remote delete removes locally if known and not older than
+  a local edit; newer remote saves locally with `replaceMessages: true`), then checks local
+  `summary` and fetches full threads (`{ ids }`) only for changed threads, pushing in
+  batches ≤ 50 plus tombstones for known ids deleted locally. Single-flight lock; skips
+  quietly when offline.
+- Runs on sign-in (`enterApp`), after each finished chat (`store.ts` `finish()` → `kalki:sync:now`)
+  and voice reply (`voiceEngine.ts`), every 60 s while signed in, and via Settings → Account
+  "Sync now" (hint shows `"Chats synced · <time>"` from `kalki:sync` broadcasts).
+
+**Verified:** two sandbox profiles (two `KALKI_SANDBOX_DATA_DIR`s and two Electron `userData`s
+via `--user-data-dir`), same account: chat created on one appeared on the other within 60 s,
+edit-and-resend truncation (`replaceMessages: true`) removed old turns on the second profile,
+deletion propagated within 60 s, `summary`/`since`/`ids` list modes worked, Settings showed
+real sync status and the legacy-claim notice, sign-out paused sync cleanly, and a
+foreign-owned local thread was hidden from `/api/threads/list`, blocked from delete (403),
+and not uploaded.

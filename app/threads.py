@@ -59,8 +59,12 @@ _UPSERT_MESSAGE = """
 """
 
 
-def save(thread: Any) -> None:
-    """Add or update a thread and the messages sent with it."""
+def save(thread: Any, replace_messages: bool = False) -> None:
+    """Add or update a thread and the messages sent with it.
+
+    When ``replace_messages`` is true, existing messages for the thread are replaced
+    with the incoming list so synced truncations (edit & resend) drop removed turns.
+    """
     if not isinstance(thread, dict):
         raise ValueError("thread must be an object")
     thread_id = _valid_id(thread.get("id"), "thread")
@@ -79,14 +83,75 @@ def save(thread: Any) -> None:
              _number(thread.get("updatedAt"), now), 1 if thread.get("pinned") else 0,
              1 if thread.get("archived") else 0, str(thread.get("model") or "")[:100]),
         )
+        if replace_messages:
+            conn.execute("DELETE FROM thread_messages WHERE thread_id = ?", (thread_id,))
         conn.executemany(_UPSERT_MESSAGE, rows)
 
 
-def list_all() -> List[Dict[str, Any]]:
-    """Every thread with its messages: pinned first, then newest first."""
+def _chunks(items: List[str], size: int = 500):
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
+
+
+def list_all(since: Optional[int] = None, ids: Optional[List[str]] = None,
+             summary: bool = False) -> List[Dict[str, Any]]:
+    """Threads with their messages (or id + updatedAt only when summary=True): pinned first, newest first."""
+    clean_ids: Optional[List[str]] = None
+    if ids is not None:
+        clean_ids = [_valid_id(i, "thread") for i in ids]
+        if not clean_ids:
+            return []
+
+    where_parts: List[str] = []
+    params: List[Any] = []
+    if since is not None:
+        where_parts.append("updated_at > ?")
+        params.append(int(since))
+    if clean_ids is not None and len(clean_ids) <= 500:
+        placeholders = ",".join("?" for _ in clean_ids)
+        where_parts.append(f"id IN ({placeholders})")
+        params.extend(clean_ids)
+
+    where_sql = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
+    cols = "id, updated_at" if summary else "*"
+
     with db.connect() as conn:
-        thread_rows = conn.execute("SELECT * FROM threads ORDER BY pinned DESC, updated_at DESC, id").fetchall()
-        message_rows = conn.execute("SELECT * FROM thread_messages ORDER BY pos").fetchall()
+        if clean_ids is not None and len(clean_ids) > 500:
+            wanted = set(clean_ids)
+            since_sql = "WHERE updated_at > ?" if since is not None else ""
+            since_params = [int(since)] if since is not None else []
+            thread_rows = [
+                r for r in conn.execute(
+                    f"SELECT {cols} FROM threads {since_sql} ORDER BY pinned DESC, updated_at DESC, id",
+                    since_params,
+                ).fetchall()
+                if r["id"] in wanted
+            ]
+        else:
+            thread_rows = conn.execute(
+                f"SELECT {cols} FROM threads {where_sql} ORDER BY pinned DESC, updated_at DESC, id",
+                params,
+            ).fetchall()
+
+        if summary:
+            return [{"id": row["id"], "updatedAt": row["updated_at"]} for row in thread_rows]
+        if not thread_rows:
+            return []
+
+        if since is None and clean_ids is None:
+            message_rows = conn.execute("SELECT * FROM thread_messages ORDER BY pos").fetchall()
+        else:
+            target_ids = [r["id"] for r in thread_rows]
+            message_rows = []
+            for batch in _chunks(target_ids):
+                placeholders = ",".join("?" for _ in batch)
+                message_rows.extend(
+                    conn.execute(
+                        f"SELECT * FROM thread_messages WHERE thread_id IN ({placeholders}) ORDER BY pos",
+                        batch,
+                    ).fetchall()
+                )
+
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     for row in message_rows:
         grouped.setdefault(row["thread_id"], []).append({

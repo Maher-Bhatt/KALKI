@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+:root { color-scheme: dark; }
+
+/* KALKI's backdrop: near-black with a saffron bloom top-left and a teal one bottom-right. */
+.kalki-bg {
+  background:
+    radial-gradient(900px 520px at 8% -12%, rgba(226, 132, 58, 0.14), transparent 60%),
+    radial-gradient(800px 600px at 108% 112%, rgba(63, 191, 174, 0.10), transparent 60%),
+    #0a0a0b;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}

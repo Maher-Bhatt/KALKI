@@ -1,0 +1,734 @@
+/**
+ * KALKI desktop: the main window, the notch at the top of the screen, the pet on the
+ * desktop, a tray icon, and hold-to-talk from anywhere. Closing the window keeps KALKI
+ * running in the background with the pet and notch; Quit is in the tray and pet menus.
+ */
+import {
+  app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, Tray,
+  type BrowserWindowConstructorOptions, type WebContents,
+} from 'electron'
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { Sidecar, type SidecarState } from './sidecar'
+import { prefs, updatePrefs, type Prefs } from './prefs'
+import { cancelCapture, captureNextKey, hotkeyAvailable, onceLeftMouseUp, setTalkKey, startHotkey, stopHotkey } from './hotkey'
+import {
+  accountState, cancelSignIn, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
+  signOut, startSignIn, type AccountState, type Profile, type User,
+} from './account'
+import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
+
+type Win = 'main' | 'notch' | 'pet' | 'auth'
+
+const sidecar = new Sidecar()
+const windows: Partial<Record<Win, BrowserWindow>> = {}
+let classicWindow: BrowserWindow | null = null
+let tray: Tray | null = null
+let quitting = false
+const chats = new Map<string, AbortController>()
+const startedHidden = process.argv.includes('--hidden')
+
+const NOTCH = { width: 600, height: 340 }
+/** Room for the pet (bottom) and its speech bubble (above it). */
+const PET = { width: 300, height: 420 }
+const PET_FIGURE = 140
+
+// Electron would otherwise use %APPDATA%\KALKI itself, which is the Python service's data
+// folder. Keep the desktop app's caches and prefs in their own subfolder (unless overridden).
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
+}
+
+// kalki:// brings the browser sign-in back to the app.
+registerProtocol(app.getAppPath())
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  // Windows starts a second copy for a kalki:// link (or a second launch): hand it over.
+  app.on('second-instance', (_event, argv) => {
+    const link = deepLinkIn(argv)
+    if (link) {
+      void handleDeepLink(link)
+      windows.auth?.show()
+      windows.auth?.focus()
+    } else showForAccount()
+  })
+  app.whenReady().then(boot)
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function iconPath(): string | undefined {
+  const candidates = [
+    join(process.resourcesPath ?? '', 'kalki_icon.ico'),
+    resolve(app.getAppPath(), '..', 'assets', 'kalki_icon.ico'),
+  ]
+  return candidates.find((p) => existsSync(p))
+}
+
+/** The main window gets the page with the boot splash; the see-through overlays don't. */
+function rendererUrl(win: Win): { url?: string; file?: string; query: Record<string, string> } {
+  const query: Record<string, string> = { win, glass: win === 'main' && supportsAcrylic() ? '1' : '0' }
+  const page = win === 'main' ? 'index.html' : 'overlay.html'
+  if (process.env.ELECTRON_RENDERER_URL) return { url: `${process.env.ELECTRON_RENDERER_URL}/${page}?${new URLSearchParams(query)}`, query }
+  return { file: join(__dirname, '../renderer', page), query }
+}
+
+function load(win: BrowserWindow, kind: Win): void {
+  const target = rendererUrl(kind)
+  if (target.url) win.loadURL(target.url)
+  else win.loadFile(target.file!, { query: target.query })
+}
+
+function isOwnPage(url: string): boolean {
+  if (process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL)) return true
+  return url.startsWith('file://') && /\/renderer\/(index|overlay)\.html/.test(url)
+}
+
+/** No popups, no navigating away; http(s) links open in the user's browser. */
+function lockDown(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isOwnPage(url)) event.preventDefault()
+  })
+}
+
+const securePrefs: BrowserWindowConstructorOptions['webPreferences'] = {
+  preload: join(__dirname, '../preload/index.js'),
+  contextIsolation: true,
+  nodeIntegration: false,
+  sandbox: true,
+}
+
+function broadcast(channel: string, payload: unknown): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && win !== classicWindow) win.webContents.send(channel, payload)
+  }
+}
+
+function send(kind: Win, channel: string, payload?: unknown): void {
+  const win = windows[kind]
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+function windowOf(contents: WebContents): Win | null {
+  for (const [kind, win] of Object.entries(windows) as Array<[Win, BrowserWindow]>) {
+    if (win && !win.isDestroyed() && win.webContents === contents) return kind
+  }
+  return null
+}
+
+// ── Main window ──────────────────────────────────────────────────────────────
+
+/** Windows 11 (build 22000+) has the acrylic backdrop; elsewhere the window is solid. */
+function supportsAcrylic(): boolean {
+  if (process.platform !== 'win32') return false
+  return Number(process.getSystemVersion().split('.')[2] || 0) >= 22000
+}
+
+function createMain(): BrowserWindow {
+  const glass = supportsAcrylic()
+  const win = new BrowserWindow({
+    width: 1200, height: 780, minWidth: 960, minHeight: 680, show: false, title: 'KALKI', icon: iconPath(),
+    backgroundColor: glass ? '#00000000' : '#0a0a0a',
+    ...(glass ? { backgroundMaterial: 'acrylic' as const } : {}),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#b5b5b5', height: 40 },
+    webPreferences: { ...securePrefs, spellcheck: true },
+  })
+  win.once('ready-to-show', () => { if (!startedHidden || prefs().onboarded) win.show() })
+  lockDown(win)
+  win.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault()
+      win.hide()
+    }
+  })
+  win.on('closed', () => { delete windows.main })
+  // Windows can let a newly focused window cover non-focusable topmost ones: lift them back.
+  win.on('focus', raiseOverlays)
+  load(win, 'main')
+  return win
+}
+
+function raiseOverlays(): void {
+  for (const kind of ['notch', 'pet'] as const) {
+    const w = windows[kind]
+    if (w && !w.isDestroyed() && w.isVisible()) w.moveTop()
+  }
+}
+
+function showMain(route?: string): void {
+  if (!windows.main || windows.main.isDestroyed()) windows.main = createMain()
+  const win = windows.main
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  if (route) win.webContents.send('kalki:route', route)
+}
+
+// ── Notch ────────────────────────────────────────────────────────────────────
+
+function notchBounds(): Electron.Rectangle {
+  const { bounds } = screen.getPrimaryDisplay()
+  return { x: Math.round(bounds.x + (bounds.width - NOTCH.width) / 2), y: bounds.y, width: NOTCH.width, height: NOTCH.height }
+}
+
+function createNotch(): BrowserWindow {
+  const win = new BrowserWindow({
+    ...notchBounds(), frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
+    skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
+    backgroundColor: '#00000000',
+    webPreferences: { ...securePrefs, backgroundThrottling: false },
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  win.setIgnoreMouseEvents(true, { forward: true })
+  lockDown(win)
+  win.once('ready-to-show', () => { if (prefs().notchMode !== 'off') win.showInactive() })
+  win.on('blur', () => { win.setFocusable(false) })
+  win.on('closed', () => { delete windows.notch })
+  load(win, 'notch')
+  return win
+}
+
+// ── Pet ──────────────────────────────────────────────────────────────────────
+
+function clampToDisplay(x: number, y: number): { x: number; y: number } {
+  const area = screen.getDisplayNearestPoint({ x: x + PET.width / 2, y: y + PET.height / 2 }).workArea
+  return {
+    x: Math.min(Math.max(x, area.x - 60), area.x + area.width - PET.width + 60),
+    // It can go high enough that only the pet itself, at the bottom of its window, stays on screen.
+    y: Math.min(Math.max(y, area.y - PET.height + PET_FIGURE), area.y + area.height - PET.height + 24),
+  }
+}
+
+/**
+ * Move the pet with its size stated every time. At fractional display scaling (125%, 150%)
+ * moving a frameless window by position alone slowly changes its size on Windows.
+ */
+function placePet(pet: BrowserWindow, x: number, y: number): void {
+  pet.setBounds({ x: Math.round(x), y: Math.round(y), width: PET.width, height: PET.height })
+}
+
+function petStart(): { x: number; y: number } {
+  const saved = prefs().petPosition
+  if (saved) return clampToDisplay(saved.x, saved.y)
+  const area = screen.getPrimaryDisplay().workArea
+  return { x: area.x + area.width - PET.width - 40, y: area.y + area.height - PET.height + 24 }
+}
+
+function createPet(): BrowserWindow {
+  const win = new BrowserWindow({
+    ...petStart(), ...PET, frame: false, transparent: true, resizable: false, hasShadow: false,
+    skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
+    backgroundColor: '#00000000',
+    webPreferences: { ...securePrefs, backgroundThrottling: false },
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  win.setIgnoreMouseEvents(true, { forward: true })
+  lockDown(win)
+  win.once('ready-to-show', () => {
+    const p = prefs()
+    if ((p.petVisible && !p.petDocked) || !p.onboarded) win.showInactive()
+  })
+  win.on('blur', () => { if (prefs().onboarded) win.setFocusable(false) })
+  win.on('closed', () => { delete windows.pet })
+  load(win, 'pet')
+  return win
+}
+
+function setPetVisible(visible: boolean): void {
+  updatePrefs({ petVisible: visible })
+  const pet = windows.pet
+  if (!pet || pet.isDestroyed()) return
+  if (visible && !prefs().petDocked) pet.showInactive()
+  else pet.hide()
+  broadcast('kalki:prefs', prefs())
+}
+
+function petMenu(): Menu {
+  const p = prefs()
+  return Menu.buildFromTemplate([
+    { label: p.talkKey ? `Talk (hold ${p.talkKey.label})` : 'Talk', click: () => send('notch', 'voice:toggle') },
+    { label: 'Open KALKI', click: () => showMain() },
+    { label: 'Settings', click: () => showMain('settings') },
+    { type: 'separator' },
+    { label: 'Hide me for now', click: () => setPetVisible(false) },
+    { label: 'Quit KALKI', click: () => { quitting = true; app.quit() } },
+  ])
+}
+
+// ── Tray ─────────────────────────────────────────────────────────────────────
+
+function refreshTray(): void {
+  if (!tray) return
+  const p = prefs()
+  const signedIn = accountState().phase === 'signedIn'
+  const quit = { label: 'Quit KALKI', click: () => { quitting = true; app.quit() } }
+  tray.setContextMenu(Menu.buildFromTemplate(signedIn ? [
+    { label: 'Open KALKI', click: () => showMain() },
+    { label: p.petVisible ? 'Hide the pet' : 'Show the pet', click: () => { setPetVisible(!prefs().petVisible); refreshTray() } },
+    { label: 'Open classic KALKI', click: () => openClassic() },
+    { type: 'separator' },
+    { label: 'Sign out', click: () => signOut() },
+    quit,
+  ] : [
+    { label: 'Sign in to KALKI', click: () => showForAccount() },
+    { type: 'separator' },
+    quit,
+  ]))
+}
+
+function createTray(): void {
+  const icon = iconPath()
+  tray = new Tray(icon ? nativeImage.createFromPath(icon) : nativeImage.createEmpty())
+  tray.setToolTip('KALKI')
+  tray.on('click', () => showForAccount())
+  refreshTray()
+}
+
+/** The current KALKI interface, for everything the new one doesn't have yet. */
+function openClassic(route = ''): void {
+  if (sidecar.state.phase !== 'ready') return
+  if (classicWindow && !classicWindow.isDestroyed()) {
+    classicWindow.show()
+    classicWindow.focus()
+    return
+  }
+  classicWindow = new BrowserWindow({
+    width: 1240, height: 800, minWidth: 960, minHeight: 680, title: 'KALKI (classic)', icon: iconPath(),
+    backgroundColor: '#0e0e0d', autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  })
+  classicWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  classicWindow.loadURL(`${sidecar.baseUrl}/${route ? `#/${route}` : ''}`)
+  classicWindow.on('closed', () => { classicWindow = null })
+}
+
+// ── IPC ──────────────────────────────────────────────────────────────────────
+
+/** Only KALKI's own API, and only GET and POST. The page can't reach anything else. */
+function safePath(path: unknown): string | null {
+  if (typeof path !== 'string' || !/^\/api\/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&\-.]*)?$/.test(path)) return null
+  return path
+}
+
+function applyPrefs(p: Prefs): void {
+  setTalkKey(p.talkKey)
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
+  const notch = windows.notch
+  if (notch && !notch.isDestroyed()) {
+    if (p.notchMode === 'off') notch.hide()
+    else if (!notch.isVisible()) notch.showInactive()
+  }
+  refreshTray()
+  broadcast('kalki:prefs', p)
+}
+
+function registerIpc(): void {
+  ipcMain.handle('kalki:sidecar', () => sidecar.state)
+  ipcMain.handle('kalki:request', async (_e, method: unknown, path: unknown, body: unknown) => {
+    const clean = safePath(path)
+    if (!clean || (method !== 'GET' && method !== 'POST')) return { ok: false, status: 400, data: { error: 'bad request' } }
+    const pathOnly = clean.split('?')[0]
+    if (method === 'POST' && body && typeof body === 'object') {
+      const payload = body as { id?: unknown; thread?: { id?: unknown } }
+      if (pathOnly === '/api/threads/save') {
+        if (isForeignThread(payload.thread?.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
+        noteLocalThreadOwner(payload.thread?.id)
+      } else if (pathOnly === '/api/threads/delete' || pathOnly === '/api/threads/truncate') {
+        if (isForeignThread(payload.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
+      }
+    }
+    const res = await sidecar.request(method, clean, body)
+    if (pathOnly === '/api/threads/list' && res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as { threads?: unknown }
+      if (Array.isArray(data.threads)) {
+        return { ...res, data: { ...(res.data as Record<string, unknown>), threads: filterOwnedThreads(data.threads) } }
+      }
+    }
+    return res
+  })
+
+  ipcMain.handle('kalki:chat:start', (event, id: unknown, body: unknown) => {
+    if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || chats.has(id)) return false
+    const controller = new AbortController()
+    chats.set(id, controller)
+    const sender = event.sender
+    sidecar.stream(body, (payload) => {
+      if (!sender.isDestroyed()) sender.send('kalki:chat:frame', { id, payload })
+    }, controller.signal)
+      .then(() => { if (!sender.isDestroyed()) sender.send('kalki:chat:end', { id }) })
+      .catch((error: Error) => {
+        if (sender.isDestroyed()) return
+        sender.send('kalki:chat:end', controller.signal.aborted ? { id, stopped: true } : { id, error: error.message })
+      })
+      .finally(() => chats.delete(id))
+    return true
+  })
+  ipcMain.handle('kalki:chat:stop', async (_e, id: unknown) => {
+    const controller = typeof id === 'string' ? chats.get(id) : undefined
+    controller?.abort()
+    await sidecar.request('POST', '/api/stop', {})
+    return true
+  })
+
+  ipcMain.handle('kalki:openClassic', (_e, route: unknown) => {
+    openClassic(typeof route === 'string' && /^[a-z-]{0,32}$/.test(route) ? route : '')
+    return true
+  })
+  ipcMain.handle('kalki:showMain', (_e, route: unknown) => {
+    showMain(typeof route === 'string' && /^[a-z-]{0,32}$/.test(route) ? route : undefined)
+    return true
+  })
+
+  // Preferences.
+  ipcMain.handle('kalki:prefs', () => ({ ...prefs(), hotkeyAvailable: hotkeyAvailable() }))
+  ipcMain.handle('kalki:prefs:set', (_e, patch: unknown) => {
+    const next = updatePrefs(patch)
+    const pet = windows.pet
+    if (pet && !pet.isDestroyed()) {
+      if ((next.petVisible && !next.petDocked) || !next.onboarded) pet.showInactive()
+      else pet.hide()
+    }
+    applyPrefs(next)
+    return next
+  })
+  ipcMain.handle('kalki:hotkey:capture', async () => captureNextKey())
+  ipcMain.handle('kalki:hotkey:cancel', () => { cancelCapture(); return true })
+
+  // Overlays: click-through everywhere except the shapes the page reports.
+  ipcMain.on('overlay:rects', (event, rects: unknown) => {
+    const kind = windowOf(event.sender)
+    if (kind !== 'notch' && kind !== 'pet' || !Array.isArray(rects)) return
+    hitState[kind].rects = rects
+      .filter((r): r is number[] => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))
+      .slice(0, 16)
+      .map(([x, y, w, h]) => ({ x, y, width: w, height: h }))
+  })
+  ipcMain.on('overlay:lock', (event, on: unknown) => {
+    const kind = windowOf(event.sender)
+    if (kind === 'notch' || kind === 'pet') hitState[kind].locked = !!on
+  })
+  // Typing in an overlay needs focus; it's handed back as soon as the field loses it.
+  ipcMain.on('overlay:focus', (event, want: unknown) => {
+    const kind = windowOf(event.sender)
+    const win = kind && windows[kind]
+    if (!win || kind === 'main') return
+    if (want) {
+      win.setFocusable(true)
+      win.focus()
+    } else {
+      win.setFocusable(false)
+    }
+  })
+
+  // The notch panel closes when the cursor leaves it. A click-through window doesn't always
+  // hear the mouse go, so while it's open the cursor is checked here.
+  let notchWatch: ReturnType<typeof setInterval> | null = null
+  ipcMain.on('notch:open', (_e, open: unknown) => {
+    if (notchWatch) clearInterval(notchWatch)
+    notchWatch = null
+    if (!open) return
+    notchWatch = setInterval(() => {
+      const notch = windows.notch
+      if (!notch || notch.isDestroyed()) return
+      const p = screen.getCursorScreenPoint()
+      const b = notch.getBounds()
+      if (p.x < b.x || p.x > b.x + b.width || p.y > b.y + b.height) send('notch', 'notch:cursorOut')
+    }, 200)
+  })
+
+  // Pet movement.
+  ipcMain.on('pet:moveTo', (_e, x: unknown, y: unknown) => {
+    const pet = windows.pet
+    if (!pet || !Number.isFinite(x) || !Number.isFinite(y)) return
+    const p = clampToDisplay(Math.round(x as number), Math.round(y as number))
+    placePet(pet, p.x, p.y)
+  })
+  ipcMain.handle('pet:position', () => {
+    const pet = windows.pet
+    if (!pet) return null
+    const [x, y] = pet.getPosition()
+    const area = screen.getDisplayNearestPoint({ x, y }).workArea
+    return { x, y, area }
+  })
+  ipcMain.on('pet:savePosition', () => {
+    const pet = windows.pet
+    if (!pet) return
+    const [x, y] = pet.getPosition()
+    updatePrefs({ petPosition: { x, y } })
+  })
+  ipcMain.on('pet:menu', () => {
+    const pet = windows.pet
+    if (pet) petMenu().popup({ window: pet })
+  })
+  // Dropped into the notch: the pet curls up there until it's pulled back out.
+  ipcMain.on('pet:dock', () => {
+    windows.pet?.hide()
+    applyPrefs(updatePrefs({ petDocked: true }))
+  })
+  ipcMain.on('pet:undock', () => {
+    const pet = windows.pet
+    applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
+    if (!pet) return
+    const n = notchBounds()
+    placePet(pet, Math.round(n.x + (n.width - PET.width) / 2), n.y + 40 - (PET.height - PET_FIGURE))
+    pet.showInactive()
+    pet.webContents.send('pet:undocked')
+  })
+  // Pulled straight out of the notch: the pet follows the cursor, held by the head, until
+  // the button is released. The pet page can't see this drag (it started in the notch), so
+  // the main process carries it.
+  ipcMain.on('pet:pullOut', () => {
+    const pet = windows.pet
+    if (!pet || !hotkeyAvailable()) {
+      ipcMain.emit('pet:undock')
+      return
+    }
+    applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
+    const place = () => {
+      const c = screen.getCursorScreenPoint()
+      const p = clampToDisplay(c.x - PET.width / 2, c.y - (PET.height - PET_FIGURE) - 24)
+      placePet(pet, p.x, p.y)
+      return c.x
+    }
+    let lastX = place()
+    pet.showInactive()
+    pet.webContents.send('pet:carry', { carrying: true, vx: 0 })
+    const timer = setInterval(() => {
+      const x = place()
+      pet.webContents.send('pet:carry', { carrying: true, vx: x - lastX })
+      lastX = x
+    }, 16)
+    onceLeftMouseUp(() => {
+      clearInterval(timer)
+      const c = screen.getCursorScreenPoint()
+      const area = screen.getDisplayNearestPoint(c).workArea
+      if (c.y <= area.y + 48 && Math.abs(c.x - (area.x + area.width / 2)) < 160) {
+        // Let go right back over the notch: back to bed.
+        pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+        pet.hide()
+        applyPrefs(updatePrefs({ petDocked: true }))
+        return
+      }
+      const [x, y] = pet.getPosition()
+      updatePrefs({ petPosition: { x, y } })
+      pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+    })
+  })
+  ipcMain.on('pet:onboarded', () => {
+    void syncProfileFromLocal(true)
+    applyPrefs(updatePrefs({ onboarded: true }))
+    windows.pet?.setFocusable(false)
+  })
+
+  // Account.
+  ipcMain.handle('kalki:account', () => accountState())
+  ipcMain.handle('kalki:account:signIn', (_e, provider: unknown) => startSignIn(provider))
+  ipcMain.handle('kalki:account:cancel', () => { cancelSignIn(); return true })
+  ipcMain.handle('kalki:account:signOut', () => { signOut(); return true })
+  ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
+  ipcMain.handle('kalki:sync:get', () => syncState())
+  ipcMain.handle('kalki:sync:now', () => syncNow())
+  ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
+  ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
+
+  // Voice: the notch page runs the microphone and playback; everyone else hears about it.
+  ipcMain.on('voice:report', (_e, state: unknown) => broadcast('voice:state', state))
+  ipcMain.on('voice:toggle', () => send('notch', 'voice:toggle'))
+}
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+
+function allowMicrophone(): void {
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+    callback(permission === 'media' && isOwnPage(contents.getURL()))
+  })
+  session.defaultSession.setPermissionCheckHandler((contents, permission) => {
+    return permission === 'media' && !!contents && isOwnPage(contents.getURL())
+  })
+}
+
+const hitState: Record<'notch' | 'pet', { rects: Electron.Rectangle[]; locked: boolean; catching: boolean }> = {
+  notch: { rects: [], locked: false, catching: false },
+  pet: { rects: [], locked: false, catching: false },
+}
+
+/** 25 times a second: does the cursor sit on the pet or notch? Only then take the mouse. */
+function watchOverlayHits(): void {
+  setInterval(() => {
+    const cursor = screen.getCursorScreenPoint()
+    for (const kind of ['notch', 'pet'] as const) {
+      const win = windows[kind]
+      if (!win || win.isDestroyed()) continue
+      const state = hitState[kind]
+      let catching = state.locked
+      if (!catching && win.isVisible()) {
+        const b = win.getBounds()
+        const x = cursor.x - b.x
+        const y = cursor.y - b.y
+        catching = state.rects.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+      }
+      if (catching !== state.catching) {
+        state.catching = catching
+        win.setIgnoreMouseEvents(!catching, { forward: true })
+      }
+    }
+  }, 40)
+}
+
+function watchIdle(): void {
+  // How long since the user last touched the keyboard or mouse: the pet naps when you're away.
+  setInterval(() => broadcast('kalki:idle', powerMonitor.getSystemIdleTime()), 5000)
+}
+
+async function boot(): Promise<void> {
+  app.setAppUserModelId('ai.kalki.desktop')
+  allowMicrophone()
+  registerIpc()
+  sidecar.onChange((state: SidecarState) => {
+    console.info(`[kalki] service ${state.phase} on port ${state.port}${state.owned ? ' (started by this app)' : ''}${state.detail ? `: ${state.detail}` : ''}`)
+    broadcast('kalki:sidecar', state)
+  })
+  createTray()
+  initSync(sidecar, (s) => broadcast('kalki:sync', s))
+  onAccountChange(onAccount)
+  void sidecar.start()
+  await initAccount()
+  const coldLink = deepLinkIn(process.argv)
+  if (coldLink) void handleDeepLink(coldLink)
+  startHotkey({ down: () => send('notch', 'ptt:down'), up: () => send('notch', 'ptt:up') })
+  applyPrefs(prefs())
+  watchIdle()
+  watchOverlayHits()
+  screen.on('display-metrics-changed', () => windows.notch?.setBounds(notchBounds()))
+}
+
+// ── Account gate ─────────────────────────────────────────────────────────────
+// Signed out: only the small sign-in window. Signed in: the app. A returning account
+// restores its profile and skips setup; a new one starts the pet's first-run setup.
+
+let inApp = false
+
+function createAuth(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 440, height: 600, resizable: false, maximizable: false, fullscreenable: false, frame: false,
+    show: false, title: 'Sign in to KALKI', icon: iconPath(), backgroundColor: '#0a0a0b',
+    webPreferences: { ...securePrefs },
+  })
+  win.once('ready-to-show', () => win.show())
+  lockDown(win)
+  win.on('closed', () => { delete windows.auth })
+  load(win, 'auth')
+  return win
+}
+
+function showForAccount(): void {
+  if (accountState().phase === 'signedIn') showMain()
+  else {
+    if (!windows.auth || windows.auth.isDestroyed()) windows.auth = createAuth()
+    windows.auth.show()
+    windows.auth.focus()
+  }
+}
+
+function leaveApp(): void {
+  inApp = false
+  for (const controller of chats.values()) controller.abort()
+  chats.clear()
+  stopSync()
+  for (const kind of ['main', 'notch', 'pet'] as const) {
+    const win = windows[kind]
+    if (win && !win.isDestroyed()) {
+      win.removeAllListeners('close')
+      win.destroy()
+    }
+    delete windows[kind]
+  }
+  classicWindow?.destroy()
+  classicWindow = null
+}
+
+function enterApp(user: User): void {
+  inApp = true
+  const p = user.profile
+  if (p.onboarded) {
+    // Returning account: no setup again, and its choices come back on this PC.
+    applyPrefs(updatePrefs({ onboarded: true, ...(p.talkKey ? { talkKey: p.talkKey } : {}) }))
+    void restoreLocalSettings(user)
+  } else {
+    // New account: the pet introduces itself and sets things up.
+    updatePrefs({ onboarded: false, petDocked: false, petVisible: true })
+  }
+  windows.notch = createNotch()
+  windows.pet = createPet()
+  windows.main = createMain()
+  applyPrefs(prefs())
+  startSync()
+}
+
+function onAccount(state: AccountState): void {
+  broadcast('kalki:account', state)
+  refreshTray()
+  if (state.phase === 'signedIn') {
+    windows.auth?.close()
+    if (!inApp) enterApp(state.user)
+  } else if (state.phase === 'signedOut') {
+    if (inApp) leaveApp()
+    showForAccount()
+  }
+}
+
+async function serviceReady(ms = 45_000): Promise<boolean> {
+  const until = Date.now() + ms
+  while (sidecar.state.phase !== 'ready' && Date.now() < until) await new Promise((r) => setTimeout(r, 300))
+  return sidecar.state.phase === 'ready'
+}
+
+/** Put the account's saved name and personality into KALKI's local service. */
+async function restoreLocalSettings(user: User): Promise<void> {
+  if (!(await serviceReady())) return
+  const p = user.profile
+  const patch: Record<string, unknown> = { OWNER_NAME: p.name || user.firstName || user.name }
+  if (p.persona) Object.assign(patch, { PERSONA: p.persona, ROAST_MODE: p.persona === 'savage' })
+  Object.assign(patch, { HUMOR_LEVEL: p.humor, REPLY_LENGTH: p.replyLength })
+  await sidecar.request('POST', '/api/settings/save', patch)
+}
+
+/** Save what's set on this PC (name, personality, talk key) with the account. */
+async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null> {
+  if (accountState().phase !== 'signedIn' || !(await serviceReady(5000))) return null
+  const r = await sidecar.request('GET', '/api/settings/get')
+  const v = ((r.data as { settings?: Record<string, unknown> })?.settings ?? {}) as Record<string, unknown>
+  const persona = ['buddy', 'savage', 'calm'].includes(String(v.PERSONA)) ? String(v.PERSONA) : v.ROAST_MODE ? 'savage' : ''
+  const patch: Record<string, unknown> = {
+    name: String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''),
+    persona,
+    humor: Number(v.HUMOR_LEVEL ?? 1),
+    replyLength: String(v.REPLY_LENGTH ?? 'normal'),
+    talkKey: prefs().talkKey,
+  }
+  if (onboarded) patch.onboarded = true
+  return saveProfile(patch as Partial<Profile>)
+}
+
+app.on('before-quit', () => {
+  quitting = true
+  for (const controller of chats.values()) controller.abort()
+  stopSync()
+  stopHotkey()
+  sidecar.stop()
+})
+
+// KALKI lives in the tray: closing windows never quits it.
+app.on('window-all-closed', () => { /* stay running */ })

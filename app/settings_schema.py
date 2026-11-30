@@ -93,6 +93,20 @@ def _optional_float(low: float, high: float) -> Callable[[Any], Optional[float]]
     return check
 
 
+def _subset(*options: str) -> Callable[[Any], List[str]]:
+    def check(value: Any) -> List[str]:
+        if not isinstance(value, list) or not all(v in options for v in value):
+            raise SettingError("must be a list of: " + ", ".join(options))
+        return [o for o in options if o in value]
+    return check
+
+
+def _app_names(value: Any) -> List[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) and 0 < len(v.strip()) <= 120 for v in value):
+        raise SettingError("must be a list of app names")
+    return sorted({v.strip().lower() for v in value})[:200]
+
+
 def _phrases(value: Any) -> List[str]:
     if not isinstance(value, list) or not value or not all(isinstance(v, str) and v.strip() for v in value):
         raise SettingError("must be a list of phrases")
@@ -109,7 +123,7 @@ SCHEMA: Dict[str, Spec] = {
     **{key: Spec(_text()) for key in (
         "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "ELEVENLABS_API_KEY",
         "EMAIL_APP_PASSWORD", "GITHUB_TOKEN", "SHODAN_API_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET",
-        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CLOUD_SYNC_PASSPHRASE",
+        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CLOUD_SYNC_PASSPHRASE", "TELEGRAM_BOT_TOKEN",
     )},
     # You.
     "OWNER_NAME": Spec(_text(100), "YourName"),
@@ -120,6 +134,9 @@ SCHEMA: Dict[str, Spec] = {
     "LATITUDE": Spec(_optional_float(-90, 90)),
     "LONGITUDE": Spec(_optional_float(-180, 180)),
     "AUTO_IP_LOCATION": Spec(_bool, False),
+    "TELEGRAM_USER_ID": Spec(_pattern(r"\d{0,20}", "your numeric Telegram user ID"), ""),
+    # This PC's location from Windows (GPS, Wi-Fi), for the weather. Never the IP address.
+    "USE_DEVICE_LOCATION": Spec(_bool, False),
     # Voice.
     "TTS_PROVIDER": Spec(_text(40), "edge"),
     "TTS_VOICE": Spec(_text(100), "en-US-AndrewMultilingualNeural"),
@@ -127,9 +144,11 @@ SCHEMA: Dict[str, Spec] = {
     "TTS_PITCH": Spec(_SIGNED_HZ, "+0Hz"),
     "TTS_VOLUME": Spec(_SIGNED_PERCENT, "+0%"),
     "TTS_OUTPUT_DEVICE": Spec(_text(200), ""),
+    "TTS_WINDOWS_FALLBACK": Spec(_bool, True),
+    "TTS_FIX_APP_VOLUME": Spec(_bool, True),
     "TTS_GROQ_TIMEOUT_SEC": Spec(_number(float, 1, 10), 3),
     "WAKE_WORDS": Spec(_phrases, ["hey kalki", "kalki"]),
-    "LISTEN_MODE": Spec(_choice("always", "push"), "push"),
+    "LISTEN_MODE": Spec(_choice("always", "push"), "always"),
     "STT_AVOID_BLUETOOTH": Spec(_bool, True),
     "STT_INPUT_DEVICE": Spec(_text(200), ""),
     "STT_ENGINE": Spec(_choice("auto", "google", "vosk"), "auto"),
@@ -138,7 +157,7 @@ SCHEMA: Dict[str, Spec] = {
     # App.
     "PORT": Spec(_number(int, 1024, 65535), 8888),
     "BROWSER": Spec(_text(40), "chrome"),
-    "AUTO_START": Spec(_bool, False),
+    "AUTO_START": Spec(_bool, True),
     "GREET_ON_START": Spec(_bool, True),
     "OPEN_BROWSER_ON_WAKE": Spec(_bool, True),
     "SUPPORT_URL": Spec(_url("https")),
@@ -158,6 +177,7 @@ SCHEMA: Dict[str, Spec] = {
     "MAX_HISTORY": Spec(_number(int, 2, 500), 20),
     # Safety and privacy.
     "REQUIRE_DANGEROUS_CONFIRMATION": Spec(_bool, True),
+    "MOOD_LOCK_ENABLED": Spec(_bool, True),
     "ALLOW_HOST_CODE_EXECUTION": Spec(_bool, False),
     "LOG_TRANSCRIPTS": Spec(_bool, False),
     "TELEMETRY_ENABLED": Spec(_bool, False),
@@ -171,6 +191,10 @@ SCHEMA: Dict[str, Spec] = {
     "JOKE_OFFER_CHANCE": Spec(_number(float, 0, 1), 0.06),
     "JOKE_MIN_INTERVAL_MINUTES": Spec(_number(int, 1, 100000), 45),
     "ROAST_MODE": Spec(_bool, False),
+    "PERSONA": Spec(_choice("", "buddy", "savage", "calm"), ""),
+    "HUMOR_LEVEL": Spec(_number(int, 0, 2), 1),
+    "REPLY_LENGTH": Spec(_choice("short", "normal", "detailed"), "normal"),
+    "BEHAVIOR_NOTES": Spec(_text(800), ""),
     # Appearance.
     "THEME_PRESET": Spec(_text(40), "Obsidian K"),
     "THEME_MODE": Spec(_choice("dark", "light"), "dark"),
@@ -182,11 +206,20 @@ SCHEMA: Dict[str, Spec] = {
     "THEME_GLOW": Spec(_bool, True),
     "SCREENSAVER_ENABLED": Spec(_bool, True),
     "SCREENSAVER_IDLE_MINS": Spec(_number(int, 1, 1440), 5),
+    # Screen time. Off unless you turn it on; only app names and seconds are kept.
+    "SCREEN_TIME_ENABLED": Spec(_bool, False),
+    "SCREEN_TIME_EXCLUDED": Spec(_app_names, []),
+    "SCREEN_TIME_RETENTION_DAYS": Spec(_number(int, 1, 365), 30),
+    # Daily briefing.
+    "BRIEFING_SECTIONS": Spec(_subset("calendar", "reminders", "tasks", "mail", "sites", "screen_time", "weather"),
+                              ["calendar", "reminders", "tasks", "weather"]),
+    "BRIEFING_ON_START": Spec(_bool, True),
     # Mail and integrations.
     "EMAIL_ADDRESS": Spec(_text(320), ""),
     "IMAP_SERVER": Spec(_text(255), "imap.gmail.com"),
     "IMAP_PORT": Spec(_number(int, 1, 65535), 993),
     "GOOGLE_PROJECT_ID": Spec(_text(100)),
+    "MUSIC_APP": Spec(_choice("auto", "spotify", "apple_music", "youtube"), "auto"),
     "SPOTIFY_REDIRECT_URI": Spec(_url("http", "https"), "http://127.0.0.1:8889/callback"),
     # Alerts.
     "ALERTS_ENABLED": Spec(_bool, True),

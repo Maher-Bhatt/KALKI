@@ -1,0 +1,91 @@
+/**
+ * The only door between the pages and the system. Everything here is typed, narrow and
+ * checked again in the main process.
+ */
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+
+type Listener<T> = (value: T) => void
+
+function subscribe<T>(channel: string, fn: Listener<T>): () => void {
+  const handler = (_event: IpcRendererEvent, value: T): void => fn(value)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
+}
+
+const kalki = {
+  platform: process.platform,
+  sidecar: () => ipcRenderer.invoke('kalki:sidecar'),
+  onSidecar: (fn: Listener<unknown>) => subscribe('kalki:sidecar', fn),
+  get: (path: string) => ipcRenderer.invoke('kalki:request', 'GET', path),
+  post: (path: string, body?: unknown) => ipcRenderer.invoke('kalki:request', 'POST', path, body),
+  chat: {
+    start: (id: string, body: unknown) => ipcRenderer.invoke('kalki:chat:start', id, body),
+    stop: (id: string) => ipcRenderer.invoke('kalki:chat:stop', id),
+    onFrame: (fn: Listener<unknown>) => subscribe('kalki:chat:frame', fn),
+    onEnd: (fn: Listener<unknown>) => subscribe('kalki:chat:end', fn),
+  },
+  openClassic: (route?: string) => ipcRenderer.invoke('kalki:openClassic', route ?? ''),
+  showMain: (route?: string) => ipcRenderer.invoke('kalki:showMain', route ?? ''),
+  onRoute: (fn: Listener<string>) => subscribe('kalki:route', fn),
+
+  prefs: {
+    get: () => ipcRenderer.invoke('kalki:prefs'),
+    set: (patch: unknown) => ipcRenderer.invoke('kalki:prefs:set', patch),
+    onChange: (fn: Listener<unknown>) => subscribe('kalki:prefs', fn),
+    captureKey: () => ipcRenderer.invoke('kalki:hotkey:capture'),
+    cancelCapture: () => ipcRenderer.invoke('kalki:hotkey:cancel'),
+  },
+  onIdle: (fn: Listener<number>) => subscribe('kalki:idle', fn),
+
+  account: {
+    get: () => ipcRenderer.invoke('kalki:account'),
+    onChange: (fn: Listener<unknown>) => subscribe('kalki:account', fn),
+    signIn: (provider?: string) => ipcRenderer.invoke('kalki:account:signIn', provider),
+    cancel: () => ipcRenderer.invoke('kalki:account:cancel'),
+    signOut: () => ipcRenderer.invoke('kalki:account:signOut'),
+    sync: () => ipcRenderer.invoke('kalki:account:sync'),
+  },
+  sync: {
+    get: () => ipcRenderer.invoke('kalki:sync:get'),
+    now: () => ipcRenderer.invoke('kalki:sync:now'),
+    onChange: (fn: Listener<unknown>) => subscribe('kalki:sync', fn),
+  },
+  authWindow: {
+    close: () => ipcRenderer.send('kalki:auth:close'),
+    minimize: () => ipcRenderer.send('kalki:auth:minimize'),
+  },
+
+  notch: {
+    open: (open: boolean) => ipcRenderer.send('notch:open', open),
+    onCursorOut: (fn: Listener<void>) => subscribe('notch:cursorOut', fn),
+  },
+  overlay: {
+    rects: (rects: unknown) => ipcRenderer.send('overlay:rects', rects),
+    lock: (on: boolean) => ipcRenderer.send('overlay:lock', on),
+    focus: (want: boolean) => ipcRenderer.send('overlay:focus', want),
+  },
+  pet: {
+    moveTo: (x: number, y: number) => ipcRenderer.send('pet:moveTo', x, y),
+    position: () => ipcRenderer.invoke('pet:position'),
+    savePosition: () => ipcRenderer.send('pet:savePosition'),
+    menu: () => ipcRenderer.send('pet:menu'),
+    onboarded: () => ipcRenderer.send('pet:onboarded'),
+    dock: () => ipcRenderer.send('pet:dock'),
+    undock: () => ipcRenderer.send('pet:undock'),
+    pullOut: () => ipcRenderer.send('pet:pullOut'),
+    onCarry: (fn: Listener<{ carrying: boolean; vx: number }>) => subscribe('pet:carry', fn),
+    onUndocked: (fn: Listener<void>) => subscribe('pet:undocked', fn),
+  },
+  voice: {
+    report: (state: unknown) => ipcRenderer.send('voice:report', state),
+    toggle: () => ipcRenderer.send('voice:toggle'),
+    onState: (fn: Listener<unknown>) => subscribe('voice:state', fn),
+    onPttDown: (fn: Listener<void>) => subscribe('ptt:down', fn),
+    onPttUp: (fn: Listener<void>) => subscribe('ptt:up', fn),
+    onToggle: (fn: Listener<void>) => subscribe('voice:toggle', fn),
+  },
+}
+
+contextBridge.exposeInMainWorld('kalki', kalki)
+
+export type KalkiBridge = typeof kalki

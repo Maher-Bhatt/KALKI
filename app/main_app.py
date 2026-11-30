@@ -398,9 +398,9 @@ def _supervise_services():
 
             listen_mode = (getattr(config, "LISTEN_MODE", "always") or "always").lower()
 
-            if (listener_process is not None and listener_process.poll() is not None
-
-                    and listen_mode == "always"):
+            # The listener handles both hands-free and push-to-talk and switches between them
+            # live, so it's restarted whichever mode is set.
+            if listener_process is not None and listener_process.poll() is not None:
 
                 print("[KALKI] listener stopped; retrying in 10 seconds")
 
@@ -817,19 +817,14 @@ if __name__ == '__main__':
 
     # 1. First-time setup check
 
-    if not is_setup_complete():
+    # First-time setup now happens inside the app (ui/features/firstrun.js), in the same
+    # design as everything else; it writes setup_complete.marker when you finish. The old
+    # desktop wizard is only used when asked for with KALKI_CLASSIC_WIZARD=1.
+    if not is_setup_complete() and os.environ.get("KALKI_CLASSIC_WIZARD") == "1":
 
-        print("Setup not complete. Launching Setup Wizard...")
+        print("Setup not complete. Launching the classic setup wizard...")
 
         run_setup_wizard()
-
-        
-
-        if not is_setup_complete():
-
-            print("Setup was cancelled or incomplete. Exiting KALKI.")
-
-            sys.exit(0)
 
             
 
@@ -839,7 +834,8 @@ if __name__ == '__main__':
 
         is_store = os.path.exists(os.path.join(BASE_DIR, "store_build.txt"))
 
-        if getattr(config, "AUTO_START", True) and not is_store:
+        # add_to_startup() also removes the entry when AUTO_START is off, so it always runs.
+        if not is_store:
 
             add_to_startup()
 

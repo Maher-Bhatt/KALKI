@@ -1,0 +1,61 @@
+/* The notch: a black tab that morphs into a smoked-glass panel. */
+
+.notch-shell {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition:
+    width 420ms cubic-bezier(.32, 1.25, .45, 1),
+    height 420ms cubic-bezier(.32, 1.25, .45, 1),
+    border-radius 420ms ease,
+    background 300ms ease,
+    box-shadow 300ms ease,
+    opacity 200ms ease;
+}
+.notch-shell.is-ghost { opacity: 0; }
+.notch-shell.is-ghost:hover { opacity: 1; }
+
+/* Open: smoked glass with a soft colour bloom and a lit top edge. */
+.notch-shell.is-open {
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(226, 132, 58, 0.16), transparent 55%),
+    radial-gradient(120% 90% at 100% 100%, rgba(63, 191, 174, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(22, 22, 26, 0.94) 0%, rgba(8, 8, 10, 0.97) 100%);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    inset 1px 0 0 rgba(255, 255, 255, 0.05),
+    inset -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+.notch-face { transition: opacity 160ms ease; }
+
+.notch-panel {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: 50% 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 280ms cubic-bezier(.32, 1.25, .45, 1);
+}
+.notch-panel.is-shown { opacity: 1; transform: none; pointer-events: auto; transition-delay: 120ms; }
+
+/* Glass tiles: faint fill, hairline edge, a highlight along the top. */
+.notch-tile {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.notch-tile-press { transition: background 160ms ease, transform 120ms ease; }
+.notch-tile-press:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05)); }
+.notch-tile-press:active { transform: scale(0.97); }
+
+/* The talk tile is the one bright thing: warm filament with a glow. */
+.notch-talk {
+  background: linear-gradient(160deg, #ffe9c9 0%, #f3c98f 100%) !important;
+  box-shadow: 0 8px 24px rgba(243, 180, 122, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
+}
+.notch-talk:hover { filter: brightness(1.04); }
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-shell, .notch-panel, .notch-face { transition: none; }
+}
