@@ -125,6 +125,11 @@ import routes_pet
 import routes_settings
 import cloud_ai
 import routes_setup
+import events
+import search_fts
+import http.client
+import io
+from types import SimpleNamespace
 import briefing
 import focus
 import routes_screen_time
@@ -1118,6 +1123,8 @@ def stop_speaking():
             except Exception:
                 pass
         STATE["speaking"] = False
+        events.publish("speaking", {"speaking": False})
+        events.notify_status()
         return True
     except Exception as e:
         log(f"stop_speaking error: {e}")
@@ -1470,6 +1477,8 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
             try:
                 STATE["speaking"] = True
                 STATE["last_tts_error"] = ""
+                events.publish("speaking", {"speaking": True})
+                events.notify_status()
                 
                 chunks = split_sentences_for_tts(text)
                 if not chunks:
@@ -1565,6 +1574,8 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
                 # so the microphone doesn't pick up room reverb/echo of the TTS.
                 time.sleep(0.4)
                 STATE["speaking"] = False
+                events.publish("speaking", {"speaking": False})
+                events.notify_status()
 
     threading.Thread(target=_run, daemon=True).start()
     return True
@@ -3001,11 +3012,13 @@ class _ReplyInProgress:
         global _replies_in_progress
         with _replies_lock:
             _replies_in_progress += 1
+        events.notify_status()
 
     def __exit__(self, *exc):
         global _replies_in_progress
         with _replies_lock:
             _replies_in_progress -= 1
+        events.notify_status()
 
 
 def _counting_reply(tokens):
@@ -3261,6 +3274,9 @@ def _share_exchange(user_text, reply, source):
             "seq": STATE["conversation_seq"], "threadId": thread_id,
             "user": user_text, "reply": reply, "ts": time.time(),
         }
+        payload = dict(STATE["recent_exchange"])
+    events.publish("exchange", payload)
+    events.notify_status()
 
 
 def _shared_context(limit=8):
@@ -4601,6 +4617,251 @@ def open_browser_to_ui():
 
 
 # ─────────────────────────────────────────────────────────────
+# Shared status / chat / legacy-HTTP bridge helpers (FastAPI + ThreadingHTTPServer)
+# ─────────────────────────────────────────────────────────────
+def build_status_payload(hidden: bool = False, is_listener: bool = False) -> dict:
+    """Assemble the /api/status snapshot and register UI/listener heartbeats."""
+    with _state_lock:
+        if is_listener:
+            STATE["listener_last_seen"] = time.time()
+            wake_req = STATE.get("wake_pending", False)
+        else:
+            STATE["frontend_hidden"] = hidden
+            STATE["ui_last_ping"] = time.time()
+            wake_req = STATE.get("wake_pending", False)
+            STATE["wake_pending"] = False
+
+    ollama_ok = cached_ollama_model() is not None
+    now = datetime.now()
+    cpu, ram, disk = cached_hardware_stats()
+    batt_pct = None
+    batt_plugged = None
+    if psutil:
+        try:
+            b = psutil.sensors_battery()
+            if b:
+                batt_pct = int(b.percent)
+                batt_plugged = bool(b.power_plugged)
+        except Exception:
+            pass
+    up_prog = {"pct": 0, "active": False}
+    try:
+        import core.updater
+        up_prog = core.updater.STATE_UPDATE_PROGRESS
+    except Exception:
+        pass
+    if is_listener:
+        STATE["listener_last_seen"] = time.time()
+    pending_count = approvals.count()
+
+    return {
+        "ok": True,
+        "online": True,
+        "model": STATE["model"],
+        "clipboardPromptPending": "clipboard_prompt_pending" in STATE,
+        "groqConfigured": bool(config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE"),
+        "cloudConfigured": cloud_ai.configured(),
+        "aiConfigured": _has_own_cloud_key() or cloud_ai.configured() or ollama_ok,
+        "ollamaOnline": ollama_ok,
+        "speaking": STATE["speaking"],
+        "ttsProvider": _tts_provider(),
+        "ttsVoice": getattr(config, "TTS_VOICE", "") or "en-US-AndrewMultilingualNeural",
+        "ttsLastProvider": STATE.get("last_tts_provider", ""),
+        "ttsLastError": STATE.get("last_tts_error", ""),
+        "ttsLastLatencyMs": STATE.get("last_tts_latency_ms", 0),
+        "ttsProbeError": PYGAME_PROBE_ERROR,
+        "memCount": cached_mem_count(),
+        "time": now.strftime("%I:%M %p"),
+        "timeFull": now.strftime("%H:%M:%S"),
+        "date": now.strftime("%A, %B %d, %Y"),
+        "uptimeSec": int(time.time() - STATE["started_at"]),
+        "cpu": cpu, "ram": ram, "disk": disk,
+        "batteryPct": batt_pct, "batteryPlugged": batt_plugged,
+        "owner": config.OWNER_NAME, "title": config.OWNER_TITLE,
+        "city": config.OWNER_CITY,
+        "hardware": getattr(config, "HARDWARE_PROFILE", {}),
+        "wakeRequested": wake_req,
+        "wakeRequestedAt": STATE.get("wake_requested_at", 0),
+        "listenMode": (getattr(config, "LISTEN_MODE", "always") or "always").lower(),
+        "conversationSeq": STATE.get("conversation_seq", 0),
+        "recentExchange": STATE.get("recent_exchange"),
+        "listenerPaused": STATE.get("listener_paused", False),
+        "listenerMicMuted": STATE.get("listener_mic_muted"),
+        "listenerState": STATE.get("listener_state", "idle"),
+        "listenerSeenAt": STATE.get("listener_seen_at", 0),
+        "micLevel": STATE.get("mic_level", 0.0),
+        "listenerCapabilityNotice": os.environ.get("KALKI_LISTENER_NOTICE", ""),
+        "platform": sys.platform,
+        "cpuAlertsEnabled": getattr(config, "CPU_ALERTS_ENABLED", False),
+        "gcalConfigured": gcal.is_configured(),
+        "spotifyConfigured": spotify_mod.is_configured(),
+        "githubConfigured": github_mod.is_configured(),
+        "todayEvents": STATE.get("cached_today_events", []),
+        "unreadImportant": STATE.get("cached_unread_count", 0),
+        "nowPlaying": STATE.get("cached_now_playing"),
+        "focus": _focus_payload(),
+        "pendingApprovals": pending_count,
+        "hostExecution": bool(getattr(config, "ALLOW_HOST_CODE_EXECUTION", False)),
+        "storeError": STORE_ERROR,
+        "listenerOnline": time.time() - STATE.get("listener_last_seen", 0) < 30,
+        "mailConfigured": bool(getattr(config, "EMAIL_ADDRESS", "") and getattr(config, "EMAIL_APP_PASSWORD", "")),
+        "memorySearchMode": "semantic" if semantic_memory.embeddings_configured() else "keyword",
+        "updateAvailable": _update_available(),
+        "updateProgress": up_prog,
+        "terminalLogs": _get_recent_logs(),
+    }
+
+
+events.set_status_builder(build_status_payload)
+
+
+def run_chat_turn(body: dict, emit=None):
+    """Execute a complete chat turn on a single OS thread so thread-local taint & tool cards hold."""
+    tool_policy.reset()
+    _take_tool_cards()
+    messages = body.get("messages") or []
+    if body.get("voiceMode"):
+        # Voice mode plays the reply aloud: ask for something that sounds like talking.
+        messages = [{"role": "system", "content": voice_turn.VOICE_STYLE}] + [
+            m for m in messages if m.get("role") != "system"
+        ]
+    is_voice = (body.get("source") == "voice")
+    # Other sources have no window keeping their conversation, so the server does.
+    shared_source = body.get("source") if body.get("source") in ("voice", "telegram") else None
+    if body.get("source") == "voice-mode":
+        shared_source = "voice"  # saved like other spoken turns, without opening a window
+    if body.get("threadId"):
+        threads.set_active(str(body["threadId"]))
+    stream_req = bool(body.get("stream", False)) and emit is not None
+    client_speech = bool(body.get("clientSpeech"))
+    # Wake + command in one breath arrives here (not /api/wake), so
+    # surface the HUD on any voice command too — otherwise the browser
+    # only ever opens for a bare "Hey KALKI" with no follow-up.
+    if is_voice and getattr(config, "OPEN_BROWSER_ON_WAKE", True):
+        STATE["wake_pending"] = True
+        STATE["wake_requested_at"] = time.time()
+        events.publish("wake", {"source": "voice", "ts": STATE["wake_requested_at"]})
+        events.notify_status()
+        threading.Thread(target=open_browser_to_ui, daemon=True).start()
+    user_text = ""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            user_text = m.get("content", "")
+            break
+
+    def _record_exchange(reply_text):
+        if shared_source:
+            _share_exchange(user_text, reply_text, shared_source)
+
+    wants_research = research.is_research_request(user_text) and not body.get("voiceMode")
+    handled, local_reply = (False, None) if wants_research else handle_local(user_text)
+    if handled:
+        local_reply = maybe_add_joke_offer(user_text, local_reply)
+        if not client_speech:
+            speak(local_reply)
+        append_history(user_text, local_reply)
+        _record_exchange(local_reply)
+        _remember_from_turn(user_text, local_reply)
+        if stream_req:
+            emit({"token": local_reply, "done": True})
+            return None
+        return {"reply": local_reply, "source": "local"}, 200
+
+    if stream_req:
+        start_time = time.time()
+        generator = _counting_reply(_research_stream(user_text) if wants_research else ask_ai_stream(messages))
+        try:
+            first_token = next(generator)
+        except StopIteration:
+            first_token = ""
+        except Exception as e:
+            return {"ok": False, "error": str(e)}, 200
+
+        full_reply = []
+
+        def _flush_cards():
+            for card in _take_tool_cards():
+                emit({"tool": card})
+
+        _flush_cards()
+        first_chunk = ""
+        preloaded_first = None
+
+        def _check_preload():
+            nonlocal first_chunk, preloaded_first
+            if preloaded_first is not None or client_speech or wants_research:
+                return
+            accum = "".join(full_reply)
+            clean_accum = clean_for_speech(accum)
+            if len(clean_accum) >= 20 and (re.search(r'(?<=[.!?])\s+', clean_accum) or '\n' in clean_accum or len(clean_accum) >= 120):
+                chunks = split_sentences_for_tts(clean_accum)
+                if chunks and len(chunks[0].split()) >= 3:
+                    first_chunk = chunks[0]
+                    try:
+                        preloaded_first = _tts_executor.submit(_build_tts_file, first_chunk)
+                    except Exception as err:
+                        _ = err
+
+        if first_token:
+            full_reply.append(first_token)
+            emit({"token": first_token})
+            _check_preload()
+        for token in generator:
+            _flush_cards()
+            full_reply.append(token)
+            emit({"token": token})
+            if preloaded_first is None:
+                _check_preload()
+        _flush_cards()
+
+        reply_str = "".join(full_reply)
+        spoken_reply = _apply_reply_actions(reply_str)
+        if not client_speech:
+            if wants_research:
+                speak(f"Here's my research on {research.topic_of(user_text)}. The sources are listed under the answer.")
+            else:
+                speak(spoken_reply or reply_str, preloaded_first=preloaded_first, first_chunk=first_chunk)
+        append_history(user_text, spoken_reply or reply_str)
+        _record_exchange(spoken_reply or reply_str)
+        _remember_from_turn(user_text, reply_str)
+
+        latency = (time.time() - start_time) * 1000
+        try:
+            from core import model_manager
+            model_manager.track_usage(STATE["model"], len(user_text) // 4, len(reply_str) // 4, latency)
+        except Exception as e:
+            log(f"usage tracking failed: {e}")
+
+        emit({"done": True, "model": STATE["model"]})
+        return None
+
+    start_time = time.time()
+    try:
+        convo = (_shared_context() + messages) if shared_source else messages
+        with _ReplyInProgress():
+            reply = run_research(research.topic_of(user_text))["answer"] if wants_research else ask_ai(convo)
+    except Exception as e:
+        return {"ok": False, "error": str(e)}, 200
+
+    reply = maybe_add_joke_offer(user_text, reply)
+    reply = _apply_reply_actions(reply)
+    if not client_speech:
+        speak(reply)
+    append_history(user_text, reply)
+    _record_exchange(reply)
+    _remember_from_turn(user_text, reply)
+
+    latency = (time.time() - start_time) * 1000
+    try:
+        from core import model_manager
+        model_manager.track_usage(STATE["model"], len(user_text) // 4, len(reply) // 4, latency)
+    except Exception as e:
+        log(f"usage tracking failed: {e}")
+
+    return {"reply": reply, "source": "ai", "model": STATE["model"]}, 200
+
+
+# ─────────────────────────────────────────────────────────────
 # HTTP Server
 # ─────────────────────────────────────────────────────────────
 class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
@@ -5172,102 +5433,19 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/status":
-            # Restored full payload. Phase 4 replaced this with a six-field
-            # stub, which silently broke presence, the context panel, voice
-            # exchange sync, wake events and every status chip.
             from urllib.parse import urlparse, parse_qs
             qs = parse_qs(urlparse(self.path).query)
             hidden = qs.get("hidden", ["0"])[0] == "1"
             is_listener = "client=listener" in self.path
-            with _state_lock:
-                if is_listener:
-                    STATE["listener_last_seen"] = time.time()
-                    wake_req = STATE.get("wake_pending", False)
-                else:
-                    STATE["frontend_hidden"] = hidden
-                    STATE["ui_last_ping"] = time.time()
-                    wake_req = STATE.get("wake_pending", False)
-                    STATE["wake_pending"] = False
+            self._json(build_status_payload(hidden=hidden, is_listener=is_listener))
+            return
 
-            ollama_ok = cached_ollama_model() is not None
-            now = datetime.now()
-            cpu, ram, disk = cached_hardware_stats()
-            batt_pct = None
-            batt_plugged = None
-            if psutil:
-                try:
-                    b = psutil.sensors_battery()
-                    if b:
-                        batt_pct = int(b.percent)
-                        batt_plugged = bool(b.power_plugged)
-                except Exception:
-                    pass
-            up_prog = {"pct": 0, "active": False}
-            try:
-                import core.updater
-                up_prog = core.updater.STATE_UPDATE_PROGRESS
-            except Exception:
-                pass
-            if "client=listener" in self.path:
-                STATE["listener_last_seen"] = time.time()
-            pending_count = approvals.count()
-
-            self._json({
-                "ok": True,
-                "online": True,
-                "model": STATE["model"],
-                "clipboardPromptPending": "clipboard_prompt_pending" in STATE,
-                "groqConfigured": bool(config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE"),
-                "cloudConfigured": cloud_ai.configured(),
-                "aiConfigured": _has_own_cloud_key() or cloud_ai.configured() or ollama_ok,
-                "ollamaOnline": ollama_ok,
-                "speaking": STATE["speaking"],
-                "ttsProvider": _tts_provider(),
-                "ttsVoice": getattr(config, "TTS_VOICE", "") or "en-US-AndrewMultilingualNeural",
-                "ttsLastProvider": STATE.get("last_tts_provider", ""),
-                "ttsLastError": STATE.get("last_tts_error", ""),
-                "ttsLastLatencyMs": STATE.get("last_tts_latency_ms", 0),
-                "ttsProbeError": PYGAME_PROBE_ERROR,
-                "memCount": cached_mem_count(),
-                "time": now.strftime("%I:%M %p"),
-                "timeFull": now.strftime("%H:%M:%S"),
-                "date": now.strftime("%A, %B %d, %Y"),
-                "uptimeSec": int(time.time() - STATE["started_at"]),
-                "cpu": cpu, "ram": ram, "disk": disk,
-                "batteryPct": batt_pct, "batteryPlugged": batt_plugged,
-                "owner": config.OWNER_NAME, "title": config.OWNER_TITLE,
-                "city": config.OWNER_CITY,
-                "hardware": getattr(config, "HARDWARE_PROFILE", {}),
-                "wakeRequested": wake_req,
-                "wakeRequestedAt": STATE.get("wake_requested_at", 0),
-                "listenMode": (getattr(config, "LISTEN_MODE", "always") or "always").lower(),
-                "conversationSeq": STATE.get("conversation_seq", 0),
-                "recentExchange": STATE.get("recent_exchange"),
-                "listenerPaused": STATE.get("listener_paused", False),
-                "listenerMicMuted": STATE.get("listener_mic_muted"),
-                "listenerState": STATE.get("listener_state", "idle"),
-                "listenerSeenAt": STATE.get("listener_seen_at", 0),
-                "micLevel": STATE.get("mic_level", 0.0),
-                "listenerCapabilityNotice": os.environ.get("KALKI_LISTENER_NOTICE", ""),
-                "platform": sys.platform,
-                "cpuAlertsEnabled": getattr(config, "CPU_ALERTS_ENABLED", False),
-                "gcalConfigured": gcal.is_configured(),
-                "spotifyConfigured": spotify_mod.is_configured(),
-                "githubConfigured": github_mod.is_configured(),
-                "todayEvents": STATE.get("cached_today_events", []),
-                "unreadImportant": STATE.get("cached_unread_count", 0),
-                "nowPlaying": STATE.get("cached_now_playing"),
-                "focus": _focus_payload(),
-                "pendingApprovals": pending_count,
-                "hostExecution": bool(getattr(config, "ALLOW_HOST_CODE_EXECUTION", False)),
-                "storeError": STORE_ERROR,
-                "listenerOnline": time.time() - STATE.get("listener_last_seen", 0) < 30,
-                "mailConfigured": bool(getattr(config, "EMAIL_ADDRESS", "") and getattr(config, "EMAIL_APP_PASSWORD", "")),
-                "memorySearchMode": "semantic" if semantic_memory.embeddings_configured() else "keyword",
-                "updateAvailable": _update_available(),
-                "updateProgress": up_prog,
-                "terminalLogs": _get_recent_logs(),
-            })
+        if path == "/api/search/all":
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            q = (qs.get("q") or qs.get("query") or [""])[0]
+            limit = (qs.get("limit") or ["20"])[0]
+            self._json(search_fts.search_all(q, limit))
             return
 
         if path == "/api/models":
@@ -5442,6 +5620,7 @@ class Handler(BaseHTTPRequestHandler):
                  or cloud_ai.POST_ROUTES.get(path))
         if route:
             payload, status = route(body)
+            events.notify_status()
             self._json(payload, status=status)
             return
         if body.get("__too_large__"):
@@ -5450,6 +5629,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/listener_state":
             STATE["listener_mic_muted"] = bool(body.get("muted"))
+            events.notify_status()
             self._json({"ok": True})
             return
 
@@ -5546,6 +5726,8 @@ class Handler(BaseHTTPRequestHandler):
             # Always flag wake so any live UI engages listening
             STATE["wake_pending"] = True
             STATE["wake_requested_at"] = time.time()
+            events.publish("wake", {"cmd": cmd, "ts": STATE["wake_requested_at"]})
+            events.notify_status()
 
             # Inline command path — handle now, speak result
             if cmd:
@@ -5656,159 +5838,31 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/chat":
-            messages = body.get("messages") or []
-            if body.get("voiceMode"):
-                # Voice mode plays the reply aloud: ask for something that sounds like talking.
-                messages = [{"role": "system", "content": voice_turn.VOICE_STYLE}] + [m for m in messages if m.get("role") != "system"]
-            is_voice = (body.get("source") == "voice")
-            # Other sources have no window keeping their conversation, so the server does.
-            shared_source = body.get("source") if body.get("source") in ("voice", "telegram") else None
-            if body.get("source") == "voice-mode":
-                shared_source = "voice"  # saved like other spoken turns, without opening a window
-            if body.get("threadId"):
-                threads.set_active(str(body["threadId"]))
-            stream_req = body.get("stream", False)
-            client_speech = bool(body.get("clientSpeech"))
-            # Wake + command in one breath arrives here (not /api/wake), so
-            # surface the HUD on any voice command too — otherwise the browser
-            # only ever opens for a bare "Hey KALKI" with no follow-up.
-            if is_voice and getattr(config, "OPEN_BROWSER_ON_WAKE", True):
-                STATE["wake_pending"] = True
-                threading.Thread(target=open_browser_to_ui, daemon=True).start()
-            user_text = ""
-            for m in reversed(messages):
-                if m.get("role") == "user":
-                    user_text = m.get("content", "")
-                    break
+            stream_req = bool(body.get("stream", False))
+            if not stream_req:
+                payload, status = run_chat_turn(body, emit=None)
+                self._json(payload, status=status)
+                return
 
-            def _record_exchange(reply):
-                if shared_source:
-                    _share_exchange(user_text, reply, shared_source)
+            stream_started = False
 
-            wants_research = research.is_research_request(user_text) and not body.get("voiceMode")
-            handled, local_reply = (False, None) if wants_research else handle_local(user_text)
-            if handled:
-                local_reply = maybe_add_joke_offer(user_text, local_reply)
-                if not client_speech:
-                    speak(local_reply)
-                append_history(user_text, local_reply)
-                _record_exchange(local_reply)
-                _remember_from_turn(user_text, local_reply)
-                if stream_req:
+            def _emit_sse(frame):
+                nonlocal stream_started
+                if not stream_started:
+                    stream_started = True
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/event-stream')
                     self.send_header('Cache-Control', 'no-cache')
                     self.send_header('Connection', 'close')
                     self.end_headers()
-                    self.wfile.write(f"data: {json.dumps({'token': local_reply, 'done': True})}\n\n".encode())
-                    self.wfile.flush()
-                else:
-                    self._json({"reply": local_reply, "source": "local"})
-                return
-
-            if stream_req:
-                start_time = time.time()
-                _take_tool_cards()  # Threads are reused, so drop anything left from an earlier request.
-                generator = _counting_reply(_research_stream(user_text) if wants_research else ask_ai_stream(messages))
-                try:
-                    first_token = next(generator)
-                except StopIteration:
-                    first_token = ""
-                except Exception as e:
-                    self._json({"ok": False, "error": str(e)})
-                    return
-                    
-                self.send_response(200)
-                self.send_header('Content-Type', 'text/event-stream')
-                self.send_header('Cache-Control', 'no-cache')
-                self.send_header('Connection', 'close')
-                self.end_headers()
-                
-                full_reply = []
-                _send_tool_cards(self)
-                first_chunk = ""
-                preloaded_first = None
-
-                def _check_preload():
-                    nonlocal first_chunk, preloaded_first
-                    if preloaded_first is not None or client_speech or wants_research:
-                        return
-                    accum = "".join(full_reply)
-                    clean_accum = clean_for_speech(accum)
-                    if len(clean_accum) >= 20 and (re.search(r'(?<=[.!?])\s+', clean_accum) or '\n' in clean_accum or len(clean_accum) >= 120):
-                        chunks = split_sentences_for_tts(clean_accum)
-                        if chunks and len(chunks[0].split()) >= 3:
-                            first_chunk = chunks[0]
-                            try:
-                                preloaded_first = _tts_executor.submit(_build_tts_file, first_chunk)
-                            except Exception as err:
-                                _ = err
-
-                if first_token:
-                    full_reply.append(first_token)
-                    self.wfile.write(f"data: {json.dumps({'token': first_token})}\n\n".encode())
-                    self.wfile.flush()
-                    _check_preload()
-                for token in generator:
-                    _send_tool_cards(self)
-                    full_reply.append(token)
-                    self.wfile.write(f"data: {json.dumps({'token': token})}\n\n".encode())
-                    self.wfile.flush()
-                    if preloaded_first is None:
-                        _check_preload()
-                _send_tool_cards(self)
-                
-                reply_str = "".join(full_reply)
-                spoken_reply = _apply_reply_actions(reply_str)
-                if not client_speech:
-                    if wants_research:
-                        speak(f"Here's my research on {research.topic_of(user_text)}. The sources are listed under the answer.")
-                    else:
-                        speak(spoken_reply or reply_str, preloaded_first=preloaded_first, first_chunk=first_chunk)
-                append_history(user_text, spoken_reply or reply_str)
-                _record_exchange(spoken_reply or reply_str)
-                _remember_from_turn(user_text, reply_str)
-                
-                # Track usage metrics
-                latency = (time.time() - start_time) * 1000
-                try:
-                    from core import model_manager
-                    model_manager.track_usage(STATE["model"], len(user_text)//4, len(reply_str)//4, latency)
-                except Exception as e:
-                    log(f"usage tracking failed: {e}")
-                
-                self.wfile.write(f"data: {json.dumps({'done': True, 'model': STATE['model']})}\n\n".encode())
+                self.wfile.write(f"data: {json.dumps(frame)}\n\n".encode())
                 self.wfile.flush()
-                return
-            else:
-                start_time = time.time()
-                try:
-                    # Prepend recent conversation so KALKI remembers context.
-                    convo = (_shared_context() + messages) if shared_source else messages
-                    with _ReplyInProgress():
-                        reply = run_research(research.topic_of(user_text))["answer"] if wants_research else ask_ai(convo)
-                except Exception as e:
-                    self._json({"ok": False, "error": str(e)})
-                    return
-                
-                reply = maybe_add_joke_offer(user_text, reply)
-                reply = _apply_reply_actions(reply)
-                if not client_speech:
-                    speak(reply)
-                append_history(user_text, reply)
-                _record_exchange(reply)
-                _remember_from_turn(user_text, reply)
-                
-                # Track usage metrics
-                latency = (time.time() - start_time) * 1000
-                try:
-                    from core import model_manager
-                    model_manager.track_usage(STATE["model"], len(user_text)//4, len(reply)//4, latency)
-                except Exception as e:
-                    log(f"usage tracking failed: {e}")
-                
-                self._json({"reply": reply, "source": "ai", "model": STATE["model"]})
-                return
+
+            res = run_chat_turn(body, emit=_emit_sse)
+            if res is not None and not stream_started:
+                payload, status = res
+                self._json(payload, status=status)
+            return
 
         if path == "/api/report":
             response = str(body.get("response") or "").strip()
@@ -6046,7 +6100,14 @@ class Handler(BaseHTTPRequestHandler):
             model = (body.get("model") or "").strip()
             if model:
                 STATE["model"] = model
+                events.notify_status()
             self._json({"ok": True, "model": STATE["model"]})
+            return
+
+        if path == "/api/search/all":
+            q = (body.get("q") or body.get("query") or "").strip()
+            limit = body.get("limit", 20)
+            self._json(search_fts.search_all(q, limit))
             return
 
         if path == "/api/search":
@@ -6220,9 +6281,11 @@ class Handler(BaseHTTPRequestHandler):
         # ── Listener pause/resume ──────────────────────
         if path == "/api/listener/pause":
             STATE["listener_paused"] = True
+            events.notify_status()
             self._json({"ok": True, "paused": True}); return
         if path == "/api/listener/resume":
             STATE["listener_paused"] = False
+            events.notify_status()
             self._json({"ok": True, "paused": False}); return
 
         # ── Calendar ───────────────────────────────────
@@ -6335,31 +6398,124 @@ class Handler(BaseHTTPRequestHandler):
         self._text("Not found", status=404)
 
 
+class _MemoryHandler(Handler):
+    """In-memory adapter executing legacy Handler methods for FastAPI bridge requests."""
+
+    def __init__(self, method: str, target: str, headers: dict, body: bytes, client_ip: str, server_port: int):
+        self.command = method.upper()
+        self.path = target
+        self.request_version = "HTTP/1.1"
+        self.close_connection = True
+        self.client_address = (client_ip or "127.0.0.1", 0)
+        self.server = SimpleNamespace(server_address=("127.0.0.1", int(server_port or config.PORT)))
+        msg = http.client.HTTPMessage()
+        for k, v in (headers or {}).items():
+            if k.lower() == "content-length":
+                continue
+            msg[k] = v
+        if body:
+            msg["Content-Length"] = str(len(body))
+        elif "content-length" in {k.lower() for k in (headers or {})}:
+            msg["Content-Length"] = "0"
+        self.headers = msg
+        self.rfile = io.BytesIO(body or b"")
+        self.wfile = io.BytesIO()
+        self._resp_status = 200
+        self._resp_headers = []
+
+    def send_response(self, code, message=None):
+        self._resp_status = int(code)
+
+    def send_header(self, keyword, value):
+        self._resp_headers.append((str(keyword), str(value)))
+
+    def end_headers(self):
+        pass
+
+    def log_message(self, format, *args):
+        pass
+
+
+def dispatch_legacy_http(
+    method: str,
+    target: str,
+    headers: dict,
+    body: bytes = b"",
+    client_ip: str = "127.0.0.1",
+    server_port: int = 0,
+):
+    """Dispatch an HTTP request through Handler cleanly on the current worker thread."""
+    tool_policy.reset()
+    _take_tool_cards()
+    handler = _MemoryHandler(method, target, headers, body, client_ip, server_port or config.PORT)
+    verb = handler.command
+    if verb == "HEAD":
+        verb = "GET"
+    fn = getattr(handler, f"do_{verb}", None)
+    if fn is None:
+        return 405, [("Content-Type", "application/json")], json.dumps({"ok": False, "error": "method not allowed"}).encode()
+    fn()
+    resp_body = b"" if handler.command == "HEAD" else handler.wfile.getvalue()
+    return handler._resp_status, handler._resp_headers, resp_body
+
+
 # ─────────────────────────────────────────────────────────────
 # Boot
 # ─────────────────────────────────────────────────────────────
-def main():
-    # 1. Bind HTTP server socket immediately so local service is reachable within milliseconds!
-    server = None
+def _bind_server_socket(port: int) -> socket.socket:
+    """Bind the local TCP port with retry + healthy-existing-instance detection."""
     for attempt in range(8):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if os.name != "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler)
-            break
+            sock.bind(("127.0.0.1", port))
+            sock.listen(128)
+            return sock
         except OSError as e:
-            # Check if an existing healthy KALKI server is already serving
+            sock.close()
             try:
-                probe_req = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/health")
+                probe_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/health")
                 with urllib.request.urlopen(probe_req, timeout=0.8) as resp:
                     if resp.status == 200:
-                        print(f"KALKI server is already active and healthy on port {config.PORT}.")
+                        print(f"KALKI server is already active and healthy on port {port}.")
                         sys.exit(0)
             except Exception:
                 pass
             if attempt < 7:
                 time.sleep(0.4)
             else:
-                print(f"Port {config.PORT} could not be bound after 8 attempts: {e}")
+                print(f"Port {port} could not be bound after 8 attempts: {e}")
                 sys.exit(1)
+    raise RuntimeError("unreachable")
+
+
+def main():
+    use_legacy = os.environ.get("KALKI_LEGACY_HTTP") == "1"
+    server = None
+    bound_sock = None
+    if use_legacy:
+        # Fallback mode: stdlib ThreadingHTTPServer
+        for attempt in range(8):
+            try:
+                server = ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler)
+                break
+            except OSError as e:
+                try:
+                    probe_req = urllib.request.Request(f"http://127.0.0.1:{config.PORT}/api/health")
+                    with urllib.request.urlopen(probe_req, timeout=0.8) as resp:
+                        if resp.status == 200:
+                            print(f"KALKI server is already active and healthy on port {config.PORT}.")
+                            sys.exit(0)
+                except Exception:
+                    pass
+                if attempt < 7:
+                    time.sleep(0.4)
+                else:
+                    print(f"Port {config.PORT} could not be bound after 8 attempts: {e}")
+                    sys.exit(1)
+    else:
+        bound_sock = _bind_server_socket(config.PORT)
 
     print(f"KALKI server online -> http://localhost:{config.PORT}")
 
@@ -6809,11 +6965,34 @@ def main():
     # WMI is slow or temporarily unavailable on some Windows installations.
     # It is telemetry only, so it must never delay the desktop shell.
     threading.Thread(target=_detect_hardware_after_startup, daemon=True).start()
+    events.start_status_loop(build_status_payload)
 
     try:
-        server.serve_forever()
+        if server is not None:
+            server.serve_forever()
+        else:
+            import uvicorn
+            import api_app
+            uv_cfg = uvicorn.Config(
+                api_app.create_app(),
+                host="127.0.0.1",
+                port=config.PORT,
+                log_level="warning",
+                ws="websockets-sansio",
+            )
+            uv_server = uvicorn.Server(uv_cfg)
+            if threading.current_thread() is not threading.main_thread():
+                uv_server.install_signal_handlers = lambda: None
+            uv_server.run(sockets=[bound_sock])
     except KeyboardInterrupt:
         print("Shutting down KALKI server.")
+    finally:
+        events.stop()
+        if bound_sock is not None:
+            try:
+                bound_sock.close()
+            except OSError as exc:
+                log(f"socket close error: {exc}")
 
 if __name__ == "__main__":
     main()

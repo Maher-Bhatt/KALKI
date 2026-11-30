@@ -21,6 +21,12 @@ export interface SidecarState {
   detail: string
 }
 
+export interface SidecarEvent {
+  type: string
+  data?: unknown
+  ts?: number
+}
+
 const TOKEN_HEADER = 'X-KALKI-Token'
 const HEALTH_TIMEOUT_MS = 45_000
 
@@ -54,6 +60,10 @@ export class Sidecar {
   private readonly dir = appDir()
   readonly port = readPort(this.dir)
   private listeners = new Set<(s: SidecarState) => void>()
+  private eventListeners = new Set<(ev: SidecarEvent) => void>()
+  private ws: WebSocket | null = null
+  private wsTimer: ReturnType<typeof setTimeout> | null = null
+  private wsStopped = false
   state: SidecarState = { phase: 'starting', port: this.port, owned: false, detail: '' }
 
   get baseUrl(): string {
@@ -63,6 +73,67 @@ export class Sidecar {
   onChange(fn: (s: SidecarState) => void): () => void {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
+  }
+
+  onEvent(fn: (ev: SidecarEvent) => void): () => void {
+    this.eventListeners.add(fn)
+    return () => this.eventListeners.delete(fn)
+  }
+
+  private emitEvent(ev: SidecarEvent): void {
+    for (const fn of this.eventListeners) fn(ev)
+  }
+
+  private connectEvents(attempt = 0): void {
+    if (this.wsStopped || this.state.phase !== 'ready' || !this.token) return
+    if (this.wsTimer) {
+      clearTimeout(this.wsTimer)
+      this.wsTimer = null
+    }
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      return
+    }
+    const url = `ws://127.0.0.1:${this.port}/ws/events?token=${encodeURIComponent(this.token)}`
+    try {
+      const sock = new WebSocket(url)
+      this.ws = sock
+      let nextAttempt = attempt
+      sock.addEventListener('open', () => {
+        nextAttempt = 0
+      })
+      sock.addEventListener('message', (msg) => {
+        try {
+          const parsed = JSON.parse(String(msg.data)) as SidecarEvent
+          if (parsed && typeof parsed.type === 'string') this.emitEvent(parsed)
+        } catch {
+          // ignore malformed non-JSON frames
+        }
+      })
+      const scheduleReconnect = (): void => {
+        if (this.ws === sock) this.ws = null
+        if (this.wsStopped || this.state.phase !== 'ready') return
+        if (this.wsTimer) return
+        const delay = Math.min(4000, 600 * Math.pow(2, Math.min(nextAttempt, 3)))
+        this.wsTimer = setTimeout(() => {
+          this.wsTimer = null
+          this.connectEvents(nextAttempt + 1)
+        }, delay)
+      }
+      sock.addEventListener('close', scheduleReconnect)
+      sock.addEventListener('error', () => {
+        try {
+          sock.close()
+        } catch {
+          // ignore close errors during teardown
+        }
+      })
+    } catch {
+      const delay = Math.min(4000, 600 * Math.pow(2, Math.min(attempt, 3)))
+      this.wsTimer = setTimeout(() => {
+        this.wsTimer = null
+        this.connectEvents(attempt + 1)
+      }, delay)
+    }
   }
 
   private set(patch: Partial<SidecarState>): void {
@@ -117,6 +188,7 @@ export class Sidecar {
   }
 
   async start(): Promise<void> {
+    this.wsStopped = false
     this.set({ phase: 'starting', detail: '' })
     if (!(await this.healthy())) this.launch()
     const deadline = Date.now() + HEALTH_TIMEOUT_MS
@@ -126,6 +198,7 @@ export class Sidecar {
         if (this.token) {
           if (this.state.owned && !this.listener) this.launchListener()
           this.set({ phase: 'ready', detail: '' })
+          this.connectEvents()
           return
         }
       }
@@ -137,6 +210,19 @@ export class Sidecar {
 
   /** Stop the service only if this app started it. A KALKI that was already running is left alone. */
   stop(): void {
+    this.wsStopped = true
+    if (this.wsTimer) {
+      clearTimeout(this.wsTimer)
+      this.wsTimer = null
+    }
+    if (this.ws) {
+      try {
+        this.ws.close()
+      } catch {
+        // ignore close errors during shutdown
+      }
+      this.ws = null
+    }
     this.set({ phase: 'stopped' })
     for (const proc of [this.listener, this.child]) {
       if (!proc?.pid) continue

@@ -86,8 +86,9 @@ def request(method, path, body=None, headers=None, raw=None, host=None):
     conn.endheaders(data)
     resp = conn.getresponse()
     text = resp.read().decode("utf-8", "replace")
+    headers = resp.headers
     conn.close()
-    return resp.status, dict(resp.getheaders()), text
+    return resp.status, headers, text
 
 
 def setUpModule():

@@ -87,10 +87,19 @@ export interface SyncState {
   notice?: string
 }
 
+export interface SidecarEvent {
+  type: string
+  data?: unknown
+  ts?: number
+}
+
 interface KalkiBridge {
   platform: string
   sidecar(): Promise<SidecarState>
   onSidecar(fn: (s: SidecarState) => void): () => void
+  events: {
+    on(fn: (ev: SidecarEvent) => void): () => void
+  }
   get<T = Record<string, unknown>>(path: string): Promise<ApiResult<T>>
   post<T = Record<string, unknown>>(path: string, body?: unknown): Promise<ApiResult<T>>
   chat: {

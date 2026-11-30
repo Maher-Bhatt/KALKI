@@ -356,6 +356,18 @@ function registerIpc(): void {
         return { ...res, data: { ...(res.data as Record<string, unknown>), threads: filterOwnedThreads(data.threads) } }
       }
     }
+    if (pathOnly === '/api/threads/search' && res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as { threads?: unknown }
+      if (Array.isArray(data.threads)) {
+        return { ...res, data: { ...(res.data as Record<string, unknown>), threads: filterOwnedThreads(data.threads) } }
+      }
+    }
+    if (pathOnly === '/api/search/all' && res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as { chats?: unknown }
+      if (Array.isArray(data.chats)) {
+        return { ...res, data: { ...(res.data as Record<string, unknown>), chats: filterOwnedThreads(data.chats) } }
+      }
+    }
     return res
   })
 
@@ -601,6 +613,7 @@ async function boot(): Promise<void> {
     broadcast('kalki:sidecar', state)
     if (state.phase === 'ready') void pushCloudSession()
   })
+  sidecar.onEvent((ev) => broadcast('kalki:event', ev))
   createTray()
   initSync(sidecar, (s) => broadcast('kalki:sync', s))
   onAccountChange(onAccount)

@@ -32,6 +32,8 @@ export interface Status {
   unreadImportant?: number
   todayEvents?: Array<{ summary: string; when: string; id: string }>
   focus?: { active?: boolean; remainingSec?: number; minutes?: number; label?: string } | null
+  conversationSeq?: number
+  recentExchange?: { seq?: number; threadId?: string | null; user?: string; reply?: string; ts?: number } | null
 }
 
 export interface Message {
@@ -59,8 +61,6 @@ interface State {
   stop(): Promise<void>
   newConversation(): void
 }
-
-const STATUS_EVERY_MS = 1500
 
 export const useStore = create<State>((set, get) => ({
   sidecar: { phase: 'starting', port: 0, owned: false, detail: '' },
@@ -143,19 +143,12 @@ function onFrame({ id, payload }: ChatFrame): void {
   if (payload.done && payload.model) patchMessage(id, () => ({ model: payload.model }))
 }
 
-async function pollStatus(): Promise<void> {
-  let { sidecar } = useStore.getState()
-  if (sidecar.phase !== 'ready') {
-    // Don't rely on catching the one "ready" event: ask until it is.
-    sidecar = await kalki().sidecar()
-    useStore.setState({ sidecar })
-  }
-  if (sidecar.phase === 'ready') {
-    const r = await kalki().get<Status>('/api/status')
-    if (r.ok) useStore.setState({ status: r.data, statusError: '' })
-    else useStore.setState({ statusError: (r.data as unknown as { error?: string })?.error || `HTTP ${r.status}` })
-  }
-  setTimeout(pollStatus, STATUS_EVERY_MS)
+async function fetchStatusOnce(): Promise<void> {
+  const { sidecar } = useStore.getState()
+  if (sidecar.phase !== 'ready') return
+  const r = await kalki().get<Status>('/api/status')
+  if (r.ok) useStore.setState({ status: r.data, statusError: '' })
+  else useStore.setState({ statusError: (r.data as unknown as { error?: string })?.error || `HTTP ${r.status}` })
 }
 
 let storeStarted = false
@@ -164,8 +157,35 @@ export function startStore(): void {
   if (storeStarted) return
   storeStarted = true
   const k = kalki()
-  k.sidecar().then((s) => useStore.setState({ sidecar: s }))
-  k.onSidecar((s) => useStore.setState({ sidecar: s }))
+  k.sidecar().then((s) => {
+    useStore.setState({ sidecar: s })
+    if (s.phase === 'ready') void fetchStatusOnce()
+  })
+  k.onSidecar((s) => {
+    const prev = useStore.getState().sidecar.phase
+    useStore.setState({ sidecar: s })
+    if (s.phase === 'ready' && prev !== 'ready') void fetchStatusOnce()
+  })
+  k.events.on((ev) => {
+    if (ev.type === 'status' && ev.data && typeof ev.data === 'object') {
+      useStore.setState({ status: ev.data as Status, statusError: '' })
+    } else if (ev.type === 'speaking' && ev.data && typeof ev.data === 'object') {
+      const cur = useStore.getState().status
+      if (cur) useStore.setState({ status: { ...cur, speaking: Boolean((ev.data as { speaking?: unknown }).speaking) } })
+    } else if (ev.type === 'exchange' && ev.data && typeof ev.data === 'object') {
+      const cur = useStore.getState().status
+      const ex = ev.data as Status['recentExchange'] & { seq?: number }
+      if (cur && ex) {
+        useStore.setState({
+          status: {
+            ...cur,
+            conversationSeq: typeof ex.seq === 'number' ? ex.seq : cur.conversationSeq,
+            recentExchange: ex,
+          },
+        })
+      }
+    }
+  })
   k.account.onChange((acc) => {
     if (acc.phase === 'signedOut') {
       useStore.setState({ threadId: uid('t_'), messages: [], streamingId: null, homeMode: 'voice' })
@@ -173,5 +193,4 @@ export function startStore(): void {
   })
   k.chat.onFrame(onFrame)
   k.chat.onEnd((end) => finish(end.id, end))
-  pollStatus()
 }
