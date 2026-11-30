@@ -212,28 +212,26 @@ Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to
 open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
 window when signed out, kalki:// hand-off rejecting a stale link, provider shortcut reaching
 Google. Full real sign-in with the owner's Google account verified (2026-11-30) on both dev
-and Production (`https://www.getkalki.xyz`). Two-profile chat sync verified end to end
-(2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR` + `--user-data-dir` instances signed in
-to the same account (automatic 60 s pull, edit-and-resend truncation sync, deletion
-propagation, lightweight `summary`/`since`/`ids` queries, legacy-claim notice in Settings,
-clean sign-out, shared-PC chat list filtering and foreign-thread upload/delete block). Not yet
-verified: setup answers saving to the account and returning sign-in restoring them (M1 Owner
-check); desktop app signing in and syncing against `https://www.getkalki.xyz` after merge to
-`main`; multi-monitor, 125/150 % DPI edge cases, real speech with a live mic, packaged build.
+and Production (`https://www.getkalki.xyz`), including pet setup (`onboarded: true`,
+`talkKey: Mouse 5`), profile restore across sign-out/sign-in, and live chat sync to Neon.
+Two-profile chat sync verified end to end (2026-11-30): two isolated `KALKI_SANDBOX_DATA_DIR`
++ `--user-data-dir` instances signed in to the same account (automatic 60 s pull,
+edit-and-resend truncation sync, deletion propagation, lightweight `summary`/`since`/`ids`
+queries, legacy-claim notice in Settings, clean sign-out, shared-PC chat list filtering and
+foreign-thread upload/delete block). Not yet verified: multi-monitor, 125/150 % DPI edge
+cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Finish M1 + M2 verification:** owner confirms profile save/restore (finish setup, sign out,
-   sign back in); merge `feat/phase-1-backend` → `main` so Vercel deploys rate limits, then test
-   desktop sign-in + chat sync against `https://www.getkalki.xyz`.
-2. **M3 Hosted AI (`docs/ROADMAP.md`):** `/api/desktop/ai/chat` streaming proxy + per-user daily
-   quotas in Neon + "KALKI Cloud" provider in Python.
-3. **M4 Phase 0 backend:** FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
+1. **M3 Hosted AI (`docs/ROADMAP.md`):** `/api/desktop/ai/chat` streaming proxy (Groq free
+   tier / Gemini Flash fallback), per-user daily quotas in Neon, "KALKI Cloud" provider in
+   Python, plus hosted Whisper STT / TTS fallback.
+2. **M4 Phase 0 backend:** FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
    thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
-4. **M5 Finish desktop app:** Notch notifications (coalesce bursts within 6 s), approvals inline
+3. **M5 Finish desktop app:** Notch notifications (coalesce bursts within 6 s), approvals inline
    in the notch, port classic screens (Today, Memory, Workbench, Security), Ctrl+K palette,
    memory sync, wake word.
-5. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
+4. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 
