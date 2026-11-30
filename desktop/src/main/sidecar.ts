@@ -1,0 +1,203 @@
+/**
+ * Finds or starts KALKI's local Python service and talks to it for the renderer.
+ *
+ * The renderer never sees the API token and never makes cross-origin requests: every
+ * call goes through here. Node's fetch sends no Origin header and a 127.0.0.1 Host, which
+ * is exactly what the service's Host/Origin checks allow.
+ *
+ * Today this attaches to (or launches) app/server.py on the configured port. When the
+ * FastAPI sidecar lands it slots in behind the same interface.
+ */
+import { spawn, execFile, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { app } from 'electron'
+
+export type SidecarPhase = 'starting' | 'ready' | 'failed' | 'stopped'
+export interface SidecarState {
+  phase: SidecarPhase
+  port: number
+  owned: boolean
+  detail: string
+}
+
+const TOKEN_HEADER = 'X-KALKI-Token'
+const HEALTH_TIMEOUT_MS = 45_000
+
+/** Where KALKI's Python app lives: the repo's app/ in development, resources/ when packaged. */
+function appDir(): string {
+  if (process.env.KALKI_APP_DIR) return resolve(process.env.KALKI_APP_DIR)
+  if (app.isPackaged) return join(process.resourcesPath, 'sidecar')
+  return resolve(app.getAppPath(), '..', 'app')
+}
+
+function readPort(dir: string): number {
+  const fromEnv = Number(process.env.KALKI_PORT)
+  if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv
+  for (const name of ['config.py', 'config.example.py']) {
+    const file = join(dir, name)
+    if (!existsSync(file)) continue
+    const match = readFileSync(file, 'utf8').match(/^PORT\s*=\s*(\d+)/m)
+    if (match) return Number(match[1])
+  }
+  return 8888
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+export class Sidecar {
+  private child: ChildProcess | null = null
+  private listener: ChildProcess | null = null
+  private token = ''
+  private readonly dir = appDir()
+  readonly port = readPort(this.dir)
+  private listeners = new Set<(s: SidecarState) => void>()
+  state: SidecarState = { phase: 'starting', port: this.port, owned: false, detail: '' }
+
+  get baseUrl(): string {
+    return `http://127.0.0.1:${this.port}`
+  }
+
+  onChange(fn: (s: SidecarState) => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  private set(patch: Partial<SidecarState>): void {
+    this.state = { ...this.state, ...patch }
+    for (const fn of this.listeners) fn(this.state)
+  }
+
+  private async healthy(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/health`, { signal: AbortSignal.timeout(1500) })
+      return res.ok
+    } catch {
+      return false
+    }
+  }
+
+  /** Same place server.py keeps it: KALKI_SANDBOX_DATA_DIR when set, else %APPDATA%\KALKI\data. */
+  private readToken(): string {
+    const sandbox = process.env.KALKI_SANDBOX_DATA_DIR?.trim()
+    const dataDir = sandbox ? resolve(sandbox) : join(app.getPath('appData'), 'KALKI', 'data')
+    try {
+      const value = readFileSync(join(dataDir, 'api_token.txt'), 'ascii').trim()
+      return value.length >= 32 ? value : ''
+    } catch {
+      return ''
+    }
+  }
+
+  /** A packaged EXE when there is one, otherwise the script with the repo's Python. */
+  private command(exeName: string, script: string): [string, string[]] {
+    const exe = join(this.dir, exeName)
+    if (existsSync(exe)) return [exe, []]
+    const venvPython = resolve(this.dir, '..', '.venv', 'Scripts', 'python.exe')
+    return [existsSync(venvPython) ? venvPython : 'python', [join(this.dir, script)]]
+  }
+
+  /** The microphone listener ("Hey KALKI"), started alongside a service this app launched. */
+  private launchListener(): void {
+    const [command, args] = this.command('KALKI_Listener.exe', 'listener.py')
+    this.listener = spawn(command, args, { cwd: this.dir, windowsHide: true, stdio: 'ignore' })
+    this.listener.once('exit', () => { this.listener = null })
+  }
+
+  private launch(): void {
+    const [command, args] = this.command('KALKI_Server.exe', 'server.py')
+    this.child = spawn(command, args, { cwd: this.dir, windowsHide: true, stdio: 'ignore' })
+    this.child.once('exit', (code) => {
+      this.child = null
+      if (this.state.phase !== 'stopped') this.set({ phase: 'failed', owned: false, detail: `KALKI's service stopped (exit ${code}).` })
+    })
+    this.set({ owned: true })
+  }
+
+  async start(): Promise<void> {
+    this.set({ phase: 'starting', detail: '' })
+    if (!(await this.healthy())) this.launch()
+    const deadline = Date.now() + HEALTH_TIMEOUT_MS
+    while (Date.now() < deadline) {
+      if (await this.healthy()) {
+        this.token = this.readToken()
+        if (this.token) {
+          if (this.state.owned && !this.listener) this.launchListener()
+          this.set({ phase: 'ready', detail: '' })
+          return
+        }
+      }
+      if (this.state.phase === 'failed') return
+      await sleep(400)
+    }
+    this.set({ phase: 'failed', detail: "KALKI's service didn't start in time." })
+  }
+
+  /** Stop the service only if this app started it. A KALKI that was already running is left alone. */
+  stop(): void {
+    this.set({ phase: 'stopped' })
+    for (const proc of [this.listener, this.child]) {
+      if (!proc?.pid) continue
+      if (process.platform === 'win32') execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], () => {})
+      else proc.kill()
+    }
+    this.child = null
+    this.listener = null
+  }
+
+  private headers(): Record<string, string> {
+    return { 'Content-Type': 'application/json', [TOKEN_HEADER]: this.token }
+  }
+
+  async request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: unknown }> {
+    if (this.state.phase !== 'ready') return { ok: false, status: 0, data: { error: "KALKI's service isn't running." } }
+    try {
+      const res = await fetch(this.baseUrl + path, {
+        method,
+        headers: this.headers(),
+        body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+        signal: AbortSignal.timeout(method === 'GET' ? 15_000 : 120_000),
+      })
+      if (res.status === 401) this.token = this.readToken() // The token was rotated; pick up the new one.
+      const text = await res.text()
+      let data: unknown = text
+      try { data = JSON.parse(text) } catch { /* Not JSON: hand it over as text. */ }
+      return { ok: res.ok, status: res.status, data }
+    } catch (error) {
+      return { ok: false, status: 0, data: { error: String((error as Error).message || error) } }
+    }
+  }
+
+  /** POST /api/chat with stream: true, calling onFrame for each SSE data payload. */
+  async stream(body: unknown, onFrame: (payload: Record<string, unknown>) => void, signal: AbortSignal): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/api/chat`, {
+      method: 'POST', headers: this.headers(), body: JSON.stringify(body), signal,
+    })
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let sawFrame = false
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let cut: number
+      while ((cut = buffer.indexOf('\n\n')) !== -1) {
+        const frame = buffer.slice(0, cut).trim()
+        buffer = buffer.slice(cut + 2)
+        if (!frame.startsWith('data:')) continue
+        sawFrame = true
+        try { onFrame(JSON.parse(frame.slice(5).trim())) } catch { /* A broken frame is skipped. */ }
+      }
+    }
+    // When the AI fails before its first word, the service answers with plain JSON.
+    if (!sawFrame) {
+      let detail = buffer.trim()
+      try { detail = (JSON.parse(detail) as { error?: string }).error || detail } catch { /* keep as text */ }
+      throw new Error(detail || 'No answer from the AI service.')
+    }
+  }
+}
