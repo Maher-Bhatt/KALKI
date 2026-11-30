@@ -25,7 +25,11 @@ export interface Status {
   owner: string
   title: string
   storeError: string
-  focus?: { active?: boolean; remaining?: number; label?: string } | null
+  cpu?: number
+  ram?: number
+  unreadImportant?: number
+  todayEvents?: Array<{ summary: string; when: string; id: string }>
+  focus?: { active?: boolean; remainingSec?: number; minutes?: number; label?: string } | null
 }
 
 export interface Message {
@@ -151,7 +155,11 @@ async function pollStatus(): Promise<void> {
   setTimeout(pollStatus, STATUS_EVERY_MS)
 }
 
+let storeStarted = false
+
 export function startStore(): void {
+  if (storeStarted) return
+  storeStarted = true
   const k = kalki()
   k.sidecar().then((s) => useStore.setState({ sidecar: s }))
   k.onSidecar((s) => useStore.setState({ sidecar: s }))
