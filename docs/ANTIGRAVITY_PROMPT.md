@@ -13,8 +13,9 @@ built everything so far and stopped at a planned handoff point. Continue from ex
    specs, how to run and test safely, status, the ordered "Next" list, accounts, and the
    chat-sync spec in **§10**. If anything below disagrees with it, the code wins, then the handbook.
 2. `AGENTS.md` (points to the handbook), `tools/dev/README.md` (safe testing helpers).
-3. `docs/KALKI_V2_PLAN.md` — the bigger product plan and phases.
-4. `git log --oneline -15` to see what was done recently.
+3. `docs/ROADMAP.md` — the plan ahead, milestones M1–M9 (follow it in order).
+4. `docs/KALKI_V2_PLAN.md` — the original product plan and background.
+5. `git log --oneline -15` to see what was done recently.
 
 ## 1. What KALKI is and who it's for
 KALKI is a **sellable, Dexter-class desktop AI companion for Windows**, owned by **Maher Bhatt**
