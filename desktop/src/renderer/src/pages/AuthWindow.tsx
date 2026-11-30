@@ -29,30 +29,9 @@ function GitHubMark() {
   )
 }
 
-function DiscordMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-[18px]" fill="#5865F2" aria-hidden="true">
-      <path d="M19.3 5.3A17 17 0 0 0 15 4l-.5 1a15.6 15.6 0 0 0-5 0L9 4a17 17 0 0 0-4.3 1.3C2 9.4 1.3 13.4 1.6 17.4A17.2 17.2 0 0 0 6.8 20l1.1-1.8a11 11 0 0 1-1.7-.8l.4-.3a12.2 12.2 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.8a17.1 17.1 0 0 0 5.2-2.6c.4-4.6-.7-8.6-3.1-12.1zM8.7 14.9c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1zm6.6 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1z" />
-    </svg>
-  )
-}
-
-function MicrosoftMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-[16px]" aria-hidden="true">
-      <rect x="2" y="2" width="9.5" height="9.5" fill="#F25022" />
-      <rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00" />
-      <rect x="2" y="12.5" width="9.5" height="9.5" fill="#00A4EF" />
-      <rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#FFB900" />
-    </svg>
-  )
-}
-
 const OPTIONS: Array<[Provider, string, () => ReactNode]> = [
   ['oauth_google', 'Google', GoogleMark],
   ['oauth_github', 'GitHub', GitHubMark],
-  ['oauth_discord', 'Discord', DiscordMark],
-  ['oauth_microsoft', 'Microsoft', MicrosoftMark],
 ]
 
 export function AuthWindow() {

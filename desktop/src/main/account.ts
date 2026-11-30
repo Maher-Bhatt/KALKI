@@ -15,7 +15,7 @@ import { join } from 'node:path'
 export const PROTOCOL = 'kalki'
 
 /** Where the account site lives. Local in development; the hosted site once deployed. */
-export const ACCOUNT_URL = (process.env.KALKI_ACCOUNT_URL || (app.isPackaged ? 'https://account.kalki.app' : 'http://localhost:3000')).replace(/\/$/, '')
+export const ACCOUNT_URL = (process.env.KALKI_ACCOUNT_URL || (app.isPackaged ? 'https://www.getkalki.xyz' : 'http://localhost:3000')).replace(/\/$/, '')
 
 export type Provider = 'oauth_google' | 'oauth_github' | 'oauth_discord' | 'oauth_microsoft'
 const PROVIDERS = new Set<Provider>(['oauth_google', 'oauth_github', 'oauth_discord', 'oauth_microsoft'])
