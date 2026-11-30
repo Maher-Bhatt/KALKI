@@ -191,6 +191,10 @@ SCHEMA: Dict[str, Spec] = {
     "JOKE_OFFER_CHANCE": Spec(_number(float, 0, 1), 0.06),
     "JOKE_MIN_INTERVAL_MINUTES": Spec(_number(int, 1, 100000), 45),
     "ROAST_MODE": Spec(_bool, False),
+    "PERSONA": Spec(_choice("", "buddy", "savage", "calm"), ""),
+    "HUMOR_LEVEL": Spec(_number(int, 0, 2), 1),
+    "REPLY_LENGTH": Spec(_choice("short", "normal", "detailed"), "normal"),
+    "BEHAVIOR_NOTES": Spec(_text(800), ""),
     # Appearance.
     "THEME_PRESET": Spec(_text(40), "Obsidian K"),
     "THEME_MODE": Spec(_choice("dark", "light"), "dark"),

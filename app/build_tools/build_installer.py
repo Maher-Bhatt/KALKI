@@ -134,6 +134,7 @@ def main():
             cmd.append("--hidden-import=research")
             cmd.append("--hidden-import=skills")
             cmd.append("--hidden-import=learning")
+            cmd.append("--hidden-import=persona")
             
         if script == "listener.py":
             cmd.append("--hidden-import=pyaudio")

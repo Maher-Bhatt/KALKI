@@ -12,6 +12,7 @@ import { ok, err, toast } from '../state/toasts.js';
 import { toggleSwitch } from '../components/states.js';
 import { brandMark, mountainArt } from '../components/brand.js';
 import { petPicker, getPetState } from './pet.js';
+import { PERSONAS, currentPersona } from '../lib/persona.js';
 
 const DONE_KEY = 'kalki.firstRun.v1';
 const STEP_KEY = 'kalki.onboarding.step';
@@ -363,9 +364,16 @@ export function showFirstRun({ values = {}, status = {} } = {}) {
       h('div.ob-cards.two', { role: 'radiogroup', 'aria-label': 'Listening mode' },
         listen('always', 'Say "Hey KALKI"', 'Always listening for the wake word. Hands-free.'),
         listen('push', 'Press to talk', 'The microphone stays off until you press the mic button.')),
-      h('div.ob-row', null, h('div', null, h('strong', null, 'Savage mode'),
-        h('span.ob-hint', null, 'Blunt, witty and free to swear. Insults get roasted back in your language.')),
-      toggleSwitch({ checked: !!saved.ROAST_MODE, label: 'Savage mode', onClick: async () => { await save({ ROAST_MODE: !saved.ROAST_MODE }, true); paint(); } })),
+      h('h2.ob-sub', null, 'Personality'),
+      h('div.ob-cards', { role: 'radiogroup', 'aria-label': 'Personality' },
+        ...PERSONAS.map(([id, title, body]) => {
+          const on = currentPersona(saved) === id;
+          return h('button.ob-card', {
+            type: 'button', role: 'radio', 'aria-checked': String(on), class: on ? 'is-on' : '',
+            onClick: async () => { await save({ PERSONA: id, ROAST_MODE: id === 'savage' }, true); paint(); },
+          }, h('strong', null, title), h('span.sm.mut', null, body));
+        })),
+      h('p.ob-hint', null, 'Humour, reply length and your own notes are in Settings.'),
       foot(),
     ];
   }

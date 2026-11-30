@@ -65,15 +65,17 @@ class Insults(unittest.TestCase):
 
 class Tone(unittest.TestCase):
     def test_always_mirrors_the_language(self):
-        with mock.patch.object(server.config, "ROAST_MODE", False, create=True):
+        with mock.patch.object(server.config, "ROAST_MODE", False, create=True), \
+                mock.patch.object(server.config, "PERSONA", "", create=True):
             block = server._tone_block()
         self.assertIn("same language and script", block)
-        self.assertNotIn("Savage mode", block)
+        self.assertNotIn("Savage", block)
 
     def test_savage_mode(self):
-        with mock.patch.object(server.config, "ROAST_MODE", True, create=True):
+        with mock.patch.object(server.config, "ROAST_MODE", True, create=True), \
+                mock.patch.object(server.config, "PERSONA", "", create=True):
             block = server._tone_block()
-        self.assertIn("Savage mode is ON", block)
+        self.assertIn("Personality: Savage", block)
         self.assertIn("Never use slurs", block)
 
 
