@@ -13,7 +13,7 @@ import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 import { cancelCapture, captureNextKey, hotkeyAvailable, onceLeftMouseUp, setTalkKey, startHotkey, stopHotkey } from './hotkey'
 import {
-  accountState, cancelSignIn, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
+  accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
@@ -599,6 +599,7 @@ async function boot(): Promise<void> {
   sidecar.onChange((state: SidecarState) => {
     console.info(`[kalki] service ${state.phase} on port ${state.port}${state.owned ? ' (started by this app)' : ''}${state.detail ? `: ${state.detail}` : ''}`)
     broadcast('kalki:sidecar', state)
+    if (state.phase === 'ready') void pushCloudSession()
   })
   createTray()
   initSync(sidecar, (s) => broadcast('kalki:sync', s))
@@ -647,6 +648,7 @@ function leaveApp(): void {
   for (const controller of chats.values()) controller.abort()
   chats.clear()
   stopSync()
+  void pushCloudSession()
   for (const kind of ['main', 'notch', 'pet'] as const) {
     const win = windows[kind]
     if (win && !win.isDestroyed()) {
@@ -680,6 +682,7 @@ function enterApp(user: User): void {
 function onAccount(state: AccountState): void {
   broadcast('kalki:account', state)
   refreshTray()
+  void pushCloudSession()
   if (state.phase === 'signedIn') {
     windows.auth?.close()
     if (!inApp) enterApp(state.user)
@@ -693,6 +696,13 @@ async function serviceReady(ms = 45_000): Promise<boolean> {
   const until = Date.now() + ms
   while (sidecar.state.phase !== 'ready' && Date.now() < until) await new Promise((r) => setTimeout(r, 300))
   return sidecar.state.phase === 'ready'
+}
+
+/** Share the signed-in account URL + token in memory with the sidecar for KALKI Cloud AI. */
+async function pushCloudSession(): Promise<void> {
+  if (sidecar.state.phase !== 'ready') return
+  const creds = cloudCredentials()
+  await sidecar.request('POST', '/api/cloud/session', creds ?? { url: '', token: '' })
 }
 
 /** Put the account's saved name and personality into KALKI's local service. */

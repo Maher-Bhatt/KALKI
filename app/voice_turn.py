@@ -22,6 +22,7 @@ import uuid
 import wave
 from typing import Any, Callable, Dict, Optional, Tuple
 
+import cloud_ai
 import config
 
 Result = Tuple[Dict[str, Any], int]
@@ -89,10 +90,14 @@ def transcribe(wav: bytes, prompt: str = "KALKI") -> Dict[str, Any]:
     if _key("OPENAI_API_KEY"):
         engines.append(("openai-whisper", lambda: _whisper("https://api.openai.com/v1/audio/transcriptions",
                                                            _key("OPENAI_API_KEY"), "whisper-1", wav, prompt)))
+    if not _key("GROQ_API_KEY") and not _key("OPENAI_API_KEY") and cloud_ai.configured():
+        engines.append(("kalki-cloud", lambda: cloud_ai.transcribe(wav, prompt)))
     engines.append(("google", lambda: _google(wav)))
     for name, run in engines:
         try:
             return {"ok": True, "text": run(), "engine": name}
+        except cloud_ai.QuotaExceededError as e:
+            return {"ok": False, "error": str(e), "code": "QUOTA_EXCEEDED"}
         except ImportError:
             tried.append(f"{name}: not installed")
         except urllib.error.HTTPError as e:
