@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-11-30 · branch `feat/phase-1-backend`
+Last updated: 2026-11-30 (handoff) · branch `feat/phase-1-backend`
 
 ---
 
@@ -67,6 +67,10 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 | Notch | `desktop/src/renderer/src/notch/NotchWindow.tsx` |
 | Main window shell / Home / Settings | `components/Shell.tsx`, `pages/Home.tsx`, `pages/Settings.tsx` |
 | Personas (Buddy/Savage/Calm) | `app/persona.py`, `app/ui/lib/persona.js` |
+| Account (desktop): browser sign-in, kalki://, encrypted token | `desktop/src/main/account.ts` |
+| Sign-in window (signed out) | `desktop/src/renderer/src/pages/AuthWindow.tsx` |
+| Account site (Next.js + Clerk) | `web/` — `lib/desktopAuth.ts`, `lib/profile.ts`, `lib/chatStore.ts`, `app/desktop/*`, `app/api/desktop/*` |
+| Dev/test helpers | `tools/dev/` (sandboxed service runner, CDP eval and screenshot) |
 
 ---
 
@@ -198,16 +202,24 @@ edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Finish accounts**: confirm setup answers save and restore, then deploy `web/` and
-   production Clerk (see §8). Then encrypted chat sync on Neon.
-2. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
+**HANDOFF NOTE (2026-11-30, end of the Claude Code session that built v2 so far).**
+The work in progress is **chat sync to the account** (§10). Server side is written and
+type-checks; the desktop sync engine and the Neon database are not done yet. Start there.
+
+1. **Chat sync (in progress, §10).** Owner runs `npx neonctl auth` in his own terminal (he was
+   asked to). Then create the Neon project and finish the desktop engine as described in §10.
+2. **Confirm account profile save/restore:** owner finishes the pet's setup, signs out
+   (Settings → Account), signs back in; setup must be skipped and name/persona/talk key restored.
+   Check with the CDP helper (§5) that `account.get()` shows `profile.onboarded: true`.
+3. **Put the account site online:** deploy `web/` to Vercel (free), Clerk production instance
+   with our own Google/GitHub/Discord/Microsoft OAuth apps (owner creates them), set
+   `KALKI_ACCOUNT_URL`/`ACCOUNT_URL` for packaged builds (`desktop/src/main/account.ts`).
+4. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
    thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
-3. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
-4. Pet polish: more reactions, sound governor (quiet hours, per-minute cap), pointer overlay
-   that walks to a screen location.
-5. Port classic screens (Today, Memory, Workbench, Security) into the new app.
-6. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
-   Electron fuses, lean PyInstaller `--onedir` sidecar.
+5. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
+6. Port classic screens (Today, Memory, Workbench, Security) into the new app.
+7. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
+   Electron fuses, lean PyInstaller `--onedir` sidecar, register `kalki://` in the installer.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 
@@ -261,3 +273,56 @@ Trusted Signing once selling.
 - Update §6 Status and §7 Next in the same commit as the work.
 - Ask the owner before: new paid services, changing product direction, deleting data,
   anything that sends data off the user's PC.
+
+## 10. Chat sync (in progress)
+
+Goal (owner): sign in on any PC and get your chats back. Profile already syncs (§8).
+
+**Done — server (`web/`, type-checks, not yet run against a database):**
+- `web/lib/chatStore.ts`: Neon (`@neondatabase/serverless`) table `kalki_threads`
+  `(user_id, thread_id, updated_at, deleted, blob, size, seq)`, created on first use.
+  Each thread is one AES-256-GCM blob, AAD = `userId:threadId`. Per-account 256-bit chat key,
+  created on first use, stored in Clerk privateMetadata `kalkiChatKey`, wrapped with
+  `KALKI_DATA_KEY` (already generated into `web/.env.local`; losing it loses synced chats —
+  back it up when deploying). Last write wins by thread `updatedAt`; pulls page by server
+  `seq` so client clocks can't hide updates. Limits: 50 threads per push, 2 MB per thread.
+- `web/app/api/desktop/threads/route.ts`:
+  - `GET ?after=<cursor>` → `{ threads: [{id, updatedAt, deleted, thread|null}], cursor, more }`
+  - `POST { threads: [{id, updatedAt, deleted?, thread?}] }` → `{ saved, skipped }`
+  Both need `Authorization: Bearer <desktop token>` (same as `/api/desktop/me`).
+- Honest privacy note for the owner/UI: the database holds only ciphertext, but our server
+  can decrypt. Optional end-to-end (user passphrase) can come later.
+
+**To do — database:**
+1. Owner: `npx neonctl auth` (browser login; he does this, not the agent).
+2. Agent: `npx neonctl projects create --name kalki --region-id aws-ap-south-1 --output json`
+   then get the pooled connection string with `npx neonctl connection-string --project-id <id> --pooled`
+   and **append it to `web/.env.local` as `DATABASE_URL=` without printing it** (pipe it in a
+   node/PowerShell one-liner). Restart `npm --prefix web run dev`.
+3. Smoke test with a real desktop token (from a signed-in app via CDP is not exposed; easiest:
+   test through the desktop engine below).
+
+**To do — desktop sync engine (`desktop/src/main/sync.ts`, new):**
+- Local chats come from the Python service: `POST /api/threads/list` (all threads with
+  messages; thread fields `id,title,createdAt,updatedAt,pinned,archived,model,messages[]`),
+  `POST /api/threads/save {thread}` (upsert, never removes messages),
+  `POST /api/threads/delete {id}`. Call them via `sidecar.request` in the main process.
+- Remote via `ACCOUNT_URL` + the stored desktop token (add an exported `accountFetch(path, init)`
+  helper in `account.ts` that adds the Bearer header; `api()` there is private today).
+- State per account in `userData/sync-<userId>.json`: `{ cursor, known: { [threadId]: updatedAt } }`.
+- One sync pass: **pull** pages until `more=false`: deleted → local delete (if known); newer
+  than local → local save. Then **push**: local threads whose `updatedAt` > `known[id]` (send
+  in batches of ≤50), and tombstones `{id, deleted:true, updatedAt: Date.now()}` for ids in
+  `known` that no longer exist locally. Update `known` and `cursor`; save state atomically.
+- Run on sign-in (after `enterApp`), after each finished chat (renderer `finish()` in
+  `state/store.ts` → new IPC `kalki:sync:now`), and every 60 s while signed in. Never run two
+  passes at once. Skip quietly when offline.
+- Shared-PC caution: on the very first sync for an account, every local thread is uploaded to
+  that account. If a *different* account later signs in on the same PC, do not upload threads
+  that came from the first account: keep `ownerUserId` per thread id in a local map, or ask.
+- UI: Settings → Account row hint "Chats synced · <time>" from a new `kalki:sync` broadcast;
+  a "Sync now" button. No fake states.
+
+**Verify:** two sandbox profiles (two `KALKI_SANDBOX_DATA_DIR`s and two Electron `userData`s via
+`--user-data-dir`), same account: a chat on one appears on the other within a minute;
+delete on one removes it on the other.
