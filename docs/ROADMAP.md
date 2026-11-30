@@ -1,0 +1,106 @@
+# KALKI v2 Roadmap — from today to a product people pay for
+
+Written 2026-11-30. Order matters: each milestone builds on the one before. Keep costs at or
+near zero until people pay (the owner is a student). Details of what exists today are in
+`docs/HANDBOOK.md`; this file is the plan ahead. Agents: when a milestone is done, mark it
+here and update the handbook's Status/Next in the same commit.
+
+Legend — **Owner:** things only Maher can do (accounts, payments, legal, signing in).
+**Done when:** the check that proves it.
+
+---
+
+## M1 · Harden accounts and chat sync (now)
+- Shared-PC privacy: the chat list shows only the signed-in account's chats (use the sync
+  owner map; unowned legacy chats go to the first account that claims them, with a notice).
+- Sync performance: a lightweight local "ids + updatedAt" list (or `changedSince`) in the
+  Python service; fetch full threads only when changed.
+- Edit-and-resend: `/api/threads/save` gets a "replace messages" mode so truncation syncs;
+  pytest for it.
+- Sign-out on this PC clears the local chat list view and pauses sync cleanly.
+- **Owner:** finish the pet setup, sign out, sign in again (profile restore test).
+- **Done when:** two-profile sandbox test passes for create, edit-and-resend, delete and a
+  second account on the same PC; profile restore confirmed; all checks green.
+
+## M2 · Put accounts online (free tier)
+- Deploy `web/` to **Vercel** (free) — `kalki-account.vercel.app` first; a real domain later.
+- Clerk **production** instance; own OAuth apps for Google, GitHub, Discord, Microsoft.
+- Set all env vars on Vercel (Clerk keys, `KALKI_DESKTOP_SECRET`, `KALKI_DATA_KEY`,
+  `DATABASE_URL`). Back up `KALKI_DATA_KEY` and `KALKI_DESKTOP_SECRET` in a password manager.
+- `ACCOUNT_URL` for packaged builds points at the deployed site.
+- Basic protection on `/api/desktop/*`: rate limits per user/IP (Upstash free or Vercel
+  firewall), request size limits already exist.
+- **Owner:** create the Vercel account and the OAuth apps in each provider's console
+  (guided step by step), approve the Clerk production switch.
+- **Done when:** a packaged-style build signs in against the hosted site and syncs chats.
+
+## M3 · Hosted AI — "no API keys needed"
+- Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider
+  (Groq free/low-cost tier first; Gemini Flash as fallback). Server holds the provider keys.
+- Per-user daily quotas in Neon (messages/tokens), enforced server-side; clear "limit
+  reached" message in the app.
+- Python service: a new provider "KALKI Cloud" used automatically when the user has no own
+  key; own keys and Ollama keep working and never touch our server.
+- Same for speech: hosted Whisper (Groq) and TTS fallback, metered.
+- **Owner:** create the provider accounts and keys (put them only in Vercel env vars).
+- **Done when:** a brand-new account with no keys can chat and talk; quota stops at the limit.
+
+## M4 · Backend modernisation (handbook Phase 0)
+- FastAPI sidecar replacing `server.py`'s `http.server`, same API contract, legacy bridge
+  for unported routes; thread-safe streaming (taint state stays on one thread).
+- `/ws/events` replaces the 1.5 s status polling in all windows; `/ws/voice` for streaming.
+- SQLite FTS5 search across chats, notes and memories (memories decrypted in memory, never
+  indexed in plaintext).
+- **Done when:** full pytest green, the desktop app runs with no polling, search is instant.
+
+## M5 · Finish the desktop app (retire classic KALKI)
+- Port remaining screens into the new app: Today (briefing, tasks, reminders, calendar),
+  Memory, Notes (rich editor), Workbench, Security, full Settings (AI models, keys,
+  integrations, privacy, backups).
+- Notch: coalesced notifications (bursts within 6 s), inline approvals (approve/deny without
+  leaving your app), focus and music controls.
+- Command palette (Ctrl+K), keyboard navigation, light theme.
+- Memory sync (encrypted, same pattern as chats) and settings sync.
+- Local wake word "Hey KALKI" (ONNX, AudioWorklet) and voice barge-in (Silero VAD).
+- **Done when:** no menu item opens classic KALKI; accessibility pass (keyboard, contrast,
+  reduced motion) at 100/125/150 % scaling.
+
+## M6 · Pet and notch polish
+- More reactions and idle habits, sound governor (quiet hours, per-minute cap, silent during
+  calls/fullscreen via notification state), screen pointer overlay that flies to a spot the
+  AI wants to show.
+- Multi-monitor and DPI testing, fullscreen-game safety (never steals focus).
+- **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
+
+## M7 · Packaging and updates
+- electron-builder NSIS installer; lean PyInstaller `--onedir` Python sidecar bundled.
+- Installer registers `kalki://`, start-with-Windows option, clean uninstall.
+- Electron fuses locked (RunAsNode off, NODE_OPTIONS off, inspect off, ASAR integrity on,
+  only-load-from-ASAR on, cookie encryption on); no source maps shipped.
+- Auto-update via GitHub Releases (free) with `electron-updater`.
+- Crash reporting (Sentry free tier, opt-in, redacted).
+- Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
+  SmartScreen warnings for beta testers.
+- **Done when:** a fresh Windows PC installs, signs in, syncs, updates itself.
+
+## M8 · Plans and payments
+- Free vs Pro (e.g. Pro: higher AI quota, chat/memory sync across PCs, premium voices, more
+  pet characters). Decide prices with the owner.
+- Razorpay (India) and Lemon Squeezy (international, handles tax) checkout pages on the
+  account site; webhooks write the plan to Neon + Clerk metadata; entitlements enforced
+  server-side.
+- Settings → Plan & billing in the app; pricing page on the site.
+- **Owner:** create Razorpay and Lemon Squeezy accounts (KYC), approve prices.
+- **Done when:** a test payment upgrades an account and raises its quota; cancel downgrades it.
+
+## M9 · Launch
+- Landing page with download, screenshots, privacy and terms rewritten for cloud sync and
+  hosted AI (plain language), support/feedback form.
+- Legal: a lawyer reviews Dexter's EULA against how it was studied (behaviour only).
+- Closed beta (10–30 users), opt-in analytics, fix what they hit, then public launch.
+- **Done when:** beta users stay a week and pay.
+
+## Later
+- Optional end-to-end encryption for chats with a user passphrase.
+- macOS build. A phone companion app.
+- Skills/plugins marketplace, more pet characters, themes.
