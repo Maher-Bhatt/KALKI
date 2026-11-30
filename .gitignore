@@ -97,3 +97,6 @@ sync_to_github.py
 # Optional local font binaries (see app/ui/fonts/README.md)
 app/ui/fonts/*.woff2
 app/ui/fonts/*.woff
+
+# Dev sandbox data
+tools/dev/kalki_sandbox_data/
