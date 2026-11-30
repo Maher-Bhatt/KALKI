@@ -14,10 +14,15 @@ function Chip({ label, on, title }: { label: string; on: boolean; title: string 
 export function StatusChips() {
   const st = useStore((s) => s.status)
   if (!st) return null
-  const ai = st.groqConfigured || st.ollamaOnline
+  const ai = Boolean(st.aiConfigured || st.groqConfigured || st.cloudConfigured || st.ollamaOnline)
+  const aiTitle = !ai
+    ? 'No AI service is set up yet'
+    : st.cloudConfigured && !st.groqConfigured && st.model === 'auto'
+      ? 'Using KALKI Cloud'
+      : `Using ${st.model}`
   return (
     <div className="flex flex-wrap gap-1.5">
-      <Chip label="AI" on={ai} title={ai ? `Using ${st.model}` : 'No AI service is set up yet'} />
+      <Chip label="AI" on={ai} title={aiTitle} />
       <Chip label="Voice" on={st.listenerOnline} title={st.listenerOnline ? 'The microphone listener is running' : "The microphone listener isn't running"} />
       <Chip label="Calendar" on={st.gcalConfigured} title="Google Calendar" />
       <Chip label="Mail" on={st.mailConfigured} title="Email" />
