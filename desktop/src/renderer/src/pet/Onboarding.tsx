@@ -45,6 +45,13 @@ export function Onboarding({ prefs, voice, setPose, setMouth }: {
   const playback = useRef<Playback | null>(null)
   const sawTurn = useRef(false)
 
+  // Signed in with Google or similar? Start with that first name; they can change it.
+  useEffect(() => {
+    kalki().account.get().then((a) => {
+      if (a.phase === 'signedIn' && a.user.firstName) setName((n) => n || a.user.firstName)
+    })
+  }, [])
+
   // Wait for KALKI's service before talking.
   useEffect(() => {
     let stop = false

@@ -9,6 +9,7 @@ import { Home } from '@/pages/Home'
 import { SettingsPage } from '@/pages/Settings'
 import { NotchWindow } from '@/notch/NotchWindow'
 import { PetWindow } from '@/pet/PetWindow'
+import { AuthWindow } from '@/pages/AuthWindow'
 
 const params = new URLSearchParams(location.search)
 const win = params.get('win') ?? 'main'
@@ -34,7 +35,9 @@ function MainApp() {
 }
 
 const root = createRoot(document.getElementById('root')!)
-if (win === 'notch') {
+if (win === 'auth') {
+  root.render(<StrictMode><AuthWindow /></StrictMode>)
+} else if (win === 'notch') {
   root.render(<StrictMode><NotchWindow /></StrictMode>)
 } else if (win === 'pet') {
   root.render(<StrictMode><PetWindow /></StrictMode>)

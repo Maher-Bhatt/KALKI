@@ -60,6 +60,25 @@ export interface VoiceState {
 
 export interface Rect { x: number; y: number; width: number; height: number }
 
+export type Provider = 'oauth_google' | 'oauth_github' | 'oauth_discord' | 'oauth_microsoft'
+
+export interface AccountProfile {
+  onboarded: boolean
+  name: string
+  persona: 'buddy' | 'savage' | 'calm' | ''
+  humor: 0 | 1 | 2
+  replyLength: 'short' | 'normal' | 'detailed'
+  talkKey: TalkKey | null
+}
+
+export interface AccountUser { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: AccountProfile }
+
+export type AccountState =
+  | { phase: 'checking' }
+  | { phase: 'signedOut'; error?: string }
+  | { phase: 'waiting'; provider?: Provider }
+  | { phase: 'signedIn'; user: AccountUser; offline?: boolean }
+
 interface KalkiBridge {
   platform: string
   sidecar(): Promise<SidecarState>
@@ -83,6 +102,15 @@ interface KalkiBridge {
     cancelCapture(): Promise<boolean>
   }
   onIdle(fn: (seconds: number) => void): () => void
+  account: {
+    get(): Promise<AccountState>
+    onChange(fn: (s: AccountState) => void): () => void
+    signIn(provider?: Provider): Promise<void>
+    cancel(): Promise<boolean>
+    signOut(): Promise<boolean>
+    sync(): Promise<AccountProfile | null>
+  }
+  authWindow: { close(): void; minimize(): void }
   overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
   notch: { open(open: boolean): void; onCursorOut(fn: () => void): () => void }
   pet: {

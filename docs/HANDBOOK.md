@@ -184,14 +184,20 @@ Done and pushed on `feat/phase-1-backend`:
   acrylic main window with greeting, quick actions and live cards; fixed click-stealing,
   pet window size drift at 150 %, and Electron writing into the service's data folder.
 
+- Round 4 (2026-11-30): accounts. `web/` account site on Clerk, desktop sign-in through the
+  browser with a kalki:// hand-back, sign-in-only window when signed out, profile restore vs
+  first-run setup per account.
+
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
-open/close, dock, wake, drag out of notch, click-through of the pet's empty area. Not yet verified: multi-monitor, 125/150 % DPI
+open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
+window when signed out, kalki:// hand-off rejecting a stale link, provider shortcut reaching
+Google. Not yet verified: a full real sign-in (needs the owner's account). Not yet verified: multi-monitor, 125/150 % DPI
 edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Accounts + KALKI Cloud** (owner asked; needs his provider choice and console setup) —
-   see §8.
+1. **Finish accounts**: real sign-in test by the owner, then deploy `web/` and production
+   Clerk (see §8). Then encrypted chat sync on Neon.
 2. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
    thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
 3. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
@@ -201,37 +207,47 @@ edge cases, real speech with a live mic, packaged build.
 6. Packaging: electron-builder NSIS, code signing (Azure Trusted Signing), auto-update, locked
    Electron fuses, lean PyInstaller `--onedir` sidecar.
 
-## 8. Accounts and KALKI Cloud (design, not built yet)
+## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 
-What the reference does: Clerk, sign-in in the **system browser** (Google, Discord, Twitch,
-email code/link, passkeys), back into the app through its own URL scheme; a hosted backend
-holds the AI keys so users don't need any.
+**Decision (2026-11-30):** Clerk for sign-in. The owner's Supabase free projects were both in
+use, so Supabase was dropped. Neon (free Postgres) is planned for cloud data (chats, plans).
+Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance only so far.
 
-KALKI plan:
-- **Sign-in options:** Email (magic link or 6-digit code), Google, GitHub, Discord, Microsoft
-  (free via Azure app registration). Apple needs a paid Apple Developer account
-  ($99/year) — add when that exists.
-- **Provider: Supabase (decided, owner is a student, cost matters).** Free tier: auth for
-  50k monthly users, Postgres, edge functions. Free projects pause after a week with no
-  activity; upgrade to Pro ($25/month) once there are paying users.
-- **Low-cost stack until revenue:** Supabase (auth + database + edge functions for the
-  account/licence API), Groq free tier for the hosted AI proxy at first (cheap paid tier
-  later), GitHub Releases for installers and auto-updates (free), Razorpay for India (no
-  setup fee, about 2 % per payment) and Lemon Squeezy for international cards (it handles
-  global tax; about 5 % + 50¢ per sale), code signing later via Azure Trusted Signing
-  (about $10/month) once selling.
-- **Desktop flow:** "Sign in" opens the system browser at the auth page (PKCE); success
-  redirects to `kalki://auth/callback?...`; Electron registers `kalki` with
-  `app.setAsDefaultProtocolClient`, receives it via `second-instance`/`open-url`, exchanges
-  the code, stores the refresh token with Electron `safeStorage` (DPAPI on Windows). Never
-  embed the sign-in page in an Electron window.
-- **KALKI Cloud service:** FastAPI on Fly.io or Railway + Postgres. Accounts, plans,
-  Razorpay (India) + Stripe or Lemon Squeezy webhooks, a metered AI proxy (chat, STT, TTS)
-  with per-user quotas, update feed, crash reports. Bring-your-own-key and Ollama keep
-  working offline and never touch our server.
-- **Needs from the owner:** pick the provider; create the project and the OAuth apps in each
-  provider console (Google Cloud, GitHub, Discord, Azure); give agents the public project
-  URL/keys (never secrets in the repo).
+**How it works**
+- `web/` is the KALKI account site (Next.js 16 + `@clerk/nextjs` 7, Tailwind 4,
+  `cacheComponents` on: request reads must sit inside `<Suspense>`). Keys live in
+  `web/.env.local` (git-ignored): Clerk keys plus `KALKI_DESKTOP_SECRET` (signs desktop codes
+  and tokens). Never print or commit them. Run: `npm --prefix web run dev` (port 3000).
+- Desktop sign-in never happens inside Electron. `desktop/src/main/account.ts`:
+  1. makes a random verifier + `challenge = b64url(sha256(verifier))` and a `state`;
+  2. opens `/desktop/sign-in?state&challenge[&provider=oauth_google|github|discord|microsoft]`
+     in the user's browser (a provider skips Clerk's chooser);
+  3. `/desktop/complete` mints a 2-minute HMAC code bound to user + challenge and opens
+     `kalki://auth/callback?code&state`;
+  4. Windows hands the link to the running app (`second-instance`); the app checks `state`,
+     posts code + verifier to `/api/desktop/token`, gets a 30-day desktop token;
+  5. the token is stored encrypted with `safeStorage` (DPAPI) in `%APPDATA%\KALKI\desktopccount.bin`.
+- `/api/desktop/me` returns the user plus the KALKI profile kept in Clerk **privateMetadata**
+  (`kalki`: onboarded, name, persona, humor, replyLength, talkKey); `/api/desktop/profile`
+  saves it (validated in `web/lib/profile.ts`).
+- **Gate:** signed out → only the 440×600 sign-in window (`?win=auth`, `pages/AuthWindow.tsx`).
+  Signed in → the app. A returning account (`profile.onboarded`) restores its name,
+  personality and talk key and skips setup; a new account gets the pet's first-run setup,
+  whose answers are saved to the account when it finishes. Settings changes sync too.
+- Offline with a saved sign-in: the app opens with the cached user ("Offline").
+- Development registers `kalki://` in HKCU pointing at the repo's Electron.
+
+**Not done yet**
+- Production: a real domain for the account site (deploy `web/` to Vercel), Clerk production
+  instance with our own Google/GitHub/Discord/Microsoft OAuth apps, `ACCOUNT_URL` for packaged
+  builds (placeholder `https://account.kalki.app` in `account.ts`).
+- Token revocation / "sign out everywhere" needs a database (Neon).
+- Chats and memories don't sync yet: needs encrypted cloud storage (Neon + per-user keys).
+- Turn on Discord and Microsoft in the Clerk dashboard (only Google, GitHub, Apple showed).
+
+**KALKI Cloud (later, low cost):** Neon for data, Groq free tier for a hosted AI proxy, GitHub
+Releases for installers and updates, Razorpay (India) + Lemon Squeezy (international), Azure
+Trusted Signing once selling.
 
 ## 9. Working rules for agents
 

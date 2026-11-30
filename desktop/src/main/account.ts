@@ -1,0 +1,210 @@
+/**
+ * The KALKI account on this PC.
+ *
+ * Signing in happens in the user's own browser on the KALKI account site (Clerk), never
+ * inside the app. The app sends a random challenge; the site hands back a one-time code
+ * through kalki://auth/callback; the app redeems it with the secret verifier only it holds
+ * (PKCE-style), then keeps the returned desktop token encrypted with Windows (DPAPI via
+ * Electron safeStorage). See web/lib/desktopAuth.ts for the other half.
+ */
+import { app, safeStorage, shell } from 'electron'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export const PROTOCOL = 'kalki'
+
+/** Where the account site lives. Local in development; the hosted site once deployed. */
+export const ACCOUNT_URL = (process.env.KALKI_ACCOUNT_URL || (app.isPackaged ? 'https://account.kalki.app' : 'http://localhost:3000')).replace(/\/$/, '')
+
+export type Provider = 'oauth_google' | 'oauth_github' | 'oauth_discord' | 'oauth_microsoft'
+const PROVIDERS = new Set<Provider>(['oauth_google', 'oauth_github', 'oauth_discord', 'oauth_microsoft'])
+
+export interface TalkKeyProfile { kind: 'mouse' | 'key'; code: number; label: string }
+export interface Profile {
+  onboarded: boolean
+  name: string
+  persona: 'buddy' | 'savage' | 'calm' | ''
+  humor: 0 | 1 | 2
+  replyLength: 'short' | 'normal' | 'detailed'
+  talkKey: TalkKeyProfile | null
+}
+export interface User { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: Profile }
+
+export type AccountState =
+  | { phase: 'checking' }
+  | { phase: 'signedOut'; error?: string }
+  | { phase: 'waiting'; provider?: Provider }
+  | { phase: 'signedIn'; user: User; offline?: boolean }
+
+interface Stored { token: string; expiresAt: number; user?: User }
+
+const PENDING_MS = 10 * 60_000
+
+let state: AccountState = { phase: 'checking' }
+let stored: Stored | null = null
+let pending: { state: string; verifier: string; at: number } | null = null
+const listeners = new Set<(s: AccountState) => void>()
+
+const file = (): string => join(app.getPath('userData'), 'account.bin')
+
+function set(next: AccountState): void {
+  state = next
+  for (const fn of listeners) fn(state)
+}
+
+export function accountState(): AccountState {
+  return state
+}
+
+export function onAccountChange(fn: (s: AccountState) => void): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+function save(next: Stored | null): void {
+  stored = next
+  if (!next) {
+    rmSync(file(), { force: true })
+    return
+  }
+  // Only ever written encrypted. If the OS can't encrypt, keep it in memory for this run.
+  if (!safeStorage.isEncryptionAvailable()) return
+  const tmp = `${file()}.tmp`
+  writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(next)))
+  renameSync(tmp, file())
+}
+
+function load(): Stored | null {
+  if (!existsSync(file()) || !safeStorage.isEncryptionAvailable()) return null
+  try {
+    const value = JSON.parse(safeStorage.decryptString(readFileSync(file()))) as Stored
+    if (typeof value.token !== 'string' || typeof value.expiresAt !== 'number') return null
+    if (value.expiresAt * 1000 < Date.now()) return null
+    return value
+  } catch {
+    return null
+  }
+}
+
+async function api<T>(path: string, init: RequestInit = {}): Promise<{ status: number; data: T | null }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (stored) headers.Authorization = `Bearer ${stored.token}`
+  const res = await fetch(`${ACCOUNT_URL}${path}`, { ...init, headers, signal: AbortSignal.timeout(15_000) })
+  let data: T | null = null
+  try { data = (await res.json()) as T } catch { /* empty body */ }
+  return { status: res.status, data }
+}
+
+/** Ask the account site who we are. Offline? Keep the last known user. */
+async function refreshUser(): Promise<void> {
+  try {
+    const r = await api<User>('/api/desktop/me')
+    if (r.status === 200 && r.data) {
+      save({ ...stored!, user: r.data })
+      set({ phase: 'signedIn', user: r.data })
+    } else if (r.status === 401 || r.status === 404) {
+      save(null)
+      set({ phase: 'signedOut', error: r.status === 404 ? 'That account no longer exists.' : undefined })
+    } else if (stored?.user) {
+      set({ phase: 'signedIn', user: stored.user, offline: true })
+    } else {
+      set({ phase: 'signedOut', error: "KALKI's account service isn't responding. Try again in a moment." })
+    }
+  } catch {
+    if (stored?.user) set({ phase: 'signedIn', user: stored.user, offline: true })
+    else set({ phase: 'signedOut', error: "Can't reach KALKI's account service. Check your internet and try again." })
+  }
+}
+
+/** On start: restore a saved sign-in, if any. */
+export async function initAccount(): Promise<void> {
+  stored = load()
+  if (!stored) {
+    set({ phase: 'signedOut' })
+    return
+  }
+  await refreshUser()
+}
+
+const b64url = (buf: Buffer): string => buf.toString('base64url')
+
+/** Open the account site in the user's browser, straight to a provider if one was picked. */
+export async function startSignIn(provider?: unknown): Promise<void> {
+  const verifier = b64url(randomBytes(32))
+  const challenge = b64url(createHash('sha256').update(verifier).digest())
+  const nonce = b64url(randomBytes(24))
+  pending = { state: nonce, verifier, at: Date.now() }
+  const query = new URLSearchParams({ state: nonce, challenge })
+  const chosen = PROVIDERS.has(provider as Provider) ? (provider as Provider) : undefined
+  if (chosen) query.set('provider', chosen)
+  set({ phase: 'waiting', provider: chosen })
+  await shell.openExternal(`${ACCOUNT_URL}/desktop/sign-in?${query}`)
+}
+
+export function cancelSignIn(): void {
+  pending = null
+  set({ phase: 'signedOut' })
+}
+
+/** A kalki:// link arrived (from the browser, via Windows). Returns true if it was ours. */
+export async function handleDeepLink(raw: string): Promise<boolean> {
+  let url: URL
+  try { url = new URL(raw) } catch { return false }
+  if (url.protocol !== `${PROTOCOL}:` || url.hostname !== 'auth' || url.pathname !== '/callback') return false
+  const code = url.searchParams.get('code') ?? ''
+  const returned = url.searchParams.get('state') ?? ''
+  const mine = pending
+  pending = null
+  if (!mine || mine.state !== returned || Date.now() - mine.at > PENDING_MS) {
+    set({ phase: 'signedOut', error: 'That sign-in link is out of date. Please sign in again.' })
+    return true
+  }
+  try {
+    stored = null
+    const r = await api<{ token?: string; expiresAt?: number; error?: string }>('/api/desktop/token', {
+      method: 'POST', body: JSON.stringify({ code, verifier: mine.verifier }),
+    })
+    if (r.status !== 200 || !r.data?.token || !r.data.expiresAt) {
+      set({ phase: 'signedOut', error: r.data?.error || "Sign-in didn't finish. Please try again." })
+      return true
+    }
+    save({ token: r.data.token, expiresAt: r.data.expiresAt })
+    await refreshUser()
+  } catch {
+    set({ phase: 'signedOut', error: "Can't reach KALKI's account service. Check your internet and try again." })
+  }
+  return true
+}
+
+/** Save profile fields with the account. Quietly does nothing when signed out or offline. */
+export async function saveProfile(patch: Partial<Profile>): Promise<Profile | null> {
+  if (!stored || state.phase !== 'signedIn') return null
+  try {
+    const r = await api<{ profile?: Profile }>('/api/desktop/profile', { method: 'POST', body: JSON.stringify(patch) })
+    if (r.status === 200 && r.data?.profile) {
+      const user = { ...state.user, profile: r.data.profile }
+      save({ ...stored, user })
+      set({ phase: 'signedIn', user })
+      return r.data.profile
+    }
+  } catch { /* offline: try again next time something changes */ }
+  return null
+}
+
+export function signOut(): void {
+  pending = null
+  save(null)
+  set({ phase: 'signedOut' })
+}
+
+/** Register kalki:// with Windows. In development, point it at this Electron and app folder. */
+export function registerProtocol(appPath: string): void {
+  if (process.defaultApp) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [appPath])
+  else app.setAsDefaultProtocolClient(PROTOCOL)
+}
+
+/** A kalki:// link among command-line arguments (how Windows hands it over). */
+export function deepLinkIn(argv: string[]): string | undefined {
+  return argv.find((arg) => arg.startsWith(`${PROTOCOL}://`))
+}

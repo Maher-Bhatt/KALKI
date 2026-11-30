@@ -1,0 +1,28 @@
+import { clerkClient } from "@clerk/nextjs/server";
+import { desktopUser } from "@/lib/desktopAuth";
+import { cleanProfile } from "@/lib/profile";
+
+/** Who the desktop app is signed in as, and the KALKI profile saved with the account. */
+export async function GET(request: Request) {
+  const userId = desktopUser(request.headers.get("authorization"));
+  if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
+  try {
+    const client = await clerkClient();
+    const user = await client.users.getUser(userId);
+    const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
+    return Response.json(
+      {
+        id: user.id,
+        name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0],
+        firstName: user.firstName ?? "",
+        email,
+        imageUrl: user.imageUrl,
+        profile: cleanProfile((user.privateMetadata as Record<string, unknown>)?.kalki),
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch {
+    // The user was deleted, or Clerk can't be reached.
+    return Response.json({ error: "Account not found." }, { status: 404 });
+  }
+}

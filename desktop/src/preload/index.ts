@@ -37,6 +37,19 @@ const kalki = {
   },
   onIdle: (fn: Listener<number>) => subscribe('kalki:idle', fn),
 
+  account: {
+    get: () => ipcRenderer.invoke('kalki:account'),
+    onChange: (fn: Listener<unknown>) => subscribe('kalki:account', fn),
+    signIn: (provider?: string) => ipcRenderer.invoke('kalki:account:signIn', provider),
+    cancel: () => ipcRenderer.invoke('kalki:account:cancel'),
+    signOut: () => ipcRenderer.invoke('kalki:account:signOut'),
+    sync: () => ipcRenderer.invoke('kalki:account:sync'),
+  },
+  authWindow: {
+    close: () => ipcRenderer.send('kalki:auth:close'),
+    minimize: () => ipcRenderer.send('kalki:auth:minimize'),
+  },
+
   notch: {
     open: (open: boolean) => ipcRenderer.send('notch:open', open),
     onCursorOut: (fn: Listener<void>) => subscribe('notch:cursorOut', fn),
