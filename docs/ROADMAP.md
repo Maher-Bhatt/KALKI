@@ -10,17 +10,17 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 
 ---
 
-## M1 · Harden accounts and chat sync (now)
-- Shared-PC privacy: the chat list shows only the signed-in account's chats (use the sync
+## M1 · Harden accounts and chat sync (awaiting Owner profile-restore check)
+- [x] Shared-PC privacy: the chat list shows only the signed-in account's chats (use the sync
   owner map; unowned legacy chats go to the first account that claims them, with a notice).
-- Sync performance: a lightweight local "ids + updatedAt" list (or `changedSince`) in the
+- [x] Sync performance: a lightweight local "ids + updatedAt" list (or `changedSince`) in the
   Python service; fetch full threads only when changed.
-- Edit-and-resend: `/api/threads/save` gets a "replace messages" mode so truncation syncs;
+- [x] Edit-and-resend: `/api/threads/save` gets a "replace messages" mode so truncation syncs;
   pytest for it.
-- Sign-out on this PC clears the local chat list view and pauses sync cleanly.
-- **Owner:** finish the pet setup, sign out, sign in again (profile restore test).
+- [x] Sign-out on this PC clears the local chat list view and pauses sync cleanly.
+- [ ] **Owner:** finish the pet setup, sign out, sign in again (profile restore test).
 - **Done when:** two-profile sandbox test passes for create, edit-and-resend, delete and a
-  second account on the same PC; profile restore confirmed; all checks green.
+  second account on the same PC (verified); profile restore confirmed; all checks green.
 
 ## M2 · Put accounts online (free tier)
 - Deploy `web/` to **Vercel** (free) — `kalki-account.vercel.app` first; a real domain later.

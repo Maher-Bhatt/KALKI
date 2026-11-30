@@ -644,6 +644,8 @@ function showForAccount(): void {
 
 function leaveApp(): void {
   inApp = false
+  for (const controller of chats.values()) controller.abort()
+  chats.clear()
   stopSync()
   for (const kind of ['main', 'notch', 'pet'] as const) {
     const win = windows[kind]

@@ -164,6 +164,11 @@ export function startStore(): void {
   const k = kalki()
   k.sidecar().then((s) => useStore.setState({ sidecar: s }))
   k.onSidecar((s) => useStore.setState({ sidecar: s }))
+  k.account.onChange((acc) => {
+    if (acc.phase === 'signedOut') {
+      useStore.setState({ threadId: uid('t_'), messages: [], streamingId: null, homeMode: 'voice' })
+    }
+  })
   k.chat.onFrame(onFrame)
   k.chat.onEnd((end) => finish(end.id, end))
   pollStatus()

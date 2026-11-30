@@ -61,11 +61,14 @@ function formatSyncTime(ts: number): string {
 }
 
 function syncHint(sync: SyncState): string {
-  if (sync.phase === 'syncing') return 'Syncing chats…'
-  if (sync.phase === 'synced' && sync.lastSyncedAt) return `Chats synced · ${formatSyncTime(sync.lastSyncedAt)}`
-  if (sync.phase === 'offline') return sync.lastSyncedAt ? `Sync offline · last synced ${formatSyncTime(sync.lastSyncedAt)}` : 'Sync offline'
-  if (sync.phase === 'error') return sync.error || 'Chat sync failed'
-  return sync.lastSyncedAt ? `Chats synced · ${formatSyncTime(sync.lastSyncedAt)}` : 'Chats not synced yet'
+  const base = (() => {
+    if (sync.phase === 'syncing') return 'Syncing chats…'
+    if (sync.phase === 'synced' && sync.lastSyncedAt) return `Chats synced · ${formatSyncTime(sync.lastSyncedAt)}`
+    if (sync.phase === 'offline') return sync.lastSyncedAt ? `Sync offline · last synced ${formatSyncTime(sync.lastSyncedAt)}` : 'Sync offline'
+    if (sync.phase === 'error') return sync.error || 'Chat sync failed'
+    return sync.lastSyncedAt ? `Chats synced · ${formatSyncTime(sync.lastSyncedAt)}` : 'Chats not synced yet'
+  })()
+  return sync.notice ? `${base} · ${sync.notice}` : base
 }
 
 export function SettingsPage() {
