@@ -83,7 +83,7 @@ interface KalkiBridge {
     cancelCapture(): Promise<boolean>
   }
   onIdle(fn: (seconds: number) => void): () => void
-  overlay: { hit(hit: boolean): void; focus(want: boolean): void }
+  overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
   notch: { open(open: boolean): void; onCursorOut(fn: () => void): () => void }
   pet: {
     moveTo(x: number, y: number): void
@@ -122,36 +122,30 @@ export function uid(prefix: string): string {
 
 export const IDLE_VOICE: VoiceState = { phase: 'idle', level: 0, heard: '', reply: '', error: '' }
 
-let hitLocked = false
-
-/** While dragging, the window must keep the mouse even if the cursor leaves the pet. */
+/** While dragging, the window keeps the mouse even if the cursor leaves the pet. */
 export function lockOverlayHit(on: boolean): void {
-  hitLocked = on
-  if (on) kalki().overlay.hit(true)
+  kalki().overlay.lock(on)
 }
 
-/** Keep an overlay window click-through except over elements marked data-hit. */
+/**
+ * Overlay windows are click-through except the shapes marked data-hit. The page reports
+ * those rectangles; the main process compares them with the real cursor position. (Mouse
+ * events alone miss fast exits, which left invisible areas catching clicks.)
+ */
 export function trackOverlayHits(): () => void {
-  let last = false
-  const onMove = (e: MouseEvent): void => {
-    if (hitLocked) { last = true; return }
-    const el = document.elementFromPoint(e.clientX, e.clientY)
-    const hit = !!el?.closest('[data-hit]')
-    if (hit !== last) {
-      last = hit
-      kalki().overlay.hit(hit)
+  let last = ''
+  const report = (): void => {
+    const rects = Array.from(document.querySelectorAll('[data-hit]'), (el) => {
+      const r = el.getBoundingClientRect()
+      return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] as [number, number, number, number]
+    }).filter(([, , w, h]) => w > 0 && h > 0)
+    const key = JSON.stringify(rects)
+    if (key !== last) {
+      last = key
+      kalki().overlay.rects(rects)
     }
   }
-  const onLeave = (): void => {
-    if (last && !hitLocked) {
-      last = false
-      kalki().overlay.hit(false)
-    }
-  }
-  window.addEventListener('mousemove', onMove)
-  document.addEventListener('mouseleave', onLeave)
-  return () => {
-    window.removeEventListener('mousemove', onMove)
-    document.removeEventListener('mouseleave', onLeave)
-  }
+  report()
+  const id = setInterval(report, 80)
+  return () => clearInterval(id)
 }

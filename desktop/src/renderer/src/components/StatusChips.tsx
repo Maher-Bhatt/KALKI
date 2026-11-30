@@ -3,8 +3,8 @@ import { useStore } from '@/state/store'
 
 function Chip({ label, on, title }: { label: string; on: boolean; title: string }) {
   return (
-    <span title={title} className="no-drag inline-flex items-center gap-1.5 rounded-full border border-ls px-2.5 py-1 text-[11.5px] text-mut">
-      <span className={`size-1.5 rounded-full ${on ? 'bg-ok' : 'bg-lst'}`} aria-hidden="true" />
+    <span title={title} className="no-drag inline-flex items-center gap-1.5 rounded-full bg-white/4 px-2.5 py-1 text-[11.5px] text-mut shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
+      <span className={`size-1.5 rounded-full ${on ? 'bg-ok shadow-[0_0_6px_rgba(95,184,122,0.8)]' : 'bg-lst'}`} aria-hidden="true" />
       {label}
       <span className="sr-only">{on ? 'connected' : 'not connected'}</span>
     </span>
