@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-11-30 (M3 hosted AI) · branch `feat/phase-1-backend`
+Last updated: 2026-11-30 (M3 complete · starting M4) · branch `feat/phase-1-backend`
 
 ---
 
@@ -226,16 +226,17 @@ Two-profile chat sync verified end to end (2026-11-30): two isolated `KALKI_SAND
 + `--user-data-dir` instances signed in to the same account (automatic 60 s pull,
 edit-and-resend truncation sync, deletion propagation, lightweight `summary`/`since`/`ids`
 queries, legacy-claim notice in Settings, clean sign-out, shared-PC chat list filtering and
-foreign-thread upload/delete block). Not yet verified: live M3 hosted chat/voice + quota hit
-against `https://www.getkalki.xyz` after Vercel env save + merge to `main`; multi-monitor,
-125/150 % DPI edge cases, real speech with a live mic, packaged build.
+foreign-thread upload/delete block). Live M3 hosted AI verified end to end (2026-11-30)
+against `https://www.getkalki.xyz` with zero local keys: streamed chat reply, hosted
+Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns returning
+`QUOTA_EXCEEDED`). Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech
+with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Verify M3 Hosted AI live:** owner saves `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel,
-   merges `feat/phase-1-backend` → `main`, and tests chatting + talking with no local keys.
-2. **M4 Phase 0 backend:** FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
-   thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
+1. **M4 Phase 0 backend (now):** FastAPI sidecar, FTS5 search across chats/notes/memories,
+   `/ws/events` (replace 1.5 s polling), `/ws/voice`, thread-safe streaming. Plan in
+   `KALKI_V2_PLAN.md` §4.
 3. **M5 Finish desktop app:** Notch notifications (coalesce bursts within 6 s), approvals inline
    in the notch, port classic screens (Today, Memory, Workbench, Security), Ctrl+K palette,
    memory sync, wake word.

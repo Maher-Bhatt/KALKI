@@ -31,7 +31,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] **Owner:** created the Vercel project, bought `getkalki.xyz`, registered Google + GitHub OAuth apps, switched Clerk to Production, verified live Google sign-in.
 - [x] **Done when:** desktop app signed in against `https://www.getkalki.xyz`, restored profile, and synced chats to Neon.
 
-## M3 · Hosted AI — "no API keys needed" (code ready; awaiting live test)
+## M3 · Hosted AI — "no API keys needed" (done 2026-11-30)
 - [x] Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider
   (Groq free/low-cost tier first; Gemini Flash as fallback). Server holds the provider keys
   (supports comma-separated `GROQ_API_KEYS`/`GROQ_API_KEY` and `GEMINI_API_KEYS`/`GEMINI_API_KEY`).
@@ -41,11 +41,11 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
   the user has no own key; own keys and Ollama keep working and never touch our server.
 - [x] Same for speech: hosted Whisper (`/api/desktop/ai/transcribe`) and TTS fallback
   (`/api/desktop/ai/tts`), metered.
-- [ ] **Owner:** save `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel env vars, merge to `main`,
-  and confirm a brand-new account with no local keys can chat and talk.
-- **Done when:** a brand-new account with no keys can chat and talk; quota stops at the limit.
+- [x] **Owner:** saved `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel env vars and merged to `main`.
+- [x] **Done when:** verified live against `https://www.getkalki.xyz` with zero local keys
+  (streamed chat, hosted Whisper STT, and daily quota stop at 30 messages / 20 voice turns).
 
-## M4 · Backend modernisation (handbook Phase 0)
+## M4 · Backend modernisation (handbook Phase 0) (now)
 - FastAPI sidecar replacing `server.py`'s `http.server`, same API contract, legacy bridge
   for unported routes; thread-safe streaming (taint state stays on one thread).
 - `/ws/events` replaces the 1.5 s status polling in all windows; `/ws/voice` for streaming.
