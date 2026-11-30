@@ -16,7 +16,7 @@ import {
   accountState, cancelSignIn, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
-import { initSync, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
+import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth'
 
@@ -339,10 +339,24 @@ function registerIpc(): void {
   ipcMain.handle('kalki:request', async (_e, method: unknown, path: unknown, body: unknown) => {
     const clean = safePath(path)
     if (!clean || (method !== 'GET' && method !== 'POST')) return { ok: false, status: 400, data: { error: 'bad request' } }
-    if (method === 'POST' && clean === '/api/threads/save' && body && typeof body === 'object') {
-      noteLocalThreadOwner((body as { thread?: { id?: unknown } }).thread?.id)
+    const pathOnly = clean.split('?')[0]
+    if (method === 'POST' && body && typeof body === 'object') {
+      const payload = body as { id?: unknown; thread?: { id?: unknown } }
+      if (pathOnly === '/api/threads/save') {
+        if (isForeignThread(payload.thread?.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
+        noteLocalThreadOwner(payload.thread?.id)
+      } else if (pathOnly === '/api/threads/delete' || pathOnly === '/api/threads/truncate') {
+        if (isForeignThread(payload.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
+      }
     }
-    return sidecar.request(method, clean, body)
+    const res = await sidecar.request(method, clean, body)
+    if (pathOnly === '/api/threads/list' && res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as { threads?: unknown }
+      if (Array.isArray(data.threads)) {
+        return { ...res, data: { ...(res.data as Record<string, unknown>), threads: filterOwnedThreads(data.threads) } }
+      }
+    }
+    return res
   })
 
   ipcMain.handle('kalki:chat:start', (event, id: unknown, body: unknown) => {

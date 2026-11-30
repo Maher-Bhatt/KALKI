@@ -163,6 +163,7 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
   }
   play('done')
   report({ phase: 'speaking', reply })
+  void kalki().sync.now()
   await say(reply, mine)
 }
 

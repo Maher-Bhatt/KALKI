@@ -71,6 +71,18 @@ class Save(ThreadCase):
         threads.save(thread(messages=[message("m1", content="edited")]))
         self.assertEqual(len(self.get()["messages"]), 3)
 
+    def test_replace_messages_removes_truncated_turns(self):
+        threads.save(thread(messages=[message("m1"), message("m2"), message("m3")]))
+        threads.save(thread(messages=[message("m1", content="edited")]), replace_messages=True)
+        saved = self.get()["messages"]
+        self.assertEqual([m["id"] for m in saved], ["m1"])
+        self.assertEqual(saved[0]["content"], "edited")
+
+    def test_replace_messages_can_clear_all_messages(self):
+        threads.save(thread(messages=[message("m1"), message("m2")]))
+        threads.save(thread(messages=[]), replace_messages=True)
+        self.assertEqual(self.get()["messages"], [])
+
     def test_newest_first_with_pinned_on_top(self):
         threads.save(thread("old", updatedAt=NOW))
         threads.save(thread("new", updatedAt=NOW + 5))
@@ -173,9 +185,44 @@ class Routes(ThreadCase):
         self.assertTrue(routes["/api/threads/delete"]({"id": "t1"})[0]["ok"])
         self.assertEqual(routes["/api/threads/clear"]({})[1], 200)
 
+    def test_save_replace_messages_option_via_route(self):
+        routes = routes_threads.POST_ROUTES
+        routes["/api/threads/save"]({"thread": thread(messages=[message("m1"), message("m2"), message("m3")])})
+        status = routes["/api/threads/save"]({"thread": thread(messages=[message("m1")]), "replaceMessages": True})[1]
+        self.assertEqual(status, 200)
+        self.assertEqual([m["id"] for m in self.get()["messages"]], ["m1"])
+
+    def test_list_summary_since_and_ids(self):
+        routes = routes_threads.POST_ROUTES
+        threads.save(thread("t1", updatedAt=NOW, messages=[message("m1")]))
+        threads.save(thread("t2", updatedAt=NOW + 100, messages=[message("m2")]))
+        threads.save(thread("t3", updatedAt=NOW + 200, pinned=True, messages=[message("m3")]))
+
+        summary_res, code = routes["/api/threads/list"]({"summary": True})
+        self.assertEqual(code, 200)
+        self.assertEqual(summary_res["threads"], [
+            {"id": "t3", "updatedAt": NOW + 200},
+            {"id": "t2", "updatedAt": NOW + 100},
+            {"id": "t1", "updatedAt": NOW},
+        ])
+
+        since_res, code = routes["/api/threads/list"]({"since": NOW + 50})
+        self.assertEqual(code, 200)
+        self.assertEqual([t["id"] for t in since_res["threads"]], ["t3", "t2"])
+        self.assertEqual(since_res["threads"][0]["messages"][0]["id"], "m3")
+
+        ids_res, code = routes["/api/threads/list"]({"ids": ["t1", "t3"]})
+        self.assertEqual(code, 200)
+        self.assertEqual([t["id"] for t in ids_res["threads"]], ["t3", "t1"])
+        self.assertEqual(routes["/api/threads/list"]({"ids": []})[0]["threads"], [])
+
     def test_bad_input_is_a_400(self):
         self.assertEqual(routes_threads.POST_ROUTES["/api/threads/save"]({"thread": "nope"})[1], 400)
         self.assertEqual(routes_threads.POST_ROUTES["/api/threads/save"]({"thread": thread("bad id!")})[1], 400)
+        self.assertEqual(routes_threads.POST_ROUTES["/api/threads/list"]({"since": "nope"})[1], 400)
+        self.assertEqual(routes_threads.POST_ROUTES["/api/threads/list"]({"since": True})[1], 400)
+        self.assertEqual(routes_threads.POST_ROUTES["/api/threads/list"]({"ids": "t1"})[1], 400)
+        self.assertEqual(routes_threads.POST_ROUTES["/api/threads/list"]({"ids": ["bad id!"]})[1], 400)
 
 
 if __name__ == "__main__":
