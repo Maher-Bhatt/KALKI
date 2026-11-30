@@ -191,13 +191,15 @@ Done and pushed on `feat/phase-1-backend`:
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
 open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
 window when signed out, kalki:// hand-off rejecting a stale link, provider shortcut reaching
-Google. Not yet verified: a full real sign-in (needs the owner's account). Not yet verified: multi-monitor, 125/150 % DPI
+Google. Full real sign-in with the owner's Google account verified (2026-11-30):
+browser → kalki:// → signed in → app opened in new-account setup. Not yet verified: setup
+answers saving to the account, and a returning sign-in restoring them. Not yet verified: multi-monitor, 125/150 % DPI
 edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Finish accounts**: real sign-in test by the owner, then deploy `web/` and production
-   Clerk (see §8). Then encrypted chat sync on Neon.
+1. **Finish accounts**: confirm setup answers save and restore, then deploy `web/` and
+   production Clerk (see §8). Then encrypted chat sync on Neon.
 2. Phase 0 backend: FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
    thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
 3. Notch notifications (coalesce bursts within 6 s), approvals inline in the notch.
@@ -243,7 +245,9 @@ Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance onl
   builds (placeholder `https://account.kalki.app` in `account.ts`).
 - Token revocation / "sign out everywhere" needs a database (Neon).
 - Chats and memories don't sync yet: needs encrypted cloud storage (Neon + per-user keys).
-- Turn on Discord and Microsoft in the Clerk dashboard (only Google, GitHub, Apple showed).
+- Dev instance settings (changed 2026-11-30 via `clerk config patch`): phone and username
+  are not used at sign-up (Clerk can't SMS India numbers on this plan); email is required;
+  Google, GitHub, Discord, Microsoft and Apple are on.
 
 **KALKI Cloud (later, low cost):** Neon for data, Groq free tier for a hosted AI proxy, GitHub
 Releases for installers and updates, Razorpay (India) + Lemon Squeezy (international), Azure
