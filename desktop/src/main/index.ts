@@ -12,8 +12,12 @@ import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 import { cancelCapture, captureNextKey, hotkeyAvailable, onceLeftMouseUp, setTalkKey, startHotkey, stopHotkey } from './hotkey'
+import {
+  accountState, cancelSignIn, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
+  signOut, startSignIn, type AccountState, type Profile, type User,
+} from './account'
 
-type Win = 'main' | 'notch' | 'pet'
+type Win = 'main' | 'notch' | 'pet' | 'auth'
 
 const sidecar = new Sidecar()
 const windows: Partial<Record<Win, BrowserWindow>> = {}
@@ -32,10 +36,21 @@ const PET_FIGURE = 140
 // folder. Keep the desktop app's caches and prefs in their own subfolder.
 app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
 
+// kalki:// brings the browser sign-in back to the app.
+registerProtocol(app.getAppPath())
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => showMain())
+  // Windows starts a second copy for a kalki:// link (or a second launch): hand it over.
+  app.on('second-instance', (_event, argv) => {
+    const link = deepLinkIn(argv)
+    if (link) {
+      void handleDeepLink(link)
+      windows.auth?.show()
+      windows.auth?.focus()
+    } else showForAccount()
+  })
   app.whenReady().then(boot)
 }
 
@@ -251,12 +266,19 @@ function petMenu(): Menu {
 function refreshTray(): void {
   if (!tray) return
   const p = prefs()
-  tray.setContextMenu(Menu.buildFromTemplate([
+  const signedIn = accountState().phase === 'signedIn'
+  const quit = { label: 'Quit KALKI', click: () => { quitting = true; app.quit() } }
+  tray.setContextMenu(Menu.buildFromTemplate(signedIn ? [
     { label: 'Open KALKI', click: () => showMain() },
     { label: p.petVisible ? 'Hide the pet' : 'Show the pet', click: () => { setPetVisible(!prefs().petVisible); refreshTray() } },
     { label: 'Open classic KALKI', click: () => openClassic() },
     { type: 'separator' },
-    { label: 'Quit KALKI', click: () => { quitting = true; app.quit() } },
+    { label: 'Sign out', click: () => signOut() },
+    quit,
+  ] : [
+    { label: 'Sign in to KALKI', click: () => showForAccount() },
+    { type: 'separator' },
+    quit,
   ]))
 }
 
@@ -264,7 +286,7 @@ function createTray(): void {
   const icon = iconPath()
   tray = new Tray(icon ? nativeImage.createFromPath(icon) : nativeImage.createEmpty())
   tray.setToolTip('KALKI')
-  tray.on('click', () => showMain())
+  tray.on('click', () => showForAccount())
   refreshTray()
 }
 
@@ -485,9 +507,19 @@ function registerIpc(): void {
     })
   })
   ipcMain.on('pet:onboarded', () => {
+    void syncProfileFromLocal(true)
     applyPrefs(updatePrefs({ onboarded: true }))
     windows.pet?.setFocusable(false)
   })
+
+  // Account.
+  ipcMain.handle('kalki:account', () => accountState())
+  ipcMain.handle('kalki:account:signIn', (_e, provider: unknown) => startSignIn(provider))
+  ipcMain.handle('kalki:account:cancel', () => { cancelSignIn(); return true })
+  ipcMain.handle('kalki:account:signOut', () => { signOut(); return true })
+  ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
+  ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
+  ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
 
   // Voice: the notch page runs the microphone and playback; everyone else hears about it.
   ipcMain.on('voice:report', (_e, state: unknown) => broadcast('voice:state', state))
@@ -547,15 +579,120 @@ async function boot(): Promise<void> {
     broadcast('kalki:sidecar', state)
   })
   createTray()
-  windows.notch = createNotch()
-  windows.pet = createPet()
-  windows.main = createMain()
+  onAccountChange(onAccount)
+  void sidecar.start()
+  await initAccount()
+  const coldLink = deepLinkIn(process.argv)
+  if (coldLink) void handleDeepLink(coldLink)
   startHotkey({ down: () => send('notch', 'ptt:down'), up: () => send('notch', 'ptt:up') })
   applyPrefs(prefs())
   watchIdle()
   watchOverlayHits()
   screen.on('display-metrics-changed', () => windows.notch?.setBounds(notchBounds()))
-  await sidecar.start()
+}
+
+// ── Account gate ─────────────────────────────────────────────────────────────
+// Signed out: only the small sign-in window. Signed in: the app. A returning account
+// restores its profile and skips setup; a new one starts the pet's first-run setup.
+
+let inApp = false
+
+function createAuth(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 440, height: 600, resizable: false, maximizable: false, fullscreenable: false, frame: false,
+    show: false, title: 'Sign in to KALKI', icon: iconPath(), backgroundColor: '#0a0a0b',
+    webPreferences: { ...securePrefs },
+  })
+  win.once('ready-to-show', () => win.show())
+  lockDown(win)
+  win.on('closed', () => { delete windows.auth })
+  load(win, 'auth')
+  return win
+}
+
+function showForAccount(): void {
+  if (accountState().phase === 'signedIn') showMain()
+  else {
+    if (!windows.auth || windows.auth.isDestroyed()) windows.auth = createAuth()
+    windows.auth.show()
+    windows.auth.focus()
+  }
+}
+
+function leaveApp(): void {
+  inApp = false
+  for (const kind of ['main', 'notch', 'pet'] as const) {
+    const win = windows[kind]
+    if (win && !win.isDestroyed()) {
+      win.removeAllListeners('close')
+      win.destroy()
+    }
+    delete windows[kind]
+  }
+  classicWindow?.destroy()
+  classicWindow = null
+}
+
+function enterApp(user: User): void {
+  inApp = true
+  const p = user.profile
+  if (p.onboarded) {
+    // Returning account: no setup again, and its choices come back on this PC.
+    applyPrefs(updatePrefs({ onboarded: true, ...(p.talkKey ? { talkKey: p.talkKey } : {}) }))
+    void restoreLocalSettings(user)
+  } else {
+    // New account: the pet introduces itself and sets things up.
+    updatePrefs({ onboarded: false, petDocked: false, petVisible: true })
+  }
+  windows.notch = createNotch()
+  windows.pet = createPet()
+  windows.main = createMain()
+  applyPrefs(prefs())
+}
+
+function onAccount(state: AccountState): void {
+  broadcast('kalki:account', state)
+  refreshTray()
+  if (state.phase === 'signedIn') {
+    windows.auth?.close()
+    if (!inApp) enterApp(state.user)
+  } else if (state.phase === 'signedOut') {
+    if (inApp) leaveApp()
+    showForAccount()
+  }
+}
+
+async function serviceReady(ms = 45_000): Promise<boolean> {
+  const until = Date.now() + ms
+  while (sidecar.state.phase !== 'ready' && Date.now() < until) await new Promise((r) => setTimeout(r, 300))
+  return sidecar.state.phase === 'ready'
+}
+
+/** Put the account's saved name and personality into KALKI's local service. */
+async function restoreLocalSettings(user: User): Promise<void> {
+  if (!(await serviceReady())) return
+  const p = user.profile
+  const patch: Record<string, unknown> = { OWNER_NAME: p.name || user.firstName || user.name }
+  if (p.persona) Object.assign(patch, { PERSONA: p.persona, ROAST_MODE: p.persona === 'savage' })
+  Object.assign(patch, { HUMOR_LEVEL: p.humor, REPLY_LENGTH: p.replyLength })
+  await sidecar.request('POST', '/api/settings/save', patch)
+}
+
+/** Save what's set on this PC (name, personality, talk key) with the account. */
+async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null> {
+  if (accountState().phase !== 'signedIn' || !(await serviceReady(5000))) return null
+  const r = await sidecar.request('GET', '/api/settings/get')
+  const v = ((r.data as { settings?: Record<string, unknown> })?.settings ?? {}) as Record<string, unknown>
+  const persona = ['buddy', 'savage', 'calm'].includes(String(v.PERSONA)) ? String(v.PERSONA) : v.ROAST_MODE ? 'savage' : ''
+  const patch: Record<string, unknown> = {
+    name: String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''),
+    persona,
+    humor: Number(v.HUMOR_LEVEL ?? 1),
+    replyLength: String(v.REPLY_LENGTH ?? 'normal'),
+    talkKey: prefs().talkKey,
+  }
+  if (onboarded) patch.onboarded = true
+  return saveProfile(patch as Partial<Profile>)
 }
 
 app.on('before-quit', () => {

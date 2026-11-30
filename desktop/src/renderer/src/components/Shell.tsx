@@ -2,9 +2,9 @@
  * The main window frame: a 40px title bar (Windows draws its own buttons on the right),
  * a quiet rail, and the page. Screens not rebuilt yet open classic KALKI and say so.
  */
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Brain, CalendarDays, ExternalLink, Home, Settings, Shield, SquarePen, Wrench } from 'lucide-react'
-import { kalki } from '@/lib/bridge'
+import { kalki, type AccountState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 
 export type Page = 'home' | 'settings'
@@ -70,7 +70,13 @@ export function Shell({ page, onPage, children }: { page: Page; onPage: (p: Page
   const newConversation = useStore((s) => s.newConversation)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
-  const name = status?.owner && status.owner !== 'YourName' ? status.owner : ''
+  const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  useEffect(() => {
+    kalki().account.get().then(setAccount)
+    return kalki().account.onChange(setAccount)
+  }, [])
+  const user = account.phase === 'signedIn' ? account.user : null
+  const name = (status?.owner && status.owner !== 'YourName' ? status.owner : '') || user?.name || ''
   return (
     <div className="flex h-full flex-col">
       <TitleBar />
@@ -85,10 +91,12 @@ export function Shell({ page, onPage, children }: { page: Page; onPage: (p: Page
           ))}
           <button type="button" onClick={() => onPage('settings')}
             className="mt-auto flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-white/5">
-            <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#f3c98f] to-[#e2843a] font-mono text-[12px] font-semibold text-[#1a140d]">{(name || 'K').slice(0, 1).toUpperCase()}</span>
+            {user?.imageUrl
+              ? <img src={user.imageUrl} alt="" className="size-8 rounded-full" />
+              : <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#f3c98f] to-[#e2843a] font-mono text-[12px] font-semibold text-[#1a140d]">{(name || 'K').slice(0, 1).toUpperCase()}</span>}
             <span className="min-w-0">
               <span className="block truncate text-[13px] text-t2">{name || 'Set your name'}</span>
-              <span className="block font-mono text-[10.5px] uppercase tracking-wider text-faint">Local profile</span>
+              <span className="block truncate font-mono text-[10.5px] uppercase tracking-wider text-faint">{user ? (account.phase === 'signedIn' && account.offline ? 'Offline' : 'Signed in') : 'Local profile'}</span>
             </span>
           </button>
         </nav>

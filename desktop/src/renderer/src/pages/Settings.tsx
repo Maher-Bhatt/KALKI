@@ -4,8 +4,8 @@
  * talk-button settings belong to this app (prefs). Everything else is in classic KALKI.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink } from 'lucide-react'
-import { kalki, type Prefs } from '@/lib/bridge'
+import { ExternalLink, LogOut } from 'lucide-react'
+import { kalki, type AccountState, type Prefs } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 
 type Values = Record<string, unknown>
@@ -64,6 +64,12 @@ export function SettingsPage() {
   const [capturing, setCapturing] = useState(false)
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
+  const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+
+  useEffect(() => {
+    kalki().account.get().then(setAccount)
+    return kalki().account.onChange(setAccount)
+  }, [])
 
   useEffect(() => {
     kalki().get<{ settings?: Values }>('/api/settings/get').then((r) => {
@@ -88,6 +94,8 @@ export function SettingsPage() {
     if (!r.ok || r.data?.ok === false) { setProblem(r.data?.error || "That couldn't be saved."); return }
     setValues((v) => ({ ...(v ?? {}), ...patch }))
     flash(message)
+    // Name and personality travel with the account, so a new PC gets them back.
+    void kalki().account.sync()
   }
 
   const setPref = async (patch: Partial<Prefs>, message = 'Saved') => {
@@ -99,7 +107,10 @@ export function SettingsPage() {
     setCapturing(true)
     const key = await kalki().prefs.captureKey()
     setCapturing(false)
-    if (key) await setPref({ talkKey: key }, `Talk button is ${key.label}`)
+    if (key) {
+      await setPref({ talkKey: key }, `Talk button is ${key.label}`)
+      void kalki().account.sync()
+    }
   }
 
   if (!values || !prefs) {
@@ -118,6 +129,22 @@ export function SettingsPage() {
           <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{saved}</span>
         </div>
         {problem && <p role="alert" className="mb-6 rounded-lg border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">{problem}</p>}
+
+        <Group title="Account">
+          {account.phase === 'signedIn' ? (
+            <Row title={account.user.name} hint={`${account.user.email}${account.offline ? ' · offline, using your saved sign-in' : ''}`}>
+              <div className="flex items-center gap-3">
+                {account.user.imageUrl && <img src={account.user.imageUrl} alt="" className="size-9 rounded-full" />}
+                <button type="button" onClick={() => void kalki().account.signOut()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
+                  <LogOut size={13} /> Sign out
+                </button>
+              </div>
+            </Row>
+          ) : (
+            <Row title="Not signed in" hint="Sign in to keep your setup when you move to a new PC."><span /></Row>
+          )}
+        </Group>
 
         <Group title="You">
           <Row title="Your name" hint="How KALKI greets you.">
