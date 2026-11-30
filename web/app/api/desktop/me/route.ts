@@ -1,11 +1,14 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cleanProfile } from "@/lib/profile";
+import { rateLimit } from "@/lib/rateLimit";
 
 /** Who the desktop app is signed in as, and the KALKI profile saved with the account. */
 export async function GET(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const limited = await rateLimit(request, "me", 60, 60_000, userId);
+  if (limited) return limited;
   try {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
