@@ -57,6 +57,12 @@ export function accountState(): AccountState {
   return state
 }
 
+/** Hosted account URL + token for the local Python sidecar's KALKI Cloud fallback (in memory only). */
+export function cloudCredentials(): { url: string; token: string } | null {
+  if (state.phase !== 'signedIn' || !stored?.token) return null
+  return { url: ACCOUNT_URL, token: stored.token }
+}
+
 export function onAccountChange(fn: (s: AccountState) => void): () => void {
   listeners.add(fn)
   return () => listeners.delete(fn)

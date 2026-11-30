@@ -31,15 +31,18 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] **Owner:** created the Vercel project, bought `getkalki.xyz`, registered Google + GitHub OAuth apps, switched Clerk to Production, verified live Google sign-in.
 - [x] **Done when:** desktop app signed in against `https://www.getkalki.xyz`, restored profile, and synced chats to Neon.
 
-## M3 · Hosted AI — "no API keys needed" (now)
-- Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider
-  (Groq free/low-cost tier first; Gemini Flash as fallback). Server holds the provider keys.
-- Per-user daily quotas in Neon (messages/tokens), enforced server-side; clear "limit
-  reached" message in the app.
-- Python service: a new provider "KALKI Cloud" used automatically when the user has no own
-  key; own keys and Ollama keep working and never touch our server.
-- Same for speech: hosted Whisper (Groq) and TTS fallback, metered.
-- **Owner:** create the provider accounts and keys (put them only in Vercel env vars).
+## M3 · Hosted AI — "no API keys needed" (code ready; awaiting live test)
+- [x] Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider
+  (Groq free/low-cost tier first; Gemini Flash as fallback). Server holds the provider keys
+  (supports comma-separated `GROQ_API_KEYS`/`GROQ_API_KEY` and `GEMINI_API_KEYS`/`GEMINI_API_KEY`).
+- [x] Per-user daily quotas in Neon (`kalki_daily_usage`: messages, voice turns, tokens),
+  enforced server-side; clear "limit reached" message in the app.
+- [x] Python service: a new provider "KALKI Cloud" (`app/cloud_ai.py`) used automatically when
+  the user has no own key; own keys and Ollama keep working and never touch our server.
+- [x] Same for speech: hosted Whisper (`/api/desktop/ai/transcribe`) and TTS fallback
+  (`/api/desktop/ai/tts`), metered.
+- [ ] **Owner:** save `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel env vars, merge to `main`,
+  and confirm a brand-new account with no local keys can chat and talk.
 - **Done when:** a brand-new account with no keys can chat and talk; quota stops at the limit.
 
 ## M4 · Backend modernisation (handbook Phase 0)

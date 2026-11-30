@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-11-30 (M2 accounts online) · branch `feat/phase-1-backend`
+Last updated: 2026-11-30 (M3 hosted AI) · branch `feat/phase-1-backend`
 
 ---
 
@@ -208,6 +208,14 @@ Done and pushed on `feat/phase-1-backend`:
   builds, `AuthWindow.tsx` matched to Google + GitHub + Email, and Neon Postgres rate limiting
   added to `/api/desktop/*` (`web/lib/rateLimit.ts`).
 
+- Round 7 (2026-11-30, M3): hosted AI ("no API keys needed"). `web/lib/cloudAi.ts` +
+  `web/lib/quota.ts` + `/api/desktop/ai/{chat,transcribe,tts,usage}` (Groq primary +
+  comma-separated failover keys → Gemini 2.5 Flash fallback, Neon `kalki_daily_usage` quotas:
+  30 messages / 20 voice turns / 60k tokens per UTC day). Python `app/cloud_ai.py` + `server.py`
+  + `voice_turn.py` automatically route to `kalki-cloud` only when no local cloud key is set;
+  Electron passes the desktop session in memory via `/api/cloud/session` and lights up the
+  Home AI status chip honestly.
+
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
 open/close, dock, wake, drag out of notch, click-through of the pet's empty area; sign-in
 window when signed out, kalki:// hand-off rejecting a stale link, provider shortcut reaching
@@ -218,14 +226,14 @@ Two-profile chat sync verified end to end (2026-11-30): two isolated `KALKI_SAND
 + `--user-data-dir` instances signed in to the same account (automatic 60 s pull,
 edit-and-resend truncation sync, deletion propagation, lightweight `summary`/`since`/`ids`
 queries, legacy-claim notice in Settings, clean sign-out, shared-PC chat list filtering and
-foreign-thread upload/delete block). Not yet verified: multi-monitor, 125/150 % DPI edge
-cases, real speech with a live mic, packaged build.
+foreign-thread upload/delete block). Not yet verified: live M3 hosted chat/voice + quota hit
+against `https://www.getkalki.xyz` after Vercel env save + merge to `main`; multi-monitor,
+125/150 % DPI edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M3 Hosted AI (`docs/ROADMAP.md`):** `/api/desktop/ai/chat` streaming proxy (Groq free
-   tier / Gemini Flash fallback), per-user daily quotas in Neon, "KALKI Cloud" provider in
-   Python, plus hosted Whisper STT / TTS fallback.
+1. **Verify M3 Hosted AI live:** owner saves `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel,
+   merges `feat/phase-1-backend` → `main`, and tests chatting + talking with no local keys.
 2. **M4 Phase 0 backend:** FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
    thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
 3. **M5 Finish desktop app:** Notch notifications (coalesce bursts within 6 s), approvals inline

@@ -123,6 +123,7 @@ import persona
 import routes_calendar
 import routes_pet
 import routes_settings
+import cloud_ai
 import routes_setup
 import briefing
 import focus
@@ -1227,7 +1228,15 @@ def _build_tts_file(text):
         except Exception as e:
             STATE["last_tts_error"] = f"Groq TTS failed, falling back to Edge: {e}"
             log(STATE["last_tts_error"])
-    return _build_edge_tts_file(text), "edge"
+    try:
+        return _build_edge_tts_file(text), "edge"
+    except Exception as e_edge:
+        if not _groq_tts_available() and cloud_ai.configured():
+            try:
+                return cloud_ai.speak_to_file(text)
+            except Exception as e_cloud:
+                log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
+        raise e_edge
 
 
 def _play_audio_file_linux(path: str) -> None:
@@ -3951,11 +3960,12 @@ def resolve_auto_model(last_user):
     has_gemini = bool(getattr(config, "GEMINI_API_KEY", "") and not getattr(config, "GEMINI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("gemini")
     has_openai = bool(getattr(config, "OPENAI_API_KEY", "") and not getattr(config, "OPENAI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("openai")
     has_groq = bool(getattr(config, "GROQ_API_KEY", "") and not getattr(config, "GROQ_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("groq")
+    has_anthropic = bool(getattr(config, "ANTHROPIC_API_KEY", "") and not getattr(config, "ANTHROPIC_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("anthropic")
     
     low_prompt = (last_user or "").lower()
     
-    if not (has_gemini or has_openai or has_groq):
-        return "ollama"  # the only option left, and it reports clearly if it isn't there
+    if not (has_gemini or has_openai or has_groq or has_anthropic):
+        return "kalki-cloud" if cloud_ai.configured() else "ollama"
     
     # Preferred Groq fallback model from available models
     best_groq = "qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "qwen/qwen3.8-27b")
@@ -4021,11 +4031,17 @@ def _has_key(name):
     return bool(value) and not value.startswith("PASTE_")
 
 
+def _has_own_cloud_key():
+    return any(_has_key(k) for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"))
+
+
 def _ask_model(model, msgs):
     """One plain reply (no tools) from a specific model."""
     start = time.time()
     try:
-        if model.startswith("gemini-"):
+        if model == "kalki-cloud":
+            reply = cloud_ai.ask_chat(msgs)
+        elif model.startswith("gemini-"):
             reply = ask_gemini(msgs, model=model, use_tools=False)
         elif model.startswith("gpt-"):
             reply = ask_openai(msgs, model=model, use_tools=False)
@@ -4070,6 +4086,8 @@ def _bench_models():
         out.append({"model": "gpt-4o-mini", "label": "OpenAI GPT-4o mini"})
     if _has_key("ANTHROPIC_API_KEY"):
         out.append({"model": "claude-3-5-sonnet-20241022", "label": "Claude 3.5 Sonnet"})
+    if not _has_own_cloud_key() and cloud_ai.configured():
+        out.append({"model": "kalki-cloud", "label": "KALKI Cloud"})
     if _ollama_reachable():
         out.append({"model": "ollama", "label": "Ollama (offline)"})
     return out
@@ -4245,6 +4263,20 @@ def ask_ai_stream(user_messages):
         is_offline = not model_manager.check_internet()
         if is_offline: chosen = "ollama"
     
+    if chosen == "kalki-cloud":
+        try:
+            for token in cloud_ai.stream_chat(msgs, fast=False):
+                yield token
+            return
+        except cloud_ai.QuotaExceededError:
+            raise
+        except Exception as e_cloud:
+            log(f"KALKI Cloud stream failed: {e_cloud}")
+            if _ollama_reachable():
+                chosen = "ollama"
+            else:
+                raise RuntimeError(str(e_cloud))
+
     if chosen == "ollama" or is_offline:
         try:
             model = pick_ollama_model()
@@ -4423,6 +4455,9 @@ def ask_ai(user_messages, force_search=False):
         chosen = resolve_auto_model(last_user)
         
     # Now route based on chosen model name
+    if chosen == "kalki-cloud":
+        return cloud_ai.ask_chat(msgs, fast=True)
+
     if chosen.startswith("gemini-"):
         try:
             return ask_gemini(msgs, model=chosen)
@@ -5183,6 +5218,8 @@ class Handler(BaseHTTPRequestHandler):
                 "model": STATE["model"],
                 "clipboardPromptPending": "clipboard_prompt_pending" in STATE,
                 "groqConfigured": bool(config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE"),
+                "cloudConfigured": cloud_ai.configured(),
+                "aiConfigured": _has_own_cloud_key() or cloud_ai.configured() or ollama_ok,
                 "ollamaOnline": ollama_ok,
                 "speaking": STATE["speaking"],
                 "ttsProvider": _tts_provider(),
@@ -5243,6 +5280,8 @@ class Handler(BaseHTTPRequestHandler):
                 models += ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"]
             if getattr(config, "GROQ_API_KEY", "") and not getattr(config, "GROQ_API_KEY", "").startswith("PASTE_"):
                 models += AVAILABLE_GROQ_MODELS
+            if cloud_ai.configured():
+                models.append("kalki-cloud")
             self._json({"models": models})
             return
 
@@ -5277,6 +5316,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/memory/list":
             payload, status = routes_memory.list_memories({})
             self._json(payload, status=status)
+            return
+
+        if path == "/api/cloud/usage":
+            self._json(cloud_ai.usage())
             return
 
         if path == "/api/media/now" or path == "/api/media/now_json":
@@ -5395,7 +5438,8 @@ class Handler(BaseHTTPRequestHandler):
                  or routes_setup.POST_ROUTES.get(path) or routes_backup.POST_ROUTES.get(path)
                  or focus.POST_ROUTES.get(path) or routes_screen_time.POST_ROUTES.get(path)
                  or location_provider.POST_ROUTES.get(path) or voice_turn.POST_ROUTES.get(path)
-                 or skillsmod.POST_ROUTES.get(path) or learning.POST_ROUTES.get(path))
+                 or skillsmod.POST_ROUTES.get(path) or learning.POST_ROUTES.get(path)
+                 or cloud_ai.POST_ROUTES.get(path))
         if route:
             payload, status = route(body)
             self._json(payload, status=status)
