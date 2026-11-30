@@ -53,7 +53,7 @@ function RailButton({ label, icon: Icon, active, onClick, external }: {
   return (
     <button type="button" onClick={onClick} aria-current={active ? 'page' : undefined}
       className={`group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
-        active ? 'bg-raised text-text' : 'text-mut hover:bg-raised/60 hover:text-t2'}`}>
+        active ? 'bg-white/8 text-text' : 'text-mut hover:bg-white/5 hover:text-t2'}`}>
       {active && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-fil" aria-hidden="true" />}
       <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
       <span className="flex-1">{label}</span>
@@ -72,7 +72,7 @@ export function Shell({ page, onPage, children }: { page: Page; onPage: (p: Page
   const status = useStore((s) => s.status)
   const name = status?.owner && status.owner !== 'YourName' ? status.owner : ''
   return (
-    <div className="flex h-full flex-col bg-void">
+    <div className="flex h-full flex-col">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <nav aria-label="Main" className="flex w-[216px] shrink-0 flex-col px-3 pb-3">
@@ -84,15 +84,15 @@ export function Shell({ page, onPage, children }: { page: Page; onPage: (p: Page
             <RailButton key={route} label={label} icon={icon} external onClick={() => ready && kalki().openClassic(route)} />
           ))}
           <button type="button" onClick={() => onPage('settings')}
-            className="mt-auto flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-raised/60">
-            <span className="grid size-8 place-items-center rounded-full bg-overlay font-mono text-[12px] text-t2">{(name || 'K').slice(0, 1).toUpperCase()}</span>
+            className="mt-auto flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-white/5">
+            <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#f3c98f] to-[#e2843a] font-mono text-[12px] font-semibold text-[#1a140d]">{(name || 'K').slice(0, 1).toUpperCase()}</span>
             <span className="min-w-0">
               <span className="block truncate text-[13px] text-t2">{name || 'Set your name'}</span>
               <span className="block font-mono text-[10.5px] uppercase tracking-wider text-faint">Local profile</span>
             </span>
           </button>
         </nav>
-        <main className="flex min-w-0 flex-1 flex-col rounded-tl-2xl border-t border-l border-ls bg-base">
+        <main className="glass-panel flex min-w-0 flex-1 flex-col rounded-tl-2xl bg-black/25">
           {children}
         </main>
       </div>

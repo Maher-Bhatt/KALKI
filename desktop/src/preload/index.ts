@@ -42,7 +42,8 @@ const kalki = {
     onCursorOut: (fn: Listener<void>) => subscribe('notch:cursorOut', fn),
   },
   overlay: {
-    hit: (hit: boolean) => ipcRenderer.send('overlay:hit', hit),
+    rects: (rects: unknown) => ipcRenderer.send('overlay:rects', rects),
+    lock: (on: boolean) => ipcRenderer.send('overlay:lock', on),
     focus: (want: boolean) => ipcRenderer.send('overlay:focus', want),
   },
   pet: {

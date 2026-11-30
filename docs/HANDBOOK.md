@@ -82,8 +82,14 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 - **Layout grammar:** settings and lists are hairline-ruled rows (label + hint left, control
   right), not stacked cards. Notch tiles are 18px-radius blocks on black.
 - **Motion:** purposeful and short; everything respects `prefers-reduced-motion`.
-- **Mascot:** KALKI's own round red-panda-ish character, cream fur, saffron ear tips and
-  scarf, gold round reading glasses, striped tail. Never reuse another product's character.
+- **Mascot (v2, chosen for the owner):** a small hovering companion bot. Warm-white shell,
+  dark glass visor whose glowing eyes carry every expression (open, happy, sleep, listen,
+  think dots, surprised, annoyed, sad, squint, talking equaliser), gamer headphones with
+  saffron rings, a saffron flame crest (KALKI's flame), floating mitts, thruster glow. Never
+  reuse another product's character. Art: `pet/Mascot.tsx`; motion: `pet/pet.css`.
+- **Glass:** the main window uses real Windows 11 acrylic (`backgroundMaterial`) with a
+  translucent base and saffron/teal blooms (`styles.css`, `.glass-panel`, `.glass-card`).
+  Overlays can't blur the desktop, so the notch uses smoked glass (gradients, lit edges).
 - **Sound:** synthesised in `sfx.ts`, quiet, never audio files from elsewhere.
 - **Honesty rule:** no fake UI. Every dot, number and state comes from the service, the
   voice engine or prefs. If something isn't connected, say so.
@@ -98,14 +104,16 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 - Naps after 120 s of no keyboard/mouse (`powerMonitor`), wakes on activity.
 - Click → talk toggle. 5 clicks in 3 s → annoyed + walks off. Right-click → menu.
 - Drag: held by the head, swings with horizontal speed (±40°), thud on landing.
-- Drop with the cursor ≤48 px from the top and ≤230 px from centre → docks in the notch.
+- Drop with the cursor ≤48 px from the top and ≤160 px from centre → docks in the notch.
 - Docked: sleeps in the collapsed notch; in the open notch a "Wake up" chip. Pressing it
   starts a carry (main process follows the cursor until the left button is released);
   releasing back over the notch re-docks.
 - Voice states: ears up while listening, dots while thinking, mouth follows real audio level.
 
 **Notch**
-- Collapsed 200×34 black tab; grows to show waveform + heard/reply while talking.
+- Resting 130×28 black tab (150×36 with the pet docked, its sleeping head peeking up from
+  inside); 320×32 with waveform + heard/reply while talking. Opens into a 540×288 smoked-glass
+  panel with a spring morph. Notch window is 600×340.
 - Opens on hover; closes 380 ms after the cursor leaves (main process watches the cursor).
 - Tiles: Talk, Now playing (+controls), Focus 25:00, Next event, Approvals, This PC, Mail.
   Chat tab: last exchange + typed question (takes focus only while typing).
@@ -153,6 +161,13 @@ Gotchas learned the hard way:
   and loses the mouse-up.
 - Focused windows can cover non-focusable topmost ones on Windows; overlays use the
   `screen-saver` level and are raised on main-window focus.
+- **Overlay click-through is decided in the main process**: pages report their `data-hit`
+  rectangles, main checks the real cursor 25×/s. Mouse-move tracking alone left invisible
+  areas catching clicks ("clicking elsewhere jumps to KALKI").
+- **Never move the pet with `setPosition`**: at 125/150 % scaling Windows slowly grows
+  frameless windows. Use `placePet()` (setBounds with the fixed size).
+- Electron's userData is forced to `%APPDATA%\KALKI\desktop`; by default it would write
+  caches into the Python service's data folder `%APPDATA%\KALKI`.
 
 ---
 
@@ -165,8 +180,12 @@ Done and pushed on `feat/phase-1-backend`:
   chat), native Settings, notch, pet with habits/drag/dock/carry, hold-to-talk, pet-led setup,
   procedural sounds.
 
+- Round 3 (2026-11-30): new companion bot, compact smoked-glass notch with peeking docked pet,
+  acrylic main window with greeting, quick actions and live cards; fixed click-stealing,
+  pet window size drift at 150 %, and Electron writing into the service's data folder.
+
 Verified by hand against a sandboxed service: setup flow, F9 hold-to-talk end to end, notch
-open/close, dock, wake, drag out of notch. Not yet verified: multi-monitor, 125/150 % DPI
+open/close, dock, wake, drag out of notch, click-through of the pet's empty area. Not yet verified: multi-monitor, 125/150 % DPI
 edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
@@ -192,8 +211,15 @@ KALKI plan:
 - **Sign-in options:** Email (magic link or 6-digit code), Google, GitHub, Discord, Microsoft
   (free via Azure app registration). Apple needs a paid Apple Developer account
   ($99/year) — add when that exists.
-- **Provider (to decide):** Supabase Auth (free tier, open source, all of the above, Postgres
-  included — recommended) or Clerk (polished UI, paid beyond free tier).
+- **Provider: Supabase (decided, owner is a student, cost matters).** Free tier: auth for
+  50k monthly users, Postgres, edge functions. Free projects pause after a week with no
+  activity; upgrade to Pro ($25/month) once there are paying users.
+- **Low-cost stack until revenue:** Supabase (auth + database + edge functions for the
+  account/licence API), Groq free tier for the hosted AI proxy at first (cheap paid tier
+  later), GitHub Releases for installers and auto-updates (free), Razorpay for India (no
+  setup fee, about 2 % per payment) and Lemon Squeezy for international cards (it handles
+  global tax; about 5 % + 50¢ per sale), code signing later via Azure Trusted Signing
+  (about $10/month) once selling.
 - **Desktop flow:** "Sign in" opens the system browser at the auth page (PKCE); success
   redirects to `kalki://auth/callback?...`; Electron registers `kalki` with
   `app.setAsDefaultProtocolClient`, receives it via `second-instance`/`open-url`, exchanges

@@ -10,7 +10,10 @@ import { SettingsPage } from '@/pages/Settings'
 import { NotchWindow } from '@/notch/NotchWindow'
 import { PetWindow } from '@/pet/PetWindow'
 
-const win = new URLSearchParams(location.search).get('win') ?? 'main'
+const params = new URLSearchParams(location.search)
+const win = params.get('win') ?? 'main'
+// Windows 11 draws real acrylic glass behind the main window; the page lets it show through.
+if (win === 'main' && params.get('glass') === '1') document.documentElement.classList.add('glass')
 
 function MainApp() {
   const [page, setPage] = useState<Page>('home')

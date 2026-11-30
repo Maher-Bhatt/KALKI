@@ -23,7 +23,7 @@ const CLICK_MS = 260
 const DRAG_PX = 5
 const PET_W = 300
 /** Drop with the cursor this close to the top-centre and the pet curls up in the notch. */
-const DOCK_ZONE = { top: 48, halfWidth: 230 }
+const DOCK_ZONE = { top: 48, halfWidth: 160 }
 
 type Habit = { pose: Pose; ms: number; weight: number; cooldownMs: number }
 const HABITS: Habit[] = [
@@ -277,7 +277,7 @@ export function PetWindow() {
   return (
     <div className="fixed inset-0 flex select-none flex-col items-center justify-end">
       {showBubble && (
-        <div data-hit className="pet-bubble mb-1 w-[270px] rounded-2xl border border-white/10 bg-[#121212]/95 px-4 py-3 text-[13px] leading-5 text-[#ededed] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+        <div data-hit className="pet-bubble mb-1 w-[260px] rounded-2xl border border-white/10 bg-[#121212]/95 px-4 py-3 text-[13px] leading-5 text-[#ededed] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           {onboarding && prefs
             ? <Onboarding prefs={prefs} voice={voice} setPose={setPose} setMouth={setMouth} />
             : <p className="m-0">{bubble}</p>}
@@ -285,7 +285,7 @@ export function PetWindow() {
       )}
       <div data-hit onPointerDown={onPointerDown} onContextMenu={(e) => e.preventDefault()}
         className="cursor-grab active:cursor-grabbing" aria-label="KALKI pet. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
-        <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={150} />
+        <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={120} />
       </div>
     </div>
   )

@@ -1,13 +1,29 @@
 /**
- * Home is voice-first: the orb and one line saying what KALKI is doing. Switch to chat to
- * read and type. Sending anything switches to chat so the answer is visible.
+ * Home: a greeting, KALKI's orb with one line saying what it's doing, quick things to ask,
+ * and live glass cards (focus, now playing, next up, this PC). Switch to chat to read and
+ * type; sending anything switches to chat so the answer is visible. Every card shows real
+ * service state, and says so when something isn't connected.
  */
-import { AudioLines, MessageSquare, RotateCw } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AudioLines, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer } from 'lucide-react'
+import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { StatusChips } from '@/components/StatusChips'
 import { Composer, MessageList } from '@/components/Conversation'
+
+interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
+
+const QUICK = ['Brief me', "What's on today?", 'Start a focus session', 'What can you do?']
+
+function greeting(): string {
+  const h = new Date().getHours()
+  if (h < 5) return 'Up late'
+  if (h < 12) return 'Good morning'
+  if (h < 17) return 'Good afternoon'
+  return 'Good evening'
+}
 
 function ServiceProblem() {
   const sidecar = useStore((s) => s.sidecar)
@@ -15,9 +31,89 @@ function ServiceProblem() {
   return (
     <div role="alert" className="mx-auto mt-4 flex max-w-[560px] items-center gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">
       <span className="flex-1">{sidecar.detail || "KALKI's service stopped."}</span>
-      <button type="button" onClick={() => location.reload()} className="inline-flex items-center gap-1.5 rounded-lg bg-float px-3 py-1.5 text-text hover:bg-lst">
+      <button type="button" onClick={() => location.reload()} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-text hover:bg-white/15">
         <RotateCw size={13} aria-hidden="true" /> Reload
       </button>
+    </div>
+  )
+}
+
+function Card({ icon, tone, label, children, onClick }: {
+  icon: ReactNode; tone: string; label: string; children: ReactNode; onClick?: () => void
+}) {
+  const body = (
+    <>
+      <div className="mb-3 flex items-center gap-2">
+        <span className={`grid size-7 place-items-center rounded-lg ${tone}`}>{icon}</span>
+        <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">{label}</span>
+      </div>
+      {children}
+    </>
+  )
+  return onClick
+    ? <button type="button" onClick={onClick} className="glass-card glass-card-press flex min-h-[118px] flex-col p-4 text-left">{body}</button>
+    : <div className="glass-card flex min-h-[118px] flex-col p-4">{body}</div>
+}
+
+function Cards() {
+  const status = useStore((s) => s.status)
+  const ready = useStore((s) => s.sidecar.phase === 'ready')
+  const [media, setMedia] = useState<NowPlaying | null>(null)
+
+  useEffect(() => {
+    if (!ready) return
+    let stop = false
+    const load = async () => {
+      const r = await kalki().get<NowPlaying>('/api/media/now_json')
+      if (!stop && r.ok) setMedia(r.data)
+    }
+    void load()
+    const id = setInterval(load, 5000)
+    return () => { stop = true; clearInterval(id) }
+  }, [ready])
+
+  const focus = status?.focus
+  const next = status?.todayEvents?.[0]
+  const playing = media && media.status !== 'NoMedia'
+  const mins = (s = 0) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+  return (
+    <div className="grid w-full max-w-[860px] grid-cols-4 gap-3">
+      <Card icon={<Timer size={14} />} tone="bg-[#e2843a]/18 text-[#f3b47a]" label="focus"
+        onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}>
+        <span className="font-mono text-[24px] font-semibold leading-none text-text">{focus?.active ? mins(focus.remainingSec) : '25:00'}</span>
+        <span className="mt-auto pt-2 text-[12px] text-mut">{focus?.active ? 'In focus. Tap to stop.' : 'Tap to start a session'}</span>
+      </Card>
+      <Card icon={<Music2 size={14} />} tone="bg-[#9a7bea]/18 text-[#c4b0f5]" label={media?.source || 'now playing'}
+        onClick={playing ? () => void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {}) : undefined}>
+        <div className="flex items-center gap-2.5">
+          {media?.thumbnail
+            ? <img src={media.thumbnail} alt="" className="size-10 rounded-lg object-cover" />
+            : <span className="grid size-10 place-items-center rounded-lg bg-white/6 text-faint"><Play size={14} /></span>}
+          <div className="min-w-0">
+            <p className="m-0 truncate text-[13.5px] text-text">{playing ? media.title : 'Nothing playing'}</p>
+            <p className="m-0 truncate text-[12px] text-mut">{playing ? media.artist : 'Music from any app shows here'}</p>
+          </div>
+        </div>
+      </Card>
+      <Card icon={<CalendarDays size={14} />} tone="bg-[#5b8def]/18 text-[#9dbcf7]" label="next up">
+        {status?.gcalConfigured
+          ? next
+            ? <><p className="m-0 line-clamp-2 text-[13.5px] text-text">{next.summary}</p><span className="mt-auto pt-2 text-[12px] text-mut">{next.when}</span></>
+            : <p className="m-0 text-[13px] text-mut">Nothing else today</p>
+          : <><p className="m-0 text-[13px] text-mut">Calendar isn't connected</p>
+              <button type="button" onClick={() => kalki().openClassic('settings')} className="mt-auto w-fit pt-2 text-[12px] text-fil hover:underline">Connect</button></>}
+      </Card>
+      <Card icon={<Cpu size={14} />} tone="bg-[#3fbfae]/18 text-[#86ddd1]" label="this pc">
+        <div className="space-y-2">
+          {([['CPU', status?.cpu], ['RAM', status?.ram]] as Array<[string, number | undefined]>).map(([name, value]) => (
+            <div key={name}>
+              <div className="flex justify-between font-mono text-[11px] text-t2"><span>{name}</span><span>{value != null ? `${Math.round(value)}%` : '–'}</span></div>
+              <div className="mt-1 h-1 rounded-full bg-white/8"><div className="h-1 rounded-full bg-gradient-to-r from-[#3fbfae] to-[#9be3b4]" style={{ width: `${Math.min(100, value ?? 0)}%` }} /></div>
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   )
 }
@@ -25,39 +121,60 @@ function ServiceProblem() {
 export function Home() {
   const mode = useStore((s) => s.homeMode)
   const setMode = useStore((s) => s.setHomeMode)
+  const send = useStore((s) => s.send)
   const status = useStore((s) => s.status)
+  const ready = useStore((s) => s.sidecar.phase === 'ready')
   const streaming = useStore((s) => !!s.streamingId)
   const hasMessages = useStore((s) => s.messages.length > 0)
   const phase = voicePhase(status, streaming)
+  const name = status?.owner && status.owner !== 'YourName' ? status.owner.split(' ')[0] : ''
+  const now = new Date()
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 px-5 py-3">
+      <div className="flex items-center gap-3 px-6 py-3.5">
         <StatusChips />
         <button type="button" onClick={() => setMode(mode === 'voice' ? 'chat' : 'voice')}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-ls px-3 py-1.5 text-[12.5px] text-t2 hover:bg-raised">
-          {mode === 'voice' ? <><MessageSquare size={14} aria-hidden="true" /> Chat</> : <><AudioLines size={14} aria-hidden="true" /> Voice</>}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white/6 px-3.5 py-1.5 text-[12.5px] text-t2 hover:bg-white/10">
+          {mode === 'voice' ? <><MessageSquare size={13} aria-hidden="true" /> Chat</> : <><AudioLines size={13} aria-hidden="true" /> Voice</>}
         </button>
       </div>
       <ServiceProblem />
 
       {mode === 'voice' ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 pb-10">
-          <Orb phase={phase} level={status?.micLevel ?? 0} />
-          <p className="text-[14px] text-mut" role="status" aria-live="polite">{phaseLine(phase, status)}</p>
+        <div className="scroll-quiet flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 pb-8">
+          <div className="mt-6 text-center">
+            <p className="m-0 font-mono text-[11px] uppercase tracking-[0.2em] text-faint">
+              {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+            </p>
+            <h1 className="m-0 mt-2 font-display text-[30px] font-semibold tracking-tight text-text">
+              {greeting()}{name ? `, ${name}` : ''}
+            </h1>
+          </div>
+          <div className="my-2"><Orb phase={phase} level={status?.micLevel ?? 0} size={220} /></div>
+          <p className="m-0 mb-5 text-[13.5px] text-mut" role="status" aria-live="polite">{phaseLine(phase, status)}</p>
+          <div className="mb-4 w-full max-w-[640px]"><Composer /></div>
+          <div className="mb-7 flex flex-wrap justify-center gap-2">
+            {QUICK.map((q) => (
+              <button key={q} type="button" disabled={!ready || streaming} onClick={() => void send(q)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3.5 py-1.5 text-[12.5px] text-t2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] hover:bg-white/9 disabled:opacity-40">
+                <Sparkles size={12} className="text-fil" aria-hidden="true" />{q}
+              </button>
+            ))}
+          </div>
+          <Cards />
           {hasMessages && (
-            <button type="button" onClick={() => setMode('chat')} className="text-[12.5px] text-faint underline decoration-line underline-offset-4 hover:text-mut">
+            <button type="button" onClick={() => setMode('chat')} className="mt-5 text-[12.5px] text-faint underline decoration-line underline-offset-4 hover:text-mut">
               Show the conversation
             </button>
           )}
-          <div className="w-full max-w-[640px]"><Composer /></div>
         </div>
       ) : (
         <>
           {hasMessages ? <MessageList /> : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-              <p className="font-display text-[22px] text-text">What can I do for you{status?.title ? `, ${status.title}` : ''}?</p>
-              <p className="text-[13px] text-mut">Ask a question, give a task, or say “brief me”.</p>
+              <p className="m-0 font-display text-[22px] text-text">What can I do for you{name ? `, ${name}` : ''}?</p>
+              <p className="m-0 text-[13px] text-mut">Ask a question, give a task, or say “brief me”.</p>
             </div>
           )}
           <Composer autoFocus />

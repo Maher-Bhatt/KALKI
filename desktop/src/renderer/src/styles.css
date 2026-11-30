@@ -35,7 +35,36 @@
 }
 
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--color-void); overflow: hidden; }
+/* Soft colour in the dark: a saffron bloom top-left, a teal one bottom-right. */
+body {
+  overflow: hidden;
+  background:
+    radial-gradient(900px 520px at 8% -12%, rgba(226, 132, 58, 0.13), transparent 60%),
+    radial-gradient(800px 600px at 108% 112%, rgba(63, 191, 174, 0.10), transparent 60%),
+    var(--color-void);
+}
+/* With acrylic behind the window, the base goes translucent so the glass shows. */
+:root.glass { background: transparent; }
+:root.glass body {
+  background:
+    radial-gradient(900px 520px at 8% -12%, rgba(226, 132, 58, 0.16), transparent 60%),
+    radial-gradient(800px 600px at 108% 112%, rgba(63, 191, 174, 0.12), transparent 60%),
+    rgba(10, 10, 12, 0.74);
+}
+
+/* Glass surfaces used across the app. */
+.glass-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.glass-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.025));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075), inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 30px rgba(0, 0, 0, 0.25);
+  border-radius: 18px;
+}
+.glass-card-press { transition: background 160ms ease, transform 120ms ease; }
+.glass-card-press:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04)); }
+.glass-card-press:active { transform: scale(0.985); }
 
 /* Notch and pet windows are see-through; only what they draw is visible. */
 :root.overlay, :root.overlay body { background: transparent; }

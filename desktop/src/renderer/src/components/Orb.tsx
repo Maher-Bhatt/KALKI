@@ -38,10 +38,11 @@ export function Orb({ phase, level, size = 240 }: { phase: VoicePhase; level: nu
       const dim = p === 'off' || p === 'muted' || p === 'offline'
 
       // Glow behind the ring.
-      const glowR = base * (1.5 + (p === 'listening' ? smooth * 0.6 : 0) + (p === 'speaking' ? 0.15 * Math.sin(time * 6) : 0))
+      const glowR = base * (1.8 + (p === 'listening' ? smooth * 0.6 : 0) + (p === 'speaking' ? 0.15 * Math.sin(time * 6) : 0))
       const glow = ctx.createRadialGradient(c, c, base * 0.4, c, c, glowR)
-      glow.addColorStop(0, rgba(dim ? 0.04 : 0.16))
-      glow.addColorStop(1, rgba(0))
+      glow.addColorStop(0, rgba(dim ? 0.05 : 0.2))
+      glow.addColorStop(0.55, dim ? 'rgba(226,132,58,0.03)' : 'rgba(226,132,58,0.12)')
+      glow.addColorStop(1, 'rgba(226,132,58,0)')
       ctx.fillStyle = glow
       ctx.fillRect(0, 0, size, size)
 

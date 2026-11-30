@@ -23,10 +23,14 @@ let quitting = false
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 760, height: 460 }
+const NOTCH = { width: 600, height: 340 }
 /** Room for the pet (bottom) and its speech bubble (above it). */
 const PET = { width: 300, height: 420 }
-const PET_FIGURE = 170
+const PET_FIGURE = 140
+
+// Electron would otherwise use %APPDATA%\KALKI itself, which is the Python service's data
+// folder. Keep the desktop app's caches and prefs in their own subfolder.
+app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -47,9 +51,9 @@ function iconPath(): string | undefined {
 
 /** The main window gets the page with the boot splash; the see-through overlays don't. */
 function rendererUrl(win: Win): { url?: string; file?: string; query: Record<string, string> } {
-  const query = { win }
+  const query: Record<string, string> = { win, glass: win === 'main' && supportsAcrylic() ? '1' : '0' }
   const page = win === 'main' ? 'index.html' : 'overlay.html'
-  if (process.env.ELECTRON_RENDERER_URL) return { url: `${process.env.ELECTRON_RENDERER_URL}/${page}?win=${win}`, query }
+  if (process.env.ELECTRON_RENDERER_URL) return { url: `${process.env.ELECTRON_RENDERER_URL}/${page}?${new URLSearchParams(query)}`, query }
   return { file: join(__dirname, '../renderer', page), query }
 }
 
@@ -102,12 +106,20 @@ function windowOf(contents: WebContents): Win | null {
 
 // ── Main window ──────────────────────────────────────────────────────────────
 
+/** Windows 11 (build 22000+) has the acrylic backdrop; elsewhere the window is solid. */
+function supportsAcrylic(): boolean {
+  if (process.platform !== 'win32') return false
+  return Number(process.getSystemVersion().split('.')[2] || 0) >= 22000
+}
+
 function createMain(): BrowserWindow {
+  const glass = supportsAcrylic()
   const win = new BrowserWindow({
     width: 1200, height: 780, minWidth: 960, minHeight: 680, show: false, title: 'KALKI', icon: iconPath(),
-    backgroundColor: '#0a0a0a',
+    backgroundColor: glass ? '#00000000' : '#0a0a0a',
+    ...(glass ? { backgroundMaterial: 'acrylic' as const } : {}),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0a0a0a', symbolColor: '#a3a3a3', height: 40 },
+    titleBarOverlay: { color: '#00000000', symbolColor: '#b5b5b5', height: 40 },
     webPreferences: { ...securePrefs, spellcheck: true },
   })
   win.once('ready-to-show', () => { if (!startedHidden || prefs().onboarded) win.show() })
@@ -175,6 +187,14 @@ function clampToDisplay(x: number, y: number): { x: number; y: number } {
     // It can go high enough that only the pet itself, at the bottom of its window, stays on screen.
     y: Math.min(Math.max(y, area.y - PET.height + PET_FIGURE), area.y + area.height - PET.height + 24),
   }
+}
+
+/**
+ * Move the pet with its size stated every time. At fractional display scaling (125%, 150%)
+ * moving a frameless window by position alone slowly changes its size on Windows.
+ */
+function placePet(pet: BrowserWindow, x: number, y: number): void {
+  pet.setBounds({ x: Math.round(x), y: Math.round(y), width: PET.width, height: PET.height })
 }
 
 function petStart(): { x: number; y: number } {
@@ -344,12 +364,18 @@ function registerIpc(): void {
   ipcMain.handle('kalki:hotkey:capture', async () => captureNextKey())
   ipcMain.handle('kalki:hotkey:cancel', () => { cancelCapture(); return true })
 
-  // Overlays: click-through everywhere except where the page says something is.
-  ipcMain.on('overlay:hit', (event, hit: unknown) => {
+  // Overlays: click-through everywhere except the shapes the page reports.
+  ipcMain.on('overlay:rects', (event, rects: unknown) => {
     const kind = windowOf(event.sender)
-    const win = kind && windows[kind]
-    if (!win || kind === 'main') return
-    win.setIgnoreMouseEvents(!hit, { forward: true })
+    if (kind !== 'notch' && kind !== 'pet' || !Array.isArray(rects)) return
+    hitState[kind].rects = rects
+      .filter((r): r is number[] => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))
+      .slice(0, 16)
+      .map(([x, y, w, h]) => ({ x, y, width: w, height: h }))
+  })
+  ipcMain.on('overlay:lock', (event, on: unknown) => {
+    const kind = windowOf(event.sender)
+    if (kind === 'notch' || kind === 'pet') hitState[kind].locked = !!on
   })
   // Typing in an overlay needs focus; it's handed back as soon as the field loses it.
   ipcMain.on('overlay:focus', (event, want: unknown) => {
@@ -385,7 +411,7 @@ function registerIpc(): void {
     const pet = windows.pet
     if (!pet || !Number.isFinite(x) || !Number.isFinite(y)) return
     const p = clampToDisplay(Math.round(x as number), Math.round(y as number))
-    pet.setPosition(p.x, p.y)
+    placePet(pet, p.x, p.y)
   })
   ipcMain.handle('pet:position', () => {
     const pet = windows.pet
@@ -414,7 +440,7 @@ function registerIpc(): void {
     applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
     if (!pet) return
     const n = notchBounds()
-    pet.setPosition(Math.round(n.x + (n.width - PET.width) / 2), n.y + 40 - (PET.height - PET_FIGURE))
+    placePet(pet, Math.round(n.x + (n.width - PET.width) / 2), n.y + 40 - (PET.height - PET_FIGURE))
     pet.showInactive()
     pet.webContents.send('pet:undocked')
   })
@@ -431,7 +457,7 @@ function registerIpc(): void {
     const place = () => {
       const c = screen.getCursorScreenPoint()
       const p = clampToDisplay(c.x - PET.width / 2, c.y - (PET.height - PET_FIGURE) - 24)
-      pet.setPosition(p.x, p.y)
+      placePet(pet, p.x, p.y)
       return c.x
     }
     let lastX = place()
@@ -446,7 +472,7 @@ function registerIpc(): void {
       clearInterval(timer)
       const c = screen.getCursorScreenPoint()
       const area = screen.getDisplayNearestPoint(c).workArea
-      if (c.y <= area.y + 48 && Math.abs(c.x - (area.x + area.width / 2)) < 230) {
+      if (c.y <= area.y + 48 && Math.abs(c.x - (area.x + area.width / 2)) < 160) {
         // Let go right back over the notch: back to bed.
         pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
         pet.hide()
@@ -479,6 +505,34 @@ function allowMicrophone(): void {
   })
 }
 
+const hitState: Record<'notch' | 'pet', { rects: Electron.Rectangle[]; locked: boolean; catching: boolean }> = {
+  notch: { rects: [], locked: false, catching: false },
+  pet: { rects: [], locked: false, catching: false },
+}
+
+/** 25 times a second: does the cursor sit on the pet or notch? Only then take the mouse. */
+function watchOverlayHits(): void {
+  setInterval(() => {
+    const cursor = screen.getCursorScreenPoint()
+    for (const kind of ['notch', 'pet'] as const) {
+      const win = windows[kind]
+      if (!win || win.isDestroyed()) continue
+      const state = hitState[kind]
+      let catching = state.locked
+      if (!catching && win.isVisible()) {
+        const b = win.getBounds()
+        const x = cursor.x - b.x
+        const y = cursor.y - b.y
+        catching = state.rects.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+      }
+      if (catching !== state.catching) {
+        state.catching = catching
+        win.setIgnoreMouseEvents(!catching, { forward: true })
+      }
+    }
+  }, 40)
+}
+
 function watchIdle(): void {
   // How long since the user last touched the keyboard or mouse: the pet naps when you're away.
   setInterval(() => broadcast('kalki:idle', powerMonitor.getSystemIdleTime()), 5000)
@@ -499,6 +553,7 @@ async function boot(): Promise<void> {
   startHotkey({ down: () => send('notch', 'ptt:down'), up: () => send('notch', 'ptt:up') })
   applyPrefs(prefs())
   watchIdle()
+  watchOverlayHits()
   screen.on('display-metrics-changed', () => windows.notch?.setBounds(notchBounds()))
   await sidecar.start()
 }
