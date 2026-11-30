@@ -206,8 +206,8 @@ edge cases, real speech with a live mic, packaged build.
 The work in progress is **chat sync to the account** (§10). Server side is written and
 type-checks; the desktop sync engine and the Neon database are not done yet. Start there.
 
-1. **Chat sync (in progress, §10).** Owner runs `npx neonctl auth` in his own terminal (he was
-   asked to). Then create the Neon project and finish the desktop engine as described in §10.
+1. **Chat sync (in progress, §10).** Server and Neon database are done and verified; build the
+   desktop sync engine (`desktop/src/main/sync.ts`) exactly as described in §10.
 2. **Confirm account profile save/restore:** owner finishes the pet's setup, signs out
    (Settings → Account), signs back in; setup must be skipped and name/persona/talk key restored.
    Check with the CDP helper (§5) that `account.get()` shows `profile.onboarded: true`.
@@ -293,14 +293,20 @@ Goal (owner): sign in on any PC and get your chats back. Profile already syncs (
 - Honest privacy note for the owner/UI: the database holds only ciphertext, but our server
   can decrypt. Optional end-to-end (user passphrase) can come later.
 
-**To do — database:**
-1. Owner: `npx neonctl auth` (browser login; he does this, not the agent).
-2. Agent: `npx neonctl projects create --name kalki --region-id aws-ap-south-1 --output json`
-   then get the pooled connection string with `npx neonctl connection-string --project-id <id> --pooled`
-   and **append it to `web/.env.local` as `DATABASE_URL=` without printing it** (pipe it in a
-   node/PowerShell one-liner). Restart `npm --prefix web run dev`.
-3. Smoke test with a real desktop token (from a signed-in app via CDP is not exposed; easiest:
-   test through the desktop engine below).
+**Done — database (2026-11-30):**
+- Neon org `Maher` (`org-broad-poetry-17321436`), project **`kalki`** (`square-grass-53498621`),
+  region `aws-ap-southeast-1` (Singapore; Mumbai is no longer offered). The owner's other
+  Neon projects (maher-portfolio, janmind-db) are unrelated: don't touch them.
+- `DATABASE_URL` (pooled) is in `web/.env.local`. `neon link` also wrote `.neon` and a root
+  `.env.local` (DATABASE_URL, DATABASE_URL_UNPOOLED, NEON_BRANCH*, both git-ignored).
+- Verified end to end with `tools/dev/chat_smoke.mjs` (`KALKI_TEST_EMAIL=<email>`, account site
+  on :3000): push, decrypted pull, ciphertext-only DB, older write ignored, delete synced,
+  no-token 401. The owner's account now has its `kalkiChatKey`.
+- Neon tooling: CLI `neon` (global 9.2.0; `npx neon@latest` is 9.10). Signed in via OAuth.
+  Neon agent skills updated (user level) and installed for Antigravity
+  (`~/.gemini/config/skills/neon`); Neon MCP for Antigravity in
+  `~/.gemini/config/mcp_config.json` (OAuth, no API key). Claude Code gets Neon MCP from the
+  Neon plugin (authenticate with `/mcp`). Gemini CLI already had a `Neon` MCP server.
 
 **To do — desktop sync engine (`desktop/src/main/sync.ts`, new):**
 - Local chats come from the Python service: `POST /api/threads/list` (all threads with
