@@ -10,7 +10,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 
 ---
 
-## M1 · Harden accounts and chat sync (awaiting Owner profile-restore check)
+## M1 · Harden accounts and chat sync (done 2026-11-30)
 - [x] Shared-PC privacy: the chat list shows only the signed-in account's chats (use the sync
   owner map; unowned legacy chats go to the first account that claims them, with a notice).
 - [x] Sync performance: a lightweight local "ids + updatedAt" list (or `changedSince`) in the
@@ -18,20 +18,20 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Edit-and-resend: `/api/threads/save` gets a "replace messages" mode so truncation syncs;
   pytest for it.
 - [x] Sign-out on this PC clears the local chat list view and pauses sync cleanly.
-- [ ] **Owner:** finish the pet setup, sign out, sign in again (profile restore test).
+- [x] **Owner:** finish the pet setup, sign out, sign in again (profile restore test).
 - **Done when:** two-profile sandbox test passes for create, edit-and-resend, delete and a
   second account on the same PC (verified); profile restore confirmed; all checks green.
 
-## M2 · Put accounts online (free tier, ready to test hosted)
+## M2 · Put accounts online (done 2026-11-30)
 - [x] Deploy `web/` to **Vercel** (free) — live at `https://www.getkalki.xyz` (`getkalki.xyz` redirects 308 → `www.getkalki.xyz`).
 - [x] Clerk **production** instance on `getkalki.xyz`; own OAuth apps for Google and GitHub (free tier allows up to 3 social providers; Discord/Microsoft left off in `AuthWindow.tsx` for now).
 - [x] Set all env vars on Vercel (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `KALKI_DESKTOP_SECRET`, `KALKI_DATA_KEY`, `DATABASE_URL`). `KALKI_DATA_KEY` and `KALKI_DESKTOP_SECRET` backed up by owner.
 - [x] `ACCOUNT_URL` for packaged builds points at `https://www.getkalki.xyz`.
 - [x] Basic protection on `/api/desktop/*`: fixed-window rate limits per user/IP backed by Neon (`web/lib/rateLimit.ts`), request size limits already exist.
 - [x] **Owner:** created the Vercel project, bought `getkalki.xyz`, registered Google + GitHub OAuth apps, switched Clerk to Production, verified live Google sign-in.
-- **Done when:** a packaged-style build (or `KALKI_ACCOUNT_URL=https://www.getkalki.xyz`) signs in against the hosted site and syncs chats.
+- [x] **Done when:** desktop app signed in against `https://www.getkalki.xyz`, restored profile, and synced chats to Neon.
 
-## M3 · Hosted AI — "no API keys needed"
+## M3 · Hosted AI — "no API keys needed" (now)
 - Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider
   (Groq free/low-cost tier first; Gemini Flash as fallback). Server holds the provider keys.
 - Per-user daily quotas in Neon (messages/tokens), enforced server-side; clear "limit
