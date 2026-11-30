@@ -16,6 +16,12 @@ export const system = {
   dashboard: () => get('/api/dashboard'),
   metrics: () => get('/api/metrics'),
   focus: () => get('/api/focus'),
+  focusStart: (minutes, label = '') => post('/api/focus/start', { minutes, label }),
+  focusStop: () => post('/api/focus/stop', {}),
+  focusHistory: (days = 7) => post('/api/focus/history', { days }),
+  focusStart: (minutes, label = '') => post('/api/focus/start', { minutes, label }),
+  focusStop: () => post('/api/focus/stop', {}),
+  focusHistory: (days = 7) => post('/api/focus/history', { days }),
   models: () => get('/api/models'),
   setModel: (model) => post('/api/model', { model }),
   stop: () => post('/api/stop', {}),
@@ -36,6 +42,8 @@ export const voice = {
   pause: () => post('/api/listener/pause', {}),
   resume: () => post('/api/listener/resume', {}),
   testTts: (text) => post('/api/tts/test', { text }),
+  transcribe: (audio) => post('/api/voice/transcribe', { audio }, { timeout: 40000 }),
+  speak: (text) => post('/api/voice/speak', { text }, { timeout: 30000 }),
   meetingStart: () => post('/api/meeting/start', {}),
   meetingStop: () => post('/api/meeting/stop', {}),
 };
@@ -82,7 +90,9 @@ export const reminders = {
     return r.ok ? { ok: true, items: r.data.reminders || [] } : r;
   },
   /** `due` is sent as the user's raw phrase — tasks.parse_when resolves it. */
-  add: (text, due) => post('/api/reminders/add', { text, due }),
+  add: (text, due, repeat = '') => post('/api/reminders/add', { text, due, repeat }),
+  snooze: (id, minutes = 10) => post('/api/reminders/snooze', { id, minutes }),
+  remove: (id) => post('/api/reminders/delete', { id }),
 };
 
 /* ── Notes ────────────────────────────────────────────────────────── */
@@ -92,10 +102,43 @@ export const notes = {
     return r.ok ? { ok: true, items: r.data.notes || [] } : r;
   },
   add: (text) => post('/api/notes/add', { text }),
-  async search(q) {
-    const r = await post('/api/notes/search', { q });
+  async search(q, tag = '') {
+    const r = await post('/api/notes/search', { q, tag });
     return r.ok ? { ok: true, items: r.data.notes || [] } : r;
   },
+  update: (id, text) => post('/api/notes/update', { id, text }),
+  remove: (id) => post('/api/notes/delete', { id }),
+  restore: (note) => post('/api/notes/restore', { note }),
+  tags: () => post('/api/notes/tags', {}),
+  exportMarkdown: (q = '', tag = '') => post('/api/notes/export', { q, tag }),
+};
+
+export const screenTime = {
+  overview: () => get('/api/screentime'),
+  raw: () => get('/api/screentime/raw'),
+  pause: (minutes = 60) => post('/api/screentime/pause', { minutes }),
+  resume: () => post('/api/screentime/resume', {}),
+  clear: (date = null) => post('/api/screentime/clear', date ? { date } : {}),
+  forget: (app) => post('/api/screentime/forget', { app }),
+};
+
+export const skills = {
+  list: () => get('/api/agent-skills'),
+  preview: (source) => post('/api/agent-skills/preview', source, { timeout: 20000 }),
+  install: (source) => post('/api/agent-skills/install', source, { timeout: 20000 }),
+  toggle: (id, enabled) => post('/api/agent-skills/toggle', { id, enabled }),
+  remove: (id) => post('/api/agent-skills/remove', { id }),
+  view: (id) => post('/api/agent-skills/view', { id }),
+};
+
+export const learning = {
+  overview: () => get('/api/learning'),
+  feedback: (rating, response, prompt = '', note = '', model = '') => post('/api/learning/feedback', { rating, response, prompt, note, model }),
+  reflect: () => post('/api/learning/reflect', {}, { timeout: 60000 }),
+  settings: (patch) => post('/api/learning/settings', patch),
+  lesson: (patch) => post('/api/learning/lesson', patch),
+  clear: (what = {}) => post('/api/learning/clear', what),
+  benchmark: () => post('/api/learning/benchmark', {}),
 };
 
 /* ── Calendar / mail / music / messaging ──────────────────────────── */
@@ -174,7 +217,12 @@ export const settings = {
   testGoogle: () => get('/api/settings/test_google'),
   testSpotify: () => get('/api/settings/test_spotify'),
   setupTool: (tool) => post('/api/setup/tool', { tool }),
+  findOllama: () => post('/api/setup/ollama', {}),
+  testAi: () => post('/api/setup/test_ai', {}, { timeout: 45000 }),
+  setupState: () => post('/api/setup/state', {}),
+  setupComplete: () => post('/api/setup/complete', {}),
   exportUrl: '/api/settings/export',
+  deviceLocation: (refresh = false) => post('/api/location/device', { refresh }, { timeout: 60000 }),
 };
 
 export const vault = {
@@ -207,7 +255,7 @@ export const approvals = {
   decide: (id, decision) => post('/api/approvals/decide', { id, decision })
 };
 
-/* ── Antivirus & Endpoint Shield ──────────────────────────────────────── */
+/* ── Security check-up ──────────────────────────────────────── */
 export const antivirus = {
   status: () => get('/api/antivirus/status'),
   scanFile: (path) => post('/api/antivirus/scan/file', { path }, { timeout: 60000 }),
@@ -231,7 +279,7 @@ export const wifi = {
   setAutoConnect: (ssid, enabled) => post('/api/wifi/autoconnect', { ssid, enabled }, { timeout: 30000 }),
 };
 
-/* ── Sovereign Desktop Host Bridge (Native & Local IPC) ───────────────── */
+/* ── Desktop app bridge (Native & Local IPC) ───────────────── */
 export const desktop = {
   exec: (cmd, cwd) => window.pywebview?.api?.exec_command ? window.pywebview.api.exec_command(cmd, cwd) : post('/api/system/exec', { cmd, cwd }),
   readFile: (path) => window.pywebview?.api?.read_file ? window.pywebview.api.read_file(path) : post('/api/system/files/read', { path }),

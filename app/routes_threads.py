@@ -1,6 +1,6 @@
 """HTTP routes for conversations. Handlers take the body and return (payload, status)."""
 
-from typing import Any, Callable, Dict, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import threads
 
@@ -8,12 +8,25 @@ Result = Tuple[Dict[str, Any], int]
 
 
 def list_threads(body: Dict[str, Any]) -> Result:
-    return {"ok": True, "threads": threads.list_all()}, 200
+    raw_since = body.get("since")
+    since: Optional[int] = None
+    if raw_since is not None:
+        if isinstance(raw_since, bool) or not isinstance(raw_since, (int, float)):
+            return {"ok": False, "error": "since must be a number"}, 400
+        since = int(raw_since)
+    raw_ids = body.get("ids")
+    if raw_ids is not None and not isinstance(raw_ids, list):
+        return {"ok": False, "error": "ids must be a list"}, 400
+    try:
+        items = threads.list_all(since=since, ids=raw_ids, summary=bool(body.get("summary")))
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {"ok": True, "threads": items}, 200
 
 
 def save_thread(body: Dict[str, Any]) -> Result:
     try:
-        threads.save(body.get("thread"))
+        threads.save(body.get("thread"), replace_messages=bool(body.get("replaceMessages")))
     except ValueError as exc:
         return {"ok": False, "error": str(exc)}, 400
     return {"ok": True}, 200

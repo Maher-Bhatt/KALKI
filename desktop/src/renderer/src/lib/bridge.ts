@@ -1,0 +1,192 @@
+/** Types for what the preload script exposes, and small helpers over it. */
+
+export interface SidecarState {
+  phase: 'starting' | 'ready' | 'failed' | 'stopped'
+  port: number
+  owned: boolean
+  detail: string
+}
+
+export interface ApiResult<T = Record<string, unknown>> {
+  ok: boolean
+  status: number
+  data: T
+}
+
+export interface ToolCard {
+  tool: string
+  label: string
+  status: 'done' | 'waiting' | 'refused' | 'failed'
+  detail: string
+}
+
+export interface ChatFrame {
+  id: string
+  payload: { token?: string; done?: boolean; model?: string; tool?: ToolCard }
+}
+
+export interface ChatEnd {
+  id: string
+  error?: string
+  stopped?: boolean
+}
+
+export interface TalkKey {
+  kind: 'mouse' | 'key'
+  code: number
+  label: string
+}
+
+export interface Prefs {
+  onboarded: boolean
+  talkKey: TalkKey | null
+  petVisible: boolean
+  petDocked: boolean
+  petPosition: { x: number; y: number } | null
+  notchMode: 'always' | 'hover' | 'off'
+  launchAtLogin: boolean
+  sounds: boolean
+  hotkeyAvailable?: boolean
+}
+
+/** What the voice engine (in the notch page) is doing. Shared with every window. */
+export interface VoiceState {
+  phase: 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error'
+  level: number
+  heard: string
+  reply: string
+  error: string
+}
+
+export interface Rect { x: number; y: number; width: number; height: number }
+
+export type Provider = 'oauth_google' | 'oauth_github' | 'oauth_discord' | 'oauth_microsoft'
+
+export interface AccountProfile {
+  onboarded: boolean
+  name: string
+  persona: 'buddy' | 'savage' | 'calm' | ''
+  humor: 0 | 1 | 2
+  replyLength: 'short' | 'normal' | 'detailed'
+  talkKey: TalkKey | null
+}
+
+export interface AccountUser { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: AccountProfile }
+
+export type AccountState =
+  | { phase: 'checking' }
+  | { phase: 'signedOut'; error?: string }
+  | { phase: 'waiting'; provider?: Provider }
+  | { phase: 'signedIn'; user: AccountUser; offline?: boolean }
+
+export type SyncPhase = 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
+export interface SyncState {
+  phase: SyncPhase
+  lastSyncedAt: number | null
+  error?: string
+  notice?: string
+}
+
+interface KalkiBridge {
+  platform: string
+  sidecar(): Promise<SidecarState>
+  onSidecar(fn: (s: SidecarState) => void): () => void
+  get<T = Record<string, unknown>>(path: string): Promise<ApiResult<T>>
+  post<T = Record<string, unknown>>(path: string, body?: unknown): Promise<ApiResult<T>>
+  chat: {
+    start(id: string, body: unknown): Promise<boolean>
+    stop(id: string): Promise<boolean>
+    onFrame(fn: (f: ChatFrame) => void): () => void
+    onEnd(fn: (e: ChatEnd) => void): () => void
+  }
+  openClassic(route?: string): Promise<boolean>
+  showMain(route?: string): Promise<boolean>
+  onRoute(fn: (route: string) => void): () => void
+  prefs: {
+    get(): Promise<Prefs>
+    set(patch: Partial<Prefs>): Promise<Prefs>
+    onChange(fn: (p: Prefs) => void): () => void
+    captureKey(): Promise<TalkKey | null>
+    cancelCapture(): Promise<boolean>
+  }
+  onIdle(fn: (seconds: number) => void): () => void
+  account: {
+    get(): Promise<AccountState>
+    onChange(fn: (s: AccountState) => void): () => void
+    signIn(provider?: Provider): Promise<void>
+    cancel(): Promise<boolean>
+    signOut(): Promise<boolean>
+    sync(): Promise<AccountProfile | null>
+  }
+  sync: {
+    get(): Promise<SyncState>
+    now(): Promise<SyncState>
+    onChange(fn: (s: SyncState) => void): () => void
+  }
+  authWindow: { close(): void; minimize(): void }
+  overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
+  notch: { open(open: boolean): void; onCursorOut(fn: () => void): () => void }
+  pet: {
+    moveTo(x: number, y: number): void
+    position(): Promise<{ x: number; y: number; area: Rect } | null>
+    savePosition(): void
+    menu(): void
+    onboarded(): void
+    dock(): void
+    undock(): void
+    pullOut(): void
+    onCarry(fn: (c: { carrying: boolean; vx: number }) => void): () => void
+    onUndocked(fn: () => void): () => void
+  }
+  voice: {
+    report(state: VoiceState): void
+    toggle(): void
+    onState(fn: (s: VoiceState) => void): () => void
+    onPttDown(fn: () => void): () => void
+    onPttUp(fn: () => void): () => void
+    onToggle(fn: () => void): () => void
+  }
+}
+
+declare global {
+  interface Window {
+    kalki: KalkiBridge
+  }
+}
+
+export const kalki = (): KalkiBridge => window.kalki
+
+export function uid(prefix: string): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8))
+  return prefix + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+export const IDLE_VOICE: VoiceState = { phase: 'idle', level: 0, heard: '', reply: '', error: '' }
+
+/** While dragging, the window keeps the mouse even if the cursor leaves the pet. */
+export function lockOverlayHit(on: boolean): void {
+  kalki().overlay.lock(on)
+}
+
+/**
+ * Overlay windows are click-through except the shapes marked data-hit. The page reports
+ * those rectangles; the main process compares them with the real cursor position. (Mouse
+ * events alone miss fast exits, which left invisible areas catching clicks.)
+ */
+export function trackOverlayHits(): () => void {
+  let last = ''
+  const report = (): void => {
+    const rects = Array.from(document.querySelectorAll('[data-hit]'), (el) => {
+      const r = el.getBoundingClientRect()
+      return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] as [number, number, number, number]
+    }).filter(([, , w, h]) => w > 0 && h > 0)
+    const key = JSON.stringify(rects)
+    if (key !== last) {
+      last = key
+      kalki().overlay.rects(rects)
+    }
+  }
+  report()
+  const id = setInterval(report, 80)
+  return () => clearInterval(id)
+}

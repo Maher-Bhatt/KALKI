@@ -66,6 +66,10 @@ LOG_TRANSCRIPTS = False
 # Personality seasoning. Keep these low so KALKI feels personal, not noisy.
 PERSONALITY_SPICE = False
 ROAST_MODE = False  # Opt-in humorous roast mode; never locks workstation
+PERSONA = ""  # buddy, savage or calm. Empty: Savage if ROAST_MODE, otherwise Buddy
+HUMOR_LEVEL = 1  # 0 none, 1 light, 2 high
+REPLY_LENGTH = "normal"  # short, normal or detailed
+BEHAVIOR_NOTES = ""  # Your own notes on how KALKI should behave, up to 800 characters
 SPICY_REPLY_CHANCE = 0.08
 JOKE_OFFERS_ENABLED = True
 JOKE_OFFER_CHANCE = 0.06
@@ -101,7 +105,7 @@ WAKE_WORDS = ["hey kalki", "kalki", "hey sir", "ok kalki"]
 # "always" = hands-free always-on wake word (continuous mic).
 # "push"   = push-to-talk (mic off until you tap the HUD mic button). Use this
 #            if you share a Bluetooth headset with a phone (no audio cuts).
-LISTEN_MODE = "push"
+LISTEN_MODE = "always"
 
 # ── MIC / STT INPUT ─────────────────────────────────────────
 # Keep Bluetooth headphones in high-quality A2DP: the listener avoids the
@@ -113,7 +117,7 @@ STT_LANGUAGE        = "en-IN"         # Google STT language. Default en-IN for I
 VOSK_MODEL_PATH     = "data/vosk-model"
 
 # ── STARTUP ─────────────────────────────────────────────────
-AUTO_START = False
+AUTO_START = True
 GREET_ON_START       = True
 OPEN_BROWSER_ON_WAKE = True
 
@@ -179,7 +183,7 @@ try:
         "PORT", "BROWSER", "DEFAULT_MODEL", "GROQ_MODEL", "OLLAMA_URL", "MAX_HISTORY",
         "REQUIRE_DANGEROUS_CONFIRMATION", "ALLOW_HOST_CODE_EXECUTION", "LOG_TRANSCRIPTS",
         "PERSONALITY_SPICE", "SPICY_REPLY_CHANCE", "JOKE_OFFERS_ENABLED", "JOKE_OFFER_CHANCE",
-        "JOKE_MIN_INTERVAL_MINUTES", "ROAST_MODE",
+        "JOKE_MIN_INTERVAL_MINUTES", "ROAST_MODE", "PERSONA", "HUMOR_LEVEL", "REPLY_LENGTH", "BEHAVIOR_NOTES",
         "THEME_PRESET", "THEME_MODE", "THEME_PRIMARY", "THEME_PEACOCK", "THEME_INDIGO",
         "THEME_SAFFRON", "THEME_MOTION", "THEME_GLOW",
         "WAKE_WORDS", "LISTEN_MODE", "STT_AVOID_BLUETOOTH", "STT_INPUT_DEVICE", "STT_ENGINE",

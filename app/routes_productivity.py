@@ -58,9 +58,31 @@ def list_reminders(body: Dict[str, Any]) -> Result:
 
 def add_reminder(body: Dict[str, Any]) -> Result:
     text, due = _text(body), body.get("due") or ""
+    repeat = str(body.get("repeat") or "")
     if not (text and due):
         return _bad("text and due required")
-    return {"ok": True, "id": tasks.add_reminder(text, due)}, 200
+    if not repeat:
+        # "every day at 9am" can be in the time or in the text.
+        repeat, due = tasks.parse_repeat(str(due))
+        if not repeat:
+            repeat, text = tasks.parse_repeat(text)
+    try:
+        reminder_id = tasks.add_reminder(text, due, repeat=repeat)
+    except ValueError as exc:
+        return _bad(str(exc))
+    added = next((r for r in tasks.list_reminders() if r["id"] == reminder_id), None)
+    return {"ok": True, "id": reminder_id, "reminder": added, "when": tasks.describe(added) if added else ""}, 200
+
+
+def snooze_reminder(body: Dict[str, Any]) -> Result:
+    try:
+        minutes = int(body.get("minutes") or 10)
+    except (TypeError, ValueError):
+        return _bad("minutes must be a number")
+    snoozed = tasks.snooze_reminder(body.get("id"), minutes)
+    if not snoozed:
+        return {"ok": False, "error": "There's no reminder to snooze."}, 404
+    return {"ok": True, "reminder": snoozed}, 200
 
 
 def delete_reminder(body: Dict[str, Any]) -> Result:
@@ -83,11 +105,47 @@ def list_notes(body: Dict[str, Any]) -> Result:
 
 
 def search_notes(body: Dict[str, Any]) -> Result:
-    return {"ok": True, "notes": notes.search(body.get("q") or "")}, 200
+    return {"ok": True, "notes": notes.search(body.get("q") or "", body.get("tag") or "")}, 200
 
 
 def delete_note(body: Dict[str, Any]) -> Result:
-    return {"ok": notes.delete_note(_target(body))}, 200
+    deleted = notes.delete_note(_target(body))
+    if not deleted:
+        return {"ok": False, "error": "That note doesn't exist."}, 404
+    return {"ok": True, "deleted": deleted}, 200
+
+
+def update_note(body: Dict[str, Any]) -> Result:
+    try:
+        nid = int(body.get("id"))
+    except (TypeError, ValueError):
+        return _bad("id required")
+    try:
+        note = notes.update_note(nid, _text(body))
+    except ValueError as exc:
+        return _bad(str(exc))
+    if not note:
+        return {"ok": False, "error": "That note doesn't exist."}, 404
+    return {"ok": True, "note": note}, 200
+
+
+def restore_note(body: Dict[str, Any]) -> Result:
+    note = body.get("note")
+    if not isinstance(note, dict) or not all(k in note for k in ("id", "text", "ts", "date")):
+        return _bad("note required")
+    try:
+        return {"ok": True, "note": notes.restore_note(note)}, 200
+    except (TypeError, ValueError):
+        return _bad("that isn't a note")
+
+
+def note_tags(body: Dict[str, Any]) -> Result:
+    return {"ok": True, "tags": notes.all_tags()}, 200
+
+
+def export_notes(body: Dict[str, Any]) -> Result:
+    chosen = notes.search(body.get("q") or "", body.get("tag") or "")
+    return {"ok": True, "markdown": notes.export_markdown(chosen), "count": len(chosen)}, 200
 
 
 POST_ROUTES: Dict[str, Callable[[Dict[str, Any]], Result]] = {
@@ -98,8 +156,13 @@ POST_ROUTES: Dict[str, Callable[[Dict[str, Any]], Result]] = {
     "/api/reminders/list": list_reminders,
     "/api/reminders/add": add_reminder,
     "/api/reminders/delete": delete_reminder,
+    "/api/reminders/snooze": snooze_reminder,
     "/api/notes/add": add_note,
     "/api/notes/list": list_notes,
     "/api/notes/search": search_notes,
     "/api/notes/delete": delete_note,
+    "/api/notes/update": update_note,
+    "/api/notes/restore": restore_note,
+    "/api/notes/tags": note_tags,
+    "/api/notes/export": export_notes,
 }

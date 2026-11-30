@@ -1,0 +1,127 @@
+/* The companion's motion. Transforms use each part's own box so parts pivot where they should. */
+
+.mascot { overflow: visible; display: block; }
+.mascot * { transform-box: fill-box; }
+.m-root { transform-origin: 50% 100%; transform-box: view-box; }
+.m-flip { transform-origin: 50% 50%; transform: scaleX(var(--facing, 1)); transform-box: view-box; }
+.m-hover { transform-box: view-box; animation: m-hover 3.4s ease-in-out infinite; }
+.m-head { transform-origin: 50% 85%; transition: transform 260ms ease; }
+.m-arm-l { animation: m-mitt 3.4s ease-in-out infinite; }
+.m-arm-r { animation: m-mitt 3.4s ease-in-out infinite 0.4s; transform-origin: 50% 50%; }
+.m-thruster { transform-origin: 50% 50%; animation: m-thrust 0.18s ease-in-out infinite alternate; }
+.m-flame { transform-origin: 50% 100%; animation: m-flame 1.4s ease-in-out infinite; }
+.m-core { animation: m-core 2.6s ease-in-out infinite; }
+.m-pupils { transition: transform 260ms ease; }
+.m-eyes { transform-origin: 50% 50%; animation: m-blink 5.2s infinite; }
+.m-shadow { transform-origin: 50% 50%; animation: m-shadow 3.4s ease-in-out infinite; }
+.m-cloth, .m-zzz { opacity: 0; }
+
+@keyframes m-hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes m-shadow { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.85); opacity: 0.7; } }
+@keyframes m-mitt { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes m-thrust { from { transform: scale(0.9, 0.85); opacity: 0.75; } to { transform: scale(1.05, 1.1); opacity: 1; } }
+@keyframes m-flame { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.12, 1.18) rotate(-4deg); } }
+@keyframes m-core { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
+@keyframes m-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.15); } }
+
+/* Looking around: eyes slide inside the visor, head turns a touch. */
+.pose-look-left .m-pupils { transform: translateX(-7px); }
+.pose-look-right .m-pupils { transform: translateX(7px); }
+.pose-look-left .m-head { transform: rotate(-5deg); }
+.pose-look-right .m-head { transform: rotate(5deg); }
+
+/* Wiping the visor clean. */
+.pose-clean .m-arm-r { animation: m-wipe 3.4s ease-in-out; }
+.pose-clean .m-cloth { animation: m-cloth 3.4s ease-in-out; }
+@keyframes m-wipe {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-44px, -70px); }
+  25%, 45%, 65% { transform: translate(-58px, -74px); }
+  35%, 55%, 75% { transform: translate(-30px, -66px); }
+  88% { transform: translate(-10px, -20px); }
+}
+@keyframes m-cloth { 0%, 12%, 85%, 100% { opacity: 0; } 18%, 80% { opacity: 1; } }
+
+/* A big stretch: mitts up, body tall. */
+.pose-stretch .m-arm-l { animation: m-reach-l 2.4s ease-in-out; }
+.pose-stretch .m-arm-r { animation: m-reach-r 2.4s ease-in-out; }
+.pose-stretch .m-head { transform: translateY(-4px); }
+@keyframes m-reach-l { 30%, 70% { transform: translate(-6px, -64px); } }
+@keyframes m-reach-r { 30%, 70% { transform: translate(6px, -64px); } }
+
+/* Asleep: thruster off, settles to the ground, slow breathing, Zs. */
+.pose-sleep .m-hover { animation: m-doze 4.6s ease-in-out infinite; }
+.pose-sleep .m-thruster { opacity: 0; animation: none; }
+.pose-sleep .m-head { transform: rotate(7deg) translateY(4px); }
+.pose-sleep .m-eyes { animation: none; }
+.pose-sleep .m-zzz { animation: m-zzz 3s ease-in-out infinite; }
+.pose-sleep .m-flame { animation-duration: 4s; opacity: 0.7; }
+.pose-sleep .m-shadow { animation: none; transform: scale(1.1); }
+@keyframes m-doze { 0%, 100% { transform: translateY(14px) scale(1.02, 0.97); } 50% { transform: translateY(15px) scale(1.04, 0.95); } }
+@keyframes m-zzz { 0% { opacity: 0; transform: translateY(8px); } 30%, 70% { opacity: 0.9; } 100% { opacity: 0; transform: translateY(-10px); } }
+.pose-wake .m-hover { animation: m-rise 1.2s ease-out; }
+@keyframes m-rise { 0% { transform: translateY(14px); } 60% { transform: translateY(-8px); } 100% { transform: translateY(0); } }
+
+/* Waving hello. */
+.pose-wave .m-arm-r, .pose-enter .m-arm-r { animation: m-wave 1.6s ease-in-out; }
+@keyframes m-wave {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(6px, -58px) rotate(-10deg); }
+  35%, 65% { transform: translate(14px, -62px) rotate(18deg); }
+  50%, 80% { transform: translate(6px, -60px) rotate(-14deg); }
+}
+
+/* Listening: leans in, headphones glow. */
+.pose-listen .m-head { transform: rotate(-4deg) translateY(-2px); }
+.pose-listen .m-phone-l circle:last-child, .pose-listen .m-phone-r circle:last-child { stroke: #ffd08a; }
+.pose-listen .m-thruster { animation-duration: 0.1s; }
+
+/* Thinking: eyes up, loading dots pulse in the visor. */
+.pose-think .m-pupils { transform: translate(3px, -5px); }
+.pose-think .m-head { transform: rotate(4deg); }
+.m-loading circle { animation: m-load 1s ease-in-out infinite; }
+.m-loading circle:nth-child(2) { animation-delay: 0.15s; }
+.m-loading circle:nth-child(3) { animation-delay: 0.3s; }
+@keyframes m-load { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+/* Speaking: a slight nod. The equaliser in the visor follows the real audio. */
+.pose-speak .m-head { animation: m-nod 0.6s ease-in-out infinite; }
+@keyframes m-nod { 50% { transform: rotate(-2deg) translateY(-1px); } }
+
+/* Gliding along: leans into the motion, thruster bright. */
+.pose-walk .m-hover { animation: m-glide 0.9s ease-in-out infinite; }
+.pose-walk .m-root { transform: rotate(6deg); transition: transform 200ms ease; }
+.pose-walk .m-thruster { animation-duration: 0.08s; }
+@keyframes m-glide { 50% { transform: translateY(-3px); } }
+
+/* Being carried by the crest: swings with the motion, mitts flail. */
+.pose-drag .m-root { transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 2%; transition: transform 80ms linear; }
+.pose-drag .m-hover { animation: none; }
+.pose-drag .m-arm-l { animation: m-flail 0.35s ease-in-out infinite; }
+.pose-drag .m-arm-r { animation: m-flail 0.35s ease-in-out infinite 0.17s; }
+.pose-drag .m-thruster { opacity: 0.3; }
+@keyframes m-flail { 50% { transform: translateY(-10px) rotate(12deg); } }
+
+/* Landing. */
+.pose-drop .m-hover { animation: m-land 560ms cubic-bezier(.3,1.6,.5,1); }
+@keyframes m-land { 0% { transform: translateY(10px) scale(1.12, 0.86); } 55% { transform: translateY(-4px) scale(0.96, 1.04); } 100% { transform: none; } }
+
+/* Reactions. */
+.pose-annoyed .m-head { animation: m-shake 0.45s ease-in-out 2; }
+@keyframes m-shake { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+.pose-happy .m-hover { animation: m-hop 0.55s ease-in-out 2; }
+@keyframes m-hop { 50% { transform: translateY(-16px); } }
+.pose-sad .m-head { transform: rotate(-6deg) translateY(4px); }
+.pose-sad .m-flame { opacity: 0.6; }
+
+/* Arriving: drops in from above. */
+.pose-enter .m-root { animation: m-enter 900ms cubic-bezier(.2,1.4,.4,1); }
+@keyframes m-enter { 0% { transform: translateY(-160px) scale(0.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+
+/* Peeking out of the notch: no hovering or sinking, just a sleepy tilt. */
+.head-only .m-hover { animation: none !important; transform: none !important; }
+.head-only.pose-sleep .m-head { transform: rotate(5deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot *, .mascot { animation: none !important; transition: none !important; }
+}
