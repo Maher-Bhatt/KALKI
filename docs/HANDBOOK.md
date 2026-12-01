@@ -385,13 +385,25 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Music Studio, Classic Integrations Restoration, Settings & Low-End PC Optimization (`MusicPage.tsx`, `PersistentMusicPlayer.tsx`, `IntegrationsPage.tsx`, `Settings.tsx`, `prefs.ts`, `main.tsx`, `styles.css`):**
     Added live track search + Up Next queue + Windows `navigator.mediaSession` transport; restored clean 6-card Integrations grid with guided zero-key `.ics` Calendar sync, OAuth, Email, Spotify, and GitHub steps; added `lowEndMode` (disables Acrylic backdrop/blurs/heavy shadows and slows overlay hit polling cleanly) + optional `disableGpu` toggle.
 
+- Round 14 — Beta.4 Crash Fix, Apple Music Priority, Pet-Only SFX & Notch Polish (2026-12-01, **`v2.0.0-beta.4`**):
+  - **Sidecar Recursive Crash Fix & Service Recovery (`app/server.py`, `desktop/src/main/sidecar.ts`, `desktop/src/main/index.ts`, `Settings.tsx`, `Home.tsx`, `NotchWindow.tsx`):**
+    Eliminated infinite Gemini→Groq recursion (`_depth`/`_forced_model`/`is_offline` guards + health checks in `ask_ai_stream` & `ask_ai`, replacing deprecated `llama3-8b-8192` with `llama-3.1-8b-instant`) so API 401/outage errors never cause C stack overflow; added automatic 1-time sidecar restart on unexpected exit, `kalki:sidecar:restart` IPC + Restart buttons, and reactive Settings loading on sidecar recovery.
+  - **Restored Routes, Push-to-Talk Sync & Live Apple Music Detection (`app/server.py`, `app/commands_media.py`, `app/media_mod.py`, `app/api_app.py`, `app/app_launcher.py`, `app/screen_guide.py`):**
+    Restored `GET /api/threads/{list,search}` & `GET /api/wifi/{overview,nearby}`; accepted both `{ mute }` and `{ muted }` on `/api/system/volume`; synced `LISTEN_MODE: "push"` & paused `KALKI_Listener` unless `wakeWordEnabled` is active; updated WinRT `_async_get_all_info()` to scan active `get_sessions()` and `_media_now_payload()` to prioritize live playing dedicated music players (`Apple Music`, `Spotify`, etc.) over stale built-in state; fixed `"play some music on apple music"` regex routing, honest GSMTC playback confirmation in `uia_play_app()`, Discord Squirrel `Update.exe --processStart Discord.exe`, and `POST /api/guide/auto_run`.
+  - **Clean 6-Tile Notch, Drag-Safe Interactive Pet & Strictly Pet-Only SFX (`NotchWindow.tsx`, `notch.css`, `prefs.ts`, `PetWindow.tsx`, `Mascot.tsx`, `pet.css`, `sfx.ts`):**
+    Set `DEFAULT_NOTCH_TILES` to 6 unique tiles (`talk`, `music`, `focus`, `modes`, `next`, `pc`, migrating duplicate `mail`/`approvals` configs) in compact `86×14` idle / `156×24` docked / `488×214` Bento pills; added native `pet:startDrag` cursor tracking, Notch dock/pull-out sync, and `POST /api/pet/react` progressive poke→annoyed→angry→rage→`60 s` hide→return banter (`app/persona.py`); restricted `sfx.ts` strictly to direct Pet contact reactions (`poke`, `angry`, `rage`, `purr`), silencing UI ticks, mic chimes, footsteps, whooshes, and snores.
+  - **Chat/Voice History Sync, Semantic Memory Search & Dark-Glass Music Studio (`store.ts`, `Shell.tsx`, `routes_memory.py`, `MemoryPage.tsx`, `MusicPage.tsx`):**
+    Restored latest thread + `/api/history` on launch, synced live `exchange` voice turns into sidebar/chat threads, wired `POST /api/memory/search` (offline BM25 + substring/tags) in `MemoryPage.tsx`, and refined dark-glass `MusicPage.tsx`.
+  - **Packaging & Verification (`v2.0.0-beta.4`):** Full `pytest` suite (`exit 0`, including `tests/test_beta4_upgrades.py` 9/9 passed), `desktop` `typecheck` clean, `0` source maps in `app.asar`, compiled `KALKI_Server.exe` smoke test (`/api/{threads/list,wifi/overview,settings/get,system/telemetry,media/now,media/now_json,memory/search,pet/react,guide/auto_run,chat,voice/speak_raw}` all `200 OK`, no crash on `/api/chat`), and Edge Playwright screenshots verified across Notch/Pet/Music Studio/Memory/System/Settings.
+
 ## 7. Next (in order, unless the owner says otherwise)
 
 1. **Owner PC Walkthrough & Vercel Production Sync (Next):** Deploy updated `web/` routes
    (`/api/desktop/ai/chat`, `/api/desktop/ai/vision`) to Vercel for `https://www.getkalki.xyz`, and
-   test `v2.0.0-beta.3` on physical hardware (instant ~15 ms local voice, push-to-talk default,
-   `"open the youtube"`, Apple Music UIA play click, sleek non-clipping Notch, Hoodie-Cat
-   teleport/chair/perch/Discord dash, Music song search, iCal sync, and Low-End PC toggle).
+   test `v2.0.0-beta.4` on physical hardware (auto-retrying sidecar without `0xC0000005` crashes,
+   live Apple Music / Spotify Now Playing display in Bento Notch & Music Studio, pet-only SFX,
+   cursor-tracked Pet drag + poke-to-hide reactions, push-to-talk default, Discord auto-run guide,
+   and Memory search).
 2. **M8 · Plans & Payments (Next build milestone):** Set Free vs Pro tiers & pricing with the
    owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and
    Settings → Plan & billing.

@@ -31,7 +31,7 @@ let lastHiddenAt = 0
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 620, height: 320 }
+const NOTCH = { width: 520, height: 260 }
 /** Room for the pet figurine and optional guide cue. */
 const PET = { width: 280, height: 300 }
 const PET_FIGURE = 148
@@ -375,13 +375,84 @@ function setPetVisible(visible: boolean): void {
 function petMenu(): Menu {
   const p = prefs()
   return Menu.buildFromTemplate([
-    { label: p.talkKey ? `Talk (hold ${p.talkKey.label})` : 'Talk', click: () => send('notch', 'voice:toggle') },
+    { label: p.talkKey ? `Talk (hold ${p.talkKey.label})` : 'Talk to KALKI', click: () => send('notch', 'voice:toggle') },
+    { label: 'Dock to Notch', click: () => dockPet() },
     { label: 'Open KALKI', click: () => showMain() },
     { label: 'Settings', click: () => showMain('settings') },
     { type: 'separator' },
     { label: 'Hide me for now', click: () => setPetVisible(false) },
     { label: 'Quit KALKI', click: () => { quitting = true; app.quit() } },
   ])
+}
+
+let dragLockUntil = 0
+
+function dockPet(): void {
+  dragLockUntil = 0
+  hitState.pet.locked = false
+  hitState.pet.catching = false
+  hitState.pet.rects = []
+  const pet = windows.pet
+  if (pet && !pet.isDestroyed()) {
+    pet.setIgnoreMouseEvents(true, { forward: true })
+    pet.hide()
+  }
+  applyPrefs(updatePrefs({ petDocked: true }))
+}
+
+function undockPet(): void {
+  const pet = windows.pet
+  dragLockUntil = 0
+  hitState.pet.locked = false
+  applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
+  if (!pet || pet.isDestroyed()) return
+  const n = notchBounds()
+  placePet(pet, Math.round(n.x + (n.width - PET.width) / 2), n.y + 42 - (PET.height - PET_FIGURE))
+  pet.showInactive()
+  pet.moveTop()
+  pet.webContents.send('pet:undocked')
+}
+
+function trackCursorPetDrag(offX: number, offY: number): void {
+  const pet = windows.pet
+  if (!pet || pet.isDestroyed() || !hotkeyAvailable()) return
+  hitState.pet.locked = true
+  dragLockUntil = Date.now() + 12_000
+  const move = () => {
+    const c = screen.getCursorScreenPoint()
+    const p = clampToDisplay(c.x - offX, c.y - offY)
+    placePet(pet, p.x, p.y)
+    return c.x
+  }
+  let lastX = move()
+  pet.showInactive()
+  pet.moveTop()
+  pet.webContents.send('pet:carry', { carrying: true, vx: 0 })
+  const timer = setInterval(() => {
+    if (!pet || pet.isDestroyed()) {
+      clearInterval(timer)
+      return
+    }
+    const x = move()
+    pet.webContents.send('pet:carry', { carrying: true, vx: x - lastX })
+    lastX = x
+  }, 16)
+  onceLeftMouseUp(() => {
+    clearInterval(timer)
+    dragLockUntil = 0
+    hitState.pet.locked = false
+    if (!pet || pet.isDestroyed()) return
+    const c = screen.getCursorScreenPoint()
+    const area = screen.getDisplayNearestPoint(c).workArea
+    if (c.y <= area.y + 46 && Math.abs(c.x - (area.x + area.width / 2)) < 140) {
+      pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+      dockPet()
+      return
+    }
+    const [x, y] = pet.getPosition()
+    updatePrefs({ petPosition: { x, y } })
+    pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+  })
 }
 
 // ── Tray ─────────────────────────────────────────────────────────────────────
@@ -422,6 +493,7 @@ function safePath(path: unknown): string | null {
 
 function applyPrefs(p: Prefs): void {
   setTalkKey(p.talkKey)
+  sidecar.setWakeListener(Boolean(p.wakeWordEnabled))
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
   const notch = windows.notch
   if (notch && !notch.isDestroyed()) {
@@ -439,6 +511,7 @@ function applyPrefs(p: Prefs): void {
 
 function registerIpc(): void {
   ipcMain.handle('kalki:sidecar', () => sidecar.state)
+  ipcMain.handle('kalki:sidecar:restart', () => sidecar.restart())
   ipcMain.handle('kalki:request', async (_e, method: unknown, path: unknown, body: unknown) => {
     const clean = safePath(path)
     if (!clean || (method !== 'GET' && method !== 'POST')) return { ok: false, status: 400, data: { error: 'bad request' } }
@@ -629,64 +702,37 @@ function registerIpc(): void {
     if (pet) petMenu().popup({ window: pet })
   })
   // Dropped into the notch: the pet curls up there until it's pulled back out.
-  ipcMain.on('pet:dock', () => {
-    hitState.pet.locked = false
-    hitState.pet.rects = []
-    windows.pet?.hide()
-    applyPrefs(updatePrefs({ petDocked: true }))
+  ipcMain.on('pet:dock', () => dockPet())
+  ipcMain.on('pet:undock', () => undockPet())
+  ipcMain.on('pet:startDrag', (_e, offX: unknown, offY: unknown) => {
+    const ox = Number.isFinite(offX) ? Number(offX) : PET.width / 2
+    const oy = Number.isFinite(offY) ? Number(offY) : PET.height - PET_FIGURE / 2
+    trackCursorPetDrag(ox, oy)
   })
-  ipcMain.on('pet:undock', () => {
+  ipcMain.on('pet:setHideTemp', (_e, hide: unknown) => {
     const pet = windows.pet
-    hitState.pet.locked = false
-    applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
-    if (!pet) return
-    const n = notchBounds()
-    placePet(pet, Math.round(n.x + (n.width - PET.width) / 2), n.y + 40 - (PET.height - PET_FIGURE))
-    pet.showInactive()
-    pet.webContents.send('pet:undocked')
+    if (!pet || pet.isDestroyed()) return
+    if (hide) {
+      dragLockUntil = 0
+      hitState.pet.locked = false
+      hitState.pet.catching = false
+      pet.setIgnoreMouseEvents(true, { forward: true })
+      pet.hide()
+    } else if (prefs().petVisible && !prefs().petDocked) {
+      pet.showInactive()
+      pet.moveTop()
+    }
   })
-  // Pulled straight out of the notch: the pet follows the cursor, held by the head, until
-  // the button is released. The pet page can't see this drag (it started in the notch), so
-  // the main process carries it.
+  // Pulled straight out of the notch: the pet follows the cursor cleanly until released.
   ipcMain.on('pet:pullOut', () => {
     const pet = windows.pet
-    if (!pet || !hotkeyAvailable()) {
-      ipcMain.emit('pet:undock')
+    if (!pet || pet.isDestroyed() || !hotkeyAvailable()) {
+      undockPet()
       return
     }
     hitState.pet.locked = false
     applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
-    const place = () => {
-      const c = screen.getCursorScreenPoint()
-      const p = clampToDisplay(c.x - PET.width / 2, c.y - (PET.height - PET_FIGURE) - 24)
-      placePet(pet, p.x, p.y)
-      return c.x
-    }
-    let lastX = place()
-    pet.showInactive()
-    pet.webContents.send('pet:carry', { carrying: true, vx: 0 })
-    const timer = setInterval(() => {
-      const x = place()
-      pet.webContents.send('pet:carry', { carrying: true, vx: x - lastX })
-      lastX = x
-    }, 16)
-    onceLeftMouseUp(() => {
-      clearInterval(timer)
-      const c = screen.getCursorScreenPoint()
-      const area = screen.getDisplayNearestPoint(c).workArea
-      if (c.y <= area.y + 48 && Math.abs(c.x - (area.x + area.width / 2)) < 160) {
-        // Let go right back over the notch: back to bed.
-        pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
-        hitState.pet.locked = false
-        pet.hide()
-        applyPrefs(updatePrefs({ petDocked: true }))
-        return
-      }
-      const [x, y] = pet.getPosition()
-      updatePrefs({ petPosition: { x, y } })
-      hitState.pet.locked = false
-      pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
-    })
+    trackCursorPetDrag(PET.width / 2, PET.height - PET_FIGURE + 24)
   })
   ipcMain.on('pet:onboarded', () => {
     void syncProfileFromLocal(true)
@@ -721,6 +767,9 @@ function registerIpc(): void {
   ipcMain.handle('kalki:guide:clickStep', () => {
     const { physicalBounds } = resolveTargetDisplay()
     return sidecar.request('POST', '/api/guide/click_step', { displayBounds: physicalBounds })
+  })
+  ipcMain.handle('kalki:guide:autoRun', (_e, enabled: unknown) => {
+    return sidecar.request('POST', '/api/guide/auto_run', { enabled: Boolean(enabled) })
   })
   ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
   ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
@@ -757,6 +806,10 @@ function watchOverlayHits(): void {
     if (now - lastPoll < interval - 5) return
     lastPoll = now
     const cursor = screen.getCursorScreenPoint()
+    if (hitState.pet.locked && dragLockUntil > 0 && Date.now() > dragLockUntil) {
+      hitState.pet.locked = false
+      dragLockUntil = 0
+    }
     for (const kind of ['notch', 'pet'] as const) {
       const win = windows[kind]
       if (!win || win.isDestroyed()) continue
@@ -801,7 +854,14 @@ async function boot(): Promise<void> {
   sidecar.onChange((state: SidecarState) => {
     console.info(`[kalki] service ${state.phase} on port ${state.port}${state.owned ? ' (started by this app)' : ''}${state.detail ? `: ${state.detail}` : ''}`)
     broadcast('kalki:sidecar', state)
-    if (state.phase === 'ready') void pushCloudSession()
+    if (state.phase === 'ready') {
+      void pushCloudSession()
+      // Enforce desktop push-to-talk vs wake-word preference over any stale user_config.json
+      const wake = Boolean(prefs().wakeWordEnabled)
+      void sidecar.request('POST', '/api/settings/save', { LISTEN_MODE: wake ? 'always' : 'push' })
+      void sidecar.request('POST', wake ? '/api/listener/resume' : '/api/listener/pause', {})
+      sidecar.setWakeListener(wake)
+    }
     if (state.phase === 'failed') recordCrash('sidecar_failed', state.detail || 'sidecar failed')
   })
   sidecar.onEvent((ev) => {

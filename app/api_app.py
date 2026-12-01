@@ -190,8 +190,25 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": "goal required"}, status_code=400)
         bounds = body.get("displayBounds") if isinstance(body.get("displayBounds"), dict) else None
         snap = await anyio.to_thread.run_sync(
-            lambda: screen_guide.guide.start(goal, display_bounds=bounds, blocking=bool(body.get("blocking", False)))
+            lambda: screen_guide.guide.start(
+                goal,
+                display_bounds=bounds,
+                blocking=bool(body.get("blocking", False)),
+                auto_run=bool(body.get("autoRun", False)),
+            )
         )
+        return JSONResponse({"ok": True, **snap})
+
+    @app.post("/api/guide/auto_run")
+    async def guide_auto_run_route(request: Request) -> Response:
+        import screen_guide
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        enabled = bool(body.get("enabled", True)) if isinstance(body, dict) else True
+        snap = await anyio.to_thread.run_sync(lambda: screen_guide.guide.set_auto_run(enabled))
         return JSONResponse({"ok": True, **snap})
 
     @app.post("/api/guide/next")
@@ -232,6 +249,19 @@ def create_app() -> FastAPI:
     async def system_foreground_rect_route() -> Dict[str, Any]:
         import media_mod
         return await anyio.to_thread.run_sync(media_mod.foreground_window_rect)
+
+    @app.post("/api/pet/react")
+    async def pet_react_route(request: Request) -> Response:
+        import persona
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        hits = int(body.get("hits", 1) or 1) if isinstance(body, dict) else 1
+        action = str(body.get("action") or "hit") if isinstance(body, dict) else "hit"
+        res = persona.pet_poke_reply(legacy_server.config, hits=hits, action=action)
+        return JSONResponse(res)
 
     @app.post("/api/security/check_link")
     async def security_check_link_route(request: Request) -> Response:
@@ -350,8 +380,9 @@ def create_app() -> FastAPI:
             body = json.loads(raw.decode("utf-8")) if raw else {}
         except Exception:
             body = {}
-        if isinstance(body, dict) and "muted" in body:
-            ok = await anyio.to_thread.run_sync(legacy_server.set_mute, bool(body["muted"]))
+        if isinstance(body, dict) and ("muted" in body or "mute" in body):
+            mute_val = body["muted"] if "muted" in body else body["mute"]
+            ok = await anyio.to_thread.run_sync(legacy_server.set_mute, bool(mute_val))
             return JSONResponse({"ok": ok, "muted": legacy_server.get_mute(), "level": legacy_server.get_volume()})
         try:
             level = max(0, min(100, int((body or {}).get("level", 50))))

@@ -8,6 +8,7 @@ import { Bell, Bot, CheckCircle2, Download, KeyRound, LogOut, RefreshCw, Sliders
 import { kalki, type AccountState, type DiagnosticsState, type Prefs, type SyncState, type UpdateState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
+import { useStore } from '@/state/store'
 
 type Values = Record<string, unknown>
 type SettingsTab = 'general' | 'ai' | 'companion' | 'alerts' | 'account'
@@ -90,8 +91,10 @@ const SECRET_ROWS: Array<[string, string, string]> = [
 ]
 
 export function SettingsPage() {
+  const sidecar = useStore((s) => s.sidecar)
   const [tab, setTab] = useState<SettingsTab>('general')
   const [values, setValues] = useState<Values | null>(null)
+  const [restarting, setRestarting] = useState(false)
   const [secretStatus, setSecretStatus] = useState<Record<string, boolean>>({})
   const [cacheSize, setCacheSize] = useState('')
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
@@ -136,21 +139,26 @@ export function SettingsPage() {
   }, [refreshDevices])
 
   const reloadSettings = useCallback(async () => {
+    if (sidecar.phase === 'starting') return
     const r = await kalki().get<{ settings?: Values; secretStatus?: Record<string, boolean>; cacheSize?: string }>('/api/settings/get')
-    if (!r.ok) { setProblem("KALKI's settings couldn't be loaded."); return }
+    if (!r.ok) {
+      setProblem("KALKI's settings couldn't be loaded.")
+      return
+    }
+    setProblem('')
     const v = r.data.settings ?? {}
     setValues(v)
     setSecretStatus(r.data.secretStatus ?? {})
     setCacheSize(r.data.cacheSize ?? '')
     setName(String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''))
     setNotes(String(v.BEHAVIOR_NOTES ?? ''))
-  }, [])
+  }, [sidecar.phase])
 
   useEffect(() => {
-    void reloadSettings()
+    if (sidecar.phase === 'ready') void reloadSettings()
     kalki().prefs.get().then(setPrefs)
     return kalki().prefs.onChange(setPrefs)
-  }, [reloadSettings])
+  }, [reloadSettings, sidecar.phase])
 
   const flash = (text: string) => {
     setSaved(text)
@@ -212,7 +220,8 @@ export function SettingsPage() {
   }
 
   const toggleWakeWord = async (on: boolean) => {
-    await setPref({ wakeWordEnabled: on }, on ? 'Wake word on' : 'Wake word off')
+    await setPref({ wakeWordEnabled: on }, on ? 'Wake word on' : 'Push-to-talk active')
+    await save({ LISTEN_MODE: on ? 'always' : 'push' }, on ? 'Wake word enabled' : 'Push-to-talk saved')
     await kalki().post(on ? '/api/listener/resume' : '/api/listener/pause', {})
   }
 
@@ -227,7 +236,28 @@ export function SettingsPage() {
   }
 
   if (!values || !prefs) {
-    return <div className="grid flex-1 place-items-center text-mut">{problem || 'Loading settings…'}</div>
+    return (
+      <div className="grid flex-1 place-items-center p-8 text-center">
+        <div className="glass-card max-w-[420px] space-y-3 p-6">
+          <p className="m-0 text-[14px] text-t2">
+            {sidecar.phase === 'starting' ? 'Connecting to KALKI service…' : (problem || sidecar.detail || 'Loading settings…')}
+          </p>
+          {sidecar.phase !== 'starting' && (
+            <div className="flex justify-center gap-2">
+              <button type="button" onClick={() => void reloadSettings()}
+                className="surface-pill rounded-lg px-3 py-1.5 text-[12.5px] text-text">Retry</button>
+              {kalki().sidecarRestart && (
+                <button type="button" disabled={restarting}
+                  onClick={async () => { setRestarting(true); await kalki().sidecarRestart?.(); setRestarting(false); void reloadSettings() }}
+                  className="rounded-lg bg-fil px-3 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-40">
+                  {restarting ? 'Restarting…' : 'Restart Service'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    )
   }
 
   const persona = ['buddy', 'savage', 'calm'].includes(String(values.PERSONA)) ? String(values.PERSONA) : values.ROAST_MODE ? 'savage' : 'buddy'

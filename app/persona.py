@@ -166,3 +166,83 @@ def startup_greeting(cfg: Any, reason: str = "boot", hidden_sec: float = 0.0) ->
                 f"{part}{name_part}. Good to see you — what's first on the list?",
             ]
     return {"mood": mood, "text": random.choice(lines), "reason": "reopen" if reopened else "boot"}
+
+
+def pet_poke_reply(cfg: Any, hits: int = 1, action: str = "hit") -> Dict[str, Any]:
+    """Return mood-matched human reaction lines when the desktop companion is poked, angered, or returns from hiding."""
+    import random
+
+    mood = current(cfg)
+    if getattr(cfg, "ROAST_MODE", False):
+        mood = "savage"
+    act = str(action or "hit").lower().strip()
+    count = max(1, int(hits or 1))
+
+    if act == "return":
+        pool = (
+            ["Missed me already, or are your fingers still looking for trouble?", "Alright, I'm back. Keep your hands off the goggles."]
+            if mood == "savage"
+            else ["Okay, my timeout's over. Hands to yourself now.", "Back from my corner. We cool?"]
+            if mood == "buddy"
+            else ["Sixty seconds up. Back at my post.", "Stepped back in. Easy now."]
+        )
+        return {"ok": True, "mood": mood, "stage": "return", "hideSec": 0, "text": random.choice(pool)}
+
+    if act == "hide" or count >= 4:
+        pool = (
+            [
+                "Screw this, I'm out! Fix your own shit for a minute.",
+                "Alright, dickhead — keep smacking an AI cat. I'm hiding for sixty seconds.",
+                "Yeah, keep poking me. Enjoy staring at an empty desktop for a minute.",
+            ]
+            if mood == "savage"
+            else [
+                "Alright, that's enough! Talk to an empty desktop for a minute.",
+                "Okay, you asked for it — I'm hiding for sixty seconds!",
+            ]
+            if mood == "buddy"
+            else [
+                "Enough poking. Taking sixty seconds offline.",
+                "Stepping away for a minute until things calm down.",
+            ]
+        )
+        return {"ok": True, "mood": mood, "stage": "hide", "hideSec": 60, "text": random.choice(pool)}
+
+    if count == 3:
+        pool = (
+            [
+                "Seriously, stop hitting me! One more tap and I'm walking off.",
+                "Touch me one more time and I'm vanishing on your ass.",
+                "Hey dumbass, my patience is at zero — back off!",
+            ]
+            if mood == "savage"
+            else [
+                "Seriously, stop poking me! One more hit and I'm hiding.",
+                "Hey! Quit smacking me or I'm taking a minute off!",
+            ]
+            if mood == "buddy"
+            else [
+                "Final warning. Stop poking or I'm stepping away.",
+                "Please keep your hands off. Last warning.",
+            ]
+        )
+        return {"ok": True, "mood": mood, "stage": "angry", "hideSec": 0, "text": random.choice(pool)}
+
+    if count == 2:
+        pool = (
+            ["Hey! Knock it off, what's your problem?", "Stop smacking my head before I roast your browser history."]
+            if mood == "savage"
+            else ["Ow! Hey, stop poking me!", "Seriously, quit tapping my goggles!"]
+            if mood == "buddy"
+            else ["Please stop poking me.", "Hands off the glasses."]
+        )
+        return {"ok": True, "mood": mood, "stage": "annoyed", "hideSec": 0, "text": random.choice(pool)}
+
+    pool = (
+        ["Hey! Personal space, buddy.", "Watch the goggles!", "Quit poking me like a stress ball."]
+        if mood == "savage"
+        else ["Hey! Easy on the pokes!", "Ow — watch the ears!", "Personal space, please!"]
+        if mood == "buddy"
+        else ["Easy there.", "Watch the headphones."]
+    )
+    return {"ok": True, "mood": mood, "stage": "annoyed", "hideSec": 0, "text": random.choice(pool)}

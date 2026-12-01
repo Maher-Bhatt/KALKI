@@ -790,7 +790,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                                 for item in parsed:
                                     if isinstance(item, dict) and item.get("topic") and item.get("fact"):
                                         extracted.append((item["topic"].strip(), item["fact"].strip()))
-            except (ValueError, TypeError, AttributeError) as e:
+            except Exception as e:
                 log(f"memory extraction returned unreadable data: {e}")
 
         if not extracted and openai_key and not openai_key.startswith("PASTE_") and not openai_key.startswith("your_"):
@@ -836,7 +836,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                                 for item in parsed:
                                     if isinstance(item, dict) and item.get("topic") and item.get("fact"):
                                         extracted.append((item["topic"].strip(), item["fact"].strip()))
-            except (ValueError, TypeError, AttributeError) as e:
+            except Exception as e:
                 log(f"memory extraction returned unreadable data: {e}")
 
         # 1b. Gemini extraction fallback if only Gemini key is available
@@ -884,6 +884,11 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
             m = re.search(r"(?:my favorite (?:song|music|band|artist|singer|track) is|i (?:love|like|enjoy) listening to|my jam is)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Music", f"Favorite music/artist: {m.group(1).strip()}"))
+
+            # General likes / hobbies
+            m = re.search(r"(?:my favorite (?:food|game|movie|anime|color|language|editor|ide|hobby) is|i really love|my hobby is)\s+([^.,;?!]+)", user_text, re.I)
+            if m:
+                extracted.append(("Preferences", f"Preference: {m.group(0).strip()}"))
 
             # Preferences
             m = re.search(r"(?:i prefer|my preference is|i (?:always|really) prefer|i hate|i dislike|don't use|never use)\s+([^.,;?!]+)", user_text, re.I)
@@ -2336,7 +2341,7 @@ def _apple_music(query=None, wait_seconds=4):
             if not apple_music_installed():
                 raise OSError("not installed")
             os.startfile("musics://music.apple.com/search?term=" + term)  # opens in the Apple Music app
-            time.sleep(1.5)
+            time.sleep(2.8)
             if media_mod.play_app("AppleMusic") or media_mod.uia_play_app("Apple Music"):
                 return f"Opened Apple Music and started '{query}'."
         except (OSError, AttributeError):
@@ -3264,6 +3269,20 @@ def handle_local(text):
             return True, "I have no memories saved yet, Sir."
         last = mems[-1]["fact"]
         return True, f"I have {len(mems)} memories. The latest: {last}."
+
+    # Imperative multi-step UI goal ("make a discord server", "create a new discord server", etc.)
+    _ui_goal_match = _re_local.search(
+        r"\b(?:make|create|build|setup|set\s+up|start)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+)?(discord\s+server|spotify\s+playlist|obs\s+scene)\b",
+        t,
+    )
+    if _ui_goal_match:
+        import screen_guide
+        target_phrase = _ui_goal_match.group(1).strip()
+        snap = screen_guide.guide.start(raw, blocking=False)
+        events.publish("pet", {"pose": "dash", "message": f"Heading to {target_phrase.split()[0].title()}!"})
+        if _has_own_cloud_key() or cloud_ai.configured() or pick_ollama_model():
+            return True, f"Opening {target_phrase.split()[0].title()} and starting visual step guidance — click Auto-Click or Auto-Run in the notch."
+        return True, f"Opened {target_phrase.split()[0].title()}. Add a Gemini, Groq, or KALKI Cloud key in Settings → AI & Keys so I can highlight and click buttons step by step."
 
     return False, ""
 
@@ -4419,7 +4438,7 @@ def resolve_auto_model(last_user):
         return "kalki-cloud" if cloud_ai.configured() else "ollama"
     
     # Preferred Groq fallback model from available models
-    best_groq = "qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "qwen/qwen3.8-27b")
+    best_groq = "qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "llama-3.1-8b-instant")
     
     if "gemini" in low_prompt and has_gemini:
         return "gemini-2.5-flash"
@@ -4833,7 +4852,7 @@ def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_d
         )
 
 
-def ask_ai_stream(user_messages):
+def ask_ai_stream(user_messages, _depth=0, _forced_model=None):
     """Yields AI tokens for stream. Supports streamed tool calls & fast voice routing."""
     voice_mode = bool(getattr(_turn_ctx, "voice_mode", False))
     last_user = ""
@@ -4863,11 +4882,20 @@ def ask_ai_stream(user_messages):
     msgs = [{"role": "system", "content": sys_prompt}] + user_messages
 
     from core import model_manager
-    chosen, is_offline = model_manager.route_request(STATE["model"])
-    if chosen == "auto":
-        if is_offline:
-            chosen = "ollama"
-        else:
+    is_offline = False
+    if _forced_model:
+        chosen = _forced_model
+    else:
+        chosen, is_offline = model_manager.route_request(STATE["model"])
+        if chosen == "auto":
+            chosen = "ollama" if is_offline else resolve_auto_model(last_user)
+        elif chosen.startswith("gemini-") and not is_provider_healthy("gemini"):
+            chosen = resolve_auto_model(last_user)
+        elif chosen.startswith("gpt-") and not is_provider_healthy("openai"):
+            chosen = resolve_auto_model(last_user)
+        elif chosen.startswith("claude-") and not is_provider_healthy("anthropic"):
+            chosen = resolve_auto_model(last_user)
+        elif not any(chosen.startswith(p) for p in ("gemini-", "gpt-", "claude-", "ollama", "kalki-")) and not is_provider_healthy("groq"):
             chosen = resolve_auto_model(last_user)
 
     all_tools = _active_tools_schema()
@@ -4944,10 +4972,10 @@ def ask_ai_stream(user_messages):
             mark_provider_failed("gemini")
 
         best_groq = "llama-3.1-8b-instant" if voice_mode else ("qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "llama-3.1-8b-instant"))
-        if getattr(config, "GROQ_API_KEY", "") and not getattr(config, "GROQ_API_KEY", "").startswith("PASTE_"):
+        if _depth < 1 and is_provider_healthy("groq") and getattr(config, "GROQ_API_KEY", "") and not getattr(config, "GROQ_API_KEY", "").startswith("PASTE_"):
             try:
                 log(f"Falling back from Gemini to Groq model: {best_groq}")
-                for token in ask_ai_stream(user_messages):
+                for token in ask_ai_stream(user_messages, _depth=_depth + 1, _forced_model=best_groq):
                     yield token
                 return
             except Exception as e:
@@ -4980,18 +5008,13 @@ def ask_ai_stream(user_messages):
         log(f"Cloud stream failed for {chosen}: {e}")
         provider_name = "gemini" if chosen.startswith("gemini") else "openai" if chosen.startswith("gpt") else "anthropic" if chosen.startswith("claude") else "groq"
         mark_provider_failed(provider_name)
-        has_gemini = bool(getattr(config, "GEMINI_API_KEY", "") and not getattr(config, "GEMINI_API_KEY", "").startswith("PASTE_"))
-        has_openai = bool(getattr(config, "OPENAI_API_KEY", "") and not getattr(config, "OPENAI_API_KEY", "").startswith("PASTE_"))
+        has_gemini = bool(getattr(config, "GEMINI_API_KEY", "") and not getattr(config, "GEMINI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("gemini")
+        has_openai = bool(getattr(config, "OPENAI_API_KEY", "") and not getattr(config, "OPENAI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("openai")
         fallback = "gemini-2.5-flash" if has_gemini and not chosen.startswith("gemini") else "gpt-4o-mini" if has_openai and not chosen.startswith("gpt") else "ollama"
-        if fallback != chosen and not getattr(ask_ai_stream, "_fallback_active", False):
-            ask_ai_stream._fallback_active = True
+        if _depth < 1 and fallback != chosen:
             log(f"Falling back from {chosen} to {fallback}...")
-            STATE["model"] = fallback
-            try:
-                for token in ask_ai_stream(user_messages):
-                    yield token
-            finally:
-                ask_ai_stream._fallback_active = False
+            for token in ask_ai_stream(user_messages, _depth=_depth + 1, _forced_model=fallback):
+                yield token
             return
         yield "Unable to reach the active AI provider right now. Check your network or API key in Settings."
         return
@@ -5035,7 +5058,13 @@ def ask_ai(user_messages, force_search=False):
     # ── Auto Routing Logic ──
     if chosen == "auto":
         chosen = resolve_auto_model(last_user)
-        
+    elif chosen.startswith("gemini-") and not is_provider_healthy("gemini"):
+        chosen = resolve_auto_model(last_user)
+    elif chosen.startswith("gpt-") and not is_provider_healthy("openai"):
+        chosen = resolve_auto_model(last_user)
+    elif chosen.startswith("claude-") and not is_provider_healthy("anthropic"):
+        chosen = resolve_auto_model(last_user)
+
     # Now route based on chosen model name
     if chosen == "kalki-cloud":
         return cloud_ai.ask_chat(msgs, fast=True)
@@ -5045,21 +5074,24 @@ def ask_ai(user_messages, force_search=False):
             return ask_gemini(msgs, model=chosen)
         except Exception as e:
             log(f"Gemini failed: {e}. Falling back to default Groq...")
-            chosen = "llama3-8b-8192"
-            
+            mark_provider_failed("gemini")
+            chosen = "llama-3.1-8b-instant"
+
     if chosen.startswith("gpt-"):
         try:
             return ask_openai(msgs, model=chosen)
         except Exception as e:
             log(f"OpenAI failed: {e}. Falling back to default Groq...")
-            chosen = "llama3-8b-8192"
+            mark_provider_failed("openai")
+            chosen = "llama-3.1-8b-instant"
 
     if chosen.startswith("claude-"):
         try:
             return ask_anthropic(msgs, model=chosen)
         except Exception as e:
             log(f"Anthropic failed: {e}. Falling back to default Groq...")
-            chosen = "llama3-8b-8192"
+            mark_provider_failed("anthropic")
+            chosen = "llama-3.1-8b-instant"
 
     if chosen == "ollama":
         try:
@@ -5185,13 +5217,21 @@ def open_browser_to_ui():
 # ─────────────────────────────────────────────────────────────
 # Shared status / chat / legacy-HTTP bridge helpers (FastAPI + ThreadingHTTPServer)
 # ─────────────────────────────────────────────────────────────
+_EXTERNAL_DEDICATED_SOURCES = frozenset({
+    "Apple Music", "Spotify", "iTunes", "TIDAL", "Deezer",
+    "Amazon Music", "VLC", "foobar2000", "Windows Media Player",
+})
+
+
 def _media_now_payload():
-    """Return active media state, prioritizing live playing KALKI Music over idle/paused browser sessions."""
+    """Return active media state, honoring playing external music players and live KALKI Music."""
     import orchestrator
     data = media_mod.now_playing_json()
     builtin = orchestrator.current_builtin_track()
     win_status = str((data or {}).get("status") or "NoMedia")
-    if builtin and (builtin.get("status") == "Playing" or not data or win_status == "NoMedia"):
+    win_source = str((data or {}).get("source") or "")
+    external_playing = win_status == "Playing" and win_source in _EXTERNAL_DEDICATED_SOURCES
+    if not external_playing and builtin and (builtin.get("status") == "Playing" or not data or win_status == "NoMedia"):
         data = builtin
     if isinstance(data, dict):
         data = {**data, **orchestrator.current_queue_state()}
@@ -6006,6 +6046,16 @@ class Handler(BaseHTTPRequestHandler):
                         bat = {"percent": round(b.percent), "plugged": bool(b.power_plugged)}
                 except Exception as exc:
                     _ = exc
+                try:
+                    _vol = {"level": get_volume(), "muted": get_mute()}
+                except Exception as vol_exc:
+                    log(f"telemetry volume error: {vol_exc}")
+                    _vol = {"level": None, "muted": None}
+                try:
+                    _bright = get_brightness()
+                except Exception as br_exc:
+                    log(f"telemetry brightness error: {br_exc}")
+                    _bright = None
                 self._json({
                     "ok": True,
                     "cpu_percent": cpu_pct,
@@ -6029,8 +6079,8 @@ class Handler(BaseHTTPRequestHandler):
                     },
                     "battery": bat,
                     "uptime_sec": round(max(0.0, now_t - psutil.boot_time())),
-                    "volume": {"level": get_volume(), "muted": get_mute()},
-                    "brightness": get_brightness(),
+                    "volume": _vol,
+                    "brightness": _bright,
                     "hardware": getattr(config, "HARDWARE_PROFILE", {}),
                     "os": sys.platform,
                     "hostname": os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", "Desktop"))
@@ -6122,6 +6172,37 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/memory/list":
             payload, status = routes_memory.list_memories({})
             self._json(payload, status=status)
+            return
+
+        if path == "/api/threads/list":
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            body_arg = {}
+            if qs.get("since"):
+                try:
+                    body_arg["since"] = int(float(qs["since"][0]))
+                except (ValueError, TypeError) as err:
+                    _ = err
+            if qs.get("summary") in (["1"], ["true"]):
+                body_arg["summary"] = True
+            payload, status = routes_threads.list_threads(body_arg)
+            self._json(payload, status=status)
+            return
+
+        if path == "/api/threads/search":
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            q = (qs.get("q") or qs.get("query") or [""])[0]
+            payload, status = routes_threads.search_threads({"q": q})
+            self._json(payload, status=status)
+            return
+
+        if path == "/api/wifi/overview":
+            self._handle_wifi("overview", {})
+            return
+
+        if path == "/api/wifi/nearby":
+            self._handle_wifi("nearby", {})
             return
 
         if path == "/api/cloud/usage":

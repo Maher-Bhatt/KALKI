@@ -64,6 +64,8 @@ export class Sidecar {
   private ws: WebSocket | null = null
   private wsTimer: ReturnType<typeof setTimeout> | null = null
   private wsStopped = false
+  private wakeListenerWanted = false
+  private autoRetried = false
   state: SidecarState = { phase: 'starting', port: this.port, owned: false, detail: '' }
 
   get baseUrl(): string {
@@ -170,11 +172,25 @@ export class Sidecar {
     return [existsSync(venvPython) ? venvPython : 'python', [join(this.dir, script)]]
   }
 
-  /** The microphone listener ("Hey KALKI"), started alongside a service this app launched. */
+  /** The microphone listener ("Hey KALKI"), ONLY started when explicitly enabled by the user. */
   private launchListener(): void {
+    if (!this.wakeListenerWanted || this.listener) return
     const [command, args] = this.command('KALKI_Listener.exe', 'listener.py')
     this.listener = spawn(command, args, { cwd: this.dir, windowsHide: true, stdio: 'ignore' })
     this.listener.once('exit', () => { this.listener = null })
+  }
+
+  setWakeListener(enabled: boolean): void {
+    this.wakeListenerWanted = enabled
+    if (!enabled) {
+      if (this.listener?.pid) {
+        if (process.platform === 'win32') execFile('taskkill', ['/PID', String(this.listener.pid), '/T', '/F'], () => {})
+        else this.listener.kill()
+      }
+      this.listener = null
+    } else if (this.state.phase === 'ready' && !this.listener) {
+      this.launchListener()
+    }
   }
 
   private launch(): void {
@@ -182,9 +198,31 @@ export class Sidecar {
     this.child = spawn(command, args, { cwd: this.dir, windowsHide: true, stdio: 'ignore' })
     this.child.once('exit', (code) => {
       this.child = null
-      if (this.state.phase !== 'stopped') this.set({ phase: 'failed', owned: false, detail: `KALKI's service stopped (exit ${code}).` })
+      if (this.state.phase === 'stopped') return
+      if (!this.autoRetried) {
+        this.autoRetried = true
+        this.set({ phase: 'starting', owned: false, detail: 'Restarting KALKI service…' })
+        setTimeout(() => {
+          if (this.state.phase !== 'stopped') void this.start()
+        }, 1200)
+        return
+      }
+      this.set({ phase: 'failed', owned: false, detail: `KALKI's service stopped (exit ${code}).` })
     })
     this.set({ owned: true })
+  }
+
+  async restart(): Promise<SidecarState> {
+    this.autoRetried = true
+    if (this.child?.pid) {
+      const p = this.child
+      this.child = null
+      if (process.platform === 'win32') execFile('taskkill', ['/PID', String(p.pid), '/T', '/F'], () => {})
+      else p.kill()
+      await sleep(500)
+    }
+    await this.start()
+    return this.state
   }
 
   async start(): Promise<void> {
@@ -196,7 +234,8 @@ export class Sidecar {
       if (await this.healthy()) {
         this.token = this.readToken()
         if (this.token) {
-          if (this.state.owned && !this.listener) this.launchListener()
+          this.autoRetried = false
+          if (this.state.owned && this.wakeListenerWanted && !this.listener) this.launchListener()
           this.set({ phase: 'ready', detail: '' })
           this.connectEvents()
           return

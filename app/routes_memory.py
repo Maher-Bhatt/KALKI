@@ -33,8 +33,46 @@ def _clean_fields(body: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str]]:
     return fields, None
 
 
+def _public_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": doc.get("id"),
+        "text": doc.get("text", ""),
+        "tags": doc.get("tags", []),
+        "importance": doc.get("importance", 5),
+        "type": doc.get("type", "fact"),
+        "topic": doc.get("topic", (doc.get("tags", ["General"])[0] if doc.get("tags") else "General")),
+        "metadata": doc.get("metadata", {}),
+        "created_at": doc.get("created_at", ""),
+    }
+
+
 def list_memories(body: Dict[str, Any]) -> Result:
     return {"ok": True, "memories": semantic_memory.memory.list_all()}, 200
+
+
+def search_memories(body: Dict[str, Any]) -> Result:
+    query = str(body.get("query") or body.get("q") or "").strip()
+    try:
+        top_k = max(1, min(50, int(body.get("limit") or body.get("top_k") or 20)))
+    except (TypeError, ValueError):
+        top_k = 20
+    if not query:
+        return list_memories(body)
+    hits = semantic_memory.memory.search(query, top_k=top_k, allow_network=False)
+    q_low = query.lower()
+    # Supplement BM25 hits with substring/topic/tag matches so partial words match reliably
+    all_docs = semantic_memory.memory.list_all()
+    seen_ids = {h.get("id") for h in hits}
+    merged = [_public_doc(h) for h in hits]
+    q_terms = [w for w in q_low.split() if len(w) >= 2]
+    for doc in all_docs:
+        if doc.get("id") in seen_ids:
+            continue
+        hay = f"{doc.get('text', '')} {doc.get('topic', '')} {' '.join(doc.get('tags') or [])}".lower()
+        if q_low in hay or (q_terms and any(t in hay for t in q_terms)):
+            seen_ids.add(doc.get("id"))
+            merged.append(doc)
+    return {"ok": True, "memories": merged[:top_k]}, 200
 
 
 def add_memory(body: Dict[str, Any]) -> Result:
@@ -81,6 +119,7 @@ def sync_apply(body: Dict[str, Any]) -> Result:
 
 POST_ROUTES: Dict[str, Callable[[Dict[str, Any]], Result]] = {
     "/api/memory/list": list_memories,
+    "/api/memory/search": search_memories,
     "/api/memory/add": add_memory,
     "/api/memory/update": update_memory,
     "/api/memory/delete": delete_memory,
