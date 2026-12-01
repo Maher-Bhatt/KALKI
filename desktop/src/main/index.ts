@@ -8,6 +8,7 @@ import {
   type BrowserWindowConstructorOptions, type WebContents,
 } from 'electron'
 import { existsSync } from 'node:fs'
+import os from 'node:os'
 import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
@@ -989,17 +990,25 @@ async function pushCloudSession(): Promise<void> {
   await sidecar.request('POST', '/api/cloud/session', creds ?? { url: '', token: '' })
 }
 
-/** Put the account's saved name and personality into KALKI's local service. */
+/** Put the account's saved name, personality, language, plan, and voice into KALKI's local service. */
 async function restoreLocalSettings(user: User): Promise<void> {
   if (!(await serviceReady())) return
   const p = user.profile
   const patch: Record<string, unknown> = { OWNER_NAME: p.name || user.firstName || user.name }
   if (p.persona) Object.assign(patch, { PERSONA: p.persona, ROAST_MODE: p.persona === 'savage' })
-  Object.assign(patch, { HUMOR_LEVEL: p.humor, REPLY_LENGTH: p.replyLength })
+  Object.assign(patch, {
+    HUMOR_LEVEL: p.humor,
+    REPLY_LENGTH: p.replyLength,
+    ACCOUNT_PLAN: p.plan === 'pro' ? 'pro' : 'free',
+  })
+  if (p.language) patch.STT_LANGUAGE = p.language
+  if (p.foundVia) patch.ONBOARDING_SOURCE = p.foundVia
+  if (p.workMode) patch.ONBOARDING_FOCUS = p.workMode
+  if (p.ttsVoice) patch.TTS_VOICE = p.ttsVoice
   await sidecar.request('POST', '/api/settings/save', patch)
 }
 
-/** Save what's set on this PC (name, personality, talk key) with the account. */
+/** Save what's set on this PC (onboarding answers, name, personality, voice, talk key) with the account. */
 async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null> {
   if (accountState().phase !== 'signedIn' || !(await serviceReady(5000))) return null
   const r = await sidecar.request('GET', '/api/settings/get')
@@ -1011,6 +1020,12 @@ async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null>
     humor: Number(v.HUMOR_LEVEL ?? 1),
     replyLength: String(v.REPLY_LENGTH ?? 'normal'),
     talkKey: prefs().talkKey,
+    language: String(v.STT_LANGUAGE ?? 'en-IN'),
+    foundVia: String(v.ONBOARDING_SOURCE ?? ''),
+    workMode: String(v.ONBOARDING_FOCUS ?? ''),
+    ttsVoice: String(v.TTS_VOICE ?? 'en-US-AndrewNeural'),
+    appVersion: app.getVersion(),
+    osInfo: `Windows ${os.release()} (${process.arch})`,
   }
   if (onboarded) patch.onboarded = true
   return saveProfile(patch as Partial<Profile>)

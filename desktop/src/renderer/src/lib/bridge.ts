@@ -99,6 +99,11 @@ export interface AccountProfile {
   humor: 0 | 1 | 2
   replyLength: 'short' | 'normal' | 'detailed'
   talkKey: TalkKey | null
+  language?: string
+  foundVia?: string
+  workMode?: string
+  ttsVoice?: string
+  plan?: 'free' | 'pro'
 }
 
 export interface AccountUser { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: AccountProfile }

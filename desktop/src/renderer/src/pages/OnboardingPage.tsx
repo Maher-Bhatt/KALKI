@@ -250,15 +250,12 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     const chosenLang = extra?.lang ?? lang
     const chosenSrc = extra?.source ?? foundVia
     const chosenWork = extra?.work ?? workMode
-    const notesParts = [
-      chosenWork ? `PC focus: ${WORK_MODES.find((w) => w.id === chosenWork)?.label ?? chosenWork}` : '',
-      chosenSrc ? `Heard via: ${chosenSrc}` : '',
-    ].filter(Boolean)
 
     const r = await kalki().post('/api/settings/save', {
       OWNER_NAME: cleanName,
       STT_LANGUAGE: chosenLang,
-      ...(notesParts.length ? { BEHAVIOR_NOTES: notesParts.join(' · ') } : {}),
+      ...(chosenSrc ? { ONBOARDING_SOURCE: chosenSrc } : {}),
+      ...(chosenWork ? { ONBOARDING_FOCUS: chosenWork } : {}),
     })
     setSaving(false)
     if (!r.ok) {

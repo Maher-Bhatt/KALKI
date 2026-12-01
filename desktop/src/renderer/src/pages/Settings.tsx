@@ -4,7 +4,7 @@
  * Alerts (Sound/Speak notification preferences), and Account & Cloud Sync.
  */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { Bell, Bot, CheckCircle2, Download, KeyRound, LogOut, RefreshCw, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX } from 'lucide-react'
+import { Bell, Bot, CheckCircle2, Download, KeyRound, Lock, LogOut, RefreshCw, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX } from 'lucide-react'
 import { kalki, type AccountState, type DiagnosticsState, type Prefs, type SyncState, type UpdateState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
@@ -12,6 +12,25 @@ import { useStore } from '@/state/store'
 
 type Values = Record<string, unknown>
 type SettingsTab = 'general' | 'ai' | 'companion' | 'alerts' | 'account'
+
+interface VoiceCatalogItem {
+  id: string
+  label: string
+  accent: string
+  tier: 'free' | 'pro'
+  locked: boolean
+  desc?: string
+}
+
+const DEFAULT_VOICE_CATALOG: VoiceCatalogItem[] = [
+  { id: 'en-US-AndrewNeural', label: 'Andrew', accent: 'US Warm', tier: 'free', locked: false },
+  { id: 'en-US-AvaMultilingualNeural', label: 'Ava', accent: 'US Expressive', tier: 'pro', locked: true },
+  { id: 'en-US-BrianMultilingualNeural', label: 'Brian', accent: 'US Deep', tier: 'pro', locked: true },
+  { id: 'en-US-EmmaMultilingualNeural', label: 'Emma', accent: 'US Clear', tier: 'pro', locked: true },
+  { id: 'en-US-AriaNeural', label: 'Aria', accent: 'US Lively', tier: 'pro', locked: true },
+  { id: 'en-IN-PrabhatNeural', label: 'Prabhat', accent: 'IN Natural', tier: 'pro', locked: true },
+  { id: 'en-US-SteffanNeural', label: 'Steffan', accent: 'US Studio', tier: 'pro', locked: true },
+]
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -99,6 +118,8 @@ export function SettingsPage() {
   const [cacheSize, setCacheSize] = useState('')
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
   const [testingVoice, setTestingVoice] = useState(false)
+  const [voiceCatalog, setVoiceCatalog] = useState<VoiceCatalogItem[]>(DEFAULT_VOICE_CATALOG)
+  const [voicePlan, setVoicePlan] = useState<string>('free')
   const [connResult, setConnResult] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
   const backupRef = useRef<HTMLInputElement>(null)
@@ -152,6 +173,12 @@ export function SettingsPage() {
     setCacheSize(r.data.cacheSize ?? '')
     setName(String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''))
     setNotes(String(v.BEHAVIOR_NOTES ?? ''))
+    void kalki().get<{ ok?: boolean; plan?: string; voices?: VoiceCatalogItem[] }>('/api/tts/voices').then((vr) => {
+      if (vr.ok && vr.data?.voices && Array.isArray(vr.data.voices) && vr.data.voices.length > 0) {
+        setVoiceCatalog(vr.data.voices)
+        if (vr.data.plan) setVoicePlan(vr.data.plan)
+      }
+    }).catch(() => undefined)
   }, [sidecar.phase])
 
   useEffect(() => {
@@ -419,16 +446,71 @@ export function SettingsPage() {
         {tab === 'ai' && (
           <div className="kl-content-in">
             <Group title="Voice & Model Routing">
-              <Row title="Voice synthesis engine" hint="Instant Local speaks in ~15ms offline; Hybrid balances speed & neural tone; Edge/Groq/ElevenLabs use cloud voices.">
-                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'sapi')}
-                  options={[['sapi', 'Instant (~15ms)'], ['hybrid', 'Hybrid'], ['edge', 'Edge Neural'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs']]}
+              <Row title="Voice synthesis engine" hint="Neural HD keeps one humanized voice online across every device; falls back offline automatically.">
+                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'edge')}
+                  options={[['edge', 'Neural HD'], ['hybrid', 'Hybrid'], ['sapi', 'Offline Fast'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs']]}
                   onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
               </Row>
-              {(String(values.TTS_PROVIDER || 'sapi') === 'sapi' || String(values.TTS_PROVIDER || '') === 'hybrid') && (
-                <Row title="Local Windows voice" hint="Instant voice tone when speaking offline.">
-                  <Segmented label="Local Windows voice" value={String(values.TTS_VOICE || '').toLowerCase().includes('zira') ? 'zira' : 'david'}
-                    options={[['david', 'David (Warm Male)'], ['zira', 'Zira (Crisp Female)']]}
-                    onChange={(v) => void save({ TTS_VOICE: v }, 'Local voice saved')} />
+              <div className="rule-b py-3.5">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[13.5px] text-text">KALKI voice</div>
+                    <div className="mt-0.5 text-[12px] leading-5 text-mut">
+                      {voicePlan === 'pro'
+                        ? 'Pro unlocked — choose any neural voice across your devices.'
+                        : 'One consistent signature voice for all Free / Closed Beta testers. Extra voices unlock later with KALKI Pro.'}
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-overlay px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-fil">
+                    {voicePlan === 'pro' ? 'Pro' : 'Closed Beta · 1 Voice'}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {voiceCatalog.map((vc) => {
+                    const activeVoice = String(values.TTS_VOICE || 'en-US-AndrewNeural') === vc.id || (vc.id === 'en-US-AndrewNeural' && String(values.TTS_VOICE || '').toLowerCase().includes('andrew'))
+                    return (
+                      <button
+                        key={vc.id}
+                        type="button"
+                        onClick={() => {
+                          play('tick')
+                          if (vc.locked) {
+                            flash(`${vc.label} unlocks later in KALKI Pro`)
+                            return
+                          }
+                          void save({ TTS_VOICE: vc.id }, `Voice set to ${vc.label}`)
+                        }}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                          activeVoice
+                            ? 'border-fil bg-fil/12 text-text'
+                            : vc.locked
+                              ? 'border-subtle bg-raised/40 text-mut hover:border-line'
+                              : 'border-line bg-raised text-t2 hover:text-text'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-[12.5px] font-medium">{vc.label}</div>
+                          <div className="truncate font-mono text-[10px] text-faint">{vc.accent}</div>
+                        </div>
+                        {vc.locked && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-fil/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-fil">
+                            <Lock size={9} /> PRO
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <Row title="Emotional voice expression" hint="Automatically inflects tone, pacing, and pitch for excitement, humor, questions, calm, and urgent alerts.">
+                <Toggle label="Emotional voice expression" on={values.TTS_EMOTIONS !== false}
+                  onChange={(v) => void save({ TTS_EMOTIONS: v }, 'Voice emotion setting saved')} />
+              </Row>
+              {(String(values.TTS_PROVIDER || 'edge') === 'sapi' || String(values.TTS_PROVIDER || '') === 'hybrid') && (
+                <Row title="Offline Windows voice" hint="Instant local fallback when offline.">
+                  <Segmented label="Offline Windows voice" value={String(values.TTS_SAPI_VOICE || 'david').toLowerCase().includes('zira') ? 'zira' : 'david'}
+                    options={[['david', 'David (Male)'], ['zira', 'Zira (Female)']]}
+                    onChange={(v) => void save({ TTS_SAPI_VOICE: v }, 'Offline fallback voice saved')} />
                 </Row>
               )}
               <Row title="Chat model route" hint="Choose automatic smart routing or force a specific tier.">

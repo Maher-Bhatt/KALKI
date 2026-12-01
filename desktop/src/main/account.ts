@@ -28,6 +28,13 @@ export interface Profile {
   humor: 0 | 1 | 2
   replyLength: 'short' | 'normal' | 'detailed'
   talkKey: TalkKeyProfile | null
+  language?: string
+  foundVia?: string
+  workMode?: string
+  ttsVoice?: string
+  plan?: 'free' | 'pro'
+  appVersion?: string
+  osInfo?: string
 }
 export interface User { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: Profile }
 
