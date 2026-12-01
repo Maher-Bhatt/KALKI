@@ -51,6 +51,7 @@ export function MemoryPage() {
       setNotice('Saved to encrypted memory')
       setTimeout(() => setNotice(''), 2000)
       await load()
+      void kalki().sync.now()
     }
   }
 
@@ -61,13 +62,17 @@ export function MemoryPage() {
     if (r.ok) {
       setEditing(null)
       await load()
+      void kalki().sync.now()
     }
   }
 
   const remove = async (id: string) => {
     play('tick')
     const r = await kalki().post('/api/memory/delete', { id })
-    if (r.ok) await load()
+    if (r.ok) {
+      await load()
+      void kalki().sync.now()
+    }
   }
 
   return (

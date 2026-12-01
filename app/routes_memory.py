@@ -68,9 +68,22 @@ def delete_memory(body: Dict[str, Any]) -> Result:
     return {"ok": semantic_memory.memory.delete_memory(doc_id)}, 200
 
 
+def sync_snapshot(body: Dict[str, Any]) -> Result:
+    return {"ok": True, "memories": semantic_memory.memory.sync_snapshot()}, 200
+
+
+def sync_apply(body: Dict[str, Any]) -> Result:
+    items = body.get("items")
+    if not isinstance(items, list):
+        return _bad("items list required")
+    return {"ok": True, "applied": semantic_memory.memory.apply_sync_items(items)}, 200
+
+
 POST_ROUTES: Dict[str, Callable[[Dict[str, Any]], Result]] = {
     "/api/memory/list": list_memories,
     "/api/memory/add": add_memory,
     "/api/memory/update": update_memory,
     "/api/memory/delete": delete_memory,
+    "/api/memory/sync_snapshot": sync_snapshot,
+    "/api/memory/sync_apply": sync_apply,
 }
