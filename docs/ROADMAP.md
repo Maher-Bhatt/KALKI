@@ -83,7 +83,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (`v2.0.0-beta.4` pre-release; commercial signing deferred to M9)
+## M7 · Packaging and updates (`v2.0.0-beta.5` pre-release; commercial signing deferred to M9)
 - [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
@@ -91,7 +91,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and published `v2.0.0-beta.4` pre-release superseding `v2.0.0-beta.3` with the recursive Gemini→Groq crash fix, live WinRT Apple Music / Spotify Now Playing detection, strictly pet-only SFX, 6-tile compact Bento Notch, cursor-tracked interactive Pet, push-to-talk listener lock, restored threads/wifi/memory search routes, and dark-glass Music Studio).
+  and published `v2.0.0-beta.5` pre-release superseding `v2.0.0-beta.4` with 3x-input deduplication, live Groq model capability selection & cloud failover, Stage-2 Apple Music UIA playback + no local fallback hijack, Dynamic Music Island Notch visualizer, multi-provider/multi-key Closed Beta scaling, and account-linked Bug Report + screenshot & points/rewards system).
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

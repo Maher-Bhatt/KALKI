@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-11-30 (M3 complete · starting M4) · branch `feat/phase-1-backend`
+Last updated: 2026-12-01 (Closed Beta v2.0.0-beta.5 · Multi-key AI Pool, Dynamic Music Island & Bug Rewards) · branch `feat/phase-1-backend`
 
 ---
 
@@ -396,19 +396,24 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     Restored latest thread + `/api/history` on launch, synced live `exchange` voice turns into sidebar/chat threads, wired `POST /api/memory/search` (offline BM25 + substring/tags) in `MemoryPage.tsx`, and refined dark-glass `MusicPage.tsx`.
   - **Packaging & Verification (`v2.0.0-beta.4`):** Full `pytest` suite (`exit 0`, including `tests/test_beta4_upgrades.py` 9/9 passed), `desktop` `typecheck` clean, `0` source maps in `app.asar`, compiled `KALKI_Server.exe` smoke test (`/api/{threads/list,wifi/overview,settings/get,system/telemetry,media/now,media/now_json,memory/search,pet/react,guide/auto_run,chat,voice/speak_raw}` all `200 OK`, no crash on `/api/chat`), and Edge Playwright screenshots verified across Notch/Pet/Music Studio/Memory/System/Settings.
 
+- Round 15 — Closed Beta Scale, Dynamic Music Island, 3x-Input & Groq/Apple-Music Fix, and Bug Rewards (2026-12-01, **`v2.0.0-beta.5`**):
+  - **3x Turn Duplication & AI Outage Root-Cause Fixes (`store.ts`, `app/server.py`, `tests/test_beta5_upgrades.py`):**
+    Prevented `Main` + `Notch` Electron windows from each generating `uid('m_')` and calling `saveThread()` (`windowKind === 'main'` write-gate + `dedupeMessages()` collapsing duplicate exchanges within `5000 ms`), ending 3x thread bloat and 3x context consumption; replaced hardcoded `llama-3.1-8b-instant` / `gemini-2.0-flash` with live `_chat_groq_models()` / `_pick_groq_model()` capability filtering (skipping `whisper`/`prompt-guard`/`orpheus` models so keys without `llama-3.1-8b-instant` select active chat models like `openai/gpt-oss-20b` / `qwen/qwen3.8-27b`), added `reasoning_effort` model guards in `_stream_openai_with_tools`, and enabled automatic `_tried`-guarded local-key → `kalki-cloud` failover.
+  - **Apple Music WinUI 3 Playback & Local Fallback Fix (`app/server.py`, `app/media_mod.py`, `app/commands_media.py`):**
+    Removed premature loop exit and automatic local `KALKI Music` hijack on explicit `"play ... on apple music"` commands; extended `_apple_music()` wait window and added Stage-2 WinUI 3 library/radio UIA fallback (`_uia_find_and_play`) for empty Apple Music queues.
+  - **Dynamic Music Island Notch (`NotchWindow.tsx`, `notch.css`):**
+    Redesigned collapsed playing Music Island (`256×30`, album art badge + track/artist + 5-bar source-colored `.notch-eq-5` spectrum for Apple Music / Spotify / KALKI Music) and compact paused mini-pill (`196×22`) with faster media polling and spring `.notch-shell` transitions.
+  - **Multi-Provider Closed-Beta Scaling (`web/lib/cloudAi.ts`, `web/lib/quota.ts`, `web/app/api/desktop/ai/chat/route.ts`, `app/cloud_ai.py`):**
+    Added multi-key pools (`GROQ_API_KEYS`, `CEREBRAS_API_KEYS`, `GEMINI_API_KEYS`, `OPENROUTER_API_KEYS`, `OPENAI_API_KEYS`), round-robin key rotation, automatic `429`/`401`/`403`/`402`/`404` cooldown & model/provider cascade across chat/STT/TTS/Vision, expanded closed-beta daily quotas (`60` messages, `40` voice turns, `150_000` tokens), `60/60 s` burst limit, and non-billable `toolContinuation` follow-ups.
+  - **Closed Beta Bug Reporting & Rewards (`web/lib/bugReports.ts`, `web/app/api/desktop/bugs/route.ts`, `web/app/api/beta/summary/route.ts`, `web/app/BetaRewardsCard.tsx`, `desktop/src/main/bugs.ts`, `BugReportModal.tsx`, `Home.tsx`):**
+    Added `Report bug` (`+pts`) Home button and `<BugReportModal />` supporting `desktopCapturer` 1-click capture, `Ctrl+V` paste, image upload (compressed to <= 3 screenshots), account-linked Postgres persistence (`kalki_beta_accounts`, `kalki_bug_reports`), server-verified points (`+25` base, `+15` detail/steps, `+20` screenshots, `+15` high/critical), tier progression (`Scout` → `Hunter` → `Sentinel` → `Founder Champion`), and web dashboard card (`BetaRewardsCard.tsx`).
+  - **Verification (`v2.0.0-beta.5`):** Full `pytest` suite exited `0` (1 opt-in skip in `tests/test_security_checkup.py:170`), `desktop` `typecheck` clean, `web` `tsc --noEmit` & Next.js `next build` clean, `0` source maps in `app.asar`, compiled `KALKI_Server.exe` endpoint smoke check (`200 OK`, no crash), and Edge Playwright captures verified across Music Island Notch (`Playing`/`Paused`/Bento), Home `Report bug` button, and `<BugReportModal />`.
+
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Owner PC Walkthrough & Vercel Production Sync (Next):** Deploy updated `web/` routes
-   (`/api/desktop/ai/chat`, `/api/desktop/ai/vision`) to Vercel for `https://www.getkalki.xyz`, and
-   test `v2.0.0-beta.4` on physical hardware (auto-retrying sidecar without `0xC0000005` crashes,
-   live Apple Music / Spotify Now Playing display in Bento Notch & Music Studio, pet-only SFX,
-   cursor-tracked Pet drag + poke-to-hide reactions, push-to-talk default, Discord auto-run guide,
-   and Memory search).
-2. **M8 · Plans & Payments (Next build milestone):** Set Free vs Pro tiers & pricing with the
-   owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and
-   Settings → Plan & billing.
-3. **M9 · Pre-Launch & Commercial Signing:** Set `KALKI_SENTRY_DSN` for live Sentry telemetry
-   when desired, enable Azure Trusted Signing when selling, and run closed beta → public launch.
+1. **Deploy `web/` & Distribute Closed Beta `v2.0.0-beta.5` (Next):** Merge PR `#19` / deploy `web/` to Vercel (`https://www.getkalki.xyz`) so `/api/desktop/bugs`, `/api/beta/summary`, and the multi-key failover pool go live; optionally set comma-separated `GROQ_API_KEYS`, `CEREBRAS_API_KEYS`, `GEMINI_API_KEYS`, and `OPENROUTER_API_KEYS` env vars on Vercel for 10–15 concurrent closed-beta testers, and install `v2.0.0-beta.5` on Windows to verify end-to-end.
+2. **M8 · Plans & Payments:** Set Free vs Pro tiers & pricing with the owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and Settings → Plan & billing.
+3. **M9 · Pre-Launch & Commercial Signing:** Set `KALKI_SENTRY_DSN` for live Sentry telemetry when desired, enable Azure Trusted Signing when selling, and run closed beta → public launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 

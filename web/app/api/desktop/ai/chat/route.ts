@@ -1,6 +1,6 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudAiConfigured, startCloudChatStream, type ChatMessage } from "@/lib/cloudAi";
-import { consumeQuota, recordTokens, refundQuota, todayKey } from "@/lib/quota";
+import { consumeQuota, getQuota, recordTokens, refundQuota, todayKey } from "@/lib/quota";
 import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_MESSAGES = 40;
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
 
-  const limited = await rateLimit(request, "ai_chat", 30, 60_000, userId);
+  const limited = await rateLimit(request, "ai_chat", 60, 60_000, userId);
   if (limited) return limited;
 
   if (!cloudAiConfigured()) {
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown; tools?: unknown; tool_choice?: unknown };
+  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown; tools?: unknown; tool_choice?: unknown; toolContinuation?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -63,16 +63,32 @@ export async function POST(request: Request) {
   }
 
   const day = todayKey();
-  const quota = await consumeQuota(userId, "chat");
-  if (!quota.ok) {
-    return Response.json(
-      {
-        error: `You've reached today's free limit (${quota.quota.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
-        code: "QUOTA_EXCEEDED",
-        quota: quota.quota,
-      },
-      { status: 429, headers: { "Cache-Control": "no-store" } },
-    );
+  const lastRole = messages[messages.length - 1]?.role;
+  const isToolContinuation = body.toolContinuation === true && lastRole === "tool";
+  if (isToolContinuation) {
+    const q = await getQuota(userId);
+    if (q.tokensUsed >= q.tokensLimit) {
+      return Response.json(
+        {
+          error: `You've reached today's free limit (${q.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
+          code: "QUOTA_EXCEEDED",
+          quota: q,
+        },
+        { status: 429, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  } else {
+    const quota = await consumeQuota(userId, "chat");
+    if (!quota.ok) {
+      return Response.json(
+        {
+          error: `You've reached today's free limit (${quota.quota.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
+          code: "QUOTA_EXCEEDED",
+          quota: quota.quota,
+        },
+        { status: 429, headers: { "Cache-Control": "no-store" } },
+      );
+    }
   }
 
   const maxTokens =
@@ -90,7 +106,7 @@ export async function POST(request: Request) {
   });
 
   if (!started) {
-    await refundQuota(userId, "chat", day);
+    if (!isToolContinuation) await refundQuota(userId, "chat", day);
     return Response.json(
       { error: "KALKI Cloud is busy right now. Please try again in a moment." },
       { status: 503, headers: { "Cache-Control": "no-store" } },

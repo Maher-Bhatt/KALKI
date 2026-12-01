@@ -756,7 +756,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                     "JSON:"
                 )
                 payload = json.dumps({
-                    "model": "llama-3.1-8b-instant",
+                    "model": _pick_groq_model(fast=True),
                     "messages": [
                         {"role": "system", "content": "You are a concise fact extractor that outputs raw JSON only."},
                         {"role": "user", "content": prompt}
@@ -848,7 +848,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                     "Return ONLY a JSON array [{\"topic\": \"...\", \"fact\": \"...\"}] or [].\n"
                     f"User: {user_text}\nAssistant: {reply_text[:300] if reply_text else ''}"
                 )
-                g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={urllib.parse.quote(gemini_key)}"
+                g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(gemini_key)}"
                 g_payload = json.dumps({
                     "contents": [{"parts": [{"text": g_prompt}]}],
                     "generationConfig": {"temperature": 0.1, "maxOutputTokens": 200},
@@ -2333,15 +2333,15 @@ def _open_apple_music():
     webbrowser.open("https://music.apple.com")
 
 
-def _apple_music(query=None, wait_seconds=4):
-    """Play music in Apple Music using GSMTC and real UI Automation Play clicking."""
+def _apple_music(query=None, wait_seconds=7.5):
+    """Play music in Apple Music using GSMTC and real UI Automation Play/Shuffle clicking."""
     if query:
         term = urllib.parse.quote(query)
         try:
             if not apple_music_installed():
                 raise OSError("not installed")
             os.startfile("musics://music.apple.com/search?term=" + term)  # opens in the Apple Music app
-            time.sleep(2.8)
+            time.sleep(3.2)
             if media_mod.play_app("AppleMusic") or media_mod.uia_play_app("Apple Music"):
                 return f"Opened Apple Music and started '{query}'."
         except (OSError, AttributeError):
@@ -2352,14 +2352,11 @@ def _apple_music(query=None, wait_seconds=4):
     _open_apple_music()
     deadline = time.time() + wait_seconds
     while time.time() < deadline:
-        time.sleep(1.2)
-        played = media_mod.play_app("AppleMusic")
-        if played:
+        time.sleep(1.0)
+        if media_mod.play_app("AppleMusic") is True:
             return "Opened Apple Music and started playing."
         if media_mod.uia_play_app("Apple Music"):
-            return "Opened Apple Music and clicked Play."
-        if played is False:
-            break
+            return "Opened Apple Music and started playing."
     return "Opened Apple Music. It didn't start playing on its own, so press play there."
 
 
@@ -3633,12 +3630,7 @@ _HARD_HINTS = (
 def pick_model(text):
     """Route simple/short turns to the fast 8B model and hard/technical turns
     to the heavy model — snappy chat, full power when it matters."""
-    fast_model = "llama-3.1-8b-instant"
-    # Find a fast model dynamically if available
-    for m in AVAILABLE_GROQ_MODELS:
-        if "8b" in m.lower():
-            fast_model = m
-            break
+    fast_model = _pick_groq_model(fast=True)
 
     if not getattr(config, "SMART_ROUTING", True):
         return STATE["model"]
@@ -4415,6 +4407,29 @@ NO_PROVIDER_MESSAGE = (
 _PROVIDER_FAILURES = {}
 _CIRCUIT_BREAKER_SECONDS = 600
 
+_NON_CHAT_GROQ_HINTS = ("whisper", "orpheus", "prompt-guard", "guard", "tts", "safeguard")
+
+
+def _chat_groq_models():
+    return [m for m in AVAILABLE_GROQ_MODELS if not any(h in m.lower() for h in _NON_CHAT_GROQ_HINTS)]
+
+
+def _pick_groq_model(fast=True):
+    """Select an available Groq chat model, avoiding TTS/whisper/guard entries."""
+    models = _chat_groq_models()
+    if models:
+        prefs = (
+            ("llama-3.1-8b-instant", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-120b")
+            if fast
+            else ("qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant")
+        )
+        for cand in prefs:
+            if cand in models:
+                return cand
+        return models[0]
+    return "llama-3.1-8b-instant" if fast else "llama-3.3-70b-versatile"
+
+
 def is_provider_healthy(provider_name):
     last_fail = _PROVIDER_FAILURES.get(provider_name, 0)
     return (time.time() - last_fail) >= _CIRCUIT_BREAKER_SECONDS
@@ -4437,8 +4452,9 @@ def resolve_auto_model(last_user):
     if not (has_gemini or has_openai or has_groq or has_anthropic):
         return "kalki-cloud" if cloud_ai.configured() else "ollama"
     
-    # Preferred Groq fallback model from available models
-    best_groq = "qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "llama-3.1-8b-instant")
+    # Preferred Groq fallback model from available chat models
+    best_groq = _pick_groq_model(fast=False)
+    fast_groq = _pick_groq_model(fast=True)
     
     if "gemini" in low_prompt and has_gemini:
         return "gemini-2.5-flash"
@@ -4450,7 +4466,7 @@ def resolve_auto_model(last_user):
         is_complex = any(k in low_prompt for k in _HARD_HINTS) or "```" in (last_user or "") or len(low_prompt.split()) > 14
         # Smarter Auto: prefer what scored best in the latest benchmark, and skip an AI that keeps failing.
         candidates = (["gemini-2.5-flash"] if has_gemini else []) + ([best_groq] if has_groq else []) \
-            + (["gpt-4o-mini"] if has_openai else []) + (["llama-3.1-8b-instant"] if has_groq and not is_complex else [])
+            + (["gpt-4o-mini"] if has_openai else []) + ([fast_groq] if has_groq and not is_complex and fast_groq != best_groq else [])
         try:
             learned = learning.preferred_model(candidates, is_complex)
         except Exception as e:
@@ -4462,12 +4478,12 @@ def resolve_auto_model(last_user):
             if has_gemini: return "gemini-2.5-flash"
             elif has_openai: return "gpt-4o"
             elif has_groq: return best_groq
-            else: return "ollama"
+            else: return "kalki-cloud" if cloud_ai.configured() else "ollama"
         else:
             if has_gemini: return "gemini-2.5-flash"
-            elif has_groq: return best_groq
+            elif has_groq: return fast_groq
             elif has_openai: return "gpt-4o-mini"
-            else: return "ollama"
+            else: return "kalki-cloud" if cloud_ai.configured() else "ollama"
 
 # ── Skills, learning and research ────────────────────────────────────────────
 
@@ -4721,7 +4737,7 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
         "temperature": 0.7,
         "stream": True,
     }
-    if disable_thinking:
+    if disable_thinking and ("gemini" in str(model).lower() or "qwen" in str(model).lower()):
         payload_dict["reasoning_effort"] = "none"
     if tools and depth < max_depth:
         payload_dict["tools"] = tools
@@ -4803,7 +4819,7 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
 
 def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_depth=2):
     tool_calls_acc = {}
-    for ev in cloud_ai.stream_chat_events(messages, fast=fast, tools=tools if depth < max_depth else None):
+    for ev in cloud_ai.stream_chat_events(messages, fast=fast, tools=tools if depth < max_depth else None, tool_continuation=(depth > 0)):
         tok = ev.get("token")
         if isinstance(tok, str) and tok:
             yield tok
@@ -4852,7 +4868,7 @@ def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_d
         )
 
 
-def ask_ai_stream(user_messages, _depth=0, _forced_model=None):
+def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
     """Yields AI tokens for stream. Supports streamed tool calls & fast voice routing."""
     voice_mode = bool(getattr(_turn_ctx, "voice_mode", False))
     last_user = ""
@@ -4968,18 +4984,27 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None):
             if got_any:
                 return
         except Exception as e_gem:
-            log(f"[GeminiStream] Model {gemini_model} failed: {e_gem}. Falling back to Groq...")
+            log(f"[GeminiStream] Model {gemini_model} failed: {e_gem}. Falling back...")
             mark_provider_failed("gemini")
 
-        best_groq = "llama-3.1-8b-instant" if voice_mode else ("qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "llama-3.1-8b-instant"))
-        if _depth < 1 and is_provider_healthy("groq") and getattr(config, "GROQ_API_KEY", "") and not getattr(config, "GROQ_API_KEY", "").startswith("PASTE_"):
+        tried = set(_tried or ()) | {"gemini"}
+        best_groq = _pick_groq_model(fast=voice_mode)
+        if _depth < 2 and "groq" not in tried and is_provider_healthy("groq") and getattr(config, "GROQ_API_KEY", "") and not getattr(config, "GROQ_API_KEY", "").startswith("PASTE_"):
             try:
                 log(f"Falling back from Gemini to Groq model: {best_groq}")
-                for token in ask_ai_stream(user_messages, _depth=_depth + 1, _forced_model=best_groq):
+                for token in ask_ai_stream(user_messages, _depth=_depth + 1, _forced_model=best_groq, _tried=tried):
                     yield token
                 return
             except Exception as e:
                 log(f"the backup model failed too: {e}")
+        if _depth < 2 and "kalki-cloud" not in tried and cloud_ai.configured():
+            try:
+                log("Falling back from Gemini to KALKI Cloud...")
+                for token in ask_ai_stream(user_messages, _depth=_depth + 1, _forced_model="kalki-cloud", _tried=tried):
+                    yield token
+                return
+            except Exception as e_cloud:
+                log(f"KALKI Cloud fallback failed too: {e_cloud}")
         yield "I experienced a temporary interruption reaching the AI models. Your local desktop tools are still operational — check your API quota or network connection."
         return
 
@@ -4989,10 +5014,12 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None):
     else:
         api_url = "https://api.groq.com/openai/v1/chat/completions"
         headers["Authorization"] = f"Bearer {config.GROQ_API_KEY}"
+        chat_models = _chat_groq_models()
         if voice_mode and "70b" not in chosen and not getattr(_turn_ctx, "prefer_heavy", False):
-            chosen = "llama-3.1-8b-instant"
-        elif chosen not in AVAILABLE_GROQ_MODELS and AVAILABLE_GROQ_MODELS:
-            chosen = "llama-3.1-8b-instant" if voice_mode else ("qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else AVAILABLE_GROQ_MODELS[0])
+            if chosen not in chat_models or "qwen" in chosen.lower():
+                chosen = _pick_groq_model(fast=True)
+        elif chat_models and chosen not in chat_models:
+            chosen = _pick_groq_model(fast=voice_mode)
 
     try:
         yield from _stream_openai_with_tools(
@@ -5000,7 +5027,7 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None):
             headers,
             chosen,
             msgs,
-            disable_thinking=(voice_mode and "qwen" in chosen.lower()),
+            disable_thinking=(voice_mode and ("qwen" in chosen.lower() or chosen.startswith("gemini"))),
             tools=all_tools,
             timeout=45,
         )
@@ -5008,12 +5035,18 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None):
         log(f"Cloud stream failed for {chosen}: {e}")
         provider_name = "gemini" if chosen.startswith("gemini") else "openai" if chosen.startswith("gpt") else "anthropic" if chosen.startswith("claude") else "groq"
         mark_provider_failed(provider_name)
+        tried = set(_tried or ()) | {provider_name}
         has_gemini = bool(getattr(config, "GEMINI_API_KEY", "") and not getattr(config, "GEMINI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("gemini")
         has_openai = bool(getattr(config, "OPENAI_API_KEY", "") and not getattr(config, "OPENAI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("openai")
-        fallback = "gemini-2.5-flash" if has_gemini and not chosen.startswith("gemini") else "gpt-4o-mini" if has_openai and not chosen.startswith("gpt") else "ollama"
-        if _depth < 1 and fallback != chosen:
+        fallback = (
+            "gemini-2.5-flash" if has_gemini and "gemini" not in tried and not chosen.startswith("gemini")
+            else "gpt-4o-mini" if has_openai and "openai" not in tried and not chosen.startswith("gpt")
+            else "kalki-cloud" if cloud_ai.configured() and "kalki-cloud" not in tried and chosen != "kalki-cloud"
+            else ("ollama" if "ollama" not in tried and _ollama_reachable() else "")
+        )
+        if _depth < 2 and fallback and fallback != chosen:
             log(f"Falling back from {chosen} to {fallback}...")
-            for token in ask_ai_stream(user_messages, _depth=_depth + 1, _forced_model=fallback):
+            for token in ask_ai_stream(user_messages, _depth=_depth + 1, _forced_model=fallback, _tried=tried):
                 yield token
             return
         yield "Unable to reach the active AI provider right now. Check your network or API key in Settings."
@@ -5075,7 +5108,7 @@ def ask_ai(user_messages, force_search=False):
         except Exception as e:
             log(f"Gemini failed: {e}. Falling back to default Groq...")
             mark_provider_failed("gemini")
-            chosen = "llama-3.1-8b-instant"
+            chosen = _pick_groq_model(fast=True)
 
     if chosen.startswith("gpt-"):
         try:
@@ -5083,7 +5116,7 @@ def ask_ai(user_messages, force_search=False):
         except Exception as e:
             log(f"OpenAI failed: {e}. Falling back to default Groq...")
             mark_provider_failed("openai")
-            chosen = "llama-3.1-8b-instant"
+            chosen = _pick_groq_model(fast=True)
 
     if chosen.startswith("claude-"):
         try:
@@ -5091,7 +5124,7 @@ def ask_ai(user_messages, force_search=False):
         except Exception as e:
             log(f"Anthropic failed: {e}. Falling back to default Groq...")
             mark_provider_failed("anthropic")
-            chosen = "llama-3.1-8b-instant"
+            chosen = _pick_groq_model(fast=True)
 
     if chosen == "ollama":
         try:
@@ -5100,20 +5133,20 @@ def ask_ai(user_messages, force_search=False):
             log(f"Ollama failed: {e}")
 
     groq_err = None
-    if config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE":
+    if is_provider_healthy("groq") and config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE":
         try:
-            g_model = chosen if chosen in AVAILABLE_GROQ_MODELS else pick_model(last_user)
+            chat_models = _chat_groq_models()
+            g_model = chosen if chosen in chat_models else _pick_groq_model(fast=True)
             return ask_groq(msgs, model=g_model)
         except urllib.error.HTTPError as e:
             try: body = e.read().decode("utf-8", "replace")[:300]
             except Exception: body = ""
-            if e.code in (400, 404) and chosen != "llama-3.1-8b-instant":
+            mark_provider_failed("groq")
+            alt_groq = _pick_groq_model(fast=False)
+            if e.code in (400, 404) and alt_groq != chosen:
                 log(f"Groq {e.code} on {STATE['model']}: {body}")
-                old = STATE["model"]
-                STATE["model"] = "llama-3.1-8b-instant"
                 try:
-                    reply = ask_groq(msgs, model="llama-3.1-8b-instant")
-                    return reply + f" (Switched off {old} - that model is no longer available.)"
+                    return ask_groq(msgs, model=alt_groq)
                 except Exception as e2:
                     groq_err = f"{e.code} {body}"
                     log(f"Groq retry also failed: {e2}")
@@ -5121,10 +5154,17 @@ def ask_ai(user_messages, force_search=False):
                 groq_err = f"{e.code} {body}"
                 log(f"Groq HTTP {e.code}: {body}")
         except Exception as e:
+            mark_provider_failed("groq")
             groq_err = str(e)
             log(f"[Groq failed] {e}")
     else:
         groq_err = "no API key set"
+
+    if cloud_ai.configured():
+        try:
+            return cloud_ai.ask_chat(msgs, fast=True)
+        except Exception as exc_cloud:
+            log(f"[KALKI Cloud fallback failed] {exc_cloud}")
 
     try:
         return ask_ollama(msgs)

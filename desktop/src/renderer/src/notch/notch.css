@@ -11,11 +11,16 @@
     0 0 0 0.5px rgba(245, 158, 11, 0.16),
     inset 0 -1px 0 rgba(255, 255, 255, 0.06);
   transition:
-    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 320ms cubic-bezier(0.32, 1.18, 0.52, 1),
+    height 320ms cubic-bezier(0.32, 1.18, 0.52, 1),
     border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 200ms ease,
     box-shadow 260ms ease;
+}
+
+.notch-shell.is-music {
+  border-color: rgba(247, 200, 115, 0.24);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.68), 0 0 18px rgba(245, 158, 11, 0.14);
 }
 
 .notch-shell.is-open {
@@ -96,23 +101,38 @@
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
 }
 
-.notch-eq {
+.notch-eq, .notch-eq-5 {
   display: inline-flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 2px;
-  height: 10px;
+  height: 14px;
 }
 .notch-eq-bar {
-  width: 2px;
+  width: 2.5px;
   border-radius: 999px;
-  background: #f7c873;
-  animation: notch-eq-bounce 0.72s ease-in-out infinite alternate;
+  background: linear-gradient(180deg, #ffe3b8 0%, #f59e0b 100%);
+  animation: notch-eq-bounce 0.62s ease-in-out infinite alternate;
 }
-.notch-eq-bar:nth-child(2) { animation-delay: 0.18s; }
-.notch-eq-bar:nth-child(3) { animation-delay: 0.36s; }
+.notch-eq-5.is-apple .notch-eq-bar {
+  background: linear-gradient(180deg, #ff7a93 0%, #fb3f5c 100%);
+}
+.notch-eq-5.is-spotify .notch-eq-bar {
+  background: linear-gradient(180deg, #7df0a9 0%, #22c55e 100%);
+}
+.notch-eq-bar:nth-child(2) { animation-duration: 0.78s; animation-delay: 0.14s; }
+.notch-eq-bar:nth-child(3) { animation-duration: 0.54s; animation-delay: 0.28s; }
+.notch-eq-bar:nth-child(4) { animation-duration: 0.84s; animation-delay: 0.08s; }
+.notch-eq-bar:nth-child(5) { animation-duration: 0.66s; animation-delay: 0.22s; }
 @keyframes notch-eq-bounce {
-  from { height: 3px; opacity: 0.65; }
-  to { height: 10px; opacity: 1; }
+  0% { height: 3px; opacity: 0.62; }
+  100% { height: 13px; opacity: 1; }
+}
+.notch-art-spin {
+  animation: notch-disc-spin 9s linear infinite;
+}
+@keyframes notch-disc-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 @keyframes notch-peek {
   from { transform: translateY(-8px) scale(0.7); opacity: 0; }
