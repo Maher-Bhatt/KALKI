@@ -232,6 +232,109 @@ export async function getBugDashboard(
   };
 }
 
+export interface AdminBugReportItem {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  title: string;
+  category: string;
+  severity: string;
+  description: string;
+  steps: string;
+  appVersion: string;
+  osInfo: string;
+  diagnostics: Record<string, unknown>;
+  screenshots: string[];
+  screenshotCount: number;
+  pointsAwarded: number;
+  status: string;
+  createdAt: number;
+}
+
+const VALID_BUG_STATUSES = new Set<string>(["submitted", "reviewing", "fixed", "wontfix"]);
+
+export async function listAllBugReportsForAdmin(limit = 150): Promise<AdminBugReportItem[]> {
+  await ensureSchema();
+  const sql = db();
+  const rows = (await sql`
+    SELECT id, user_id, user_email, user_name, title, category, severity,
+           description, steps, app_version, os_info, diagnostics, screenshots,
+           screenshot_count, points_awarded, status, created_at
+    FROM kalki_bug_reports
+    ORDER BY created_at DESC
+    LIMIT ${Math.max(1, Math.min(300, limit))}
+  `) as Array<Record<string, unknown>>;
+
+  return rows.map((r) => {
+    const rawShots = Array.isArray(r.screenshots) ? r.screenshots : [];
+    const safeShots = rawShots.filter((s): s is string => typeof s === "string" && DATA_IMAGE_RE.test(s.trim()));
+    const rawDiag = r.diagnostics && typeof r.diagnostics === "object" && !Array.isArray(r.diagnostics)
+      ? (r.diagnostics as Record<string, unknown>)
+      : {};
+    return {
+      id: String(r.id ?? ""),
+      userId: String(r.user_id ?? ""),
+      userEmail: String(r.user_email ?? ""),
+      userName: String(r.user_name ?? ""),
+      title: String(r.title ?? ""),
+      category: String(r.category ?? "ui"),
+      severity: String(r.severity ?? "medium"),
+      description: String(r.description ?? ""),
+      steps: String(r.steps ?? ""),
+      appVersion: String(r.app_version ?? ""),
+      osInfo: String(r.os_info ?? ""),
+      diagnostics: rawDiag,
+      screenshots: safeShots,
+      screenshotCount: Number(r.screenshot_count ?? safeShots.length),
+      pointsAwarded: Number(r.points_awarded ?? 0),
+      status: String(r.status ?? "submitted"),
+      createdAt: Number(r.created_at ?? 0),
+    };
+  });
+}
+
+export async function listBetaAccountsForAdmin(limit = 200): Promise<BetaAccountSummary[]> {
+  await ensureSchema();
+  const sql = db();
+  const rows = (await sql`
+    SELECT user_id, email, display_name, total_points, reports_count
+    FROM kalki_beta_accounts
+    ORDER BY total_points DESC, updated_at DESC
+    LIMIT ${Math.max(1, Math.min(500, limit))}
+  `) as Array<Record<string, unknown>>;
+
+  return rows.map((r) => {
+    const totalPoints = Number(r.total_points ?? 0);
+    const meta = tierInfo(totalPoints);
+    return {
+      userId: String(r.user_id ?? ""),
+      email: String(r.email ?? ""),
+      displayName: String(r.display_name ?? ""),
+      totalPoints,
+      reportsCount: Number(r.reports_count ?? 0),
+      tier: meta.tier,
+      nextTier: meta.nextTier,
+      nextTierAt: meta.nextTierAt,
+    };
+  });
+}
+
+export async function updateBugReportStatus(id: string, status: string): Promise<boolean> {
+  const cleanId = String(id || "").trim();
+  const cleanStatus = String(status || "").trim().toLowerCase();
+  if (!cleanId || !VALID_BUG_STATUSES.has(cleanStatus)) return false;
+  await ensureSchema();
+  const sql = db();
+  const res = (await sql`
+    UPDATE kalki_bug_reports
+    SET status = ${cleanStatus}
+    WHERE id = ${cleanId}
+    RETURNING id
+  `) as Array<{ id: string }>;
+  return Boolean(res[0]?.id);
+}
+
 export async function createBugReport(
   user: { userId: string; email: string; displayName: string },
   cleanData: ReturnType<typeof sanitizeBugPayload> & { ok: true },
