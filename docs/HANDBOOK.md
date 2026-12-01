@@ -321,13 +321,27 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     `QUIET_HOURS_*` schedule, rolling per-minute proactive alert/SFX rate caps, `quietActive`
     in `/api/status`, and Settings → Alerts controls (`628 passed, 1 skipped`).
 
+  - Windows Packaging, Sidecar & Updater (`tools/build_sidecar.py`, `app/runtime_paths.py`,
+    `app/server.py`, `app/orchestrator.py`, `app/workflows.py`, `desktop/electron-builder.yml`,
+    `desktop/scripts/afterPack.mjs`, `desktop/src/main/updater.ts`, `desktop/src/main/index.ts`):
+    lean multi-EXE PyInstaller `--onedir` sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`),
+    read-only install safe per-user `%APPDATA%\KALKI` config/data bootstrap (`store_build.txt`),
+    `KALKI_PORT` override, `@electron/fuses` security lock on `KALKI.exe`, `kalki://` protocol,
+    `electron-updater` GitHub Releases wiring (active when packaged), and built Windows x64
+    installers (`KALKI-2.0.0-alpha.1-win-x64.exe` 218.72 MB, `KALKI-2.0.0-alpha.1-win-x64.msi`
+    221.39 MB). Verified packaged `KALKI.exe` booting `KALKI_Server.exe` cleanly (`{"ok":true}`)
+    in an isolated sandbox profile (`628 passed, 1 skipped`, `desktop` typecheck, `web` tsc).
+
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M7 Packaging & Updates (Next):** Lean PyInstaller `--onedir` sidecar (`KALKI_Server.exe` &
-   `KALKI_Listener.exe`), `electron-builder` NSIS `.exe` & `.msi` Windows installers with `kalki://`
-   protocol registration, Electron fuses lock, and `electron-updater` GitHub Releases wiring, plus
-   full multi-DPI (100/125/150 %) & live PC walkthrough before final build.
-2. **M8–M9:** Razorpay + Lemon Squeezy → launch.
+1. **Owner PC Walkthrough & M6/M7 Sign-off (Next):** Install/run the built NSIS `.exe` or
+   `.msi` (or live `npm --prefix desktop run dev` + `npm --prefix web run dev`) to exercise full
+   Clerk login, voice onboarding, wake word, music playback, routines, notch/pet multi-monitor
+   behavior, and Neon sync end-to-end on real hardware.
+2. **M7 Release Hardening:** Wire opt-in Sentry crash reporting, test live GitHub Releases
+   auto-update against a published pre-release tag, and enable Azure Trusted Signing before
+   commercial launch.
+3. **M8–M9:** Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 

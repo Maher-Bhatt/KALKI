@@ -21,7 +21,20 @@ import safe_json
 import vision
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-PLAYLISTS_PATH = os.path.join(BASE_DIR, "data", "playlists.json")
+
+
+def _writable_data_dir() -> str:
+    sandbox = os.environ.get("KALKI_SANDBOX_DATA_DIR", "").strip()
+    if sandbox:
+        return os.path.abspath(sandbox)
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~\\AppData\\Roaming")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "KALKI", "data")
+
+
+PLAYLISTS_PATH = os.path.join(_writable_data_dir(), "playlists.json")
 
 _media_lock = threading.Lock()
 _active_builtin_track: Dict[str, Any] = {

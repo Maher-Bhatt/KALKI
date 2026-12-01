@@ -13,7 +13,20 @@ import safe_json
 ACTIVE_STATE = None
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CUSTOM_ROUTINES_PATH = os.path.join(BASE_DIR, "data", "custom_routines.json")
+
+
+def _writable_data_dir() -> str:
+    sandbox = os.environ.get("KALKI_SANDBOX_DATA_DIR", "").strip()
+    if sandbox:
+        return os.path.abspath(sandbox)
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~\\AppData\\Roaming")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "KALKI", "data")
+
+
+CUSTOM_ROUTINES_PATH = os.path.join(_writable_data_dir(), "custom_routines.json")
 
 MODE_AUDIO_PROFILES = {
     "gaming": {

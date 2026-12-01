@@ -17,6 +17,7 @@ import {
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
+import { initUpdater } from './updater'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth'
 
@@ -666,6 +667,7 @@ async function boot(): Promise<void> {
   watchIdle()
   watchOverlayHits()
   screen.on('display-metrics-changed', () => windows.notch?.setBounds(notchBounds()))
+  initUpdater()
 }
 
 // ── Account gate ─────────────────────────────────────────────────────────────

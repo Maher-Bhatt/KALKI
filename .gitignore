@@ -100,4 +100,7 @@ app/ui/fonts/*.woff
 
 # Dev sandbox data
 tools/dev/kalki_sandbox_data/
+desktop/build/
+desktop/dist/
+desktop/out/
 .neon
