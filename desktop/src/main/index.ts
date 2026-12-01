@@ -20,6 +20,7 @@ import {
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
 import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
+import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer'
 
@@ -754,6 +755,9 @@ function registerIpc(): void {
   ipcMain.handle('kalki:diagnostics:get', () => diagnosticsState())
   ipcMain.handle('kalki:diagnostics:openFolder', () => { openCrashFolder(); return true })
   ipcMain.handle('kalki:diagnostics:clear', () => clearCrashLogs())
+  ipcMain.handle('kalki:bugs:summary', () => getBugDashboard({ sidecarPhase: sidecar.state.phase }))
+  ipcMain.handle('kalki:bugs:submit', (_e, payload: unknown) => submitBugReport(payload, sidecar.state.phase))
+  ipcMain.handle('kalki:bugs:captureScreen', () => captureBugScreenshot())
   ipcMain.handle('kalki:guide:getState', () => latestGuideState)
   ipcMain.handle('kalki:guide:start', (_e, goal: unknown) => {
     const { physicalBounds } = resolveTargetDisplay()

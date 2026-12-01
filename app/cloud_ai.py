@@ -114,6 +114,7 @@ def stream_chat_events(
     fast: bool = False,
     max_tokens: int = 1024,
     tools: Any = None,
+    tool_continuation: bool = False,
 ) -> Iterator[Dict[str, Any]]:
     """Stream structured events ({'token': ...} or {'tool_calls': [...]}) from /api/desktop/ai/chat."""
     url, token = _session()
@@ -125,6 +126,8 @@ def stream_chat_events(
         "fast": bool(fast),
         "maxTokens": int(max_tokens),
     }
+    if tool_continuation:
+        body_dict["toolContinuation"] = True
     if tools:
         body_dict["tools"] = tools
         body_dict["tool_choice"] = "auto"

@@ -77,6 +77,42 @@ interface State {
   refreshThreads(): Promise<void>
 }
 
+const windowKind = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('win') || 'main'
+  } catch {
+    return 'main'
+  }
+})()
+
+function dedupeMessages(items: Message[]): Message[] {
+  const out: Message[] = []
+  for (let i = 0; i < items.length; i++) {
+    const m = items[i]
+    const prev = out[out.length - 1]
+    if (prev && prev.role === m.role && (prev.content || '').trim() === (m.content || '').trim() && Math.abs((m.ts || 0) - (prev.ts || 0)) < 5000) {
+      continue
+    }
+    // Collapse back-to-back identical (user, assistant) duplicate pairs created by multi-window exchange saves
+    if (
+      m.role === 'user' &&
+      i + 1 < items.length &&
+      items[i + 1].role === 'assistant' &&
+      out.length >= 2 &&
+      out[out.length - 2].role === 'user' &&
+      out[out.length - 1].role === 'assistant' &&
+      (out[out.length - 2].content || '').trim() === (m.content || '').trim() &&
+      (out[out.length - 1].content || '').trim() === (items[i + 1].content || '').trim() &&
+      Math.abs((m.ts || 0) - (out[out.length - 2].ts || 0)) < 5000
+    ) {
+      i += 1
+      continue
+    }
+    out.push(m)
+  }
+  return out
+}
+
 export const useStore = create<State>((set, get) => ({
   sidecar: { phase: 'starting', port: 0, owned: false, detail: '' },
   status: null,
@@ -112,7 +148,7 @@ export const useStore = create<State>((set, get) => ({
     if (hit) {
       set({
         threadId: hit.id,
-        messages: Array.isArray(hit.messages) ? hit.messages : [],
+        messages: Array.isArray(hit.messages) ? dedupeMessages(hit.messages) : [],
         recentThreads: sorted.slice(0, 12),
         homeMode: 'chat',
       })
@@ -156,6 +192,7 @@ function finish(id: string, end: ChatEnd): void {
 
 /** Keep the conversation in KALKI's history, so it's there in the classic app and for voice. */
 async function saveThread(): Promise<void> {
+  if (windowKind !== 'main') return
   const { threadId, messages } = useStore.getState()
   const first = messages.find((m) => m.role === 'user')
   if (!first) return
@@ -202,7 +239,7 @@ async function restoreRecentConversations(): Promise<void> {
     if (st.messages.length === 0 && Array.isArray(newest.messages) && newest.messages.length > 0) {
       useStore.setState({
         threadId: newest.id,
-        messages: newest.messages,
+        messages: dedupeMessages(newest.messages),
       })
     }
     return
@@ -274,15 +311,28 @@ export function startStore(): void {
       const botLine = String(ex?.reply || '').trim()
       if ((seqNum < 0 || seqNum !== lastExchangeSeq) && (userLine || botLine) && !state.streamingId) {
         if (seqNum >= 0) lastExchangeSeq = seqNum
-        const appended: Message[] = []
-        if (userLine) appended.push({ id: uid('m_'), role: 'user', content: userLine, ts: Date.now(), done: true })
-        if (botLine) appended.push({ id: uid('m_'), role: 'assistant', content: botLine, ts: Date.now(), done: true })
-        if (appended.length > 0) {
-          useStore.setState((s) => ({
-            messages: [...s.messages, ...appended],
-            ...(ex?.threadId && s.messages.length === 0 ? { threadId: ex.threadId } : {}),
-          }))
-          void saveThread()
+        const curMsgs = useStore.getState().messages
+        const lastBot = curMsgs[curMsgs.length - 1]
+        const lastUser = curMsgs[curMsgs.length - 2]
+        const alreadyTrailing =
+          Boolean(userLine && botLine && lastUser?.role === 'user' && lastBot?.role === 'assistant'
+            && lastUser.content.trim() === userLine && lastBot.content.trim() === botLine)
+        if (!alreadyTrailing) {
+          const nowTs = Date.now()
+          const appended: Message[] = []
+          if (userLine) appended.push({ id: uid('m_'), role: 'user', content: userLine, ts: nowTs, done: true })
+          if (botLine) appended.push({ id: uid('m_'), role: 'assistant', content: botLine, ts: nowTs, done: true })
+          if (appended.length > 0) {
+            useStore.setState((s) => ({
+              messages: dedupeMessages([...s.messages, ...appended]),
+              ...(ex?.threadId && s.messages.length === 0 ? { threadId: ex.threadId } : {}),
+            }))
+          }
+        }
+        // Backend _share_exchange already wrote this exchange to SQLite: only refresh sidebar & sync once from main.
+        if (windowKind === 'main') {
+          void useStore.getState().refreshThreads()
+          void kalki().sync.now()
         }
       }
     }

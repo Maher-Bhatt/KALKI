@@ -26,9 +26,9 @@ function envInt(name: string, fallback: number): number {
 
 export function quotaLimits() {
   return {
-    messages: envInt("KALKI_FREE_DAILY_MESSAGES", 30),
-    voice: envInt("KALKI_FREE_DAILY_VOICE", 20),
-    tokens: envInt("KALKI_FREE_DAILY_TOKENS", 60_000),
+    messages: envInt("KALKI_FREE_DAILY_MESSAGES", 60),
+    voice: envInt("KALKI_FREE_DAILY_VOICE", 40),
+    tokens: envInt("KALKI_FREE_DAILY_TOKENS", 150_000),
   };
 }
 

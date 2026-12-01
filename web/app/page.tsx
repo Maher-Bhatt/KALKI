@@ -1,5 +1,6 @@
 import { Show, SignUpButton } from "@clerk/nextjs";
 import { Suspense } from "react";
+import { BetaRewardsCard } from "./BetaRewardsCard";
 
 /** The account site's front door. Plans, billing and downloads come later. */
 export default function Home() {
@@ -17,6 +18,7 @@ export default function Home() {
           </SignUpButton>
         </Show>
         <Show when="signed-in">
+          <BetaRewardsCard />
           <p className="rounded-xl bg-white/5 px-4 py-2.5 text-sm text-neutral-300 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
             You&apos;re signed in. Open the KALKI app and choose <span className="text-[#efe3cf]">Sign in</span> to connect it.
           </p>

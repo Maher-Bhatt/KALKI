@@ -135,6 +135,35 @@ export interface UpdateState {
   detail: string
 }
 
+export interface BugAccountSummary {
+  userId: string
+  email: string
+  displayName: string
+  totalPoints: number
+  reportsCount: number
+  tier: string
+  nextTier: string | null
+  nextTierAt: number | null
+}
+
+export interface BugReportSummaryItem {
+  id: string
+  title: string
+  category: string
+  severity: string
+  pointsAwarded: number
+  screenshotCount: number
+  status: string
+  createdAt: number
+}
+
+export interface BugDashboardData {
+  signedIn?: boolean
+  account?: BugAccountSummary
+  recentReports?: BugReportSummaryItem[]
+  error?: string
+}
+
 export interface DiagnosticsState {
   enabled: boolean
   sentryConfigured: boolean
@@ -245,6 +274,11 @@ interface KalkiBridge {
     setAutoRun?(enabled: boolean): Promise<unknown>
     stop(): Promise<unknown>
     onState(fn: (s: GuideState) => void): () => void
+  }
+  bugs?: {
+    summary(): Promise<{ ok: boolean } & BugDashboardData>
+    submit(payload: unknown): Promise<{ ok: boolean; report?: BugReportSummaryItem } & BugDashboardData>
+    captureScreen(): Promise<{ ok: boolean; dataUrl?: string; error?: string }>
   }
 }
 
