@@ -698,6 +698,25 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         snap3 = client.post("/api/memory/sync_snapshot", headers=AUTH_HEADERS, json={}).json()["memories"]
         self.assertFalse(any(m["id"] == "mem_sync_test_001" for m in snap3))
 
+    def test_listener_speech_band_gate_filters_clicks_and_silence(self):
+        import struct as _struct
+        import wake_detect
+
+        class _FakeAudio:
+            def __init__(self, samples):
+                self._raw = _struct.pack(f"<{len(samples)}h", *samples)
+
+            def get_raw_data(self, convert_rate=16000, convert_width=2):
+                return self._raw
+
+        silence = _FakeAudio([0] * 4800)  # 300 ms silence
+        short_click = _FakeAudio([4000] * 160)  # 10 ms impulse
+        voiced = _FakeAudio([1200 if (i % 40) < 20 else -1200 for i in range(4800)])  # 300 ms speech-level energy
+
+        self.assertFalse(wake_detect.is_probable_speech(silence))
+        self.assertFalse(wake_detect.is_probable_speech(short_click))
+        self.assertTrue(wake_detect.is_probable_speech(voiced))
+
 
 if __name__ == "__main__":
     unittest.main()

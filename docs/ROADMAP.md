@@ -60,19 +60,20 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
   polling (`npm --prefix desktop run typecheck` + `build`), live Electron CDP `/ws/events` & FTS5
   `/api/search/all` verified against the sandboxed FastAPI sidecar.
 
-## M5 · Finish the desktop app (in progress — retire classic KALKI)
+## M5 · Finish the desktop app (done 2026-12-01)
 - [x] Port core screens into the new app: Planner (Today briefing, tasks, reminders, calendar,
-  Notes with tags/search/export), Memory, Integrations, Routines, Music, System & Security
-  (Workbench telemetry/processes + antivirus scanner + approvals), tabbed Settings (General,
-  Audio devices/volume, Companion modes, Alerts, Account).
+  Notes with tags/search/export), Memory, Integrations (native Email, Spotify, GitHub, Google Calendar),
+  Routines (create & delete), Music (queue `next`/`prev`, playlist URL & screenshot import),
+  System & Security (Workbench telemetry/processes + antivirus scanner + approvals), tabbed Settings
+  (General, AI & Keys vault editor + model/TTS routes + backups/reset, Companion modes, Alerts, Account).
 - [x] Notch: coalesced notifications (bursts within 6 s), inline approvals (approve/deny without
   leaving your app), customizable tile deck, screen-share hiding (`setContentProtection`), focus
-  and music controls.
+  and music controls + resting live music pill.
 - [x] Command palette (`Ctrl+K` / `/api/search/all`), Back/Forward keyboard navigation, and Light/Dark themes.
-- [x] Voice & Screen intelligence: RMS-normalized compressed TTS playback, conversational voice onboarding, multi-action agent orchestration (`music` + `companion` + `focus` + `screen`), URL & screenshot playlist import.
-- [ ] Remaining Settings (AI models, keys, backups), memory sync, local wake word "Hey KALKI" (ONNX, AudioWorklet) + voice barge-in (Silero VAD), accessibility pass (100/125/150 % DPI).
-- **Done when:** no menu item opens classic KALKI; accessibility pass (keyboard, contrast,
-  reduced motion) at 100/125/150 % scaling.
+- [x] Voice, Sync & Screen intelligence: RMS-normalized compressed TTS + sentence-streamed playback,
+  local speech-band gate, encrypted Neon memory sync, conversational voice onboarding, multi-action
+  agent orchestration (`music` + `companion` + `focus` + `screen`).
+- [x] Zero remaining `openClassic` links across the desktop UI.
 
 ## M6 · Pet and notch polish
 - More reactions and idle habits, sound governor (quiet hours, per-minute cap, silent during

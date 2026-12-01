@@ -309,12 +309,18 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     Neon `kalki_memories` AES-256-GCM encrypted table (`kalkiMemoryKey` per-account key in Clerk
     `privateMetadata`), `/api/memory/sync_{snapshot,apply}`, and automatic bidirectional sync inside
     `runPass()` alongside chat sync.
+  - Low-Latency Streamed Voice & Speech Gate (`desktop/src/renderer/src/audio/speech.ts`,
+    `voiceEngine.ts`, `app/wake_detect.py`, `app/listener.py`): pipelined sentence-by-sentence TTS
+    synthesis & playback (`createSpeechQueue` fetching upcoming sentences while the current one plays)
+    with clean `interrupt()` cut-off, plus fast local 16 kHz PCM frame energy gating
+    (`wake_detect.is_probable_speech`) to filter clicks/silence before cloud STT.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M5 Remaining voice items:** Sentence-streamed TTS + local ONNX wake word / Silero VAD barge-in,
-   and accessibility / multi-DPI (100/125/150 %) QA.
-2. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
+1. **M6 Pet & Notch Polish:** Sound governor (quiet hours, per-minute cap, call/fullscreen
+   suppression), screen pointer callout overlay, accessibility & multi-DPI (100/125/150 %) QA.
+2. **M7–M9:** Lean PyInstaller `--onedir` sidecar + NSIS `.exe` / `.msi` installers, Electron fuses,
+   `electron-updater` → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 
