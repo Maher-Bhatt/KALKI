@@ -91,6 +91,13 @@ def set_secret(key: str, value: str) -> None:
         _save_vault(data)
 
 
+def clear_secret(key: str) -> None:
+    with _lock:
+        data = _load_vault()
+        if data.pop(key.upper(), None) is not None:
+            _save_vault(data)
+
+
 def list_secrets() -> Dict[str, str]:
     """Every value that can be decrypted here. Others stay stored, untouched."""
     with _lock:

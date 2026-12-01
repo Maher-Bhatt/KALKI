@@ -627,6 +627,26 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         listed_after = client.get("/api/workflow/list", headers=AUTH_HEADERS).json()["routines"]
         self.assertFalse(any(r["name"] == name for r in listed_after))
 
+    def test_settings_secret_clear_keys(self):
+        client = make_client()
+        set_res = client.post(
+            "/api/settings/save",
+            headers=AUTH_HEADERS,
+            json={"GITHUB_TOKEN": "ghp_test_token_123"},
+        )
+        self.assertEqual(set_res.status_code, 200)
+        self.assertTrue(set_res.json()["ok"])
+        self.assertTrue(set_res.json()["secretStatus"]["GITHUB_TOKEN"])
+
+        clear_res = client.post(
+            "/api/settings/save",
+            headers=AUTH_HEADERS,
+            json={"clearKeys": ["GITHUB_TOKEN"]},
+        )
+        self.assertEqual(clear_res.status_code, 200)
+        self.assertTrue(clear_res.json()["ok"])
+        self.assertFalse(clear_res.json()["secretStatus"]["GITHUB_TOKEN"])
+
 
 if __name__ == "__main__":
     unittest.main()

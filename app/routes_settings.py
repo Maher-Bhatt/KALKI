@@ -224,7 +224,14 @@ def clear_cache(body: Dict[str, Any]) -> Result:
 
 
 def save_settings(body: Dict[str, Any]) -> Result:
-    raw = body.get("updates") if isinstance(body.get("updates"), dict) else body
+    clear_keys = [
+        str(k).strip()
+        for k in (body.get("clearKeys") if isinstance(body, dict) and isinstance(body.get("clearKeys"), list) else [])
+        if str(k).strip() in SECRET_SETTING_KEYS
+    ]
+    raw = body.get("updates") if isinstance(body.get("updates"), dict) else (
+        {k: v for k, v in body.items() if k != "clearKeys"} if isinstance(body, dict) else {}
+    )
     updates, invalid = settings_schema.validate_updates(sanitize_theme(raw) if isinstance(raw, dict) else {})
     if invalid:
         # All or nothing, so a form never half-saves.
@@ -256,6 +263,10 @@ def save_settings(body: Dict[str, Any]) -> Result:
                 else:
                     saved[key] = value
                     applied[key] = value
+            for key in clear_keys:
+                api_vault.clear_secret(key)
+                saved.pop(key, None)
+                applied[key] = ""
             safe_json.write_json(path, saved)
     except Exception as exc:
         return {"ok": False, "error": str(exc)}, 200
