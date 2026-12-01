@@ -59,15 +59,8 @@ def notes_this_week():
 
 def search(query="", tag=""):
     """Notes whose text contains `query` (any case), optionally only those with `tag`. Newest first."""
-    where, params = [], []
-    q = str(query or "").strip().lower()
-    if q:
-        where.append("(lower(text) LIKE ? ESCAPE '\\' OR lower(tags) LIKE ? ESCAPE '\\')")
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        params += [like, like]
-    tag = str(tag or "").strip().lstrip("#").lower()
-    rows = _query(("WHERE " + " AND ".join(where) if where else "") + " ORDER BY ts DESC, id DESC", tuple(params))
-    return [note for note in rows if not tag or tag in note["tags"]]
+    import search_fts
+    return search_fts.search_notes(query=query, tag=tag, limit=1000)
 
 
 def get_note(nid):

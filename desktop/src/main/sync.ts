@@ -72,6 +72,33 @@ interface AccountSyncFile {
   cursor: number
   known: Record<string, number>
   lastSyncedAt: number | null
+  memCursor?: number
+  memKnown?: Record<string, number>
+}
+
+interface LocalMemoryRecord {
+  id: string
+  updatedAt: number
+  text: string
+  tags?: string[]
+  importance?: number
+  type?: string
+  topic?: string
+  metadata?: Record<string, unknown>
+}
+
+interface RemoteMemoryItem {
+  id: string
+  updatedAt: number
+  deleted: boolean
+  memory: Record<string, unknown> | null
+}
+
+interface MemoryPullResponse {
+  memories: RemoteMemoryItem[]
+  cursor: number
+  more: boolean
+  error?: string
 }
 
 const SYNC_EVERY_MS = 60_000
@@ -109,9 +136,16 @@ function loadSyncFile(userId: string): AccountSyncFile {
       }
     }
     const lastSyncedAt = typeof raw.lastSyncedAt === 'number' && Number.isFinite(raw.lastSyncedAt) ? raw.lastSyncedAt : null
-    return { cursor, known, lastSyncedAt }
+    const memCursor = typeof raw.memCursor === 'number' && Number.isFinite(raw.memCursor) && raw.memCursor >= 0 ? Math.floor(raw.memCursor) : 0
+    const memKnown: Record<string, number> = {}
+    if (raw.memKnown && typeof raw.memKnown === 'object') {
+      for (const [id, ts] of Object.entries(raw.memKnown)) {
+        if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) memKnown[id] = ts
+      }
+    }
+    return { cursor, known, lastSyncedAt, memCursor, memKnown }
   } catch {
-    return { cursor: 0, known: {}, lastSyncedAt: null }
+    return { cursor: 0, known: {}, lastSyncedAt: null, memCursor: 0, memKnown: {} }
   }
 }
 
@@ -259,6 +293,86 @@ async function runLoop(): Promise<SyncState> {
     latest = await runPass()
   } while (rerun && accountState().phase === 'signedIn')
   return latest
+}
+
+async function syncMemoriesPass(
+  userId: string,
+  sidecar: Sidecar,
+  syncData: AccountSyncFile,
+  session: number,
+): Promise<void> {
+  syncData.memCursor ??= 0
+  syncData.memKnown ??= {}
+
+  // 1) Pull changed memories from cloud
+  let more = true
+  while (more) {
+    if (!stillSignedIn(userId, session)) return
+    let res: { status: number; data: MemoryPullResponse | null }
+    try {
+      res = await accountFetch<MemoryPullResponse>(`/api/desktop/memories?after=${syncData.memCursor}`)
+    } catch {
+      return
+    }
+    if (res.status !== 200 || !res.data || !Array.isArray(res.data.memories)) return
+    if (res.data.memories.length > 0) {
+      const applied = await sidecar.request('POST', '/api/memory/sync_apply', { items: res.data.memories })
+      if (!applied.ok) return
+      for (const item of res.data.memories) {
+        if (!item || typeof item.id !== 'string' || typeof item.updatedAt !== 'number') continue
+        if (item.deleted) delete syncData.memKnown[item.id]
+        else syncData.memKnown[item.id] = Math.max(syncData.memKnown[item.id] ?? 0, item.updatedAt)
+      }
+    }
+    if (typeof res.data.cursor === 'number' && Number.isFinite(res.data.cursor) && res.data.cursor > syncData.memCursor) {
+      syncData.memCursor = res.data.cursor
+    }
+    writeAtomic(syncFile(userId), syncData)
+    more = res.data.more === true
+  }
+
+  // 2) Push new/edited/deleted local memories
+  if (!stillSignedIn(userId, session)) return
+  const snap = await sidecar.request('POST', '/api/memory/sync_snapshot', {})
+  const localList = (snap.data as { memories?: unknown } | null)?.memories
+  if (!snap.ok || !Array.isArray(localList)) return
+
+  const valid = localList.filter(
+    (m): m is LocalMemoryRecord => !!m && typeof m === 'object' && typeof (m as LocalMemoryRecord).id === 'string' && typeof (m as LocalMemoryRecord).updatedAt === 'number',
+  )
+  const localIds = new Set(valid.map((m) => m.id))
+  const toPush: Array<{ id: string; updatedAt: number; deleted?: boolean; memory?: LocalMemoryRecord }> = []
+  for (const m of valid) {
+    if (m.updatedAt > (syncData.memKnown[m.id] ?? 0)) {
+      toPush.push({ id: m.id, updatedAt: m.updatedAt, memory: m })
+    }
+  }
+  for (const [id, prevTs] of Object.entries(syncData.memKnown)) {
+    if (!localIds.has(id)) {
+      toPush.push({ id, deleted: true, updatedAt: Math.max(Date.now(), prevTs + 1) })
+    }
+  }
+  for (let i = 0; i < toPush.length; i += BATCH_SIZE) {
+    if (!stillSignedIn(userId, session)) return
+    const batch = toPush.slice(i, i + BATCH_SIZE)
+    let res: { status: number; data: PushResponse | null }
+    try {
+      res = await accountFetch<PushResponse>('/api/desktop/memories', {
+        method: 'POST',
+        body: JSON.stringify({ memories: batch }),
+      })
+    } catch {
+      return
+    }
+    if (res.status !== 200 || !res.data) return
+    const skipped = new Set(Array.isArray(res.data.skipped) ? res.data.skipped : [])
+    for (const item of batch) {
+      if (skipped.has(item.id)) continue
+      if (item.deleted) delete syncData.memKnown[item.id]
+      else syncData.memKnown[item.id] = item.updatedAt
+    }
+    writeAtomic(syncFile(userId), syncData)
+  }
 }
 
 async function runPass(): Promise<SyncState> {
@@ -436,6 +550,8 @@ async function runPass(): Promise<SyncState> {
     writeAtomic(ownersFile(), owners)
   }
 
+  if (!stillSignedIn(userId, session)) return state
+  await syncMemoriesPass(userId, sidecar, syncData, session)
   if (!stillSignedIn(userId, session)) return state
   const now = Date.now()
   syncData.lastSyncedAt = now

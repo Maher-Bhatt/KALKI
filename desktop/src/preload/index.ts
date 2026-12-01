@@ -16,6 +16,9 @@ const kalki = {
   platform: process.platform,
   sidecar: () => ipcRenderer.invoke('kalki:sidecar'),
   onSidecar: (fn: Listener<unknown>) => subscribe('kalki:sidecar', fn),
+  events: {
+    on: (fn: Listener<unknown>) => subscribe('kalki:event', fn),
+  },
   get: (path: string) => ipcRenderer.invoke('kalki:request', 'GET', path),
   post: (path: string, body?: unknown) => ipcRenderer.invoke('kalki:request', 'POST', path, body),
   chat: {
@@ -57,7 +60,9 @@ const kalki = {
 
   notch: {
     open: (open: boolean) => ipcRenderer.send('notch:open', open),
+    preview: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => ipcRenderer.send('notch:preview', payload),
     onCursorOut: (fn: Listener<void>) => subscribe('notch:cursorOut', fn),
+    onPreview: (fn: Listener<{ open: boolean; tab?: 'grid' | 'chat' }>) => subscribe('notch:preview', fn),
   },
   overlay: {
     rects: (rects: unknown) => ipcRenderer.send('overlay:rects', rects),
@@ -73,16 +78,32 @@ const kalki = {
     dock: () => ipcRenderer.send('pet:dock'),
     undock: () => ipcRenderer.send('pet:undock'),
     pullOut: () => ipcRenderer.send('pet:pullOut'),
+    cue: (payload: { pose?: string; text?: string }) => ipcRenderer.send('pet:cue', payload),
     onCarry: (fn: Listener<{ carrying: boolean; vx: number }>) => subscribe('pet:carry', fn),
     onUndocked: (fn: Listener<void>) => subscribe('pet:undocked', fn),
+    onCue: (fn: Listener<{ pose?: string; text?: string }>) => subscribe('pet:cue', fn),
   },
   voice: {
     report: (state: unknown) => ipcRenderer.send('voice:report', state),
     toggle: () => ipcRenderer.send('voice:toggle'),
+    ask: (id: string, body: unknown) => ipcRenderer.invoke('kalki:voice:ask', id, body),
+    stop: (id?: string) => ipcRenderer.invoke('kalki:voice:stop', id),
+    onToken: (fn: Listener<{ id: string; token: string }>) => subscribe('kalki:voice:token', fn),
     onState: (fn: Listener<unknown>) => subscribe('voice:state', fn),
     onPttDown: (fn: Listener<void>) => subscribe('ptt:down', fn),
     onPttUp: (fn: Listener<void>) => subscribe('ptt:up', fn),
     onToggle: (fn: Listener<void>) => subscribe('voice:toggle', fn),
+  },
+  updates: {
+    get: () => ipcRenderer.invoke('kalki:updates:get'),
+    check: () => ipcRenderer.invoke('kalki:updates:check'),
+    install: () => ipcRenderer.invoke('kalki:updates:install'),
+    onChange: (fn: Listener<unknown>) => subscribe('kalki:updates', fn),
+  },
+  diagnostics: {
+    get: () => ipcRenderer.invoke('kalki:diagnostics:get'),
+    openFolder: () => ipcRenderer.invoke('kalki:diagnostics:openFolder'),
+    clear: () => ipcRenderer.invoke('kalki:diagnostics:clear'),
   },
 }
 

@@ -136,16 +136,95 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "play_music",
-            "description": "Plays music on Spotify.",
+            "description": "Plays music (upbeat, dance, lofi, synthwave, ambient focus, saved playlists, or any song/artist) using KALKI's built-in player or Spotify.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "The song, artist, or playlist name to play."
+                        "description": "The song, artist, mood (e.g. 'upbeat danceable', 'lofi focus'), or playlist name to play."
                     }
                 },
                 "required": ["query"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "companion_perform",
+            "description": "Triggers an animation or visible reaction on KALKI's floating desktop companion on screen (dance, wave, celebrate, stretch, happy, nap, wake, clean).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "pose": {
+                        "type": "string",
+                        "description": "Animation pose: 'dance', 'wave', 'celebrate', 'stretch', 'happy', 'nap', 'wake', or 'clean'."
+                    },
+                    "message": {
+                        "type": "string",
+                        "description": "Optional short caption for the companion speech bubble."
+                    }
+                },
+                "required": ["pose"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_screen",
+            "description": "Captures the active desktop screen and window title to see what the user is looking at, debug errors, explain UI dialogs, or summarize visible apps.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "description": "What to look for or answer on the user's screen."
+                    }
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "manage_focus",
+            "description": "Starts, stops, or checks a Pomodoro focus timer session.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "'start', 'stop', or 'status'."
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "description": "Duration in minutes when starting a session (default 25)."
+                    }
+                },
+                "required": ["action"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "add_reminder",
+            "description": "Schedules a timed reminder for the user.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": "What to remind the user about."
+                    },
+                    "due": {
+                        "type": "string",
+                        "description": "When to remind (e.g. 'in 15 minutes', 'tomorrow at 9am', '18:30')."
+                    }
+                },
+                "required": ["text", "due"]
             }
         }
     },

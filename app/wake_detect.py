@@ -13,6 +13,7 @@ KALKI, and a mishearing only counts at the very start, right after "hey" or "oka
 """
 
 import re
+import struct
 from typing import Tuple
 
 # Clear spellings of the name, anywhere in what was said.
@@ -64,3 +65,24 @@ def classify(text: str) -> Tuple[str, str, bool]:
 
 def is_addressed(text: str) -> bool:
     return classify(text)[0] == "wake"
+
+
+def is_probable_speech(audio) -> bool:
+    """Fast local 16 kHz PCM speech-band energy gate to drop clicks and silence before cloud STT."""
+    try:
+        raw = audio.get_raw_data(convert_rate=16000, convert_width=2)
+    except Exception as exc:
+        _ = exc
+        return True
+    if not raw or len(raw) < int(16000 * 2 * 0.14):
+        return False
+    n = len(raw) // 2
+    samples = struct.unpack(f"<{n}h", raw[: n * 2])
+    frame = 320  # 20 ms
+    active_frames = 0
+    for start in range(0, (n // frame) * frame, frame):
+        seg = samples[start : start + frame]
+        rms = (sum(s * s for s in seg) / frame) ** 0.5
+        if rms > 220.0:
+            active_frames += 1
+    return active_frames >= 2

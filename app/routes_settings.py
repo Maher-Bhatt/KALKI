@@ -52,6 +52,13 @@ SHOWN_SETTINGS = {
     "REQUIRE_DANGEROUS_CONFIRMATION": True, "MOOD_LOCK_ENABLED": True, "ENABLE_DESKTOP_PET": False,
     "CLOUD_SYNC_ENABLED": False, "CURRENT_VERSION": "",
     "BRIEFING_SECTIONS": ["calendar", "reminders", "tasks", "weather"], "BRIEFING_ON_START": True, "TELEGRAM_USER_ID": "", "LISTEN_MODE": "always", "AUTO_START": False, "MUSIC_APP": "auto", "USE_DEVICE_LOCATION": False, "SCREEN_TIME_EXCLUDED": [], "SCREEN_TIME_RETENTION_DAYS": 30, "LATITUDE": None, "LONGITUDE": None,
+    "NOTIFY_REMINDER_SOUND": True, "NOTIFY_REMINDER_SPEAK": True,
+    "NOTIFY_CALENDAR_SOUND": True, "NOTIFY_CALENDAR_SPEAK": True,
+    "NOTIFY_APPROVAL_SOUND": True, "NOTIFY_APPROVAL_SPEAK": True,
+    "NOTIFY_SECURITY_SOUND": True, "NOTIFY_SECURITY_SPEAK": True,
+    "NOTIFY_SYSTEM_SOUND": True, "NOTIFY_SYSTEM_SPEAK": False,
+    "QUIET_HOURS_ENABLED": False, "QUIET_HOURS_START": "22:30", "QUIET_HOURS_END": "07:30", "QUIET_ON_FULLSCREEN": True,
+    "ALLOW_SCREEN_AWARENESS": True,
 }
 
 _THEME_COLOR_KEYS = ("THEME_PRIMARY", "THEME_PEACOCK", "THEME_INDIGO", "THEME_SAFFRON")
@@ -218,7 +225,14 @@ def clear_cache(body: Dict[str, Any]) -> Result:
 
 
 def save_settings(body: Dict[str, Any]) -> Result:
-    raw = body.get("updates") if isinstance(body.get("updates"), dict) else body
+    clear_keys = [
+        str(k).strip()
+        for k in (body.get("clearKeys") if isinstance(body, dict) and isinstance(body.get("clearKeys"), list) else [])
+        if str(k).strip() in SECRET_SETTING_KEYS
+    ]
+    raw = body.get("updates") if isinstance(body.get("updates"), dict) else (
+        {k: v for k, v in body.items() if k != "clearKeys"} if isinstance(body, dict) else {}
+    )
     updates, invalid = settings_schema.validate_updates(sanitize_theme(raw) if isinstance(raw, dict) else {})
     if invalid:
         # All or nothing, so a form never half-saves.
@@ -250,6 +264,10 @@ def save_settings(body: Dict[str, Any]) -> Result:
                 else:
                     saved[key] = value
                     applied[key] = value
+            for key in clear_keys:
+                api_vault.clear_secret(key)
+                saved.pop(key, None)
+                applied[key] = ""
             safe_json.write_json(path, saved)
     except Exception as exc:
         return {"ok": False, "error": str(exc)}, 200

@@ -20,11 +20,20 @@ os.environ["KALKI_SANDBOX_DATA_DIR"] = os.path.join(HERE, "kalki_sandbox_data")
 sys.path.insert(0, APP)
 os.chdir(APP)
 
+import uvicorn  # noqa: E402
+import api_app  # noqa: E402
+import events  # noqa: E402
 import server  # noqa: E402
 
 server.speak = lambda *a, **k: None
 PORT = int(os.environ.get("KALKI_REVIEW_PORT", "10022"))
 server.config.PORT = PORT
-httpd = server.ThreadingHTTPServer(("127.0.0.1", PORT), server.Handler)
+events.start_status_loop(server.build_status_payload)
 print(f"ui review on http://localhost:{PORT} data={server.DATA_DIR}", flush=True)
-httpd.serve_forever()
+uvicorn.run(
+    api_app.create_app(),
+    host="127.0.0.1",
+    port=PORT,
+    log_level="warning",
+    ws="websockets-sansio",
+)

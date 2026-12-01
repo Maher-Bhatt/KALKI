@@ -17,6 +17,8 @@ import {
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
+import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
+import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth'
 
@@ -28,7 +30,7 @@ let quitting = false
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 600, height: 340 }
+const NOTCH = { width: 760, height: 420 }
 /** Room for the pet (bottom) and its speech bubble (above it). */
 const PET = { width: 300, height: 420 }
 const PET_FIGURE = 140
@@ -38,6 +40,8 @@ const PET_FIGURE = 140
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
 }
+
+initCrashReporting()
 
 // kalki:// brings the browser sign-in back to the app.
 registerProtocol(app.getAppPath())
@@ -94,6 +98,9 @@ function lockDown(win: BrowserWindow): void {
   })
   win.webContents.on('will-navigate', (event, url) => {
     if (!isOwnPage(url)) event.preventDefault()
+  })
+  win.webContents.on('render-process-gone', (_event, details) => {
+    recordCrash('renderer_gone', `reason=${details.reason} exitCode=${details.exitCode}`)
   })
 }
 
@@ -327,8 +334,13 @@ function applyPrefs(p: Prefs): void {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
   const notch = windows.notch
   if (notch && !notch.isDestroyed()) {
+    notch.setContentProtection(Boolean(p.notchContentProtected))
     if (p.notchMode === 'off') notch.hide()
     else if (!notch.isVisible()) notch.showInactive()
+  }
+  const pet = windows.pet
+  if (pet && !pet.isDestroyed()) {
+    pet.setContentProtection(Boolean(p.notchContentProtected))
   }
   refreshTray()
   broadcast('kalki:prefs', p)
@@ -356,6 +368,18 @@ function registerIpc(): void {
         return { ...res, data: { ...(res.data as Record<string, unknown>), threads: filterOwnedThreads(data.threads) } }
       }
     }
+    if (pathOnly === '/api/threads/search' && res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as { threads?: unknown }
+      if (Array.isArray(data.threads)) {
+        return { ...res, data: { ...(res.data as Record<string, unknown>), threads: filterOwnedThreads(data.threads) } }
+      }
+    }
+    if (pathOnly === '/api/search/all' && res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as { chats?: unknown }
+      if (Array.isArray(data.chats)) {
+        return { ...res, data: { ...(res.data as Record<string, unknown>), chats: filterOwnedThreads(data.chats) } }
+      }
+    }
     return res
   })
 
@@ -378,6 +402,30 @@ function registerIpc(): void {
   ipcMain.handle('kalki:chat:stop', async (_e, id: unknown) => {
     const controller = typeof id === 'string' ? chats.get(id) : undefined
     controller?.abort()
+    await sidecar.request('POST', '/api/stop', {})
+    return true
+  })
+
+  const voiceTurns = new Map<string, AbortController>()
+  ipcMain.handle('kalki:voice:ask', async (event, id: unknown, body: unknown) => {
+    if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || voiceTurns.has(id)) {
+      return { ok: false, reply: '', error: 'invalid voice turn' }
+    }
+    const controller = new AbortController()
+    voiceTurns.set(id, controller)
+    const sender = event.sender
+    try {
+      const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+      return await sidecar.voiceTurn(payload, (token) => {
+        if (!sender.isDestroyed()) sender.send('kalki:voice:token', { id, token })
+      }, controller.signal)
+    } finally {
+      voiceTurns.delete(id)
+    }
+  })
+  ipcMain.handle('kalki:voice:stop', async (_e, id: unknown) => {
+    if (typeof id === 'string') voiceTurns.get(id)?.abort()
+    else for (const controller of voiceTurns.values()) controller.abort()
     await sidecar.request('POST', '/api/stop', {})
     return true
   })
@@ -540,12 +588,20 @@ function registerIpc(): void {
   ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
   ipcMain.handle('kalki:sync:get', () => syncState())
   ipcMain.handle('kalki:sync:now', () => syncNow())
+  ipcMain.handle('kalki:updates:get', () => updateState())
+  ipcMain.handle('kalki:updates:check', () => checkForUpdatesNow())
+  ipcMain.handle('kalki:updates:install', () => installDownloadedUpdate())
+  ipcMain.handle('kalki:diagnostics:get', () => diagnosticsState())
+  ipcMain.handle('kalki:diagnostics:openFolder', () => { openCrashFolder(); return true })
+  ipcMain.handle('kalki:diagnostics:clear', () => clearCrashLogs())
   ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
   ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
 
   // Voice: the notch page runs the microphone and playback; everyone else hears about it.
   ipcMain.on('voice:report', (_e, state: unknown) => broadcast('voice:state', state))
   ipcMain.on('voice:toggle', () => send('notch', 'voice:toggle'))
+  ipcMain.on('notch:preview', (_e, payload: unknown) => send('notch', 'notch:preview', payload))
+  ipcMain.on('pet:cue', (_e, payload: unknown) => send('pet', 'pet:cue', payload))
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
@@ -593,13 +649,24 @@ function watchIdle(): void {
 }
 
 async function boot(): Promise<void> {
-  app.setAppUserModelId('ai.kalki.desktop')
+  app.setAppUserModelId('xyz.getkalki.desktop')
   allowMicrophone()
   registerIpc()
   sidecar.onChange((state: SidecarState) => {
     console.info(`[kalki] service ${state.phase} on port ${state.port}${state.owned ? ' (started by this app)' : ''}${state.detail ? `: ${state.detail}` : ''}`)
     broadcast('kalki:sidecar', state)
     if (state.phase === 'ready') void pushCloudSession()
+    if (state.phase === 'failed') recordCrash('sidecar_failed', state.detail || 'sidecar failed')
+  })
+  sidecar.onEvent((ev) => {
+    broadcast('kalki:event', ev)
+    if (ev.type === 'pet' && ev.data && typeof ev.data === 'object') {
+      const petWin = windows.pet
+      if (petWin && !petWin.isDestroyed()) {
+        if (prefs().petVisible && !prefs().petDocked && !petWin.isVisible()) petWin.showInactive()
+        petWin.webContents.send('pet:cue', ev.data)
+      }
+    }
   })
   createTray()
   initSync(sidecar, (s) => broadcast('kalki:sync', s))
@@ -613,6 +680,7 @@ async function boot(): Promise<void> {
   watchIdle()
   watchOverlayHits()
   screen.on('display-metrics-changed', () => windows.notch?.setBounds(notchBounds()))
+  initUpdater((next) => broadcast('kalki:updates', next))
 }
 
 // ── Account gate ─────────────────────────────────────────────────────────────

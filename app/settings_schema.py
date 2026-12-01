@@ -183,6 +183,7 @@ SCHEMA: Dict[str, Spec] = {
     "TELEMETRY_ENABLED": Spec(_bool, False),
     "VISION_RECALL_ENABLED": Spec(_bool, False),
     "VISION_RETENTION_DAYS": Spec(_number(int, 1, 3650), 7),
+    "ALLOW_SCREEN_AWARENESS": Spec(_bool, True),
     "CLOUD_SYNC_ENABLED": Spec(_bool, False),
     # Personality.
     "PERSONALITY_SPICE": Spec(_bool, False),
@@ -228,6 +229,20 @@ SCHEMA: Dict[str, Spec] = {
     "BATTERY_CRITICAL_PCT": Spec(_PERCENT, 10),
     "RAM_HIGH_PCT": Spec(_PERCENT, 90),
     "CPU_HIGH_PCT": Spec(_PERCENT, 95),
+    "NOTIFY_REMINDER_SOUND": Spec(_bool, True),
+    "NOTIFY_REMINDER_SPEAK": Spec(_bool, True),
+    "NOTIFY_CALENDAR_SOUND": Spec(_bool, True),
+    "NOTIFY_CALENDAR_SPEAK": Spec(_bool, True),
+    "NOTIFY_APPROVAL_SOUND": Spec(_bool, True),
+    "NOTIFY_APPROVAL_SPEAK": Spec(_bool, True),
+    "NOTIFY_SECURITY_SOUND": Spec(_bool, True),
+    "NOTIFY_SECURITY_SPEAK": Spec(_bool, True),
+    "NOTIFY_SYSTEM_SOUND": Spec(_bool, True),
+    "NOTIFY_SYSTEM_SPEAK": Spec(_bool, False),
+    "QUIET_HOURS_ENABLED": Spec(_bool, False),
+    "QUIET_HOURS_START": Spec(_text(5), "22:30"),
+    "QUIET_HOURS_END": Spec(_text(5), "07:30"),
+    "QUIET_ON_FULLSCREEN": Spec(_bool, True),
 }
 
 

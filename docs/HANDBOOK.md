@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-11-30 (M3 hosted AI) · branch `feat/phase-1-backend`
+Last updated: 2026-11-30 (M3 complete · starting M4) · branch `feat/phase-1-backend`
 
 ---
 
@@ -226,20 +226,129 @@ Two-profile chat sync verified end to end (2026-11-30): two isolated `KALKI_SAND
 + `--user-data-dir` instances signed in to the same account (automatic 60 s pull,
 edit-and-resend truncation sync, deletion propagation, lightweight `summary`/`since`/`ids`
 queries, legacy-claim notice in Settings, clean sign-out, shared-PC chat list filtering and
-foreign-thread upload/delete block). Not yet verified: live M3 hosted chat/voice + quota hit
-against `https://www.getkalki.xyz` after Vercel env save + merge to `main`; multi-monitor,
-125/150 % DPI edge cases, real speech with a live mic, packaged build.
+foreign-thread upload/delete block). Live M3 hosted AI verified end to end (2026-11-30)
+against `https://www.getkalki.xyz` with zero local keys: streamed chat reply, hosted
+Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns returning
+`QUOTA_EXCEEDED`).
+
+- Round 8 (2026-12-01, M4): Phase 0 backend modernisation. FastAPI + Uvicorn sidecar
+  (`app/api_app.py`, `uvicorn.Server` in `app/server.py`, `KALKI_LEGACY_HTTP=1` fallback)
+  with Host/Origin/token security parity and in-memory legacy bridge (`dispatch_legacy_http`),
+  single-OS-thread streaming with client-disconnect generator cancellation (`/api/chat` and
+  `/ws/voice` via `run_chat_turn` so `tool_policy` taint state and `_tool_cards` never hop
+  threads), thread-safe WebSocket pub/sub hub (`app/events.py`, `/ws/events` with non-destructive
+  status snapshots, idle deduplication, and `focus`/`approvals`/`speaking`/`exchange`/`wake`
+  events, plus `/ws/voice` with mid-turn `stop` cancellation), SQLite FTS5 search (`app/db.py`
+  migration 6: `notes_fts`, `threads_fts`, `thread_messages_fts` + triggers; `app/search_fts.py`
+  `/api/search/all` & `/api/threads/search`; encrypted `memories` searched in RAM only), and
+  desktop integration replacing 1.5 s `/api/status` polling (`sidecar.ts` → `kalki:event` →
+  `store.ts`), wiring `/ws/voice` streaming into `voiceEngine.ts`, and filtering shared-PC
+  threads on `/api/search/all` and `/api/threads/search`. Full `pytest` green (`616 passed`),
+  desktop typecheck + build green, web typecheck green, and live Electron CDP + `/ws/events` +
+  FTS5 verified against the sandboxed FastAPI sidecar. Not yet verified: multi-monitor,
+  125/150 % DPI edge cases, real speech with a live mic, packaged build.
+
+- Round 9 (2026-12-01, Onboarding redesign): Moved onboarding from the pet's cramped speech
+  bubble into the main window (`desktop/src/renderer/src/pages/OnboardingPage.tsx` via
+  `MainApp` when `!prefs.onboarded`) while keeping the Pet (`?win=pet`) and Notch (`?win=notch`)
+  alive and interactive on top. Includes About you (name, language `STT_LANGUAGE`, source, PC
+  focus), Meet KALKI tabs (Personality cards, live mic dot-matrix waveform + talk-button capture,
+  live Notch mode + `"Look up"` preview + `"Dock & pull me onto your screen"`), and All set
+  voice tryout, synced to the floating pet via `pet:cue` and top notch via `notch:preview`.
+
+- Round 10 (2026-12-01, Desktop M5 UX & Feature Expansion): Informed by live REA + CDP
+  inspection of Dexter (`C:\Users\maher\AppData\Local\Programs\Dexter`), implemented original
+  equivalent capabilities in KALKI's warm near-black + `#efe3cf` design system:
+  - Motion & Shell (`styles.css`, `Shell.tsx`, `main.tsx`): quintic ease-out motion tokens
+    (`--ease-out-quint`, `klContentIn`, `klPopoverIn`, `klModalRise`, `klWordIn`), subtle grid
+    backdrop, collapsible rail, Back/Forward history navigation (`Alt+Left`/`Alt+Right`),
+    Notifications bell popover (`NotificationsPopover.tsx` with inline approvals & oversight
+    alerts), and `Ctrl+K` unified command/FTS5 search palette (`SearchPalette.tsx` hitting
+    `/api/search/all` + thread loading).
+  - Native M5 Pages replacing classic links: `PlannerPage.tsx` (`Today` calendar/focus, `Notes`
+    with tags/search/edit/undo/Markdown export, `Tasks` checklist, `Reminders` with quick
+    presets/repeat/snooze), `MemoryPage.tsx` (CRUD over `/api/memory/*`), `IntegrationsPage.tsx`
+    (live service tiles + skills toggles), `RoutinesPage.tsx` (voice-phrase workflows via
+    `/api/workflow/list`, `/api/workflow`, `/api/workflow/custom`), `MusicPage.tsx` (system media
+    transport + built-in YouTube station player), `SystemPage.tsx` (live telemetry, top
+    processes, antivirus quick/process scans, approvals), and tabbed `Settings.tsx` (`General`,
+    `Companion`, `Alerts`, `Account`).
+  - Home, Companion, Audio & Notch (`Home.tsx`, `Conversation.tsx`, `PetWindow.tsx`,
+    `NotchWindow.tsx`, `speech.ts`, `voiceEngine.ts`, `prefs.ts`, `main/index.ts`): fixed quiet
+    TTS playback (RMS loudness normalization + `DynamicsCompressorNode`, cached working Edge voice +
+    Windows SAPI WAV fallback, `os.getppid()` volume mixer check), audio ducking during voice
+    turns, mic/output device selectors & volume gain, conversational voice answers during onboarding
+    (`startMicCapture` / `stopMicCaptureAndTranscribe`), Dark & Light theme tokens (`[data-theme="light"]`),
+    floating companion modes (`pet | orb | interaction`) + new `dance`/`celebrate`/`work` poses,
+    screen-share exclusion (`setContentProtection`), expanded `760x420` notch bounds, customizable
+    tile deck, inline approvals, and 6-second coalesced notification bursts.
+  - Unified Agent Orchestration & Music (`app/orchestrator.py`, `app/tools.py`, `app/tool_policy.py`,
+    `PersistentMusicPlayer.tsx`, `MusicPage.tsx`, `NotchWindow.tsx`): compound multi-intent orchestration
+    (LLM tool loop + offline multi-action fallback for requests like `"play upbeat music and dance"`),
+    `companion_perform`, `inspect_screen` (foreground window + Vision/OCR + `ALLOW_SCREEN_AWARENESS`
+    toggle + live `screen_watch` notch/pet indicator), `manage_focus`, `add_reminder`, persistent
+    background player (non-reloading YouTube IFrame volume ducking via `postMessage`), playlist queue
+    `next`/`prev`, `"Play all"`, track append, multi-track YouTube/HTML URL + screenshot playlist import,
+    and resting-notch live music pill.
+  - Native Settings, Backups & Retired Classic Links (`Settings.tsx`, `IntegrationsPage.tsx`,
+    `Home.tsx`, `SystemPage.tsx`, `RoutinesPage.tsx`, `routes_settings.py`, `api_vault.py`,
+    `app/workflows.py`, `app/server.py`): zero remaining `openClassic` triggers across the desktop UI;
+    native `"AI & Keys"` tab + `"Test voice"` check + Settings backup export/import & two-click reset;
+    native credential panels for Google Calendar, Email (IMAP), Spotify, and GitHub with `clearKeys`
+    vault removal; two-click kill confirmation on `SystemPage`; and custom routine deletion.
+  - Full Light & Dark Theme Token Parity & Verification (`styles.css`, `Shell.tsx`, `AuthWindow.tsx`,
+    `OnboardingPage.tsx`, `SearchPalette.tsx`, `NotificationsPopover.tsx`, `StatusChips.tsx`,
+    `Conversation.tsx`, `Orb.tsx`, `Home.tsx`, `PlannerPage.tsx`, `MemoryPage.tsx`,
+    `IntegrationsPage.tsx`, `RoutinesPage.tsx`, `MusicPage.tsx`, `SystemPage.tsx`): semantic surface,
+    hairline, focus-ring, card icon tone, and dynamic Light/Dark `Orb` tokens verified live across
+    Electron (`win=auth`) and Edge Chromium (`win=main`, all sidebar pages, and `OnboardingPage`),
+    alongside expanded unit tests in `tests/test_m4_backend.py` (`624 passed, 1 skipped`).
+
+  - Encrypted Memory Sync (`web/lib/memoryStore.ts`, `web/app/api/desktop/memories/route.ts`,
+    `app/semantic_memory.py`, `app/routes_memory.py`, `desktop/src/main/sync.ts`, `MemoryPage.tsx`):
+    Neon `kalki_memories` AES-256-GCM encrypted table (`kalkiMemoryKey` per-account key in Clerk
+    `privateMetadata`), `/api/memory/sync_{snapshot,apply}`, and automatic bidirectional sync inside
+    `runPass()` alongside chat sync.
+  - Low-Latency Streamed Voice & Speech Gate (`desktop/src/renderer/src/audio/speech.ts`,
+    `voiceEngine.ts`, `app/wake_detect.py`, `app/listener.py`): pipelined sentence-by-sentence TTS
+    synthesis & playback (`createSpeechQueue` fetching upcoming sentences while the current one plays)
+    with clean `interrupt()` cut-off, plus fast local 16 kHz PCM frame energy gating
+    (`wake_detect.is_probable_speech`) to filter clicks/silence before cloud STT.
+
+  - Sound Governor & Quiet Mode (`app/orchestrator.py`, `app/server.py`, `settings_schema.py`,
+    `routes_settings.py`, `sfx.ts`, `NotchWindow.tsx`, `Settings.tsx`): Windows
+    `SHQueryUserNotificationState` fullscreen/busy/presentation detection, overnight/daytime
+    `QUIET_HOURS_*` schedule, rolling per-minute proactive alert/SFX rate caps, `quietActive`
+    in `/api/status`, and Settings → Alerts controls (`628 passed, 1 skipped`).
+
+  - Windows Packaging, Sidecar, Crash Reporting & Updater (`tools/build_sidecar.py`,
+    `app/runtime_paths.py`, `app/server.py`, `app/orchestrator.py`, `app/workflows.py`,
+    `desktop/electron-builder.yml`, `desktop/scripts/afterPack.mjs`, `desktop/src/main/updater.ts`,
+    `desktop/src/main/crash.ts`, `desktop/src/main/redact.ts`, `desktop/src/main/prefs.ts`,
+    `desktop/src/main/index.ts`, `Shell.tsx`, `Settings.tsx`):
+    lean multi-EXE PyInstaller `--onedir` sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`),
+    per-user `%APPDATA%\KALKI` config/data bootstrap (`store_build.txt`), `KALKI_PORT` override,
+    locked `@electron/fuses` on `KALKI.exe`, `kalki://` protocol, `electron-updater` GitHub Releases
+    with `allowPrerelease` + sidebar/Settings UI (`Check for updates` / `Restart & install`),
+    opt-in redacted crash reporter (scrubs paths, tokens, emails; local logs + optional
+    `KALKI_SENTRY_DSN` envelope upload), zero `.map` files in `app.asar` (`SOURCE_MAPS=0`), and
+    built `2.0.0-beta.1` Windows x64 installers (`KALKI-2.0.0-beta.1-win-x64.exe` 216.48 MB,
+    `KALKI-2.0.0-beta.1-win-x64.msi` 219.58 MB, `latest.yml`, `.blockmap`). Verified packaged
+    `KALKI.exe` booting `KALKI_Server.exe` (`{"ok":true}`) + `KALKI_Listener.exe`, 125%/150% DPI
+    layout checks, `631 passed, 1 skipped` (`tests/test_m7_packaging.py` included), `desktop`
+    typecheck, and `web` tsc.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Verify M3 Hosted AI live:** owner saves `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel,
-   merges `feat/phase-1-backend` → `main`, and tests chatting + talking with no local keys.
-2. **M4 Phase 0 backend:** FastAPI sidecar, FTS5 search, `/ws/events` (replace 1.5 s polling),
-   thread-safe streaming. Plan in `KALKI_V2_PLAN.md` §4.
-3. **M5 Finish desktop app:** Notch notifications (coalesce bursts within 6 s), approvals inline
-   in the notch, port classic screens (Today, Memory, Workbench, Security), Ctrl+K palette,
-   memory sync, wake word.
-4. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
+1. **Owner PC Walkthrough & Pre-Release Verification (Next):** Install/run the `v2.0.0-beta.1`
+   NSIS `.exe` or `.msi` from GitHub Releases against `https://www.getkalki.xyz` to verify fresh
+   install, `kalki://` Clerk login, voice onboarding, wake word, music playback, routines,
+   notch/pet multi-monitor soak (M6), and Neon sync on physical hardware.
+2. **M8 · Plans & Payments (Next build milestone):** Set Free vs Pro tiers & pricing with the
+   owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and
+   Settings → Plan & billing.
+3. **M9 · Pre-Launch & Commercial Signing:** Set `KALKI_SENTRY_DSN` for live Sentry telemetry
+   when desired, enable Azure Trusted Signing when selling, and run closed beta → public launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 

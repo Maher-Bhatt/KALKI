@@ -46,6 +46,16 @@ export interface Prefs {
   notchMode: 'always' | 'hover' | 'off'
   launchAtLogin: boolean
   sounds: boolean
+  companionMode: 'pet' | 'orb' | 'interaction'
+  notchContentProtected: boolean
+  notchDeckTiles: string[]
+  speechMuted: boolean
+  speechVolume: number
+  inputDeviceId: string
+  outputDeviceId: string
+  wakeWordEnabled: boolean
+  theme: 'dark' | 'light'
+  crashReporting: boolean
   hotkeyAvailable?: boolean
 }
 
@@ -87,10 +97,44 @@ export interface SyncState {
   notice?: string
 }
 
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'up-to-date'
+  | 'error'
+  | 'unavailable'
+
+export interface UpdateState {
+  phase: UpdatePhase
+  currentVersion: string
+  availableVersion: string | null
+  progress: number | null
+  detail: string
+}
+
+export interface DiagnosticsState {
+  enabled: boolean
+  sentryConfigured: boolean
+  localCount: number
+  folder: string
+}
+
+export interface SidecarEvent {
+  type: string
+  data?: unknown
+  ts?: number
+}
+
 interface KalkiBridge {
   platform: string
   sidecar(): Promise<SidecarState>
   onSidecar(fn: (s: SidecarState) => void): () => void
+  events: {
+    on(fn: (ev: SidecarEvent) => void): () => void
+  }
   get<T = Record<string, unknown>>(path: string): Promise<ApiResult<T>>
   post<T = Record<string, unknown>>(path: string, body?: unknown): Promise<ApiResult<T>>
   chat: {
@@ -125,7 +169,12 @@ interface KalkiBridge {
   }
   authWindow: { close(): void; minimize(): void }
   overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
-  notch: { open(open: boolean): void; onCursorOut(fn: () => void): () => void }
+  notch: {
+    open(open: boolean): void
+    preview(payload: { open: boolean; tab?: 'grid' | 'chat' }): void
+    onCursorOut(fn: () => void): () => void
+    onPreview(fn: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => void): () => void
+  }
   pet: {
     moveTo(x: number, y: number): void
     position(): Promise<{ x: number; y: number; area: Rect } | null>
@@ -135,16 +184,32 @@ interface KalkiBridge {
     dock(): void
     undock(): void
     pullOut(): void
+    cue(payload: { pose?: string; text?: string }): void
     onCarry(fn: (c: { carrying: boolean; vx: number }) => void): () => void
     onUndocked(fn: () => void): () => void
+    onCue(fn: (payload: { pose?: string; text?: string }) => void): () => void
   }
   voice: {
     report(state: VoiceState): void
     toggle(): void
+    ask(id: string, body: unknown): Promise<{ ok: boolean; reply: string; error?: string }>
+    stop(id?: string): Promise<boolean>
+    onToken(fn: (ev: { id: string; token: string }) => void): () => void
     onState(fn: (s: VoiceState) => void): () => void
     onPttDown(fn: () => void): () => void
     onPttUp(fn: () => void): () => void
     onToggle(fn: () => void): () => void
+  }
+  updates?: {
+    get(): Promise<UpdateState>
+    check(): Promise<UpdateState>
+    install(): Promise<boolean>
+    onChange(fn: (s: UpdateState) => void): () => void
+  }
+  diagnostics?: {
+    get(): Promise<DiagnosticsState>
+    openFolder(): Promise<boolean>
+    clear(): Promise<DiagnosticsState>
   }
 }
 

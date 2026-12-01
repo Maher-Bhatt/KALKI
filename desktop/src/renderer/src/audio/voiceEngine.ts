@@ -10,11 +10,12 @@
  */
 import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
 import { play } from './sfx'
-import { speak, type Playback } from './speech'
+import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './speech'
 
 const RATE = 16000
 const MIN_MS = 350
 const MAX_MS = 60_000
+const MIN_STREAM_SENTENCE_CHARS = 28
 
 let state: VoiceState = { ...IDLE_VOICE }
 let mic: MediaStream | null = null
@@ -24,7 +25,19 @@ let startedAt = 0
 let maxTimer: ReturnType<typeof setTimeout> | null = null
 let turn = 0
 let player: Playback | null = null
+let activeQueue: SpeechQueue | null = null
 let lastLevelSent = 0
+let activeVoiceId: string | null = null
+
+/** Extract complete sentences from streamed text without slicing abbreviations/decimals prematurely. */
+function popReadySentence(pending: string): { sentence: string; rest: string } | null {
+  if (pending.length < MIN_STREAM_SENTENCE_CHARS) return null
+  const m = pending.match(/^([\s\S]*?(?:[.!?](?=\s|$)|\n+))(\s*[\s\S]*)$/)
+  if (!m) return null
+  const sentence = m[1].trim()
+  if (sentence.length < MIN_STREAM_SENTENCE_CHARS) return null
+  return { sentence, rest: m[2] }
+}
 
 function report(patch: Partial<VoiceState>): void {
   state = { ...state, ...patch }
@@ -43,6 +56,8 @@ export function voiceState(): VoiceState {
 }
 
 function stopPlayback(): void {
+  activeQueue?.stop()
+  activeQueue = null
   player?.stop()
   player = null
 }
@@ -50,20 +65,32 @@ function stopPlayback(): void {
 async function interrupt(): Promise<void> {
   turn++
   stopPlayback()
+  if (activeVoiceId) {
+    const id = activeVoiceId
+    activeVoiceId = null
+    await kalki().voice.stop(id)
+    return
+  }
   if (state.phase === 'thinking' || state.phase === 'speaking') await kalki().post('/api/stop', {})
 }
 
-export async function startListening(): Promise<void> {
-  if (state.phase === 'listening') return
+export async function startMicCapture(onRms?: (level: number) => void): Promise<boolean> {
+  if (state.phase === 'listening') return false
   await interrupt()
+  const p = await kalki().prefs.get().catch(() => null)
+  const audioConstraints: MediaTrackConstraints = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    ...(p?.inputDeviceId ? { deviceId: { ideal: p.inputDeviceId } } : {}),
+  }
   try {
-    mic = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    })
+    mic = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints })
   } catch (error) {
     play('error')
     report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
-    return
+    return false
   }
   micCtx = new AudioContext({ sampleRate: RATE })
   await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
@@ -72,13 +99,22 @@ export async function startListening(): Promise<void> {
   chunks = []
   tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
     chunks.push(e.data.samples)
-    reportLevel(e.data.rms * 6)
+    const lvl = Math.min(1, e.data.rms * 6)
+    reportLevel(lvl)
+    onRms?.(lvl)
   }
   source.connect(tap)
   startedAt = performance.now()
-  maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
   play('listenStart')
   report({ ...IDLE_VOICE, phase: 'listening' })
+  return true
+}
+
+export async function startListening(): Promise<void> {
+  const ok = await startMicCapture()
+  if (ok) {
+    maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
+  }
 }
 
 function micError(error: unknown): string {
@@ -119,58 +155,135 @@ function wav(samples: Float32Array[]): string {
   return btoa(binary)
 }
 
-export async function stopListening(): Promise<void> {
-  if (state.phase !== 'listening') return
+export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text: string; error?: string }> {
+  if (state.phase !== 'listening') return { ok: false, text: '', error: 'Not listening' }
   const heldMs = performance.now() - startedAt
   const recorded = chunks
   chunks = []
   releaseMic()
   play('listenStop')
   if (heldMs < MIN_MS) {
-    report({ ...IDLE_VOICE, phase: 'error', error: 'Hold the talk button while you speak.' })
-    return
+    const err = 'Hold the mic button a moment longer while speaking.'
+    report({ ...IDLE_VOICE, phase: 'error', error: err })
+    return { ok: false, text: '', error: err }
   }
-  const mine = ++turn
   report({ phase: 'transcribing', level: 0 })
   const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded) })
-  if (mine !== turn) return
   const text = heard.data?.text?.trim() ?? ''
-  if (!heard.ok || !heard.data?.ok) {
-    play('error')
-    report({ ...IDLE_VOICE, phase: 'error', error: heard.data?.error || "I couldn't hear that." })
-    return
+  if (!heard.ok || !heard.data?.ok || !text) {
+    const err = heard.data?.error || "I didn't catch that. Try again or type below."
+    report({ ...IDLE_VOICE, phase: 'error', error: err })
+    return { ok: false, text: '', error: err }
   }
-  if (!text) {
-    report({ ...IDLE_VOICE, phase: 'error', error: "I didn't catch that. Try again?" })
-    return
-  }
-  await ask(text, mine)
+  report({ ...IDLE_VOICE, phase: 'idle', heard: text })
+  return { ok: true, text }
 }
 
-/** Send what was said (or typed in voice context) and speak the answer. */
-export async function ask(text: string, mine = ++turn): Promise<void> {
-  report({ phase: 'thinking', heard: text, reply: '', error: '', level: 0 })
-  const answer = await kalki().post<{ reply?: string; error?: string }>('/api/chat', {
-    messages: [{ role: 'user', content: text }],
-    source: 'voice-mode', voiceMode: true, clientSpeech: true,
-  })
+export async function stopListening(): Promise<void> {
+  if (state.phase !== 'listening') return
+  const mine = ++turn
+  const res = await stopMicCaptureAndTranscribe()
   if (mine !== turn) return
-  const reply = answer.data?.reply?.trim() ?? ''
-  if (!answer.ok || !reply) {
+  if (!res.ok) {
     play('error')
-    report({ phase: 'error', error: answer.data?.error || "KALKI couldn't answer that." })
+    return
+  }
+  await ask(res.text, mine)
+}
+
+/** Send what was said (or typed in voice context) and speak streamed sentences with low latency. */
+export async function ask(text: string, mine = ++turn): Promise<void> {
+  const voiceId = `v_${mine}_${Date.now()}`
+  activeVoiceId = voiceId
+  let accum = ''
+  let pendingSpeech = ''
+  report({ phase: 'thinking', heard: text, reply: '', error: '', level: 0 })
+
+  const p = await kalki().prefs.get().catch(() => null)
+  const queue = !p?.speechMuted
+    ? createSpeechQueue(
+      reportLevel,
+      {
+        muted: p?.speechMuted,
+        volume: p?.speechVolume ?? 100,
+        outputDeviceId: p?.outputDeviceId || '',
+      },
+      () => {
+        if (mine === turn) report({ phase: 'speaking' })
+      },
+    )
+    : null
+  activeQueue = queue
+
+  const drainSentences = () => {
+    if (!queue || mine !== turn) return
+    let next = popReadySentence(pendingSpeech)
+    while (next) {
+      queue.enqueue(next.sentence)
+      pendingSpeech = next.rest
+      next = popReadySentence(pendingSpeech)
+    }
+  }
+
+  const unsub = kalki().voice.onToken((ev) => {
+    if (ev.id !== voiceId || mine !== turn) return
+    accum += ev.token
+    pendingSpeech += ev.token
+    report({ phase: queue?.spokenAny ? 'speaking' : 'thinking', reply: accum })
+    drainSentences()
+  })
+  let answer: { ok: boolean; reply: string; error?: string }
+  try {
+    answer = await kalki().voice.ask(voiceId, {
+      messages: [{ role: 'user', content: text }],
+      source: 'voice-mode',
+      voiceMode: true,
+      clientSpeech: true,
+    })
+  } finally {
+    unsub()
+    if (activeVoiceId === voiceId) activeVoiceId = null
+  }
+  if (mine !== turn) {
+    queue?.stop()
+    if (activeQueue === queue) activeQueue = null
+    return
+  }
+  const reply = answer.reply?.trim() ?? ''
+  if (!answer.ok || !reply) {
+    queue?.stop()
+    if (activeQueue === queue) activeQueue = null
+    play('error')
+    report({ phase: 'error', error: answer.error || "KALKI couldn't answer that." })
     return
   }
   play('done')
-  report({ phase: 'speaking', reply })
+  report({ phase: p?.speechMuted ? 'idle' : 'speaking', reply })
   void kalki().sync.now()
-  await say(reply, mine)
+  if (!queue) {
+    if (mine === turn) report({ phase: 'idle', level: 0 })
+    return
+  }
+  const remainder = pendingSpeech.trim() || (!accum ? reply : '')
+  if (remainder) queue.enqueue(remainder)
+  await queue.finish()
+  if (activeQueue === queue) activeQueue = null
+  if (mine === turn) report({ phase: 'idle', level: 0 })
 }
 
 /** Speak a line in KALKI's voice, moving the level with the real audio. */
 export async function say(text: string, mine = ++turn): Promise<void> {
+  const p = await kalki().prefs.get().catch(() => null)
+  if (p?.speechMuted) {
+    if (mine === turn) report({ phase: 'idle', level: 0 })
+    return
+  }
   if (state.phase !== 'speaking') report({ phase: 'speaking', reply: state.reply || text })
-  const playback = await speak(text, reportLevel)
+  const playback = await speak(text, reportLevel, {
+    muted: p?.speechMuted,
+    volume: p?.speechVolume ?? 100,
+    outputDeviceId: p?.outputDeviceId || '',
+  })
   if (!playback) {
     if (mine === turn) report({ phase: 'idle', level: 0 })
     return
@@ -187,7 +300,11 @@ let engineStarted = false
 export function startVoiceEngine(): void {
   if (engineStarted) return
   engineStarted = true
-  const v = kalki().voice
+  const k = kalki()
+  k.prefs.onChange((p) => {
+    if (p.speechMuted) stopPlayback()
+  })
+  const v = k.voice
   v.onPttDown(() => { void startListening() })
   v.onPttUp(() => { void stopListening() })
   v.onToggle(() => {

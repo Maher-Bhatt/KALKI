@@ -13,7 +13,20 @@ import safe_json
 ACTIVE_STATE = None
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CUSTOM_ROUTINES_PATH = os.path.join(BASE_DIR, "data", "custom_routines.json")
+
+
+def _writable_data_dir() -> str:
+    sandbox = os.environ.get("KALKI_SANDBOX_DATA_DIR", "").strip()
+    if sandbox:
+        return os.path.abspath(sandbox)
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~\\AppData\\Roaming")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "KALKI", "data")
+
+
+CUSTOM_ROUTINES_PATH = os.path.join(_writable_data_dir(), "custom_routines.json")
 
 MODE_AUDIO_PROFILES = {
     "gaming": {
@@ -190,6 +203,26 @@ def add_custom_routine(name, actions, aliases=None):
         
     MODES[name] = [tuple(action) for action in actions]
     MODE_ALIASES[name] = aliases
+
+
+def is_custom_routine(name):
+    """True when routine name is stored in custom_routines.json."""
+    clean = str(name or "").lower().strip()
+    data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
+    return isinstance(data, dict) and clean in data
+
+
+def delete_custom_routine(name):
+    """Remove a user-created custom routine from disk and active memory."""
+    clean = str(name or "").lower().strip()
+    data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
+    if not isinstance(data, dict) or clean not in data:
+        return False
+    del data[clean]
+    safe_json.write_json(CUSTOM_ROUTINES_PATH, data)
+    MODES.pop(clean, None)
+    MODE_ALIASES.pop(clean, None)
+    return True
 
 def find_mode(text):
     """Match a mode from natural-language text. Handles mishearings."""
