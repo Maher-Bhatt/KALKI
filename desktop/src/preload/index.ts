@@ -120,6 +120,11 @@ const kalki = {
     stop: () => ipcRenderer.invoke('kalki:guide:stop'),
     onState: (fn: Listener<unknown>) => subscribe('guide:state', fn),
   },
+  bugs: {
+    summary: () => ipcRenderer.invoke('kalki:bugs:summary'),
+    submit: (payload: unknown) => ipcRenderer.invoke('kalki:bugs:submit', payload),
+    captureScreen: () => ipcRenderer.invoke('kalki:bugs:captureScreen'),
+  },
 }
 
 contextBridge.exposeInMainWorld('kalki', kalki)

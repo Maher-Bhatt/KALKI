@@ -238,8 +238,8 @@ export function NotchWindow() {
       if (!stop && mRes.ok) setMedia(mRes.data)
       if (!stop && aRes.ok && Array.isArray(aRes.data?.pending)) setApprovals(aRes.data.pending)
     }
-    void load()
-    const id = setInterval(load, open ? 3200 : 8000)
+      void load()
+    const id = setInterval(load, open ? 1800 : 2800)
     return () => { stop = true; clearInterval(id) }
   }, [open, sidecar.phase, status?.pendingApprovals])
 
@@ -327,8 +327,10 @@ export function NotchWindow() {
         : docked
           ? { width: 156, height: 24 }
           : isMusicPlaying
-            ? { width: 186, height: 20 }
-            : { width: 86, height: 14 }
+            ? { width: 256, height: 30 }
+            : playing
+              ? { width: 196, height: 22 }
+              : { width: 86, height: 14 }
   const openHeight = guide.active ? 248 : PANEL.height
   const size = open ? { width: PANEL.width, height: openHeight } : rest
   if (prefs?.notchMode === 'off') return null
@@ -466,8 +468,8 @@ export function NotchWindow() {
   return (
     <div className="fixed inset-x-0 top-0 flex select-none justify-center">
       <div data-hit onMouseEnter={enter} onMouseLeave={leave}
-        className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${showRibbon ? 'is-speaking' : ''} ${docked && !open ? 'is-docked' : ''} ${hoverOnly && !open && !showRibbon && !guide.active && !docked ? 'is-ghost' : ''}`}
-        style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : 10, borderBottomRightRadius: open ? 18 : 10 }}>
+        className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${showRibbon ? 'is-speaking' : ''} ${isMusicPlaying && !open ? 'is-music' : ''} ${docked && !open ? 'is-docked' : ''} ${hoverOnly && !open && !showRibbon && !guide.active && !docked ? 'is-ghost' : ''}`}
+        style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : (isMusicPlaying ? 14 : 10), borderBottomRightRadius: open ? 18 : (isMusicPlaying ? 14 : 10) }}>
 
         {/* At rest */}
         <div className={`notch-face absolute inset-0 flex items-center justify-center gap-1.5 px-2.5 ${open ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
@@ -503,13 +505,30 @@ export function NotchWindow() {
               <span className="font-mono text-[9.5px] tracking-wider text-[#ffe3b8]/85">Napping · drag</span>
             </button>
           ) : isMusicPlaying ? (
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="notch-eq" aria-hidden="true">
+            <div className="flex w-full min-w-0 items-center gap-2 px-0.5">
+              {media?.thumbnail
+                ? <img src={media.thumbnail} alt="" className="notch-art-spin size-5 shrink-0 rounded-full object-cover ring-1 ring-white/20" />
+                : <span className={`notch-art-spin grid size-5 shrink-0 place-items-center rounded-full text-white ${
+                    (media?.source || '').toLowerCase().includes('apple') ? 'bg-gradient-to-br from-[#fb4d6a] to-[#a92140]'
+                      : (media?.source || '').toLowerCase().includes('spotify') ? 'bg-gradient-to-br from-[#27d66b] to-[#12793a]'
+                        : 'bg-gradient-to-br from-[#f59e0b] to-[#9a5514]'
+                  }`} aria-hidden="true"><Play size={8} fill="currentColor" /></span>}
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="m-0 truncate text-[10.5px] font-semibold text-white">{media.title}</p>
+                {media.artist && <p className="m-0 truncate text-[8.5px] text-white/55">{media.artist}</p>}
+              </div>
+              <span className={`notch-eq-5 ${(media?.source || '').toLowerCase().includes('apple') ? 'is-apple' : (media?.source || '').toLowerCase().includes('spotify') ? 'is-spotify' : ''}`} aria-hidden="true">
+                <span className="notch-eq-bar" />
+                <span className="notch-eq-bar" />
                 <span className="notch-eq-bar" />
                 <span className="notch-eq-bar" />
                 <span className="notch-eq-bar" />
               </span>
-              <span className="truncate text-[10px] font-medium text-white/85">{media.title}</span>
+            </div>
+          ) : playing ? (
+            <div className="flex w-full min-w-0 items-center justify-center gap-1.5 px-1">
+              <Pause size={9} className="shrink-0 text-white/50" aria-hidden="true" />
+              <span className="truncate text-[10px] font-medium text-white/65">{media.title}</span>
             </div>
           ) : (
             <span className={`size-1.5 rounded-full ${badge.dot} opacity-90`} aria-label={badge.text} />

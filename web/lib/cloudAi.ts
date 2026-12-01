@@ -14,11 +14,46 @@ export interface ChatMessage {
 }
 
 interface Candidate {
-  provider: "groq" | "gemini";
+  provider: "groq" | "gemini" | "cerebras" | "openrouter" | "openai";
   url: string;
   model: string;
   key: string;
   disableThinking?: boolean;
+  extraHeaders?: Record<string, string>;
+}
+
+// Per-worker ephemeral cooldowns so exhausted/429/404 keys are skipped immediately across concurrent requests.
+const badUntil = new Map<string, number>();
+let rrOffset = 0;
+
+function keyId(provider: string, key: string): string {
+  return `${provider}:key:${key.slice(-8)}`;
+}
+
+function slotId(provider: string, model: string, key: string): string {
+  return `${provider}:${model}:${key.slice(-8)}`;
+}
+
+function isCooling(provider: string, model: string, key: string): boolean {
+  const now = Date.now();
+  return (badUntil.get(keyId(provider, key)) ?? 0) > now || (badUntil.get(slotId(provider, model, key)) ?? 0) > now;
+}
+
+function markFailure(provider: string, model: string, key: string, status: number, retryAfterHdr: string | null): void {
+  const now = Date.now();
+  if (status === 401 || status === 403 || status === 402) {
+    badUntil.set(keyId(provider, key), now + 10 * 60_000);
+    return;
+  }
+  if (status === 404) {
+    badUntil.set(slotId(provider, model, key), now + 15 * 60_000);
+    return;
+  }
+  if (status === 429 || status >= 500) {
+    const retrySec = Number(retryAfterHdr);
+    const ms = Number.isFinite(retrySec) && retrySec > 0 ? Math.min(120_000, retrySec * 1000) : status === 429 ? 45_000 : 12_000;
+    badUntil.set(slotId(provider, model, key), now + ms);
+  }
 }
 
 function parseKeys(...rawValues: Array<string | undefined>): string[] {
@@ -26,7 +61,7 @@ function parseKeys(...rawValues: Array<string | undefined>): string[] {
   const seen = new Set<string>();
   for (const raw of rawValues) {
     if (!raw) continue;
-    for (const part of raw.split(",")) {
+    for (const part of raw.split(/[,;\r\n]+/)) {
       const k = part.trim();
       if (!k || /^(PASTE_|YOUR_)/i.test(k) || seen.has(k)) continue;
       seen.add(k);
@@ -34,6 +69,12 @@ function parseKeys(...rawValues: Array<string | undefined>): string[] {
     }
   }
   return out;
+}
+
+function rotated<T>(items: T[]): T[] {
+  if (items.length <= 1) return items;
+  const start = rrOffset++ % items.length;
+  return [...items.slice(start), ...items.slice(0, start)];
 }
 
 export function groqKeys(): string[] {
@@ -44,28 +85,100 @@ export function geminiKeys(): string[] {
   return parseKeys(process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY);
 }
 
+export function cerebrasKeys(): string[] {
+  return parseKeys(process.env.CEREBRAS_API_KEYS, process.env.CEREBRAS_API_KEY);
+}
+
+export function openrouterKeys(): string[] {
+  return parseKeys(process.env.OPENROUTER_API_KEYS, process.env.OPENROUTER_API_KEY);
+}
+
+export function openaiKeys(): string[] {
+  return parseKeys(process.env.OPENAI_API_KEYS, process.env.OPENAI_API_KEY);
+}
+
 export function cloudAiConfigured(): boolean {
-  return groqKeys().length > 0 || geminiKeys().length > 0;
+  return (
+    groqKeys().length > 0 ||
+    geminiKeys().length > 0 ||
+    cerebrasKeys().length > 0 ||
+    openrouterKeys().length > 0 ||
+    openaiKeys().length > 0
+  );
 }
 
 function candidates(fast: boolean): Candidate[] {
   const out: Candidate[] = [];
-  const groqModel = fast ? "llama-3.1-8b-instant" : "llama-3.3-70b-versatile";
-  for (const key of groqKeys()) {
-    out.push({
-      provider: "groq",
-      url: "https://api.groq.com/openai/v1/chat/completions",
-      model: groqModel,
-      key,
-    });
+  const groqModels = fast
+    ? ["llama-3.1-8b-instant", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile"]
+    : ["llama-3.3-70b-versatile", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"];
+  const rGroq = rotated(groqKeys());
+  for (const model of groqModels) {
+    for (const key of rGroq) {
+      if (isCooling("groq", model, key)) continue;
+      out.push({
+        provider: "groq",
+        url: "https://api.groq.com/openai/v1/chat/completions",
+        model,
+        key,
+        disableThinking: fast && model.includes("qwen"),
+      });
+    }
   }
-  for (const key of geminiKeys()) {
+
+  const cerebrasModels = fast ? ["llama3.1-8b", "llama-3.3-70b"] : ["llama-3.3-70b", "llama3.1-8b"];
+  const rCerebras = rotated(cerebrasKeys());
+  for (const model of cerebrasModels) {
+    for (const key of rCerebras) {
+      if (isCooling("cerebras", model, key)) continue;
+      out.push({
+        provider: "cerebras",
+        url: "https://api.cerebras.ai/v1/chat/completions",
+        model,
+        key,
+      });
+    }
+  }
+
+  const rGemini = rotated(geminiKeys());
+  for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite"]) {
+    for (const key of rGemini) {
+      if (isCooling("gemini", model, key)) continue;
+      out.push({
+        provider: "gemini",
+        url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        model,
+        key,
+        disableThinking: fast,
+      });
+    }
+  }
+
+  const customOr = process.env.OPENROUTER_MODEL?.trim();
+  const orModels = customOr
+    ? [customOr, "meta-llama/llama-3.3-70b-instruct:free"]
+    : ["meta-llama/llama-3.3-70b-instruct:free", "google/gemini-2.0-flash-exp:free"];
+  const rOr = rotated(openrouterKeys());
+  for (const model of orModels) {
+    for (const key of rOr) {
+      if (isCooling("openrouter", model, key)) continue;
+      out.push({
+        provider: "openrouter",
+        url: "https://openrouter.ai/api/v1/chat/completions",
+        model,
+        key,
+        extraHeaders: { "HTTP-Referer": "https://www.getkalki.xyz", "X-Title": "KALKI" },
+      });
+    }
+  }
+
+  for (const key of rotated(openaiKeys())) {
+    if (isCooling("openai", "gpt-4o-mini", key)) continue;
     out.push({
-      provider: "gemini",
-      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      model: "gemini-2.5-flash",
+      provider: "openai",
+      url: "https://api.openai.com/v1/chat/completions",
+      model: "gpt-4o-mini",
       key,
-      disableThinking: fast,
     });
   }
   return out;
@@ -151,12 +264,14 @@ export async function startCloudChatStream(
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${cand.key}`,
+          ...(cand.extraHeaders ?? {}),
         },
         body: JSON.stringify(reqBody),
         signal: controller.signal,
       });
 
       if (!res.ok || !res.body) {
+        markFailure(cand.provider, cand.model, cand.key, res.status, res.headers.get("retry-after"));
         clearTimeout(timeout);
         continue;
       }
@@ -252,8 +367,9 @@ export async function startCloudChatStream(
 }
 
 export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI"): Promise<string | null> {
-  const keys = groqKeys();
+  const keys = rotated(groqKeys());
   for (const key of keys) {
+    if (isCooling("groq", "whisper-large-v3-turbo", key)) continue;
     try {
       const form = new FormData();
       const copy = new Uint8Array(wav.byteLength);
@@ -270,7 +386,10 @@ export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI"): Promis
         body: form,
         signal: AbortSignal.timeout(30_000),
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        markFailure("groq", "whisper-large-v3-turbo", key, res.status, res.headers.get("retry-after"));
+        continue;
+      }
       const data = (await res.json()) as { text?: unknown };
       return typeof data.text === "string" ? data.text.trim() : "";
     } catch {
@@ -281,8 +400,9 @@ export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI"): Promis
 }
 
 export async function cloudSpeak(text: string): Promise<ArrayBuffer | null> {
-  const keys = groqKeys();
+  const keys = rotated(groqKeys());
   for (const key of keys) {
+    if (isCooling("groq", "canopylabs/orpheus-v1-english", key)) continue;
     try {
       const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
         method: "POST",
@@ -298,7 +418,10 @@ export async function cloudSpeak(text: string): Promise<ArrayBuffer | null> {
         }),
         signal: AbortSignal.timeout(20_000),
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        markFailure("groq", "canopylabs/orpheus-v1-english", key, res.status, res.headers.get("retry-after"));
+        continue;
+      }
       return await res.arrayBuffer();
     } catch {
       // Try next key.
@@ -327,7 +450,8 @@ export async function cloudVision(
   });
 
   const visionCandidates: Candidate[] = [];
-  for (const key of geminiKeys()) {
+  for (const key of rotated(geminiKeys())) {
+    if (isCooling("gemini", "gemini-2.5-flash", key)) continue;
     visionCandidates.push({
       provider: "gemini",
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -336,17 +460,23 @@ export async function cloudVision(
       disableThinking: true,
     });
   }
-  for (const key of groqKeys()) {
+  for (const key of rotated(groqKeys())) {
+    for (const vm of ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"]) {
+      if (isCooling("groq", vm, key)) continue;
+      visionCandidates.push({
+        provider: "groq",
+        url: "https://api.groq.com/openai/v1/chat/completions",
+        model: vm,
+        key,
+      });
+    }
+  }
+  for (const key of rotated(openaiKeys())) {
+    if (isCooling("openai", "gpt-4o-mini", key)) continue;
     visionCandidates.push({
-      provider: "groq",
-      url: "https://api.groq.com/openai/v1/chat/completions",
-      model: "meta-llama/llama-4-scout-17b-16e-instruct",
-      key,
-    });
-    visionCandidates.push({
-      provider: "groq",
-      url: "https://api.groq.com/openai/v1/chat/completions",
-      model: "meta-llama/llama-4-maverick-17b-128e-instruct",
+      provider: "openai",
+      url: "https://api.openai.com/v1/chat/completions",
+      model: "gpt-4o-mini",
       key,
     });
   }
@@ -371,7 +501,10 @@ export async function cloudVision(
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(30_000),
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        markFailure(cand.provider, cand.model, cand.key, res.status, res.headers.get("retry-after"));
+        continue;
+      }
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: unknown } }>;
         usage?: { total_tokens?: number };

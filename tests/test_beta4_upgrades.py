@@ -60,12 +60,13 @@ class TestBeta4Fixes(unittest.TestCase):
         self.assertTrue(body["ok"])
         self.assertTrue(any("ramen" in d["text"].lower() for d in body["memories"]))
 
-    def test_play_some_music_on_apple_music_plays_or_falls_back(self):
+    def test_play_some_music_on_apple_music_does_not_hijack_builtin(self):
         calls = []
+        builtin_calls = []
 
         def fake_apple(q=None):
             calls.append(q)
-            return "Opened Apple Music. It didn't start playing on its own, so press play there."
+            return "Opened Apple Music. Press Play on a song or playlist if it didn't start on its own."
 
         deps = {
             "spotify": mock.Mock(is_configured=lambda: False),
@@ -75,12 +76,13 @@ class TestBeta4Fixes(unittest.TestCase):
             "open_apple_music": mock.Mock(),
             "music_app": lambda: "apple_music",
             "apple_music": fake_apple,
-            "play_builtin": lambda query="": {"title": "Synth Pulse", "artist": "KALKI Radio"},
+            "play_builtin": lambda query="": builtin_calls.append(query) or {"title": "Synth Pulse", "artist": "KALKI Radio"},
         }
         handled, reply = commands_media.music_command("play some music on apple music", deps)
         self.assertTrue(handled)
         self.assertEqual(calls, [None])
-        self.assertIn("Synth Pulse", reply)
+        self.assertEqual(builtin_calls, [])
+        self.assertIn("Apple Music", reply)
 
     def test_pet_react_route_progressive_anger_and_hide(self):
         client = make_client()

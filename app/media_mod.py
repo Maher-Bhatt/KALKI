@@ -416,8 +416,72 @@ def find_app_window(fragment: str):
         return None
 
 
+def _uia_invoke_elem(elem, mod, ctypes) -> bool:
+    """Try UIA Invoke, Toggle, SelectionItem, or bounding-rect click on an element."""
+    try:
+        inv = elem.GetCurrentPattern(10000).QueryInterface(mod.IUIAutomationInvokePattern)
+        inv.Invoke()
+        return True
+    except Exception as inv_exc:
+        _ = inv_exc
+    try:
+        tog = elem.GetCurrentPattern(10015).QueryInterface(mod.IUIAutomationTogglePattern)
+        tog.Toggle()
+        return True
+    except Exception as tog_exc:
+        _ = tog_exc
+    try:
+        sel = elem.GetCurrentPattern(10010).QueryInterface(mod.IUIAutomationSelectionItemPattern)
+        sel.Select()
+        return True
+    except Exception as sel_exc:
+        _ = sel_exc
+    try:
+        rect = elem.CurrentBoundingRectangle
+        cx = int((rect.left + rect.right) / 2)
+        cy = int((rect.top + rect.bottom) / 2)
+        if cx > 0 and cy > 0:
+            ctypes.windll.user32.SetCursorPos(cx, cy)
+            ctypes.windll.user32.mouse_event(0x0002, 0, 0, 0, 0)
+            ctypes.windll.user32.mouse_event(0x0004, 0, 0, 0, 0)
+            return True
+    except Exception as click_exc:
+        _ = click_exc
+    return False
+
+
+def _uia_find_and_play(root, uia, mod, ctypes) -> bool:
+    """Click an enabled Play/Shuffle button inside the current view."""
+    buttons = root.FindAll(4, uia.CreatePropertyCondition(30003, 50000))
+    candidates = []
+    for i in range(buttons.Length):
+        btn = buttons.GetElement(i)
+        if not bool(getattr(btn, "CurrentIsEnabled", True)):
+            continue
+        name = str(btn.CurrentName or "").strip().lower()
+        aid = str(getattr(btn, "CurrentAutomationId", "") or "").strip().lower()
+        if not name and not aid:
+            continue
+        if any(bad in name for bad in ("pause", "playlist", "autoplay", "next", "previous", "prev", "close", "minimize", "repeat", "queue")):
+            continue
+        if (
+            name in ("play", "shuffle", "shuffle all", "play station")
+            or name.startswith(("play ", "resume", "shuffle "))
+            or "play/pause" in name
+            or "playpause" in aid
+            or aid in ("playbutton", "transportplaybutton", "play", "shufflebutton")
+        ):
+            prio = 0 if (name == "play" or aid in ("playbutton", "transportplaybutton")) else 1
+            candidates.append((prio, btn))
+    candidates.sort(key=lambda item: item[0])
+    for _prio, btn in candidates:
+        if _uia_invoke_elem(btn, mod, ctypes):
+            return True
+    return False
+
+
 def uia_play_app(fragment: str) -> bool:
-    """Focus the matching app window, click an enabled Play button via UIA, and verify playback actually started."""
+    """Focus the matching app window, start playback via UIA (including library fallback), and verify via GSMTC."""
     import ctypes
     import os
     import time
@@ -432,7 +496,7 @@ def uia_play_app(fragment: str) -> bool:
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE if needed
         user32.BringWindowToTop(hwnd)
         user32.SetForegroundWindow(hwnd)
-        time.sleep(0.22)
+        time.sleep(0.25)
     except Exception as exc:
         _ = exc
 
@@ -455,50 +519,26 @@ def uia_play_app(fragment: str) -> bool:
         uia = comtypes.client.CreateObject(mod.CUIAutomation)
         root = uia.ElementFromHandle(hwnd)
         if root:
-            # 4 = TreeScope_Descendants, 30003 = UIA_ControlTypePropertyId, 50000 = UIA_ButtonControlTypeId
-            buttons = root.FindAll(4, uia.CreatePropertyCondition(30003, 50000))
-            for i in range(buttons.Length):
-                btn = buttons.GetElement(i)
-                if not bool(getattr(btn, "CurrentIsEnabled", True)):
-                    continue
-                name = str(btn.CurrentName or "").strip().lower()
-                aid = str(getattr(btn, "CurrentAutomationId", "") or "").strip().lower()
-                if not name and not aid:
-                    continue
-                if any(bad in name for bad in ("pause", "playlist", "autoplay", "next", "previous", "prev", "close", "minimize", "radio")):
-                    continue
-                is_play_btn = (
-                    name == "play"
-                    or name.startswith(("play ", "resume"))
-                    or "play/pause" in name
-                    or "playpause" in aid
-                    or aid in ("playbutton", "transportplaybutton", "play")
-                )
-                if is_play_btn:
-                    try:
-                        inv = btn.GetCurrentPattern(10000).QueryInterface(mod.IUIAutomationInvokePattern)
-                        inv.Invoke()
-                        invoked = True
-                        break
-                    except Exception:
-                        try:
-                            tog = btn.GetCurrentPattern(10015).QueryInterface(mod.IUIAutomationTogglePattern)
-                            tog.Toggle()
+            invoked = _uia_find_and_play(root, uia, mod, ctypes)
+            # Fresh launch with empty queue: navigate into Favourite Songs / Songs / Radio then click Play/Shuffle
+            if not invoked:
+                all_elems = root.FindAll(4, uia.CreateTrueCondition())
+                nav_targets = ("favourite songs", "favorite songs", "songs", "radio", "listen now")
+                for nav_name in nav_targets:
+                    picked = False
+                    for j in range(min(all_elems.Length, 250)):
+                        el = all_elems.GetElement(j)
+                        nm = str(getattr(el, "CurrentName", "") or "").strip().lower()
+                        if nm == nav_name and bool(getattr(el, "CurrentIsEnabled", True)):
+                            if _uia_invoke_elem(el, mod, ctypes):
+                                picked = True
+                                break
+                    if picked:
+                        time.sleep(0.9)
+                        refreshed = uia.ElementFromHandle(hwnd)
+                        if refreshed and _uia_find_and_play(refreshed, uia, mod, ctypes):
                             invoked = True
                             break
-                        except Exception:
-                            try:
-                                rect = btn.CurrentBoundingRectangle
-                                cx = int((rect.left + rect.right) / 2)
-                                cy = int((rect.top + rect.bottom) / 2)
-                                if cx > 0 and cy > 0:
-                                    ctypes.windll.user32.SetCursorPos(cx, cy)
-                                    ctypes.windll.user32.mouse_event(0x0002, 0, 0, 0, 0)
-                                    ctypes.windll.user32.mouse_event(0x0004, 0, 0, 0, 0)
-                                    invoked = True
-                                    break
-                            except Exception as click_exc:
-                                _ = click_exc
     except Exception as uia_exc:
         _ = uia_exc
 
@@ -510,7 +550,7 @@ def uia_play_app(fragment: str) -> bool:
         except Exception as key_exc:
             _ = key_exc
 
-    for _ in range(4):
+    for _ in range(5):
         time.sleep(0.35)
         if is_app_playing(compact):
             return True
