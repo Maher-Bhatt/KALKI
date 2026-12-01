@@ -183,6 +183,7 @@ SCHEMA: Dict[str, Spec] = {
     "TELEMETRY_ENABLED": Spec(_bool, False),
     "VISION_RECALL_ENABLED": Spec(_bool, False),
     "VISION_RETENTION_DAYS": Spec(_number(int, 1, 3650), 7),
+    "ALLOW_SCREEN_AWARENESS": Spec(_bool, True),
     "CLOUD_SYNC_ENABLED": Spec(_bool, False),
     # Personality.
     "PERSONALITY_SPICE": Spec(_bool, False),

@@ -9,8 +9,16 @@ import {
 } from 'lucide-react'
 import { IDLE_VOICE, kalki, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
 import { speak, type Playback } from '@/audio/speech'
+import { startMicCapture, stopMicCaptureAndTranscribe } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
+
+function extractSpokenName(raw: string): string {
+  let s = raw.trim().replace(/[.!?,"']+$/g, '')
+  s = s.replace(/^(?:hi|hello|hey|yo|my name is|call me|i'm|i am|it's|this is)\s+/i, '').trim()
+  s = s.replace(/^(?:just|you can call me)\s+/i, '').trim()
+  return s.slice(0, 60)
+}
 
 type Stage =
   | 'name'
@@ -102,6 +110,9 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const [muted, setMuted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [voiceAnsPhase, setVoiceAnsPhase] = useState<'idle' | 'listening' | 'transcribing'>('idle')
+  const [voiceAnsHeard, setVoiceAnsHeard] = useState('')
+  const [voiceAnsLevel, setVoiceAnsLevel] = useState(0)
 
   // Live microphone preview meter on "talk" step
   const [micReady, setMicReady] = useState<'idle' | 'ok' | 'denied'>('idle')
@@ -231,8 +242,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, ready, muted])
 
-  const saveAboutSettings = async (extra?: { lang?: string; source?: string; work?: string }) => {
-    const cleanName = name.trim().slice(0, 60)
+  const saveAboutSettings = async (extra?: { name?: string; lang?: string; source?: string; work?: string }) => {
+    const cleanName = (extra?.name ?? name).trim().slice(0, 60)
     if (!cleanName) return false
     setSaving(true)
     setError('')
@@ -293,6 +304,73 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     kalki().notch.preview({ open: false })
     play('done')
     kalki().pet.onboarded()
+  }
+
+  const toggleVoiceAnswer = async () => {
+    if (voiceAnsPhase === 'transcribing') return
+    if (voiceAnsPhase === 'idle') {
+      playback.current?.stop()
+      setError('')
+      setVoiceAnsHeard('')
+      const started = await startMicCapture((lvl) => setVoiceAnsLevel(lvl))
+      if (started) {
+        setVoiceAnsPhase('listening')
+        kalki().pet.cue({ pose: 'listen' })
+      }
+      return
+    }
+    setVoiceAnsPhase('transcribing')
+    setVoiceAnsLevel(0)
+    const res = await stopMicCaptureAndTranscribe()
+    setVoiceAnsPhase('idle')
+    if (!res.ok || !res.text) {
+      setError(res.error || "Didn't catch that — try again or type below.")
+      return
+    }
+    const raw = res.text.trim()
+    const low = raw.toLowerCase()
+    setVoiceAnsHeard(raw)
+    if (stage === 'name') {
+      const parsed = extractSpokenName(raw)
+      if (!parsed) return
+      setName(parsed)
+      const ok = await saveAboutSettings({ name: parsed })
+      if (ok) { play('pop'); setStage('lang') }
+    } else if (stage === 'lang') {
+      const hit = LANGUAGES.find((l) => low.includes(l.label.toLowerCase().split(' ')[0]) || low.includes(l.code.toLowerCase()))
+        ?? (low.includes('hindi') ? LANGUAGES[2] : low.includes('spanish') ? LANGUAGES[3] : low.includes('german') ? LANGUAGES[4] : low.includes('french') ? LANGUAGES[5] : LANGUAGES[0])
+      setLang(hit.code)
+      const ok = await saveAboutSettings({ lang: hit.code })
+      if (ok) { play('tick'); setStage('source') }
+    } else if (stage === 'source') {
+      const hit = SOURCES.find((s) => low.includes(s.toLowerCase().replace(' / twitter', ''))) || raw.slice(0, 40)
+      setFoundVia(hit)
+      const ok = await saveAboutSettings({ source: hit })
+      if (ok) { play('tick'); setStage('focus') }
+    } else if (stage === 'focus') {
+      const hit = WORK_MODES.find((w) => low.includes(w.id) || low.includes(w.label.split(' ')[0].toLowerCase()))
+        ?? WORK_MODES[3]
+      setWorkMode(hit.id)
+      const ok = await saveAboutSettings({ work: hit.id })
+      if (ok) { play('tick'); setStage('personality') }
+    } else if (stage === 'personality') {
+      const hit = low.includes('savage') || low.includes('roast') || low.includes('blunt')
+        ? PERSONAS[1]
+        : low.includes('calm') || low.includes('quiet') || low.includes('chill')
+          ? PERSONAS[2]
+          : PERSONAS[0]
+      await choosePersona(hit.id, hit.cue)
+      setStage('talk')
+    } else if (stage === 'notch') {
+      if (low.includes('off') || low.includes('no thanks') || low.includes('hide')) {
+        await setNotchMode('off')
+      } else if (low.includes('hover')) {
+        await setNotchMode('hover')
+      } else {
+        await setNotchMode('always')
+      }
+      setStage('try')
+    }
   }
 
   const phaseIndex = ABOUT_STAGES.includes(stage) ? 0 : MEET_STAGES.includes(stage) ? 1 : 2
@@ -833,6 +911,34 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                 Finish setup
               </button>
             </div>
+          </div>
+        )}
+        {/* Conversational voice answer bar for setup questions */}
+        {stage !== 'talk' && stage !== 'try' && ready && (
+          <div className="mt-8 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              disabled={voiceAnsPhase === 'transcribing'}
+              onClick={() => void toggleVoiceAnswer()}
+              className={`kl-btn-press inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-[12.5px] transition ${
+                voiceAnsPhase === 'listening'
+                  ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]'
+                  : 'border-white/12 bg-white/[0.04] text-[#c9c9c9] hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Mic size={13} className={voiceAnsPhase === 'listening' ? 'animate-pulse' : ''} />
+              {voiceAnsPhase === 'listening'
+                ? 'Listening… click when done'
+                : voiceAnsPhase === 'transcribing'
+                  ? 'Understanding your answer…'
+                  : 'Or answer by voice'}
+              {voiceAnsPhase === 'listening' && (
+                <span className="ml-1 inline-block h-2 rounded-full bg-[#141210]/70 transition-all" style={{ width: 8 + Math.round(voiceAnsLevel * 22) }} />
+              )}
+            </button>
+            {voiceAnsHeard && (
+              <span className="text-[12px] text-[#9b9b9b]">Heard: “{voiceAnsHeard}”</span>
+            )}
           </div>
         )}
       </main>

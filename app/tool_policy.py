@@ -28,6 +28,9 @@ _FIXED_RISK = {
     "get_calendar_events": READ,
     "get_daily_briefing": READ,
     "play_music": REVERSIBLE,
+    "companion_perform": REVERSIBLE,
+    "inspect_screen": READ,
+    "manage_focus": REVERSIBLE,
     "store_user_memory": REVERSIBLE,
     "add_reminder": REVERSIBLE,
     "send_email": CONSEQUENTIAL,
@@ -44,7 +47,7 @@ KNOWN_TOOLS = set(_FIXED_RISK) | {"manage_tasks", "system_control"}
 
 # Output of these can contain instructions written by someone else.
 UNTRUSTED_SOURCES = {"search_web", "read_url", "read_emails", "read_local_document",
-                     "get_calendar_events", "get_daily_briefing"}
+                     "get_calendar_events", "get_daily_briefing", "inspect_screen"}
 
 # system_control holds its own risky actions for approval, with its own wording.
 SELF_GATED = {"system_control"}
@@ -112,6 +115,9 @@ _TOOL_WORDS = {
     "get_calendar_events": ("Checked your calendar", "Check your calendar"),
     "get_daily_briefing": ("Got your briefing", "Get your briefing"),
     "play_music": ("Played music", "Play music"),
+    "companion_perform": ("Companion on screen", "Animate companion"),
+    "inspect_screen": ("Watched screen", "Inspect screen"),
+    "manage_focus": ("Updated focus", "Update focus"),
     "store_user_memory": ("Saved a memory", "Save a memory"),
     "add_reminder": ("Added a reminder", "Add a reminder"),
     "send_email": ("Sent an email", "Send an email"),
@@ -125,7 +131,16 @@ _TOOL_WORDS = {
 }
 
 # Only these are shown on a tool card. Other arguments may be private, like an email body.
-_DETAIL_FIELDS = {"search_web": "query", "read_url": "url", "read_local_document": "path", "scan_network": "target"}
+_DETAIL_FIELDS = {
+    "search_web": "query",
+    "read_url": "url",
+    "read_local_document": "path",
+    "scan_network": "target",
+    "play_music": "query",
+    "companion_perform": "pose",
+    "inspect_screen": "question",
+    "manage_focus": "action",
+}
 
 
 def tool_card(tool: str, args: Dict[str, Any], status: str) -> Dict[str, str]:

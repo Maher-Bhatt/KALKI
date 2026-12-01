@@ -6,6 +6,7 @@ import { kalki, type Prefs } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
 import { Shell, type Page } from '@/components/Shell'
 import { SearchPalette } from '@/components/SearchPalette'
+import { PersistentMusicPlayer } from '@/components/PersistentMusicPlayer'
 import { Home } from '@/pages/Home'
 import { PlannerPage, type PlannerTab } from '@/pages/PlannerPage'
 import { MemoryPage } from '@/pages/MemoryPage'
@@ -74,8 +75,12 @@ function MainApp() {
       setTimeout(() => boot?.remove(), 300)
     })
     const k = kalki()
-    void k.prefs.get().then(setPrefs)
-    const offPrefs = k.prefs.onChange(setPrefs)
+    const syncPrefs = (p: Prefs) => {
+      setPrefs(p)
+      document.documentElement.dataset.theme = p.theme === 'light' ? 'light' : 'dark'
+    }
+    void k.prefs.get().then(syncPrefs)
+    const offPrefs = k.prefs.onChange(syncPrefs)
     const offRoute = k.onRoute((route) => {
       const mapped = ROUTE_MAP[route]
       if (mapped) navigate(mapped.page, mapped.sub)
@@ -131,6 +136,7 @@ function MainApp() {
         onNewConversation={newConversation}
         onLoadThread={(tid) => void loadThread(tid)}
       />
+      <PersistentMusicPlayer onOpenMusicPage={() => navigate('music')} />
     </>
   )
 }

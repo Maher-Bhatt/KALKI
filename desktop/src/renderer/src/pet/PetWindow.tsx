@@ -67,8 +67,25 @@ export function PetWindow() {
     const offHits = trackOverlayHits()
     const offUndock = k.pet.onUndocked(() => { play('whooshOut'); void act('drop', 600) })
     const offCue = k.pet.onCue(({ pose: nextPose, text }) => {
-      if (nextPose && !dragging.current) setPose(nextPose as Pose)
-      if (text) say(text, 4000)
+      if (nextPose && !dragging.current) {
+        void act(nextPose as Pose, nextPose === 'dance' ? 6500 : 4200)
+      }
+      if (text) say(text, 4500)
+    })
+    const offEvents = k.events.on((ev) => {
+      if (dragging.current || onboarding) return
+      if (ev.type === 'screen_watch' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { active?: boolean; window?: string }
+        if (d.active) {
+          void act('work', 2400)
+          say(d.window ? `Looking at ${d.window.slice(0, 32)}…` : 'Looking at screen…', 2500)
+        }
+      } else if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { action?: string }
+        if (d.action === 'play' && !busy.current) {
+          void act('dance', 3600)
+        }
+      }
     })
     // Carried out of the notch by the main process: dangle and swing, then land.
     let lean = 0
@@ -89,7 +106,7 @@ export function PetWindow() {
     })
     play('whooshIn')
     const settle = setTimeout(() => setPose('idle'), 950)
-    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCue(); offCarry(); clearTimeout(settle) }
+    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCue(); offEvents(); offCarry(); clearTimeout(settle) }
   }, [])
 
   const say = useCallback((text: string, ms = 6000) => {

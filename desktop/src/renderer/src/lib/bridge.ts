@@ -54,6 +54,7 @@ export interface Prefs {
   inputDeviceId: string
   outputDeviceId: string
   wakeWordEnabled: boolean
+  theme: 'dark' | 'light'
   hotkeyAvailable?: boolean
 }
 

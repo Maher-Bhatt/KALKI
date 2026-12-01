@@ -310,6 +310,10 @@ class TestWebSockets(unittest.TestCase):
                 ws.send_json({"type": "ack_wake"})
                 ws.send_json({"type": "ping"})
                 pong = ws.receive_json()
+                for _ in range(5):
+                    if pong.get("type") == "pong":
+                        break
+                    pong = ws.receive_json()
                 self.assertEqual(pong["type"], "pong")
                 self.assertFalse(server.STATE["wake_pending"])
         finally:
@@ -404,6 +408,56 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         got = client.get("/api/settings/get", headers=AUTH_HEADERS).json()["settings"]
         self.assertFalse(got["NOTIFY_REMINDER_SOUND"])
         self.assertFalse(got["NOTIFY_CALENDAR_SPEAK"])
+
+    def test_music_playlists_play_and_compound_orchestration(self):
+        client = make_client()
+        pls = client.get("/api/music/playlists", headers=AUTH_HEADERS)
+        self.assertEqual(pls.status_code, 200)
+        self.assertGreaterEqual(len(pls.json()["playlists"]), 2)
+
+        bad_imp = client.post("/api/music/import_url", headers=AUTH_HEADERS, json={"url": "not-a-url"})
+        self.assertFalse(bad_imp.json()["ok"])
+
+        good_imp = client.post(
+            "/api/music/import_url",
+            headers=AUTH_HEADERS,
+            json={"url": "https://www.youtube.com/watch?v=jfKfPfyJRdk", "title": "Lo-Fi Test"},
+        )
+        self.assertTrue(good_imp.json()["ok"])
+        pid = good_imp.json()["playlist"]["id"]
+
+        played = client.post(
+            "/api/music/play",
+            headers=AUTH_HEADERS,
+            json={"query": "upbeat dance"},
+        )
+        self.assertTrue(played.json()["ok"])
+        now = client.get("/api/media/now_json", headers=AUTH_HEADERS).json()
+        self.assertEqual(now["status"], "Playing")
+        self.assertEqual(now["source"], "KALKI Music")
+
+        client.post("/api/media/pause", headers=AUTH_HEADERS, json={})
+        client.post("/api/music/playlists", headers=AUTH_HEADERS, json={"action": "delete", "id": pid})
+
+        # Multi-intent local orchestration when offline: "play music and dance"
+        with mock.patch.object(server, "_has_own_cloud_key", return_value=False), \
+                mock.patch.object(server.cloud_ai, "configured", return_value=False), \
+                mock.patch.object(server, "pick_ollama_model", return_value=None):
+            chat = client.post(
+                "/api/chat",
+                headers=AUTH_HEADERS,
+                json={"messages": [{"role": "user", "content": "play upbeat music and dance"}], "stream": False},
+            )
+        self.assertEqual(chat.status_code, 200)
+        reply = chat.json().get("reply", "")
+        self.assertIn("Playing", reply)
+        self.assertIn("dance", reply.lower())
+
+    def test_screen_context_respects_privacy_toggle(self):
+        import orchestrator
+        with mock.patch.object(server.config, "ALLOW_SCREEN_AWARENESS", False, create=True):
+            res = orchestrator.inspect_screen_context("What is on screen?")
+        self.assertIn("turned off", res.lower())
 
 
 if __name__ == "__main__":

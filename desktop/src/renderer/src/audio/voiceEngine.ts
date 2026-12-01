@@ -60,8 +60,8 @@ async function interrupt(): Promise<void> {
   if (state.phase === 'thinking' || state.phase === 'speaking') await kalki().post('/api/stop', {})
 }
 
-export async function startListening(): Promise<void> {
-  if (state.phase === 'listening') return
+export async function startMicCapture(onRms?: (level: number) => void): Promise<boolean> {
+  if (state.phase === 'listening') return false
   await interrupt()
   const p = await kalki().prefs.get().catch(() => null)
   const audioConstraints: MediaTrackConstraints = {
@@ -76,7 +76,7 @@ export async function startListening(): Promise<void> {
   } catch (error) {
     play('error')
     report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
-    return
+    return false
   }
   micCtx = new AudioContext({ sampleRate: RATE })
   await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
@@ -85,13 +85,22 @@ export async function startListening(): Promise<void> {
   chunks = []
   tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
     chunks.push(e.data.samples)
-    reportLevel(e.data.rms * 6)
+    const lvl = Math.min(1, e.data.rms * 6)
+    reportLevel(lvl)
+    onRms?.(lvl)
   }
   source.connect(tap)
   startedAt = performance.now()
-  maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
   play('listenStart')
   report({ ...IDLE_VOICE, phase: 'listening' })
+  return true
+}
+
+export async function startListening(): Promise<void> {
+  const ok = await startMicCapture()
+  if (ok) {
+    maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
+  }
 }
 
 function micError(error: unknown): string {
@@ -132,32 +141,40 @@ function wav(samples: Float32Array[]): string {
   return btoa(binary)
 }
 
-export async function stopListening(): Promise<void> {
-  if (state.phase !== 'listening') return
+export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text: string; error?: string }> {
+  if (state.phase !== 'listening') return { ok: false, text: '', error: 'Not listening' }
   const heldMs = performance.now() - startedAt
   const recorded = chunks
   chunks = []
   releaseMic()
   play('listenStop')
   if (heldMs < MIN_MS) {
-    report({ ...IDLE_VOICE, phase: 'error', error: 'Hold the talk button while you speak.' })
-    return
+    const err = 'Hold the mic button a moment longer while speaking.'
+    report({ ...IDLE_VOICE, phase: 'error', error: err })
+    return { ok: false, text: '', error: err }
   }
-  const mine = ++turn
   report({ phase: 'transcribing', level: 0 })
   const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded) })
-  if (mine !== turn) return
   const text = heard.data?.text?.trim() ?? ''
-  if (!heard.ok || !heard.data?.ok) {
+  if (!heard.ok || !heard.data?.ok || !text) {
+    const err = heard.data?.error || "I didn't catch that. Try again or type below."
+    report({ ...IDLE_VOICE, phase: 'error', error: err })
+    return { ok: false, text: '', error: err }
+  }
+  report({ ...IDLE_VOICE, phase: 'idle', heard: text })
+  return { ok: true, text }
+}
+
+export async function stopListening(): Promise<void> {
+  if (state.phase !== 'listening') return
+  const mine = ++turn
+  const res = await stopMicCaptureAndTranscribe()
+  if (mine !== turn) return
+  if (!res.ok) {
     play('error')
-    report({ ...IDLE_VOICE, phase: 'error', error: heard.data?.error || "I couldn't hear that." })
     return
   }
-  if (!text) {
-    report({ ...IDLE_VOICE, phase: 'error', error: "I didn't catch that. Try again?" })
-    return
-  }
-  await ask(text, mine)
+  await ask(res.text, mine)
 }
 
 /** Send what was said (or typed in voice context) and speak the answer over /ws/voice. */

@@ -982,6 +982,9 @@ def copy_scan_to_desktop(result):
 # ─────────────────────────────────────────────────────────────
 # TTS — edge-tts (non-blocking)
 # ─────────────────────────────────────────────────────────────
+_EDGE_TTS_CACHE = {"requested": None, "voice": None, "no_ssl": False}
+
+
 async def _speak_async(text, voice, rate, volume, pitch="+0Hz"):
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
         tmp = f.name
@@ -993,28 +996,36 @@ async def _speak_async(text, voice, rate, volume, pitch="+0Hz"):
             voices_to_try.append(alt)
     if "en-US-AndrewNeural" not in voices_to_try:
         voices_to_try.append("en-US-AndrewNeural")
+    for fallback_voice in ("en-US-GuyNeural", "en-US-AriaNeural"):
+        if fallback_voice not in voices_to_try:
+            voices_to_try.append(fallback_voice)
+
+    cached_v = _EDGE_TTS_CACHE["voice"] if _EDGE_TTS_CACHE["requested"] == voice else None
+    if cached_v and cached_v in voices_to_try:
+        voices_to_try = [cached_v] + [v for v in voices_to_try if v != cached_v]
 
     last_exc = None
     for target_voice in voices_to_try:
-        try:
-            communicate = edge_tts.Communicate(
-                text, target_voice, rate=rate, volume=volume, pitch=pitch)
-            await asyncio.wait_for(communicate.save(tmp), timeout=25)
-            if os.path.exists(tmp) and os.path.getsize(tmp) > 0:
-                return tmp
-        except Exception as exc:
-            last_exc = exc
+        ssl_modes = [True, False] if (_EDGE_TTS_CACHE["no_ssl"] and target_voice == cached_v) else [False, True]
+        for no_ssl in ssl_modes:
             connector = None
             try:
-                import aiohttp
-                connector = aiohttp.TCPConnector(ssl=False)
-                communicate = edge_tts.Communicate(
-                    text, target_voice, rate=rate, volume=volume, pitch=pitch, connector=connector)
-                await asyncio.wait_for(communicate.save(tmp), timeout=25)
+                if no_ssl:
+                    import aiohttp
+                    connector = aiohttp.TCPConnector(ssl=False)
+                    communicate = edge_tts.Communicate(
+                        text, target_voice, rate=rate, volume=volume, pitch=pitch, connector=connector)
+                else:
+                    communicate = edge_tts.Communicate(
+                        text, target_voice, rate=rate, volume=volume, pitch=pitch)
+                await asyncio.wait_for(communicate.save(tmp), timeout=15)
                 if os.path.exists(tmp) and os.path.getsize(tmp) > 0:
+                    _EDGE_TTS_CACHE["requested"] = voice
+                    _EDGE_TTS_CACHE["voice"] = target_voice
+                    _EDGE_TTS_CACHE["no_ssl"] = no_ssl
                     return tmp
-            except Exception as _fb_err:
-                _ = _fb_err
+            except Exception as exc:
+                last_exc = exc
             finally:
                 if connector:
                     try:
@@ -1229,6 +1240,29 @@ def _build_groq_tts_file(text):
         raise
 
 
+def _build_windows_sapi_wav(text):
+    if os.name != "nt":
+        raise RuntimeError("Windows SAPI fallback is unavailable on this platform")
+    tmp = tempfile.mktemp(suffix=".wav")
+    encoded = base64.b64encode(text.encode("utf-16le")).decode("ascii")
+    tmp_escaped = tmp.replace("'", "''")
+    script = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        f"$v.SetOutputToWaveFile('{tmp_escaped}'); "
+        f"$v.Speak([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{encoded}'))); "
+        "$v.Dispose()"
+    )
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        check=True,
+        timeout=25,
+        creationflags=flags,
+    )
+    return tmp
+
+
 def _build_tts_file(text):
     provider = _tts_provider()
     if provider == "groq":
@@ -1245,6 +1279,11 @@ def _build_tts_file(text):
                 return cloud_ai.speak_to_file(text)
             except Exception as e_cloud:
                 log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
+        if _fallback_voice_allowed() and os.name == "nt":
+            try:
+                return _build_windows_sapi_wav(text), "windows-sapi"
+            except Exception as e_sapi:
+                log(f"Windows SAPI WAV fallback failed: {e_sapi}")
         raise e_edge
 
 
@@ -1334,10 +1373,17 @@ def _ensure_own_volume_audible():
     except Exception:
         pass
     changed = []
+    target_pids = {os.getpid()}
+    try:
+        ppid = os.getppid()
+        if ppid > 1:
+            target_pids.add(ppid)
+    except Exception as _ppid_err:
+        _ = _ppid_err
     try:
         for session in AudioUtilities.GetAllSessions():
             proc = session.Process
-            if not proc or proc.pid != os.getpid():
+            if not proc or proc.pid not in target_pids:
                 continue
             volume = session.SimpleAudioVolume
             if volume.GetMute():
@@ -1982,9 +2028,29 @@ def handle_local(text):
     import notes as notesmod
     t = text.lower().strip()
     raw = text.strip()
-    # Ordinary sentences go to the AI. A pending "what should I note?" answer can be anything.
+    # Ordinary sentences or multi-action / companion / screen requests go to the AI orchestrator.
     if not STATE.get("pending_note_capture") and command_intent.is_conversation(raw):
         return False, ""
+    import orchestrator
+    if not STATE.get("pending_note_capture") and orchestrator.has_compound_or_orchestrated_intent(raw):
+        if _has_own_cloud_key() or cloud_ai.configured() or pick_ollama_model():
+            return False, ""
+        # Deterministic offline multi-action fallback
+        cards_done = []
+        replies = []
+        if any(w in t for w in ("music", "song", "play", "playlist")):
+            tr = orchestrator.play_builtin(query=t)
+            _note_tool("play_music", {"query": tr.get("title", "music")}, "done")
+            replies.append(f"Playing {tr['title']}.")
+            cards_done.append("music")
+        if any(w in t for w in ("dance", "celebrate", "wave", "stretch", "pet", "companion")):
+            pose = "celebrate" if "celebrate" in t else "wave" if "wave" in t else "stretch" if "stretch" in t else "dance"
+            orchestrator.companion_perform(pose=pose, message="On it!")
+            _note_tool("companion_perform", {"pose": pose}, "done")
+            replies.append(f"Companion is {pose}ing.")
+            cards_done.append("pet")
+        if cards_done:
+            return True, " ".join(replies)
     reply = commands_chat.pc_command(t, WORKSPACE_DIR)
     if reply is not None:
         return True, reply
@@ -3402,14 +3468,36 @@ def _run_tool_call(tool_name, args):
         elif tool_name == "scan_network":
             return cybertools.attack_surface_brief(args.get("target", ""))
         elif tool_name == "play_music":
-            # The same path as saying "play ...": Spotify, Apple Music or YouTube, whichever is set up.
-            query = (args.get("query") or "").strip() or "some music"
-            handled = commands_media.music_command(f"play {query}".lower(), {
-                "spotify": spotify_mod, "media": media_mod, "open_url": webbrowser.open,
-                "set_volume": set_volume, "open_apple_music": _open_apple_music,
-                "music_app": music_app, "apple_music": _apple_music,
-            })
-            return handled[1] if handled else "I couldn't start the music."
+            import orchestrator
+            raw_query = (args.get("query") or "").strip()
+            preferred_app = music_app()
+            if (preferred_app != "auto" or spotify_mod.is_configured()) and "youtube" not in raw_query.lower():
+                handled = commands_media.music_command(f"play {raw_query or 'some music'}".lower(), {
+                    "spotify": spotify_mod, "media": media_mod, "open_url": webbrowser.open,
+                    "set_volume": set_volume, "open_apple_music": _open_apple_music,
+                    "music_app": music_app, "apple_music": _apple_music,
+                })
+                if handled:
+                    return handled[1]
+            tr = orchestrator.play_builtin(query=raw_query or "upbeat music")
+            return f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
+        elif tool_name == "companion_perform":
+            import orchestrator
+            return orchestrator.companion_perform(args.get("pose", "dance"), args.get("message", ""))
+        elif tool_name == "inspect_screen":
+            import orchestrator
+            return orchestrator.inspect_screen_context(args.get("question", ""), ask_ai_fn=ask_ai)
+        elif tool_name == "manage_focus":
+            act = str(args.get("action") or "status").lower().strip()
+            mins = int(args.get("minutes") or 25)
+            if act == "start":
+                msg = focus.command(f"start a {mins} minute focus session") or f"Started {mins} minute focus session."
+            elif act == "stop":
+                msg = focus.command("stop focus") or "Stopped focus session."
+            else:
+                msg = focus.command("focus status") or "No focus session running."
+            events.notify_status()
+            return msg
         elif tool_name == "get_daily_briefing":
             result = briefing.current()
             return "\n".join(f"{sec['title']} ({sec['status']}): {sec['text']}" for sec in result["sections"]) or result["text"]
@@ -5533,9 +5621,24 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/music/playlists":
+            import orchestrator
+            self._json({"ok": True, "playlists": orchestrator.load_playlists()})
+            return
+
+        if path == "/api/screen/context":
+            import orchestrator
+            self._json({"ok": True, "window": orchestrator.active_window_title()})
+            return
+
         if path == "/api/media/now" or path == "/api/media/now_json":
             try:
-                self._json(media_mod.now_playing_json())
+                import orchestrator
+                data = media_mod.now_playing_json()
+                builtin = orchestrator.current_builtin_track()
+                if (not data or data.get("status") == "NoMedia") and builtin:
+                    data = builtin
+                self._json(data)
             except Exception as e:
                 self._json({"ok": False, "status": "Error", "error": str(e), "title": "Nothing playing", "artist": ""}, status=500)
             return
@@ -6333,18 +6436,67 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"reply": spotify_mod.now_playing()}); return
 
         if path == "/api/media/play":
-            self._json({"reply": media_mod.play()}); return
+            import orchestrator
+            res = orchestrator.control_builtin("play")
+            self._json(res or {"reply": media_mod.play()}); return
         if path == "/api/media/pause":
-            self._json({"reply": media_mod.pause()}); return
+            import orchestrator
+            res = orchestrator.control_builtin("pause")
+            self._json(res or {"reply": media_mod.pause()}); return
         if path == "/api/media/next":
             self._json({"reply": media_mod.next_track()}); return
         if path == "/api/media/prev":
             self._json({"reply": media_mod.prev_track()}); return
         if path == "/api/media/now" or path == "/api/media/now_json":
             try:
-                self._json(media_mod.now_playing_json()); return
+                import orchestrator
+                data = media_mod.now_playing_json()
+                builtin = orchestrator.current_builtin_track()
+                if (not data or data.get("status") == "NoMedia") and builtin:
+                    data = builtin
+                self._json(data); return
             except Exception as e:
                 self._json({"ok": False, "status": "Error", "error": str(e), "title": "Nothing playing", "artist": ""}, status=500); return
+
+        if path == "/api/music/import_url":
+            import orchestrator
+            self._json(orchestrator.import_playlist_from_url(body.get("url") or "", body.get("title") or "")); return
+        if path == "/api/music/import_image":
+            import orchestrator
+            self._json(orchestrator.import_playlist_from_image(body.get("image") or "", body.get("title") or "")); return
+        if path == "/api/music/play":
+            import orchestrator
+            self._json(orchestrator.play_builtin(
+                query=body.get("query") or "",
+                video_id=body.get("videoId") or "",
+                title=body.get("title") or "",
+                artist=body.get("artist") or "",
+            )); return
+        if path == "/api/music/playlists":
+            import orchestrator
+            action = str(body.get("action") or "list")
+            pls = orchestrator.load_playlists()
+            if action == "create":
+                item = {
+                    "id": f"pl-{int(time.time() * 1000)}",
+                    "title": str(body.get("title") or "Untitled playlist")[:80],
+                    "provider": "kalki",
+                    "sourceUrl": "",
+                    "tracks": body.get("tracks") if isinstance(body.get("tracks"), list) else [],
+                }
+                pls.insert(0, item)
+                orchestrator.save_playlists(pls)
+                self._json({"ok": True, "playlist": item, "playlists": pls}); return
+            if action == "delete":
+                pid = str(body.get("id") or "")
+                pls = [p for p in pls if p.get("id") != pid]
+                orchestrator.save_playlists(pls)
+                self._json({"ok": True, "playlists": pls}); return
+            self._json({"ok": True, "playlists": pls}); return
+        if path == "/api/screen/context":
+            import orchestrator
+            ans = orchestrator.inspect_screen_context(body.get("question") or "", ask_ai_fn=ask_ai)
+            self._json({"ok": True, "window": orchestrator.active_window_title(), "summary": ans}); return
 
         # ── WhatsApp ───────────────────────────────────
         if path == "/api/whatsapp/send":
