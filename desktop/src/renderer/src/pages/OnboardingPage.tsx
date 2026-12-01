@@ -1,0 +1,841 @@
+/**
+ * Full-window onboarding inside KALKI's main shell, coordinated live with the
+ * floating Pet and top Notch windows.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft, ArrowRight, ArrowUp, Check, Coffee, Flame, HeartHandshake,
+  Keyboard, LayoutGrid, MessageSquare, Mic, MicOff, Mouse, Sparkles, Volume2, VolumeX,
+} from 'lucide-react'
+import { IDLE_VOICE, kalki, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
+import { speak, type Playback } from '@/audio/speech'
+import { play } from '@/audio/sfx'
+import { useStore } from '@/state/store'
+
+type Stage =
+  | 'name'
+  | 'lang'
+  | 'source'
+  | 'focus'
+  | 'personality'
+  | 'talk'
+  | 'notch'
+  | 'try'
+
+const ABOUT_STAGES: Stage[] = ['name', 'lang', 'source', 'focus']
+const MEET_STAGES: Stage[] = ['personality', 'talk', 'notch']
+
+const LANGUAGES: Array<{ code: string; label: string }> = [
+  { code: 'en-IN', label: 'English' },
+  { code: 'en-US', label: 'English (US)' },
+  { code: 'hi-IN', label: 'हिन्दी (Hindi)' },
+  { code: 'es-ES', label: 'Español' },
+  { code: 'de-DE', label: 'Deutsch' },
+  { code: 'fr-FR', label: 'Français' },
+]
+
+const SOURCES = ['YouTube', 'GitHub', 'X / Twitter', 'Discord', 'A friend', 'Somewhere else']
+
+const WORK_MODES = [
+  { id: 'dev', label: 'Coding & building' },
+  { id: 'study', label: 'Studying & research' },
+  { id: 'work', label: 'Work & daily tasks' },
+  { id: 'all', label: 'A bit of everything' },
+]
+
+const PERSONAS: Array<{ id: 'buddy' | 'savage' | 'calm'; label: string; desc: string; icon: typeof HeartHandshake; cue: string }> = [
+  { id: 'buddy', label: 'Buddy', desc: 'Warm, encouraging and on your side.', icon: HeartHandshake, cue: 'happy' },
+  { id: 'savage', label: 'Savage', desc: 'Blunt, witty and completely unfiltered.', icon: Flame, cue: 'annoyed' },
+  { id: 'calm', label: 'Calm', desc: 'Quiet, grounded and straight to the point.', icon: Coffee, cue: 'idle' },
+]
+
+function DotMatrix({ level }: { level: number }) {
+  const cols = 18
+  const rows = 5
+  const [phase, setPhase] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setPhase((p) => p + 0.35), 75)
+    return () => clearInterval(id)
+  }, [])
+  return (
+    <div className="flex h-24 items-center justify-center gap-2" aria-hidden="true">
+      {Array.from({ length: cols }, (_, c) => {
+        const distCenter = 1 - Math.abs(c - (cols - 1) / 2) / ((cols - 1) / 2)
+        const wave = 0.4 + 0.6 * Math.abs(Math.sin(c * 0.65 + phase))
+        const energy = Math.min(1, 0.12 + level * 1.4 * distCenter * wave)
+        const activeRows = Math.max(1, Math.round(energy * rows))
+        return (
+          <div key={c} className="flex flex-col items-center justify-center gap-1.5">
+            {Array.from({ length: rows }, (__, r) => {
+              const centerDist = Math.abs(r - (rows - 1) / 2)
+              const lit = centerDist <= (activeRows - 1) / 2
+              return (
+                <span
+                  key={r}
+                  className={`size-1.5 rounded-full transition-all duration-75 ${
+                    lit ? 'bg-[#efe3cf] shadow-[0_0_8px_rgba(239,227,207,0.45)]' : 'bg-white/10'
+                  }`}
+                />
+              )
+            })}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function OnboardingPage({ prefs }: { prefs: Prefs }) {
+  const sidecar = useStore((s) => s.sidecar)
+  const ready = sidecar.phase === 'ready'
+
+  const [stage, setStage] = useState<Stage>('name')
+  const [name, setName] = useState('')
+  const [lang, setLang] = useState('en-IN')
+  const [foundVia, setFoundVia] = useState('')
+  const [workMode, setWorkMode] = useState('')
+  const [persona, setPersona] = useState<'buddy' | 'savage' | 'calm'>('buddy')
+  const [talkKey, setTalkKey] = useState<TalkKey | null>(prefs.talkKey)
+  const [capturing, setCapturing] = useState(false)
+  const [notchFeature, setNotchFeature] = useState<'glance' | 'controls' | 'chat' | 'pull'>('glance')
+  const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
+  const [muted, setMuted] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  // Live microphone preview meter on "talk" step
+  const [micReady, setMicReady] = useState<'idle' | 'ok' | 'denied'>('idle')
+  const [micLevel, setMicLevel] = useState(0)
+
+  const playback = useRef<Playback | null>(null)
+  const sawVoiceTurn = useRef(false)
+
+  useEffect(() => {
+    setTalkKey(prefs.talkKey)
+  }, [prefs.talkKey])
+
+  useEffect(() => {
+    kalki().account.get().then((a) => {
+      if (a.phase === 'signedIn' && a.user.firstName) {
+        setName((prev) => prev || a.user.firstName)
+      }
+    })
+    return kalki().voice.onState(setVoice)
+  }, [])
+
+  // Request and monitor live microphone waveform during Talk & Try stages
+  useEffect(() => {
+    if (stage !== 'talk' && stage !== 'try') {
+      setMicLevel(0)
+      return
+    }
+    let stopped = false
+    let stream: MediaStream | null = null
+    let ctx: AudioContext | null = null
+    let raf = 0
+
+    const startMeter = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        if (stopped) {
+          stream.getTracks().forEach((t) => t.stop())
+          return
+        }
+        ctx = new AudioContext()
+        const src = ctx.createMediaStreamSource(stream)
+        const analyser = ctx.createAnalyser()
+        analyser.fftSize = 256
+        src.connect(analyser)
+        const buf = new Uint8Array(analyser.fftSize)
+        setMicReady('ok')
+        const tick = () => {
+          if (stopped) return
+          analyser.getByteTimeDomainData(buf)
+          let sum = 0
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128
+            sum += v * v
+          }
+          const rms = Math.sqrt(sum / buf.length)
+          setMicLevel(Math.min(1, rms * 5.5))
+          raf = requestAnimationFrame(tick)
+        }
+        tick()
+      } catch {
+        if (!stopped) setMicReady('denied')
+      }
+    }
+    void startMeter()
+    return () => {
+      stopped = true
+      if (raf) cancelAnimationFrame(raf)
+      stream?.getTracks().forEach((t) => t.stop())
+      void ctx?.close()
+    }
+  }, [stage])
+
+  // Auto-advance Try stage after a real voice turn completes
+  useEffect(() => {
+    if (stage !== 'try') {
+      sawVoiceTurn.current = false
+      return
+    }
+    if (voice.phase === 'speaking' || (voice.phase === 'idle' && voice.reply)) {
+      sawVoiceTurn.current = true
+    }
+    if (sawVoiceTurn.current && voice.phase === 'idle') {
+      const id = setTimeout(() => finish(), 900)
+      return () => clearTimeout(id)
+    }
+    return undefined
+  }, [stage, voice.phase, voice.reply])
+
+  const firstName = name.trim().split(/\s+/)[0] || 'there'
+
+  const lineForStage = useMemo<Record<Stage, string>>(() => ({
+    name: "Hi, I'm KALKI. What should I call you?",
+    lang: `Nice to meet you, ${firstName}. What language should I use?`,
+    source: 'How did you find out about KALKI?',
+    focus: `Hey ${firstName}. What do you mostly use your PC for?`,
+    personality: 'Pick how I should talk to you.',
+    talk: 'Pick your talk button. Hold it anywhere, say what you need, and let go.',
+    notch: 'Want quick controls tucked at the top of your screen? Look up.',
+    try: `All set, ${firstName}! Try holding ${talkKey?.label ?? 'your talk button'} and asking me something.`,
+  }), [firstName, talkKey])
+
+  // Cue Pet pose and speak step prompt cleanly when stage changes
+  useEffect(() => {
+    const poseMap: Record<Stage, string> = {
+      name: 'wave',
+      lang: 'look-left',
+      source: 'idle',
+      focus: 'happy',
+      personality: 'happy',
+      talk: 'listen',
+      notch: 'look-right',
+      try: 'speak',
+    }
+    kalki().pet.cue({ pose: poseMap[stage] })
+    if (stage === 'notch') {
+      kalki().notch.preview({ open: prefs.notchMode !== 'off', tab: 'grid' })
+    } else {
+      kalki().notch.preview({ open: false })
+    }
+
+    if (!ready || muted) return
+    playback.current?.stop()
+    void speak(lineForStage[stage], () => {}).then((p) => {
+      playback.current = p
+    })
+    return () => playback.current?.stop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, ready, muted])
+
+  const saveAboutSettings = async (extra?: { lang?: string; source?: string; work?: string }) => {
+    const cleanName = name.trim().slice(0, 60)
+    if (!cleanName) return false
+    setSaving(true)
+    setError('')
+    const chosenLang = extra?.lang ?? lang
+    const chosenSrc = extra?.source ?? foundVia
+    const chosenWork = extra?.work ?? workMode
+    const notesParts = [
+      chosenWork ? `PC focus: ${WORK_MODES.find((w) => w.id === chosenWork)?.label ?? chosenWork}` : '',
+      chosenSrc ? `Heard via: ${chosenSrc}` : '',
+    ].filter(Boolean)
+
+    const r = await kalki().post('/api/settings/save', {
+      OWNER_NAME: cleanName,
+      STT_LANGUAGE: chosenLang,
+      ...(notesParts.length ? { BEHAVIOR_NOTES: notesParts.join(' · ') } : {}),
+    })
+    setSaving(false)
+    if (!r.ok) {
+      setError("Couldn't reach KALKI's local service yet. Try again in a moment.")
+      return false
+    }
+    return true
+  }
+
+  const choosePersona = async (id: 'buddy' | 'savage' | 'calm', cuePose: string) => {
+    play('tick')
+    setPersona(id)
+    kalki().pet.cue({ pose: cuePose })
+    await kalki().post('/api/settings/save', { PERSONA: id, ROAST_MODE: id === 'savage' })
+  }
+
+  const captureTalkKey = async () => {
+    setCapturing(true)
+    setError('')
+    const captured = await kalki().prefs.captureKey()
+    setCapturing(false)
+    if (captured) {
+      play('pop')
+      setTalkKey(captured)
+      await kalki().prefs.set({ talkKey: captured })
+    } else {
+      setError('No key or side mouse button pressed.')
+    }
+  }
+
+  const setNotchMode = async (mode: 'always' | 'hover' | 'off') => {
+    play('tick')
+    await kalki().prefs.set({ notchMode: mode })
+    if (mode === 'off') {
+      kalki().notch.preview({ open: false })
+    } else {
+      kalki().notch.preview({ open: true, tab: 'grid' })
+    }
+  }
+
+  const finish = () => {
+    playback.current?.stop()
+    kalki().notch.preview({ open: false })
+    play('done')
+    kalki().pet.onboarded()
+  }
+
+  const phaseIndex = ABOUT_STAGES.includes(stage) ? 0 : MEET_STAGES.includes(stage) ? 1 : 2
+  const stageMeta = ABOUT_STAGES.includes(stage)
+    ? `About you · ${ABOUT_STAGES.indexOf(stage) + 1} of ${ABOUT_STAGES.length}`
+    : MEET_STAGES.includes(stage)
+      ? `Meet KALKI · ${MEET_STAGES.indexOf(stage) + 1} of ${MEET_STAGES.length}`
+      : 'All set · Try voice'
+
+  const breadcrumbs = [
+    name.trim() && stage !== 'name' ? name.trim() : '',
+    stage !== 'name' && stage !== 'lang' ? (LANGUAGES.find((l) => l.code === lang)?.label ?? lang) : '',
+    stage === 'focus' && foundVia ? foundVia : '',
+  ].filter(Boolean)
+
+  return (
+    <div className="flex h-full flex-col bg-[#0a0a0b] text-[#ededed] select-none">
+      {/* Top frameless titlebar + setup progress */}
+      <header className="drag flex h-12 shrink-0 items-center justify-between px-6 pr-[154px]">
+        <div className="no-drag flex items-center gap-3">
+          <div className="flex items-center gap-1.5" aria-hidden="true">
+            {[0, 1, 2].map((idx) => (
+              <span
+                key={idx}
+                className={`h-1 rounded-full transition-all ${
+                  idx === phaseIndex ? 'w-7 bg-[#efe3cf]' : idx < phaseIndex ? 'w-3 bg-[#efe3cf]/45' : 'w-3 bg-white/15'
+                }`}
+              />
+            ))}
+          </div>
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#9b9b9b]">{stageMeta}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            playback.current?.stop()
+            setMuted((m) => !m)
+          }}
+          className="no-drag inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 py-1 text-[11.5px] text-[#bcbcbc] hover:bg-white/10 hover:text-white"
+        >
+          {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+          {muted ? 'Voice muted' : 'Stop voice'}
+        </button>
+      </header>
+
+      {/* Main centered stage */}
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-8 pb-8">
+        {breadcrumbs.length > 0 && (
+          <div className="mb-6 flex items-center gap-2 text-[12px] text-[#8d8d8d]">
+            {breadcrumbs.map((crumb, i) => (
+              <span key={crumb} className="inline-flex items-center gap-2">
+                {i > 0 && <span className="text-white/25">·</span>}
+                <span>{crumb}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* 1.1 Name */}
+        {stage === 'name' && (
+          <div className="w-full max-w-[520px] text-center">
+            <h1 className="mb-6 text-[30px] font-semibold tracking-tight text-white">
+              Hi, I&apos;m KALKI. What should I call you?
+            </h1>
+            <form
+              className="mx-auto flex max-w-[400px] items-center rounded-xl border border-white/15 bg-white/[0.04] p-1.5 shadow-[0_0_35px_rgba(239,227,207,0.06)] focus-within:border-[#efe3cf]/60"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!name.trim()) return
+                play('pop')
+                void saveAboutSettings().then((ok) => { if (ok) setStage('lang') })
+              }}
+            >
+              <label htmlFor="ob-name-input" className="sr-only">Your name</label>
+              <input
+                id="ob-name-input"
+                autoFocus
+                value={name}
+                maxLength={60}
+                placeholder="Your first name"
+                onChange={(e) => setName(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[15px] text-white outline-none placeholder:text-white/30"
+              />
+              <button
+                type="submit"
+                disabled={!name.trim() || saving}
+                aria-label="Continue"
+                className="grid size-9 place-items-center rounded-lg bg-[#efe3cf] text-[#141210] transition hover:bg-white disabled:opacity-40"
+              >
+                <ArrowRight size={16} />
+              </button>
+            </form>
+            {error && <p role="alert" className="mt-3 text-[12.5px] text-[#f19a90]">{error}</p>}
+          </div>
+        )}
+
+        {/* 1.2 Language */}
+        {stage === 'lang' && (
+          <div className="w-full max-w-[560px] text-center">
+            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-white">What language should I use?</h1>
+            <div className="grid grid-cols-3 gap-2.5">
+              {LANGUAGES.map((l) => {
+                const selected = lang === l.code
+                return (
+                  <button
+                    key={l.code}
+                    type="button"
+                    onClick={() => {
+                      play('tick')
+                      setLang(l.code)
+                      void saveAboutSettings({ lang: l.code }).then((ok) => { if (ok) setStage('source') })
+                    }}
+                    className={`rounded-xl border px-4 py-3 text-[13.5px] font-medium transition ${
+                      selected
+                        ? 'border-[#efe3cf]/70 bg-[#efe3cf]/10 text-white shadow-[0_0_24px_rgba(239,227,207,0.1)]'
+                        : 'border-white/10 bg-white/[0.03] text-[#d4d4d4] hover:border-white/20 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {l.label}
+                  </button>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setStage('name')}
+              className="mt-6 inline-flex items-center gap-1.5 text-[12.5px] text-[#8d8d8d] hover:text-white"
+            >
+              <ArrowLeft size={13} /> Back
+            </button>
+          </div>
+        )}
+
+        {/* 1.3 Source */}
+        {stage === 'source' && (
+          <div className="w-full max-w-[600px] text-center">
+            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-white">How did you find KALKI?</h1>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              {SOURCES.map((src) => {
+                const selected = foundVia === src
+                return (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => {
+                      play('tick')
+                      setFoundVia(src)
+                      void saveAboutSettings({ source: src }).then((ok) => { if (ok) setStage('focus') })
+                    }}
+                    className={`rounded-xl border px-5 py-2.5 text-[13.5px] font-medium transition ${
+                      selected
+                        ? 'border-[#efe3cf]/70 bg-[#efe3cf]/10 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-[#d4d4d4] hover:border-white/20 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {src}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="mt-7 flex items-center justify-center gap-6 text-[12.5px] text-[#8d8d8d]">
+              <button type="button" onClick={() => setStage('lang')} className="hover:text-white">Back</button>
+              <button type="button" onClick={() => setStage('focus')} className="hover:text-white">Skip</button>
+            </div>
+          </div>
+        )}
+
+        {/* 1.4 Work context */}
+        {stage === 'focus' && (
+          <div className="w-full max-w-[620px]">
+            <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-white">
+              Yo {firstName}, I&apos;m KALKI
+            </h1>
+            <p className="mb-5 text-[14.5px] text-[#a5a5a5]">What do you mostly use your PC for?</p>
+            <div className="flex flex-wrap gap-2.5">
+              {WORK_MODES.map((m) => {
+                const selected = workMode === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => { play('tick'); setWorkMode(m.id) }}
+                    className={`rounded-xl border px-4 py-2.5 text-[13.5px] font-medium transition ${
+                      selected
+                        ? 'border-[#efe3cf]/75 bg-[#efe3cf]/12 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-[#d4d4d4] hover:border-white/20 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="mt-10 flex items-center justify-between">
+              <button type="button" onClick={() => setStage('source')} className="text-[13px] text-[#8d8d8d] hover:text-white">
+                Back
+              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStage('personality')}
+                  className="px-3 py-1.5 text-[13px] text-[#8d8d8d] hover:text-white"
+                >
+                  Skip
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    play('pop')
+                    void saveAboutSettings().then((ok) => { if (ok) setStage('personality') })
+                  }}
+                  className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white disabled:opacity-40"
+                >
+                  Continue
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2.1 Personality · 2.2 Talk · 2.3 Notch */}
+        {MEET_STAGES.includes(stage) && (
+          <div className="w-full max-w-[780px]">
+            {/* Sub-step pills */}
+            <div className="mb-6 flex items-center gap-2">
+              {[
+                { key: 'personality' as Stage, n: 1, label: 'Personality' },
+                { key: 'talk' as Stage, n: 2, label: 'Talk button' },
+                { key: 'notch' as Stage, n: 3, label: 'Notch' },
+              ].map((t) => {
+                const active = stage === t.key
+                const done = MEET_STAGES.indexOf(stage) > MEET_STAGES.indexOf(t.key)
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setStage(t.key)}
+                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[12px] transition ${
+                      active
+                        ? 'border-[#efe3cf]/50 bg-[#efe3cf]/12 text-white'
+                        : done
+                          ? 'border-white/15 bg-white/[0.04] text-[#d4d4d4]'
+                          : 'border-white/8 text-[#787878] hover:text-[#bcbcbc]'
+                    }`}
+                  >
+                    <span className={`grid size-4 place-items-center rounded-full text-[10px] font-semibold ${
+                      done ? 'bg-[#efe3cf] text-[#141210]' : active ? 'bg-[#efe3cf] text-[#141210]' : 'bg-white/10 text-[#9b9b9b]'
+                    }`}>
+                      {done ? <Check size={10} /> : t.n}
+                    </span>
+                    {t.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            {stage === 'personality' && (
+              <>
+                <h1 className="mb-6 text-[26px] font-semibold tracking-tight text-white">Choose my personality</h1>
+                <div className="grid grid-cols-3 gap-3.5">
+                  {PERSONAS.map((p) => {
+                    const Icon = p.icon
+                    const selected = persona === p.id
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => void choosePersona(p.id, p.cue)}
+                        className={`relative flex flex-col items-center rounded-2xl border px-5 py-7 text-center transition ${
+                          selected
+                            ? 'border-[#efe3cf]/70 bg-[#efe3cf]/[0.07] shadow-[0_0_30px_rgba(239,227,207,0.08)]'
+                            : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <span className={`absolute top-3.5 right-3.5 grid size-5 place-items-center rounded-full border ${
+                          selected ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]' : 'border-white/20'
+                        }`}>
+                          {selected && <Check size={12} />}
+                        </span>
+                        <span className="mb-4 grid size-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-[#efe3cf]">
+                          <Icon size={20} />
+                        </span>
+                        <span className="text-[15px] font-semibold text-white">{p.label}</span>
+                        <span className="mt-1.5 text-[12.5px] leading-relaxed text-[#999]">{p.desc}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-8 flex items-center justify-between">
+                  <div className="flex items-center gap-4 text-[12.5px] text-[#8d8d8d]">
+                    <button type="button" onClick={() => setStage('focus')} className="hover:text-white">Back</button>
+                    <span>You can change these later in Settings.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { play('pop'); setStage('talk') }}
+                    className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </>
+            )}
+
+            {stage === 'talk' && (
+              <>
+                <h1 className="mb-1.5 text-[26px] font-semibold tracking-tight text-white">How you&apos;ll talk to me</h1>
+                <p className="mb-5 text-[13.5px] text-[#9b9b9b]">
+                  Hold a button, say what you need, let go. Works from any app.
+                </p>
+
+                <div className="space-y-3.5">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+                    <DotMatrix level={micLevel} />
+                    <div className="mt-3 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="text-[14px] font-medium text-white">Let me hear you</div>
+                        <div className="text-[12px] text-[#8d8d8d]">Speak naturally — KALKI responds fast without stealing focus.</div>
+                      </div>
+                      {micReady === 'ok' ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#efe3cf]/12 px-3 py-1 text-[12px] font-medium text-[#efe3cf]">
+                          <Mic size={13} /> Microphone on. I can hear you.
+                        </span>
+                      ) : micReady === 'denied' ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e06a5f]/15 px-3 py-1 text-[12px] text-[#f6a59c]">
+                          <MicOff size={13} /> Mic access blocked in Windows
+                        </span>
+                      ) : (
+                        <span className="text-[12px] text-[#8d8d8d]">Checking microphone…</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-4">
+                    <div className="flex items-center gap-3.5">
+                      <span className="grid size-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-[#efe3cf]">
+                        {talkKey?.kind === 'mouse' ? <Mouse size={20} /> : <Keyboard size={20} />}
+                      </span>
+                      <div>
+                        <div className="text-[14px] font-medium text-white">
+                          {prefs.hotkeyAvailable === false
+                            ? 'Talk hotkey unavailable on this PC'
+                            : talkKey ? `Talk button: ${talkKey.label}` : 'Pick a hold-to-talk key or side mouse button'}
+                        </div>
+                        <div className="text-[12px] text-[#8d8d8d]">
+                          {capturing
+                            ? 'Press any key or Mouse 4 / Mouse 5 now…'
+                            : error || 'Recommended: Mouse 5 or F9. You can also click the pet anytime.'}
+                        </div>
+                      </div>
+                    </div>
+                    {prefs.hotkeyAvailable !== false && (
+                      <button
+                        type="button"
+                        disabled={capturing}
+                        onClick={() => void captureTalkKey()}
+                        className="rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-white/12 disabled:opacity-50"
+                      >
+                        {capturing ? 'Listening…' : talkKey ? 'Change button' : 'Capture button'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-7 flex items-center justify-between">
+                  <button type="button" onClick={() => setStage('personality')} className="text-[12.5px] text-[#8d8d8d] hover:text-white">
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { play('pop'); setStage('notch') }}
+                    className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </>
+            )}
+
+            {stage === 'notch' && (
+              <>
+                <h1 className="mb-5 text-[26px] font-semibold tracking-tight text-white">
+                  Want quick controls at the top of your screen?
+                </h1>
+                <div className="grid grid-cols-3 gap-3">
+                  {[
+                    { id: 'always' as const, label: 'Always there', hint: 'Small live pill at top centre' },
+                    { id: 'hover' as const, label: 'Pops up on hover', hint: 'Hidden until cursor hits top edge' },
+                    { id: 'off' as const, label: 'No thanks', hint: 'Turn it on anytime in Settings' },
+                  ].map((m) => {
+                    const selected = prefs.notchMode === m.id
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => void setNotchMode(m.id)}
+                        className={`relative flex flex-col items-center justify-center rounded-2xl border px-4 py-5 text-center transition ${
+                          selected
+                            ? 'border-[#efe3cf]/70 bg-[#efe3cf]/[0.08]'
+                            : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <span className={`absolute top-3 right-3 grid size-4 place-items-center rounded-full border ${
+                          selected ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]' : 'border-white/20'
+                        }`}>
+                          {selected && <Check size={10} />}
+                        </span>
+                        <span className="text-[14px] font-medium text-white">{m.label}</span>
+                        <span className="mt-1 text-[11.5px] text-[#8d8d8d]">{m.hint}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-white">
+                      <span className="size-2 rounded-full bg-[#efe3cf]" /> What the notch does
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        play('tick')
+                        kalki().notch.preview({ open: true, tab: 'grid' })
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#efe3cf]/35 bg-[#efe3cf]/10 px-3 py-1 text-[11.5px] font-medium text-[#efe3cf] hover:bg-[#efe3cf]/20"
+                    >
+                      <ArrowUp size={12} /> Look up
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2.5">
+                    {[
+                      { id: 'glance' as const, icon: Sparkles, title: 'Your day & PC stats at a glance', action: () => kalki().notch.preview({ open: true, tab: 'grid' }) },
+                      { id: 'controls' as const, icon: LayoutGrid, title: 'Music, mic & pending approvals', action: () => kalki().notch.preview({ open: true, tab: 'grid' }) },
+                      { id: 'chat' as const, icon: MessageSquare, title: 'Quick chat right from the top bar', action: () => kalki().notch.preview({ open: true, tab: 'chat' }) },
+                      { id: 'pull' as const, icon: Mic, title: 'Dock & pull me onto your screen', action: () => { kalki().pet.dock(); kalki().notch.preview({ open: true, tab: 'grid' }) } },
+                    ].map((item) => {
+                      const Icon = item.icon
+                      const active = notchFeature === item.id
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            play('tick')
+                            setNotchFeature(item.id)
+                            item.action()
+                          }}
+                          className={`flex flex-col items-center gap-2 rounded-xl border px-3 py-4 text-center text-[11.5px] transition ${
+                            active
+                              ? 'border-[#efe3cf]/65 bg-[#efe3cf]/10 text-white'
+                              : 'border-white/8 bg-white/[0.02] text-[#bcbcbc] hover:border-white/20 hover:text-white'
+                          }`}
+                        >
+                          <Icon size={16} className="text-[#efe3cf]" />
+                          <span className="leading-snug">{item.title}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="mt-7 flex items-center justify-between">
+                  <button type="button" onClick={() => setStage('talk')} className="text-[12.5px] text-[#8d8d8d] hover:text-white">
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      play('pop')
+                      kalki().notch.preview({ open: false })
+                      setStage('try')
+                    }}
+                    className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* 3. Try voice out loud */}
+        {stage === 'try' && (
+          <div className="w-full max-w-[560px] text-center">
+            <div className="mx-auto mb-3 flex items-center justify-center gap-1.5" aria-hidden="true">
+              {[0.3, 0.7, 1, 0.5].map((scale, i) => (
+                <span
+                  key={i}
+                  className="w-1 rounded-full bg-[#efe3cf] transition-all duration-100"
+                  style={{ height: 6 + Math.round(micLevel * 20 * scale) }}
+                />
+              ))}
+            </div>
+            <h1 className="mb-6 text-[28px] font-semibold leading-snug tracking-tight text-white">
+              “What time is it and what&apos;s on my day?”
+            </h1>
+            <button
+              type="button"
+              onMouseDown={() => {
+                if (voice.phase === 'idle' || voice.phase === 'error') kalki().voice.toggle()
+              }}
+              onMouseUp={() => {
+                if (voice.phase === 'listening') kalki().voice.toggle()
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium transition ${
+                voice.phase === 'listening'
+                  ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]'
+                  : 'border-white/15 bg-white/[0.05] text-white hover:bg-white/10'
+              }`}
+            >
+              <Mic size={14} />
+              {voice.phase === 'listening'
+                ? 'Listening… release when done'
+                : voice.phase === 'thinking' || voice.phase === 'transcribing'
+                  ? 'Thinking…'
+                  : voice.phase === 'speaking'
+                    ? 'Answering…'
+                    : <>Hold here or <kbd className="rounded bg-white/12 px-1.5 py-0.5 font-mono text-[11px]">{talkKey?.label ?? 'click'}</kbd> and say it</>}
+            </button>
+
+            {voice.heard && <p className="mt-4 text-[13px] text-[#bcbcbc]">Heard: “{voice.heard}”</p>}
+            {voice.reply && <p className="mt-2 text-[13px] text-[#efe3cf]">{voice.reply}</p>}
+            {voice.phase === 'error' && voice.error && <p className="mt-3 text-[12.5px] text-[#f19a90]">{voice.error}</p>}
+
+            <div className="mt-10 flex items-center justify-between">
+              <button type="button" onClick={() => setStage('notch')} className="text-[12.5px] text-[#8d8d8d] hover:text-white">
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={finish}
+                className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+              >
+                Finish setup
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  )
+}

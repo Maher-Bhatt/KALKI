@@ -134,7 +134,12 @@ interface KalkiBridge {
   }
   authWindow: { close(): void; minimize(): void }
   overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
-  notch: { open(open: boolean): void; onCursorOut(fn: () => void): () => void }
+  notch: {
+    open(open: boolean): void
+    preview(payload: { open: boolean; tab?: 'grid' | 'chat' }): void
+    onCursorOut(fn: () => void): () => void
+    onPreview(fn: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => void): () => void
+  }
   pet: {
     moveTo(x: number, y: number): void
     position(): Promise<{ x: number; y: number; area: Rect } | null>
@@ -144,8 +149,10 @@ interface KalkiBridge {
     dock(): void
     undock(): void
     pullOut(): void
+    cue(payload: { pose?: string; text?: string }): void
     onCarry(fn: (c: { carrying: boolean; vx: number }) => void): () => void
     onUndocked(fn: () => void): () => void
+    onCue(fn: (payload: { pose?: string; text?: string }) => void): () => void
   }
   voice: {
     report(state: VoiceState): void

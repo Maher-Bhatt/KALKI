@@ -106,7 +106,11 @@ export function NotchWindow() {
     const offPrefs = k.prefs.onChange((p) => { setPrefs(p); setSoundsEnabled(p.sounds) })
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
-    return () => { offPrefs(); offVoice(); offHits() }
+    const offPreview = k.notch.onPreview(({ open: wantOpen, tab: wantTab }) => {
+      if (wantTab) setTab(wantTab)
+      setOpen(wantOpen)
+    })
+    return () => { offPrefs(); offVoice(); offHits(); offPreview() }
   }, [])
 
   useEffect(() => {

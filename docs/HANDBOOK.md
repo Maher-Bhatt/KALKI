@@ -248,6 +248,14 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   FTS5 verified against the sandboxed FastAPI sidecar. Not yet verified: multi-monitor,
   125/150 % DPI edge cases, real speech with a live mic, packaged build.
 
+- Round 9 (2026-12-01, Onboarding redesign): Moved onboarding from the pet's cramped speech
+  bubble into the main window (`desktop/src/renderer/src/pages/OnboardingPage.tsx` via
+  `MainApp` when `!prefs.onboarded`) while keeping the Pet (`?win=pet`) and Notch (`?win=notch`)
+  alive and interactive on top. Includes About you (name, language `STT_LANGUAGE`, source, PC
+  focus), Meet KALKI tabs (Personality cards, live mic dot-matrix waveform + talk-button capture,
+  live Notch mode + `"Look up"` preview + `"Dock & pull me onto your screen"`), and All set
+  voice tryout, synced to the floating pet via `pet:cue` and top notch via `notch:preview`.
+
 ## 7. Next (in order, unless the owner says otherwise)
 
 1. **M5 Finish desktop app (now):** Notch notifications (coalesce bursts within 6 s), approvals

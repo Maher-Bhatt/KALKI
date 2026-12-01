@@ -15,7 +15,6 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type VoiceState } from '@/lib/bridge'
 import { play, setSoundsEnabled } from '@/audio/sfx'
 import { Mascot, type Pose } from './Mascot'
-import { Onboarding } from './Onboarding'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -65,6 +64,10 @@ export function PetWindow() {
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
     const offUndock = k.pet.onUndocked(() => { play('whooshOut'); void act('drop', 600) })
+    const offCue = k.pet.onCue(({ pose: nextPose, text }) => {
+      if (nextPose && !dragging.current) setPose(nextPose as Pose)
+      if (text) say(text, 4000)
+    })
     // Carried out of the notch by the main process: dangle and swing, then land.
     let lean = 0
     const offCarry = k.pet.onCarry(({ carrying, vx }) => {
@@ -84,7 +87,7 @@ export function PetWindow() {
     })
     play('whooshIn')
     const settle = setTimeout(() => setPose('idle'), 950)
-    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCarry(); clearTimeout(settle) }
+    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCue(); offCarry(); clearTimeout(settle) }
   }, [])
 
   const say = useCallback((text: string, ms = 6000) => {
@@ -238,7 +241,7 @@ export function PetWindow() {
       if (where) {
         const screenCentre = where.area.x + where.area.width / 2
         const nearNotch = end.y <= where.area.y + DOCK_ZONE.top && Math.abs(end.x - screenCentre) < DOCK_ZONE.halfWidth
-        if (nearNotch && !onboarding) {
+        if (nearNotch) {
           play('whooshIn')
           kalki().pet.dock()
           setPose('idle')
@@ -273,14 +276,12 @@ export function PetWindow() {
     }, CLICK_MS)
   }
 
-  const showBubble = onboarding || !!bubble
+  const showBubble = !!bubble
   return (
     <div className="fixed inset-0 flex select-none flex-col items-center justify-end">
       {showBubble && (
         <div data-hit className="pet-bubble mb-1 w-[260px] rounded-2xl border border-white/10 bg-[#121212]/95 px-4 py-3 text-[13px] leading-5 text-[#ededed] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
-          {onboarding && prefs
-            ? <Onboarding prefs={prefs} voice={voice} setPose={setPose} setMouth={setMouth} />
-            : <p className="m-0">{bubble}</p>}
+          <p className="m-0">{bubble}</p>
         </div>
       )}
       <div data-hit onPointerDown={onPointerDown} onContextMenu={(e) => e.preventDefault()}
