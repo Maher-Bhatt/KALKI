@@ -10,11 +10,12 @@
  */
 import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
 import { play } from './sfx'
-import { speak, type Playback } from './speech'
+import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './speech'
 
 const RATE = 16000
 const MIN_MS = 350
 const MAX_MS = 60_000
+const MIN_STREAM_SENTENCE_CHARS = 28
 
 let state: VoiceState = { ...IDLE_VOICE }
 let mic: MediaStream | null = null
@@ -24,8 +25,19 @@ let startedAt = 0
 let maxTimer: ReturnType<typeof setTimeout> | null = null
 let turn = 0
 let player: Playback | null = null
+let activeQueue: SpeechQueue | null = null
 let lastLevelSent = 0
 let activeVoiceId: string | null = null
+
+/** Extract complete sentences from streamed text without slicing abbreviations/decimals prematurely. */
+function popReadySentence(pending: string): { sentence: string; rest: string } | null {
+  if (pending.length < MIN_STREAM_SENTENCE_CHARS) return null
+  const m = pending.match(/^([\s\S]*?(?:[.!?](?=\s|$)|\n+))(\s*[\s\S]*)$/)
+  if (!m) return null
+  const sentence = m[1].trim()
+  if (sentence.length < MIN_STREAM_SENTENCE_CHARS) return null
+  return { sentence, rest: m[2] }
+}
 
 function report(patch: Partial<VoiceState>): void {
   state = { ...state, ...patch }
@@ -44,6 +56,8 @@ export function voiceState(): VoiceState {
 }
 
 function stopPlayback(): void {
+  activeQueue?.stop()
+  activeQueue = null
   player?.stop()
   player = null
 }
@@ -177,16 +191,46 @@ export async function stopListening(): Promise<void> {
   await ask(res.text, mine)
 }
 
-/** Send what was said (or typed in voice context) and speak the answer over /ws/voice. */
+/** Send what was said (or typed in voice context) and speak streamed sentences with low latency. */
 export async function ask(text: string, mine = ++turn): Promise<void> {
   const voiceId = `v_${mine}_${Date.now()}`
   activeVoiceId = voiceId
   let accum = ''
+  let pendingSpeech = ''
   report({ phase: 'thinking', heard: text, reply: '', error: '', level: 0 })
+
+  const p = await kalki().prefs.get().catch(() => null)
+  const queue = !p?.speechMuted
+    ? createSpeechQueue(
+      reportLevel,
+      {
+        muted: p?.speechMuted,
+        volume: p?.speechVolume ?? 100,
+        outputDeviceId: p?.outputDeviceId || '',
+      },
+      () => {
+        if (mine === turn) report({ phase: 'speaking' })
+      },
+    )
+    : null
+  activeQueue = queue
+
+  const drainSentences = () => {
+    if (!queue || mine !== turn) return
+    let next = popReadySentence(pendingSpeech)
+    while (next) {
+      queue.enqueue(next.sentence)
+      pendingSpeech = next.rest
+      next = popReadySentence(pendingSpeech)
+    }
+  }
+
   const unsub = kalki().voice.onToken((ev) => {
     if (ev.id !== voiceId || mine !== turn) return
     accum += ev.token
-    report({ phase: 'thinking', reply: accum })
+    pendingSpeech += ev.token
+    report({ phase: queue?.spokenAny ? 'speaking' : 'thinking', reply: accum })
+    drainSentences()
   })
   let answer: { ok: boolean; reply: string; error?: string }
   try {
@@ -200,17 +244,31 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
     unsub()
     if (activeVoiceId === voiceId) activeVoiceId = null
   }
-  if (mine !== turn) return
+  if (mine !== turn) {
+    queue?.stop()
+    if (activeQueue === queue) activeQueue = null
+    return
+  }
   const reply = answer.reply?.trim() ?? ''
   if (!answer.ok || !reply) {
+    queue?.stop()
+    if (activeQueue === queue) activeQueue = null
     play('error')
     report({ phase: 'error', error: answer.error || "KALKI couldn't answer that." })
     return
   }
   play('done')
-  report({ phase: 'speaking', reply })
+  report({ phase: p?.speechMuted ? 'idle' : 'speaking', reply })
   void kalki().sync.now()
-  await say(reply, mine)
+  if (!queue) {
+    if (mine === turn) report({ phase: 'idle', level: 0 })
+    return
+  }
+  const remainder = pendingSpeech.trim() || (!accum ? reply : '')
+  if (remainder) queue.enqueue(remainder)
+  await queue.finish()
+  if (activeQueue === queue) activeQueue = null
+  if (mine === turn) report({ phase: 'idle', level: 0 })
 }
 
 /** Speak a line in KALKI's voice, moving the level with the real audio. */

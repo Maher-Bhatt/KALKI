@@ -14,6 +14,7 @@ import urllib.request
 from datetime import datetime
 
 import runtime_security
+import wake_detect
 
 from runtime_paths import prepare_runtime
 
@@ -214,11 +215,19 @@ def extract_inline(phrase):
     return wake_detect.classify(phrase)[1]
 
 
+def _bg_callback_transcribe(rec, audio):
+    if not wake_detect.is_probable_speech(audio):
+        return None
+    return rec.recognize_google(audio, language=getattr(config, "STT_LANGUAGE", "en-IN"))
+
+
 def listen_once(recognizer, mic, phrase_time_limit=4, timeout=None):
     try:
         with mic as source:
             audio = recognizer.listen(
                 source, timeout=timeout, phrase_time_limit=phrase_time_limit)
+        if not wake_detect.is_probable_speech(audio):
+            return None
         lang = getattr(config, "STT_LANGUAGE", "en-US")
         return recognizer.recognize_google(audio, language=lang)
     except sr.WaitTimeoutError:
@@ -645,8 +654,9 @@ def run_continuous():
         if _mic_muted.is_set():
             return
         try:
-            txt = rec.recognize_google(audio, language=getattr(config, "STT_LANGUAGE", "en-IN"))
-        except Exception:
+            txt = _bg_callback_transcribe(rec, audio)
+        except Exception as exc:
+            _ = exc
             return
         if _mic_muted.is_set():  # KALKI may have started speaking during the round trip
             return

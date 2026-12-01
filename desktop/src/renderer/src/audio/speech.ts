@@ -51,17 +51,21 @@ function computeMakeupGain(buffer: AudioBuffer): number {
   return Math.max(1.0, Math.min(3.4, rmsGain, peakSafeGain))
 }
 
-/** null when muted or when KALKI's voice isn't available; the caller just shows text. */
-export async function speak(
-  text: string,
-  onLevel: (level: number) => void,
-  opts: SpeechOptions = {},
-): Promise<Playback | null> {
-  if (opts.muted || (opts.volume ?? 100) <= 0) return null
-  const r = await kalki().post<{ ok: boolean; audio?: string }>('/api/voice/speak', { text: speakable(text) })
+/** Fetch and decode one TTS line without starting playback yet (enables pipelining). */
+async function fetchDecodedSpeech(ctx: AudioContext, text: string): Promise<AudioBuffer | null> {
+  const spoken = speakable(text)
+  if (!spoken) return null
+  const r = await kalki().post<{ ok: boolean; audio?: string }>('/api/voice/speak', { text: spoken })
   if (!r.ok || !r.data?.audio) return null
-
   const bytes = Uint8Array.from(atob(r.data.audio), (c) => c.charCodeAt(0))
+  try {
+    return await ctx.decodeAudioData(bytes.buffer)
+  } catch {
+    return null
+  }
+}
+
+async function createSpeechContext(opts: SpeechOptions): Promise<AudioContext> {
   const ctx = new AudioContext()
   if (opts.outputDeviceId && 'setSinkId' in ctx) {
     try {
@@ -73,15 +77,16 @@ export async function speak(
   if (ctx.state === 'suspended') {
     await ctx.resume().catch(() => undefined)
   }
+  return ctx
+}
 
-  let buffer: AudioBuffer
-  try {
-    buffer = await ctx.decodeAudioData(bytes.buffer)
-  } catch {
-    ctx.close()
-    return null
-  }
-
+function playBufferOnContext(
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  onLevel: (level: number) => void,
+  opts: SpeechOptions,
+  closeCtxOnEnd: boolean,
+): Playback {
   const source = ctx.createBufferSource()
   source.buffer = buffer
 
@@ -125,7 +130,7 @@ export async function speak(
     source.onended = () => {
       cancelAnimationFrame(raf)
       onLevel(0)
-      if (!stopped) ctx.close()
+      if (closeCtxOnEnd && !stopped) void ctx.close().catch(() => undefined)
       resolve()
     }
   })
@@ -137,8 +142,127 @@ export async function speak(
     stop: () => {
       if (stopped) return
       stopped = true
+      cancelAnimationFrame(raf)
+      onLevel(0)
       try { source.stop() } catch { /* ended */ }
-      ctx.close()
+      if (closeCtxOnEnd) void ctx.close().catch(() => undefined)
     },
   }
+}
+
+export interface SpeechQueue {
+  enqueue(text: string): void
+  finish(): Promise<void>
+  stop(): void
+  readonly spokenAny: boolean
+}
+
+/**
+ * Pipelined sentence speech queue: fetches the next sentence audio in parallel while
+ * playing the current sentence gaplessly on one shared AudioContext.
+ */
+export function createSpeechQueue(
+  onLevel: (level: number) => void,
+  opts: SpeechOptions = {},
+  onFirstAudioStart?: () => void,
+): SpeechQueue {
+  const muted = Boolean(opts.muted || (opts.volume ?? 100) <= 0)
+  let stopped = false
+  let closed = false
+  let startedAny = false
+  let currentPlayback: Playback | null = null
+  let ctxPromise: Promise<AudioContext> | null = null
+  const pending: Array<Promise<AudioBuffer | null>> = []
+  let pumpPromise: Promise<void> | null = null
+  let notifyPump: (() => void) | null = null
+
+  const getCtx = () => {
+    ctxPromise ??= createSpeechContext(opts)
+    return ctxPromise
+  }
+
+  const pump = async () => {
+    while (!stopped) {
+      const next = pending.shift()
+      if (!next) break
+      const buf = await next
+      if (stopped) break
+      if (!buf) continue
+      const ctx = await getCtx()
+      if (stopped) break
+      if (!startedAny) {
+        startedAny = true
+        onFirstAudioStart?.()
+      }
+      const pb = playBufferOnContext(ctx, buf, onLevel, opts, false)
+      currentPlayback = pb
+      await pb.done
+      if (currentPlayback === pb) currentPlayback = null
+    }
+    pumpPromise = null
+    notifyPump?.()
+  }
+
+  const ensurePump = () => {
+    if (!pumpPromise && !stopped) {
+      pumpPromise = pump()
+    }
+  }
+
+  return {
+    get spokenAny() {
+      return startedAny
+    },
+    enqueue(text: string) {
+      if (muted || stopped || closed) return
+      const clean = speakable(text)
+      if (!clean) return
+      const bufPromise = getCtx().then((ctx) => (stopped ? null : fetchDecodedSpeech(ctx, clean))).catch(() => null)
+      pending.push(bufPromise)
+      ensurePump()
+    },
+    async finish() {
+      closed = true
+      while (pending.length > 0 || pumpPromise) {
+        if (stopped) break
+        if (pumpPromise) await pumpPromise
+        else await new Promise<void>((r) => { notifyPump = r })
+      }
+      if (ctxPromise) {
+        const ctx = await ctxPromise.catch(() => null)
+        if (ctx && ctx.state !== 'closed') await ctx.close().catch(() => undefined)
+      }
+    },
+    stop() {
+      if (stopped) return
+      stopped = true
+      closed = true
+      pending.length = 0
+      currentPlayback?.stop()
+      currentPlayback = null
+      onLevel(0)
+      if (ctxPromise) {
+        void ctxPromise.then((ctx) => { if (ctx.state !== 'closed') void ctx.close().catch(() => undefined) }).catch(() => undefined)
+      }
+      notifyPump?.()
+    },
+  }
+}
+
+/** null when muted or when KALKI's voice isn't available; the caller just shows text. */
+export async function speak(
+  text: string,
+  onLevel: (level: number) => void,
+  opts: SpeechOptions = {},
+): Promise<Playback | null> {
+  if (opts.muted || (opts.volume ?? 100) <= 0) return null
+  const clean = speakable(text)
+  if (!clean) return null
+  const ctx = await createSpeechContext(opts)
+  const buffer = await fetchDecodedSpeech(ctx, clean)
+  if (!buffer) {
+    void ctx.close().catch(() => undefined)
+    return null
+  }
+  return playBufferOnContext(ctx, buffer, onLevel, opts, true)
 }
