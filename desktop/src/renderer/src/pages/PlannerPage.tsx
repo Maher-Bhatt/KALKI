@@ -32,7 +32,20 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
 
   // Calendar / Today
   const [calConnected, setCalConnected] = useState(false)
+  const [calSource, setCalSource] = useState<'google' | 'ical' | null>(null)
+  const [icalInput, setIcalInput] = useState('')
+  const [calNotice, setCalNotice] = useState('')
+  const [calConnecting, setCalConnecting] = useState(false)
+  const [showCalSetup, setShowCalSetup] = useState(false)
   const [events, setEvents] = useState<CalEvent[]>([])
+  const [addingEvent, setAddingEvent] = useState(false)
+  const [evSummary, setEvSummary] = useState('')
+  const [evWhen, setEvWhen] = useState(() => {
+    const d = new Date(Date.now() + 3600_000)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`
+  })
+  const [evMins, setEvMins] = useState(60)
 
   // Notes
   const [notes, setNotes] = useState<NoteItem[]>([])
@@ -73,7 +86,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
         ? kalki().post<{ notes?: NoteItem[] }>('/api/notes/search', { q: noteQuery.trim(), tag: noteTag })
         : kalki().post<{ notes?: NoteItem[] }>('/api/notes/list', { n: 50 }),
       kalki().post<{ tags?: string[] }>('/api/notes/tags', {}),
-      kalki().post<{ connected?: boolean; events?: CalEvent[] }>('/api/calendar/today', {}),
+      kalki().post<{ connected?: boolean; source?: 'google' | 'ical' | null; icalUrl?: string; events?: CalEvent[] }>('/api/calendar/today', {}),
     ])
     if (tRes.ok && Array.isArray(tRes.data?.tasks)) setTasks(tRes.data.tasks)
     if (rRes.ok && Array.isArray(rRes.data?.reminders)) setReminders(rRes.data.reminders)
@@ -81,9 +94,44 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
     if (tgRes.ok && Array.isArray(tgRes.data?.tags)) setTags(tgRes.data.tags)
     if (cRes.ok) {
       setCalConnected(Boolean(cRes.data?.connected))
+      setCalSource(cRes.data?.source ?? null)
+      if (cRes.data?.icalUrl) setIcalInput((cur) => cur || cRes.data!.icalUrl!)
       if (Array.isArray(cRes.data?.events)) setEvents(cRes.data.events)
     }
   }, [ready, showDoneTasks, noteQuery, noteTag])
+
+  const connectGoogleCalendar = async () => {
+    play('tick')
+    setCalConnecting(true)
+    setCalNotice('')
+    const r = await kalki().post<{ ok?: boolean; authUrl?: string; message?: string; error?: string; needsConfig?: boolean }>('/api/calendar/connect', {})
+    setCalConnecting(false)
+    if (r.ok && r.data?.ok) {
+      if (r.data.authUrl) void kalki().openExternal?.(r.data.authUrl)
+      setCalNotice(r.data.message || 'Opened Google sign-in in your browser.')
+    } else {
+      setCalNotice(r.data?.error || 'Could not start Google sign-in.')
+      setShowCalSetup(true)
+    }
+  }
+
+  const syncIcalFeed = async () => {
+    const url = icalInput.trim()
+    play('tick')
+    setCalConnecting(true)
+    setCalNotice('')
+    const r = await kalki().post<{ ok?: boolean; connected?: boolean; message?: string; error?: string; events?: CalEvent[] }>('/api/calendar/ical', { url })
+    setCalConnecting(false)
+    if (r.ok && r.data?.ok) {
+      setCalConnected(Boolean(r.data.connected))
+      setCalSource(url ? 'ical' : null)
+      setShowCalSetup(false)
+      setCalNotice(r.data.message || (url ? 'Calendar feed synced.' : 'iCal feed removed.'))
+      void loadAll()
+    } else {
+      setCalNotice(r.data?.error || 'Could not load that .ics link.')
+    }
+  }
 
   useEffect(() => { void loadAll() }, [loadAll])
 
@@ -228,28 +276,112 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
         {tab === 'today' && (
           <div className="kl-content-in grid gap-4 md:grid-cols-2">
             <section className="glass-card p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Calendar today</span>
-                {!calConnected && (
-                  <button type="button" onClick={() => void kalki().post('/api/calendar/connect', {})}
-                    className="kl-btn-press surface-pill rounded-lg px-2.5 py-1 text-[12px] text-fil">
-                    Connect Google
-                  </button>
-                )}
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Calendar today</span>
+                  {calConnected && calSource && (
+                    <span className="rounded-full bg-ok/15 px-2 py-0.5 font-mono text-[10px] text-ok uppercase">{calSource}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {calSource !== 'google' && (
+                    <button type="button" onClick={() => { play('tick'); setShowCalSetup((s) => !s) }}
+                      className="kl-btn-press surface-pill rounded-lg px-2.5 py-1 text-[11.5px] text-t2 hover:text-text">
+                      {calSource === 'ical' ? 'Feed URL' : 'Sync .ics'}
+                    </button>
+                  )}
+                  {calSource === 'google' ? (
+                    <button type="button" onClick={() => { play('tick'); setAddingEvent((v) => !v) }}
+                      className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] text-fil">
+                      <Plus size={12} /> New event
+                    </button>
+                  ) : (
+                    <button type="button" disabled={calConnecting} onClick={() => void connectGoogleCalendar()}
+                      className="kl-btn-press surface-pill rounded-lg px-2.5 py-1 text-[12px] text-fil disabled:opacity-45">
+                      {calConnecting ? 'Opening…' : 'Connect Google'}
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {calNotice && (
+                <div className="mb-3 rounded-xl border border-warn/35 bg-warn/10 px-3 py-2 text-[12px] text-t2">
+                  {calNotice}
+                </div>
+              )}
+
+              {showCalSetup && (
+                <form className="mb-3 space-y-2 rounded-xl border border-subtle bg-inset p-3"
+                  onSubmit={(e) => { e.preventDefault(); void syncIcalFeed() }}>
+                  <div className="text-[11.5px] text-mut">
+                    Paste any secret or public <span className="font-mono text-t2">.ics</span> calendar URL (Google, Outlook, Apple Calendar) — no API keys needed.
+                  </div>
+                  <div className="flex gap-2">
+                    <input value={icalInput} onChange={(e) => setIcalInput(e.target.value)}
+                      placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+                      className="min-w-0 flex-1 rounded-lg border border-subtle bg-void px-2.5 py-1.5 font-mono text-[11.5px] text-text outline-none focus:border-lst" />
+                    <button type="submit" disabled={calConnecting}
+                      className="rounded-lg bg-fil px-3 py-1 text-[12px] font-medium text-on-fil disabled:opacity-45">
+                      {icalInput.trim() ? 'Sync' : 'Clear'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {calConnected && addingEvent && (
+                <form
+                  className="mb-3 space-y-2 rounded-xl border border-line bg-inset p-3"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!evSummary.trim() || !evWhen) return
+                    const iso = new Date(evWhen).toISOString()
+                    play('tick')
+                    void kalki().post<{ ok?: boolean; error?: string }>('/api/calendar/create', {
+                      summary: evSummary.trim(),
+                      startTime: iso,
+                      durationMins: evMins,
+                    }).then((r) => {
+                      if (r.ok && r.data?.ok) {
+                        setEvSummary('')
+                        setAddingEvent(false)
+                        flash('Calendar event created')
+                        void loadAll()
+                      } else {
+                        flash(r.data?.error || 'Could not create event')
+                      }
+                    })
+                  }}
+                >
+                  <input value={evSummary} onChange={(e) => setEvSummary(e.target.value)} placeholder="Event title…"
+                    className="w-full rounded-lg border border-line bg-void px-2.5 py-1.5 text-[12.5px] text-text outline-none focus:border-lst" />
+                  <div className="flex items-center gap-2">
+                    <input type="datetime-local" value={evWhen} onChange={(e) => setEvWhen(e.target.value)}
+                      className="min-w-0 flex-1 rounded-lg border border-line bg-void px-2.5 py-1 text-[12px] text-text outline-none" />
+                    <select value={evMins} onChange={(e) => setEvMins(Number(e.target.value))}
+                      className="rounded-lg border border-line bg-void px-2 py-1 text-[12px] text-text outline-none">
+                      <option value={30}>30m</option>
+                      <option value={60}>1h</option>
+                      <option value={90}>1.5h</option>
+                    </select>
+                    <button type="submit" disabled={!evSummary.trim()}
+                      className="rounded-lg bg-fil px-3 py-1 text-[12px] font-medium text-on-fil disabled:opacity-40">Add</button>
+                  </div>
+                </form>
+              )}
               {calConnected ? (
                 events.length ? (
-                  <div className="space-y-2.5">
+                  <div className="relative space-y-2.5 pl-4 before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-[2px] before:rounded-full before:bg-line">
                     {events.map((ev, i) => (
-                      <div key={ev.id || i} className="surface-soft rounded-xl px-3.5 py-2.5">
-                        <div className="text-[13.5px] text-text">{ev.summary}</div>
+                      <div key={ev.id || i} className="surface-soft relative rounded-xl px-3.5 py-2.5">
+                        <span className="absolute -left-[14px] top-3.5 size-2 rounded-full bg-fil ring-2 ring-void" />
+                        <div className="text-[13.5px] font-medium text-text">{ev.summary}</div>
                         <div className="mt-0.5 text-[12px] text-mut">{ev.when}{ev.location ? ` · ${ev.location}` : ''}</div>
                       </div>
                     ))}
                   </div>
                 ) : <p className="text-[13px] text-mut">Nothing scheduled for today.</p>
               ) : (
-                <p className="text-[13px] text-mut">Google Calendar isn't connected yet. Connect once to see today's schedule here and in the notch.</p>
+                <p className="text-[13px] text-mut">Calendar isn't connected yet. Click <span className="text-text font-medium">Sync .ics</span> to link any calendar with zero API keys, or configure Google OAuth.</p>
               )}
             </section>
 

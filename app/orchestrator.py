@@ -227,23 +227,70 @@ def _extract_youtube_playlist_tracks(list_id: str, limit: int = 8) -> List[Dict[
     return tracks
 
 
-def _search_youtube_first(query: str) -> Optional[Dict[str, str]]:
-    """Lightweight YouTube search page videoId extraction without API keys."""
+_YT_SEARCH_CACHE: Dict[str, Tuple[float, List[Dict[str, str]]]] = {}
+
+
+def search_youtube_tracks(query: str, limit: int = 8) -> List[Dict[str, str]]:
+    """Lightweight YouTube search returning playable videoId + real title + artist without API keys."""
+    clean_q = re.sub(r"\s+", " ", str(query or "").strip())
+    if not clean_q:
+        return []
+    key = f"{clean_q.lower()}::{limit}"
+    now = time.time()
+    cached = _YT_SEARCH_CACHE.get(key)
+    if cached and (now - cached[0]) < 600:
+        return list(cached[1])
+    tracks: List[Dict[str, str]] = []
     try:
-        q = urllib.parse.quote_plus(query)
+        q = urllib.parse.quote_plus(clean_q)
         html = _fetch_html(f"https://www.youtube.com/results?search_query={q}")
-        ids = re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
-        if ids:
-            vid = ids[0]
-            return {
+        if not html:
+            return []
+        seen = set()
+        pattern = re.compile(
+            r'"videoRenderer"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})".*?"title"\s*:\s*\{\s*"runs"\s*:\s*\[\{\s*"text"\s*:\s*"([^"]{2,120})".*?"ownerText"\s*:\s*\{\s*"runs"\s*:\s*\[\{\s*"text"\s*:\s*"([^"]{1,80})"',
+            re.DOTALL,
+        )
+        for vid, raw_title, raw_artist in pattern.findall(html):
+            if vid in seen:
+                continue
+            seen.add(vid)
+            t = raw_title.encode("utf-8").decode("unicode_escape", "ignore") if "\\" in raw_title else raw_title
+            a = raw_artist.encode("utf-8").decode("unicode_escape", "ignore") if "\\" in raw_artist else raw_artist
+            tracks.append({
+                "id": f"yt-{vid}",
                 "videoId": vid,
-                "title": query.strip().title(),
-                "artist": "YouTube",
+                "title": t.strip()[:90],
+                "artist": a.strip()[:60] or "YouTube",
                 "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-            }
+            })
+            if len(tracks) >= limit:
+                break
+        if not tracks:
+            for vid in re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html):
+                if vid in seen:
+                    continue
+                seen.add(vid)
+                tracks.append({
+                    "id": f"yt-{vid}",
+                    "videoId": vid,
+                    "title": clean_q.title(),
+                    "artist": "YouTube",
+                    "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                })
+                if len(tracks) >= limit:
+                    break
+        if tracks:
+            _YT_SEARCH_CACHE[key] = (now, list(tracks))
     except Exception as exc:
         _ = exc
-    return None
+    return tracks
+
+
+def _search_youtube_first(query: str) -> Optional[Dict[str, str]]:
+    """Lightweight YouTube search page first result extraction without API keys."""
+    hits = search_youtube_tracks(query, limit=1)
+    return hits[0] if hits else None
 
 
 def import_playlist_from_url(url: str, title: str = "") -> Dict[str, Any]:
@@ -415,6 +462,28 @@ def add_track_to_playlist(playlist_id: str, query: str = "", url: str = "") -> D
     return {"ok": True, "track": tr, "playlist": target, "playlists": playlists}
 
 
+def remove_track_from_playlist(playlist_id: str, track_id: str) -> Dict[str, Any]:
+    """Remove a single track by ID from an existing playlist."""
+    playlists = load_playlists()
+    target = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if target is None:
+        return {"ok": False, "error": "Playlist not found"}
+    before = list(target.get("tracks") or [])
+    after = [t for t in before if str(t.get("id") or "") != track_id]
+    if len(after) == len(before):
+        return {"ok": False, "error": "Track not found"}
+    target["tracks"] = after
+    save_playlists(playlists)
+    return {"ok": True, "playlist": target, "playlists": playlists}
+
+
+def set_music_volume(level: int) -> Dict[str, Any]:
+    """Broadcast music volume change (0..100) to the persistent player."""
+    vol = max(0, min(100, int(level)))
+    events.publish("music", {"action": "volume", "volume": vol})
+    return {"ok": True, "volume": vol}
+
+
 def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: str = "", playlist_id: str = "") -> Dict[str, Any]:
     global _active_queue, _active_index
     queue: List[Dict[str, str]] = []
@@ -508,6 +577,14 @@ def current_builtin_track() -> Optional[Dict[str, Any]]:
         if _active_builtin_track["status"] == "NoMedia":
             return None
         return dict(_active_builtin_track)
+
+
+def current_queue_state() -> Dict[str, Any]:
+    with _media_lock:
+        return {
+            "queue": [dict(item) for item in _active_queue],
+            "queueIndex": _active_index,
+        }
 
 
 def inspect_screen_context(question: str = "", ask_ai_fn: Optional[Callable[[Any], str]] = None) -> str:
@@ -614,6 +691,71 @@ def is_quiet_now() -> bool:
     if getattr(config, "QUIET_ON_FULLSCREEN", True) and is_windows_fullscreen_busy():
         return True
     return False
+
+
+_audio_url_lock = threading.Lock()
+_audio_url_cache: Dict[str, Tuple[float, str, str]] = {}  # video_id -> (expires_at, direct_url, mime)
+
+BUILTIN_AUDIO_FALLBACKS: List[Dict[str, str]] = [
+    {"url": "https://ice1.somafm.com/groovesalad-128-mp3", "mime": "audio/mpeg", "tag": "lofi chill study"},
+    {"url": "https://ice1.somafm.com/beatblender-128-mp3", "mime": "audio/mpeg", "tag": "upbeat dance workout party"},
+    {"url": "https://ice1.somafm.com/defcon-128-mp3", "mime": "audio/mpeg", "tag": "synth cyber coding dev"},
+    {"url": "https://ice1.somafm.com/lush-128-mp3", "mime": "audio/mpeg", "tag": "ambient rain jazz piano sleep"},
+]
+
+
+def _pick_radio_fallback(video_id: str) -> Dict[str, str]:
+    vid_low = str(video_id or "").lower()
+    if vid_low == "jfKfPfyJRdk".lower():
+        fb = BUILTIN_AUDIO_FALLBACKS[0]
+    elif vid_low == "4xDzrJKXOOY".lower():
+        fb = BUILTIN_AUDIO_FALLBACKS[2]
+    elif vid_low == "q76bMs-NwRk".lower():
+        fb = BUILTIN_AUDIO_FALLBACKS[3]
+    elif vid_low == "gJLIiF15wjQ".lower():
+        fb = BUILTIN_AUDIO_FALLBACKS[1]
+    else:
+        fb = BUILTIN_AUDIO_FALLBACKS[abs(hash(video_id)) % len(BUILTIN_AUDIO_FALLBACKS)]
+    return {"url": fb["url"], "mime": fb["mime"], "source": "radio-fallback"}
+
+
+def resolve_audio_stream_info(video_id: str) -> Optional[Dict[str, Any]]:
+    """Resolve a direct progressive audio URL via yt_dlp (90 min TTL), or clean progressive radio fallback."""
+    vid = re.sub(r"[^A-Za-z0-9_-]", "", str(video_id or "").strip())[:16]
+    if not vid:
+        return _pick_radio_fallback("")
+
+    now = time.time()
+    with _audio_url_lock:
+        hit = _audio_url_cache.get(vid)
+        if hit and now < hit[0]:
+            return {"url": hit[1], "mime": hit[2], "source": "yt-dlp-cache"}
+
+    try:
+        import yt_dlp
+        opts = {
+            "format": "bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=webm]/bestaudio[protocol^=http]",
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "extract_flat": False,
+            "extractor_args": {"youtube": {"player_client": ["android", "ios"]}},
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+        direct_url = str((info or {}).get("url") or "").strip()
+        proto = str((info or {}).get("protocol") or "").lower()
+        is_live = bool((info or {}).get("is_live"))
+        if direct_url.startswith(("http://", "https://")) and not is_live and "m3u8" not in proto and ".m3u8" not in direct_url.lower():
+            ext = str((info or {}).get("ext") or "m4a").lower()
+            mime = "audio/mp4" if ext in ("m4a", "mp4") else "audio/webm" if ext == "webm" else "audio/mpeg"
+            with _audio_url_lock:
+                _audio_url_cache[vid] = (now + 5400, direct_url, mime)
+            return {"url": direct_url, "mime": mime, "source": "yt-dlp", "headers": dict((info or {}).get("http_headers") or {})}
+    except Exception as exc:
+        _ = exc
+
+    return _pick_radio_fallback(vid)
 
 
 def allow_proactive_sound(now_ts: Optional[float] = None, max_per_minute: int = 3) -> bool:

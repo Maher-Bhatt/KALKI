@@ -355,9 +355,11 @@ class SemanticMemory:
     def _tokenize(self, text):
         return re.findall(r'\w+', text.lower())
 
-    def search(self, query, top_k=5, memory_type=None):
+    def search(self, query, top_k=5, memory_type=None, allow_network=True):
         """Semantic search with type filtering and importance weighting."""
-        q_vec = get_embedding(query)  # a network call: don't hold the lock for it
+        with _lock:
+            has_vectors = any(bool(d.get("vector")) for d in self.documents)
+        q_vec = get_embedding(query) if (allow_network and has_vectors) else None  # avoid blocking HTTP when no vectors exist
         with _lock:
             docs = self.documents
             if memory_type:
@@ -390,11 +392,18 @@ class SemanticMemory:
                 for score, doc in scores[:top_k]:
                     if score > 0.4:
                         doc["last_accessed"] = now_str
-                        self._persist(doc)
                         results.append(doc)
                 
-                # Merge pinned & semantic results
-                merged = {d["id"]: d for d in pinned + results}.values()
+                # Merge pinned, semantic results, and high-importance anchor facts when thin
+                if len(results) < max(2, min(top_k, 3)):
+                    anchors = sorted(
+                        [d for d in docs if int(d.get("importance", 5)) >= 7],
+                        key=lambda x: (int(x.get("importance", 5)), str(x.get("last_accessed", ""))),
+                        reverse=True,
+                    )[:2]
+                    merged = {d["id"]: d for d in pinned + results + anchors}.values()
+                else:
+                    merged = {d["id"]: d for d in pinned + results}.values()
                 return list(merged)
 
             # BM25 text fallback
@@ -435,10 +444,18 @@ class SemanticMemory:
 
             scores.sort(key=lambda x: x[0], reverse=True)
             results = [doc for score, doc in scores[:top_k] if score > 0]
+            if len(results) < 2:
+                anchors = sorted(
+                    [d for d in docs if int(d.get("importance", 5)) >= 7],
+                    key=lambda x: (int(x.get("importance", 5)), str(x.get("last_accessed", ""))),
+                    reverse=True,
+                )[:2]
+                results.extend(anchors)
             
             for r in results:
                 r["last_accessed"] = now_str
-                self._persist(r)
+                if allow_network:
+                    self._persist(r)
             
             merged = {d["id"]: d for d in pinned + results}.values()
             return list(merged)

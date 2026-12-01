@@ -19,7 +19,9 @@ interface MemoryDoc {
 
 export function MemoryPage() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
+  const seq = useStore((s) => s.status?.conversationSeq ?? 0)
   const [memories, setMemories] = useState<MemoryDoc[]>([])
+  const [searchResults, setSearchResults] = useState<MemoryDoc[] | null>(null)
   const [query, setQuery] = useState('')
   const [newText, setNewText] = useState('')
   const [importance, setImportance] = useState(6)
@@ -32,15 +34,35 @@ export function MemoryPage() {
     if (r.ok && Array.isArray(r.data?.memories)) setMemories(r.data.memories)
   }, [ready])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load() }, [load, seq])
+
+  useEffect(() => {
+    const q = query.trim()
+    if (!q || !ready) {
+      setSearchResults(null)
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      const r = await kalki().post<{ ok?: boolean; memories?: MemoryDoc[] }>('/api/memory/search', { query: q, limit: 25 })
+      if (!cancelled) {
+        if (r.ok && Array.isArray(r.data?.memories)) setSearchResults(r.data.memories)
+        else setSearchResults(null)
+      }
+    }, 150)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [query, ready])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return memories
-    return memories.filter((m) =>
-      m.text.toLowerCase().includes(q) || (m.tags ?? []).some((t) => t.toLowerCase().includes(q))
-    )
-  }, [memories, query])
+    if (searchResults !== null) return searchResults
+    const terms = q.split(/\s+/).filter(Boolean)
+    return memories.filter((m) => {
+      const hay = `${m.text} ${m.type || ''} ${(m.tags ?? []).join(' ')}`.toLowerCase()
+      return hay.includes(q) || terms.some((t) => hay.includes(t))
+    })
+  }, [memories, query, searchResults])
 
   const add = async () => {
     if (!newText.trim()) return
@@ -118,7 +140,9 @@ export function MemoryPage() {
 
         <div className="space-y-2.5">
           {filtered.length === 0 ? (
-            <div className="py-12 text-center text-[13px] text-mut">No memories match.</div>
+            <div className="py-12 text-center text-[13px] text-mut">
+              {memories.length === 0 ? 'No saved memories yet — chat with KALKI or add one above.' : `No memories match “${query.trim()}”.`}
+            </div>
           ) : filtered.map((m) => (
             <div key={m.id} className="glass-card flex items-start gap-3 p-4">
               <span className="tone-amber mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg">

@@ -93,6 +93,18 @@ def _optional_float(low: float, high: float) -> Callable[[Any], Optional[float]]
     return check
 
 
+def _optional_url(*schemes: str) -> Callable[[Any], str]:
+    checker = _url(*schemes)
+    def check(value: Any) -> str:
+        s = str(value or "").strip()
+        if not s:
+            return ""
+        if s.startswith("webcal://"):
+            s = "https://" + s[9:]
+        return checker(s)
+    return check
+
+
 def _subset(*options: str) -> Callable[[Any], List[str]]:
     def check(value: Any) -> List[str]:
         if not isinstance(value, list) or not all(v in options for v in value):
@@ -138,7 +150,7 @@ SCHEMA: Dict[str, Spec] = {
     # This PC's location from Windows (GPS, Wi-Fi), for the weather. Never the IP address.
     "USE_DEVICE_LOCATION": Spec(_bool, False),
     # Voice.
-    "TTS_PROVIDER": Spec(_text(40), "edge"),
+    "TTS_PROVIDER": Spec(_text(40), "sapi"),
     "TTS_VOICE": Spec(_text(100), "en-US-AndrewMultilingualNeural"),
     "TTS_RATE": Spec(_SIGNED_PERCENT, "+0%"),
     "TTS_PITCH": Spec(_SIGNED_HZ, "+0Hz"),
@@ -148,7 +160,7 @@ SCHEMA: Dict[str, Spec] = {
     "TTS_FIX_APP_VOLUME": Spec(_bool, True),
     "TTS_GROQ_TIMEOUT_SEC": Spec(_number(float, 1, 10), 3),
     "WAKE_WORDS": Spec(_phrases, ["hey kalki", "kalki"]),
-    "LISTEN_MODE": Spec(_choice("always", "push"), "always"),
+    "LISTEN_MODE": Spec(_choice("always", "push"), "push"),
     "STT_AVOID_BLUETOOTH": Spec(_bool, True),
     "STT_INPUT_DEVICE": Spec(_text(200), ""),
     "STT_ENGINE": Spec(_choice("auto", "google", "vosk"), "auto"),
@@ -220,6 +232,7 @@ SCHEMA: Dict[str, Spec] = {
     "IMAP_SERVER": Spec(_text(255), "imap.gmail.com"),
     "IMAP_PORT": Spec(_number(int, 1, 65535), 993),
     "GOOGLE_PROJECT_ID": Spec(_text(100)),
+    "ICAL_FEED_URL": Spec(_optional_url("http", "https"), ""),
     "MUSIC_APP": Spec(_choice("auto", "spotify", "apple_music", "youtube"), "auto"),
     "SPOTIFY_REDIRECT_URI": Spec(_url("http", "https"), "http://127.0.0.1:8889/callback"),
     # Alerts.

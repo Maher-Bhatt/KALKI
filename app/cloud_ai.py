@@ -95,17 +95,41 @@ def _headers(token: str) -> Dict[str, str]:
     }
 
 
-def stream_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 1024) -> Iterator[str]:
-    """Stream tokens from /api/desktop/ai/chat."""
+def _clean_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    out = []
+    for m in messages:
+        entry: Dict[str, Any] = {"role": m.get("role", "user"), "content": str(m.get("content") or "")}
+        if isinstance(m.get("tool_calls"), list):
+            entry["tool_calls"] = m["tool_calls"]
+        if m.get("tool_call_id"):
+            entry["tool_call_id"] = str(m["tool_call_id"])
+        if m.get("name"):
+            entry["name"] = str(m["name"])
+        out.append(entry)
+    return out
+
+
+def stream_chat_events(
+    messages: List[Dict[str, Any]],
+    fast: bool = False,
+    max_tokens: int = 1024,
+    tools: Any = None,
+) -> Iterator[Dict[str, Any]]:
+    """Stream structured events ({'token': ...} or {'tool_calls': [...]}) from /api/desktop/ai/chat."""
     url, token = _session()
     if not url or not token:
         raise RuntimeError("Sign in to use KALKI Cloud.")
 
-    payload = json.dumps({
-        "messages": [{"role": m.get("role", "user"), "content": str(m.get("content") or "")} for m in messages],
+    body_dict: Dict[str, Any] = {
+        "messages": _clean_messages(messages),
         "fast": bool(fast),
         "maxTokens": int(max_tokens),
-    }).encode("utf-8")
+    }
+    if tools:
+        body_dict["tools"] = tools
+        body_dict["tool_choice"] = "auto"
+
+    payload = json.dumps(body_dict).encode("utf-8")
     req = urllib.request.Request(f"{url}/api/desktop/ai/chat", data=payload, headers=_headers(token), method="POST")
 
     try:
@@ -123,11 +147,22 @@ def stream_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: 
                     continue
                 if chunk.get("error"):
                     raise RuntimeError(str(chunk["error"]))
+                tool_calls = chunk.get("tool_calls")
+                if isinstance(tool_calls, list) and tool_calls:
+                    yield {"tool_calls": tool_calls}
                 token_text = chunk.get("token")
                 if isinstance(token_text, str) and token_text:
-                    yield token_text
+                    yield {"token": token_text}
     except urllib.error.HTTPError as exc:
         raise _parse_http_error(exc) from exc
+
+
+def stream_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 1024) -> Iterator[str]:
+    """Stream text tokens from /api/desktop/ai/chat."""
+    for ev in stream_chat_events(messages, fast=fast, max_tokens=max_tokens):
+        tok = ev.get("token")
+        if isinstance(tok, str) and tok:
+            yield tok
 
 
 def ask_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 1024) -> str:
@@ -154,8 +189,8 @@ def transcribe(wav: bytes, prompt: str = "KALKI") -> str:
         raise _parse_http_error(exc) from exc
 
 
-def speak_to_file(text: str) -> Tuple[str, str]:
-    """Synthesize speech via hosted TTS fallback and save to a temporary WAV file."""
+def speak_bytes(text: str) -> Tuple[bytes, str, str]:
+    """Synthesize speech via hosted TTS fallback and return raw (bytes, mime, provider)."""
     url, token = _session()
     if not url or not token:
         raise RuntimeError("Sign in to use hosted voice.")
@@ -171,7 +206,44 @@ def speak_to_file(text: str) -> Tuple[str, str]:
     audio_b64 = data.get("audio")
     if not isinstance(audio_b64, str) or not audio_b64:
         raise RuntimeError("Hosted voice returned empty audio.")
-    wav_bytes = base64.b64decode(audio_b64)
+    mime = str(data.get("mime") or "audio/wav")
+    return base64.b64decode(audio_b64), mime, "kalki-cloud"
+
+
+def ask_vision(
+    prompt: str,
+    img_b64: str,
+    *,
+    system: str = "",
+    mime_type: str = "image/jpeg",
+    json_mode: bool = False,
+    max_tokens: int = 900,
+) -> Tuple[str, str]:
+    """Analyze a screenshot via /api/desktop/ai/vision -> (content, model)."""
+    url, token = _session()
+    if not url or not token:
+        raise RuntimeError("Sign in to use hosted vision.")
+
+    payload = json.dumps({
+        "image": str(img_b64 or "").strip(),
+        "prompt": str(prompt or "").strip(),
+        "system": str(system or "")[:4000],
+        "mimeType": mime_type,
+        "jsonMode": bool(json_mode),
+        "maxTokens": int(max_tokens),
+    }).encode("utf-8")
+    req = urllib.request.Request(f"{url}/api/desktop/ai/vision", data=payload, headers=_headers(token), method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=35) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return str(data.get("content") or "").strip(), str(data.get("model") or "kalki-cloud")
+    except urllib.error.HTTPError as exc:
+        raise _parse_http_error(exc) from exc
+
+
+def speak_to_file(text: str) -> Tuple[str, str]:
+    """Synthesize speech via hosted TTS fallback and save to a temporary WAV file."""
+    wav_bytes, _mime, provider = speak_bytes(text)
     fd, path = tempfile.mkstemp(suffix=".wav")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -182,7 +254,7 @@ def speak_to_file(text: str) -> Tuple[str, str]:
         except OSError:
             pass
         raise
-    return path, "kalki-cloud"
+    return path, provider
 
 
 def usage() -> Dict[str, Any]:

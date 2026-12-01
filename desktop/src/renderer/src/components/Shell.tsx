@@ -3,14 +3,15 @@
  * search trigger, and Windows caption buttons on the right), collapsible rail, notifications
  * popover, and keep-alive content host.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, ArrowRight, Brain, CalendarDays, Home, Music2, PanelLeft, Plug,
   Search, Settings, Shield, SquarePen, Workflow,
 } from 'lucide-react'
-import { kalki, type AccountState, type UpdateState } from '@/lib/bridge'
+import { kalki, type AccountState, type Prefs, type UpdateState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
+import { say } from '@/audio/voiceEngine'
 import { NotificationsPopover } from './NotificationsPopover'
 
 export type Page = 'home' | 'planner' | 'memory' | 'integrations' | 'routines' | 'music' | 'system' | 'settings'
@@ -146,8 +147,8 @@ function RailButton({
         active ? 'surface-pill-active text-text' : 'text-mut hover:bg-overlay hover:text-t2'
       }`}
     >
-      {active && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-fil" aria-hidden="true" />}
-      <Icon size={16} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+      {active && <span className="kl-nav-indicator absolute inset-y-2 left-0 w-[2.5px] rounded-full bg-fil" aria-hidden="true" />}
+      <Icon size={16} strokeWidth={1.8} className="shrink-0 transition-transform duration-150 group-hover:translate-x-[1.5px]" aria-hidden="true" />
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
     </button>
   )
@@ -178,19 +179,63 @@ export function Shell({
   children: ReactNode
 }) {
   const newConversation = useStore((s) => s.newConversation)
+  const loadThread = useStore((s) => s.loadThread)
+  const activeThreadId = useStore((s) => s.threadId)
+  const recentThreads = useStore((s) => s.recentThreads)
+  const setStartupGreeting = useStore((s) => s.setStartupGreeting)
+  const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [update, setUpdate] = useState<UpdateState | null>(null)
   const [collapsed, setCollapsed] = useState(false)
+  const coldGreetedRef = useRef(false)
+  const lastGreetAtRef = useRef(0)
 
   useEffect(() => {
     const k = kalki()
     k.account.get().then(setAccount)
     const offAccount = k.account.onChange(setAccount)
+    k.prefs.get().then(setPrefs)
+    const offPrefs = k.prefs.onChange(setPrefs)
     void k.updates?.get().then(setUpdate).catch(() => undefined)
     const offUpdates = k.updates?.onChange(setUpdate) ?? (() => {})
-    return () => { offAccount(); offUpdates() }
+    return () => { offAccount(); offPrefs(); offUpdates() }
   }, [])
+
+  const triggerGreeting = async (reason: 'boot' | 'reopen', hiddenDurationSec = 0) => {
+    const nowTs = Date.now()
+    if (nowTs - lastGreetAtRef.current < 10_000) return
+    lastGreetAtRef.current = nowTs
+    const r = await kalki().post<{ ok?: boolean; text?: string; mood?: string; shouldSpeak?: boolean; enabled?: boolean }>(
+      '/api/greeting/startup',
+      { reason, hiddenSec: hiddenDurationSec, speak: true },
+    )
+    if (!r.ok || !r.data?.enabled || !r.data.text) return
+    setStartupGreeting(r.data.text)
+    kalki().pet.cue({ pose: r.data.mood === 'savage' ? 'smirk' : reason === 'reopen' ? 'wave' : 'happy' })
+    const latestPrefs = await kalki().prefs.get().catch(() => prefs)
+    if (r.data.shouldSpeak && !latestPrefs?.speechMuted) {
+      void say(r.data.text)
+    }
+  }
+
+  // Fires ONCE per session on initial sidecar ready — never on route navigation
+  useEffect(() => {
+    if (!ready || coldGreetedRef.current) return
+    coldGreetedRef.current = true
+    void triggerGreeting('boot', 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
+
+  useEffect(() => {
+    if (!kalki().onAppOpened) return
+    return kalki().onAppOpened?.((info) => {
+      if (!ready) return
+      void triggerGreeting(info.reason || 'reopen', info.hiddenDurationSec || 0)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
 
   const user = account.phase === 'signedIn' ? account.user : null
   const name = (status?.owner && status.owner !== 'YourName' ? status.owner : '') || user?.name || ''
@@ -223,6 +268,23 @@ export function Shell({
             collapsed={collapsed}
             onClick={() => { newConversation(); onPage('home') }}
           />
+          {!collapsed && recentThreads.length > 0 && (
+            <div className="mt-1 space-y-0.5 pl-2">
+              {recentThreads.slice(0, 4).map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  onClick={() => { void loadThread(th.id); onPage('home') }}
+                  title={th.title || 'Conversation'}
+                  className={`block w-full truncate rounded-md px-2 py-1 text-left text-[11.5px] transition-colors ${
+                    page === 'home' && activeThreadId === th.id ? 'bg-overlay text-text' : 'text-faint hover:bg-overlay/60 hover:text-t2'
+                  }`}
+                >
+                  {th.title || 'Conversation'}
+                </button>
+              ))}
+            </div>
+          )}
 
           <Section collapsed={collapsed}>Workspace</Section>
           {WORKSPACE_NAV.map(([p, label, icon]) => (

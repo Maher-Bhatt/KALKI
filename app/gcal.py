@@ -4,11 +4,124 @@ Uses OAuth — first-time setup runs setup_google.py to authorize.
 """
 
 import os
+import re
+import time
 import datetime
+import ipaddress
 import pickle
+import socket
 import threading
+import urllib.parse
+import urllib.request
 
 _creds_lock = threading.Lock()
+_ical_cache = {"url": "", "ts": 0.0, "items": []}
+
+
+def _ical_feed_url() -> str:
+    try:
+        import config
+        url = str(getattr(config, "ICAL_FEED_URL", "") or "").strip()
+        if url.startswith("webcal://"):
+            url = "https://" + url[9:]
+        return url
+    except Exception:
+        return ""
+
+
+def _safe_ical_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+        for item in infos:
+            ip = ipaddress.ip_address(item[4][0])
+            if any((ip.is_private, ip.is_loopback, ip.is_link_local, ip.is_multicast, ip.is_unspecified, ip.is_reserved)):
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def _parse_ics_dt(raw: str):
+    """Parse iCal DTSTART/DTEND into (iso_str, is_all_day, local_dt)."""
+    val = str(raw or "").strip()
+    if not val:
+        return "", False, None
+    if re.fullmatch(r"\d{8}", val):
+        dt = datetime.datetime.strptime(val, "%Y%m%d")
+        return dt.strftime("%Y-%m-%d"), True, dt.replace(tzinfo=datetime.datetime.now().astimezone().tzinfo)
+    utc = val.endswith("Z")
+    clean = val.rstrip("Z")
+    for fmt in ("%Y%m%dT%H%M%S", "%Y%m%dT%H%M"):
+        try:
+            dt = datetime.datetime.strptime(clean, fmt)
+            if utc:
+                dt = dt.replace(tzinfo=datetime.timezone.utc).astimezone()
+            else:
+                dt = dt.replace(tzinfo=datetime.datetime.now().astimezone().tzinfo)
+            return dt.isoformat(), False, dt
+        except ValueError:
+            continue
+    return "", False, None
+
+
+def parse_ics_text(text: str):
+    """Parse RFC 5545 .ics calendar text into Google-compatible event dicts."""
+    unfolded = re.sub(r"\r?\n[ \t]", "", str(text or ""))
+    events = []
+    cur = None
+    for raw_line in unfolded.splitlines():
+        line = raw_line.strip()
+        if line == "BEGIN:VEVENT":
+            cur = {}
+        elif line == "END:VEVENT" and cur is not None:
+            summary = cur.get("SUMMARY", "").replace("\\n", " ").replace("\\,", ",").strip()
+            dt_iso, all_day, dt_obj = _parse_ics_dt(cur.get("DTSTART", ""))
+            if summary and dt_iso and dt_obj is not None:
+                start_dict = {"date": dt_iso} if all_day else {"dateTime": dt_iso}
+                events.append({
+                    "id": cur.get("UID") or f"ical-{len(events)}-{dt_iso}",
+                    "summary": summary,
+                    "start": start_dict,
+                    "location": cur.get("LOCATION", "").replace("\\,", ",").strip(),
+                    "source": "ical",
+                    "_dt": dt_obj,
+                })
+            cur = None
+        elif cur is not None and ":" in line:
+            k_part, val = line.split(":", 1)
+            key = k_part.split(";", 1)[0].upper()
+            if key in ("SUMMARY", "DTSTART", "DTEND", "UID", "LOCATION"):
+                cur[key] = val
+    events.sort(key=lambda e: e["_dt"])
+    return events
+
+
+def ical_events(url: str = "", force: bool = False):
+    target = (url or _ical_feed_url()).strip()
+    if not target or not _safe_ical_url(target):
+        return []
+    now_ts = time.time()
+    if not force and _ical_cache["url"] == target and now_ts - _ical_cache["ts"] < 300:
+        return list(_ical_cache["items"])
+    try:
+        req = urllib.request.Request(target, headers={"User-Agent": "KALKI-Calendar/2.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            raw = resp.read(2_000_000).decode("utf-8", errors="replace")
+        parsed = parse_ics_text(raw)
+        _ical_cache["url"] = target
+        _ical_cache["ts"] = now_ts
+        _ical_cache["items"] = parsed
+        return list(parsed)
+    except Exception as exc:
+        print(f"[gcal] iCal fetch failed: {exc}")
+        return []
+
+
+def _strip_private(ev: dict) -> dict:
+    return {k: v for k, v in ev.items() if not k.startswith("_")}
 
 
 def _atomic_pickle_dump(obj, path):
@@ -82,6 +195,10 @@ def _get_creds(interactive=False):
 
 
 def is_configured():
+    return bool((TOKEN_PATH and os.path.exists(TOKEN_PATH)) or _ical_feed_url())
+
+
+def has_google_token():
     return bool(TOKEN_PATH and os.path.exists(TOKEN_PATH))
 
 
@@ -96,51 +213,80 @@ def _iso(dt):
 
 
 def today_events():
-    try:
-        svc = _service("calendar", "v3")
-        # Use the user's LOCAL timezone for "today" boundaries — Google parses
-        # the offset from the RFC3339 string we pass in.
-        now = datetime.datetime.now().astimezone()
-        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        end   = now.replace(hour=23, minute=59, second=59, microsecond=0)
-        r = svc.events().list(
-            calendarId="primary",
-            timeMin=start.isoformat(), timeMax=end.isoformat(),
-            singleEvents=True, orderBy="startTime", maxResults=20,
-        ).execute()
-        return r.get("items", [])
-    except Exception as e:
-        return {"error": str(e)}
+    combined = []
+    if has_google_token():
+        try:
+            svc = _service("calendar", "v3")
+            now = datetime.datetime.now().astimezone()
+            start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            end   = now.replace(hour=23, minute=59, second=59, microsecond=0)
+            r = svc.events().list(
+                calendarId="primary",
+                timeMin=start.isoformat(), timeMax=end.isoformat(),
+                singleEvents=True, orderBy="startTime", maxResults=20,
+            ).execute()
+            combined.extend(r.get("items", []))
+        except Exception as e:
+            if not _ical_feed_url():
+                return {"error": str(e)}
+    feed = ical_events()
+    if feed:
+        today_date = datetime.datetime.now().astimezone().date()
+        for ev in feed:
+            if ev["_dt"].date() == today_date:
+                combined.append(_strip_private(ev))
+    return combined
 
 
 def upcoming_events(n=5):
-    try:
-        svc = _service("calendar", "v3")
+    combined = []
+    if has_google_token():
+        try:
+            svc = _service("calendar", "v3")
+            now = datetime.datetime.now().astimezone()
+            r = svc.events().list(
+                calendarId="primary",
+                timeMin=now.isoformat(),
+                singleEvents=True, orderBy="startTime", maxResults=n,
+            ).execute()
+            combined.extend(r.get("items", []))
+        except Exception as e:
+            if not _ical_feed_url():
+                return {"error": str(e)}
+    feed = ical_events()
+    if feed:
         now = datetime.datetime.now().astimezone()
-        r = svc.events().list(
-            calendarId="primary",
-            timeMin=now.isoformat(),
-            singleEvents=True, orderBy="startTime", maxResults=n,
-        ).execute()
-        return r.get("items", [])
-    except Exception as e:
-        return {"error": str(e)}
+        cutoff = now - datetime.timedelta(minutes=30)
+        for ev in feed:
+            if ev["_dt"] >= cutoff:
+                combined.append(_strip_private(ev))
+    return combined[:n]
 
 
 def tomorrow_events():
-    try:
-        svc = _service("calendar", "v3")
-        tom = datetime.datetime.now().astimezone() + datetime.timedelta(days=1)
-        start = tom.replace(hour=0, minute=0, second=0, microsecond=0)
-        end   = tom.replace(hour=23, minute=59, second=59, microsecond=0)
-        r = svc.events().list(
-            calendarId="primary",
-            timeMin=start.isoformat(), timeMax=end.isoformat(),
-            singleEvents=True, orderBy="startTime", maxResults=20,
-        ).execute()
-        return r.get("items", [])
-    except Exception as e:
-        return {"error": str(e)}
+    combined = []
+    if has_google_token():
+        try:
+            svc = _service("calendar", "v3")
+            tom = datetime.datetime.now().astimezone() + datetime.timedelta(days=1)
+            start = tom.replace(hour=0, minute=0, second=0, microsecond=0)
+            end   = tom.replace(hour=23, minute=59, second=59, microsecond=0)
+            r = svc.events().list(
+                calendarId="primary",
+                timeMin=start.isoformat(), timeMax=end.isoformat(),
+                singleEvents=True, orderBy="startTime", maxResults=20,
+            ).execute()
+            combined.extend(r.get("items", []))
+        except Exception as e:
+            if not _ical_feed_url():
+                return {"error": str(e)}
+    feed = ical_events()
+    if feed:
+        tom_date = (datetime.datetime.now().astimezone() + datetime.timedelta(days=1)).date()
+        for ev in feed:
+            if ev["_dt"].date() == tom_date:
+                combined.append(_strip_private(ev))
+    return combined
 
 def create_calendar_event(summary, start_time_iso, duration_mins=60):
     try:

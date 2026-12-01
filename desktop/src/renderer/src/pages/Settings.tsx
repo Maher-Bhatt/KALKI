@@ -8,6 +8,7 @@ import { Bell, Bot, CheckCircle2, Download, KeyRound, LogOut, RefreshCw, Sliders
 import { kalki, type AccountState, type DiagnosticsState, type Prefs, type SyncState, type UpdateState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
+import { useStore } from '@/state/store'
 
 type Values = Record<string, unknown>
 type SettingsTab = 'general' | 'ai' | 'companion' | 'alerts' | 'account'
@@ -90,8 +91,10 @@ const SECRET_ROWS: Array<[string, string, string]> = [
 ]
 
 export function SettingsPage() {
+  const sidecar = useStore((s) => s.sidecar)
   const [tab, setTab] = useState<SettingsTab>('general')
   const [values, setValues] = useState<Values | null>(null)
+  const [restarting, setRestarting] = useState(false)
   const [secretStatus, setSecretStatus] = useState<Record<string, boolean>>({})
   const [cacheSize, setCacheSize] = useState('')
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
@@ -136,21 +139,26 @@ export function SettingsPage() {
   }, [refreshDevices])
 
   const reloadSettings = useCallback(async () => {
+    if (sidecar.phase === 'starting') return
     const r = await kalki().get<{ settings?: Values; secretStatus?: Record<string, boolean>; cacheSize?: string }>('/api/settings/get')
-    if (!r.ok) { setProblem("KALKI's settings couldn't be loaded."); return }
+    if (!r.ok) {
+      setProblem("KALKI's settings couldn't be loaded.")
+      return
+    }
+    setProblem('')
     const v = r.data.settings ?? {}
     setValues(v)
     setSecretStatus(r.data.secretStatus ?? {})
     setCacheSize(r.data.cacheSize ?? '')
     setName(String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''))
     setNotes(String(v.BEHAVIOR_NOTES ?? ''))
-  }, [])
+  }, [sidecar.phase])
 
   useEffect(() => {
-    void reloadSettings()
+    if (sidecar.phase === 'ready') void reloadSettings()
     kalki().prefs.get().then(setPrefs)
     return kalki().prefs.onChange(setPrefs)
-  }, [reloadSettings])
+  }, [reloadSettings, sidecar.phase])
 
   const flash = (text: string) => {
     setSaved(text)
@@ -212,7 +220,8 @@ export function SettingsPage() {
   }
 
   const toggleWakeWord = async (on: boolean) => {
-    await setPref({ wakeWordEnabled: on }, on ? 'Wake word on' : 'Wake word off')
+    await setPref({ wakeWordEnabled: on }, on ? 'Wake word on' : 'Push-to-talk active')
+    await save({ LISTEN_MODE: on ? 'always' : 'push' }, on ? 'Wake word enabled' : 'Push-to-talk saved')
     await kalki().post(on ? '/api/listener/resume' : '/api/listener/pause', {})
   }
 
@@ -227,7 +236,28 @@ export function SettingsPage() {
   }
 
   if (!values || !prefs) {
-    return <div className="grid flex-1 place-items-center text-mut">{problem || 'Loading settings…'}</div>
+    return (
+      <div className="grid flex-1 place-items-center p-8 text-center">
+        <div className="glass-card max-w-[420px] space-y-3 p-6">
+          <p className="m-0 text-[14px] text-t2">
+            {sidecar.phase === 'starting' ? 'Connecting to KALKI service…' : (problem || sidecar.detail || 'Loading settings…')}
+          </p>
+          {sidecar.phase !== 'starting' && (
+            <div className="flex justify-center gap-2">
+              <button type="button" onClick={() => void reloadSettings()}
+                className="surface-pill rounded-lg px-3 py-1.5 text-[12.5px] text-text">Retry</button>
+              {kalki().sidecarRestart && (
+                <button type="button" disabled={restarting}
+                  onClick={async () => { setRestarting(true); await kalki().sidecarRestart?.(); setRestarting(false); void reloadSettings() }}
+                  className="rounded-lg bg-fil px-3 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-40">
+                  {restarting ? 'Restarting…' : 'Restart Service'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    )
   }
 
   const persona = ['buddy', 'savage', 'calm'].includes(String(values.PERSONA)) ? String(values.PERSONA) : values.ROAST_MODE ? 'savage' : 'buddy'
@@ -353,6 +383,9 @@ export function SettingsPage() {
               <Row title="Wake word listener" hint="Keep background voice wake listener active.">
                 <Toggle label="Wake word listener" on={prefs.wakeWordEnabled} onChange={(v) => void toggleWakeWord(v)} />
               </Row>
+              <Row title="Keep microphone warm" hint="Hold microphone ready between turns so talking starts immediately with zero startup delay.">
+                <Toggle label="Keep microphone warm" on={prefs.keepMicWarm !== false} onChange={(v) => void setPref({ keepMicWarm: v })} />
+              </Row>
               <Row title="Interface sounds" hint="Soft cues when KALKI starts and stops listening, and when an answer is ready.">
                 <Toggle label="Interface sounds" on={prefs.sounds} onChange={(v) => void setPref({ sounds: v })} />
               </Row>
@@ -386,11 +419,18 @@ export function SettingsPage() {
         {tab === 'ai' && (
           <div className="kl-content-in">
             <Group title="Voice & Model Routing">
-              <Row title="Voice synthesis engine" hint="Edge neural TTS is free and built-in; Groq or ElevenLabs require an API key.">
-                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'edge')}
-                  options={[['edge', 'Edge (Free)'], ['groq', 'Groq Orpheus'], ['elevenlabs', 'ElevenLabs']]}
+              <Row title="Voice synthesis engine" hint="Instant Local speaks in ~15ms offline; Hybrid balances speed & neural tone; Edge/Groq/ElevenLabs use cloud voices.">
+                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'sapi')}
+                  options={[['sapi', 'Instant (~15ms)'], ['hybrid', 'Hybrid'], ['edge', 'Edge Neural'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs']]}
                   onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
               </Row>
+              {(String(values.TTS_PROVIDER || 'sapi') === 'sapi' || String(values.TTS_PROVIDER || '') === 'hybrid') && (
+                <Row title="Local Windows voice" hint="Instant voice tone when speaking offline.">
+                  <Segmented label="Local Windows voice" value={String(values.TTS_VOICE || '').toLowerCase().includes('zira') ? 'zira' : 'david'}
+                    options={[['david', 'David (Warm Male)'], ['zira', 'Zira (Crisp Female)']]}
+                    onChange={(v) => void save({ TTS_VOICE: v }, 'Local voice saved')} />
+                </Row>
+              )}
               <Row title="Chat model route" hint="Choose automatic smart routing or force a specific tier.">
                 <Segmented label="Chat model route" value={String(values.MODEL_CHAT || 'auto')}
                   options={[['auto', 'Auto'], ['fast', 'Fast'], ['smart', 'Reasoning'], ['local', 'Local Ollama']]}
@@ -519,9 +559,19 @@ export function SettingsPage() {
                 <Toggle label="Screen awareness" on={values.ALLOW_SCREEN_AWARENESS !== false}
                   onChange={(v) => void save({ ALLOW_SCREEN_AWARENESS: v })} />
               </Row>
+              <Row title="Visual screen guide pointer" hint="Fly the companion pointer over highlighted UI buttons during step-by-step walkthroughs.">
+                <Toggle label="Visual screen guide pointer" on={prefs.screenGuidePointer !== false}
+                  onChange={(v) => void setPref({ screenGuidePointer: v })} />
+              </Row>
             </Group>
 
-            <Group title="Startup">
+            <Group title="Startup & Performance">
+              <Row title="Low-End PC Mode" hint="Disables heavy Acrylic backdrop blur, frosted glow & shadow filters to boost FPS on older laptops.">
+                <Toggle label="Low-End PC Mode" on={Boolean(prefs.lowEndMode)} onChange={(v) => void setPref({ lowEndMode: v }, v ? 'Lightweight graphics enabled' : 'Full glass graphics enabled')} />
+              </Row>
+              <Row title="Disable GPU acceleration (on restart)" hint="Advanced fallback if transparent overlays glitch or driver crashes occur; restart KALKI after toggling.">
+                <Toggle label="Disable GPU acceleration" on={Boolean(prefs.disableGpu)} onChange={(v) => void setPref({ disableGpu: v }, 'Saved — applies next launch')} />
+              </Row>
               <Row title="Start KALKI with Windows" hint="Runs quietly in the tray with your companion and notch.">
                 <Toggle label="Start KALKI with Windows" on={prefs.launchAtLogin} onChange={(v) => void setPref({ launchAtLogin: v })} />
               </Row>

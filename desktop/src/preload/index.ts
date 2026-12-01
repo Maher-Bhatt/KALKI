@@ -15,6 +15,7 @@ function subscribe<T>(channel: string, fn: Listener<T>): () => void {
 const kalki = {
   platform: process.platform,
   sidecar: () => ipcRenderer.invoke('kalki:sidecar'),
+  sidecarRestart: () => ipcRenderer.invoke('kalki:sidecar:restart'),
   onSidecar: (fn: Listener<unknown>) => subscribe('kalki:sidecar', fn),
   events: {
     on: (fn: Listener<unknown>) => subscribe('kalki:event', fn),
@@ -27,9 +28,10 @@ const kalki = {
     onFrame: (fn: Listener<unknown>) => subscribe('kalki:chat:frame', fn),
     onEnd: (fn: Listener<unknown>) => subscribe('kalki:chat:end', fn),
   },
-  openClassic: (route?: string) => ipcRenderer.invoke('kalki:openClassic', route ?? ''),
+  openExternal: (url: string) => ipcRenderer.invoke('kalki:openExternal', url),
   showMain: (route?: string) => ipcRenderer.invoke('kalki:showMain', route ?? ''),
   onRoute: (fn: Listener<string>) => subscribe('kalki:route', fn),
+  onAppOpened: (fn: Listener<{ reason: 'boot' | 'reopen'; hiddenDurationSec: number }>) => subscribe('kalki:appOpened', fn),
 
   prefs: {
     get: () => ipcRenderer.invoke('kalki:prefs'),
@@ -71,23 +73,27 @@ const kalki = {
   },
   pet: {
     moveTo: (x: number, y: number) => ipcRenderer.send('pet:moveTo', x, y),
+    startDrag: (offX: number, offY: number) => ipcRenderer.send('pet:startDrag', offX, offY),
+    setHideTemp: (hide: boolean) => ipcRenderer.send('pet:setHideTemp', hide),
     position: () => ipcRenderer.invoke('pet:position'),
+    foregroundRect: () => ipcRenderer.invoke('pet:foregroundRect'),
     savePosition: () => ipcRenderer.send('pet:savePosition'),
     menu: () => ipcRenderer.send('pet:menu'),
     onboarded: () => ipcRenderer.send('pet:onboarded'),
     dock: () => ipcRenderer.send('pet:dock'),
     undock: () => ipcRenderer.send('pet:undock'),
     pullOut: () => ipcRenderer.send('pet:pullOut'),
-    cue: (payload: { pose?: string; text?: string }) => ipcRenderer.send('pet:cue', payload),
+    cue: (payload: { pose?: string; text?: string; targetDip?: unknown }) => ipcRenderer.send('pet:cue', payload),
     onCarry: (fn: Listener<{ carrying: boolean; vx: number }>) => subscribe('pet:carry', fn),
     onUndocked: (fn: Listener<void>) => subscribe('pet:undocked', fn),
-    onCue: (fn: Listener<{ pose?: string; text?: string }>) => subscribe('pet:cue', fn),
+    onCue: (fn: Listener<{ pose?: string; text?: string; targetDip?: unknown }>) => subscribe('pet:cue', fn),
   },
   voice: {
     report: (state: unknown) => ipcRenderer.send('voice:report', state),
     toggle: () => ipcRenderer.send('voice:toggle'),
     ask: (id: string, body: unknown) => ipcRenderer.invoke('kalki:voice:ask', id, body),
     stop: (id?: string) => ipcRenderer.invoke('kalki:voice:stop', id),
+    speak: (text: string) => ipcRenderer.invoke('kalki:voice:speak', text),
     onToken: (fn: Listener<{ id: string; token: string }>) => subscribe('kalki:voice:token', fn),
     onState: (fn: Listener<unknown>) => subscribe('voice:state', fn),
     onPttDown: (fn: Listener<void>) => subscribe('ptt:down', fn),
@@ -104,6 +110,15 @@ const kalki = {
     get: () => ipcRenderer.invoke('kalki:diagnostics:get'),
     openFolder: () => ipcRenderer.invoke('kalki:diagnostics:openFolder'),
     clear: () => ipcRenderer.invoke('kalki:diagnostics:clear'),
+  },
+  guide: {
+    getState: () => ipcRenderer.invoke('kalki:guide:getState'),
+    start: (goal: string) => ipcRenderer.invoke('kalki:guide:start', goal),
+    next: () => ipcRenderer.invoke('kalki:guide:next'),
+    clickStep: () => ipcRenderer.invoke('kalki:guide:clickStep'),
+    setAutoRun: (enabled: boolean) => ipcRenderer.invoke('kalki:guide:autoRun', enabled),
+    stop: () => ipcRenderer.invoke('kalki:guide:stop'),
+    onState: (fn: Listener<unknown>) => subscribe('guide:state', fn),
   },
 }
 

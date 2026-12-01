@@ -1,12 +1,18 @@
 /**
- * KALKI's interface sounds, synthesised on the fly: no audio files. Quiet by design.
- * The audio context is created on first use and closed after a few idle seconds.
+ * Synthesized sound effects strictly for KALKI's desktop companion (pet only).
+ * General UI buttons, navigation, and notifications remain silent by design.
  */
 let ctx: AudioContext | null = null
 let closeTimer: ReturnType<typeof setTimeout> | null = null
 let enabled = true
 let quietMode = false
-const chimeTimes: number[] = []
+
+const PET_ONLY = new Set([
+  'poke',
+  'angry',
+  'rage',
+  'purr',
+])
 
 export function setSoundsEnabled(on: boolean): void {
   enabled = on
@@ -30,7 +36,7 @@ function tone(freq: number, start: number, length: number, gain: number, type: O
   const amp = a.createGain()
   osc.type = type
   osc.frequency.setValueAtTime(freq, t0)
-  if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + length)
+  if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + length)
   amp.gain.setValueAtTime(0.0001, t0)
   amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.012)
   amp.gain.exponentialRampToValueAtTime(0.0001, t0 + length)
@@ -51,7 +57,7 @@ function noise(start: number, length: number, gain: number, from: number, to: nu
   band.type = 'bandpass'
   band.Q.value = 5
   band.frequency.setValueAtTime(from, t0)
-  band.frequency.exponentialRampToValueAtTime(to, t0 + length)
+  band.frequency.exponentialRampToValueAtTime(Math.max(40, to), t0 + length)
   const amp = a.createGain()
   amp.gain.setValueAtTime(0.0001, t0)
   amp.gain.exponentialRampToValueAtTime(gain, t0 + length * 0.3)
@@ -61,35 +67,30 @@ function noise(start: number, length: number, gain: number, from: number, to: nu
 }
 
 const SOUNDS = {
-  /** Microphone opens: two soft notes going up. */
-  listenStart: () => { tone(660, 0, 0.09, 0.06); tone(990, 0.07, 0.12, 0.05) },
-  /** Microphone closes: one note coming down. */
-  listenStop: () => tone(880, 0, 0.14, 0.05, 'sine', 560),
-  /** An answer is ready. */
-  done: () => { tone(784, 0, 0.18, 0.04, 'triangle'); tone(1175, 0.09, 0.26, 0.03, 'triangle') },
-  /** Something went wrong, gently. */
-  error: () => { tone(330, 0, 0.16, 0.05, 'triangle'); tone(247, 0.12, 0.22, 0.05, 'triangle') },
-  tick: () => tone(1800, 0, 0.03, 0.025, 'square'),
-  pop: () => tone(520, 0, 0.08, 0.06, 'sine', 900),
-  /** The pet lands after a drop. */
-  thud: () => { tone(120, 0, 0.16, 0.12, 'sine', 60); noise(0, 0.08, 0.03, 400, 200) },
-  /** The pet appears or leaves. */
-  whooshIn: () => { noise(0, 0.5, 0.04, 1200, 4800); tone(300, 0, 0.5, 0.025, 'sine', 1000) },
-  whooshOut: () => { noise(0, 0.45, 0.04, 4800, 1200); tone(1000, 0, 0.45, 0.025, 'sine', 300) },
-  step: () => tone(180 + Math.random() * 40, 0, 0.05, 0.035, 'triangle'),
-  snore: () => noise(0, 1.2, 0.015, 300, 500),
+  // Pet-only sound effects
+  poke: () => { tone(560, 0, 0.07, 0.08, 'triangle', 320); noise(0, 0.05, 0.04, 1400, 600) },
+  angry: () => { tone(210, 0, 0.16, 0.09, 'sawtooth', 145); tone(285, 0.06, 0.14, 0.06, 'sawtooth', 170) },
+  rage: () => { noise(0, 0.28, 0.06, 2600, 700); tone(320, 0, 0.24, 0.1, 'sawtooth', 110); tone(950, 0.14, 0.28, 0.05, 'sine', 240) },
+  purr: () => { tone(420, 0, 0.12, 0.05, 'sine', 640); tone(580, 0.08, 0.14, 0.045, 'sine', 780) },
+  petPop: () => tone(520, 0, 0.08, 0.055, 'sine', 880),
+  thud: () => { tone(120, 0, 0.16, 0.11, 'sine', 60); noise(0, 0.08, 0.03, 400, 200) },
+  whooshIn: () => { noise(0, 0.45, 0.038, 1200, 4800); tone(300, 0, 0.45, 0.022, 'sine', 1000) },
+  whooshOut: () => { noise(0, 0.4, 0.038, 4800, 1200); tone(1000, 0, 0.4, 0.022, 'sine', 300) },
+  step: () => tone(180 + Math.random() * 40, 0, 0.05, 0.03, 'triangle'),
+  snore: () => noise(0, 1.1, 0.015, 300, 500),
+
+  // Silenced non-pet legacy keys
+  tick: () => undefined,
+  pop: () => undefined,
+  done: () => undefined,
+  error: () => undefined,
+  listenStart: () => undefined,
+  listenStop: () => undefined,
 }
 
 export type Sound = keyof typeof SOUNDS
 
 export function play(sound: Sound): void {
-  if (!enabled) return
-  if (quietMode && sound !== 'listenStart' && sound !== 'listenStop') return
-  if (sound === 'done' || sound === 'error') {
-    const now = performance.now()
-    while (chimeTimes.length && now - chimeTimes[0] > 60_000) chimeTimes.shift()
-    if (chimeTimes.length >= 6) return
-    chimeTimes.push(now)
-  }
+  if (!enabled || quietMode || !PET_ONLY.has(sound)) return
   try { SOUNDS[sound]() } catch { /* Sound is a nicety; never break the app for it. */ }
 }

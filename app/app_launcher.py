@@ -1,52 +1,91 @@
-"""Open installed apps the way the Start menu does.
+"""Open installed apps cleanly on Windows (Microsoft Store/UWP, Start Menu shortcuts, and PATH).
 
-"spotify.exe" only works when the app's folder is on PATH, and Microsoft Store apps
-(Spotify, Apple Music, WhatsApp) never are. Windows' own list of installed apps,
-Get-StartApps, has every app with the ID the Start menu launches it by, so KALKI
-looks the name up there and opens it through explorer, with no shell in between.
+"spotify.exe" or os.startfile("discord") only works when on PATH, and Store apps
+(Apple Music, WhatsApp) or AppData apps (Discord) never are. KALKI indexes both
+Get-StartApps and Start Menu .lnk shortcuts so launching works reliably.
 """
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 REFRESH_SECONDS = 10 * 60
 _lock = threading.Lock()
-_cache: Dict[str, Tuple[str, str]] = {}   # lowercase name -> (display name, AppID)
+_cache: Dict[str, Tuple[str, str]] = {}   # lowercase name -> (display name, AppID_or_path)
 _cached_at = 0.0
 
-# Words people add that aren't part of the app's name.
 _FILLER = re.compile(r"\b(the|app|application|program|software|for me|please|now)\b")
-ALIASES = {"vs code": "visual studio code", "vscode": "visual studio code", "code": "visual studio code",
-           "word": "word", "excel": "excel", "powerpoint": "powerpoint", "explorer": "file explorer",
-           "files": "file explorer", "terminal": "terminal", "cmd": "command prompt", "task manager": "task manager"}
+ALIASES = {
+    "vs code": "visual studio code",
+    "vscode": "visual studio code",
+    "code": "visual studio code",
+    "word": "word",
+    "excel": "excel",
+    "powerpoint": "powerpoint",
+    "explorer": "file explorer",
+    "files": "file explorer",
+    "terminal": "terminal",
+    "cmd": "command prompt",
+    "task manager": "task manager",
+}
 _NOT_APPS = re.compile(r"\b(uninstall|readme|documentation|help|license|release notes)\b")
+
+
+def _scan_start_menu_shortcuts() -> Dict[str, Tuple[str, str]]:
+    out: Dict[str, Tuple[str, str]] = {}
+    if sys.platform != "win32":
+        return out
+    roots = [
+        Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+        Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+    ]
+    for root in roots:
+        if not str(root) or not root.exists():
+            continue
+        try:
+            for item in root.rglob("*.lnk"):
+                stem = item.stem.strip()
+                low = stem.lower()
+                if not low or _NOT_APPS.search(low) or low in out:
+                    continue
+                out[low] = (stem, str(item))
+        except OSError:
+            continue
+    return out
 
 
 def _load() -> Dict[str, Tuple[str, str]]:
     if sys.platform != "win32":
         return {}
+    entries = _scan_start_menu_shortcuts()
     try:
-        res = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                              "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
-                             capture_output=True, text=True, timeout=20,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
+            capture_output=True, text=True, timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         data = json.loads(res.stdout if isinstance(res.stdout, str) and res.stdout.strip() else "[]")
+        if isinstance(data, dict):
+            data = [data]
+        for d in data:
+            if isinstance(d, dict) and d.get("Name") and d.get("AppID"):
+                name = str(d["Name"]).strip()
+                entries[name.lower()] = (name, str(d["AppID"]))
     except (OSError, subprocess.SubprocessError, ValueError, TypeError):
-        return {}
-    if isinstance(data, dict):
-        data = [data]
-    return {str(d["Name"]).strip().lower(): (str(d["Name"]).strip(), str(d["AppID"])) for d in data
-            if isinstance(d, dict) and d.get("Name") and d.get("AppID")}
+        pass
+    return entries
 
 
 def installed_apps(refresh: bool = False) -> Dict[str, Tuple[str, str]]:
-    """{lowercase name: (display name, AppID)}. Never waits on Windows: the list is loaded
-    in the background (warm() at startup) and refreshed in the background when it's old."""
+    """{lowercase name: (display name, AppID_or_path)}."""
     with _lock:
         stale = bool(_cache) and time.time() - _cached_at > REFRESH_SECONDS
         snapshot = dict(_cache)
@@ -80,13 +119,16 @@ def warm(wait: bool = False) -> None:
         thread = threading.Thread(target=_reload, daemon=True, name="installed-apps")
         thread.start()
         if wait:
-            thread.join(30)
+            thread.join(8)
 
 
 def find(name: str, apps: Optional[Dict[str, Tuple[str, str]]] = None) -> Optional[Tuple[str, str]]:
-    """(display name, AppID) of the best installed app for a spoken name: exact, then
-    starts-with, then as a whole word inside the name. Uninstallers and help entries never match."""
-    apps = installed_apps() if apps is None else apps
+    """(display name, AppID_or_path) for a spoken/typed app name."""
+    if apps is None:
+        apps = installed_apps()
+        if not apps and sys.platform == "win32":
+            warm(wait=True)
+            apps = installed_apps()
     key = re.sub(r"\s+", " ", _FILLER.sub(" ", (name or "").lower())).strip(" .,!?")
     key = ALIASES.get(key, key)
     if not key:
@@ -102,16 +144,35 @@ def find(name: str, apps: Optional[Dict[str, Tuple[str, str]]] = None) -> Option
 
 
 def launch(name: str) -> Optional[str]:
-    """Open the app. Returns its display name, or None if it isn't installed or wouldn't start."""
+    """Open the app cleanly. Returns display name, or None if not installed."""
     found = find(name)
-    if not found:
-        return None
-    display, app_id = found
-    try:
-        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + app_id])
-    except OSError:
-        return None
-    return display
+    if found:
+        display, target = found
+        try:
+            if target == "com.squirrel.Discord.Discord":
+                upd = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Discord", "Update.exe")
+                if os.path.exists(upd):
+                    subprocess.Popen([upd, "--processStart", "Discord.exe"])
+                    return display
+            if target.lower().endswith((".lnk", ".exe")) and os.path.exists(target):
+                os.startfile(target)  # type: ignore[attr-defined]
+            else:
+                subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + target])
+            return display
+        except OSError:
+            return None
+
+    # Common PATH fallback (notepad, calc, wt, etc.)
+    clean = re.sub(r"\s+", " ", (name or "").lower()).strip(" .,!?")
+    exe_candidate = clean if clean.endswith(".exe") else f"{clean}.exe"
+    resolved = shutil.which(clean) or shutil.which(exe_candidate)
+    if resolved:
+        try:
+            subprocess.Popen([resolved])
+            return Path(resolved).stem
+        except OSError:
+            return None
+    return None
 
 
 def is_installed(name: str) -> bool:

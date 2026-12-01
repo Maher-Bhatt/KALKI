@@ -91,11 +91,16 @@ def post_wake(cmd_text=""):
 
 
 def post_chat_voice(text):
-    """Send a voice-captured command. source=voice so UI renders it."""
+    """Send a voice-captured command in streaming voice mode so first-sentence TTS preloads."""
     log(f"CHAT(voice) -> '{text}'")
     _post(
         "/api/chat",
-        {"messages": [{"role": "user", "content": text}], "source": "voice"},
+        {
+            "messages": [{"role": "user", "content": text}],
+            "source": "voice",
+            "voiceMode": True,
+            "stream": True,
+        },
         timeout=45,
     )
 
@@ -536,7 +541,7 @@ import wake_detect
 def current_mode():
     """The listening mode from KALKI's settings, read live so a change applies at once."""
     st = LAST_STATUS if LAST_STATUS else _status()
-    mode = str(st.get("listenMode") or getattr(config, "LISTEN_MODE", "always") or "always").lower()
+    mode = str(st.get("listenMode") or getattr(config, "LISTEN_MODE", "push") or "push").lower()
     return "push" if mode == "push" else "always"
 
 
@@ -625,7 +630,8 @@ def run_continuous():
         return
     recognizer = sr.Recognizer()
     recognizer.dynamic_energy_threshold = True
-    recognizer.pause_threshold = 0.7
+    recognizer.pause_threshold = 0.45
+    recognizer.non_speaking_duration = 0.25
     try:
         mic = sr.Microphone(device_index=dev_index)
     except Exception as e:

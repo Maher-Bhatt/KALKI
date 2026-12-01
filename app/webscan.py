@@ -633,3 +633,47 @@ def summarize_for_speech(result, title="Sir"):
     top = findings[0]
     return (f"Scan complete, {title}. Found {', '.join(parts)} on {result['host']}. "
             f"Top issue: {top['title']}. Full report with fixes is saved to the scans folder.")
+
+
+def check_link_safety(url: str) -> Dict[str, Any]:
+    """Passive, non-destructive URL safety check (HTTPS, TLS cert, headers, phishing heuristics)."""
+    raw = str(url or "").strip()
+    if not raw:
+        return {"ok": False, "error": "Enter a URL to check."}
+    normalized = _norm_url(raw)
+    parsed = urllib.parse.urlparse(normalized)
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return {"ok": False, "error": "Invalid URL hostname."}
+
+    findings: List[Dict[str, str]] = []
+    if raw.lower().startswith("http://"):
+        findings.append(_finding("HIGH", "Unencrypted HTTP link", "This URL explicitly uses plain http:// instead of https://.", "Prefer https:// before signing in."))
+    if host.startswith("xn--") or ".xn--" in host:
+        findings.append(_finding("HIGH", "Punycode lookalike domain", f"Hostname '{host}' contains internationalized punycode ('xn--'), commonly used in lookalike phishing links.", "Verify the official domain spelling carefully."))
+    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host):
+        findings.append(_finding("MEDIUM", "Raw IP URL", "Link points directly to an IP address rather than a verified domain.", "Avoid entering credentials on raw IP links."))
+    if host.count(".") >= 4:
+        findings.append(_finding("MEDIUM", "Deep subdomain chain", f"Hostname has {host.count('.') + 1} labels — often used to disguise the real root domain.", "Check the rightmost domain before trusting."))
+
+    tls_findings = check_tls(host, port=parsed.port or 443)
+    hdr_findings = check_headers(normalized) if parsed.scheme == "https" else []
+    findings.extend(tls_findings)
+    findings.extend(hdr_findings)
+
+    severities = [f.get("severity", "INFO") for f in findings]
+    if any(s in ("CRITICAL", "HIGH") for s in severities):
+        risk = "unsafe"
+    elif any(s == "MEDIUM" for s in severities):
+        risk = "caution"
+    else:
+        risk = "safe"
+
+    return {
+        "ok": True,
+        "url": normalized,
+        "host": host,
+        "risk": risk,
+        "findings": findings[:8],
+        "summary": f"{host}: {risk.upper()} ({len(findings)} notes)" if findings else f"{host}: looks safe (valid TLS & HTTPS).",
+    }

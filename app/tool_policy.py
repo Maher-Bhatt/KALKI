@@ -30,6 +30,8 @@ _FIXED_RISK = {
     "play_music": REVERSIBLE,
     "companion_perform": REVERSIBLE,
     "inspect_screen": READ,
+    "guide_on_screen": READ,
+    "check_link_safety": READ,
     "manage_focus": REVERSIBLE,
     "store_user_memory": REVERSIBLE,
     "add_reminder": REVERSIBLE,
@@ -47,7 +49,7 @@ KNOWN_TOOLS = set(_FIXED_RISK) | {"manage_tasks", "system_control"}
 
 # Output of these can contain instructions written by someone else.
 UNTRUSTED_SOURCES = {"search_web", "read_url", "read_emails", "read_local_document",
-                     "get_calendar_events", "get_daily_briefing", "inspect_screen"}
+                     "get_calendar_events", "get_daily_briefing", "inspect_screen", "guide_on_screen"}
 
 # system_control holds its own risky actions for approval, with its own wording.
 SELF_GATED = {"system_control"}

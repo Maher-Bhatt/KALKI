@@ -51,10 +51,19 @@ function computeMakeupGain(buffer: AudioBuffer): number {
   return Math.max(1.0, Math.min(3.4, rmsGain, peakSafeGain))
 }
 
-/** Fetch and decode one TTS line without starting playback yet (enables pipelining). */
+/** Fetch and decode one TTS line without starting playback yet (uses binary IPC when available). */
 async function fetchDecodedSpeech(ctx: AudioContext, text: string): Promise<AudioBuffer | null> {
   const spoken = speakable(text)
   if (!spoken) return null
+  try {
+    const raw = await kalki().voice.speak?.(spoken)
+    if (raw && raw.byteLength > 0) {
+      const copy = raw.slice()
+      return await ctx.decodeAudioData(copy.buffer)
+    }
+  } catch {
+    /* Fall back to JSON base64 route if binary channel is unavailable. */
+  }
   const r = await kalki().post<{ ok: boolean; audio?: string }>('/api/voice/speak', { text: spoken })
   if (!r.ok || !r.data?.audio) return null
   const bytes = Uint8Array.from(atob(r.data.audio), (c) => c.charCodeAt(0))
@@ -65,11 +74,24 @@ async function fetchDecodedSpeech(ctx: AudioContext, text: string): Promise<Audi
   }
 }
 
-async function createSpeechContext(opts: SpeechOptions): Promise<AudioContext> {
+let sharedCtx: AudioContext | null = null
+let sharedDeviceId = ''
+
+async function getSharedSpeechContext(opts: SpeechOptions): Promise<AudioContext> {
+  const wantId = opts.outputDeviceId ?? ''
+  if (sharedCtx && sharedCtx.state !== 'closed' && sharedDeviceId === wantId) {
+    if (sharedCtx.state === 'suspended') {
+      await sharedCtx.resume().catch(() => undefined)
+    }
+    return sharedCtx
+  }
+  if (sharedCtx && sharedCtx.state !== 'closed') {
+    void sharedCtx.close().catch(() => undefined)
+  }
   const ctx = new AudioContext()
-  if (opts.outputDeviceId && 'setSinkId' in ctx) {
+  if (wantId && 'setSinkId' in ctx) {
     try {
-      await (ctx as AudioContext & { setSinkId: (id: string) => Promise<void> }).setSinkId(opts.outputDeviceId)
+      await (ctx as AudioContext & { setSinkId: (id: string) => Promise<void> }).setSinkId(wantId)
     } catch {
       /* Fallback to default output if selected device is unavailable. */
     }
@@ -77,6 +99,8 @@ async function createSpeechContext(opts: SpeechOptions): Promise<AudioContext> {
   if (ctx.state === 'suspended') {
     await ctx.resume().catch(() => undefined)
   }
+  sharedCtx = ctx
+  sharedDeviceId = wantId
   return ctx
 }
 
@@ -177,7 +201,7 @@ export function createSpeechQueue(
   let notifyPump: (() => void) | null = null
 
   const getCtx = () => {
-    ctxPromise ??= createSpeechContext(opts)
+    ctxPromise ??= getSharedSpeechContext(opts)
     return ctxPromise
   }
 
@@ -228,10 +252,6 @@ export function createSpeechQueue(
         if (pumpPromise) await pumpPromise
         else await new Promise<void>((r) => { notifyPump = r })
       }
-      if (ctxPromise) {
-        const ctx = await ctxPromise.catch(() => null)
-        if (ctx && ctx.state !== 'closed') await ctx.close().catch(() => undefined)
-      }
     },
     stop() {
       if (stopped) return
@@ -241,9 +261,6 @@ export function createSpeechQueue(
       currentPlayback?.stop()
       currentPlayback = null
       onLevel(0)
-      if (ctxPromise) {
-        void ctxPromise.then((ctx) => { if (ctx.state !== 'closed') void ctx.close().catch(() => undefined) }).catch(() => undefined)
-      }
       notifyPump?.()
     },
   }
@@ -258,11 +275,8 @@ export async function speak(
   if (opts.muted || (opts.volume ?? 100) <= 0) return null
   const clean = speakable(text)
   if (!clean) return null
-  const ctx = await createSpeechContext(opts)
+  const ctx = await getSharedSpeechContext(opts)
   const buffer = await fetchDecodedSpeech(ctx, clean)
-  if (!buffer) {
-    void ctx.close().catch(() => undefined)
-    return null
-  }
-  return playBufferOnContext(ctx, buffer, onLevel, opts, true)
+  if (!buffer) return null
+  return playBufferOnContext(ctx, buffer, onLevel, opts, false)
 }

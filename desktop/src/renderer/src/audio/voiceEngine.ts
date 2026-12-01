@@ -15,28 +15,42 @@ import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './spe
 const RATE = 16000
 const MIN_MS = 350
 const MAX_MS = 60_000
-const MIN_STREAM_SENTENCE_CHARS = 28
+const MIN_STREAM_SENTENCE_CHARS = 8
+const CLAUSE_SPLIT_MIN_CHARS = 24
+const MIC_STANDBY_MS = 45_000
 
 let state: VoiceState = { ...IDLE_VOICE }
 let mic: MediaStream | null = null
 let micCtx: AudioContext | null = null
+let micDeviceId = ''
+let capturing = false
 let chunks: Float32Array[] = []
 let startedAt = 0
 let maxTimer: ReturnType<typeof setTimeout> | null = null
+let standbyTimer: ReturnType<typeof setTimeout> | null = null
+let activeRmsCb: ((level: number) => void) | undefined
 let turn = 0
 let player: Playback | null = null
 let activeQueue: SpeechQueue | null = null
 let lastLevelSent = 0
 let activeVoiceId: string | null = null
 
-/** Extract complete sentences from streamed text without slicing abbreviations/decimals prematurely. */
+/** Extract first ready sentence or longer clause immediately for low-latency TTS start. */
 function popReadySentence(pending: string): { sentence: string; rest: string } | null {
   if (pending.length < MIN_STREAM_SENTENCE_CHARS) return null
   const m = pending.match(/^([\s\S]*?(?:[.!?](?=\s|$)|\n+))(\s*[\s\S]*)$/)
-  if (!m) return null
-  const sentence = m[1].trim()
-  if (sentence.length < MIN_STREAM_SENTENCE_CHARS) return null
-  return { sentence, rest: m[2] }
+  if (m) {
+    const sentence = m[1].trim()
+    if (sentence.length >= MIN_STREAM_SENTENCE_CHARS) return { sentence, rest: m[2] }
+  }
+  if (pending.length >= CLAUSE_SPLIT_MIN_CHARS) {
+    const c = pending.match(/^([\s\S]{24,}?[,;:]\s+)([\s\S]*)$/)
+    if (c) {
+      const clause = c[1].trim()
+      if (clause.length >= 24) return { sentence: clause, rest: c[2] }
+    }
+  }
+  return null
 }
 
 function report(patch: Partial<VoiceState>): void {
@@ -74,36 +88,65 @@ async function interrupt(): Promise<void> {
   if (state.phase === 'thinking' || state.phase === 'speaking') await kalki().post('/api/stop', {})
 }
 
+let warmMicEnabled = true
+
+function closeMicHardware(): void {
+  if (standbyTimer) clearTimeout(standbyTimer)
+  standbyTimer = null
+  capturing = false
+  mic?.getTracks().forEach((t) => t.stop())
+  mic = null
+  void micCtx?.close().catch(() => undefined)
+  micCtx = null
+  micDeviceId = ''
+}
+
 export async function startMicCapture(onRms?: (level: number) => void): Promise<boolean> {
   if (state.phase === 'listening') return false
   await interrupt()
   const p = await kalki().prefs.get().catch(() => null)
-  const audioConstraints: MediaTrackConstraints = {
-    channelCount: 1,
-    echoCancellation: true,
-    noiseSuppression: true,
-    autoGainControl: true,
-    ...(p?.inputDeviceId ? { deviceId: { ideal: p.inputDeviceId } } : {}),
+  warmMicEnabled = p?.keepMicWarm !== false
+  const wantDevice = p?.inputDeviceId || ''
+  if (standbyTimer) {
+    clearTimeout(standbyTimer)
+    standbyTimer = null
   }
-  try {
-    mic = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints })
-  } catch (error) {
-    play('error')
-    report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
-    return false
+  const hasWarm = Boolean(mic && micCtx && micCtx.state !== 'closed' && micDeviceId === wantDevice && mic.getTracks().some((t) => t.readyState === 'live'))
+  if (!hasWarm) {
+    closeMicHardware()
+    const audioConstraints: MediaTrackConstraints = {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      ...(wantDevice ? { deviceId: { ideal: wantDevice } } : {}),
+    }
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints })
+    } catch (error) {
+      play('error')
+      report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+      return false
+    }
+    micCtx = new AudioContext({ sampleRate: RATE })
+    await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
+    const source = micCtx.createMediaStreamSource(mic)
+    const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
+    tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+      if (!capturing) return
+      chunks.push(e.data.samples)
+      const lvl = Math.min(1, e.data.rms * 6)
+      reportLevel(lvl)
+      activeRmsCb?.(lvl)
+    }
+    source.connect(tap)
+    micDeviceId = wantDevice
+  } else if (micCtx?.state === 'suspended') {
+    await micCtx.resume().catch(() => undefined)
   }
-  micCtx = new AudioContext({ sampleRate: RATE })
-  await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
-  const source = micCtx.createMediaStreamSource(mic)
-  const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
   chunks = []
-  tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
-    chunks.push(e.data.samples)
-    const lvl = Math.min(1, e.data.rms * 6)
-    reportLevel(lvl)
-    onRms?.(lvl)
-  }
-  source.connect(tap)
+  activeRmsCb = onRms
+  capturing = true
   startedAt = performance.now()
   play('listenStart')
   report({ ...IDLE_VOICE, phase: 'listening' })
@@ -127,10 +170,16 @@ function micError(error: unknown): string {
 function releaseMic(): void {
   if (maxTimer) clearTimeout(maxTimer)
   maxTimer = null
-  mic?.getTracks().forEach((t) => t.stop())
-  mic = null
-  micCtx?.close()
-  micCtx = null
+  capturing = false
+  activeRmsCb = undefined
+  if (standbyTimer) clearTimeout(standbyTimer)
+  if (!warmMicEnabled) {
+    closeMicHardware()
+    return
+  }
+  standbyTimer = setTimeout(() => {
+    if (!capturing) closeMicHardware()
+  }, MIC_STANDBY_MS)
 }
 
 function wav(samples: Float32Array[]): string {
@@ -278,7 +327,7 @@ export async function say(text: string, mine = ++turn): Promise<void> {
     if (mine === turn) report({ phase: 'idle', level: 0 })
     return
   }
-  if (state.phase !== 'speaking') report({ phase: 'speaking', reply: state.reply || text })
+  if (state.phase !== 'speaking') report({ phase: 'speaking', heard: '', reply: text })
   const playback = await speak(text, reportLevel, {
     muted: p?.speechMuted,
     volume: p?.speechVolume ?? 100,
