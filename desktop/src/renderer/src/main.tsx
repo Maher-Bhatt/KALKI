@@ -2,11 +2,12 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
-import { kalki } from '@/lib/bridge'
+import { kalki, type Prefs } from '@/lib/bridge'
 import { startStore } from '@/state/store'
 import { Shell, type Page } from '@/components/Shell'
 import { Home } from '@/pages/Home'
 import { SettingsPage } from '@/pages/Settings'
+import { OnboardingPage } from '@/pages/OnboardingPage'
 import { NotchWindow } from '@/notch/NotchWindow'
 import { PetWindow } from '@/pet/PetWindow'
 import { AuthWindow } from '@/pages/AuthWindow'
@@ -18,6 +19,7 @@ if (win === 'main' && params.get('glass') === '1') document.documentElement.clas
 
 function MainApp() {
   const [page, setPage] = useState<Page>('home')
+  const [prefs, setPrefs] = useState<Prefs | null>(null)
   useEffect(() => {
     // The first real screen has painted: fade the splash out.
     requestAnimationFrame(() => {
@@ -25,8 +27,15 @@ function MainApp() {
       boot?.classList.add('gone')
       setTimeout(() => boot?.remove(), 300)
     })
-    return kalki().onRoute((route) => { if (route === 'settings' || route === 'home') setPage(route) })
+    const k = kalki()
+    void k.prefs.get().then(setPrefs)
+    const offPrefs = k.prefs.onChange(setPrefs)
+    const offRoute = k.onRoute((route) => { if (route === 'settings' || route === 'home') setPage(route) })
+    return () => { offPrefs(); offRoute() }
   }, [])
+  if (prefs && !prefs.onboarded) {
+    return <OnboardingPage prefs={prefs} />
+  }
   return (
     <Shell page={page} onPage={setPage}>
       {page === 'settings' ? <SettingsPage /> : <Home />}

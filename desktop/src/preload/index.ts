@@ -60,7 +60,9 @@ const kalki = {
 
   notch: {
     open: (open: boolean) => ipcRenderer.send('notch:open', open),
+    preview: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => ipcRenderer.send('notch:preview', payload),
     onCursorOut: (fn: Listener<void>) => subscribe('notch:cursorOut', fn),
+    onPreview: (fn: Listener<{ open: boolean; tab?: 'grid' | 'chat' }>) => subscribe('notch:preview', fn),
   },
   overlay: {
     rects: (rects: unknown) => ipcRenderer.send('overlay:rects', rects),
@@ -76,8 +78,10 @@ const kalki = {
     dock: () => ipcRenderer.send('pet:dock'),
     undock: () => ipcRenderer.send('pet:undock'),
     pullOut: () => ipcRenderer.send('pet:pullOut'),
+    cue: (payload: { pose?: string; text?: string }) => ipcRenderer.send('pet:cue', payload),
     onCarry: (fn: Listener<{ carrying: boolean; vx: number }>) => subscribe('pet:carry', fn),
     onUndocked: (fn: Listener<void>) => subscribe('pet:undocked', fn),
+    onCue: (fn: Listener<{ pose?: string; text?: string }>) => subscribe('pet:cue', fn),
   },
   voice: {
     report: (state: unknown) => ipcRenderer.send('voice:report', state),

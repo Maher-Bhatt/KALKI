@@ -582,6 +582,8 @@ function registerIpc(): void {
   // Voice: the notch page runs the microphone and playback; everyone else hears about it.
   ipcMain.on('voice:report', (_e, state: unknown) => broadcast('voice:state', state))
   ipcMain.on('voice:toggle', () => send('notch', 'voice:toggle'))
+  ipcMain.on('notch:preview', (_e, payload: unknown) => send('notch', 'notch:preview', payload))
+  ipcMain.on('pet:cue', (_e, payload: unknown) => send('pet', 'pet:cue', payload))
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
