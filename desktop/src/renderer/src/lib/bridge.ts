@@ -54,9 +54,26 @@ export interface Prefs {
   inputDeviceId: string
   outputDeviceId: string
   wakeWordEnabled: boolean
+  keepMicWarm?: boolean
+  screenGuidePointer?: boolean
   theme: 'dark' | 'light'
   crashReporting: boolean
   hotkeyAvailable?: boolean
+}
+
+export interface GuideState {
+  active: boolean
+  sessionId?: string
+  goal?: string
+  stepIndex?: number
+  status?: 'locating' | 'pointing' | 'waiting_click' | 'completed' | 'stopped' | 'error'
+  instruction?: string
+  targetLabel?: string
+  box?: number[] | null
+  boxLocalDip?: { x: number; y: number; width: number; height: number } | null
+  anchorLocalDip?: { x: number; y: number; side: 'right' | 'left' | 'bottom' | 'top' } | null
+  pointerTipLocalDip?: { x: number; y: number } | null
+  homeLocalDip?: { x: number; y: number } | null
 }
 
 /** What the voice engine (in the notch page) is doing. Shared with every window. */
@@ -143,9 +160,10 @@ interface KalkiBridge {
     onFrame(fn: (f: ChatFrame) => void): () => void
     onEnd(fn: (e: ChatEnd) => void): () => void
   }
-  openClassic(route?: string): Promise<boolean>
+  openExternal?(url: string): Promise<boolean>
   showMain(route?: string): Promise<boolean>
   onRoute(fn: (route: string) => void): () => void
+  onAppOpened?(fn: (info: { reason: 'boot' | 'reopen'; hiddenDurationSec: number }) => void): () => void
   prefs: {
     get(): Promise<Prefs>
     set(patch: Partial<Prefs>): Promise<Prefs>
@@ -194,6 +212,7 @@ interface KalkiBridge {
     toggle(): void
     ask(id: string, body: unknown): Promise<{ ok: boolean; reply: string; error?: string }>
     stop(id?: string): Promise<boolean>
+    speak?(text: string): Promise<Uint8Array | null>
     onToken(fn: (ev: { id: string; token: string }) => void): () => void
     onState(fn: (s: VoiceState) => void): () => void
     onPttDown(fn: () => void): () => void
@@ -210,6 +229,13 @@ interface KalkiBridge {
     get(): Promise<DiagnosticsState>
     openFolder(): Promise<boolean>
     clear(): Promise<DiagnosticsState>
+  }
+  guide?: {
+    getState(): Promise<GuideState>
+    start(goal: string): Promise<unknown>
+    next(): Promise<unknown>
+    stop(): Promise<unknown>
+    onState(fn: (s: GuideState) => void): () => void
   }
 }
 
@@ -251,7 +277,17 @@ export function trackOverlayHits(): () => void {
       kalki().overlay.rects(rects)
     }
   }
+  const mutObs = new MutationObserver(() => { requestAnimationFrame(report) })
+  mutObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-hit'] })
+  const onVis = () => { last = ''; requestAnimationFrame(report) }
+  document.addEventListener('visibilitychange', onVis)
+  window.addEventListener('resize', onVis)
   report()
-  const id = setInterval(report, 80)
-  return () => clearInterval(id)
+  const id = setInterval(report, 75)
+  return () => {
+    clearInterval(id)
+    mutObs.disconnect()
+    document.removeEventListener('visibilitychange', onVis)
+    window.removeEventListener('resize', onVis)
+  }
 }

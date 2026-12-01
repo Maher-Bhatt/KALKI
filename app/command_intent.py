@@ -56,6 +56,9 @@ def is_conversation(text: str) -> bool:
     low = " ".join(str(text or "").lower().split())
     if not low or _EXPLICIT_COMMAND.match(low):
         return False
+    import commands_chat
+    if commands_chat.is_fast_smalltalk(low):
+        return False
     if _QUESTION_OPENER.match(low):
         return True
     if _COMMAND_QUESTIONS.match(low) or _OWN_THINGS.search(low):

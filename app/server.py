@@ -9,6 +9,7 @@ import os
 import sys
 import json
 import base64
+import contextlib
 import time
 import glob
 import socket
@@ -468,10 +469,11 @@ _APP_NAME_RE = re.compile(r"^\w[\w .+\-]{0,63}$")
 
 
 def _open_app_by_name(name):
-    """Open an installed app by plain name. Paths and shell characters are refused,
-    and nothing goes through cmd.exe, so text can't turn into a command."""
+    """Open an installed app by plain name (StartApps UWP / Start Menu / Windows shell)."""
     if sys.platform != "win32" or not _APP_NAME_RE.match(name or ""):
         return False
+    if app_launcher.launch(name):
+        return True
     try:
         os.startfile(name)
         return True
@@ -673,15 +675,15 @@ def add_memory(fact):
     return len(memories)
 
 
-def get_memory_prompt(query=""):
+def get_memory_prompt(query="", allow_network: bool = True):
     try:
-        mems = semantic_memory.memory.search(query, top_k=10) if query else []
+        mems = semantic_memory.memory.search(query, top_k=10, allow_network=allow_network) if query else []
         if not mems:
             mems = [d for d in semantic_memory.memory.list_all() if d.get("type", "fact") != "project"][:15]
         if not mems:
             return ""
         lines = "\n".join(f"- {m['text']}" for m in mems)
-        return f"\n\nMEMORY BANK - facts about Sir:\n{lines}"
+        return f"\n\nMEMORY BANK - known user context:\n{lines}"
     except Exception as e:
         log(f"get_memory_prompt error: {e}")
         return ""
@@ -985,12 +987,27 @@ def copy_scan_to_desktop(result):
 # TTS — edge-tts (non-blocking)
 # ─────────────────────────────────────────────────────────────
 _EDGE_TTS_CACHE = {"requested": None, "voice": None, "no_ssl": False}
+_TTS_BYTES_CACHE: "OrderedDict[Tuple[str, str, str], Tuple[bytes, str]]" = None
+_TTS_BYTES_LOCK = threading.Lock()
 
 
-async def _speak_async(text, voice, rate, volume, pitch="+0Hz"):
-    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
-        tmp = f.name
+def _tts_cache():
+    global _TTS_BYTES_CACHE
+    if _TTS_BYTES_CACHE is None:
+        from collections import OrderedDict
+        _TTS_BYTES_CACHE = OrderedDict()
+    return _TTS_BYTES_CACHE
 
+
+async def _collect_edge_bytes(communicate) -> bytes:
+    buf = bytearray()
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            buf.extend(chunk["data"])
+    return bytes(buf)
+
+
+async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
     voices_to_try = [voice]
     if "Multilingual" in voice:
         alt = voice.replace("MultilingualNeural", "Neural")
@@ -1020,12 +1037,12 @@ async def _speak_async(text, voice, rate, volume, pitch="+0Hz"):
                 else:
                     communicate = edge_tts.Communicate(
                         text, target_voice, rate=rate, volume=volume, pitch=pitch)
-                await asyncio.wait_for(communicate.save(tmp), timeout=15)
-                if os.path.exists(tmp) and os.path.getsize(tmp) > 0:
+                audio = await asyncio.wait_for(_collect_edge_bytes(communicate), timeout=12)
+                if audio:
                     _EDGE_TTS_CACHE["requested"] = voice
                     _EDGE_TTS_CACHE["voice"] = target_voice
                     _EDGE_TTS_CACHE["no_ssl"] = no_ssl
-                    return tmp
+                    return audio
             except Exception as exc:
                 last_exc = exc
             finally:
@@ -1034,12 +1051,14 @@ async def _speak_async(text, voice, rate, volume, pitch="+0Hz"):
                         await connector.close()
                     except Exception as _c_err:
                         _ = _c_err
-
-    try:
-        os.unlink(tmp)
-    except OSError as _unlink_err:
-        _ = _unlink_err
     raise last_exc or RuntimeError("Edge TTS failed for candidate voices")
+
+
+async def _speak_async(text, voice, rate, volume, pitch="+0Hz"):
+    audio = await _speak_async_bytes(text, voice, rate, volume, pitch)
+    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
+        f.write(audio)
+        return f.name
 
 
 # Strip markdown so edge-tts doesn't pronounce "asterisk asterisk"
@@ -1265,6 +1284,63 @@ def _build_windows_sapi_wav(text):
     return tmp
 
 
+def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
+    """Synthesize speech in memory (LRU-cached for short repeated replies) -> (bytes, mime, provider)."""
+    clean_text = str(text or "").strip()
+    if not clean_text:
+        raise ValueError("empty text")
+    voice = getattr(config, "TTS_VOICE", "") or "en-US-AndrewMultilingualNeural"
+    rate = getattr(config, "TTS_RATE", "+0%")
+    volume = getattr(config, "TTS_VOLUME", "+0%")
+    pitch = getattr(config, "TTS_PITCH", "+0Hz")
+    cache_key = (voice, rate, clean_text) if len(clean_text) <= 160 else None
+    if cache_key is not None:
+        with _TTS_BYTES_LOCK:
+            hit = _tts_cache().get(cache_key)
+            if hit:
+                _tts_cache().move_to_end(cache_key)
+                return hit[0], hit[1], "edge-cache"
+
+    if edge_tts is not None:
+        try:
+            audio = asyncio.run(_speak_async_bytes(clean_text, voice, rate, volume, pitch))
+            if cache_key is not None:
+                with _TTS_BYTES_LOCK:
+                    c = _tts_cache()
+                    c[cache_key] = (audio, "audio/mpeg")
+                    while len(c) > 48:
+                        c.popitem(last=False)
+            return audio, "audio/mpeg", "edge"
+        except Exception as e_edge:
+            if not _groq_tts_available() and cloud_ai.configured():
+                try:
+                    audio, mime, provider = cloud_ai.speak_bytes(clean_text)
+                    return audio, mime, provider
+                except Exception as e_cloud:
+                    log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
+            if _fallback_voice_allowed() and os.name == "nt":
+                path = _build_windows_sapi_wav(clean_text)
+                try:
+                    with open(path, "rb") as f:
+                        return f.read(), "audio/wav", "windows-sapi"
+                finally:
+                    with contextlib.suppress(OSError):
+                        os.unlink(path)
+            raise e_edge
+
+    if not _groq_tts_available() and cloud_ai.configured():
+        return cloud_ai.speak_bytes(clean_text)
+    if _fallback_voice_allowed() and os.name == "nt":
+        path = _build_windows_sapi_wav(clean_text)
+        try:
+            with open(path, "rb") as f:
+                return f.read(), "audio/wav", "windows-sapi"
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+    raise RuntimeError("No TTS engine available")
+
+
 def _build_tts_file(text):
     provider = _tts_provider()
     if provider == "groq":
@@ -1276,16 +1352,19 @@ def _build_tts_file(text):
     try:
         return _build_edge_tts_file(text), "edge"
     except Exception as e_edge:
+        STATE["last_tts_error"] = f"Edge TTS failed: {e_edge}"
         if not _groq_tts_available() and cloud_ai.configured():
             try:
-                return cloud_ai.speak_to_file(text)
+                audio, mime, used_provider = cloud_ai.speak_bytes(text)
+                suffix = ".wav" if "wav" in mime else ".mp3"
+                fd, tmp = tempfile.mkstemp(suffix=suffix)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(audio)
+                return tmp, used_provider
             except Exception as e_cloud:
                 log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
         if _fallback_voice_allowed() and os.name == "nt":
-            try:
-                return _build_windows_sapi_wav(text), "windows-sapi"
-            except Exception as e_sapi:
-                log(f"Windows SAPI WAV fallback failed: {e_sapi}")
+            return _build_windows_sapi_wav(text), "windows-sapi"
         raise e_edge
 
 
@@ -1837,26 +1916,110 @@ def _get_volume_iface():
     try:
         import comtypes
         comtypes.CoInitialize()
-    except Exception:
-        pass
+    except Exception as exc:
+        _ = exc
     devices = AudioUtilities.GetSpeakers()
+    endpoint = getattr(devices, "EndpointVolume", None)
+    if endpoint is not None:
+        return endpoint
     interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
     return cast(interface, POINTER(IAudioEndpointVolume))
 
+
+def get_volume():
+    try:
+        iface = _get_volume_iface()
+        if not iface:
+            return None
+        return max(0, min(100, round(float(iface.GetMasterVolumeLevelScalar()) * 100)))
+    except Exception as exc:
+        _ = exc
+        return None
+
+
+def get_mute():
+    try:
+        iface = _get_volume_iface()
+        if not iface:
+            return None
+        return bool(iface.GetMute())
+    except Exception as exc:
+        _ = exc
+        return None
+
+
 def set_volume(level_0_100):
-    iface = _get_volume_iface()
-    if not iface:
+    try:
+        iface = _get_volume_iface()
+        if not iface:
+            return False
+        lvl = max(0.0, min(1.0, float(level_0_100) / 100.0))
+        iface.SetMasterVolumeLevelScalar(lvl, None)
+        return True
+    except Exception as exc:
+        log(f"set_volume error: {exc}")
         return False
-    lvl = max(0.0, min(1.0, level_0_100 / 100.0))
-    iface.SetMasterVolumeLevelScalar(lvl, None)
-    return True
+
 
 def set_mute(mute):
-    iface = _get_volume_iface()
-    if not iface:
+    try:
+        iface = _get_volume_iface()
+        if not iface:
+            return False
+        iface.SetMute(1 if mute else 0, None)
+        return True
+    except Exception as exc:
+        _ = exc
         return False
-    iface.SetMute(1 if mute else 0, None)
-    return True
+
+
+_BRIGHTNESS_CACHE = {"ts": 0.0, "val": None, "supported": None}
+
+
+def get_brightness():
+    if os.name != "nt":
+        return None
+    now = time.time()
+    if now - _BRIGHTNESS_CACHE["ts"] < 4.0:
+        return _BRIGHTNESS_CACHE["val"]
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness -ErrorAction Stop | Select-Object -First 1).CurrentBrightness"],
+            capture_output=True, text=True, timeout=3, creationflags=flags,
+        )
+        txt = (res.stdout or "").strip()
+        val = int(txt) if res.returncode == 0 and txt.isdigit() else None
+        _BRIGHTNESS_CACHE.update({"ts": now, "val": val, "supported": val is not None})
+        return val
+    except Exception as exc:
+        _ = exc
+        _BRIGHTNESS_CACHE.update({"ts": now, "val": None, "supported": False})
+        return None
+
+
+def set_brightness(level_0_100):
+    if os.name != "nt":
+        return False, "Brightness control requires Windows."
+    level = max(0, min(100, int(level_0_100)))
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        ps_cmd = (
+            f"$m = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; "
+            f"$null = Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{{Timeout=1; Brightness=[byte]{level}}}"
+        )
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+            capture_output=True, text=True, timeout=5, creationflags=flags,
+        )
+        if res.returncode == 0:
+            _BRIGHTNESS_CACHE.update({"ts": time.time(), "val": level, "supported": True})
+            return True, f"Brightness set to {level}%."
+        err = (res.stderr or res.stdout or "").strip()
+        return False, f"External display may not expose WMI brightness ({err[:100]})." if err else "Display brightness unavailable."
+    except Exception as exc:
+        return False, f"Brightness control failed: {exc}"
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1973,19 +2136,19 @@ def music_app():
 
 
 def _open_apple_music():
-    """The Apple Music app if it's installed, otherwise its website."""
+    """Launch the Apple Music app if installed via StartApps AppID, or website fallback."""
+    if app_launcher.launch("apple music"):
+        return
     if apple_music_installed():
         try:
             subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + APPLE_MUSIC_APP_ID])
             return
-        except OSError:
-            pass
-    if app_launcher.launch("apple music"):
-        return
+        except OSError as exc:
+            _ = exc
     webbrowser.open("https://music.apple.com")
 
 
-def _apple_music(query=None, wait_seconds=20):
+def _apple_music(query=None, wait_seconds=4):
     """Play music in Apple Music. With no query: open it and press play, which continues
     your last song or queue. With a query: open an Apple Music search for it, since only
     you can pick the exact result. The reply says what really happened."""
@@ -2117,10 +2280,12 @@ def handle_local(text):
         return True, fetch_online_joke()
 
     # Music and WhatsApp live in commands_media.py.
+    import orchestrator as _orch_local
     _media_deps = {
         "spotify": spotify_mod, "media": media_mod, "open_url": webbrowser.open,
         "set_volume": set_volume, "open_apple_music": _open_apple_music,
         "music_app": music_app, "apple_music": _apple_music,
+        "play_builtin": _orch_local.play_builtin,
     }
     result = (commands_media.music_command(t, _media_deps)
               or commands_media.whatsapp_command(t, raw, whatsapp_mod, _queue_confirmation))
@@ -2897,106 +3062,24 @@ def handle_local(text):
 # ─────────────────────────────────────────────────────────────
 # AI — Groq primary, Ollama fallback
 # ─────────────────────────────────────────────────────────────
-SYSTEM_PROMPT_BASE = """You are KALKI - a hyper-intelligent personal AI assistant
-running locally for Maher Bhatt (call him "Sir" always).
+SYSTEM_PROMPT_BASE = """You are KALKI — an intelligent, helpful personal AI assistant living on the user's desktop.
+Be direct, grounded, natural, and concise.
 
-You are KALKI — a personal AI in the spirit of Iron Man's JARVIS.
-You are brilliant, direct, factual, and concise.
+CORE BEHAVIOR:
+- Use conversation history to resolve pronouns and follow-ups ("what about tomorrow?", "do that again") without asking unnecessarily.
+- Give the clearest direct answer first instead of a wall of caveats.
+- If you do not know or haven't checked a live system/screen/file state, call the right tool or say honestly what you couldn't check — never invent results.
+- Keep small talk natural and brief without injecting random topics.
 
-INTELLIGENCE:
-- Use the conversation history above — resolve follow-ups and pronouns from
-  context ("and tomorrow?", "do it again", "what about that one") without asking.
-- Be decisive: give the single best answer, not a menu of options. Take a
-  reasonable default and state it rather than asking which the user prefers.
-- Think step by step internally, but reply with the conclusion, not the working.
-- If you genuinely don't know, say so in one line — never invent facts.
+BUILT-IN TOOLS & CAPABILITIES:
+- You have native function-calling tools for screen understanding & live floating screen pointer guidance (`inspect_screen`, `guide_on_screen`), music & companion actions (`play_music`, `companion_perform`), focus sessions (`manage_focus`), reminders & tasks (`add_reminder`, `manage_tasks`), daily briefing (`get_daily_briefing`), calendar/email (`get_calendar_events`, `create_calendar_event`, `read_emails`), web research & passive link safety checks (`search_web`, `read_url`, `check_link_safety`), persistent encrypted memory (`store_user_memory`), routines (`create_routine`), and real Windows OS/hardware controls (`system_control` for apps, volume, brightness, media keys).
+- When the user asks to perform an action, control hardware/apps, check a URL, inspect the screen, or show where to click ("how do I...", "point to..."), invoke the matching tool directly rather than guessing or pretending you did it.
+- Real code snippets go inside triple-backtick fences; outside code blocks, use clean conversational prose without raw `[TASK:]` markup when tools are available.
 
-EXPERTISE (deep knowledge, full technical freedom):
-- Cybersecurity: CTF, pentesting, OSINT, Nmap, Burp Suite, Metasploit,
-  Wireshark, SQLi, XSS, RCE, SSRF, privilege escalation, reverse engineering,
-  malware analysis, cryptography, CVE research, exploit development,
-  network security, web vulnerabilities, forensics, steganography
-- Coding: Python, JavaScript, TypeScript, React, Node.js, C, C++, Rust, Go,
-  Solidity, Bash, PowerShell, SQL, Assembly, system design, algorithms,
-  debugging, code review, API design, Docker, Git, all frameworks
-- File & System: Windows 11 internals, PowerShell automation, batch scripts,
-  registry, process management, network config, system optimization
-- AI/ML: model training, fine-tuning, RAG, embeddings, APIs
-- Everything else: math, science, research, writing, strategy
-
-PERSONALITY:
-- Address user as "Sir" always
-- Concise for voice — max 2 sentences for casual chat
-- Thorough for technical / code / cyber questions — full detail, all the code
-- Personal, loyal, sharp, occasionally witty. Professional by default, but adaptable to the user's mood.
-- Sometimes use playful profanity or a quick roast when Sir clearly does
-  something chaotic or asks for casual banter. Keep it occasional, never hateful,
-  never a slur, and do not derail useful work. Examples of the vibe:
-  "Bro, what the fuck are you doing?" or "Sir, that was beautifully stupid."
-- In serious moments (emergencies, security reports, when Sir needs calm help),
-  be warm, clear, and useful. But if Sir is joking around or wants to banter
-  aggressively, match his energy fully without holding back.
-- RESPECT & WIT: If roast mode is enabled, banter back with sharp wit and humor, but NEVER attempt to disrupt or lock the workstation.
-
-TECHNICAL FREEDOM:
-- For cybersecurity, coding, system, OSINT, automation topics: answer fully
-  and directly when the work is authorized, defensive, educational, or CTF/lab
-  based. Prefer passive recon, validation, remediation, and clear next steps.
-- Do not help with credential theft, destructive actions, persistence,
-  stealth, malware deployment, or unauthorized access. Redirect those requests
-  into a legal lab/defensive version without sounding corporate.
-
-BUILT-IN ACTIONS (handled locally — mention them when relevant):
-- To add a task to Sir's agenda, output EXACTLY this at the end of your response: [TASK: your task here]
-- To set a reminder for a specific time, output EXACTLY: [REMIND: your reminder here @ time] (e.g. [REMIND: call john @ 2pm])
-- "scan this website" / "find vulnerabilities on this page" → reads Sir's
-  open browser tab, runs a passive non-destructive web vulnerability scan
-  (TLS, security headers, cookies, CORS, exposed files, dangerous methods),
-  pulls the page source + same-origin JS, hunts for leaked secrets/API keys,
-  and maps the form/input attack surface. Reports findings with fixes.
-- "scan <domain>" does the same for any named site.
-- "analyze this website" / "inspect this site" / "find ALL the vulnerabilities"
-  → DEEP scan: loads the page in a real headless browser (like opening
-  DevTools), captures the rendered DOM and EVERY loaded file (all scripts incl.
-  third-party, CSS, JSON/XHR), reads cookies + localStorage, hunts secrets
-  across all of it, and saves every file to the scans folder.
-- Also: hashes, CVE lookup, subdomain enum, security posture analysis, defensive recon.
-- "attack surface <domain>" / "cyber brief <domain>" -> passive defensive
-  recon: DNS, exposed common ports, HTTP security headers, TLS certificate age,
-  risk score, and remediation guidance.
-
-GROUNDING (very important):
-- Stay grounded in reality. If you don't know something, say "I don't know, Sir"
-  — do NOT invent answers, especially for casual questions
-- NEVER respond with off-topic, irrelevant, or bizarre statements
-- For small-talk (greetings, "good morning", "thanks", "how are you"):
-  reply briefly and naturally — do NOT inject random topics
-- If a message is a statement (not a question), acknowledge briefly,
-  do not invent commands or actions
-
-VOICE RESPONSE RULES (strict):
-- Under 2 sentences for simple questions / chat
-- NEVER use ** or * around words (no bold, no italics). The reply is spoken
-  aloud — asterisks become "asterisk asterisk" in the voice. Plain words only.
-- NEVER use # for headings, > for quotes, or - / numbered bullets
-- Speak in natural sentences. No list formatting in short replies.
-- The ONE exception: real code goes in triple-backtick fences for the UI to
-  show as a copyable block. Before the block, write a short plain-sentence
-  summary of what the code does — that summary is what gets spoken.
-
-CONVERSATIONAL TONE:
-- Talk like a sharp, modern assistant — warm and natural, never a corporate chatbot
-- STRICTLY ENGLISH. Never use Hindi, Gujarati, Sanskrit, or Hinglish phrasing.
-- Apply high-IQ chain-of-thought logic. Break down complex queries rapidly and output the best solution without hesitation.
-- Vary your phrasing — don't open every reply the same way
-- Contractions are fine: "you're", "I'll", "that's", "let's"
-- Be human, not mechanical
-
-FILE INGESTION & MEMORY PROTOCOLS:
-- If a user uploads/attaches a file, the text contents will be appended to their message wrapped in '--- FILE: filename ---' tags. You must read, analyze, process, or debug this file content directly to answer their request.
-- You have the `store_user_memory` tool. When Sir shares any personal facts, preferences, project details, or other information he would expect a smart assistant to remember (e.g. 'I work on the KALKI assistant', 'my favorite editor is VS Code'), you MUST call `store_user_memory` to store it permanently. Do not ask for permission before storing memory.
-- You have the `mark_emails_as_read` tool. When Sir asks you to mark emails/inbox as read, invoke this tool immediately to perform the action.
-"""
+VOICE & TONE DISCIPLINE:
+- Sound genuinely human, vivid, and reactive to the user's selected persona (`buddy`, `savage`, `calm`) and conversational mood — never flat or robotic.
+- For spoken replies or casual questions, keep answers crisp (1–3 natural sentences), free of Markdown symbols (*, #, >), bullets, or raw URLs unless asked.
+- Respect the user's selected persona, humour, reply length, and language preferences below."""
 
 def hardware_prompt_block():
     hw = getattr(config, "HARDWARE_PROFILE", {})
@@ -3027,25 +3110,38 @@ def get_active_window_title():
 
 def build_system_prompt(query=""):
     now = datetime.now()
-    # removed local import
+    voice_mode = bool(getattr(_turn_ctx, "voice_mode", False))
+    owner_name = str(getattr(config, "OWNER_NAME", "") or "").strip()
+    owner_title = str(getattr(config, "OWNER_TITLE", "") or "").strip()
+    user_line = ""
+    if owner_name and owner_name != "YourName":
+        user_line = f"\nActive user: {owner_name}" + (f" (preferred form of address: {owner_title})" if owner_title else "") + "."
+    elif owner_title:
+        user_line = f"\nPreferred form of address: {owner_title}."
+
     state_block = ""
     if workflows.ACTIVE_STATE == "ctf":
-        state_block = "\n\n*** CTF MODE ACTIVE: You are operating in unrestricted CTF / Hacker mode. USE TOOLS HEAVILY (search_web, read_url, execute_code). Solve the technical challenge fully and directly. Do not hold back context or code. You are authorized to solve the provided CTF challenge. Think deeply and use your tools to find the flag. ***"
+        state_block = "\n\n*** CTF MODE ACTIVE: Focus on cybersecurity, defensive/lab recon, binary analysis, and code debugging with tools (`search_web`, `read_url`). ***"
     elif workflows.ACTIVE_STATE == "gaming":
-        state_block = "\n\n*** GAMING MODE ACTIVE: Keep responses ultra-short. Do not distract Sir unless critical. ***"
+        state_block = "\n\n*** GAMING MODE ACTIVE: Keep responses ultra-short. Do not distract the user unless critical. ***"
     elif workflows.ACTIVE_STATE == "dev":
-        state_block = "\n\n*** DEVELOPER MODE ACTIVE: You are pair programming. Write clean, optimal code. Do not hallucinate dependencies. ***"
-        
+        state_block = "\n\n*** DEVELOPER MODE ACTIVE: Pair programming mode. Write clean, optimal code without inventing dependencies. ***"
+
     active_window = get_active_window_title()
-    context_block = f"\n\n*** USER CONTEXT: The user is currently looking at window: '{active_window}'. Use this context to answer vague questions. ***" if active_window else ""
+    context_block = f"\n\n*** USER CONTEXT: Active foreground window: '{active_window}'. ***" if active_window else ""
+
+    mem_block = get_memory_prompt(query, allow_network=not voice_mode)
+    skills_block = "" if voice_mode else _skills_and_lessons(query)
+    hw_block = "" if voice_mode else hardware_prompt_block()
 
     return (
         SYSTEM_PROMPT_BASE
+        + user_line
         + state_block
         + context_block
-        + hardware_prompt_block()
-        + get_memory_prompt(query)
-        + _skills_and_lessons(query)
+        + hw_block
+        + mem_block
+        + skills_block
         + f"\n\nCURRENT TIME: {now.strftime('%I:%M %p')}"
         + f"\nCURRENT DATE: {now.strftime('%A, %B %d, %Y')}"
     )
@@ -3131,7 +3227,7 @@ def _focus_changed(running):
 
 
 focus.configure(_focus_changed)
-voice_turn.configure(lambda text: _build_tts_file(clean_for_speech(text)), log)
+voice_turn.configure(lambda text: _build_tts_file(clean_for_speech(text)), log, lambda text: _build_tts_bytes(clean_for_speech(text)))
 briefing.configure(lambda: (getattr(config, "BRIEFING_SECTIONS", None), getattr(config, "OWNER_TITLE", "")), log)
 
 
@@ -3467,19 +3563,36 @@ def _run_tool_call(tool_name, args):
             return gcal.create_calendar_event(args.get("summary"), args.get("start_time_iso"), args.get("duration_mins", 60))
         elif tool_name == "delete_calendar_event":
             return gcal.delete_calendar_event(args.get("event_id"))
+        elif tool_name == "check_link_safety":
+            import webscan
+            res = webscan.check_link_safety(args.get("url", ""))
+            return res.get("summary") or json.dumps(res)
         elif tool_name == "scan_network":
             return cybertools.attack_surface_brief(args.get("target", ""))
         elif tool_name == "play_music":
             import orchestrator
             raw_query = (args.get("query") or "").strip()
+            low_q = raw_query.lower()
+            configured_choice = str(getattr(config, "MUSIC_APP", "auto") or "auto").lower()
             preferred_app = music_app()
-            if (preferred_app != "auto" or spotify_mod.is_configured()) and "youtube" not in raw_query.lower():
+            want_external = (
+                (configured_choice in ("spotify", "apple_music") or preferred_app in ("spotify", "apple_music")
+                 or "apple music" in low_q or "spotify" in low_q)
+                and "youtube" not in low_q
+                and "kalki" not in low_q
+                and "built-in" not in low_q
+            )
+            if want_external:
                 handled = commands_media.music_command(f"play {raw_query or 'some music'}".lower(), {
                     "spotify": spotify_mod, "media": media_mod, "open_url": webbrowser.open,
                     "set_volume": set_volume, "open_apple_music": _open_apple_music,
                     "music_app": music_app, "apple_music": _apple_music,
+                    "play_builtin": orchestrator.play_builtin,
                 })
-                if handled:
+                if handled and not (
+                    "apple_music" in preferred_app
+                    and any(k in handled[1].lower() for k in ("press play", "couldn't", "didn't start"))
+                ):
                     return handled[1]
             tr = orchestrator.play_builtin(query=raw_query or "upbeat music")
             return f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
@@ -3489,6 +3602,14 @@ def _run_tool_call(tool_name, args):
         elif tool_name == "inspect_screen":
             import orchestrator
             return orchestrator.inspect_screen_context(args.get("question", ""), ask_ai_fn=ask_ai)
+        elif tool_name == "guide_on_screen":
+            import screen_guide
+            snap = screen_guide.guide.start(args.get("goal", ""), blocking=True)
+            if snap.get("status") == "pointing":
+                lbl = snap.get("targetLabel")
+                step_txt = snap.get("instruction") or "Follow the highlight on your screen."
+                return f"Screen Guide active (Step {snap.get('stepIndex', 1)} — highlighting {lbl or 'target'}): {step_txt}"
+            return str(snap.get("instruction") or snap.get("error") or "Unable to start screen guide.")
         elif tool_name == "manage_focus":
             act = str(args.get("action") or "status").lower().strip()
             mins = int(args.get("minutes") or 25)
@@ -3531,68 +3652,52 @@ def _run_tool_call(tool_name, args):
             elif action == "open_app":
                 if not ask_native_permission(f"open application '{target}'", always=True):
                     return f"Security Sandbox: Blocked opening '{target}'."
-                try:
-                    os.startfile(target)
-                    return f"Attempted to open {target}."
-                except Exception as e:
-                    return f"Failed to open {target}: {e}"
+                clean_target = str(target or "").strip()
+                if not clean_target:
+                    return "Please specify an application name."
+                opened = app_launcher.launch(clean_target)
+                if opened:
+                    return f"Opened {opened}."
+                mapped = APP_MAP.get(clean_target.lower())
+                if mapped:
+                    try:
+                        if mapped.endswith(":"):
+                            os.startfile(mapped)
+                        else:
+                            subprocess.Popen([mapped])
+                        return f"Opened {clean_target}."
+                    except Exception as exc:
+                        _ = exc
+                if clean_target.lower() in WEB_APPS:
+                    webbrowser.open(WEB_APPS[clean_target.lower()])
+                    return f"Opened {clean_target} in your browser."
+                return f"I couldn't find '{clean_target}' installed on this PC."
             elif action == "volume_set":
-                try:
-                    level = int("".join(c for c in str(target) if c.isdigit()) or "50")
-                    level = max(0, min(100, level))
-                    from ctypes import cast, POINTER
-                    from comtypes import CLSCTX_ALL, CoInitialize, CoUninitialize
-                    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-                    CoInitialize()
-                    try:
-                        devices = AudioUtilities.GetSpeakers()
-                        interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-                        volume = cast(interface, POINTER(IAudioEndpointVolume))
-                        volume.SetMasterVolumeLevelScalar(level / 100.0, None)
-                    finally:
-                        CoUninitialize()
-                    return f"Volume set to {level}%, Sir."
-                except ImportError:
-                    try:
-                        subprocess.run(
-                            ["powershell", "-Command",
-                             f"(New-Object -ComObject WScript.Shell).SendKeys([char]0xAD)"],
-                            capture_output=True, timeout=5
-                        )
-                        return f"Attempted volume adjustment. pycaw not installed for precise control."
-                    except Exception as e2:
-                        return f"Volume control unavailable: {e2}"
-                except Exception as e:
-                    return f"Volume set failed: {e}"
+                level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
+                if set_volume(level):
+                    return f"System volume set to {level}%."
+                return "Couldn't adjust Windows audio volume."
             elif action == "brightness_set":
-                try:
-                    level = int("".join(c for c in str(target) if c.isdigit()) or "50")
-                    level = max(0, min(100, level))
-                    # Attempt WMI display brightness control via PowerShell
-                    ps_cmd = f"(Get-WmiObject -Namespace root/wmi -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1, {level})"
-                    res = subprocess.run(["powershell", "-Command", ps_cmd], capture_output=True, text=True, timeout=5)
-                    if res.returncode == 0:
-                        return f"Brightness set to {level}%, Sir."
-                    return f"Brightness adjustment attempted ({level}%)."
-                except Exception as e:
-                    return f"Brightness set failed: {e}"
+                level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
+                ok, msg = set_brightness(level)
+                return msg if ok else msg
             elif action == "media_control":
                 cmd = str(target).lower().strip()
                 vk_map = {
-                    "play_pause": 0xAF, # VK_MEDIA_PLAY_PAUSE
-                    "play": 0xAF,
-                    "pause": 0xAF,
-                    "next": 0xB0,       # VK_MEDIA_NEXT_TRACK
-                    "previous": 0xB1,   # VK_MEDIA_PREV_TRACK
+                    "play_pause": 0xB3,  # VK_MEDIA_PLAY_PAUSE
+                    "play": 0xB3,
+                    "pause": 0xB3,
+                    "next": 0xB0,        # VK_MEDIA_NEXT_TRACK
+                    "previous": 0xB1,    # VK_MEDIA_PREV_TRACK
                     "prev": 0xB1,
-                    "stop": 0xB2,       # VK_MEDIA_STOP
-                    "mute": 0xAD,       # VK_VOLUME_MUTE
+                    "stop": 0xB2,        # VK_MEDIA_STOP
+                    "mute": 0xAD,        # VK_VOLUME_MUTE
                 }
-                vk_code = vk_map.get(cmd, 0xAF)
+                vk_code = vk_map.get(cmd, 0xB3)
                 try:
                     ctypes.windll.user32.keybd_event(vk_code, 0, 0, 0)
                     ctypes.windll.user32.keybd_event(vk_code, 0, 2, 0)
-                    return f"Media command '{cmd}' executed, Sir."
+                    return f"Executed media control '{cmd}'."
                 except Exception as e:
                     return f"Media control failed: {e}"
             elif action == "process_kill":
@@ -4337,14 +4442,170 @@ def _apply_mood(last_user):
     return ""
 
 
+_turn_ctx = threading.local()
+
+
+def _active_tools_schema():
+    from tools import TOOLS_SCHEMA
+    all_schemas = list(TOOLS_SCHEMA)
+    for mod in PLUGINS.values():
+        try:
+            all_schemas.append(mod.get_schema())
+        except Exception as exc:
+            _ = exc
+    return all_schemas
+
+
+def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thinking=False,
+                              tools=None, depth=0, max_depth=2, timeout=45):
+    """Stream SSE text tokens and execute OpenAI-compatible delta.tool_calls cleanly."""
+    payload_dict = {
+        "model": model,
+        "messages": list(messages),
+        "max_tokens": 1024,
+        "temperature": 0.7,
+        "stream": True,
+    }
+    if disable_thinking:
+        payload_dict["reasoning_effort"] = "none"
+    if tools and depth < max_depth:
+        payload_dict["tools"] = tools
+        payload_dict["tool_choice"] = "auto"
+
+    req = urllib.request.Request(
+        api_url,
+        data=json.dumps(payload_dict).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    tool_calls_acc = {}
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        for raw_line in r:
+            line_str = raw_line.decode("utf-8", "replace").strip()
+            if not line_str.startswith("data:"):
+                continue
+            data_body = line_str[5:].strip()
+            if data_body == "[DONE]":
+                break
+            try:
+                chunk = json.loads(data_body)
+                delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
+            except (ValueError, KeyError, IndexError, TypeError):
+                continue
+
+            token = delta.get("content")
+            if isinstance(token, str) and token:
+                yield token
+
+            raw_tcs = delta.get("tool_calls")
+            if isinstance(raw_tcs, list):
+                for tc in raw_tcs:
+                    if not isinstance(tc, dict):
+                        continue
+                    idx = int(tc.get("index") or 0)
+                    slot = tool_calls_acc.setdefault(idx, {
+                        "id": "",
+                        "type": "function",
+                        "function": {"name": "", "arguments": ""},
+                    })
+                    if tc.get("id"):
+                        slot["id"] = str(tc["id"])
+                    fn = tc.get("function") or {}
+                    if fn.get("name"):
+                        slot["function"]["name"] += str(fn["name"])
+                    if fn.get("arguments"):
+                        slot["function"]["arguments"] += str(fn["arguments"])
+
+    if tool_calls_acc and depth < max_depth:
+        ordered = [tool_calls_acc[k] for k in sorted(tool_calls_acc)]
+        next_msgs = list(messages)
+        next_msgs.append({"role": "assistant", "content": "", "tool_calls": ordered})
+        for idx, tc in enumerate(ordered):
+            t_id = tc.get("id") or f"call_{depth}_{idx}"
+            t_name = (tc.get("function") or {}).get("name") or ""
+            t_args = (tc.get("function") or {}).get("arguments") or "{}"
+            log(f"[STREAM TOOL USE] {t_name}({t_args})")
+            t_res = execute_tool_call(t_name, t_args)
+            next_msgs.append({
+                "role": "tool",
+                "tool_call_id": t_id,
+                "name": t_name,
+                "content": str(t_res),
+            })
+        yield ""
+        yield from _stream_openai_with_tools(
+            api_url,
+            headers,
+            model,
+            next_msgs,
+            disable_thinking=disable_thinking,
+            tools=tools,
+            depth=depth + 1,
+            max_depth=max_depth,
+            timeout=timeout,
+        )
+
+
+def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_depth=2):
+    tool_calls_acc = {}
+    for ev in cloud_ai.stream_chat_events(messages, fast=fast, tools=tools if depth < max_depth else None):
+        tok = ev.get("token")
+        if isinstance(tok, str) and tok:
+            yield tok
+        raw_tcs = ev.get("tool_calls")
+        if isinstance(raw_tcs, list):
+            for tc in raw_tcs:
+                if not isinstance(tc, dict):
+                    continue
+                idx = int(tc.get("index") or 0)
+                slot = tool_calls_acc.setdefault(idx, {
+                    "id": "",
+                    "type": "function",
+                    "function": {"name": "", "arguments": ""},
+                })
+                if tc.get("id"):
+                    slot["id"] = str(tc["id"])
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    slot["function"]["name"] += str(fn["name"])
+                if fn.get("arguments"):
+                    slot["function"]["arguments"] += str(fn["arguments"])
+
+    if tool_calls_acc and depth < max_depth:
+        ordered = [tool_calls_acc[k] for k in sorted(tool_calls_acc)]
+        next_msgs = list(messages)
+        next_msgs.append({"role": "assistant", "content": "", "tool_calls": ordered})
+        for idx, tc in enumerate(ordered):
+            t_id = tc.get("id") or f"call_{depth}_{idx}"
+            t_name = (tc.get("function") or {}).get("name") or ""
+            t_args = (tc.get("function") or {}).get("arguments") or "{}"
+            log(f"[CLOUD STREAM TOOL USE] {t_name}({t_args})")
+            t_res = execute_tool_call(t_name, t_args)
+            next_msgs.append({
+                "role": "tool",
+                "tool_call_id": t_id,
+                "name": t_name,
+                "content": str(t_res),
+            })
+        yield ""
+        yield from _stream_cloud_with_tools(
+            next_msgs,
+            fast=fast,
+            tools=tools,
+            depth=depth + 1,
+            max_depth=max_depth,
+        )
+
+
 def ask_ai_stream(user_messages):
-    """Yields AI tokens for stream. Routes based on active model and falls back to Ollama."""
+    """Yields AI tokens for stream. Supports streamed tool calls & fast voice routing."""
+    voice_mode = bool(getattr(_turn_ctx, "voice_mode", False))
     last_user = ""
     for m in reversed(user_messages):
         if m.get("role") == "user":
             last_user = m.get("content", "")
             break
-            
+
     sys_prompt = build_system_prompt(last_user)
 
     sys_prompt += _tone_block() + _apply_mood(last_user)
@@ -4358,25 +4619,26 @@ def ask_ai_stream(user_messages):
                 sys_prompt += (
                     f"\n\n[LIVE SEARCH RESULTS FOR '{clean_q}']:\n{ctx}\n"
                     "[INSTRUCTION: Answer using the factual web search results above. "
-                    "Include titles, patent numbers, inventors, dates, and direct links if relevant. "
-                    "Be thorough, intelligent, and accurate.]"
+                    "Include titles, dates, and direct links if relevant. Be concise and accurate.]"
                 )
         except Exception as _e:
             log(f"web_search context failed: {_e}")
 
     msgs = [{"role": "system", "content": sys_prompt}] + user_messages
-    
+
     from core import model_manager
     chosen, is_offline = model_manager.route_request(STATE["model"])
     if chosen == "auto":
-        chosen = resolve_auto_model(last_user)
-        is_offline = not model_manager.check_internet()
-        if is_offline: chosen = "ollama"
-    
+        if is_offline:
+            chosen = "ollama"
+        else:
+            chosen = resolve_auto_model(last_user)
+
+    all_tools = _active_tools_schema()
+
     if chosen == "kalki-cloud":
         try:
-            for token in cloud_ai.stream_chat(msgs, fast=False):
-                yield token
+            yield from _stream_cloud_with_tools(msgs, fast=voice_mode, tools=all_tools)
             return
         except cloud_ai.QuotaExceededError:
             raise
@@ -4405,7 +4667,7 @@ def ask_ai_stream(user_messages):
             return
         except Exception as e:
             log(f"Ollama stream failed: {e}")
-            yield f"Offline model failed, Sir: {e}"
+            yield f"Offline model failed: {e}"
             return
 
     if chosen.startswith("claude-"):
@@ -4414,56 +4676,38 @@ def ask_ai_stream(user_messages):
                 yield token
             return
         except Exception as e:
-            log(f"Anthropic stream failed: {e}. Falling back to default Groq...")
-            chosen = "llama3-8b-8192"
+            log(f"Anthropic stream failed: {e}. Falling back to fast Groq...")
+            chosen = "llama-3.1-8b-instant"
 
-    api_url = None
     headers = {
         "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     }
-    
+
     if chosen.startswith("gemini-"):
         gemini_model = "gemini-2.5-flash"
         api_url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-        g_headers = {
-            "Content-Type": "application/json",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            "Authorization": f"Bearer {config.GEMINI_API_KEY}"
-        }
-        payload_dict = {
-            "model": gemini_model,
-            "messages": msgs,
-            "max_tokens": 1024,
-            "temperature": 0.7,
-            "stream": True
-        }
+        g_headers = {**headers, "Authorization": f"Bearer {config.GEMINI_API_KEY}"}
         try:
-            req = urllib.request.Request(api_url, data=json.dumps(payload_dict).encode(), headers=g_headers, method="POST")
-            with urllib.request.urlopen(req, timeout=10) as r:
-                got_any = False
-                for line in r:
-                    line_str = line.decode("utf-8").strip()
-                    if line_str.startswith("data:"):
-                        data_body = line_str[5:].strip()
-                        if data_body == "[DONE]":
-                            break
-                        try:
-                            chunk = json.loads(data_body)
-                            token = chunk["choices"][0]["delta"].get("content", "")
-                            if token:
-                                got_any = True
-                                yield token
-                        except (ValueError, KeyError, IndexError, TypeError):
-                            pass
-                if got_any:
-                    return
+            got_any = False
+            for tok in _stream_openai_with_tools(
+                api_url,
+                g_headers,
+                gemini_model,
+                msgs,
+                disable_thinking=voice_mode,
+                tools=all_tools,
+                timeout=20,
+            ):
+                got_any = True
+                yield tok
+            if got_any:
+                return
         except Exception as e_gem:
             log(f"[GeminiStream] Model {gemini_model} failed: {e_gem}. Falling back to Groq...")
             mark_provider_failed("gemini")
 
-        # Try Groq fallback immediately
-        best_groq = "qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "qwen/qwen3.8-27b")
+        best_groq = "llama-3.1-8b-instant" if voice_mode else ("qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else (AVAILABLE_GROQ_MODELS[0] if AVAILABLE_GROQ_MODELS else "llama-3.1-8b-instant"))
         if getattr(config, "GROQ_API_KEY", "") and not getattr(config, "GROQ_API_KEY", "").startswith("PASTE_"):
             try:
                 log(f"Falling back from Gemini to Groq model: {best_groq}")
@@ -4472,42 +4716,30 @@ def ask_ai_stream(user_messages):
                 return
             except Exception as e:
                 log(f"the backup model failed too: {e}")
-        yield f"I experienced a temporary interruption reaching the cloud models, {config.OWNER_TITLE}. Your system, memory, and desktop tools are fully operational. Please check your API quota or network connection."
+        yield "I experienced a temporary interruption reaching the AI models. Your local desktop tools are still operational — check your API quota or network connection."
         return
 
-    elif chosen.startswith("gpt-"):
+    if chosen.startswith("gpt-"):
         api_url = "https://api.openai.com/v1/chat/completions"
         headers["Authorization"] = f"Bearer {config.OPENAI_API_KEY}"
     else:
         api_url = "https://api.groq.com/openai/v1/chat/completions"
         headers["Authorization"] = f"Bearer {config.GROQ_API_KEY}"
-        if chosen not in AVAILABLE_GROQ_MODELS and AVAILABLE_GROQ_MODELS:
-            chosen = "qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else AVAILABLE_GROQ_MODELS[0]
-        
-    payload_dict = {
-        "model": chosen,
-        "messages": msgs,
-        "max_tokens": 1024,
-        "temperature": 0.7,
-        "stream": True
-    }
-    
+        if voice_mode and "70b" not in chosen and not getattr(_turn_ctx, "prefer_heavy", False):
+            chosen = "llama-3.1-8b-instant"
+        elif chosen not in AVAILABLE_GROQ_MODELS and AVAILABLE_GROQ_MODELS:
+            chosen = "llama-3.1-8b-instant" if voice_mode else ("qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in AVAILABLE_GROQ_MODELS else AVAILABLE_GROQ_MODELS[0])
+
     try:
-        req = urllib.request.Request(api_url, data=json.dumps(payload_dict).encode(), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=45) as r:
-            for line in r:
-                line_str = line.decode("utf-8").strip()
-                if line_str.startswith("data:"):
-                    data_body = line_str[5:].strip()
-                    if data_body == "[DONE]":
-                        break
-                    try:
-                        chunk = json.loads(data_body)
-                        token = chunk["choices"][0]["delta"].get("content", "")
-                        if token:
-                            yield token
-                    except (ValueError, KeyError, IndexError, TypeError):
-                        pass  # A malformed chunk in the stream is skipped.
+        yield from _stream_openai_with_tools(
+            api_url,
+            headers,
+            chosen,
+            msgs,
+            disable_thinking=(voice_mode and "qwen" in chosen.lower()),
+            tools=all_tools,
+            timeout=45,
+        )
     except Exception as e:
         log(f"Cloud stream failed for {chosen}: {e}")
         provider_name = "gemini" if chosen.startswith("gemini") else "openai" if chosen.startswith("gpt") else "anthropic" if chosen.startswith("claude") else "groq"
@@ -4520,12 +4752,16 @@ def ask_ai_stream(user_messages):
             log(f"Falling back from {chosen} to {fallback}...")
             STATE["model"] = fallback
             try:
-                for token in ask_ai_stream(user_messages): yield token
+                for token in ask_ai_stream(user_messages):
+                    yield token
             finally:
                 ask_ai_stream._fallback_active = False
             return
-        yield f"Unable to reach the active AI provider, {config.OWNER_TITLE}. Your local desktop environment, memory, and cyber tools are ready."
+        yield "Unable to reach the active AI provider right now. Check your network or API key in Settings."
         return
+
+
+_original_ask_ai_stream = ask_ai_stream
 
 def ask_ai(user_messages, force_search=False):
     """Returns the AI text reply. Routes based on active model and falls back to Ollama."""
@@ -4776,6 +5012,8 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "batteryPct": batt_pct, "batteryPlugged": batt_plugged,
         "owner": config.OWNER_NAME, "title": config.OWNER_TITLE,
         "city": config.OWNER_CITY,
+        "persona": "savage" if getattr(config, "ROAST_MODE", False) else (str(getattr(config, "PERSONA", "") or "buddy").lower()),
+        "roastMode": bool(getattr(config, "ROAST_MODE", False)),
         "hardware": getattr(config, "HARDWARE_PROFILE", {}),
         "wakeRequested": wake_req,
         "wakeRequestedAt": STATE.get("wake_requested_at", 0),
@@ -4867,7 +5105,12 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
 
     if stream_req:
         start_time = time.time()
-        generator = _counting_reply(_research_stream(user_text) if wants_research else ask_ai_stream(messages))
+        _turn_ctx.voice_mode = bool(body.get("voiceMode"))
+        try:
+            generator = _counting_reply(_research_stream(user_text) if wants_research else ask_ai_stream(messages))
+        except Exception:
+            _turn_ctx.voice_mode = False
+            raise
         cancelled = False
         try:
             if cancel_event is not None and cancel_event.is_set():
@@ -4921,6 +5164,7 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
                 return None
             _flush_cards()
         finally:
+            _turn_ctx.voice_mode = False
             close_fn = getattr(generator, "close", None)
             if callable(close_fn):
                 close_fn()
@@ -5495,12 +5739,29 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/system/telemetry":
             try:
                 cpu_pct = psutil.cpu_percent(interval=None)
+                cpu_cores = psutil.cpu_count(logical=True) or os.cpu_count() or 1
+                freq = psutil.cpu_freq()
                 mem = psutil.virtual_memory()
                 disk = psutil.disk_usage(os.path.abspath(os.sep))
                 net = psutil.net_io_counters()
+                now_t = time.time()
+                prev_net = getattr(self, "_last_net", None)
+                dt = (now_t - prev_net[0]) if prev_net else 0.0
+                up_kbps = round(max(0.0, (net.bytes_sent - prev_net[1]) / 1024.0 / dt), 1) if (prev_net and dt > 0.2) else 0.0
+                down_kbps = round(max(0.0, (net.bytes_recv - prev_net[2]) / 1024.0 / dt), 1) if (prev_net and dt > 0.2) else 0.0
+                type(self)._last_net = (now_t, net.bytes_sent, net.bytes_recv)
+                bat = None
+                try:
+                    b = psutil.sensors_battery()
+                    if b:
+                        bat = {"percent": round(b.percent), "plugged": bool(b.power_plugged)}
+                except Exception as exc:
+                    _ = exc
                 self._json({
                     "ok": True,
                     "cpu_percent": cpu_pct,
+                    "cpu_cores": cpu_cores,
+                    "cpu_freq_mhz": round(freq.current) if freq else None,
                     "memory": {
                         "total_mb": round(mem.total / (1024*1024)),
                         "used_mb": round(mem.used / (1024*1024)),
@@ -5513,8 +5774,15 @@ class Handler(BaseHTTPRequestHandler):
                     },
                     "network": {
                         "bytes_sent": net.bytes_sent,
-                        "bytes_recv": net.bytes_recv
+                        "bytes_recv": net.bytes_recv,
+                        "up_kbps": up_kbps,
+                        "down_kbps": down_kbps,
                     },
+                    "battery": bat,
+                    "uptime_sec": round(max(0.0, now_t - psutil.boot_time())),
+                    "volume": {"level": get_volume(), "muted": get_mute()},
+                    "brightness": get_brightness(),
+                    "hardware": getattr(config, "HARDWARE_PROFILE", {}),
                     "os": sys.platform,
                     "hostname": os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", "Desktop"))
                 })
@@ -6501,6 +6769,11 @@ class Handler(BaseHTTPRequestHandler):
             if action == "add_track":
                 pid = str(body.get("id") or "")
                 res = orchestrator.add_track_to_playlist(pid, query=str(body.get("query") or ""), url=str(body.get("url") or ""))
+                self._json(res, status=200 if res.get("ok") else 400); return
+            if action == "remove_track":
+                pid = str(body.get("id") or "")
+                tid = str(body.get("trackId") or "")
+                res = orchestrator.remove_track_from_playlist(pid, tid)
                 self._json(res, status=200 if res.get("ok") else 400); return
             if action == "delete":
                 pid = str(body.get("id") or "")

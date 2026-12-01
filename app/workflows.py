@@ -282,9 +282,22 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
         args = step[1:]
         try:
             if action == "open_app":
-                exe = APP_MAP.get(args[0], args[0])
-                subprocess.Popen([exe])
+                launched = False
+                try:
+                    import app_launcher
+                    launched = bool(app_launcher.launch(str(args[0] or "")))
+                except Exception as exc:
+                    _ = exc
+                if not launched:
+                    exe = APP_MAP.get(args[0], args[0])
+                    subprocess.Popen([exe])
                 log.append(f"opened {args[0]}")
+
+            elif action == "play_music":
+                import orchestrator
+                q = str(args[0] if args else "upbeat music")
+                tr = orchestrator.play_builtin(query=q)
+                log.append(f"playing {tr.get('title', q)}")
 
             elif action == "kill_app":
                 exe = APP_MAP.get(args[0], args[0])
@@ -311,6 +324,12 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 if set_volume_fn:
                     set_volume_fn(args[0])
                     log.append(f"volume {args[0]}")
+
+            elif action == "focus_start":
+                import focus as focus_mod
+                mins = int(args[0]) if args else 25
+                msg = focus_mod.command(f"start a {mins} minute focus session") or f"Started {mins}m focus"
+                log.append(msg)
 
             elif action == "lock_pc":
                 if lock_fn:

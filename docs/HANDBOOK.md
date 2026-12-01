@@ -332,18 +332,55 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     with `allowPrerelease` + sidebar/Settings UI (`Check for updates` / `Restart & install`),
     opt-in redacted crash reporter (scrubs paths, tokens, emails; local logs + optional
     `KALKI_SENTRY_DSN` envelope upload), zero `.map` files in `app.asar` (`SOURCE_MAPS=0`), and
-    built `2.0.0-beta.1` Windows x64 installers (`KALKI-2.0.0-beta.1-win-x64.exe` 216.48 MB,
-    `KALKI-2.0.0-beta.1-win-x64.msi` 219.58 MB, `latest.yml`, `.blockmap`). Verified packaged
-    `KALKI.exe` booting `KALKI_Server.exe` (`{"ok":true}`) + `KALKI_Listener.exe`, 125%/150% DPI
-    layout checks, `631 passed, 1 skipped` (`tests/test_m7_packaging.py` included), `desktop`
-    typecheck, and `web` tsc.
+    published `v2.0.0-beta.1` early-beta release (`KALKI-2.0.0-beta.1-win-x64.exe`, `.msi`, `latest.yml`).
+
+- Round 11 (2026-12-01, Deep Audit & Upgrade Across Voice, Vision, Screen Guide & UI):
+  - **Low-Latency Voice & Streamed Tool Calling (`app/server.py`, `app/commands_chat.py`,
+    `app/command_intent.py`, `app/core/model_manager.py`, `app/semantic_memory.py`,
+    `app/cloud_ai.py`, `app/voice_turn.py`, `app/api_app.py`, `app/listener.py`,
+    `web/lib/cloudAi.ts`, `web/app/api/desktop/ai/chat/route.ts`, `speech.ts`, `voiceEngine.ts`,
+    `sidecar.ts`, `desktop/src/main/index.ts`, `preload/index.ts`):**
+    compound greeting fast-path (`"Hey, hello, how are you?"` handled locally in <20 ms), 15 s
+    TTL internet check cache, zero-network read-only memory lookup in voice mode, slim dynamic
+    system prompt (`build_system_prompt`), OpenAI/Groq/Gemini & KALKI Cloud SSE `tool_calls` delta
+    streaming inside `ask_ai_stream`, binary `POST /api/voice/speak_raw` + LRU-cached in-memory
+    Edge TTS + shared `AudioContext`, lowered sentence-chunk gate (`MIN_STREAM_SENTENCE_CHARS=10`),
+    45 s warm microphone standby (`keepMicWarm`), and tuned `listener.py` VAD (`pause_threshold=0.45`).
+  - **Live Vision & Interactive Screen Guide Overlay (`app/vision.py`, `app/screen_guide.py`,
+    `app/tools.py`, `app/tool_policy.py`, `web/app/api/desktop/ai/vision/route.ts`,
+    `desktop/src/main/guideOverlay.ts`, `desktop/src/main/hotkey.ts`, `PointerOverlay.tsx`,
+    `pointer.css`, `NotchWindow.tsx`, `PetWindow.tsx`):**
+    removed 3 deprecated Groq vision models in favor of Llama 4 Scout/Maverick + Gemini 2.5 Flash
+    (`reasoning_effort="none"`) + KALKI Cloud vision fallback; added `guide_on_screen` tool,
+    `/api/guide/{start,next,stop,state}`, normalized `[0..1000]` UI bounding-box localization,
+    transparent click-through multi-monitor DPI-aware `?win=pointer` overlay with ease-out dash
+    flight + target spotlight reticle, global `uiohook` click-in-box auto-advance & `Escape` stop,
+    and companion pointer handoff.
+  - **UI, Notch & Pet Animation Upgrades + Feature Conversion (`styles.css`, `Shell.tsx`, `Orb.tsx`,
+    `Home.tsx`, `NotchWindow.tsx`, `notch.css`, `Mascot.tsx`, `pet.css`, `PetWindow.tsx`,
+    `SystemPage.tsx`, `PlannerPage.tsx`, `MusicPage.tsx`, `PersistentMusicPlayer.tsx`,
+    `RoutinesPage.tsx`, `IntegrationsPage.tsx`, `Settings.tsx`, `app/webscan.py`,
+    `app/routes_calendar.py`, `app/orchestrator.py`, `app/workflows.py`):**
+    staggered card reveals, animated sidebar pill, dual-arc `Orb`, live 1 s Focus countdown, Notch
+    spring morph & music equalizer & Screen Guide step strip, new `dash`/`point`/`inspect`/`nod`
+    pet poses; converted `wifi_security` + passive `webscan` into System → **Network & Link Safety**
+    (`/api/security/check_link`, `check_link_safety`), plus inline Google Calendar event creation,
+    playlist track removal + volume slider, custom routine volume/focus steps, IMAP email test, and
+    warm-mic / pointer toggles in Settings. (`web/` vision/cloud-tools updates need a Vercel deploy
+    for `getkalki.xyz` when publishing.)
+- Round 12 — Beta.2 Real-Control, Companion & UI Overhaul (2026-12-01, **`v2.0.0-beta.2`**):
+  - **Real Windows Software, Hardware & Audible Music Control:** Fixed `app/app_launcher.py` (`StartApps` + `.lnk` cache + `launch()`), Win32 `0xB3` media keys (`app/media_mod.py`), `pycaw` `EndpointVolume` volume + WMI brightness (`GET/POST /api/system/volume`, `/api/system/brightness`, enriched `/api/system/telemetry`), direct `yt_dlp` / SomaFM MP3 HTTP Range audio streaming (`orchestrator.resolve_audio_stream_info`, `GET /api/music/stream`, `kalki-audio://` protocol + YouTube `Referer` fix), and automatic Apple Music → KALKI Music fallback (`commands_media.py`, `server.py`).
+  - **Mood-Matched Startup Greetings & Decluttered Header:** Removed `<StatusChips />` and all remaining `openClassic` / "classic KALKI" code & copy; added `POST /api/greeting/startup` & `persona.startup_greeting` (`Buddy` / `Savage` / `Calm` boot & close-reopen banter), mood-aware `smalltalk_command` (`commands_chat.py`), and `Home.tsx` top-bar Mood switcher pill.
+  - **High-Craft Companion & Compact Auto-Collapsing Notch:** Redesigned `Mascot.tsx` + `pet.css` (Cyber-Ember Guardian with floating halo, animated visor gaze, voice spectrum mouth, music headphones, hover thruster), fixed drag lock traps (`PetWindow.tsx` window pointer/blur/lostcapture recovery + `MutationObserver` in `trackOverlayHits()` + `hitState.pet.locked` reset), shrunk Notch (`124x24` rest, `156x28` docked, `440x232` deck in `NotchWindow.tsx` / `notch.css`), and added `3500ms` post-reply auto-collapse timer.
+  - **Midnight Obsidian / Studio Porcelain Themes & Page Overhauls:** Upgraded `styles.css` tokens, HTML5 `<audio>` + seekbar + equalizer + Vibe Stations (`PersistentMusicPlayer.tsx`, `MusicPage.tsx`), Hardware Command Center with SVG sparklines & sliders (`SystemPage.tsx`), zero-key iCal `.ics` feed sync (`app/gcal.py`, `/api/calendar/ical`) + honest Google OAuth connect (`app/routes_calendar.py`) + timeline (`PlannerPage.tsx`), visual multi-step builder (`RoutinesPage.tsx`, `app/workflows.py`), and practical-first Integrations with collapsible Advanced Developer Keys (`IntegrationsPage.tsx`).
+  - **Packaging & Verification (`v2.0.0-beta.2`):** Bundled `yt_dlp`, `wmi`, `pycaw`, `comtypes`, `screen_guide`, `webscan` in `tools/build_sidecar.py`; verified full `pytest` (with `tests/test_beta2_upgrades.py`), `desktop` `typecheck`, `web` `tsc`, `0` source maps in `app.asar`, live binary `KALKI_Server.exe` & `KALKI.exe` sandbox smoke tests, and Playwright 125%/150% DPI Light & Dark checks.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Owner PC Walkthrough & Pre-Release Verification (Next):** Install/run the `v2.0.0-beta.1`
-   NSIS `.exe` or `.msi` from GitHub Releases against `https://www.getkalki.xyz` to verify fresh
-   install, `kalki://` Clerk login, voice onboarding, wake word, music playback, routines,
-   notch/pet multi-monitor soak (M6), and Neon sync on physical hardware.
+1. **Owner PC Walkthrough & Vercel Production Sync (Next):** Deploy updated `web/` routes
+   (`/api/desktop/ai/chat`, `/api/desktop/ai/vision`) to Vercel for `https://www.getkalki.xyz`, and
+   install/test `v2.0.0-beta.2` on physical hardware (app/hardware control, audible music fallback,
+   movable companion & compact Notch 3.5 s auto-collapse, mood greetings, iCal sync, and Obsidian/Light themes).
 2. **M8 · Plans & Payments (Next build milestone):** Set Free vs Pro tiers & pricing with the
    owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and
    Settings → Plan & billing.

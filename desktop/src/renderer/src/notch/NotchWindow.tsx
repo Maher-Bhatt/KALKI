@@ -6,10 +6,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AppWindow, ArrowLeft, AudioLines, Bell, CalendarDays, Check, Cpu, Eye, EyeOff,
-  LayoutGrid, Mail, MessageSquare, Mic, MicOff, MonitorOff, Pause, Play,
+  LayoutGrid, Mail, MessageSquare, Mic, MicOff, MonitorOff, MousePointerClick, Pause, Play,
   SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, Timer, Volume2, VolumeX, X,
 } from 'lucide-react'
-import { IDLE_VOICE, kalki, trackOverlayHits, type Prefs, type VoiceState } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type VoiceState } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
@@ -20,7 +20,8 @@ interface NowPlaying { status: string; title: string; artist: string; thumbnail:
 interface ApprovalItem { id: string; description: string }
 
 const CLOSE_DELAY_MS = 380
-const PANEL = { width: 580, height: 308 }
+const POST_REPLY_HOLD_MS = 3500
+const PANEL = { width: 440, height: 232 }
 
 const TILE_META: Array<{ id: string; label: string; span?: number }> = [
   { id: 'talk', label: 'Talk' },
@@ -51,7 +52,7 @@ function Waveform({ level, bars = 14, live = true }: { level: number; bars?: num
 }
 
 function Tile({ children, className = '', onClick, label }: { children: ReactNode; className?: string; onClick?: () => void; label?: string }) {
-  const base = `notch-tile relative flex flex-col overflow-hidden rounded-[16px] p-3 text-left ${className}`
+  const base = `notch-tile relative flex flex-col overflow-hidden rounded-[13px] p-2.5 text-left ${className}`
   return onClick
     ? <button type="button" aria-label={label} onClick={() => { play('tick'); onClick() }} className={`${base} notch-tile-press`}>{children}</button>
     : <div className={base}>{children}</div>
@@ -101,11 +102,45 @@ export function NotchWindow() {
   const [question, setQuestion] = useState('')
   const [burst, setBurst] = useState<{ text: string; count: number } | null>(null)
   const [watchingScreen, setWatchingScreen] = useState<string | null>(null)
+  const [guide, setGuide] = useState<GuideState>({ active: false })
+  const [replyRibbon, setReplyRibbon] = useState('')
   const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastBurstAt = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const normalizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const voiceWasActive = useRef(false)
+  const hoveringRef = useRef(false)
   const status = useStore((s) => s.status)
   const sidecar = useStore((s) => s.sidecar)
+
+  useEffect(() => {
+    const activeVoice = voice.phase !== 'idle' && voice.phase !== 'error'
+    if (activeVoice) {
+      voiceWasActive.current = true
+      if (normalizeTimer.current) {
+        clearTimeout(normalizeTimer.current)
+        normalizeTimer.current = null
+      }
+      if (voice.reply) setReplyRibbon(voice.reply)
+      return
+    }
+    if (!voiceWasActive.current && voice.phase !== 'error') return
+    voiceWasActive.current = false
+    if (voice.reply) setReplyRibbon(voice.reply)
+    else if (voice.phase === 'error' && voice.error) setReplyRibbon(voice.error)
+    if (normalizeTimer.current) clearTimeout(normalizeTimer.current)
+    normalizeTimer.current = setTimeout(() => {
+      normalizeTimer.current = null
+      setReplyRibbon('')
+      if (!hoveringRef.current && document.activeElement?.tagName !== 'INPUT') {
+        setOpen(false)
+      }
+    }, POST_REPLY_HOLD_MS)
+  }, [voice.phase, voice.reply, voice.error])
+
+  useEffect(() => () => {
+    if (normalizeTimer.current) clearTimeout(normalizeTimer.current)
+  }, [])
 
   useEffect(() => {
     setQuietMode(Boolean(status?.quietActive))
@@ -120,6 +155,8 @@ export function NotchWindow() {
     const offPrefs = k.prefs.onChange((p) => { setPrefs(p); setSoundsEnabled(p.sounds) })
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
+    const offGuide = k.guide?.onState(setGuide) ?? (() => {})
+    void k.guide?.getState().then((g) => { if (g) setGuide(g) })
     const offPreview = k.notch.onPreview(({ open: wantOpen, tab: wantTab }) => {
       if (wantTab) setTab(wantTab)
       setOpen(wantOpen)
@@ -158,7 +195,7 @@ export function NotchWindow() {
       if (burstTimer.current) clearTimeout(burstTimer.current)
       burstTimer.current = setTimeout(() => setBurst(null), 6000)
     })
-    return () => { offPrefs(); offVoice(); offHits(); offPreview(); offEvents() }
+    return () => { offPrefs(); offVoice(); offHits(); offGuide(); offPreview(); offEvents() }
   }, [])
 
   useEffect(() => {
@@ -188,16 +225,18 @@ export function NotchWindow() {
   }, [open, sidecar.phase, status?.pendingApprovals])
 
   const enter = () => {
+    hoveringRef.current = true
     if (closeTimer.current) clearTimeout(closeTimer.current)
     closeTimer.current = null
     if (!open) play('tick')
     setOpen(true)
   }
   const leave = () => {
+    hoveringRef.current = false
     if (closeTimer.current) return
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null
-      if (document.activeElement?.tagName === 'INPUT') return
+      if (hoveringRef.current || document.activeElement?.tagName === 'INPUT') return
       setOpen(false)
     }, CLOSE_DELAY_MS)
   }
@@ -242,16 +281,20 @@ export function NotchWindow() {
   }
 
   const isMusicPlaying = media?.status === 'Playing' && !!media.title
-  const rest = live
-    ? { width: 320, height: 32 }
-    : burst
-      ? { width: 300, height: 32 }
-      : docked
-        ? { width: 150, height: 36 }
-        : isMusicPlaying
-          ? { width: 236, height: 28 }
-          : { width: 130, height: 28 }
-  const size = open ? PANEL : rest
+  const showRibbon = live || !!replyRibbon
+  const rest = showRibbon
+    ? { width: 340, height: 32 }
+    : guide.active
+      ? { width: 280, height: 28 }
+      : burst
+        ? { width: 276, height: 28 }
+        : docked
+          ? { width: 156, height: 28 }
+          : isMusicPlaying
+            ? { width: 224, height: 26 }
+            : { width: 124, height: 24 }
+  const openHeight = guide.active ? 284 : PANEL.height
+  const size = open ? { width: PANEL.width, height: openHeight } : rest
   if (prefs?.notchMode === 'off') return null
 
   const renderTile = (id: string) => {
@@ -270,8 +313,8 @@ export function NotchWindow() {
             {media?.thumbnail && <img src={media.thumbnail} alt="" className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-25 blur-2xl" />}
             <div className="relative flex items-start gap-2.5">
               {media?.thumbnail
-                ? <img src={media.thumbnail} alt="" className="size-11 rounded-lg object-cover shadow-lg" />
-                : <div className="grid size-11 place-items-center rounded-lg bg-gradient-to-br from-[#3b2a55] to-[#1b2a3f] text-white/60"><Play size={16} /></div>}
+                ? <img src={media.thumbnail} alt="" className="size-8 rounded-lg object-cover shadow-lg" />
+                : <div className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-[#3b2a55] to-[#1b2a3f] text-white/60"><Play size={14} /></div>}
               <div className="min-w-0 flex-1">
                 <Label>{media?.source || 'Now playing'}</Label>
                 <p className="m-0 truncate text-[13px] font-medium text-white">{playing ? media.title : 'Nothing playing'}</p>
@@ -294,7 +337,7 @@ export function NotchWindow() {
             onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}
             className="justify-between">
             <div className="flex items-center justify-between"><Label>focus</Label><Chip tone="bg-[#e2843a]/20 text-[#f3b47a]"><Timer size={12} /></Chip></div>
-            <span className="font-mono text-[22px] font-semibold leading-none text-white">
+            <span className="font-mono text-[17px] font-semibold leading-none text-white">
               {focus?.active ? formatSeconds(focus.remainingSec ?? 0) : '25:00'}
             </span>
             <span className="text-[10.5px] text-white/50">{focus?.active ? 'Tap to stop' : 'Tap to start'}</span>
@@ -315,7 +358,7 @@ export function NotchWindow() {
         return (
           <Tile key="approvals" label="Review approvals" onClick={() => setTab('approvals')} className="justify-between">
             <div className="flex items-center justify-between"><Label>approvals</Label><Chip tone="bg-[#e8a95a]/18 text-[#f0c58d]"><Bell size={12} /></Chip></div>
-            <span className="font-mono text-[22px] font-semibold leading-none text-white">{approvals.length || status?.pendingApprovals || 0}</span>
+            <span className="font-mono text-[17px] font-semibold leading-none text-white">{approvals.length || status?.pendingApprovals || 0}</span>
             <span className="text-[10.5px] text-white/50">{(approvals.length || status?.pendingApprovals) ? 'Review inline →' : 'All clear'}</span>
           </Tile>
         )
@@ -349,21 +392,28 @@ export function NotchWindow() {
 
   return (
     <div className="fixed inset-x-0 top-0 flex select-none justify-center">
-      <div data-hit onMouseEnter={enter}
-        className={`notch-shell ${open ? 'is-open' : ''} ${hoverOnly && !open && !live ? 'is-ghost' : ''}`}
-        style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 26 : 14, borderBottomRightRadius: open ? 26 : 14 }}>
+      <div data-hit onMouseEnter={enter} onMouseLeave={leave}
+        className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${hoverOnly && !open && !showRibbon && !guide.active ? 'is-ghost' : ''}`}
+        style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 20 : 12, borderBottomRightRadius: open ? 20 : 12 }}>
 
         {/* At rest */}
-        <div className={`notch-face absolute inset-0 flex items-center justify-center gap-2.5 px-4 ${open ? 'opacity-0' : 'opacity-100'}`}>
-          {live ? (
+        <div className={`notch-face absolute inset-0 flex items-center justify-center gap-2 px-3 ${open ? 'opacity-0' : 'opacity-100'}`}>
+          {showRibbon ? (
             <>
-              {voice.phase === 'listening' || voice.phase === 'speaking'
-                ? <Waveform level={voice.level} />
-                : <span className="size-1.5 animate-pulse rounded-full bg-[#ffe3b8]" aria-hidden="true" />}
-              <span className="truncate text-[11.5px] text-white/80" role="status">
-                {voice.phase === 'speaking' && voice.reply ? voice.reply : voice.heard || voiceWords(voice)}
+              {live && (voice.phase === 'listening' || voice.phase === 'speaking')
+                ? <Waveform level={voice.level} bars={11} />
+                : <span className={`size-1.5 rounded-full bg-[#f59e0b] ${live ? 'animate-pulse' : ''}`} aria-hidden="true" />}
+              <span className="truncate text-[11px] font-medium text-white/85" role="status">
+                {replyRibbon || (voice.phase === 'speaking' && voice.reply ? voice.reply : voice.heard || voiceWords(voice))}
               </span>
             </>
+          ) : guide.active ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="size-1.5 animate-pulse rounded-full bg-[#f2bd66]" aria-hidden="true" />
+              <span className="truncate text-[11.5px] font-medium text-[#ffe3b8]" role="status">
+                Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` · ${guide.targetLabel}` : ' · Looking at screen…'}
+              </span>
+            </div>
           ) : burst ? (
             <>
               <span className="size-1.5 animate-pulse rounded-full bg-[#e8a95a]" aria-hidden="true" />
@@ -373,12 +423,16 @@ export function NotchWindow() {
             </>
           ) : docked ? (
             <button type="button" onPointerDown={(e) => { if (e.button === 0) kalki().pet.pullOut() }}
-              aria-label="Drag the pet out of the notch" className="absolute bottom-[-13px] left-1/2 -translate-x-1/2">
-              <Mascot pose="sleep" size={48} headOnly />
+              aria-label="Drag the pet out of the notch" className="notch-dock-pet absolute bottom-[-10px] left-1/2 -translate-x-1/2">
+              <Mascot pose="sleep" size={40} headOnly />
             </button>
           ) : isMusicPlaying ? (
             <div className="flex min-w-0 items-center gap-2">
-              <span className="size-1.5 animate-pulse rounded-full bg-[#e2843a]" aria-hidden="true" />
+              <span className="notch-eq" aria-hidden="true">
+                <span className="notch-eq-bar" />
+                <span className="notch-eq-bar" />
+                <span className="notch-eq-bar" />
+              </span>
               <span className="truncate text-[11px] text-white/80">{media.title}</span>
             </div>
           ) : (
@@ -388,7 +442,7 @@ export function NotchWindow() {
 
         {/* Open */}
         <div className={`notch-panel absolute inset-x-0 top-0 px-4 pt-3 ${open ? 'is-shown' : ''}`} style={{ width: PANEL.width }} onMouseLeave={leave}>
-          <div className="mb-3 flex items-center gap-1.5">
+          <div className="mb-2 flex items-center gap-1.5">
             <span className={`inline-flex items-center gap-1.5 rounded-full bg-white/6 px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-wider ${badge.tone}`}>
               <span className={`size-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />{badge.text}
             </span>
@@ -436,8 +490,24 @@ export function NotchWindow() {
             </div>
           </div>
 
+          {guide.active && (
+            <div className="notch-tile notch-tab-in mb-2.5 flex items-center gap-2.5 rounded-xl px-3 py-2">
+              <MousePointerClick size={14} className="shrink-0 text-[#f2bd66]" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[#f2bd66]">
+                  Screen Guide · Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` — ${guide.targetLabel}` : ''}
+                </div>
+                <p className="m-0 truncate text-[12px] text-white/90">{guide.instruction || 'Highlighting target…'}</p>
+              </div>
+              <button type="button" onClick={() => { play('tick'); void kalki().guide?.next() }}
+                className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/18">Next</button>
+              <button type="button" onClick={() => { play('tick'); void kalki().guide?.stop() }}
+                className="rounded-lg bg-[#e06a5f]/20 px-2.5 py-1 text-[11px] font-medium text-[#f6a59c] hover:bg-[#e06a5f]/30">Stop</button>
+            </div>
+          )}
+
           {tab === 'approvals' ? (
-            <div className="notch-tile flex h-[230px] flex-col rounded-[16px] p-3">
+            <div className="notch-tile notch-tab-in flex h-[158px] flex-col rounded-[14px] p-2.5">
               <div className="mb-2 flex items-center justify-between">
                 <button type="button" onClick={() => setTab('grid')} className="inline-flex items-center gap-1.5 text-[12px] text-white/75 hover:text-white">
                   <ArrowLeft size={13} /> Back to tiles
@@ -466,7 +536,7 @@ export function NotchWindow() {
             </div>
           ) : tab === 'grid' ? (
             customizing ? (
-              <div className="notch-tile flex h-[230px] flex-col justify-between rounded-[16px] p-3.5">
+              <div className="notch-tile flex h-[158px] flex-col justify-between rounded-[14px] p-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[11px] uppercase tracking-wider text-white/70">Customize Deck Tiles</span>
                   <button type="button" onClick={() => setCustomizing(false)}
@@ -489,12 +559,12 @@ export function NotchWindow() {
                 <p className="m-0 text-[11px] text-white/45">Choose which quick tiles appear in your expanded notch.</p>
               </div>
             ) : (
-              <div className="grid h-[230px] grid-cols-4 grid-rows-2 gap-2">
+              <div className="grid h-[158px] grid-cols-4 grid-rows-2 gap-1.5">
                 {visibleTiles.slice(0, 7).map((id) => renderTile(id))}
               </div>
             )
           ) : (
-            <div className="notch-tile flex h-[230px] flex-col rounded-[16px] p-3">
+            <div className="notch-tile flex h-[158px] flex-col rounded-[14px] p-2.5">
               <div className="scroll-quiet flex-1 space-y-2.5 overflow-y-auto text-[12.5px] leading-5">
                 {voice.heard || voice.reply ? (
                   <>

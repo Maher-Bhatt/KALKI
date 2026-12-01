@@ -5,7 +5,7 @@ import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 48_000;
-const ROLES = new Set(["system", "user", "assistant"]);
+const ROLES = new Set(["system", "user", "assistant", "tool"]);
 
 function parseMessages(raw: unknown): ChatMessage[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_MESSAGES) return null;
@@ -13,13 +13,25 @@ function parseMessages(raw: unknown): ChatMessage[] | null {
   const out: ChatMessage[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") return null;
-    const role = (item as { role?: unknown }).role;
-    const content = (item as { content?: unknown }).content;
-    if (typeof role !== "string" || !ROLES.has(role) || typeof content !== "string") return null;
+    const msgObj = item as {
+      role?: unknown;
+      content?: unknown;
+      tool_calls?: unknown;
+      tool_call_id?: unknown;
+      name?: unknown;
+    };
+    const role = msgObj.role;
+    const content = typeof msgObj.content === "string" ? msgObj.content : "";
+    if (typeof role !== "string" || !ROLES.has(role)) return null;
+    if (typeof msgObj.content !== "string" && !Array.isArray(msgObj.tool_calls)) return null;
     const trimmed = content.slice(0, 16_000);
     total += trimmed.length;
     if (total > MAX_TOTAL_CHARS) return null;
-    out.push({ role: role as ChatMessage["role"], content: trimmed });
+    const entry: ChatMessage = { role: role as ChatMessage["role"], content: trimmed };
+    if (Array.isArray(msgObj.tool_calls)) entry.tool_calls = msgObj.tool_calls.slice(0, 16);
+    if (typeof msgObj.tool_call_id === "string") entry.tool_call_id = msgObj.tool_call_id.slice(0, 128);
+    if (typeof msgObj.name === "string") entry.name = msgObj.name.slice(0, 64);
+    out.push(entry);
   }
   return out;
 }
@@ -38,7 +50,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown };
+  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown; tools?: unknown; tool_choice?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -67,10 +79,13 @@ export async function POST(request: Request) {
     typeof body.maxTokens === "number" && Number.isFinite(body.maxTokens)
       ? Math.min(2048, Math.max(64, Math.floor(body.maxTokens)))
       : 1024;
+  const tools = Array.isArray(body.tools) ? body.tools.slice(0, 32) : undefined;
 
   const started = await startCloudChatStream(messages, {
     fast: body.fast === true,
     maxTokens,
+    tools,
+    toolChoice: tools ? (body.tool_choice ?? "auto") : undefined,
     onDone: (tokens) => recordTokens(userId, tokens, day),
   });
 

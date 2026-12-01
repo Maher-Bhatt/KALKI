@@ -78,12 +78,12 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 ## M6 · Pet and notch polish (core implemented — awaiting owner multi-day soak)
 - [x] Sound governor (quiet hours schedule, per-minute alert/SFX rate cap, Windows
   `SHQueryUserNotificationState` fullscreen/call DND detection).
-- [ ] More reactions and idle habits, screen pointer overlay that flies to a spot the AI wants to show.
-- [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI
-  125%/150% layout check passed headless).
+- [x] Low-latency voice turnaround (compound greeting fast-path, binary `/api/voice/speak_raw`, warm mic standby, streamed tool calls).
+- [x] Interactive Screen Guide & multi-monitor pointer overlay (`?win=pointer`, `[ymin, xmin, ymax, xmax]` UI grounding, `uiohook` click-to-advance) plus expanded pet reactions (`dash`/`point`/`inspect`/`nod`).
+- [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (early-beta `v2.0.0-beta.1` released; commercial signing deferred to M9)
+## M7 · Packaging and updates (`v2.0.0-beta.2` pre-release; commercial signing deferred to M9)
 - [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
@@ -91,7 +91,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and published `v2.0.0-beta.1` pre-release assets + `latest.yml`).
+  and published `v2.0.0-beta.2` pre-release replacing `v2.0.0-beta.1` with real hardware/music/Notch/pet/theme fixes).
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

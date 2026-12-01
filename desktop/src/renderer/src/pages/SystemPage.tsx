@@ -1,17 +1,29 @@
 /**
- * System & Security: live CPU/RAM/Disk telemetry, top processes (with Kill action), antivirus
- * quick & process scans, and pending action approvals. Replaces external Workbench/Security.
+ * Hardware Command Center & Security Center: live telemetry with SVG sparklines,
+ * real Windows Master Volume + Display Brightness controls, top processes, Defender
+ * quick/process scans, Wi-Fi audit, passive Link Safety scanner, and approvals.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Activity, Check, Cpu, HardDrive, RefreshCw, Shield, ShieldCheck, Skull, X } from 'lucide-react'
+import {
+  Activity, AlertTriangle, BatteryCharging, Check, Cpu, Globe, HardDrive,
+  Lock, RefreshCw, Shield, ShieldCheck, Sun, Trash2, Volume2, VolumeX, Wifi, X,
+} from 'lucide-react'
 import { kalki } from '@/lib/bridge'
-import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
+import { useStore } from '@/state/store'
 
 interface Telemetry {
   cpu_percent?: number
+  cpu_cores?: number
+  cpu_freq_mhz?: number | null
   memory?: { used_mb: number; total_mb: number; percent: number }
   disk?: { used_gb: number; total_gb: number; percent: number }
+  network?: { up_kbps: number; down_kbps: number }
+  battery?: { percent: number; plugged: boolean } | null
+  uptime_sec?: number
+  volume?: { level: number | null; muted: boolean | null }
+  brightness?: number | null
+  hardware?: { cpu?: string; gpu?: string; display?: string; ram_gb?: number }
   hostname?: string
   os?: string
 }
@@ -19,185 +31,425 @@ interface Telemetry {
 interface Proc { pid: number; name: string; mem_mb: number; cpu: number }
 interface ApprovalItem { id: string; description: string }
 
+function Sparkline({ data, stroke }: { data: number[]; stroke: string }) {
+  const pts = data.length >= 2 ? data : [0, 0]
+  const coords = pts.map((v, i) => {
+    const x = (i / Math.max(1, pts.length - 1)) * 120
+    const y = 30 - (Math.max(0, Math.min(100, v)) / 100) * 26
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  })
+  return (
+    <svg viewBox="0 0 120 32" className="h-8 w-full overflow-visible" aria-hidden="true">
+      <polyline fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={coords.join(' ')} />
+    </svg>
+  )
+}
+
+function fmtUptime(sec?: number): string {
+  if (!sec || sec <= 0) return '–'
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  return h > 0 ? `${h}h ${m}m` : `${m}m`
+}
+
 export function SystemPage() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const [tab, setTab] = useState<'workbench' | 'security'>('workbench')
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null)
+  const [cpuHist, setCpuHist] = useState<number[]>([])
+  const [ramHist, setRamHist] = useState<number[]>([])
   const [procs, setProcs] = useState<Proc[]>([])
+  const [vol, setVol] = useState<number | null>(null)
+  const [muted, setMuted] = useState<boolean>(false)
+  const [bright, setBright] = useState<number | null>(null)
   const [avStatus, setAvStatus] = useState<Record<string, unknown> | null>(null)
   const [scanResult, setScanResult] = useState('')
   const [scanning, setScanning] = useState(false)
-  const [confirmKillPid, setConfirmKillPid] = useState<number | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
+  const [wifiInfo, setWifiInfo] = useState<{ ssid?: string; auth?: string; security?: string; error?: string } | null>(null)
+  const [linkInput, setLinkInput] = useState('')
+  const [linkChecking, setLinkChecking] = useState(false)
+  const [linkReport, setLinkReport] = useState<{
+    risk?: string
+    summary?: string
+    findings?: Array<{ severity: string; title: string; detail: string }>
+    error?: string
+  } | null>(null)
 
   const load = useCallback(async () => {
     if (!ready) return
-    const [tel, pr, av, ap] = await Promise.all([
+    const [telRes, procRes, avRes, apRes, wfRes] = await Promise.all([
       kalki().get<Telemetry>('/api/system/telemetry'),
       kalki().get<{ processes?: Proc[] }>('/api/system/processes'),
       kalki().get<Record<string, unknown>>('/api/antivirus/status'),
       kalki().post<{ pending?: ApprovalItem[] }>('/api/approvals/list', {}),
+      kalki().get<{ current?: { ssid?: string; authentication?: string; cipher?: string }; summary?: { overall?: string }; error?: string }>('/api/wifi/overview'),
     ])
-    if (tel.ok) setTelemetry(tel.data)
-    if (pr.ok && Array.isArray(pr.data?.processes)) setProcs(pr.data.processes)
-    if (av.ok) setAvStatus(av.data)
-    if (ap.ok && Array.isArray(ap.data?.pending)) setApprovals(ap.data.pending)
+    if (telRes.ok && telRes.data) {
+      setTelemetry(telRes.data)
+      if (typeof telRes.data.cpu_percent === 'number') {
+        setCpuHist((h) => [...h.slice(-23), telRes.data.cpu_percent!])
+      }
+      if (typeof telRes.data.memory?.percent === 'number') {
+        setRamHist((h) => [...h.slice(-23), telRes.data.memory!.percent])
+      }
+      if (telRes.data.volume && typeof telRes.data.volume.level === 'number') {
+        setVol((cur) => (cur === null ? telRes.data.volume!.level! : cur))
+        setMuted(Boolean(telRes.data.volume.muted))
+      }
+      if (typeof telRes.data.brightness === 'number') {
+        setBright((cur) => (cur === null ? telRes.data.brightness! : cur))
+      }
+    }
+    if (procRes.ok && Array.isArray(procRes.data?.processes)) setProcs(procRes.data.processes)
+    if (avRes.ok) setAvStatus(avRes.data)
+    if (apRes.ok && Array.isArray(apRes.data?.pending)) setApprovals(apRes.data.pending)
+    if (wfRes.ok) {
+      setWifiInfo({
+        ssid: wfRes.data?.current?.ssid,
+        auth: [wfRes.data?.current?.authentication, wfRes.data?.current?.cipher].filter(Boolean).join(' · '),
+        security: wfRes.data?.summary?.overall,
+        error: wfRes.data?.error,
+      })
+    }
   }, [ready])
 
   useEffect(() => {
     void load()
-    const id = setInterval(() => { void load() }, 6000)
+    const id = setInterval(load, 4000)
     return () => clearInterval(id)
   }, [load])
+
+  const changeVolume = async (nextVol: number) => {
+    setVol(nextVol)
+    const r = await kalki().post<{ ok?: boolean; level?: number; muted?: boolean }>('/api/system/volume', { level: nextVol })
+    if (r.ok && typeof r.data?.muted === 'boolean') setMuted(r.data.muted)
+  }
+
+  const toggleSystemMute = async () => {
+    play('tick')
+    const nextMute = !muted
+    setMuted(nextMute)
+    await kalki().post('/api/system/volume', { mute: nextMute })
+  }
+
+  const changeBrightness = async (nextB: number) => {
+    setBright(nextB)
+    await kalki().post('/api/system/brightness', { level: nextB })
+  }
 
   const runScan = async (endpoint: '/api/antivirus/scan/quick' | '/api/antivirus/scan/processes', label: string) => {
     play('tick')
     setScanning(true)
     setScanResult(`Running ${label}…`)
-    const r = await kalki().post<Record<string, unknown>>(endpoint, {})
+    const r = await kalki().post<{ summary?: string; error?: string; ok?: boolean }>(endpoint, {})
     setScanning(false)
-    if (r.ok) {
-      const summary = String(r.data?.summary || r.data?.message || (Number(r.data?.threats_found ?? 0) === 0 ? `${label} clean — 0 threats detected.` : `${label}: ${r.data?.threats_found} findings.`))
-      setScanResult(summary)
-    } else {
-      setScanResult(`${label} couldn't complete.`)
-    }
-    await load()
+    setScanResult(r.ok ? (r.data?.summary || `${label} complete.`) : (r.data?.error || 'Scan failed.'))
   }
 
   return (
-    <div className="scroll-quiet flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-[920px] px-10 py-8 kl-content-in">
-        <div className="mb-6 flex items-end justify-between">
+    <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
+      <div className="mx-auto w-full max-w-[920px] space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="m-0 font-display text-[26px] font-semibold text-text">System & Security</h1>
-            <p className="mt-1 text-[13px] text-mut">{telemetry?.hostname || 'This PC'} · live resource telemetry, processes and protection.</p>
+            <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">System & Protection</h1>
+            <p className="m-0 mt-1 text-[13px] text-mut">
+              {telemetry?.hostname ? `${telemetry.hostname} · ` : ''}
+              {telemetry?.hardware?.cpu || telemetry?.os || 'Hardware telemetry, OS controls, and defensive security'}
+            </p>
           </div>
-          <button type="button" onClick={() => { play('tick'); void load() }}
-            className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
-            <RefreshCw size={13} /> Refresh
-          </button>
-        </div>
-
-        <div className="rule-b mb-6 flex gap-2">
-          <button type="button" onClick={() => setTab('workbench')}
-            className={`relative inline-flex items-center gap-2 px-4 py-2 text-[13px] ${tab === 'workbench' ? 'text-text' : 'text-mut hover:text-t2'}`}>
-            <Activity size={14} /> Telemetry & Processes
-            {tab === 'workbench' && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-fil" />}
-          </button>
-          <button type="button" onClick={() => setTab('security')}
-            className={`relative inline-flex items-center gap-2 px-4 py-2 text-[13px] ${tab === 'security' ? 'text-text' : 'text-mut hover:text-t2'}`}>
-            <Shield size={14} /> Protection & Approvals {approvals.length > 0 && `(${approvals.length})`}
-            {tab === 'security' && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-fil" />}
-          </button>
-        </div>
-
-        {tab === 'workbench' && (
-          <div className="space-y-6">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="glass-card p-4">
-                <div className="mb-2 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-faint"><Cpu size={13} /> CPU</div>
-                <div className="font-mono text-[24px] font-semibold text-text">{Math.round(telemetry?.cpu_percent ?? 0)}%</div>
-              </div>
-              <div className="glass-card p-4">
-                <div className="mb-2 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-faint"><Activity size={13} /> Memory</div>
-                <div className="font-mono text-[24px] font-semibold text-text">{Math.round(telemetry?.memory?.percent ?? 0)}%</div>
-                <div className="mt-1 text-[12px] text-mut">{telemetry?.memory ? `${(telemetry.memory.used_mb / 1024).toFixed(1)} / ${(telemetry.memory.total_mb / 1024).toFixed(1)} GB` : ''}</div>
-              </div>
-              <div className="glass-card p-4">
-                <div className="mb-2 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-faint"><HardDrive size={13} /> Disk</div>
-                <div className="font-mono text-[24px] font-semibold text-text">{Math.round(telemetry?.disk?.percent ?? 0)}%</div>
-                <div className="mt-1 text-[12px] text-mut">{telemetry?.disk ? `${telemetry.disk.used_gb} / ${telemetry.disk.total_gb} GB` : ''}</div>
-              </div>
+          <div className="flex items-center gap-2">
+            <div className="surface-pill inline-flex rounded-full p-0.5 text-[12.5px]">
+              {(['workbench', 'security'] as const).map((t) => (
+                <button key={t} type="button" onClick={() => { play('tick'); setTab(t) }}
+                  className={`rounded-full px-3.5 py-1 capitalize transition-colors ${tab === t ? 'bg-fil font-medium text-on-fil' : 'text-mut hover:text-text'}`}>
+                  {t === 'workbench' ? 'Hardware Control' : 'Security & Links'}
+                </button>
+              ))}
             </div>
-
-            <div className="surface-soft overflow-hidden rounded-2xl">
-              <div className="rule-b flex items-center justify-between px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-wider text-faint">
-                <span>Top processes by RAM</span>
-                <span>Memory / Action</span>
-              </div>
-              <div className="divide-subtle">
-                {procs.slice(0, 20).map((p) => (
-                  <div key={`${p.pid}-${p.name}`} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
-                    <span className="min-w-0 flex-1 truncate text-text">{p.name}</span>
-                    <span className="font-mono text-[11px] text-faint">PID {p.pid}</span>
-                    <span className="w-20 text-right font-mono text-[12px] text-mut">{p.mem_mb} MB</span>
-                    <button
-                      type="button"
-                      title={confirmKillPid === p.pid ? 'Click again to confirm process termination' : 'Terminate process'}
-                      onClick={() => {
-                        play('tick')
-                        if (confirmKillPid === p.pid) {
-                          setConfirmKillPid(null)
-                          void kalki().post('/api/system/process/kill', { pid: p.pid }).then(load)
-                        } else {
-                          setConfirmKillPid(p.pid)
-                          setTimeout(() => setConfirmKillPid((cur) => (cur === p.pid ? null : cur)), 3500)
-                        }
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ${
-                        confirmKillPid === p.pid ? 'bg-dng text-white font-medium' : 'text-mut hover:bg-dng/15 hover:text-dng'
-                      }`}
-                    >
-                      <Skull size={13} />
-                      {confirmKillPid === p.pid && <span>Confirm</span>}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <button type="button" onClick={() => { play('tick'); void load() }} aria-label="Refresh telemetry"
+              className="kl-btn-press surface-pill grid size-8 place-items-center rounded-full text-t2"><RefreshCw size={14} /></button>
           </div>
-        )}
+        </header>
 
-        {tab === 'security' && (
-          <div className="space-y-6">
-            <div className="glass-card flex flex-wrap items-center justify-between gap-4 p-5">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl bg-ok/15 text-ok"><ShieldCheck size={18} /></span>
+        {tab === 'workbench' ? (
+          <>
+            {/* Live Telemetry Grid */}
+            <div className="kl-card-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="glass-card p-4">
+                <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-faint">
+                  <span>CPU {telemetry?.cpu_cores ? `· ${telemetry.cpu_cores}T` : ''}</span>
+                  <Cpu size={13} className="text-fil" />
+                </div>
+                <div className="mt-2 flex items-baseline justify-between">
+                  <span className="font-mono text-[26px] font-semibold text-text">
+                    {telemetry?.cpu_percent != null ? `${Math.round(telemetry.cpu_percent)}%` : '–'}
+                  </span>
+                  {telemetry?.cpu_freq_mhz && (
+                    <span className="font-mono text-[11px] text-mut">{(telemetry.cpu_freq_mhz / 1000).toFixed(1)} GHz</span>
+                  )}
+                </div>
+                <div className="mt-2"><Sparkline data={cpuHist} stroke="#f59e0b" /></div>
+              </div>
+
+              <div className="glass-card p-4">
+                <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-faint">
+                  <span>Memory</span>
+                  <Activity size={13} className="text-[#a78bfa]" />
+                </div>
+                <div className="mt-2 flex items-baseline justify-between">
+                  <span className="font-mono text-[26px] font-semibold text-text">
+                    {telemetry?.memory ? `${Math.round(telemetry.memory.percent)}%` : '–'}
+                  </span>
+                  {telemetry?.memory && (
+                    <span className="font-mono text-[11px] text-mut">
+                      {(telemetry.memory.used_mb / 1024).toFixed(1)} / {(telemetry.memory.total_mb / 1024).toFixed(0)} GB
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2"><Sparkline data={ramHist} stroke="#a78bfa" /></div>
+              </div>
+
+              <div className="glass-card flex flex-col justify-between p-4">
                 <div>
-                  <div className="text-[14.5px] font-medium text-text">Local Protection</div>
-                  <div className="text-[12.5px] text-mut">
-                    {avStatus ? `Quarantined: ${String(avStatus.quarantine_count ?? 0)} · Watchers active` : 'Checking protection status…'}
+                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-faint">
+                    <span>Storage & Network</span>
+                    <HardDrive size={13} className="text-[#34d399]" />
+                  </div>
+                  <div className="mt-2 font-mono text-[22px] font-semibold text-text">
+                    {telemetry?.disk ? `${telemetry.disk.used_gb} / ${telemetry.disk.total_gb} GB` : '–'}
                   </div>
                 </div>
-              </div>
-              <div className="flex gap-2">
-                <button type="button" disabled={scanning} onClick={() => void runScan('/api/antivirus/scan/processes', 'Process scan')}
-                  className="kl-btn-press rounded-xl bg-raised px-3.5 py-2 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">
-                  Scan processes
-                </button>
-                <button type="button" disabled={scanning} onClick={() => void runScan('/api/antivirus/scan/quick', 'Quick scan')}
-                  className="kl-btn-press rounded-xl bg-fil px-3.5 py-2 text-[12.5px] font-medium text-on-fil disabled:opacity-40">
-                  Quick scan
-                </button>
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-mono text-mut">
+                  <span>↓ {telemetry?.network?.down_kbps ?? 0} KB/s</span>
+                  <span>↑ {telemetry?.network?.up_kbps ?? 0} KB/s</span>
+                  {telemetry?.battery && (
+                    <span className="inline-flex items-center gap-1 text-ok">
+                      <BatteryCharging size={11} /> {telemetry.battery.percent}%{telemetry.battery.plugged ? '⚡' : ''}
+                    </span>
+                  )}
+                  <span>Up {fmtUptime(telemetry?.uptime_sec)}</span>
+                </div>
               </div>
             </div>
 
-            {scanResult && (
-              <div role="status" className="surface-soft rounded-xl px-4 py-2.5 text-[13px] text-t2">{scanResult}</div>
-            )}
-
-            <section>
-              <h2 className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Pending approvals</h2>
-              {approvals.length === 0 ? (
-                <div className="surface-soft rounded-2xl p-6 text-center text-[13px] text-mut">
-                  No actions awaiting your confirmation.
+            {/* Direct Hardware Controls (Windows Master Volume & Display Brightness) */}
+            <section className="glass-card p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Direct Hardware Controls</span>
+                {telemetry?.hardware?.gpu && (
+                  <span className="rounded-full bg-overlay px-2.5 py-0.5 text-[11px] text-t2">GPU: {telemetry.hardware.gpu}</span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="surface-soft flex items-center gap-3 rounded-xl px-3.5 py-3">
+                  <button
+                    type="button"
+                    onClick={() => void toggleSystemMute()}
+                    aria-label={muted ? 'Unmute PC audio' : 'Mute PC audio'}
+                    className={`grid size-8 shrink-0 place-items-center rounded-lg ${muted ? 'bg-dng/20 text-dng' : 'bg-overlay text-text'}`}
+                  >
+                    {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex justify-between text-[12px]">
+                      <span className="font-medium text-text">Master Volume</span>
+                      <span className="font-mono text-mut">{vol !== null ? `${vol}%` : 'Unavailable'}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      disabled={vol === null}
+                      value={vol ?? 50}
+                      onChange={(e) => void changeVolume(Number(e.target.value))}
+                      aria-label="Windows Master Volume"
+                      className="mt-1.5 w-full accent-[var(--color-fil)] disabled:opacity-40"
+                    />
+                  </div>
                 </div>
+
+                <div className="surface-soft flex items-center gap-3 rounded-xl px-3.5 py-3">
+                  <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-overlay text-fil">
+                    <Sun size={15} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex justify-between text-[12px]">
+                      <span className="font-medium text-text">Display Brightness</span>
+                      <span className="font-mono text-mut">{bright !== null ? `${bright}%` : 'External monitor'}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={5}
+                      max={100}
+                      disabled={bright === null}
+                      value={bright ?? 60}
+                      onChange={(e) => void changeBrightness(Number(e.target.value))}
+                      aria-label="Screen Brightness"
+                      className="mt-1.5 w-full accent-[var(--color-fil)] disabled:opacity-40"
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Running Processes */}
+            <section className="glass-card p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Top Active Processes</span>
+                <span className="text-[11.5px] text-mut">{procs.length} tracked</span>
+              </div>
+              {procs.length === 0 ? (
+                <p className="text-[13px] text-mut">Waiting for process telemetry…</p>
               ) : (
-                <div className="space-y-2.5">
-                  {approvals.map((a) => (
-                    <div key={a.id} className="glass-card flex items-center justify-between gap-4 p-4">
-                      <span className="text-[13.5px] text-text">{a.description}</span>
-                      <div className="flex shrink-0 gap-2">
-                        <button type="button" onClick={() => void kalki().post('/api/approvals/decide', { id: a.id, decision: 'approve' }).then(load)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-fil px-3 py-1.5 text-[12px] font-medium text-on-fil">
-                          <Check size={12} /> Approve
-                        </button>
-                        <button type="button" onClick={() => void kalki().post('/api/approvals/decide', { id: a.id, decision: 'deny' }).then(load)}
-                          className="surface-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] text-t2">
-                          <X size={12} /> Deny
-                        </button>
+                <div className="divide-y divide-subtle">
+                  {procs.slice(0, 10).map((p) => (
+                    <div key={p.pid} className="flex items-center gap-3 py-2 text-[12.5px]">
+                      <span className="min-w-0 flex-1 truncate font-medium text-text">{p.name}</span>
+                      <span className="w-16 text-right font-mono text-[11.5px] text-mut">{p.cpu.toFixed(1)}%</span>
+                      <span className="w-20 text-right font-mono text-[11.5px] text-mut">{Math.round(p.mem_mb)} MB</span>
+                      <button type="button" aria-label={`End ${p.name}`}
+                        onClick={() => {
+                          play('tick')
+                          void kalki().post('/api/system/process/kill', { pid: p.pid }).then(load)
+                        }}
+                        className="rounded-md p-1 text-faint hover:bg-dng/15 hover:text-dng" title="End process">
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <section className="glass-card p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck size={16} className="text-ok" />
+                    <span className="text-[14px] font-medium text-text">Windows Defender & Processes</span>
+                  </div>
+                  <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-[11px] font-medium text-ok">
+                    {avStatus ? String(avStatus.state || 'Active') : 'Checking…'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={scanning} onClick={() => void runScan('/api/antivirus/scan/processes', 'Process scan')}
+                    className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-text disabled:opacity-45">Scan Processes</button>
+                  <button type="button" disabled={scanning} onClick={() => void runScan('/api/antivirus/scan/quick', 'Quick scan')}
+                    className="kl-btn-press rounded-full bg-fil px-3.5 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-45">
+                    {scanning ? 'Scanning…' : 'Quick Scan'}
+                  </button>
+                </div>
+                {scanResult && <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-inset/70 p-3 font-mono text-[11.5px] text-t2">{scanResult}</pre>}
+              </section>
+
+              <section className="glass-card p-5">
+                <div className="mb-2 flex items-center gap-2">
+                  <Wifi size={15} className="text-fil" />
+                  <span className="text-[14px] font-medium text-text">Wi-Fi & Network Posture</span>
+                </div>
+                {wifiInfo?.error ? (
+                  <p className="text-[12.5px] text-mut">{wifiInfo.error}</p>
+                ) : (
+                  <div className="space-y-1 text-[12.5px]">
+                    <div className="text-text font-medium">{wifiInfo?.ssid || 'Ethernet / Connected'}</div>
+                    {wifiInfo?.auth && <div className="font-mono text-[11.5px] text-mut">{wifiInfo.auth}</div>}
+                    {wifiInfo?.security && <div className="text-[12px] text-ok">{wifiInfo.security}</div>}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <section className="glass-card p-5">
+              <div className="mb-2 flex items-center gap-2">
+                <Globe size={15} className="text-[#a78bfa]" />
+                <span className="text-[14px] font-medium text-text">Passive Link Safety Inspector</span>
+                <span className="ml-auto font-mono text-[10.5px] text-faint">DNS · TLS · headers</span>
+              </div>
+              <p className="mb-3 text-[12.5px] text-mut">
+                Check any URL for phishing, missing HTTPS/HSTS, dangerous redirects, or risky domain signals without opening a browser.
+              </p>
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const u = linkInput.trim()
+                  if (!u || linkChecking) return
+                  play('tick')
+                  setLinkChecking(true)
+                  setLinkReport(null)
+                  void kalki().post<{ ok?: boolean; risk?: string; summary?: string; error?: string; findings?: Array<{ severity: string; title: string; detail: string }> }>('/api/security/check_link', { url: u })
+                    .then((r) => {
+                      setLinkChecking(false)
+                      setLinkReport(r.data ?? { error: 'Could not reach inspector.' })
+                    })
+                }}
+              >
+                <input
+                  value={linkInput}
+                  onChange={(e) => setLinkInput(e.target.value)}
+                  placeholder="https://example.com or suspicious-link.org"
+                  className="min-w-0 flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 text-[12.5px] text-text outline-none focus:border-lst"
+                />
+                <button
+                  type="submit"
+                  disabled={!linkInput.trim() || linkChecking}
+                  className="kl-btn-press rounded-xl bg-fil px-4 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-40"
+                >
+                  {linkChecking ? 'Checking…' : 'Check Link'}
+                </button>
+              </form>
+              {linkReport && (
+                <div className="mt-3 rounded-xl border border-subtle bg-inset/70 p-3">
+                  {linkReport.error ? (
+                    <p className="m-0 text-[12.5px] text-dng">{linkReport.error}</p>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2 text-[12.5px] font-medium text-text">
+                        {linkReport.risk === 'high' || linkReport.risk === 'critical'
+                          ? <AlertTriangle size={14} className="text-dng" />
+                          : <Lock size={14} className="text-ok" />}
+                        <span className="uppercase font-mono text-[11px]">Risk: {linkReport.risk || 'checked'}</span>
+                        <span className="text-t2">· {linkReport.summary}</span>
                       </div>
+                      {!!linkReport.findings?.length && (
+                        <ul className="mt-2 space-y-1 pl-4 text-[12px] text-mut">
+                          {linkReport.findings.slice(0, 6).map((f, idx) => (
+                            <li key={idx}>
+                              <span className="font-medium text-t2">[{f.severity}] {f.title}:</span> {f.detail}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <section className="glass-card p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <Shield size={15} className="text-warn" />
+                <span className="text-[14px] font-medium text-text">Action Approvals ({approvals.length})</span>
+              </div>
+              {approvals.length === 0 ? (
+                <p className="text-[13px] text-mut">No pending approvals. High-risk OS actions pause here for your review.</p>
+              ) : (
+                <div className="space-y-2">
+                  {approvals.map((a) => (
+                    <div key={a.id} className="surface-soft flex items-center gap-3 rounded-xl px-3.5 py-2.5">
+                      <span className="min-w-0 flex-1 text-[13px] text-text">{a.description}</span>
+                      <button type="button" onClick={() => void kalki().post('/api/approvals/decide', { id: a.id, decision: 'approve' }).then(load)}
+                        className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-ok/20 px-2.5 py-1 text-[12px] font-medium text-ok">
+                        <Check size={12} /> Allow
+                      </button>
+                      <button type="button" onClick={() => void kalki().post('/api/approvals/decide', { id: a.id, decision: 'deny' }).then(load)}
+                        className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-dng/20 px-2.5 py-1 text-[12px] font-medium text-dng">
+                        <X size={12} /> Deny
+                      </button>
                     </div>
                   ))}
                 </div>

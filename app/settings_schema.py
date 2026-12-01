@@ -93,6 +93,18 @@ def _optional_float(low: float, high: float) -> Callable[[Any], Optional[float]]
     return check
 
 
+def _optional_url(*schemes: str) -> Callable[[Any], str]:
+    checker = _url(*schemes)
+    def check(value: Any) -> str:
+        s = str(value or "").strip()
+        if not s:
+            return ""
+        if s.startswith("webcal://"):
+            s = "https://" + s[9:]
+        return checker(s)
+    return check
+
+
 def _subset(*options: str) -> Callable[[Any], List[str]]:
     def check(value: Any) -> List[str]:
         if not isinstance(value, list) or not all(v in options for v in value):
@@ -220,6 +232,7 @@ SCHEMA: Dict[str, Spec] = {
     "IMAP_SERVER": Spec(_text(255), "imap.gmail.com"),
     "IMAP_PORT": Spec(_number(int, 1, 65535), 993),
     "GOOGLE_PROJECT_ID": Spec(_text(100)),
+    "ICAL_FEED_URL": Spec(_optional_url("http", "https"), ""),
     "MUSIC_APP": Spec(_choice("auto", "spotify", "apple_music", "youtube"), "auto"),
     "SPOTIFY_REDIRECT_URI": Spec(_url("http", "https"), "http://127.0.0.1:8889/callback"),
     # Alerts.

@@ -355,9 +355,11 @@ class SemanticMemory:
     def _tokenize(self, text):
         return re.findall(r'\w+', text.lower())
 
-    def search(self, query, top_k=5, memory_type=None):
+    def search(self, query, top_k=5, memory_type=None, allow_network=True):
         """Semantic search with type filtering and importance weighting."""
-        q_vec = get_embedding(query)  # a network call: don't hold the lock for it
+        with _lock:
+            has_vectors = any(bool(d.get("vector")) for d in self.documents)
+        q_vec = get_embedding(query) if (allow_network and has_vectors) else None  # avoid blocking HTTP when no vectors exist
         with _lock:
             docs = self.documents
             if memory_type:
@@ -390,7 +392,6 @@ class SemanticMemory:
                 for score, doc in scores[:top_k]:
                     if score > 0.4:
                         doc["last_accessed"] = now_str
-                        self._persist(doc)
                         results.append(doc)
                 
                 # Merge pinned & semantic results
@@ -438,7 +439,8 @@ class SemanticMemory:
             
             for r in results:
                 r["last_accessed"] = now_str
-                self._persist(r)
+                if allow_network:
+                    self._persist(r)
             
             merged = {d["id"]: d for d in pinned + results}.values()
             return list(merged)

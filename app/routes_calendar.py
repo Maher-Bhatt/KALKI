@@ -49,14 +49,46 @@ def format_events(events: Any) -> List[Dict[str, Any]]:
 
 def status(body: Dict[str, Any]) -> Result:
     connected = gcal.is_configured()
+    source = "google" if gcal.has_google_token() else ("ical" if gcal._ical_feed_url() else None)
     events = []
     if connected:
         try:
             events = format_events(gcal.today_events())
         except Exception as exc:
             _config["log"](f"[Calendar] couldn't read today's events: {exc}")
-            return {"ok": True, "connected": True, "events": [], "error": "Today's events couldn't be read."}, 200
-    return {"ok": True, "connected": connected, "events": events}, 200
+            return {"ok": True, "connected": True, "source": source, "icalUrl": gcal._ical_feed_url(), "events": [], "error": "Today's events couldn't be read."}, 200
+    return {"ok": True, "connected": connected, "source": source, "icalUrl": gcal._ical_feed_url(), "events": events}, 200
+
+
+def connect_ical(body: Dict[str, Any]) -> Result:
+    """Save and immediately test an iCal (.ics) feed URL (zero-key calendar sync)."""
+    url = str(body.get("url") or "").strip()
+    if url.startswith("webcal://"):
+        url = "https://" + url[9:]
+    if not url:
+        config.ICAL_FEED_URL = ""
+        gcal._ical_cache.update({"url": "", "ts": 0.0, "items": []})
+        try:
+            routes_settings.persist_user_settings({"ICAL_FEED_URL": ""})
+        except Exception as exc:
+            _ = exc
+        return {"ok": True, "connected": gcal.is_configured(), "events": []}, 200
+    if not gcal._safe_ical_url(url):
+        return {"ok": False, "error": "Invalid or private calendar URL. Use a public https:// .ics link."}, 400
+    items = gcal.ical_events(url=url, force=True)
+    config.ICAL_FEED_URL = url
+    try:
+        routes_settings.persist_user_settings({"ICAL_FEED_URL": url})
+    except Exception as exc:
+        _ = exc
+    return {
+        "ok": True,
+        "connected": True,
+        "source": "ical",
+        "count": len(items),
+        "events": format_events(gcal.upcoming_events(12)),
+        "message": f"Synced iCal feed ({len(items)} events found).",
+    }, 200
 
 
 def today(body: Dict[str, Any]) -> Result:
@@ -76,33 +108,65 @@ def upcoming(body: Dict[str, Any]) -> Result:
 
 
 def connect(body: Dict[str, Any]) -> Result:
-    """Start Google's sign-in in the browser. It finishes in the background."""
+    """Start Google's sign-in in the browser cleanly or report missing OAuth client config honestly."""
     log = _config["log"]
-    client_id = getattr(config, "GOOGLE_CLIENT_ID", "")
-    client_secret = getattr(config, "GOOGLE_CLIENT_SECRET", "")
-    project_id = getattr(config, "GOOGLE_PROJECT_ID", "") or "kalki-desktop"
+    client_id = str(getattr(config, "GOOGLE_CLIENT_ID", "") or "").strip()
+    client_secret = str(getattr(config, "GOOGLE_CLIENT_SECRET", "") or "").strip()
+    project_id = str(getattr(config, "GOOGLE_PROJECT_ID", "") or "kalki-desktop").strip()
     if client_id and client_secret and gcal.CRED_PATH and not os.path.exists(gcal.CRED_PATH):
         try:
             routes_settings.write_google_credentials(gcal.CRED_PATH, client_id, client_secret, project_id)
         except OSError as exc:
             log(f"[Calendar] couldn't write Google's sign-in file: {exc}")
+            return {"ok": False, "error": f"Couldn't save Google OAuth file: {exc}"}, 200
+
+    has_creds_file = bool(gcal.CRED_PATH and os.path.exists(gcal.CRED_PATH))
+    if not has_creds_file:
+        return {
+            "ok": False,
+            "needsConfig": True,
+            "error": "Google OAuth keys aren't configured yet. Paste a free iCal (.ics) feed link above to sync without API keys, or configure Google keys under Integrations → Advanced.",
+        }, 200
+
+    try:
+        _, InstalledAppFlow, _ = gcal._lazy_imports()
+        flow = InstalledAppFlow.from_client_secrets_file(
+            gcal.CRED_PATH, gcal.SCOPES, redirect_uri="http://localhost:8080/"
+        )
+        auth_url, _ = flow.authorization_url(prompt="consent", access_type="offline")
+    except Exception as exc:
+        return {"ok": False, "needsConfig": True, "error": f"Google OAuth unavailable: {exc}"}, 200
 
     def sign_in():
         try:
             log("[Calendar] Starting Google sign-in...")
-            gcal._get_creds(interactive=True)
+            creds = flow.run_local_server(port=8080, open_browser=True)
+            gcal._atomic_pickle_dump(creds, gcal.TOKEN_PATH)
             log("[Calendar] Google sign-in finished.")
         except Exception as exc:
             log(f"[Calendar] Google sign-in didn't finish: {exc}")
-            script = os.path.join(_config["base_dir"] or "", "setup_google.py")
-            if os.path.exists(script):
-                try:
-                    subprocess.Popen([sys.executable, script])
-                except OSError as start_error:
-                    log(f"[Calendar] couldn't start the Google setup helper: {start_error}")
 
     threading.Thread(target=sign_in, daemon=True).start()
-    return {"ok": True, "message": "Google sign-in opened in your browser"}, 200
+    return {
+        "ok": True,
+        "authUrl": auth_url,
+        "message": "Finish Google sign-in in the browser window that just opened.",
+    }, 200
+
+
+def create_event(body: Dict[str, Any]) -> Result:
+    summary = str(body.get("summary") or "").strip()
+    start_iso = str(body.get("startTime") or body.get("start_time_iso") or "").strip()
+    try:
+        duration_mins = max(5, min(720, int(body.get("durationMins") or body.get("duration_mins") or 60)))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "durationMins must be numeric"}, 400
+    if not summary or not start_iso:
+        return {"ok": False, "error": "summary and startTime are required"}, 400
+    msg = gcal.create_calendar_event(summary, start_iso, duration_mins)
+    if str(msg).startswith("Failed"):
+        return {"ok": False, "error": msg}, 400
+    return {"ok": True, "message": msg}, 200
 
 
 GET_ROUTES = {"/api/calendar/status": status}
@@ -112,4 +176,6 @@ POST_ROUTES = {
     "/api/calendar/today": today,
     "/api/calendar/upcoming": upcoming,
     "/api/calendar/connect": connect,
+    "/api/calendar/ical": connect_ical,
+    "/api/calendar/create": create_event,
 }

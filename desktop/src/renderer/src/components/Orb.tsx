@@ -69,23 +69,36 @@ export function Orb({ phase, level, size = 240 }: { phase: VoicePhase; level: nu
       ctx.stroke()
 
       if (p === 'thinking') {
-        const start = time * 3.2
+        const start = time * 3.4
         ctx.lineWidth = 3
-        ctx.strokeStyle = rgba(1)
+        ctx.strokeStyle = rgba(0.95)
         ctx.beginPath()
-        ctx.arc(c, c, base + 9, start, start + Math.PI * 0.55)
+        ctx.arc(c, c, base + 9, start, start + Math.PI * 0.58)
+        ctx.stroke()
+
+        // Counter-rotating fine inner spark arc
+        ctx.lineWidth = 1.4
+        ctx.strokeStyle = 'rgba(226, 132, 58, 0.7)'
+        ctx.beginPath()
+        ctx.arc(c, c, base + 15, -time * 2.1, -time * 2.1 + Math.PI * 0.32)
         ctx.stroke()
       }
 
       if (p === 'speaking') {
         for (let k = 0; k < 3; k++) {
-          const prog = ((time * 0.8 + k / 3) % 1)
-          ctx.lineWidth = 1.5
-          ctx.strokeStyle = rgba(0.5 * (1 - prog))
+          const prog = ((time * 0.85 + k / 3) % 1)
+          ctx.lineWidth = 1.6
+          ctx.strokeStyle = rgba(0.55 * (1 - prog))
           ctx.beginPath()
-          ctx.arc(c, c, base + 6 + prog * base * 0.6, 0, Math.PI * 2)
+          ctx.arc(c, c, base + 6 + prog * base * 0.65, 0, Math.PI * 2)
           ctx.stroke()
         }
+        // Subtle speech harmonic shimmer
+        ctx.lineWidth = 1.2
+        ctx.strokeStyle = 'rgba(226, 132, 58, 0.45)'
+        ctx.beginPath()
+        ctx.arc(c, c, base + 3 + smooth * 7 * Math.sin(time * 9), 0, Math.PI * 2)
+        ctx.stroke()
       }
 
       // Core.

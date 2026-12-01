@@ -1,30 +1,70 @@
 /**
- * Routines: voice-phrase action chains (Focus mode, Morning routine, Study mode, etc.)
- * plus a builder for custom routines persisted in workflows.py (/api/workflow/*).
+ * Routines: run built-in or user-created multi-step automation pipelines with a visual
+ * step builder (app launches, URLs, volume, focus timer, built-in music, spoken line).
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Play, Plus, Sparkles, Trash2, Workflow } from 'lucide-react'
+import {
+  AppWindow, ArrowDown, ArrowUp, Globe, Layers, Music2, Play, Plus,
+  Sparkles, Timer, Trash2, Volume2, MessageSquare,
+} from 'lucide-react'
 import { kalki } from '@/lib/bridge'
-import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
+import { useStore } from '@/state/store'
 
 interface RoutineItem {
   name: string
-  actions: string[][]
   aliases: string[]
-  custom?: boolean
+  actions: Array<Array<string | number>>
+  custom: boolean
 }
 
+type StepKind = 'open_app' | 'open_url' | 'set_volume' | 'focus_start' | 'play_music' | 'speak'
+interface DraftStep { id: string; kind: StepKind; value: string }
+
+const STEP_META: Array<{ kind: StepKind; label: string; placeholder: string; defaultVal: string; icon: typeof AppWindow }> = [
+  { kind: 'open_app', label: 'Launch App', placeholder: 'e.g. code, discord, chrome', defaultVal: 'code', icon: AppWindow },
+  { kind: 'open_url', label: 'Open URL', placeholder: 'https://github.com', defaultVal: 'https://', icon: Globe },
+  { kind: 'play_music', label: 'Play Music', placeholder: 'lofi hip hop / focus beats', defaultVal: 'lofi hip hop beats', icon: Music2 },
+  { kind: 'focus_start', label: 'Focus Timer', placeholder: 'Minutes (25)', defaultVal: '25', icon: Timer },
+  { kind: 'set_volume', label: 'Set Volume', placeholder: '0-100', defaultVal: '45', icon: Volume2 },
+  { kind: 'speak', label: 'Say Phrase', placeholder: 'Ready to lock in.', defaultVal: 'Routine armed.', icon: MessageSquare },
+]
+
+const STARTERS: Array<{ title: string; phrase: string; steps: Array<{ kind: StepKind; value: string }> }> = [
+  {
+    title: 'deep sprint',
+    phrase: 'deep sprint',
+    steps: [
+      { kind: 'open_app', value: 'code' },
+      { kind: 'play_music', value: 'lofi hip hop beats' },
+      { kind: 'focus_start', value: '45' },
+      { kind: 'speak', value: 'Sprint armed. Zero distractions.' },
+    ],
+  },
+  {
+    title: 'chill evening',
+    phrase: 'chill evening',
+    steps: [
+      { kind: 'set_volume', value: '35' },
+      { kind: 'play_music', value: 'chill jazz piano' },
+      { kind: 'speak', value: 'Evening chill mode ready.' },
+    ],
+  },
+]
+
 function describeAction(step: Array<string | number>): string {
-  const [kind, ...args] = step
-  if (kind === 'speak') return `Say "${args[0] ?? ''}"`
-  if (kind === 'open_app') return `Open ${args[0] ?? 'app'}`
-  if (kind === 'open_url') return `Open ${args[0] ?? 'link'}`
-  if (kind === 'set_volume') return `Set volume to ${args[0] ?? 50}%`
-  if (kind === 'kill_app') return `Close ${args[0] ?? 'app'}`
-  if (kind === 'set_state') return `Switch voice mood → ${args[0] ?? ''}`
-  if (kind === 'lock_pc') return 'Lock PC (requires approval)'
-  return [kind, ...args].join(' · ')
+  const [kind, arg] = step
+  switch (kind) {
+    case 'open_app': return `Open ${arg}`
+    case 'kill_app': return `Close ${arg}`
+    case 'open_url': return `Open ${String(arg).replace(/^https?:\/\//, '').slice(0, 32)}`
+    case 'set_volume': return `Volume ${arg}%`
+    case 'focus_start': return `${arg}m focus session`
+    case 'play_music': return `Play ${arg || 'music'}`
+    case 'speak': return `Say “${String(arg).slice(0, 34)}”`
+    case 'set_state': return `Enter ${arg} state`
+    default: return `${kind}${arg ? ` · ${arg}` : ''}`
+  }
 }
 
 export function RoutinesPage() {
@@ -33,10 +73,16 @@ export function RoutinesPage() {
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [phrase, setPhrase] = useState('')
-  const [speakText, setSpeakText] = useState('')
-  const [openApp, setOpenApp] = useState('')
-  const [openUrl, setOpenUrl] = useState('')
+  const [steps, setSteps] = useState<DraftStep[]>([
+    { id: 's1', kind: 'open_app', value: 'code' },
+    { id: 's2', kind: 'focus_start', value: '25' },
+  ])
   const [notice, setNotice] = useState('')
+
+  const flash = (msg: string) => {
+    setNotice(msg)
+    setTimeout(() => setNotice((m) => (m === msg ? '' : m)), 2800)
+  }
 
   const load = useCallback(async () => {
     if (!ready) return
@@ -44,29 +90,50 @@ export function RoutinesPage() {
     if (r.ok && Array.isArray(r.data?.routines)) setRoutines(r.data.routines)
   }, [ready])
 
-  useEffect(() => { void load() }, [load])
-
-  const flash = (msg: string) => {
-    setNotice(msg)
-    setTimeout(() => setNotice((m) => (m === msg ? '' : m)), 2400)
-  }
+  useEffect(() => {
+    void load()
+  }, [load])
 
   const runRoutine = async (mode: string) => {
     play('tick')
     const r = await kalki().post<{ ok?: boolean; result?: string; error?: string }>('/api/workflow', { mode })
-    if (r.ok) flash(`Triggered "${mode}"`)
-    else flash(r.data?.error || "Couldn't run routine")
+    flash(r.ok ? (r.data?.result || `Started ${mode}`) : (r.data?.error || 'Could not run routine'))
   }
 
-  const saveCustom = async () => {
+  const addStep = (kind: StepKind) => {
+    play('tick')
+    const meta = STEP_META.find((m) => m.kind === kind)!
+    setSteps((prev) => [...prev, { id: `${Date.now()}-${Math.random()}`, kind, value: meta.defaultVal }])
+  }
+
+  const moveStep = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta
+    if (nextIdx < 0 || nextIdx >= steps.length) return
+    setSteps((prev) => {
+      const copy = [...prev]
+      const [item] = copy.splice(index, 1)
+      copy.splice(nextIdx, 0, item)
+      return copy
+    })
+  }
+
+  const saveRoutine = async () => {
     const clean = name.trim().toLowerCase()
-    if (!clean) return
+    if (!clean) {
+      flash('Enter a routine name first')
+      return
+    }
     const actions: Array<Array<string | number>> = []
-    if (openApp.trim()) actions.push(['open_app', openApp.trim().toLowerCase()])
-    if (openUrl.trim()) actions.push(['open_url', openUrl.trim()])
-    if (speakText.trim()) actions.push(['speak', speakText.trim()])
+    for (const s of steps) {
+      const val = s.value.trim()
+      if (!val) continue
+      if (s.kind === 'set_volume') actions.push(['set_volume', Math.max(0, Math.min(100, Number(val) || 50))])
+      else if (s.kind === 'focus_start') actions.push(['focus_start', Math.max(5, Math.min(180, Number(val) || 25))])
+      else if (s.kind === 'open_app') actions.push(['open_app', val.toLowerCase()])
+      else actions.push([s.kind, val])
+    }
     if (actions.length === 0) {
-      flash('Add at least one action step')
+      flash('Add at least one step')
       return
     }
     play('tick')
@@ -77,66 +144,130 @@ export function RoutinesPage() {
     })
     if (r.ok) {
       setCreating(false)
-      setName(''); setPhrase(''); setSpeakText(''); setOpenApp(''); setOpenUrl('')
-      flash('Routine saved')
+      setName('')
+      setPhrase('')
+      flash(`Saved "${clean}" pipeline`)
       await load()
     }
   }
 
   return (
-    <div className="scroll-quiet flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-[920px] px-10 py-8 kl-content-in">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
+      <div className="mx-auto w-full max-w-[900px] space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="m-0 font-display text-[26px] font-semibold text-text">Routines</h1>
-            <p className="mt-1 text-[13px] text-mut">Say a phrase or click once to run multi-step PC and assistant automations.</p>
+            <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Routines & Pipelines</h1>
+            <p className="m-0 mt-1 text-[13px] text-mut">Chain apps, music, focus timers, and voice triggers into one command.</p>
           </div>
-          <div className="flex items-center gap-3">
-            {notice && <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{notice}</span>}
-            <button type="button" onClick={() => { play('tick'); setCreating((v) => !v) }}
-              className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-fil px-4 py-2 text-[13px] font-medium text-on-fil">
-              <Plus size={14} /> New routine
+          <div className="flex items-center gap-2">
+            {notice && <span className="surface-pill kl-toast-in rounded-full px-3 py-1 text-[12px] text-text">{notice}</span>}
+            <button type="button" onClick={() => { play('tick'); setCreating((c) => !c) }}
+              className="kl-btn-press inline-flex items-center gap-1.5 rounded-full bg-fil px-4 py-1.5 text-[12.5px] font-medium text-on-fil">
+              <Plus size={14} /> {creating ? 'Close Builder' : 'Build Routine'}
             </button>
           </div>
-        </div>
+        </header>
 
         {creating && (
-          <form onSubmit={(e) => { e.preventDefault(); void saveCustom() }} className="kl-content-in glass-card mb-6 space-y-3 p-5">
-            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Create custom routine</div>
-            <div className="grid gap-3 md:grid-cols-2">
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Routine name (e.g. deep work)"
-                className="rounded-xl border border-line bg-inset px-3.5 py-2 text-[13.5px] text-text outline-none focus:border-lst" />
-              <input value={phrase} onChange={(e) => setPhrase(e.target.value)} placeholder="Trigger phrase (e.g. let's lock in)"
-                className="rounded-xl border border-line bg-inset px-3.5 py-2 text-[13.5px] text-text outline-none focus:border-lst" />
-              <input value={openApp} onChange={(e) => setOpenApp(e.target.value)} placeholder="Open app (code, chrome, spotify, terminal)"
-                className="rounded-xl border border-line bg-inset px-3.5 py-2 text-[13px] text-text outline-none focus:border-lst" />
-              <input value={openUrl} onChange={(e) => setOpenUrl(e.target.value)} placeholder="Open URL (https://...)"
-                className="rounded-xl border border-line bg-inset px-3.5 py-2 text-[13px] text-text outline-none focus:border-lst" />
+          <form className="glass-card kl-popover-in space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); void saveRoutine() }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+                <Layers size={13} className="text-fil" /> Pipeline Builder
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-mut">Templates:</span>
+                {STARTERS.map((st) => (
+                  <button
+                    key={st.title}
+                    type="button"
+                    onClick={() => {
+                      play('tick')
+                      setName(st.title)
+                      setPhrase(st.phrase)
+                      setSteps(st.steps.map((s, idx) => ({ id: `${st.title}-${idx}`, kind: s.kind, value: s.value })))
+                    }}
+                    className="surface-pill rounded-full px-2.5 py-0.5 text-[11px] text-t2 capitalize hover:text-text"
+                  >
+                    {st.title}
+                  </button>
+                ))}
+              </div>
             </div>
-            <input value={speakText} onChange={(e) => setSpeakText(e.target.value)} placeholder="Say out loud when activated (optional)"
-              className="w-full rounded-xl border border-line bg-inset px-3.5 py-2 text-[13px] text-text outline-none focus:border-lst" />
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Routine name (e.g. evening flow)"
+                className="rounded-xl border border-subtle bg-raised px-3 py-2 text-[13px] text-text outline-none focus:border-lst" />
+              <input value={phrase} onChange={(e) => setPhrase(e.target.value)} placeholder="Voice trigger phrase (optional)"
+                className="rounded-xl border border-subtle bg-raised px-3 py-2 text-[13px] text-text outline-none focus:border-lst" />
+            </div>
+
+            {/* Ordered step pipeline */}
+            <div className="space-y-2">
+              <div className="text-[11.5px] font-medium text-t2">Steps executed in order ({steps.length})</div>
+              {steps.map((step, i) => {
+                const meta = STEP_META.find((m) => m.kind === step.kind)!
+                const Icon = meta.icon
+                return (
+                  <div key={step.id} className="surface-soft flex items-center gap-2 rounded-xl px-3 py-2">
+                    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-overlay font-mono text-[10.5px] text-fil">{i + 1}</span>
+                    <span className="inline-flex w-28 shrink-0 items-center gap-1.5 text-[12px] font-medium text-t2">
+                      <Icon size={13} className="text-fil" /> {meta.label}
+                    </span>
+                    <input
+                      value={step.value}
+                      onChange={(e) => setSteps((prev) => prev.map((x) => (x.id === step.id ? { ...x, value: e.target.value } : x)))}
+                      placeholder={meta.placeholder}
+                      className="min-w-0 flex-1 rounded-lg border border-subtle bg-void/60 px-2.5 py-1 text-[12.5px] text-text outline-none focus:border-lst"
+                    />
+                    <button type="button" onClick={() => moveStep(i, -1)} disabled={i === 0} aria-label="Move step up"
+                      className="grid size-6 place-items-center rounded text-mut hover:bg-float disabled:opacity-25"><ArrowUp size={12} /></button>
+                    <button type="button" onClick={() => moveStep(i, 1)} disabled={i === steps.length - 1} aria-label="Move step down"
+                      className="grid size-6 place-items-center rounded text-mut hover:bg-float disabled:opacity-25"><ArrowDown size={12} /></button>
+                    <button type="button" onClick={() => setSteps((prev) => prev.filter((x) => x.id !== step.id))} aria-label="Remove step"
+                      className="grid size-6 place-items-center rounded text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={12} /></button>
+                  </div>
+                )
+              })}
+
+              {/* Add Step Palette */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="mr-1 text-[11.5px] text-mut">Add step:</span>
+                {STEP_META.map(({ kind, label, icon: Icon }) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => addStep(kind)}
+                    className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] text-t2 hover:text-text"
+                  >
+                    <Icon size={11.5} className="text-fil" /> + {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setCreating(false)} className="surface-pill rounded-xl px-3.5 py-1.5 text-[12.5px] text-t2">Cancel</button>
-              <button type="submit" disabled={!name.trim()} className="rounded-xl bg-fil px-4 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-35">Save routine</button>
+              <button type="button" onClick={() => setCreating(false)}
+                className="surface-pill rounded-xl px-3.5 py-1.5 text-[12.5px] text-mut hover:text-text">Cancel</button>
+              <button type="submit" disabled={!name.trim() || steps.length === 0}
+                className="kl-btn-press rounded-xl bg-fil px-4 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-40">Save Routine</button>
             </div>
           </form>
         )}
 
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="kl-card-grid grid gap-3 sm:grid-cols-2">
           {routines.map((rt) => (
             <div key={rt.name} className="glass-card flex flex-col justify-between p-4">
               <div>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-[14.5px] font-medium capitalize text-text">
-                    <Workflow size={15} className="text-fil" />
-                    {rt.name}
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate font-display text-[15.5px] font-semibold capitalize text-text">{rt.name}</span>
+                    {rt.custom && <span className="rounded-full bg-fil/15 px-2 py-0.5 font-mono text-[10px] text-fil">Custom</span>}
+                  </div>
                   <div className="flex items-center gap-1.5">
                     {rt.custom && (
                       <button
                         type="button"
                         aria-label={`Delete ${rt.name}`}
-                        title="Delete custom routine"
                         onClick={() => {
                           play('tick')
                           void kalki().post('/api/workflow/custom/delete', { name: rt.name }).then(() => {
@@ -156,16 +287,16 @@ export function RoutinesPage() {
                   </div>
                 </div>
                 {rt.aliases.length > 0 && (
-                  <p className="mb-2.5 text-[12px] text-mut">Say “{rt.aliases[0]}”</p>
+                  <p className="mb-2.5 text-[12px] text-mut">Voice cue: “{rt.aliases[0]}”</p>
                 )}
-                <ul className="m-0 space-y-1 pl-0 text-[12px] text-t2">
-                  {rt.actions.slice(0, 5).map((step, i) => (
-                    <li key={i} className="flex items-center gap-1.5 list-none">
-                      <Sparkles size={11} className="shrink-0 text-faint" />
-                      <span className="truncate">{describeAction(step)}</span>
-                    </li>
+                <div className="flex flex-wrap gap-1.5">
+                  {rt.actions.slice(0, 6).map((step, i) => (
+                    <span key={i} className="inline-flex items-center gap-1 rounded-lg bg-overlay/80 px-2 py-1 text-[11.5px] text-t2">
+                      <Sparkles size={10} className="shrink-0 text-fil" />
+                      <span className="truncate max-w-[180px]">{describeAction(step)}</span>
+                    </span>
                   ))}
-                </ul>
+                </div>
               </div>
             </div>
           ))}

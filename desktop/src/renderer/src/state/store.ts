@@ -26,6 +26,8 @@ export interface Status {
   mailConfigured: boolean
   owner: string
   title: string
+  persona?: 'buddy' | 'savage' | 'calm' | string
+  roastMode?: boolean
   storeError: string
   cpu?: number
   ram?: number

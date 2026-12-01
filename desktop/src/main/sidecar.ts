@@ -256,6 +256,46 @@ export class Sidecar {
     }
   }
 
+  /** Stream audio bytes cleanly with X-KALKI-Token and optional Range header for HTML5 <audio>. */
+  async proxyAudio(videoId: string, rangeHeader?: string | null): Promise<Response> {
+    if (this.state.phase !== 'ready') return new Response('Sidecar offline', { status: 503 })
+    const hdrs: Record<string, string> = this.headers()
+    delete hdrs['Content-Type']
+    if (rangeHeader) hdrs.Range = rangeHeader
+    try {
+      const upstream = await fetch(`${this.baseUrl}/api/music/stream?videoId=${encodeURIComponent(videoId)}`, {
+        method: 'GET',
+        headers: hdrs,
+      })
+      const outHeaders = new Headers()
+      for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+        const val = upstream.headers.get(h)
+        if (val) outHeaders.set(h, val)
+      }
+      outHeaders.set('cache-control', 'no-store')
+      return new Response(upstream.body, { status: upstream.status, headers: outHeaders })
+    } catch {
+      return new Response('Stream unavailable', { status: 502 })
+    }
+  }
+
+  /** Fetch raw TTS audio bytes directly from /api/voice/speak_raw (skips base64/JSON overhead). */
+  async speakBytes(text: string): Promise<ArrayBuffer | null> {
+    if (this.state.phase !== 'ready' || !text.trim()) return null
+    try {
+      const res = await fetch(`${this.baseUrl}/api/voice/speak_raw`, {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify({ text: text.slice(0, 1500) }),
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (!res.ok) return null
+      return await res.arrayBuffer()
+    } catch {
+      return null
+    }
+  }
+
   /** POST /api/chat with stream: true, calling onFrame for each SSE data payload. */
   async stream(body: unknown, onFrame: (payload: Record<string, unknown>) => void, signal: AbortSignal): Promise<void> {
     const res = await fetch(`${this.baseUrl}/api/chat`, {

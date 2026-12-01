@@ -29,6 +29,8 @@ export interface Prefs {
   inputDeviceId: string
   outputDeviceId: string
   wakeWordEnabled: boolean
+  keepMicWarm: boolean
+  screenGuidePointer: boolean
   theme: 'dark' | 'light'
   crashReporting: boolean
 }
@@ -50,6 +52,8 @@ const DEFAULTS: Prefs = {
   inputDeviceId: '',
   outputDeviceId: '',
   wakeWordEnabled: false,
+  keepMicWarm: true,
+  screenGuidePointer: true,
   theme: 'dark',
   crashReporting: false,
 }
@@ -81,6 +85,8 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.inputDeviceId === 'string') out.inputDeviceId = v.inputDeviceId.slice(0, 128)
   if (typeof v.outputDeviceId === 'string') out.outputDeviceId = v.outputDeviceId.slice(0, 128)
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
+  if (typeof v.keepMicWarm === 'boolean') out.keepMicWarm = v.keepMicWarm
+  if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
   if (v.theme === 'dark' || v.theme === 'light') out.theme = v.theme
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
 

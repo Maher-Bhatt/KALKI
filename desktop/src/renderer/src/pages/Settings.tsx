@@ -353,6 +353,9 @@ export function SettingsPage() {
               <Row title="Wake word listener" hint="Keep background voice wake listener active.">
                 <Toggle label="Wake word listener" on={prefs.wakeWordEnabled} onChange={(v) => void toggleWakeWord(v)} />
               </Row>
+              <Row title="Keep microphone warm" hint="Hold microphone ready between turns so talking starts immediately with zero startup delay.">
+                <Toggle label="Keep microphone warm" on={prefs.keepMicWarm !== false} onChange={(v) => void setPref({ keepMicWarm: v })} />
+              </Row>
               <Row title="Interface sounds" hint="Soft cues when KALKI starts and stops listening, and when an answer is ready.">
                 <Toggle label="Interface sounds" on={prefs.sounds} onChange={(v) => void setPref({ sounds: v })} />
               </Row>
@@ -518,6 +521,10 @@ export function SettingsPage() {
               <Row title="Screen awareness" hint="Allow KALKI to inspect your active window and screen when you ask what is on screen.">
                 <Toggle label="Screen awareness" on={values.ALLOW_SCREEN_AWARENESS !== false}
                   onChange={(v) => void save({ ALLOW_SCREEN_AWARENESS: v })} />
+              </Row>
+              <Row title="Visual screen guide pointer" hint="Fly the companion pointer over highlighted UI buttons during step-by-step walkthroughs.">
+                <Toggle label="Visual screen guide pointer" on={prefs.screenGuidePointer !== false}
+                  onChange={(v) => void setPref({ screenGuidePointer: v })} />
               </Row>
             </Group>
 

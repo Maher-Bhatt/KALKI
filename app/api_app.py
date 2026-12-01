@@ -14,6 +14,7 @@ import events
 import runtime_security
 import search_fts
 import server as legacy_server
+import voice_turn
 
 MAX_BODY_BYTES = getattr(legacy_server.Handler, "MAX_BODY", 32 * 1024 * 1024)
 
@@ -143,6 +144,248 @@ def create_app() -> FastAPI:
         limit = body.get("limit", 20)
         payload = await anyio.to_thread.run_sync(search_fts.search_all, term, limit)
         return JSONResponse(payload)
+
+    @app.post("/api/voice/speak_raw")
+    async def voice_speak_raw(request: Request) -> Response:
+        raw = await request.body()
+        if len(raw) > 32_768:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413)
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+        text = str(body.get("text") or "").strip()
+        if not text:
+            return JSONResponse({"ok": False, "error": "text required"}, status_code=400)
+        data, mime, provider, err = await anyio.to_thread.run_sync(voice_turn.speech_audio_bytes, text)
+        if data is None:
+            return JSONResponse({"ok": False, "error": err or "Speech unavailable"}, status_code=503)
+        return Response(
+            content=data,
+            media_type=mime,
+            headers={"X-KALKI-TTS-Provider": provider, "Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/guide/state")
+    async def guide_state_route() -> Dict[str, Any]:
+        import screen_guide
+        return screen_guide.guide.state()
+
+    @app.post("/api/guide/start")
+    async def guide_start_route(request: Request) -> Response:
+        import screen_guide
+        raw = await request.body()
+        if len(raw) > 32_768:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413)
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+        goal = str(body.get("goal") or "").strip()
+        if not goal:
+            return JSONResponse({"ok": False, "error": "goal required"}, status_code=400)
+        bounds = body.get("displayBounds") if isinstance(body.get("displayBounds"), dict) else None
+        snap = await anyio.to_thread.run_sync(
+            lambda: screen_guide.guide.start(goal, display_bounds=bounds, blocking=bool(body.get("blocking", False)))
+        )
+        return JSONResponse({"ok": True, **snap})
+
+    @app.post("/api/guide/next")
+    async def guide_next_route(request: Request) -> Response:
+        import screen_guide
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        reason = str(body.get("reason") or "manual")
+        bounds = body.get("displayBounds") if isinstance(body.get("displayBounds"), dict) else None
+        snap = await anyio.to_thread.run_sync(
+            lambda: screen_guide.guide.advance(reason=reason, display_bounds=bounds, blocking=bool(body.get("blocking", False)))
+        )
+        return JSONResponse({"ok": True, **snap})
+
+    @app.post("/api/guide/stop")
+    async def guide_stop_route() -> Dict[str, Any]:
+        import screen_guide
+        return {"ok": True, **screen_guide.guide.stop(reason="user")}
+
+    @app.post("/api/security/check_link")
+    async def security_check_link_route(request: Request) -> Response:
+        import webscan
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        url = str(body.get("url") or "").strip() if isinstance(body, dict) else ""
+        if not url:
+            return JSONResponse({"ok": False, "error": "url required"}, status_code=400)
+        res = await anyio.to_thread.run_sync(webscan.check_link_safety, url)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.post("/api/email/test")
+    async def email_test_route() -> Response:
+        import mail as mailmod
+
+        def _probe() -> Dict[str, Any]:
+            m = None
+            try:
+                m = mailmod._connect()
+                m.select("inbox")
+                status, msgs = m.search(None, "UNSEEN")
+                unread = len(msgs[0].split()) if status == "OK" and msgs and msgs[0] else 0
+                return {"ok": True, "message": f"Connected — {unread} unread message(s) in Inbox.", "unread": unread}
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+            finally:
+                if m:
+                    try:
+                        m.logout()
+                    except Exception as exc:
+                        _ = exc
+
+        res = await anyio.to_thread.run_sync(_probe)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.post("/api/music/volume")
+    async def music_volume_route(request: Request) -> Response:
+        import orchestrator
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        try:
+            vol = int(body.get("volume", 85)) if isinstance(body, dict) else 85
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": "volume must be numeric"}, status_code=400)
+        return JSONResponse(orchestrator.set_music_volume(vol))
+
+    @app.get("/api/music/stream")
+    async def music_stream_route(videoId: str = "", request: Request = None) -> Response:  # type: ignore[assignment]
+        import urllib.request as _urlreq
+        import urllib.error as _urlerr
+        import orchestrator
+
+        info = await anyio.to_thread.run_sync(orchestrator.resolve_audio_stream_info, videoId)
+        if not info or not info.get("url"):
+            return JSONResponse({"ok": False, "error": "No stream available"}, status_code=404)
+
+        target_url = info["url"]
+        req_headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        rng = request.headers.get("range") if request else None
+        if rng:
+            req_headers["Range"] = rng
+
+        try:
+            upstream = await anyio.to_thread.run_sync(
+                lambda: _urlreq.urlopen(_urlreq.Request(target_url, headers=req_headers), timeout=15)
+            )
+        except (_urlerr.HTTPError, _urlerr.URLError, OSError) as exc:
+            # Fallback to curated radio stream if YouTube CDN URL rejects/expires
+            fb = orchestrator.BUILTIN_AUDIO_FALLBACKS[0]
+            try:
+                upstream = await anyio.to_thread.run_sync(
+                    lambda: _urlreq.urlopen(_urlreq.Request(fb["url"], headers={"User-Agent": "KALKI-Desktop/2.0"}), timeout=12)
+                )
+            except Exception as fb_exc:
+                return JSONResponse({"ok": False, "error": f"Audio stream failed: {exc} / {fb_exc}"}, status_code=502)
+
+        resp_headers: Dict[str, str] = {"Cache-Control": "no-store", "Accept-Ranges": "bytes"}
+        for hdr in ("Content-Range", "Content-Length"):
+            val = upstream.headers.get(hdr)
+            if val:
+                resp_headers[hdr] = val
+        media_type = upstream.headers.get("Content-Type") or info.get("mime") or "audio/mpeg"
+        status_code = getattr(upstream, "status", 200) or 200
+
+        def _iter_bytes():
+            try:
+                while True:
+                    chunk = upstream.read(32768)
+                    if not chunk:
+                        break
+                    yield chunk
+            finally:
+                try:
+                    upstream.close()
+                except Exception as exc:
+                    _ = exc
+
+        return StreamingResponse(_iter_bytes(), status_code=status_code, media_type=media_type, headers=resp_headers)
+
+    @app.get("/api/system/volume")
+    async def system_volume_get() -> Dict[str, Any]:
+        return {"ok": True, "level": legacy_server.get_volume(), "muted": legacy_server.get_mute()}
+
+    @app.post("/api/system/volume")
+    async def system_volume_set(request: Request) -> Response:
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if isinstance(body, dict) and "muted" in body:
+            ok = await anyio.to_thread.run_sync(legacy_server.set_mute, bool(body["muted"]))
+            return JSONResponse({"ok": ok, "muted": legacy_server.get_mute(), "level": legacy_server.get_volume()})
+        try:
+            level = max(0, min(100, int((body or {}).get("level", 50))))
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": "level must be 0..100"}, status_code=400)
+        ok = await anyio.to_thread.run_sync(legacy_server.set_volume, level)
+        return JSONResponse({"ok": ok, "level": legacy_server.get_volume() or level, "muted": legacy_server.get_mute()}, status_code=200 if ok else 500)
+
+    @app.get("/api/system/brightness")
+    async def system_brightness_get() -> Dict[str, Any]:
+        val = await anyio.to_thread.run_sync(legacy_server.get_brightness)
+        return {"ok": val is not None, "level": val, "supported": val is not None}
+
+    @app.post("/api/system/brightness")
+    async def system_brightness_set(request: Request) -> Response:
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        try:
+            level = max(0, min(100, int((body or {}).get("level", 50))))
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": "level must be 0..100"}, status_code=400)
+        ok, msg = await anyio.to_thread.run_sync(legacy_server.set_brightness, level)
+        return JSONResponse({"ok": ok, "level": level, "message": msg}, status_code=200 if ok else 400)
+
+    @app.post("/api/greeting/startup")
+    async def api_greeting_startup(request: Request) -> JSONResponse:
+        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        reason = str(body.get("reason") or "boot")[:24]
+        try:
+            hidden_sec = float(body.get("hiddenSec") or 0.0)
+        except Exception:
+            hidden_sec = 0.0
+        import persona as _persona
+        g = await anyio.to_thread.run_sync(
+            _persona.startup_greeting, legacy_server.config, reason, hidden_sec
+        )
+        enabled = bool(getattr(legacy_server.config, "GREET_ON_START", True))
+        quiet = bool(getattr(legacy_server.config, "QUIET_HOURS_ENABLED", False))
+        should_speak = enabled and not quiet and bool(body.get("speak", True))
+        legacy_server.events.publish("greeting", {"text": g["text"], "mood": g["mood"], "reason": g["reason"]})
+        return JSONResponse({"ok": True, "enabled": enabled, "shouldSpeak": should_speak, **g})
 
     @app.post("/api/chat")
     async def chat_route(request: Request) -> Response:

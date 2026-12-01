@@ -83,9 +83,23 @@ def _init_com():
 
 
 def _press_key(key):
+    """Simulate a Windows hardware media key cleanly via Win32 user32.keybd_event."""
+    import os
+    if os.name != "nt":
+        return False
+    vk_map = {
+        "playpause": 0xB3,   # VK_MEDIA_PLAY_PAUSE
+        "nexttrack": 0xB0,   # VK_MEDIA_NEXT_TRACK
+        "prevtrack": 0xB1,   # VK_MEDIA_PREV_TRACK
+        "stop": 0xB2,        # VK_MEDIA_STOP
+    }
+    vk = vk_map.get(str(key or "").lower())
+    if not vk:
+        return False
     try:
-        import pyautogui
-        pyautogui.press(key)
+        import ctypes
+        ctypes.windll.user32.keybd_event(vk, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(vk, 0, 2, 0)
         return True
     except Exception:
         return False

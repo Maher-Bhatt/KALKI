@@ -18,6 +18,7 @@ import { SettingsPage } from '@/pages/Settings'
 import { OnboardingPage } from '@/pages/OnboardingPage'
 import { NotchWindow } from '@/notch/NotchWindow'
 import { PetWindow } from '@/pet/PetWindow'
+import { PointerOverlay } from '@/pointer/PointerOverlay'
 import { AuthWindow } from '@/pages/AuthWindow'
 
 const params = new URLSearchParams(location.search)
@@ -148,6 +149,8 @@ if (win === 'auth') {
   root.render(<StrictMode><NotchWindow /></StrictMode>)
 } else if (win === 'pet') {
   root.render(<StrictMode><PetWindow /></StrictMode>)
+} else if (win === 'pointer') {
+  root.render(<StrictMode><PointerOverlay /></StrictMode>)
 } else {
   startStore()
   root.render(<StrictMode><MainApp /></StrictMode>)

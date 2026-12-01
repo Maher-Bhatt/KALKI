@@ -22,7 +22,7 @@ import './pet.css'
 const SLEEP_AFTER_S = 120
 const CLICK_MS = 260
 const DRAG_PX = 5
-const PET_W = 300
+const PET_W = 280
 /** Drop with the cursor this close to the top-centre and the pet curls up in the notch. */
 const DOCK_ZONE = { top: 48, halfWidth: 160 }
 
@@ -46,6 +46,7 @@ export function PetWindow() {
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [bubble, setBubble] = useState<string>('')
   const [mouth, setMouth] = useState(0)
+  const [guideHandoff, setGuideHandoff] = useState(false)
 
   const busy = useRef(false) // a habit, walk, drag or reaction is playing
   const asleep = useRef(false)
@@ -65,7 +66,24 @@ export function PetWindow() {
     const offPrefs = k.prefs.onChange((p) => { setPrefs(p); setSoundsEnabled(p.sounds) })
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
-    const offUndock = k.pet.onUndocked(() => { play('whooshOut'); void act('drop', 600) })
+    const offGuide = k.guide?.onState((g) => {
+      if (g.active && (prefs?.screenGuidePointer ?? true)) {
+        setPose('dash')
+        setGuideHandoff(true)
+      } else {
+        setGuideHandoff((was) => {
+          if (was) void act('drop', 560)
+          return false
+        })
+      }
+    }) ?? (() => {})
+    const offUndock = k.pet.onUndocked(() => {
+      dragging.current = false
+      lockOverlayHit(false)
+      setTilt(0)
+      play('whooshOut')
+      void act('drop', 600)
+    })
     const offCue = k.pet.onCue(({ pose: nextPose, text }) => {
       if (nextPose && !dragging.current) {
         void act(nextPose as Pose, nextPose === 'dance' ? 6500 : 4200)
@@ -74,6 +92,12 @@ export function PetWindow() {
     })
     const offEvents = k.events.on((ev) => {
       if (dragging.current || onboarding) return
+      if (ev.type === 'greeting' && ev.data && typeof ev.data === 'object') {
+        const g = ev.data as { text?: string; mood?: string }
+        void act(g.mood === 'savage' ? 'smirk' : 'wave', 3600)
+        if (g.text) say(g.text, 4800)
+        return
+      }
       if (ev.type === 'screen_watch' && ev.data && typeof ev.data === 'object') {
         const d = ev.data as { active?: boolean; window?: string }
         if (d.active) {
@@ -106,7 +130,7 @@ export function PetWindow() {
     })
     play('whooshIn')
     const settle = setTimeout(() => setPose('idle'), 950)
-    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCue(); offEvents(); offCarry(); clearTimeout(settle) }
+    return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); clearTimeout(settle) }
   }, [])
 
   const say = useCallback((text: string, ms = 6000) => {
@@ -219,18 +243,31 @@ export function PetWindow() {
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button === 2) { kalki().pet.menu(); return }
     if (e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
+    const el = e.currentTarget
+    try { el.setPointerCapture(e.pointerId) } catch { /* capture is optional */ }
     const offX = e.screenX - window.screenX
     const offY = e.screenY - window.screenY
     const start = { x: e.screenX, y: e.screenY }
     let moved = false
+    let finished = false
     let lastX = e.screenX
     let lastT = performance.now()
     let lean = 0
     let end = { x: e.screenX, y: e.screenY }
-    const el = e.currentTarget
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancelDrag)
+      window.removeEventListener('blur', cancelDrag)
+      el.removeEventListener('lostpointercapture', cancelDrag)
+      try {
+        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
+      } catch { /* ignore */ }
+    }
 
     const move = (ev: PointerEvent) => {
+      if (finished) return
       if (!moved && Math.hypot(ev.screenX - start.x, ev.screenY - start.y) < DRAG_PX) return
       if (!moved) {
         moved = true
@@ -247,12 +284,33 @@ export function PetWindow() {
       end = { x: ev.screenX, y: ev.screenY }
       lean = lean * 0.75 + Math.max(-40, Math.min(40, -vx * 3)) * 0.25
       setTilt(lean)
-      kalki().pet.moveTo(ev.screenX - offX, ev.screenY - offY)
+      kalki().pet.moveTo(Math.round(ev.screenX - offX), Math.round(ev.screenY - offY))
     }
+
+    const cancelDrag = () => {
+      if (finished) return
+      finished = true
+      cleanup()
+      const wasMoved = moved
+      dragging.current = false
+      lockOverlayHit(false)
+      setTilt(0)
+      if (wasMoved) {
+        kalki().pet.savePosition()
+        void act('drop', 420)
+      }
+    }
+
     const up = async () => {
-      el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', up)
-      if (!moved) { onClick(); return }
+      if (finished) return
+      finished = true
+      cleanup()
+      if (!moved) {
+        dragging.current = false
+        lockOverlayHit(false)
+        onClick()
+        return
+      }
       dragging.current = false
       lockOverlayHit(false)
       setTilt(0)
@@ -271,8 +329,12 @@ export function PetWindow() {
       kalki().pet.savePosition()
       void act('drop', 560)
     }
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
+
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancelDrag)
+    window.addEventListener('blur', cancelDrag)
+    el.addEventListener('lostpointercapture', cancelDrag)
   }
 
   const onClick = () => {
@@ -298,7 +360,7 @@ export function PetWindow() {
   const showBubble = !!bubble
   const compMode = prefs?.companionMode ?? 'pet'
   const interactionOnly = compMode === 'interaction'
-  const visibleNow = !interactionOnly || voiceActive || showBubble || dragging.current
+  const visibleNow = (!interactionOnly || voiceActive || showBubble || dragging.current) && !guideHandoff
   const orbPhase: VoicePhase = voice.phase === 'listening'
     ? 'listening'
     : voice.phase === 'speaking'
@@ -308,7 +370,7 @@ export function PetWindow() {
         : 'ready'
 
   return (
-    <div className={`fixed inset-0 flex select-none flex-col items-center justify-end transition-opacity duration-200 ${visibleNow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+    <div className={`fixed inset-0 flex select-none flex-col items-center justify-end transition-all duration-200 ${guideHandoff ? 'pet-handoff' : visibleNow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
       {showBubble && (
         <div data-hit className="pet-bubble mb-1 w-[260px] rounded-2xl border border-white/10 bg-[#121212]/95 px-4 py-3 text-[13px] leading-5 text-[#ededed] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           <p className="m-0">{bubble}</p>
@@ -316,10 +378,10 @@ export function PetWindow() {
       )}
       {visibleNow && (
         <div data-hit onPointerDown={onPointerDown} onContextMenu={(e) => e.preventDefault()}
-          className="cursor-grab active:cursor-grabbing" aria-label="KALKI companion. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
+          className="cursor-grab p-2 active:cursor-grabbing" aria-label="KALKI companion. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
           {compMode === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} size={112} /></div>
-            : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={120} />}
+            : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={116} />}
         </div>
       )}
     </div>

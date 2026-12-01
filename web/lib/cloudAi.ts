@@ -6,8 +6,11 @@ import "server-only";
  */
 
 export interface ChatMessage {
-  role: "system" | "user" | "assistant";
+  role: "system" | "user" | "assistant" | "tool";
   content: string;
+  tool_calls?: unknown[];
+  tool_call_id?: string;
+  name?: string;
 }
 
 interface Candidate {
@@ -15,6 +18,7 @@ interface Candidate {
   url: string;
   model: string;
   key: string;
+  disableThinking?: boolean;
 }
 
 function parseKeys(...rawValues: Array<string | undefined>): string[] {
@@ -61,6 +65,7 @@ function candidates(fast: boolean): Candidate[] {
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
       model: "gemini-2.5-flash",
       key,
+      disableThinking: fast,
     });
   }
   return out;
@@ -70,8 +75,14 @@ function sseLine(payload: Record<string, unknown>): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`);
 }
 
-function extractSseContent(rawEvent: string): { token: string; done: boolean; totalTokens?: number } {
+function extractSseContent(rawEvent: string): {
+  token: string;
+  toolCalls: Array<Record<string, unknown>>;
+  done: boolean;
+  totalTokens?: number;
+} {
   let token = "";
+  const toolCalls: Array<Record<string, unknown>> = [];
   let done = false;
   let totalTokens: number | undefined;
   for (const line of rawEvent.split(/\r?\n/)) {
@@ -84,26 +95,33 @@ function extractSseContent(rawEvent: string): { token: string; done: boolean; to
     }
     try {
       const parsed = JSON.parse(body) as {
-        choices?: Array<{ delta?: { content?: string } }>;
+        choices?: Array<{ delta?: { content?: string; tool_calls?: Array<Record<string, unknown>> } }>;
         usage?: { total_tokens?: number };
       };
-      const delta = parsed.choices?.[0]?.delta?.content;
-      if (typeof delta === "string" && delta) token += delta;
+      const delta = parsed.choices?.[0]?.delta;
+      if (typeof delta?.content === "string" && delta.content) token += delta.content;
+      if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0) toolCalls.push(...delta.tool_calls);
       if (typeof parsed.usage?.total_tokens === "number") totalTokens = parsed.usage.total_tokens;
     } catch {
       // Skip malformed chunk.
     }
   }
-  return { token, done, totalTokens };
+  return { token, toolCalls, done, totalTokens };
 }
 
 /**
- * Connect to upstream providers in order until one emits at least one token, then
+ * Connect to upstream providers in order until one emits content or tool calls, then
  * return a clean SSE ReadableStream for the desktop client.
  */
 export async function startCloudChatStream(
   messages: ChatMessage[],
-  opts: { fast?: boolean; maxTokens?: number; onDone?: (tokensUsed: number) => Promise<void> | void },
+  opts: {
+    fast?: boolean;
+    maxTokens?: number;
+    tools?: unknown[];
+    toolChoice?: unknown;
+    onDone?: (tokensUsed: number) => Promise<void> | void;
+  },
 ): Promise<{ model: string; stream: ReadableStream<Uint8Array> } | null> {
   const list = candidates(!!opts.fast);
   if (list.length === 0) return null;
@@ -115,19 +133,26 @@ export async function startCloudChatStream(
     const timeout = setTimeout(() => controller.abort(), 25_000);
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
+      const reqBody: Record<string, unknown> = {
+        model: cand.model,
+        messages,
+        max_tokens: opts.maxTokens ?? 1024,
+        temperature: 0.7,
+        stream: true,
+      };
+      if (cand.disableThinking) reqBody.reasoning_effort = "none";
+      if (Array.isArray(opts.tools) && opts.tools.length > 0) {
+        reqBody.tools = opts.tools;
+        if (opts.toolChoice !== undefined) reqBody.tool_choice = opts.toolChoice;
+      }
+
       const res = await fetch(cand.url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${cand.key}`,
         },
-        body: JSON.stringify({
-          model: cand.model,
-          messages,
-          max_tokens: opts.maxTokens ?? 1024,
-          temperature: 0.7,
-          stream: true,
-        }),
+        body: JSON.stringify(reqBody),
         signal: controller.signal,
       });
 
@@ -140,11 +165,12 @@ export async function startCloudChatStream(
       const decoder = new TextDecoder();
       let buffer = "";
       let firstToken = "";
+      const firstTools: Array<Record<string, unknown>> = [];
       let upstreamDone = false;
       let reportedTokens: number | undefined;
 
-      // Read until we get our first real token so provider failovers stay invisible.
-      while (!firstToken && !upstreamDone) {
+      // Read until we get our first real token or tool call so provider failovers stay invisible.
+      while (!firstToken && firstTools.length === 0 && !upstreamDone) {
         const { value, done } = await reader.read();
         if (done) {
           upstreamDone = true;
@@ -158,11 +184,12 @@ export async function startCloudChatStream(
           const parsed = extractSseContent(ev);
           if (parsed.totalTokens !== undefined) reportedTokens = parsed.totalTokens;
           if (parsed.token) firstToken += parsed.token;
+          if (parsed.toolCalls.length > 0) firstTools.push(...parsed.toolCalls);
           if (parsed.done) upstreamDone = true;
         }
       }
 
-      if (!firstToken) {
+      if (!firstToken && firstTools.length === 0) {
         clearTimeout(timeout);
         await reader.cancel().catch(() => {});
         continue;
@@ -175,7 +202,8 @@ export async function startCloudChatStream(
       const stream = new ReadableStream<Uint8Array>({
         async start(streamCtrl) {
           try {
-            streamCtrl.enqueue(sseLine({ token: firstToken }));
+            if (firstTools.length > 0) streamCtrl.enqueue(sseLine({ tool_calls: firstTools }));
+            if (firstToken) streamCtrl.enqueue(sseLine({ token: firstToken }));
             if (!upstreamDone) {
               for (;;) {
                 const { value, done } = await activeReader.read();
@@ -187,6 +215,9 @@ export async function startCloudChatStream(
                   buffer = buffer.slice(cut + 2);
                   const parsed = extractSseContent(ev);
                   if (parsed.totalTokens !== undefined) reportedTokens = parsed.totalTokens;
+                  if (parsed.toolCalls.length > 0) {
+                    streamCtrl.enqueue(sseLine({ tool_calls: parsed.toolCalls }));
+                  }
                   if (parsed.token) {
                     replyChars += parsed.token.length;
                     streamCtrl.enqueue(sseLine({ token: parsed.token }));
@@ -271,6 +302,90 @@ export async function cloudSpeak(text: string): Promise<ArrayBuffer | null> {
       return await res.arrayBuffer();
     } catch {
       // Try next key.
+    }
+  }
+  return null;
+}
+
+export async function cloudVision(
+  imageBase64: string,
+  prompt: string,
+  opts: { system?: string; mimeType?: string; jsonMode?: boolean; maxTokens?: number } = {},
+): Promise<{ content: string; model: string; totalTokens?: number } | null> {
+  const mime = opts.mimeType === "image/png" || opts.mimeType === "image/webp" ? opts.mimeType : "image/jpeg";
+  const maxTokens = Math.min(2048, Math.max(128, Math.floor(opts.maxTokens ?? 900)));
+  const messages: Array<Record<string, unknown>> = [];
+  if (opts.system) {
+    messages.push({ role: "system", content: opts.system.slice(0, 4000) });
+  }
+  messages.push({
+    role: "user",
+    content: [
+      { type: "text", text: prompt.slice(0, 4000) },
+      { type: "image_url", image_url: { url: `data:${mime};base64,${imageBase64}` } },
+    ],
+  });
+
+  const visionCandidates: Candidate[] = [];
+  for (const key of geminiKeys()) {
+    visionCandidates.push({
+      provider: "gemini",
+      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      model: "gemini-2.5-flash",
+      key,
+      disableThinking: true,
+    });
+  }
+  for (const key of groqKeys()) {
+    visionCandidates.push({
+      provider: "groq",
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      model: "meta-llama/llama-4-scout-17b-16e-instruct",
+      key,
+    });
+    visionCandidates.push({
+      provider: "groq",
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      model: "meta-llama/llama-4-maverick-17b-128e-instruct",
+      key,
+    });
+  }
+
+  for (const cand of visionCandidates) {
+    try {
+      const payload: Record<string, unknown> = {
+        model: cand.model,
+        messages,
+        max_tokens: maxTokens,
+        temperature: opts.jsonMode ? 0.15 : 0.35,
+      };
+      if (cand.disableThinking) payload.reasoning_effort = "none";
+      if (opts.jsonMode) payload.response_format = { type: "json_object" };
+
+      const res = await fetch(cand.url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${cand.key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: unknown } }>;
+        usage?: { total_tokens?: number };
+      };
+      const text = data.choices?.[0]?.message?.content;
+      if (typeof text === "string" && text.trim()) {
+        return {
+          content: text.trim(),
+          model: `kalki-cloud (${cand.model})`,
+          totalTokens: typeof data.usage?.total_tokens === "number" ? data.usage.total_tokens : undefined,
+        };
+      }
+    } catch {
+      // Try next vision candidate.
     }
   }
   return null;
