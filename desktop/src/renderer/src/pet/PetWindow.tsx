@@ -14,8 +14,9 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type VoiceState } from '@/lib/bridge'
 import { play, setSoundsEnabled } from '@/audio/sfx'
+import type { VoicePhase } from '@/lib/voicePhase'
+import { Orb } from '@/components/Orb'
 import { Mascot, type Pose } from './Mascot'
-import { Onboarding } from './Onboarding'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -65,6 +66,27 @@ export function PetWindow() {
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
     const offUndock = k.pet.onUndocked(() => { play('whooshOut'); void act('drop', 600) })
+    const offCue = k.pet.onCue(({ pose: nextPose, text }) => {
+      if (nextPose && !dragging.current) {
+        void act(nextPose as Pose, nextPose === 'dance' ? 6500 : 4200)
+      }
+      if (text) say(text, 4500)
+    })
+    const offEvents = k.events.on((ev) => {
+      if (dragging.current || onboarding) return
+      if (ev.type === 'screen_watch' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { active?: boolean; window?: string }
+        if (d.active) {
+          void act('work', 2400)
+          say(d.window ? `Looking at ${d.window.slice(0, 32)}…` : 'Looking at screen…', 2500)
+        }
+      } else if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { action?: string }
+        if (d.action === 'play' && !busy.current) {
+          void act('dance', 3600)
+        }
+      }
+    })
     // Carried out of the notch by the main process: dangle and swing, then land.
     let lean = 0
     const offCarry = k.pet.onCarry(({ carrying, vx }) => {
@@ -84,7 +106,7 @@ export function PetWindow() {
     })
     play('whooshIn')
     const settle = setTimeout(() => setPose('idle'), 950)
-    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCarry(); clearTimeout(settle) }
+    return () => { offPrefs(); offVoice(); offHits(); offUndock(); offCue(); offEvents(); offCarry(); clearTimeout(settle) }
   }, [])
 
   const say = useCallback((text: string, ms = 6000) => {
@@ -238,7 +260,7 @@ export function PetWindow() {
       if (where) {
         const screenCentre = where.area.x + where.area.width / 2
         const nearNotch = end.y <= where.area.y + DOCK_ZONE.top && Math.abs(end.x - screenCentre) < DOCK_ZONE.halfWidth
-        if (nearNotch && !onboarding) {
+        if (nearNotch) {
           play('whooshIn')
           kalki().pet.dock()
           setPose('idle')
@@ -273,20 +295,33 @@ export function PetWindow() {
     }, CLICK_MS)
   }
 
-  const showBubble = onboarding || !!bubble
+  const showBubble = !!bubble
+  const compMode = prefs?.companionMode ?? 'pet'
+  const interactionOnly = compMode === 'interaction'
+  const visibleNow = !interactionOnly || voiceActive || showBubble || dragging.current
+  const orbPhase: VoicePhase = voice.phase === 'listening'
+    ? 'listening'
+    : voice.phase === 'speaking'
+      ? 'speaking'
+      : (voice.phase === 'thinking' || voice.phase === 'transcribing')
+        ? 'thinking'
+        : 'ready'
+
   return (
-    <div className="fixed inset-0 flex select-none flex-col items-center justify-end">
+    <div className={`fixed inset-0 flex select-none flex-col items-center justify-end transition-opacity duration-200 ${visibleNow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
       {showBubble && (
         <div data-hit className="pet-bubble mb-1 w-[260px] rounded-2xl border border-white/10 bg-[#121212]/95 px-4 py-3 text-[13px] leading-5 text-[#ededed] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
-          {onboarding && prefs
-            ? <Onboarding prefs={prefs} voice={voice} setPose={setPose} setMouth={setMouth} />
-            : <p className="m-0">{bubble}</p>}
+          <p className="m-0">{bubble}</p>
         </div>
       )}
-      <div data-hit onPointerDown={onPointerDown} onContextMenu={(e) => e.preventDefault()}
-        className="cursor-grab active:cursor-grabbing" aria-label="KALKI pet. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
-        <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={120} />
-      </div>
+      {visibleNow && (
+        <div data-hit onPointerDown={onPointerDown} onContextMenu={(e) => e.preventDefault()}
+          className="cursor-grab active:cursor-grabbing" aria-label="KALKI companion. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
+          {compMode === 'orb'
+            ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} size={112} /></div>
+            : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={120} />}
+        </div>
+      )}
     </div>
   )
 }

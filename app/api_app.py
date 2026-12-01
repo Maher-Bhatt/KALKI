@@ -1,0 +1,427 @@
+"""FastAPI + WebSocket sidecar application preserving KALKI's local security contract."""
+
+import asyncio
+import json
+import threading
+import time
+from typing import Any, Dict, List
+
+import anyio
+from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, StreamingResponse
+
+import events
+import runtime_security
+import search_fts
+import server as legacy_server
+
+MAX_BODY_BYTES = getattr(legacy_server.Handler, "MAX_BODY", 32 * 1024 * 1024)
+
+
+def _request_port(scope: Dict[str, Any]) -> int:
+    srv = scope.get("server")
+    if isinstance(srv, (tuple, list)) and len(srv) >= 2 and srv[1]:
+        try:
+            return int(srv[1])
+        except (TypeError, ValueError):
+            return int(getattr(legacy_server.config, "PORT", 5050))
+    return int(getattr(legacy_server.config, "PORT", 5050))
+
+
+def _own_authorities(port: int) -> set:
+    return {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+
+
+def _host_allowed(headers: Any, port: int) -> bool:
+    host = (headers.get("host") or "").strip().lower()
+    return host in _own_authorities(port)
+
+
+def _origin_allowed(headers: Any, port: int) -> bool:
+    origin = headers.get("origin")
+    if origin is None:
+        return True
+    return origin.strip().lower() in {f"http://{a}" for a in _own_authorities(port)}
+
+
+def _extract_token(headers: Any, query_params: Any = None) -> str:
+    candidate = headers.get(runtime_security.TOKEN_HEADER.lower()) or headers.get(runtime_security.TOKEN_HEADER) or ""
+    if not candidate and query_params is not None:
+        candidate = query_params.get("token") or ""
+    if not candidate:
+        cookie = headers.get("cookie") or ""
+        for item in cookie.split(";"):
+            name, sep, value = item.strip().partition("=")
+            if sep and name == runtime_security.TOKEN_COOKIE:
+                candidate = value
+                break
+    return candidate
+
+
+def _is_public_path(path: str) -> bool:
+    return path in legacy_server.Handler.PUBLIC_GET_PATHS or path.startswith("/assets/")
+
+
+def _cors_headers(origin: str | None, port: int) -> Dict[str, str]:
+    headers = {
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, X-KALKI-Token",
+    }
+    if origin is not None and origin.strip().lower() in {f"http://{a}" for a in _own_authorities(port)}:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Vary"] = "Origin"
+    return headers
+
+
+def _client_ip_from_scope(scope: Dict[str, Any]) -> str:
+    client = scope.get("client")
+    if isinstance(client, (tuple, list)) and client:
+        return str(client[0])
+    return "127.0.0.1"
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="KALKI Sidecar API", version="2.0.0")
+    legacy_server.events.set_status_builder(legacy_server.build_status_payload)
+
+    @app.middleware("http")
+    async def _security_and_cors(request: Request, call_next):
+        port = _request_port(request.scope)
+        path = request.url.path or "/"
+        origin = request.headers.get("origin")
+        cors = _cors_headers(origin, port)
+
+        if not _host_allowed(request.headers, port) or not _origin_allowed(request.headers, port):
+            return JSONResponse({"ok": False, "error": "forbidden"}, status_code=403)
+
+        if request.method == "OPTIONS":
+            return Response(status_code=204, headers=cors)
+
+        content_len_hdr = (request.headers.get("content-length") or "").strip()
+        if content_len_hdr.isdigit() and int(content_len_hdr) > MAX_BODY_BYTES:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413, headers=cors)
+
+        if not (request.method == "GET" and _is_public_path(path)):
+            token = _extract_token(request.headers)
+            if not runtime_security.token_matches(token):
+                return JSONResponse({"ok": False, "error": "authentication required"}, status_code=401, headers=cors)
+
+        response = await call_next(request)
+        for k, v in cors.items():
+            response.headers.setdefault(k, v)
+        return response
+
+    @app.get("/api/health")
+    async def health() -> Dict[str, Any]:
+        return {"ok": True}
+
+    @app.get("/api/status")
+    async def status_route(hidden: str = "0", client: str = "") -> Dict[str, Any]:
+        return await anyio.to_thread.run_sync(
+            legacy_server.build_status_payload,
+            hidden == "1",
+            client == "listener",
+        )
+
+    @app.get("/api/search/all")
+    async def search_all_get(q: str = "", query: str = "", limit: int = 20) -> Dict[str, Any]:
+        term = (q or query or "").strip()
+        return await anyio.to_thread.run_sync(search_fts.search_all, term, limit)
+
+    @app.post("/api/search/all")
+    async def search_all_post(request: Request) -> Response:
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413)
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "request body must be a JSON object"}, status_code=400)
+        term = str(body.get("q") or body.get("query") or "").strip()
+        limit = body.get("limit", 20)
+        payload = await anyio.to_thread.run_sync(search_fts.search_all, term, limit)
+        return JSONResponse(payload)
+
+    @app.post("/api/chat")
+    async def chat_route(request: Request) -> Response:
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413)
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "request body must be a JSON object"}, status_code=400)
+
+        stream_req = bool(body.get("stream", False))
+        if not stream_req:
+            result_box: List[Any] = []
+            done = threading.Event()
+
+            def _sync_worker() -> None:
+                try:
+                    result_box.append(legacy_server.run_chat_turn(body, emit=None))
+                except Exception as exc:
+                    result_box.append(({"ok": False, "error": str(exc)}, 500))
+                finally:
+                    done.set()
+
+            threading.Thread(target=_sync_worker, daemon=True, name="chat-turn").start()
+            await anyio.to_thread.run_sync(done.wait)
+            payload, code = result_box[0]
+            return JSONResponse(payload, status_code=code)
+
+        # Streaming: run the ENTIRE generator lifecycle on ONE dedicated OS thread so
+        # threading.local state in tool_policy and _tool_cards never crosses threads.
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue = asyncio.Queue()
+        cancel_event = threading.Event()
+
+        def _emit(frame: Dict[str, Any]) -> None:
+            chunk = f"data: {json.dumps(frame)}\n\n".encode("utf-8")
+            loop.call_soon_threadsafe(q.put_nowait, ("chunk", chunk))
+
+        def _stream_worker() -> None:
+            try:
+                res = legacy_server.run_chat_turn(body, emit=_emit, cancel_event=cancel_event)
+                if res is not None:
+                    payload, code = res
+                    loop.call_soon_threadsafe(q.put_nowait, ("early", (payload, code)))
+            except Exception as exc:
+                loop.call_soon_threadsafe(q.put_nowait, ("early", ({"ok": False, "error": str(exc)}, 500)))
+            finally:
+                loop.call_soon_threadsafe(q.put_nowait, ("eof", None))
+
+        threading.Thread(target=_stream_worker, daemon=True, name="chat-stream").start()
+
+        first_kind, first_val = await q.get()
+        if first_kind == "early":
+            payload, code = first_val
+            return JSONResponse(payload, status_code=code)
+        if first_kind == "eof":
+            return JSONResponse({"ok": True, "reply": ""})
+
+        async def _sse_gen():
+            try:
+                yield first_val
+                while True:
+                    if await request.is_disconnected():
+                        cancel_event.set()
+                        break
+                    kind, val = await q.get()
+                    if kind == "eof":
+                        break
+                    if kind == "chunk":
+                        yield val
+            finally:
+                cancel_event.set()
+
+        return StreamingResponse(
+            _sse_gen(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.websocket("/ws/events")
+    async def ws_events(websocket: WebSocket) -> None:
+        port = _request_port(websocket.scope)
+        if (
+            not _host_allowed(websocket.headers, port)
+            or not _origin_allowed(websocket.headers, port)
+            or not runtime_security.token_matches(_extract_token(websocket.headers, websocket.query_params))
+        ):
+            await websocket.close(code=1008)
+            return
+
+        await websocket.accept()
+        loop = asyncio.get_running_loop()
+        legacy_server.events.start_status_loop(
+            lambda: legacy_server.build_status_payload(None, False, False)
+        )
+        sub_id, q = legacy_server.events.subscribe(loop)
+        try:
+            initial = await anyio.to_thread.run_sync(legacy_server.build_status_payload, None, False, False)
+            await websocket.send_json({"type": "status", "data": initial, "ts": time.time()})
+
+            async def _writer() -> None:
+                while True:
+                    event = await q.get()
+                    await websocket.send_json(event)
+
+            async def _reader() -> None:
+                while True:
+                    raw_msg = await websocket.receive_text()
+                    try:
+                        msg = json.loads(raw_msg) if raw_msg else {}
+                    except Exception:
+                        msg = {"type": raw_msg}
+                    mtype = msg.get("type") if isinstance(msg, dict) else ""
+                    if mtype == "ping":
+                        await websocket.send_json({"type": "pong", "ts": time.time()})
+                    elif mtype == "ack_wake":
+                        with legacy_server._state_lock:
+                            legacy_server.STATE["wake_pending"] = False
+                    elif mtype == "refresh":
+                        snap = await anyio.to_thread.run_sync(legacy_server.build_status_payload, None, False, False)
+                        await websocket.send_json({"type": "status", "data": snap, "ts": time.time()})
+
+            writer_task = asyncio.create_task(_writer())
+            reader_task = asyncio.create_task(_reader())
+            done, pending = await asyncio.wait(
+                [writer_task, reader_task],
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+            for task in done:
+                exc = task.exception()
+                if exc and not isinstance(exc, WebSocketDisconnect):
+                    raise exc
+        except WebSocketDisconnect:
+            return
+        finally:
+            legacy_server.events.unsubscribe(sub_id)
+
+    @app.websocket("/ws/voice")
+    async def ws_voice(websocket: WebSocket) -> None:
+        port = _request_port(websocket.scope)
+        if (
+            not _host_allowed(websocket.headers, port)
+            or not _origin_allowed(websocket.headers, port)
+            or not runtime_security.token_matches(_extract_token(websocket.headers, websocket.query_params))
+        ):
+            await websocket.close(code=1008)
+            return
+
+        await websocket.accept()
+        loop = asyncio.get_running_loop()
+        active_cancel: threading.Event | None = None
+        try:
+            await websocket.send_json({"type": "ready", "ts": time.time()})
+            while True:
+                raw_msg = await websocket.receive_text()
+                try:
+                    msg = json.loads(raw_msg)
+                except Exception:
+                    await websocket.send_json({"type": "error", "data": {"error": "invalid json"}})
+                    continue
+                if not isinstance(msg, dict):
+                    await websocket.send_json({"type": "error", "data": {"error": "object required"}})
+                    continue
+
+                mtype = msg.get("type") or "turn"
+                if mtype == "ping":
+                    await websocket.send_json({"type": "pong", "ts": time.time()})
+                    continue
+                if mtype == "stop":
+                    if active_cancel is not None:
+                        active_cancel.set()
+                    stopped = await anyio.to_thread.run_sync(legacy_server.stop_speaking)
+                    await websocket.send_json({"type": "stopped", "data": {"ok": stopped}})
+                    continue
+                if mtype != "turn":
+                    await websocket.send_json({"type": "error", "data": {"error": f"unknown message type: {mtype}"}})
+                    continue
+
+                turn_body = dict(msg)
+                turn_body.setdefault("stream", True)
+                turn_body.setdefault("voiceMode", True)
+                if "messages" not in turn_body and msg.get("text"):
+                    turn_body["messages"] = [{"role": "user", "content": str(msg["text"])}]
+                if "source" not in turn_body:
+                    turn_body["source"] = "voice-mode"
+
+                q: asyncio.Queue = asyncio.Queue()
+                cancel_event = threading.Event()
+                active_cancel = cancel_event
+
+                def _emit_ws(frame: Dict[str, Any]) -> None:
+                    if "tool" in frame:
+                        ev = {"type": "tool", "data": frame["tool"]}
+                    elif frame.get("done"):
+                        ev = {"type": "done", "data": frame}
+                    else:
+                        ev = {"type": "token", "data": frame}
+                    loop.call_soon_threadsafe(q.put_nowait, ("event", ev))
+
+                def _voice_worker() -> None:
+                    try:
+                        res = legacy_server.run_chat_turn(turn_body, emit=_emit_ws, cancel_event=cancel_event)
+                        if res is not None and not cancel_event.is_set():
+                            payload, code = res
+                            if code >= 400 or payload.get("ok") is False:
+                                loop.call_soon_threadsafe(q.put_nowait, ("event", {"type": "error", "data": payload}))
+                            else:
+                                loop.call_soon_threadsafe(q.put_nowait, ("event", {"type": "done", "data": payload}))
+                    except Exception as exc:
+                        if not cancel_event.is_set():
+                            loop.call_soon_threadsafe(q.put_nowait, ("event", {"type": "error", "data": {"error": str(exc)}}))
+                    finally:
+                        loop.call_soon_threadsafe(q.put_nowait, ("eof", None))
+
+                threading.Thread(target=_voice_worker, daemon=True, name="ws-voice-turn").start()
+                while True:
+                    q_task = asyncio.create_task(q.get())
+                    r_task = asyncio.create_task(websocket.receive_text())
+                    done, pending = await asyncio.wait(
+                        [q_task, r_task],
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if q_task in done:
+                        r_task.cancel()
+                        kind, val = q_task.result()
+                        if kind == "eof":
+                            break
+                        await websocket.send_json(val)
+                    else:
+                        q_task.cancel()
+                        ctrl_raw = r_task.result()
+                        try:
+                            ctrl = json.loads(ctrl_raw)
+                        except Exception:
+                            ctrl = {}
+                        if isinstance(ctrl, dict) and ctrl.get("type") == "stop":
+                            cancel_event.set()
+                            stopped = await anyio.to_thread.run_sync(legacy_server.stop_speaking)
+                            await websocket.send_json({"type": "stopped", "data": {"ok": stopped}})
+                            break
+                        elif isinstance(ctrl, dict) and ctrl.get("type") == "ping":
+                            await websocket.send_json({"type": "pong", "ts": time.time()})
+                active_cancel = None
+        except WebSocketDisconnect:
+            if active_cancel is not None:
+                active_cancel.set()
+            return
+
+    @app.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "DELETE", "HEAD"])
+    async def legacy_bridge(full_path: str, request: Request) -> Response:
+        raw_body = await request.body()
+        if len(raw_body) > MAX_BODY_BYTES:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413)
+        target = request.url.path or "/"
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
+        port = _request_port(request.scope)
+        client_ip = _client_ip_from_scope(request.scope)
+        hdrs = dict(request.headers)
+        status, resp_headers, resp_body = await anyio.to_thread.run_sync(
+            legacy_server.dispatch_legacy_http,
+            request.method,
+            target,
+            hdrs,
+            raw_body,
+            client_ip,
+            port,
+        )
+        response = Response(content=resp_body, status_code=status)
+        for k, v in resp_headers:
+            kl = k.lower()
+            if kl in ("connection", "transfer-encoding", "keep-alive", "content-length"):
+                continue
+            response.headers.append(k, v)
+        return response
+
+    return app

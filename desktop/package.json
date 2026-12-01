@@ -1,7 +1,7 @@
 {
   "name": "kalki-desktop",
   "productName": "KALKI",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0-beta.1",
   "description": "KALKI desktop shell: Electron + React, backed by KALKI's local Python service.",
   "private": true,
   "author": "Maher Bhatt",
@@ -11,21 +11,25 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "pack:win": "electron-vite build && electron-builder --win --x64 --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
   },
   "devDependencies": {
+    "@electron/fuses": "^2.1.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.84.0",
     "motion": "^14.14.0",
     "react": "^19.3.1",

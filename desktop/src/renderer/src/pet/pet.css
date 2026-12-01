@@ -114,6 +114,25 @@
 .pose-sad .m-head { transform: rotate(-6deg) translateY(4px); }
 .pose-sad .m-flame { opacity: 0.6; }
 
+/* Dancing to music / celebrating. */
+.pose-dance .m-hover { animation: m-dance-bob 0.44s cubic-bezier(0.23, 1, 0.32, 1) infinite alternate; }
+.pose-dance .m-head { animation: m-dance-head 0.88s ease-in-out infinite; }
+.pose-dance .m-arm-l { animation: m-dance-arm-l 0.44s ease-in-out infinite alternate; }
+.pose-dance .m-arm-r { animation: m-dance-arm-r 0.44s ease-in-out infinite alternate-reverse; }
+.pose-dance .m-flame { animation: m-flame 0.35s ease-in-out infinite; }
+@keyframes m-dance-bob { from { transform: translateY(0) scale(1); } to { transform: translateY(-12px) scale(1.03); } }
+@keyframes m-dance-head { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes m-dance-arm-l { from { transform: translate(-2px, -8px) rotate(-14deg); } to { transform: translate(2px, -36px) rotate(12deg); } }
+@keyframes m-dance-arm-r { from { transform: translate(2px, -8px) rotate(14deg); } to { transform: translate(-2px, -36px) rotate(-12deg); } }
+
+.pose-celebrate .m-hover { animation: m-hop 0.48s cubic-bezier(0.23, 1, 0.32, 1) 4; }
+.pose-celebrate .m-arm-l { animation: m-reach-l 1.8s ease-in-out; }
+.pose-celebrate .m-arm-r { animation: m-reach-r 1.8s ease-in-out; }
+
+/* Working / screen inspection. */
+.pose-work .m-head { transform: rotate(-3deg) translateY(-2px); }
+.pose-work .m-thruster { animation-duration: 0.09s; }
+
 /* Arriving: drops in from above. */
 .pose-enter .m-root { animation: m-enter 900ms cubic-bezier(.2,1.4,.4,1); }
 @keyframes m-enter { 0% { transform: translateY(-160px) scale(0.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }

@@ -1,32 +1,60 @@
 /**
- * The main window frame: a 40px title bar (Windows draws its own buttons on the right),
- * a quiet rail, and the page. Screens not rebuilt yet open classic KALKI and say so.
+ * The main window frame: a 40px title bar (with sidebar toggle, back/forward history,
+ * search trigger, and Windows caption buttons on the right), collapsible rail, notifications
+ * popover, and keep-alive content host.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Brain, CalendarDays, ExternalLink, Home, Settings, Shield, SquarePen, Wrench } from 'lucide-react'
-import { kalki, type AccountState } from '@/lib/bridge'
+import {
+  ArrowLeft, ArrowRight, Brain, CalendarDays, Home, Music2, PanelLeft, Plug,
+  Search, Settings, Shield, SquarePen, Workflow,
+} from 'lucide-react'
+import { kalki, type AccountState, type UpdateState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
+import { play } from '@/audio/sfx'
+import { NotificationsPopover } from './NotificationsPopover'
 
-export type Page = 'home' | 'settings'
+export type Page = 'home' | 'planner' | 'memory' | 'integrations' | 'routines' | 'music' | 'system' | 'settings'
 
-const CLASSIC: Array<[string, string, typeof Home]> = [
-  ['today', 'Today', CalendarDays],
+const WORKSPACE_NAV: Array<[Page, string, typeof Home]> = [
+  ['planner', 'Planner', CalendarDays],
   ['memory', 'Memory', Brain],
-  ['workbench', 'Workbench', Wrench],
-  ['security', 'Security', Shield],
+  ['integrations', 'Integrations', Plug],
+  ['routines', 'Routines', Workflow],
+  ['music', 'Music', Music2],
+]
+
+const SYSTEM_NAV: Array<[Page, string, typeof Home]> = [
+  ['system', 'System & Security', Shield],
+  ['settings', 'Settings', Settings],
 ]
 
 function Mark() {
   return (
-    <svg viewBox="0 0 20 20" className="size-[18px]" aria-hidden="true">
-      <circle cx="10" cy="10" r="8" fill="none" stroke="#3a3a3a" strokeWidth="1.6" />
-      <path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="#efe3cf" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="10" cy="10" r="2.4" fill="#efe3cf" />
+    <svg viewBox="0 0 20 20" className="size-[18px] shrink-0" aria-hidden="true">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="var(--color-lst)" strokeWidth="1.6" />
+      <path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="var(--color-fil)" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="10" cy="10" r="2.4" fill="var(--color-fil)" />
     </svg>
   )
 }
 
-function TitleBar() {
+function TitleBar({
+  collapsed,
+  onToggleSidebar,
+  canBack,
+  canForward,
+  onBack,
+  onForward,
+  onOpenSearch,
+}: {
+  collapsed: boolean
+  onToggleSidebar: () => void
+  canBack: boolean
+  canForward: boolean
+  onBack: () => void
+  onForward: () => void
+  onOpenSearch: () => void
+}) {
   const sidecar = useStore((s) => s.sidecar)
   const status = useStore((s) => s.status)
   const waiting = status?.pendingApprovals ?? 0
@@ -35,10 +63,56 @@ function TitleBar() {
   else if (sidecar.phase === 'ready' && status?.storeError) state = { tone: 'bg-dng', text: 'Data problem' }
   else if (sidecar.phase === 'ready' && waiting) state = { tone: 'bg-warn', text: waiting === 1 ? '1 approval waiting' : `${waiting} approvals waiting` }
   else if (sidecar.phase === 'ready' && status) state = { tone: 'bg-ok', text: 'Ready' }
+
   return (
-    <header className="drag flex h-10 shrink-0 items-center gap-2.5 pl-4 pr-[150px]">
-      <Mark />
-      <span className="font-mono text-[12px] font-semibold tracking-[0.22em] text-t2">KALKI</span>
+    <header className="drag flex h-10 shrink-0 items-center gap-1.5 pl-3 pr-[150px]">
+      <div className="no-drag flex items-center gap-0.5">
+        <button
+          type="button"
+          onClick={() => { play('tick'); onToggleSidebar() }}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-t2"
+        >
+          <PanelLeft size={15} />
+        </button>
+        <button
+          type="button"
+          disabled={!canBack}
+          onClick={() => { play('tick'); onBack() }}
+          aria-label="Back"
+          title="Back (Alt+Left)"
+          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-t2 disabled:opacity-25 disabled:hover:bg-transparent"
+        >
+          <ArrowLeft size={14} />
+        </button>
+        <button
+          type="button"
+          disabled={!canForward}
+          onClick={() => { play('tick'); onForward() }}
+          aria-label="Forward"
+          title="Forward (Alt+Right)"
+          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-t2 disabled:opacity-25 disabled:hover:bg-transparent"
+        >
+          <ArrowRight size={14} />
+        </button>
+      </div>
+
+      <div className="ml-2 flex items-center gap-2">
+        <Mark />
+        <span className="font-mono text-[12px] font-semibold tracking-[0.22em] text-t2">KALKI</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => { play('tick'); onOpenSearch() }}
+        className="no-drag kl-btn-press surface-pill ml-4 hidden h-7 items-center gap-2 rounded-lg px-2.5 text-[12px] text-mut hover:text-t2 sm:inline-flex"
+      >
+        <Search size={12} aria-hidden="true" />
+        <span>Search</span>
+        <kbd className="ml-2 rounded bg-overlay px-1.5 py-0.5 font-mono text-[10px] text-faint">Ctrl K</kbd>
+      </button>
+
       <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-mut" role="status">
         <span className={`size-1.5 rounded-full ${state.tone}`} aria-hidden="true" />
         {state.text}
@@ -47,60 +121,162 @@ function TitleBar() {
   )
 }
 
-function RailButton({ label, icon: Icon, active, onClick, external }: {
-  label: string; icon: typeof Home; active?: boolean; onClick: () => void; external?: boolean
+function RailButton({
+  label,
+  icon: Icon,
+  active,
+  collapsed,
+  onClick,
+}: {
+  label: string
+  icon: typeof Home
+  active?: boolean
+  collapsed?: boolean
+  onClick: () => void
 }) {
   return (
-    <button type="button" onClick={onClick} aria-current={active ? 'page' : undefined}
-      className={`group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
-        active ? 'bg-white/8 text-text' : 'text-mut hover:bg-white/5 hover:text-t2'}`}>
+    <button
+      type="button"
+      onClick={() => { play('tick'); onClick() }}
+      aria-current={active ? 'page' : undefined}
+      title={collapsed ? label : undefined}
+      className={`kl-btn-press group relative flex w-full items-center ${
+        collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
+      } rounded-lg text-left text-[13px] ${
+        active ? 'surface-pill-active text-text' : 'text-mut hover:bg-overlay hover:text-t2'
+      }`}
+    >
       {active && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-fil" aria-hidden="true" />}
-      <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-      <span className="flex-1">{label}</span>
-      {external && <ExternalLink size={12} className="opacity-0 transition-opacity group-hover:opacity-60" aria-label="opens classic KALKI" />}
+      <Icon size={16} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+      {!collapsed && <span className="flex-1 truncate">{label}</span>}
     </button>
   )
 }
 
-function Section({ children }: { children: ReactNode }) {
+function Section({ children, collapsed }: { children: ReactNode; collapsed: boolean }) {
+  if (collapsed) return <div className="my-2.5 border-t border-subtle" aria-hidden="true" />
   return <div className="mt-5 mb-1.5 px-3 font-mono text-[10.5px] uppercase tracking-[0.16em] text-faint">{children}</div>
 }
 
-export function Shell({ page, onPage, children }: { page: Page; onPage: (p: Page) => void; children: ReactNode }) {
+export function Shell({
+  page,
+  onPage,
+  canBack,
+  canForward,
+  onBack,
+  onForward,
+  onOpenSearch,
+  children,
+}: {
+  page: Page
+  onPage: (p: Page) => void
+  canBack: boolean
+  canForward: boolean
+  onBack: () => void
+  onForward: () => void
+  onOpenSearch: () => void
+  children: ReactNode
+}) {
   const newConversation = useStore((s) => s.newConversation)
-  const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [collapsed, setCollapsed] = useState(false)
+
   useEffect(() => {
-    kalki().account.get().then(setAccount)
-    return kalki().account.onChange(setAccount)
+    const k = kalki()
+    k.account.get().then(setAccount)
+    const offAccount = k.account.onChange(setAccount)
+    void k.updates?.get().then(setUpdate).catch(() => undefined)
+    const offUpdates = k.updates?.onChange(setUpdate) ?? (() => {})
+    return () => { offAccount(); offUpdates() }
   }, [])
+
   const user = account.phase === 'signedIn' ? account.user : null
   const name = (status?.owner && status.owner !== 'YourName' ? status.owner : '') || user?.name || ''
+
   return (
     <div className="flex h-full flex-col">
-      <TitleBar />
+      <TitleBar
+        collapsed={collapsed}
+        onToggleSidebar={() => setCollapsed((c) => !c)}
+        canBack={canBack}
+        canForward={canForward}
+        onBack={onBack}
+        onForward={onForward}
+        onOpenSearch={onOpenSearch}
+      />
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Main" className="flex w-[216px] shrink-0 flex-col px-3 pb-3">
-          <RailButton label="Home" icon={Home} active={page === 'home'} onClick={() => onPage('home')} />
-          <RailButton label="New conversation" icon={SquarePen} onClick={() => { newConversation(); onPage('home') }} />
-          <RailButton label="Settings" icon={Settings} active={page === 'settings'} onClick={() => onPage('settings')} />
-          <Section>In classic KALKI</Section>
-          {CLASSIC.map(([route, label, icon]) => (
-            <RailButton key={route} label={label} icon={icon} external onClick={() => ready && kalki().openClassic(route)} />
+        <nav
+          aria-label="Main"
+          className={`kl-sidebar-motion flex shrink-0 flex-col px-2.5 pb-3 ${collapsed ? 'w-[60px]' : 'w-[216px]'}`}
+        >
+          <div className={`mb-2 flex items-center ${collapsed ? 'justify-center' : 'justify-between px-1.5'}`}>
+            {!collapsed && <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-faint">Assistant</span>}
+            <NotificationsPopover />
+          </div>
+
+          <RailButton label="Home" icon={Home} active={page === 'home'} collapsed={collapsed} onClick={() => onPage('home')} />
+          <RailButton
+            label="New conversation"
+            icon={SquarePen}
+            collapsed={collapsed}
+            onClick={() => { newConversation(); onPage('home') }}
+          />
+
+          <Section collapsed={collapsed}>Workspace</Section>
+          {WORKSPACE_NAV.map(([p, label, icon]) => (
+            <RailButton key={p} label={label} icon={icon} active={page === p} collapsed={collapsed} onClick={() => onPage(p)} />
           ))}
-          <button type="button" onClick={() => onPage('settings')}
-            className="mt-auto flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-white/5">
+
+          <Section collapsed={collapsed}>System</Section>
+          {SYSTEM_NAV.map(([p, label, icon]) => (
+            <RailButton key={p} label={label} icon={icon} active={page === p} collapsed={collapsed} onClick={() => onPage(p)} />
+          ))}
+
+          {update?.phase === 'downloaded' && (
+            <button
+              type="button"
+              onClick={() => { play('tick'); void kalki().updates?.install() }}
+              title={`Restart to install v${update.availableVersion ?? ''}`}
+              className={`kl-btn-press surface-card mt-auto mb-2 flex items-center rounded-xl text-left text-[12px] hover:bg-overlay ${
+                collapsed ? 'justify-center px-1 py-2' : 'justify-between gap-2 px-3 py-2'
+              }`}
+            >
+              {collapsed ? (
+                <span className="size-2 rounded-full bg-ok" aria-label="Update ready" />
+              ) : (
+                <>
+                  <span className="min-w-0 truncate text-t2">Update v{update.availableVersion}</span>
+                  <span className="shrink-0 rounded-md bg-fil px-2 py-0.5 font-mono text-[10.5px] font-semibold text-on-fil">Restart</span>
+                </>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => { play('tick'); onPage('settings') }}
+            title={collapsed ? (name || 'Profile & Settings') : undefined}
+            className={`kl-btn-press ${update?.phase === 'downloaded' ? '' : 'mt-auto '}flex items-center rounded-xl py-2 text-left hover:bg-overlay ${
+              collapsed ? 'justify-center px-1' : 'gap-2.5 px-2.5'
+            }`}
+          >
             {user?.imageUrl
-              ? <img src={user.imageUrl} alt="" className="size-8 rounded-full" />
-              : <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#f3c98f] to-[#e2843a] font-mono text-[12px] font-semibold text-[#1a140d]">{(name || 'K').slice(0, 1).toUpperCase()}</span>}
-            <span className="min-w-0">
-              <span className="block truncate text-[13px] text-t2">{name || 'Set your name'}</span>
-              <span className="block truncate font-mono text-[10.5px] uppercase tracking-wider text-faint">{user ? (account.phase === 'signedIn' && account.offline ? 'Offline' : 'Signed in') : 'Local profile'}</span>
-            </span>
+              ? <img src={user.imageUrl} alt="" className="size-8 shrink-0 rounded-full" />
+              : <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f3c98f] to-[#e2843a] font-mono text-[12px] font-semibold text-[#1a140d]">{(name || 'K').slice(0, 1).toUpperCase()}</span>}
+            {!collapsed && (
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] text-t2">{name || 'Set your name'}</span>
+                <span className="block truncate font-mono text-[10.5px] uppercase tracking-wider text-faint">
+                  {user ? (account.phase === 'signedIn' && account.offline ? 'Offline' : 'Signed in') : 'Local profile'}
+                </span>
+              </span>
+            )}
           </button>
         </nav>
-        <main className="glass-panel flex min-w-0 flex-1 flex-col rounded-tl-2xl bg-black/25">
+
+        <main className="glass-panel surface-main kl-bg-grid flex min-w-0 flex-1 flex-col rounded-tl-2xl">
           {children}
         </main>
       </div>

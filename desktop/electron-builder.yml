@@ -1,0 +1,52 @@
+appId: xyz.getkalki.desktop
+productName: KALKI
+copyright: Copyright © 2026 Maher Bhatt
+asar: true
+asarUnpack:
+  - "**/*.node"
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: ../assets/kalki_icon.ico
+    to: kalki_icon.ico
+  - from: build/sidecar
+    to: sidecar
+protocols:
+  - name: KALKI Protocol
+    schemes:
+      - kalki
+afterPack: ./scripts/afterPack.mjs
+generateUpdatesFilesForAllChannels: true
+win:
+  icon: ../assets/kalki_icon.ico
+  artifactName: "${productName}-${version}-win-${arch}.${ext}"
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: msi
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  installerIcon: ../assets/kalki_icon.ico
+  uninstallerIcon: ../assets/kalki_icon.ico
+msi:
+  oneClick: false
+  perMachine: false
+  runAfterFinish: true
+publish:
+  provider: github
+  owner: Maher-Bhatt
+  repo: KALKI
+  releaseType: prerelease

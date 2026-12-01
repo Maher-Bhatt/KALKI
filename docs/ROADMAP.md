@@ -31,7 +31,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] **Owner:** created the Vercel project, bought `getkalki.xyz`, registered Google + GitHub OAuth apps, switched Clerk to Production, verified live Google sign-in.
 - [x] **Done when:** desktop app signed in against `https://www.getkalki.xyz`, restored profile, and synced chats to Neon.
 
-## M3 · Hosted AI — "no API keys needed" (code ready; awaiting live test)
+## M3 · Hosted AI — "no API keys needed" (done 2026-11-30)
 - [x] Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider
   (Groq free/low-cost tier first; Gemini Flash as fallback). Server holds the provider keys
   (supports comma-separated `GROQ_API_KEYS`/`GROQ_API_KEY` and `GEMINI_API_KEYS`/`GEMINI_API_KEY`).
@@ -41,47 +41,63 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
   the user has no own key; own keys and Ollama keep working and never touch our server.
 - [x] Same for speech: hosted Whisper (`/api/desktop/ai/transcribe`) and TTS fallback
   (`/api/desktop/ai/tts`), metered.
-- [ ] **Owner:** save `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel env vars, merge to `main`,
-  and confirm a brand-new account with no local keys can chat and talk.
-- **Done when:** a brand-new account with no keys can chat and talk; quota stops at the limit.
+- [x] **Owner:** saved `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel env vars and merged to `main`.
+- [x] **Done when:** verified live against `https://www.getkalki.xyz` with zero local keys
+  (streamed chat, hosted Whisper STT, and daily quota stop at 30 messages / 20 voice turns).
 
-## M4 · Backend modernisation (handbook Phase 0)
-- FastAPI sidecar replacing `server.py`'s `http.server`, same API contract, legacy bridge
-  for unported routes; thread-safe streaming (taint state stays on one thread).
-- `/ws/events` replaces the 1.5 s status polling in all windows; `/ws/voice` for streaming.
-- SQLite FTS5 search across chats, notes and memories (memories decrypted in memory, never
-  indexed in plaintext).
-- **Done when:** full pytest green, the desktop app runs with no polling, search is instant.
+## M4 · Backend modernisation (done 2026-12-01)
+- [x] FastAPI sidecar replacing `server.py`'s `http.server` (`app/api_app.py`), same
+  Host/Origin/token security contract, in-memory legacy bridge (`dispatch_legacy_http`) for
+  unported routes, and single-OS-thread streaming (`run_chat_turn` keeps `tool_policy` taint
+  state and `_tool_cards` on one thread).
+- [x] `/ws/events` replaces the 1.5 s `/api/status` polling across desktop windows (`sidecar.ts`
+  WebSocket client → `kalki:event` IPC → `store.ts`); `/ws/voice` streams voice turns end to end
+  in `voiceEngine.ts` with mid-turn `stop` cancellation.
+- [x] SQLite FTS5 search (`db.py` migration 6 + `app/search_fts.py`) across chats (`threads_fts`,
+  `thread_messages_fts`) and notes (`notes_fts`), plus RAM-only decrypted search for `memories`
+  (never indexed in plaintext).
+- [x] **Done when:** full pytest green (`616 passed`), desktop builds and runs without 1.5 s
+  polling (`npm --prefix desktop run typecheck` + `build`), live Electron CDP `/ws/events` & FTS5
+  `/api/search/all` verified against the sandboxed FastAPI sidecar.
 
-## M5 · Finish the desktop app (retire classic KALKI)
-- Port remaining screens into the new app: Today (briefing, tasks, reminders, calendar),
-  Memory, Notes (rich editor), Workbench, Security, full Settings (AI models, keys,
-  integrations, privacy, backups).
-- Notch: coalesced notifications (bursts within 6 s), inline approvals (approve/deny without
-  leaving your app), focus and music controls.
-- Command palette (Ctrl+K), keyboard navigation, light theme.
-- Memory sync (encrypted, same pattern as chats) and settings sync.
-- Local wake word "Hey KALKI" (ONNX, AudioWorklet) and voice barge-in (Silero VAD).
-- **Done when:** no menu item opens classic KALKI; accessibility pass (keyboard, contrast,
-  reduced motion) at 100/125/150 % scaling.
+## M5 · Finish the desktop app (done 2026-12-01)
+- [x] Port core screens into the new app: Planner (Today briefing, tasks, reminders, calendar,
+  Notes with tags/search/export), Memory, Integrations (native Email, Spotify, GitHub, Google Calendar),
+  Routines (create & delete), Music (queue `next`/`prev`, playlist URL & screenshot import),
+  System & Security (Workbench telemetry/processes + antivirus scanner + approvals), tabbed Settings
+  (General, AI & Keys vault editor + model/TTS routes + backups/reset, Companion modes, Alerts, Account).
+- [x] Notch: coalesced notifications (bursts within 6 s), inline approvals (approve/deny without
+  leaving your app), customizable tile deck, screen-share hiding (`setContentProtection`), focus
+  and music controls + resting live music pill.
+- [x] Command palette (`Ctrl+K` / `/api/search/all`), Back/Forward keyboard navigation, and Light/Dark themes.
+- [x] Voice, Sync & Screen intelligence: RMS-normalized compressed TTS + sentence-streamed playback,
+  local speech-band gate, encrypted Neon memory sync, conversational voice onboarding, multi-action
+  agent orchestration (`music` + `companion` + `focus` + `screen`).
+- [x] Zero remaining `openClassic` links across the desktop UI.
 
-## M6 · Pet and notch polish
-- More reactions and idle habits, sound governor (quiet hours, per-minute cap, silent during
-  calls/fullscreen via notification state), screen pointer overlay that flies to a spot the
-  AI wants to show.
-- Multi-monitor and DPI testing, fullscreen-game safety (never steals focus).
+## M6 · Pet and notch polish (core implemented — awaiting owner multi-day soak)
+- [x] Sound governor (quiet hours schedule, per-minute alert/SFX rate cap, Windows
+  `SHQueryUserNotificationState` fullscreen/call DND detection).
+- [ ] More reactions and idle habits, screen pointer overlay that flies to a spot the AI wants to show.
+- [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI
+  125%/150% layout check passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates
-- electron-builder NSIS installer; lean PyInstaller `--onedir` Python sidecar bundled.
-- Installer registers `kalki://`, start-with-Windows option, clean uninstall.
-- Electron fuses locked (RunAsNode off, NODE_OPTIONS off, inspect off, ASAR integrity on,
-  only-load-from-ASAR on, cookie encryption on); no source maps shipped.
-- Auto-update via GitHub Releases (free) with `electron-updater`.
-- Crash reporting (Sentry free tier, opt-in, redacted).
-- Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
+## M7 · Packaging and updates (early-beta `v2.0.0-beta.1` released; commercial signing deferred to M9)
+- [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
+  multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
+  `%APPDATA%\KALKI` runtime isolation.
+- [x] Installer registers `kalki://`, desktop/start-menu shortcuts, clean uninstall.
+- [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
+  only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
+- [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
+  and published `v2.0.0-beta.1` pre-release assets + `latest.yml`).
+- [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
+  `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
+- [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
   SmartScreen warnings for beta testers.
-- **Done when:** a fresh Windows PC installs, signs in, syncs, updates itself.
+- **Done when:** a fresh Windows PC installs `v2.0.0-beta.1`, signs in, syncs, and pulls subsequent
+  beta updates cleanly.
 
 ## M8 · Plans and payments
 - Free vs Pro (e.g. Pro: higher AI quota, chat/memory sync across PCs, premium voices, more

@@ -34,6 +34,18 @@ def _entry_dir() -> str:
 def _find_app_root(entry_dir: str) -> str:
     """Return the package root when this process is a bundled helper."""
 
+    # Prefer self-contained sidecar/app roots that carry config templates directly
+    # before walking up to outer Electron shell markers (e.g. KALKI.exe).
+    sidecar_markers = ("config.example.py", "store_build.txt")
+    candidate = entry_dir
+    for _ in range(4):
+        if any(os.path.isfile(os.path.join(candidate, marker)) for marker in sidecar_markers):
+            return candidate
+        parent = os.path.dirname(candidate)
+        if parent == candidate:
+            break
+        candidate = parent
+
     candidate = entry_dir
     bundle_markers = ("KALKI.exe", "KALKI", "index.html")
     for _ in range(4):
@@ -65,16 +77,25 @@ def prepare_runtime() -> RuntimePaths:
     user_data_dir = os.path.join(data_base, "KALKI")
     app_config = os.path.join(app_root, "config.py")
     config_example = os.path.join(app_root, "config.example.py")
+    if not os.path.exists(config_example):
+        entry_example = os.path.join(entry_dir, "config.example.py")
+        if os.path.exists(entry_example):
+            config_example = entry_example
     user_config = os.path.join(user_data_dir, "config.py")
-    using_user_config = False
+    is_packaged_store = (
+        getattr(sys, "frozen", False)
+        or os.path.exists(os.path.join(app_root, "store_build.txt"))
+        or os.path.exists(os.path.join(entry_dir, "store_build.txt"))
+    )
+    using_user_config = bool(is_packaged_store)
 
-    if not os.path.exists(app_config) and os.path.exists(config_example):
+    if not using_user_config and not os.path.exists(app_config) and os.path.exists(config_example):
         try:
             shutil.copy2(config_example, app_config)
         except (OSError, PermissionError):
             using_user_config = True
 
-    if not os.path.exists(app_config):
+    if using_user_config or not os.path.exists(app_config):
         using_user_config = True
         os.makedirs(user_data_dir, exist_ok=True)
         if not os.path.exists(user_config) and os.path.exists(config_example):

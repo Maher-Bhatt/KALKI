@@ -5,8 +5,9 @@
  * service state, and says so when something isn't connected.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { AudioLines, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer } from 'lucide-react'
-import { kalki } from '@/lib/bridge'
+import { AudioLines, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
+import { kalki, type Prefs } from '@/lib/bridge'
+import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
@@ -15,7 +16,7 @@ import { Composer, MessageList } from '@/components/Conversation'
 
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
 
-const QUICK = ['Brief me', "What's on today?", 'Start a focus session', 'What can you do?']
+const QUICK = ['Brief me', "What's on my screen?", 'Play upbeat music and dance', "What's on today?"]
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -31,7 +32,7 @@ function ServiceProblem() {
   return (
     <div role="alert" className="mx-auto mt-4 flex max-w-[560px] items-center gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">
       <span className="flex-1">{sidecar.detail || "KALKI's service stopped."}</span>
-      <button type="button" onClick={() => location.reload()} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-text hover:bg-white/15">
+      <button type="button" onClick={() => location.reload()} className="surface-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-text">
         <RotateCw size={13} aria-hidden="true" /> Reload
       </button>
     </div>
@@ -55,7 +56,7 @@ function Card({ icon, tone, label, children, onClick }: {
     : <div className="glass-card flex min-h-[118px] flex-col p-4">{body}</div>
 }
 
-function Cards() {
+function Cards({ onConnectCalendar }: { onConnectCalendar: () => void }) {
   const status = useStore((s) => s.status)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const [media, setMedia] = useState<NowPlaying | null>(null)
@@ -79,37 +80,37 @@ function Cards() {
 
   return (
     <div className="grid w-full max-w-[860px] grid-cols-4 gap-3">
-      <Card icon={<Timer size={14} />} tone="bg-[#e2843a]/18 text-[#f3b47a]" label="focus"
+      <Card icon={<Timer size={14} />} tone="tone-amber" label="focus"
         onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}>
         <span className="font-mono text-[24px] font-semibold leading-none text-text">{focus?.active ? mins(focus.remainingSec) : '25:00'}</span>
         <span className="mt-auto pt-2 text-[12px] text-mut">{focus?.active ? 'In focus. Tap to stop.' : 'Tap to start a session'}</span>
       </Card>
-      <Card icon={<Music2 size={14} />} tone="bg-[#9a7bea]/18 text-[#c4b0f5]" label={media?.source || 'now playing'}
+      <Card icon={<Music2 size={14} />} tone="tone-violet" label={media?.source || 'now playing'}
         onClick={playing ? () => void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {}) : undefined}>
         <div className="flex items-center gap-2.5">
           {media?.thumbnail
             ? <img src={media.thumbnail} alt="" className="size-10 rounded-lg object-cover" />
-            : <span className="grid size-10 place-items-center rounded-lg bg-white/6 text-faint"><Play size={14} /></span>}
+            : <span className="surface-pill grid size-10 place-items-center rounded-lg text-faint"><Play size={14} /></span>}
           <div className="min-w-0">
             <p className="m-0 truncate text-[13.5px] text-text">{playing ? media.title : 'Nothing playing'}</p>
             <p className="m-0 truncate text-[12px] text-mut">{playing ? media.artist : 'Music from any app shows here'}</p>
           </div>
         </div>
       </Card>
-      <Card icon={<CalendarDays size={14} />} tone="bg-[#5b8def]/18 text-[#9dbcf7]" label="next up">
+      <Card icon={<CalendarDays size={14} />} tone="tone-blue" label="next up">
         {status?.gcalConfigured
           ? next
             ? <><p className="m-0 line-clamp-2 text-[13.5px] text-text">{next.summary}</p><span className="mt-auto pt-2 text-[12px] text-mut">{next.when}</span></>
             : <p className="m-0 text-[13px] text-mut">Nothing else today</p>
           : <><p className="m-0 text-[13px] text-mut">Calendar isn't connected</p>
-              <button type="button" onClick={() => kalki().openClassic('settings')} className="mt-auto w-fit pt-2 text-[12px] text-fil hover:underline">Connect</button></>}
+              <button type="button" onClick={onConnectCalendar} className="mt-auto w-fit pt-2 text-[12px] text-fil hover:underline">Connect</button></>}
       </Card>
-      <Card icon={<Cpu size={14} />} tone="bg-[#3fbfae]/18 text-[#86ddd1]" label="this pc">
+      <Card icon={<Cpu size={14} />} tone="tone-teal" label="this pc">
         <div className="space-y-2">
           {([['CPU', status?.cpu], ['RAM', status?.ram]] as Array<[string, number | undefined]>).map(([name, value]) => (
             <div key={name}>
               <div className="flex justify-between font-mono text-[11px] text-t2"><span>{name}</span><span>{value != null ? `${Math.round(value)}%` : '–'}</span></div>
-              <div className="mt-1 h-1 rounded-full bg-white/8"><div className="h-1 rounded-full bg-gradient-to-r from-[#3fbfae] to-[#9be3b4]" style={{ width: `${Math.min(100, value ?? 0)}%` }} /></div>
+              <div className="mt-1 h-1 rounded-full bg-overlay"><div className="h-1 rounded-full bg-gradient-to-r from-[#3fbfae] to-[#9be3b4]" style={{ width: `${Math.min(100, value ?? 0)}%` }} /></div>
             </div>
           ))}
         </div>
@@ -118,7 +119,7 @@ function Cards() {
   )
 }
 
-export function Home() {
+export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrations?: () => void }) {
   const mode = useStore((s) => s.homeMode)
   const setMode = useStore((s) => s.setHomeMode)
   const send = useStore((s) => s.send)
@@ -126,18 +127,42 @@ export function Home() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const streaming = useStore((s) => !!s.streamingId)
   const hasMessages = useStore((s) => s.messages.length > 0)
+  const [prefs, setPrefs] = useState<Prefs | null>(null)
   const phase = voicePhase(status, streaming)
   const name = status?.owner && status.owner !== 'YourName' ? status.owner.split(' ')[0] : ''
   const now = new Date()
 
+  useEffect(() => {
+    kalki().prefs.get().then(setPrefs)
+    return kalki().prefs.onChange(setPrefs)
+  }, [])
+
+  const toggleMute = () => {
+    play('tick')
+    void kalki().prefs.set({ speechMuted: !(prefs?.speechMuted ?? false) }).then(setPrefs)
+  }
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 py-3.5">
+    <div className="flex min-h-0 flex-1 flex-col kl-content-in">
+      <div className="flex items-center gap-2.5 px-6 py-3.5">
         <StatusChips />
-        <button type="button" onClick={() => setMode(mode === 'voice' ? 'chat' : 'voice')}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white/6 px-3.5 py-1.5 text-[12.5px] text-t2 hover:bg-white/10">
-          {mode === 'voice' ? <><MessageSquare size={13} aria-hidden="true" /> Chat</> : <><AudioLines size={13} aria-hidden="true" /> Voice</>}
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'}
+            title={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'}
+            className={`kl-btn-press grid size-8 place-items-center rounded-full ${
+              prefs?.speechMuted ? 'bg-dng/15 text-dng' : 'surface-pill text-t2'
+            }`}
+          >
+            {prefs?.speechMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+          </button>
+          <button type="button" onClick={() => { play('tick'); setMode(mode === 'voice' ? 'chat' : 'voice') }}
+            className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] text-t2">
+            {mode === 'voice' ? <><MessageSquare size={13} aria-hidden="true" /> Switch to chat mode</> : <><AudioLines size={13} aria-hidden="true" /> Switch to voice mode</>}
+          </button>
+        </div>
       </div>
       <ServiceProblem />
 
@@ -157,12 +182,12 @@ export function Home() {
           <div className="mb-7 flex flex-wrap justify-center gap-2">
             {QUICK.map((q) => (
               <button key={q} type="button" disabled={!ready || streaming} onClick={() => void send(q)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3.5 py-1.5 text-[12.5px] text-t2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] hover:bg-white/9 disabled:opacity-40">
+                className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] text-t2 disabled:opacity-40">
                 <Sparkles size={12} className="text-fil" aria-hidden="true" />{q}
               </button>
             ))}
           </div>
-          <Cards />
+          <Cards onConnectCalendar={onOpenIntegrations} />
           {hasMessages && (
             <button type="button" onClick={() => setMode('chat')} className="mt-5 text-[12.5px] text-faint underline decoration-line underline-offset-4 hover:text-mut">
               Show the conversation

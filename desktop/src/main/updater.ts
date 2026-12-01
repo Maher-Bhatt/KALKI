@@ -1,0 +1,116 @@
+/** Auto-updates for packaged builds via GitHub Releases (electron-updater). */
+import { app } from 'electron'
+import { autoUpdater } from 'electron-updater'
+
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'up-to-date'
+  | 'error'
+  | 'unavailable'
+
+export interface UpdateState {
+  phase: UpdatePhase
+  currentVersion: string
+  availableVersion: string | null
+  progress: number | null
+  detail: string
+}
+
+let started = false
+let notify: ((state: UpdateState) => void) | null = null
+let state: UpdateState = {
+  phase: app.isPackaged ? 'idle' : 'unavailable',
+  currentVersion: app.getVersion(),
+  availableVersion: null,
+  progress: null,
+  detail: app.isPackaged ? '' : 'Updates run in packaged builds',
+}
+
+function setState(patch: Partial<UpdateState>): UpdateState {
+  state = { ...state, currentVersion: app.getVersion(), ...patch }
+  notify?.(state)
+  return state
+}
+
+export function updateState(): UpdateState {
+  return { ...state, currentVersion: app.getVersion() }
+}
+
+export function initUpdater(onChange?: (next: UpdateState) => void): void {
+  if (onChange) notify = onChange
+  if (!app.isPackaged || started) return
+  started = true
+  try {
+    autoUpdater.autoDownload = true
+    autoUpdater.autoInstallOnAppQuit = true
+    // Allow early-beta / alpha / rc channels to detect subsequent prereleases on GitHub.
+    autoUpdater.allowPrerelease = /-(alpha|beta|rc)\b/i.test(app.getVersion())
+
+    autoUpdater.on('checking-for-update', () => {
+      setState({ phase: 'checking', progress: null, detail: 'Checking GitHub Releases…' })
+    })
+    autoUpdater.on('update-available', (info) => {
+      setState({
+        phase: 'available',
+        availableVersion: info?.version ?? null,
+        progress: 0,
+        detail: `Update v${info?.version ?? ''} available — downloading…`,
+      })
+    })
+    autoUpdater.on('update-not-available', () => {
+      setState({ phase: 'up-to-date', availableVersion: null, progress: null, detail: 'Up to date' })
+    })
+    autoUpdater.on('download-progress', (p) => {
+      const pct = Number.isFinite(p?.percent) ? Math.max(0, Math.min(100, Math.round(p.percent))) : null
+      setState({
+        phase: 'downloading',
+        progress: pct,
+        detail: pct !== null ? `Downloading update (${pct}%)…` : 'Downloading update…',
+      })
+    })
+    autoUpdater.on('update-downloaded', (info) => {
+      setState({
+        phase: 'downloaded',
+        availableVersion: info?.version ?? state.availableVersion,
+        progress: 100,
+        detail: `Update v${info?.version ?? state.availableVersion ?? ''} ready — restart to install`,
+      })
+    })
+    autoUpdater.on('error', (err) => {
+      const msg = (err?.message || String(err)).slice(0, 160)
+      console.info('[updater] check skipped:', msg)
+      setState({ phase: 'error', progress: null, detail: msg })
+    })
+
+    setTimeout(() => {
+      void checkForUpdatesNow()
+    }, 15_000)
+  } catch (err) {
+    const msg = (err as Error)?.message || String(err)
+    console.info('[updater] unavailable:', msg)
+    setState({ phase: 'error', detail: msg })
+  }
+}
+
+export async function checkForUpdatesNow(): Promise<UpdateState> {
+  if (!app.isPackaged) {
+    return setState({ phase: 'unavailable', detail: 'Updates run only in packaged builds' })
+  }
+  try {
+    setState({ phase: 'checking', progress: null, detail: 'Checking GitHub Releases…' })
+    await autoUpdater.checkForUpdates()
+  } catch (err) {
+    setState({ phase: 'error', progress: null, detail: ((err as Error)?.message || String(err)).slice(0, 160) })
+  }
+  return updateState()
+}
+
+export function installDownloadedUpdate(): boolean {
+  if (!app.isPackaged || state.phase !== 'downloaded') return false
+  autoUpdater.quitAndInstall(false, true)
+  return true
+}
