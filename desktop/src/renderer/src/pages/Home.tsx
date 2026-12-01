@@ -16,7 +16,7 @@ import { Composer, MessageList } from '@/components/Conversation'
 
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
 
-const QUICK = ['Brief me', "What's on today?", 'Start a focus session', 'What can you do?']
+const QUICK = ['Brief me', "What's on my screen?", 'Play upbeat music and dance', "What's on today?"]
 
 function greeting(): string {
   const h = new Date().getHours()

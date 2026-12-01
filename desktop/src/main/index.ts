@@ -644,7 +644,16 @@ async function boot(): Promise<void> {
     broadcast('kalki:sidecar', state)
     if (state.phase === 'ready') void pushCloudSession()
   })
-  sidecar.onEvent((ev) => broadcast('kalki:event', ev))
+  sidecar.onEvent((ev) => {
+    broadcast('kalki:event', ev)
+    if (ev.type === 'pet' && ev.data && typeof ev.data === 'object') {
+      const petWin = windows.pet
+      if (petWin && !petWin.isDestroyed()) {
+        if (prefs().petVisible && !prefs().petDocked && !petWin.isVisible()) petWin.showInactive()
+        petWin.webContents.send('pet:cue', ev.data)
+      }
+    }
+  })
   createTray()
   initSync(sidecar, (s) => broadcast('kalki:sync', s))
   onAccountChange(onAccount)

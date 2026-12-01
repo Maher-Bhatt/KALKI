@@ -9,6 +9,7 @@ import type { CSSProperties, ReactNode } from 'react'
 export type Pose =
   | 'idle' | 'look-left' | 'look-right' | 'clean' | 'stretch' | 'sleep' | 'wake'
   | 'wave' | 'listen' | 'think' | 'speak' | 'walk' | 'drag' | 'drop' | 'annoyed' | 'happy' | 'sad' | 'enter'
+  | 'dance' | 'celebrate' | 'work'
 
 type Face = 'open' | 'happy' | 'sleep' | 'blink' | 'listen' | 'think' | 'surprised' | 'annoyed' | 'sad' | 'squint'
 
@@ -16,6 +17,7 @@ const FACE: Record<Pose, Face> = {
   idle: 'open', 'look-left': 'open', 'look-right': 'open', clean: 'squint', stretch: 'happy', sleep: 'sleep',
   wake: 'blink', wave: 'happy', listen: 'listen', think: 'think', speak: 'open', walk: 'open', drag: 'surprised',
   drop: 'blink', annoyed: 'annoyed', happy: 'happy', sad: 'sad', enter: 'happy',
+  dance: 'happy', celebrate: 'happy', work: 'think',
 }
 
 const GLOW = '#ffe3b8'

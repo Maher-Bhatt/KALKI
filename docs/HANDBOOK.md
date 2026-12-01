@@ -274,17 +274,26 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     processes, antivirus quick/process scans, approvals), and tabbed `Settings.tsx` (`General`,
     `Companion`, `Alerts`, `Account`).
   - Home, Companion, Audio & Notch (`Home.tsx`, `Conversation.tsx`, `PetWindow.tsx`,
-    `NotchWindow.tsx`, `speech.ts`, `voiceEngine.ts`, `prefs.ts`, `main/index.ts`): speech mute
-    toggle, audio mic/output device selection & volume gain, floating companion modes
-    (`pet | orb | interaction`), screen-share exclusion (`setContentProtection` toggle),
-    expanded `760x420` notch bounds, customizable tile deck (`notchDeckTiles`), inline notch
-    approvals tab, and 6-second coalesced notification bursts.
+    `NotchWindow.tsx`, `speech.ts`, `voiceEngine.ts`, `prefs.ts`, `main/index.ts`): fixed quiet
+    TTS playback (RMS loudness normalization + `DynamicsCompressorNode`, cached working Edge voice +
+    Windows SAPI WAV fallback, `os.getppid()` volume mixer check), audio ducking during voice
+    turns, mic/output device selectors & volume gain, conversational voice answers during onboarding
+    (`startMicCapture` / `stopMicCaptureAndTranscribe`), Dark & Light theme tokens (`[data-theme="light"]`),
+    floating companion modes (`pet | orb | interaction`) + new `dance`/`celebrate`/`work` poses,
+    screen-share exclusion (`setContentProtection`), expanded `760x420` notch bounds, customizable
+    tile deck, inline approvals, and 6-second coalesced notification bursts.
+  - Unified Agent Orchestration & Music (`app/orchestrator.py`, `app/tools.py`, `app/tool_policy.py`,
+    `PersistentMusicPlayer.tsx`, `MusicPage.tsx`): compound multi-intent orchestration (LLM tool loop +
+    offline multi-action fallback for requests like `"play upbeat music and dance"`), `companion_perform`,
+    `inspect_screen` (foreground window + Vision/OCR + `ALLOW_SCREEN_AWARENESS` toggle + live
+    `screen_watch` notch/pet indicator), `manage_focus`, `add_reminder`, persistent background player,
+    and URL (`Spotify`/`Apple Music`/`YouTube`/`Deezer`) + screenshot playlist import.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
 1. **M5 Remaining desktop items:** Full Settings (AI models & API key vault editor, backups),
-   light theme, encrypted memory sync, and local ONNX wake word / Silero VAD barge-in, plus live
-   multi-DPI (100/125/150 %) visual accessibility pass.
+   encrypted memory sync, and local ONNX wake word / Silero VAD barge-in, plus live running-app
+   visual & multi-DPI (100/125/150 %) QA pass.
 2. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)

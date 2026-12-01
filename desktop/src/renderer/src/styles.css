@@ -155,3 +155,42 @@ body {
     linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
   background-size: 56px 56px;
 }
+
+/* Light theme design tokens & surfaces. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-void: #f5f2ec;
+  --color-inset: #ebe6dc;
+  --color-base: #fbf9f5;
+  --color-raised: #ffffff;
+  --color-overlay: #e9e3d8;
+  --color-float: #dfd8cb;
+  --color-ls: #e5dfd3;
+  --color-line: #d4ccbd;
+  --color-lst: #bfb6a5;
+  --color-text: #161412;
+  --color-t2: #38342f;
+  --color-mut: #655f57;
+  --color-faint: #847d73;
+  --color-fil: #1b1814;
+  --color-on-fil: #f7f4ef;
+}
+:root[data-theme="light"] body {
+  background:
+    radial-gradient(900px 520px at 8% -12%, rgba(226, 132, 58, 0.14), transparent 60%),
+    radial-gradient(800px 600px at 108% 112%, rgba(63, 191, 174, 0.12), transparent 60%),
+    var(--color-void);
+}
+:root[data-theme="light"] .glass-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(250, 248, 245, 0.85));
+  box-shadow: inset 0 0 0 1px rgba(22, 20, 18, 0.08);
+}
+:root[data-theme="light"] .glass-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 245, 240, 0.85));
+  box-shadow: inset 0 0 0 1px rgba(22, 20, 18, 0.08), 0 8px 24px rgba(22, 20, 18, 0.06);
+}
+:root[data-theme="light"] .kl-bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(22, 20, 18, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 20, 18, 0.035) 1px, transparent 1px);
+}

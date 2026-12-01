@@ -100,6 +100,7 @@ export function NotchWindow() {
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [question, setQuestion] = useState('')
   const [burst, setBurst] = useState<{ text: string; count: number } | null>(null)
+  const [watchingScreen, setWatchingScreen] = useState<string | null>(null)
   const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastBurstAt = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -120,6 +121,11 @@ export function NotchWindow() {
       setOpen(wantOpen)
     })
     const offEvents = k.events.on((ev) => {
+      if (ev.type === 'screen_watch' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { active?: boolean; window?: string }
+        setWatchingScreen(d.active ? (d.window || 'Screen') : null)
+        return
+      }
       let msg = ''
       if (ev.type === 'approvals' && ev.data && typeof ev.data === 'object') {
         const cnt = Number((ev.data as { count?: unknown }).count ?? 0)
@@ -189,6 +195,7 @@ export function NotchWindow() {
   let badge = { text: 'Offline', dot: 'bg-[#e06a5f]', tone: 'text-[#f6a59c]' }
   if (ready) badge = { text: 'Ready', dot: 'bg-[#5fd38a]', tone: 'text-[#9be3b4]' }
   if (ready && status.pendingApprovals) badge = { text: `${status.pendingApprovals} waiting`, dot: 'bg-[#e8a95a]', tone: 'text-[#f0c58d]' }
+  if (watchingScreen) badge = { text: 'Watching screen', dot: 'bg-[#5b8def] animate-pulse', tone: 'text-[#9dbcf7]' }
   if (live && voice.phase !== 'error') badge = { text: voiceWords(voice), dot: 'bg-[#ffe3b8] animate-pulse', tone: 'text-[#ffe3b8]' }
 
   const micMuted = !!(status?.listenerPaused || status?.listenerMicMuted)

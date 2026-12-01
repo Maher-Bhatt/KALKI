@@ -68,9 +68,9 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Notch: coalesced notifications (bursts within 6 s), inline approvals (approve/deny without
   leaving your app), customizable tile deck, screen-share hiding (`setContentProtection`), focus
   and music controls.
-- [x] Command palette (`Ctrl+K` / `/api/search/all`) and Back/Forward keyboard navigation.
-- [ ] Remaining Settings (AI models, keys, backups), light theme, memory sync, local wake word
-  "Hey KALKI" (ONNX, AudioWorklet) + voice barge-in (Silero VAD), accessibility pass (100/125/150 % DPI).
+- [x] Command palette (`Ctrl+K` / `/api/search/all`), Back/Forward keyboard navigation, and Light/Dark themes.
+- [x] Voice & Screen intelligence: RMS-normalized compressed TTS playback, conversational voice onboarding, multi-action agent orchestration (`music` + `companion` + `focus` + `screen`), URL & screenshot playlist import.
+- [ ] Remaining Settings (AI models, keys, backups), memory sync, local wake word "Hey KALKI" (ONNX, AudioWorklet) + voice barge-in (Silero VAD), accessibility pass (100/125/150 % DPI).
 - **Done when:** no menu item opens classic KALKI; accessibility pass (keyboard, contrast,
   reduced motion) at 100/125/150 % scaling.
 

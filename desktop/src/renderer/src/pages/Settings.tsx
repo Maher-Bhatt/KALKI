@@ -205,6 +205,10 @@ export function SettingsPage() {
                     className="w-56 rounded-lg border border-line bg-inset px-3 py-1.5 text-[13px] text-text outline-none focus:border-lst" />
                 </form>
               </Row>
+              <Row title="Appearance" hint="Choose dark near-black or warm light interface.">
+                <Segmented label="Appearance theme" value={prefs.theme} options={[['dark', 'Dark'], ['light', 'Light']]}
+                  onChange={(v) => void setPref({ theme: v }, `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)} />
+              </Row>
             </Group>
 
             <Group title="Audio">
@@ -321,6 +325,10 @@ export function SettingsPage() {
               <Row title="Hide overlays from screen share" hint="Hides the notch and floating companion from OBS, Discord and screen capture apps.">
                 <Toggle label="Hide overlays from screen share" on={prefs.notchContentProtected}
                   onChange={(v) => void setPref({ notchContentProtected: v })} />
+              </Row>
+              <Row title="Screen awareness" hint="Allow KALKI to inspect your active window and screen when you ask what is on screen.">
+                <Toggle label="Screen awareness" on={values.ALLOW_SCREEN_AWARENESS !== false}
+                  onChange={(v) => void save({ ALLOW_SCREEN_AWARENESS: v })} />
               </Row>
             </Group>
 
