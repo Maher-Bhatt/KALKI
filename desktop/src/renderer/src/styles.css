@@ -101,3 +101,57 @@ body {
 }
 .auth-option:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05)); }
 .auth-option:active { transform: scale(0.985); }
+
+/* Motion system: quintic ease-out curves & micro-interactions. */
+:root {
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes klContentIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes klPopoverIn {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes klModalRise {
+  from { opacity: 0; transform: scale(0.97) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes klWordIn {
+  from { opacity: 0; filter: blur(3px); }
+  to { opacity: 1; filter: blur(0); }
+}
+@keyframes klSkeleton {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@keyframes klToastIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+.kl-content-in { animation: klContentIn 150ms var(--ease-out-quint) both; }
+.kl-popover-in { animation: klPopoverIn 160ms var(--ease-out-quint) both; }
+.kl-modal-rise { animation: klModalRise 200ms var(--ease-out-quint) both; }
+.kl-word-in { animation: klWordIn 220ms var(--ease-out-quint) both; }
+.kl-toast-in { animation: klToastIn 220ms var(--ease-out-quint) both; }
+.kl-skeleton {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 200% 100%;
+  animation: klSkeleton 1.4s ease-in-out infinite;
+}
+.kl-btn-press {
+  transition: background 140ms var(--ease-out-quint), border-color 140ms var(--ease-out-quint), transform 100ms ease, color 140ms ease;
+}
+.kl-btn-press:active { transform: scale(0.97); }
+.kl-sidebar-motion {
+  transition: width 210ms var(--ease-out-quint);
+}
+.kl-bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 56px 56px;
+}

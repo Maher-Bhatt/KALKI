@@ -1,14 +1,15 @@
 /**
- * Settings, as hairline-ruled rows: what it is on the left, the control on the right.
- * Personal settings go to KALKI's service (/api/settings/save); window, pet, notch and
- * talk-button settings belong to this app (prefs). Everything else is in classic KALKI.
+ * Tabbed Settings: General (Profile, Audio devices, Talk button, Wake word, Personality),
+ * Companion (Floating companion style, Notch, Screen-share protection, Startup),
+ * Alerts (Sound/Speak notification preferences), and Account & Cloud Sync.
  */
-import { useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink, LogOut, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Bell, Bot, ExternalLink, LogOut, RefreshCw, Sliders, UserCircle2, Volume2, VolumeX } from 'lucide-react'
 import { kalki, type AccountState, type Prefs, type SyncState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 
 type Values = Record<string, unknown>
+type SettingsTab = 'general' | 'companion' | 'alerts' | 'account'
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -39,7 +40,7 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
       {options.map(([v, text]) => (
         <button key={String(v)} type="button" role="radio" aria-checked={v === value}
           onClick={() => { if (v !== value) { play('tick'); onChange(v) } }}
-          className={`rounded-md px-3 py-1.5 text-[12.5px] ${v === value ? 'bg-float text-text' : 'text-mut hover:text-t2'}`}>
+          className={`rounded-md px-3 py-1.5 text-[12.5px] transition-colors ${v === value ? 'bg-float text-text' : 'text-mut hover:text-t2'}`}>
           {text}
         </button>
       ))}
@@ -71,7 +72,16 @@ function syncHint(sync: SyncState): string {
   return sync.notice ? `${base} · ${sync.notice}` : base
 }
 
+const ALERT_ROWS: Array<[string, string, string]> = [
+  ['REMINDER', 'Reminders', 'Chime or speak when a scheduled reminder triggers'],
+  ['CALENDAR', 'Upcoming events', '15-minute heads-up before meetings'],
+  ['APPROVAL', 'Action approvals', 'Notice when KALKI asks to approve an action'],
+  ['SECURITY', 'Security alerts', 'Process or threat warnings from local protection'],
+  ['SYSTEM', 'System health', 'High CPU, memory or low disk space alerts'],
+]
+
 export function SettingsPage() {
+  const [tab, setTab] = useState<SettingsTab>('general')
   const [values, setValues] = useState<Values | null>(null)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [problem, setProblem] = useState('')
@@ -81,14 +91,27 @@ export function SettingsPage() {
   const [notes, setNotes] = useState('')
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
   const [sync, setSync] = useState<SyncState>({ phase: 'idle', lastSyncedAt: null })
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([])
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([])
+
+  const refreshDevices = useCallback(async () => {
+    try {
+      const list = await navigator.mediaDevices.enumerateDevices()
+      setInputs(list.filter((d) => d.kind === 'audioinput'))
+      setOutputs(list.filter((d) => d.kind === 'audiooutput'))
+    } catch {
+      /* Permissions may hide device labels until mic is used once. */
+    }
+  }, [])
 
   useEffect(() => {
     kalki().account.get().then(setAccount)
     const offAccount = kalki().account.onChange(setAccount)
     kalki().sync.get().then(setSync)
     const offSync = kalki().sync.onChange(setSync)
+    void refreshDevices()
     return () => { offAccount(); offSync() }
-  }, [])
+  }, [refreshDevices])
 
   useEffect(() => {
     kalki().get<{ settings?: Values }>('/api/settings/get').then((r) => {
@@ -113,13 +136,17 @@ export function SettingsPage() {
     if (!r.ok || r.data?.ok === false) { setProblem(r.data?.error || "That couldn't be saved."); return }
     setValues((v) => ({ ...(v ?? {}), ...patch }))
     flash(message)
-    // Name and personality travel with the account, so a new PC gets them back.
     void kalki().account.sync()
   }
 
   const setPref = async (patch: Partial<Prefs>, message = 'Saved') => {
     setPrefs(await kalki().prefs.set(patch))
     flash(message)
+  }
+
+  const toggleWakeWord = async (on: boolean) => {
+    await setPref({ wakeWordEnabled: on }, on ? 'Wake word on' : 'Wake word off')
+    await kalki().post(on ? '/api/listener/resume' : '/api/listener/pause', {})
   }
 
   const captureKey = async () => {
@@ -140,109 +167,236 @@ export function SettingsPage() {
   const humor = [0, 1, 2].includes(Number(values.HUMOR_LEVEL)) ? Number(values.HUMOR_LEVEL) : 1
   const length = ['short', 'normal', 'detailed'].includes(String(values.REPLY_LENGTH)) ? String(values.REPLY_LENGTH) : 'normal'
 
+  const TABS: Array<[SettingsTab, string, typeof Sliders]> = [
+    ['general', 'General', Sliders],
+    ['companion', 'Companion', Bot],
+    ['alerts', 'Alerts', Bell],
+    ['account', 'Account', UserCircle2],
+  ]
+
   return (
     <div className="scroll-quiet flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-[760px] px-10 py-9">
-        <div className="mb-8 flex items-end justify-between">
+      <div className="mx-auto max-w-[780px] px-10 py-8 kl-content-in">
+        <div className="mb-5 flex items-end justify-between">
           <h1 className="m-0 font-display text-[26px] font-semibold text-text">Settings</h1>
           <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{saved}</span>
         </div>
+
+        <div className="rule-b mb-7 flex gap-1">
+          {TABS.map(([id, label, Icon]) => (
+            <button key={id} type="button" onClick={() => { play('tick'); setTab(id) }}
+              className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-[13px] transition-colors ${tab === id ? 'text-text' : 'text-mut hover:text-t2'}`}>
+              <Icon size={14} aria-hidden="true" />
+              {label}
+              {tab === id && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-fil" />}
+            </button>
+          ))}
+        </div>
+
         {problem && <p role="alert" className="mb-6 rounded-lg border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">{problem}</p>}
 
-        <Group title="Account">
-          {account.phase === 'signedIn' ? (
-            <Row title={account.user.name}
-              hint={`${account.user.email}${account.offline ? ' · offline, using your saved sign-in' : ''} · ${syncHint(sync)}`}>
-              <div className="flex items-center gap-2.5">
-                {account.user.imageUrl && <img src={account.user.imageUrl} alt="" className="size-9 rounded-full" />}
-                <button type="button" disabled={sync.phase === 'syncing'} onClick={() => { play('tick'); void kalki().sync.now() }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">
-                  <RefreshCw size={13} className={sync.phase === 'syncing' ? 'animate-spin' : ''} /> Sync now
-                </button>
-                <button type="button" onClick={() => void kalki().account.signOut()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
-                  <LogOut size={13} /> Sign out
-                </button>
+        {tab === 'general' && (
+          <div className="kl-content-in">
+            <Group title="You">
+              <Row title="Your name" hint="How KALKI greets you.">
+                <form onSubmit={(e) => { e.preventDefault(); void save({ OWNER_NAME: name.trim() }, 'Name saved') }}>
+                  <input aria-label="Your name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)}
+                    onBlur={() => { if (name.trim() !== String(values.OWNER_NAME ?? '')) void save({ OWNER_NAME: name.trim() }, 'Name saved') }}
+                    className="w-56 rounded-lg border border-line bg-inset px-3 py-1.5 text-[13px] text-text outline-none focus:border-lst" />
+                </form>
+              </Row>
+            </Group>
+
+            <Group title="Audio">
+              <Row title="Microphone" hint="Used when you hold your talk button.">
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Microphone"
+                    value={prefs.inputDeviceId}
+                    onChange={(e) => void setPref({ inputDeviceId: e.target.value }, 'Microphone updated')}
+                    className="max-w-[240px] rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                  >
+                    <option value="">System default</option>
+                    {inputs.map((d, i) => (
+                      <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>
+                    ))}
+                  </select>
+                  <button type="button" aria-label="Refresh audio devices" onClick={() => void refreshDevices()}
+                    className="rounded-lg bg-raised p-2 text-mut hover:bg-overlay hover:text-text"><RefreshCw size={13} /></button>
+                </div>
+              </Row>
+              <Row title="Output device" hint="Where KALKI's voice replies play.">
+                <select
+                  aria-label="Output device"
+                  value={prefs.outputDeviceId}
+                  onChange={(e) => void setPref({ outputDeviceId: e.target.value }, 'Speaker updated')}
+                  className="max-w-[240px] rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                >
+                  <option value="">System default</option>
+                  {outputs.map((d, i) => (
+                    <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Speaker ${i + 1}`}</option>
+                  ))}
+                </select>
+              </Row>
+              <Row title="Speaking volume" hint="Loudness of spoken replies.">
+                <div className="flex items-center gap-3">
+                  <button type="button" aria-label={prefs.speechMuted ? 'Unmute speech' : 'Mute speech'}
+                    onClick={() => void setPref({ speechMuted: !prefs.speechMuted })}
+                    className="rounded-lg bg-raised p-1.5 text-t2 hover:bg-overlay">
+                    {prefs.speechMuted ? <VolumeX size={14} className="text-dng" /> : <Volume2 size={14} />}
+                  </button>
+                  <input type="range" min={0} max={100} value={prefs.speechMuted ? 0 : prefs.speechVolume}
+                    onChange={(e) => void setPref({ speechVolume: Number(e.target.value), speechMuted: false })}
+                    className="w-36 accent-[#efe3cf]" />
+                  <span className="w-10 text-right font-mono text-[12px] text-t2">{prefs.speechMuted ? '0%' : `${prefs.speechVolume}%`}</span>
+                </div>
+              </Row>
+            </Group>
+
+            <Group title="Talking">
+              <Row title="Talk button" hint={prefs.hotkeyAvailable === false ? "This PC doesn't allow a global talk button. Click the companion to talk instead." : 'Hold it from any app, say what you need, let go.'}>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md border border-line px-2.5 py-1 font-mono text-[12px] text-t2">
+                    {capturing ? 'Press a key…' : prefs.talkKey?.label ?? 'Not set'}
+                  </span>
+                  <button type="button" disabled={capturing || prefs.hotkeyAvailable === false} onClick={() => void captureKey()}
+                    className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">Change</button>
+                </div>
+              </Row>
+              <Row title="Wake word listener" hint="Keep background voice wake listener active.">
+                <Toggle label="Wake word listener" on={prefs.wakeWordEnabled} onChange={(v) => void toggleWakeWord(v)} />
+              </Row>
+              <Row title="Interface sounds" hint="Soft cues when KALKI starts and stops listening, and when an answer is ready.">
+                <Toggle label="Interface sounds" on={prefs.sounds} onChange={(v) => void setPref({ sounds: v })} />
+              </Row>
+            </Group>
+
+            <Group title="Personality">
+              <Row title="Persona" hint={persona === 'savage' ? 'Blunt, witty and sharp.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
+                <Segmented label="Persona" value={persona} options={[['buddy', 'Buddy'], ['savage', 'Savage'], ['calm', 'Calm']]}
+                  onChange={(v) => void save({ PERSONA: v, ROAST_MODE: v === 'savage' }, 'Persona saved')} />
+              </Row>
+              <Row title="Humour" hint="How playful KALKI is.">
+                <Segmented label="Humour" value={humor} options={[[0, 'None'], [1, 'Light'], [2, 'High']]}
+                  onChange={(v) => void save({ HUMOR_LEVEL: v }, 'Humour saved')} />
+              </Row>
+              <Row title="Reply length" hint="How much KALKI says when it answers.">
+                <Segmented label="Reply length" value={length} options={[['short', 'Short'], ['normal', 'Normal'], ['detailed', 'Detailed']]}
+                  onChange={(v) => void save({ REPLY_LENGTH: v }, 'Reply length saved')} />
+              </Row>
+              <div className="rule-b py-3.5">
+                <label htmlFor="notes" className="text-[13.5px] text-text">Your notes for KALKI</label>
+                <div className="mt-0.5 text-[12px] text-mut">Anything it should know, like topics to avoid. Up to 800 characters.</div>
+                <textarea id="notes" rows={3} maxLength={800} value={notes} onChange={(e) => setNotes(e.target.value)}
+                  onBlur={() => { if (notes !== String(values.BEHAVIOR_NOTES ?? '')) void save({ BEHAVIOR_NOTES: notes }, 'Notes saved') }}
+                  className="mt-2 w-full resize-none rounded-lg border border-line bg-inset px-3 py-2 text-[13px] leading-5 text-text outline-none focus:border-lst" />
+                <div className="text-right font-mono text-[11px] text-faint">{notes.length}/800</div>
               </div>
-            </Row>
-          ) : (
-            <Row title="Not signed in" hint="Sign in to keep your setup when you move to a new PC."><span /></Row>
-          )}
-        </Group>
-
-        <Group title="You">
-          <Row title="Your name" hint="How KALKI greets you.">
-            <form onSubmit={(e) => { e.preventDefault(); void save({ OWNER_NAME: name.trim() }, 'Name saved') }}>
-              <input aria-label="Your name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)}
-                onBlur={() => { if (name.trim() !== String(values.OWNER_NAME ?? '')) void save({ OWNER_NAME: name.trim() }, 'Name saved') }}
-                className="w-56 rounded-lg border border-line bg-inset px-3 py-1.5 text-[13px] text-text outline-none focus:border-lst" />
-            </form>
-          </Row>
-        </Group>
-
-        <Group title="Personality">
-          <Row title="Persona" hint={persona === 'savage' ? 'Blunt, witty and free to swear. The AI service still applies its own rules.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
-            <Segmented label="Persona" value={persona} options={[['buddy', 'Buddy'], ['savage', 'Savage'], ['calm', 'Calm']]}
-              onChange={(v) => void save({ PERSONA: v, ROAST_MODE: v === 'savage' }, 'Persona saved')} />
-          </Row>
-          <Row title="Humour" hint="How playful KALKI is.">
-            <Segmented label="Humour" value={humor} options={[[0, 'None'], [1, 'Light'], [2, 'High']]}
-              onChange={(v) => void save({ HUMOR_LEVEL: v }, 'Humour saved')} />
-          </Row>
-          <Row title="Reply length" hint="How much KALKI says when it answers.">
-            <Segmented label="Reply length" value={length} options={[['short', 'Short'], ['normal', 'Normal'], ['detailed', 'Detailed']]}
-              onChange={(v) => void save({ REPLY_LENGTH: v }, 'Reply length saved')} />
-          </Row>
-          <div className="rule-b py-3.5">
-            <label htmlFor="notes" className="text-[13.5px] text-text">Your notes for KALKI</label>
-            <div className="mt-0.5 text-[12px] text-mut">Anything it should know, like topics to avoid. Up to 800 characters.</div>
-            <textarea id="notes" rows={3} maxLength={800} value={notes} onChange={(e) => setNotes(e.target.value)}
-              onBlur={() => { if (notes !== String(values.BEHAVIOR_NOTES ?? '')) void save({ BEHAVIOR_NOTES: notes }, 'Notes saved') }}
-              className="mt-2 w-full resize-none rounded-lg border border-line bg-inset px-3 py-2 text-[13px] leading-5 text-text outline-none focus:border-lst" />
-            <div className="text-right font-mono text-[11px] text-faint">{notes.length}/800</div>
+            </Group>
           </div>
-        </Group>
+        )}
 
-        <Group title="Talking">
-          <Row title="Talk button" hint={prefs.hotkeyAvailable === false ? "This PC doesn't allow a global talk button. Click the pet to talk instead." : 'Hold it from any app, say what you need, let go. A mouse side button works great.'}>
-            <div className="flex items-center gap-2">
-              <span className="rounded-md border border-line px-2.5 py-1 font-mono text-[12px] text-t2">
-                {capturing ? 'Press a key…' : prefs.talkKey?.label ?? 'Not set'}
-              </span>
-              <button type="button" disabled={capturing || prefs.hotkeyAvailable === false} onClick={() => void captureKey()}
-                className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">Change</button>
-            </div>
-          </Row>
-          <Row title="Interface sounds" hint="Soft cues when KALKI starts and stops listening, and when an answer is ready.">
-            <Toggle label="Interface sounds" on={prefs.sounds} onChange={(v) => void setPref({ sounds: v })} />
-          </Row>
-        </Group>
+        {tab === 'companion' && (
+          <div className="kl-content-in">
+            <Group title="Floating Companion">
+              <Row title="Appearance" hint="Choose your animated companion character, a sleek ambient orb, or show only while talking.">
+                <Segmented label="Appearance" value={prefs.companionMode}
+                  options={[['pet', 'Pet'], ['orb', 'Orb'], ['interaction', 'Only when talking']]}
+                  onChange={(v) => void setPref({ companionMode: v })} />
+              </Row>
+              <Row title="Show companion" hint={prefs.petDocked ? "It's tucked into the notch. Click it there to pull it out." : 'Drag it anywhere. Drop it into the notch to dock.'}>
+                <Toggle label="Show companion" on={prefs.petVisible} onChange={(v) => void setPref({ petVisible: v })} />
+              </Row>
+              <Row title="Replay onboarding" hint="Replays the welcome introduction and hardware setup.">
+                <button type="button" onClick={() => void setPref({ onboarded: false, petVisible: true, petDocked: false }, 'Starting setup…')}
+                  className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">Replay</button>
+              </Row>
+            </Group>
 
-        <Group title="Pet and notch">
-          <Row title="Show the pet" hint={prefs.petDocked ? "It's curled up in the notch. Click it there to bring it back out." : 'Drag it anywhere. Drop it into the notch at the top to tuck it away.'}>
-            <Toggle label="Show the pet" on={prefs.petVisible} onChange={(v) => void setPref({ petVisible: v })} />
-          </Row>
-          <Row title="Meet the pet again" hint="Replays the introduction and setup.">
-            <button type="button" onClick={() => void setPref({ onboarded: false, petVisible: true, petDocked: false }, 'Say hi!')}
-              className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">Replay</button>
-          </Row>
-          <Row title="Notch" hint="The tab at the top of your screen. It opens when you point at it.">
-            <Segmented label="Notch" value={prefs.notchMode} options={[['always', 'Always'], ['hover', 'Only on hover'], ['off', 'Off']]}
-              onChange={(v) => void setPref({ notchMode: v })} />
-          </Row>
-        </Group>
+            <Group title="Dynamic Notch">
+              <Row title="Notch visibility" hint="The pill at the top of your screen. Expands on hover.">
+                <Segmented label="Notch visibility" value={prefs.notchMode} options={[['always', 'Always'], ['hover', 'Reveal at top edge'], ['off', 'Off']]}
+                  onChange={(v) => void setPref({ notchMode: v })} />
+              </Row>
+              <Row title="Hide overlays from screen share" hint="Hides the notch and floating companion from OBS, Discord and screen capture apps.">
+                <Toggle label="Hide overlays from screen share" on={prefs.notchContentProtected}
+                  onChange={(v) => void setPref({ notchContentProtected: v })} />
+              </Row>
+            </Group>
 
-        <Group title="System">
-          <Row title="Start KALKI with Windows" hint="Starts quietly in the background with the pet and notch. Applies to the installed app.">
-            <Toggle label="Start KALKI with Windows" on={prefs.launchAtLogin} onChange={(v) => void setPref({ launchAtLogin: v })} />
-          </Row>
-          <Row title="More settings" hint="AI models, keys, integrations, privacy and backups are still in classic KALKI.">
-            <button type="button" onClick={() => kalki().openClassic('settings')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
-              Open <ExternalLink size={12} />
-            </button>
-          </Row>
-        </Group>
+            <Group title="Startup">
+              <Row title="Start KALKI with Windows" hint="Runs quietly in the tray with your companion and notch.">
+                <Toggle label="Start KALKI with Windows" on={prefs.launchAtLogin} onChange={(v) => void setPref({ launchAtLogin: v })} />
+              </Row>
+            </Group>
+          </div>
+        )}
+
+        {tab === 'alerts' && (
+          <div className="kl-content-in">
+            <Group title="Notification preferences">
+              <div className="rule-b grid grid-cols-[1fr_72px_72px] items-center pb-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">
+                <span>Event</span>
+                <span className="text-center">Sound</span>
+                <span className="text-center">Speak</span>
+              </div>
+              {ALERT_ROWS.map(([key, label, hint]) => {
+                const soundKey = `NOTIFY_${key}_SOUND`
+                const speakKey = `NOTIFY_${key}_SPEAK`
+                const soundOn = values[soundKey] !== false
+                const speakOn = values[speakKey] !== false
+                return (
+                  <div key={key} className="rule-b grid grid-cols-[1fr_72px_72px] items-center gap-2 py-3.5">
+                    <div>
+                      <div className="text-[13.5px] text-text">{label}</div>
+                      <div className="text-[12px] text-mut">{hint}</div>
+                    </div>
+                    <div className="flex justify-center">
+                      <Toggle label={`${label} sound`} on={soundOn} onChange={(v) => void save({ [soundKey]: v })} />
+                    </div>
+                    <div className="flex justify-center">
+                      <Toggle label={`${label} speak`} on={speakOn} onChange={(v) => void save({ [speakKey]: v })} />
+                    </div>
+                  </div>
+                )
+              })}
+            </Group>
+          </div>
+        )}
+
+        {tab === 'account' && (
+          <div className="kl-content-in">
+            <Group title="Account & Cloud Sync">
+              {account.phase === 'signedIn' ? (
+                <Row title={account.user.name}
+                  hint={`${account.user.email}${account.offline ? ' · offline, using your saved sign-in' : ''} · ${syncHint(sync)}`}>
+                  <div className="flex items-center gap-2.5">
+                    {account.user.imageUrl && <img src={account.user.imageUrl} alt="" className="size-9 rounded-full" />}
+                    <button type="button" disabled={sync.phase === 'syncing'} onClick={() => { play('tick'); void kalki().sync.now() }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">
+                      <RefreshCw size={13} className={sync.phase === 'syncing' ? 'animate-spin' : ''} /> Sync now
+                    </button>
+                    <button type="button" onClick={() => void kalki().account.signOut()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
+                      <LogOut size={13} /> Sign out
+                    </button>
+                  </div>
+                </Row>
+              ) : (
+                <Row title="Not signed in" hint="Sign in to keep your setup when you move to a new PC."><span /></Row>
+              )}
+            </Group>
+
+            <Group title="Advanced">
+              <Row title="Advanced configuration" hint="API keys, model routing, privacy & backups in classic view.">
+                <button type="button" onClick={() => kalki().openClassic('settings')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
+                  Open classic settings <ExternalLink size={12} />
+                </button>
+              </Row>
+            </Group>
+          </div>
+        )}
       </div>
     </div>
   )

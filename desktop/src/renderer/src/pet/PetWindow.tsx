@@ -14,6 +14,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type VoiceState } from '@/lib/bridge'
 import { play, setSoundsEnabled } from '@/audio/sfx'
+import type { VoicePhase } from '@/lib/voicePhase'
+import { Orb } from '@/components/Orb'
 import { Mascot, type Pose } from './Mascot'
 import './pet.css'
 
@@ -277,17 +279,32 @@ export function PetWindow() {
   }
 
   const showBubble = !!bubble
+  const compMode = prefs?.companionMode ?? 'pet'
+  const interactionOnly = compMode === 'interaction'
+  const visibleNow = !interactionOnly || voiceActive || showBubble || dragging.current
+  const orbPhase: VoicePhase = voice.phase === 'listening'
+    ? 'listening'
+    : voice.phase === 'speaking'
+      ? 'speaking'
+      : (voice.phase === 'thinking' || voice.phase === 'transcribing')
+        ? 'thinking'
+        : 'ready'
+
   return (
-    <div className="fixed inset-0 flex select-none flex-col items-center justify-end">
+    <div className={`fixed inset-0 flex select-none flex-col items-center justify-end transition-opacity duration-200 ${visibleNow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
       {showBubble && (
         <div data-hit className="pet-bubble mb-1 w-[260px] rounded-2xl border border-white/10 bg-[#121212]/95 px-4 py-3 text-[13px] leading-5 text-[#ededed] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           <p className="m-0">{bubble}</p>
         </div>
       )}
-      <div data-hit onPointerDown={onPointerDown} onContextMenu={(e) => e.preventDefault()}
-        className="cursor-grab active:cursor-grabbing" aria-label="KALKI pet. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
-        <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={120} />
-      </div>
+      {visibleNow && (
+        <div data-hit onPointerDown={onPointerDown} onContextMenu={(e) => e.preventDefault()}
+          className="cursor-grab active:cursor-grabbing" aria-label="KALKI companion. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
+          {compMode === 'orb'
+            ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} size={112} /></div>
+            : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={120} />}
+        </div>
+      )}
     </div>
   )
 }

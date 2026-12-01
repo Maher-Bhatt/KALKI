@@ -6,12 +6,12 @@
   background: #000;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   transition:
-    width 420ms cubic-bezier(.32, 1.25, .45, 1),
-    height 420ms cubic-bezier(.32, 1.25, .45, 1),
-    border-radius 420ms ease,
-    background 300ms ease,
-    box-shadow 300ms ease,
-    opacity 200ms ease;
+    width 360ms cubic-bezier(0.23, 1, 0.32, 1),
+    height 360ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-radius 360ms cubic-bezier(0.23, 1, 0.32, 1),
+    background 260ms ease,
+    box-shadow 260ms ease,
+    opacity 180ms ease;
 }
 .notch-shell.is-ghost { opacity: 0; }
 .notch-shell.is-ghost:hover { opacity: 1; }

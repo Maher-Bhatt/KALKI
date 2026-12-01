@@ -60,6 +60,7 @@ interface State {
   send(text: string): Promise<void>
   stop(): Promise<void>
   newConversation(): void
+  loadThread(threadId: string): Promise<void>
 }
 
 export const useStore = create<State>((set, get) => ({
@@ -76,6 +77,20 @@ export const useStore = create<State>((set, get) => ({
   newConversation: () => {
     if (get().streamingId) return
     set({ threadId: uid('t_'), messages: [] })
+  },
+
+  loadThread: async (targetId) => {
+    if (get().streamingId) return
+    const r = await kalki().get<{ threads?: Array<{ id: string; messages?: Message[] }> }>('/api/threads/list')
+    if (!r.ok || !Array.isArray(r.data?.threads)) return
+    const hit = r.data.threads.find((t) => t.id === targetId)
+    if (hit) {
+      set({
+        threadId: hit.id,
+        messages: Array.isArray(hit.messages) ? hit.messages : [],
+        homeMode: 'chat',
+      })
+    }
   },
 
   send: async (text) => {

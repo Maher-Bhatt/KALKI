@@ -228,6 +228,16 @@ SCHEMA: Dict[str, Spec] = {
     "BATTERY_CRITICAL_PCT": Spec(_PERCENT, 10),
     "RAM_HIGH_PCT": Spec(_PERCENT, 90),
     "CPU_HIGH_PCT": Spec(_PERCENT, 95),
+    "NOTIFY_REMINDER_SOUND": Spec(_bool, True),
+    "NOTIFY_REMINDER_SPEAK": Spec(_bool, True),
+    "NOTIFY_CALENDAR_SOUND": Spec(_bool, True),
+    "NOTIFY_CALENDAR_SPEAK": Spec(_bool, True),
+    "NOTIFY_APPROVAL_SOUND": Spec(_bool, True),
+    "NOTIFY_APPROVAL_SPEAK": Spec(_bool, True),
+    "NOTIFY_SECURITY_SOUND": Spec(_bool, True),
+    "NOTIFY_SECURITY_SPEAK": Spec(_bool, True),
+    "NOTIFY_SYSTEM_SOUND": Spec(_bool, True),
+    "NOTIFY_SYSTEM_SPEAK": Spec(_bool, False),
 }
 
 

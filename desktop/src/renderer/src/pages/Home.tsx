@@ -5,8 +5,9 @@
  * service state, and says so when something isn't connected.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { AudioLines, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer } from 'lucide-react'
-import { kalki } from '@/lib/bridge'
+import { AudioLines, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
+import { kalki, type Prefs } from '@/lib/bridge'
+import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
@@ -126,18 +127,42 @@ export function Home() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const streaming = useStore((s) => !!s.streamingId)
   const hasMessages = useStore((s) => s.messages.length > 0)
+  const [prefs, setPrefs] = useState<Prefs | null>(null)
   const phase = voicePhase(status, streaming)
   const name = status?.owner && status.owner !== 'YourName' ? status.owner.split(' ')[0] : ''
   const now = new Date()
 
+  useEffect(() => {
+    kalki().prefs.get().then(setPrefs)
+    return kalki().prefs.onChange(setPrefs)
+  }, [])
+
+  const toggleMute = () => {
+    play('tick')
+    void kalki().prefs.set({ speechMuted: !(prefs?.speechMuted ?? false) }).then(setPrefs)
+  }
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 py-3.5">
+    <div className="flex min-h-0 flex-1 flex-col kl-content-in">
+      <div className="flex items-center gap-2.5 px-6 py-3.5">
         <StatusChips />
-        <button type="button" onClick={() => setMode(mode === 'voice' ? 'chat' : 'voice')}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white/6 px-3.5 py-1.5 text-[12.5px] text-t2 hover:bg-white/10">
-          {mode === 'voice' ? <><MessageSquare size={13} aria-hidden="true" /> Chat</> : <><AudioLines size={13} aria-hidden="true" /> Voice</>}
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'}
+            title={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'}
+            className={`kl-btn-press grid size-8 place-items-center rounded-full ${
+              prefs?.speechMuted ? 'bg-dng/15 text-dng' : 'bg-white/6 text-t2 hover:bg-white/10'
+            }`}
+          >
+            {prefs?.speechMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+          </button>
+          <button type="button" onClick={() => { play('tick'); setMode(mode === 'voice' ? 'chat' : 'voice') }}
+            className="kl-btn-press inline-flex items-center gap-1.5 rounded-full bg-white/6 px-3.5 py-1.5 text-[12.5px] text-t2 hover:bg-white/10">
+            {mode === 'voice' ? <><MessageSquare size={13} aria-hidden="true" /> Switch to chat mode</> : <><AudioLines size={13} aria-hidden="true" /> Switch to voice mode</>}
+          </button>
+        </div>
       </div>
       <ServiceProblem />
 

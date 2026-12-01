@@ -256,11 +256,35 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   live Notch mode + `"Look up"` preview + `"Dock & pull me onto your screen"`), and All set
   voice tryout, synced to the floating pet via `pet:cue` and top notch via `notch:preview`.
 
+- Round 10 (2026-12-01, Desktop M5 UX & Feature Expansion): Informed by live REA + CDP
+  inspection of Dexter (`C:\Users\maher\AppData\Local\Programs\Dexter`), implemented original
+  equivalent capabilities in KALKI's warm near-black + `#efe3cf` design system:
+  - Motion & Shell (`styles.css`, `Shell.tsx`, `main.tsx`): quintic ease-out motion tokens
+    (`--ease-out-quint`, `klContentIn`, `klPopoverIn`, `klModalRise`, `klWordIn`), subtle grid
+    backdrop, collapsible rail, Back/Forward history navigation (`Alt+Left`/`Alt+Right`),
+    Notifications bell popover (`NotificationsPopover.tsx` with inline approvals & oversight
+    alerts), and `Ctrl+K` unified command/FTS5 search palette (`SearchPalette.tsx` hitting
+    `/api/search/all` + thread loading).
+  - Native M5 Pages replacing classic links: `PlannerPage.tsx` (`Today` calendar/focus, `Notes`
+    with tags/search/edit/undo/Markdown export, `Tasks` checklist, `Reminders` with quick
+    presets/repeat/snooze), `MemoryPage.tsx` (CRUD over `/api/memory/*`), `IntegrationsPage.tsx`
+    (live service tiles + skills toggles), `RoutinesPage.tsx` (voice-phrase workflows via
+    `/api/workflow/list`, `/api/workflow`, `/api/workflow/custom`), `MusicPage.tsx` (system media
+    transport + built-in YouTube station player), `SystemPage.tsx` (live telemetry, top
+    processes, antivirus quick/process scans, approvals), and tabbed `Settings.tsx` (`General`,
+    `Companion`, `Alerts`, `Account`).
+  - Home, Companion, Audio & Notch (`Home.tsx`, `Conversation.tsx`, `PetWindow.tsx`,
+    `NotchWindow.tsx`, `speech.ts`, `voiceEngine.ts`, `prefs.ts`, `main/index.ts`): speech mute
+    toggle, audio mic/output device selection & volume gain, floating companion modes
+    (`pet | orb | interaction`), screen-share exclusion (`setContentProtection` toggle),
+    expanded `760x420` notch bounds, customizable tile deck (`notchDeckTiles`), inline notch
+    approvals tab, and 6-second coalesced notification bursts.
+
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M5 Finish desktop app (now):** Notch notifications (coalesce bursts within 6 s), approvals
-   inline in the notch, port classic screens (Today, Memory, Notes, Workbench, Security, full
-   Settings), Ctrl+K palette, memory sync, wake word.
+1. **M5 Remaining desktop items:** Full Settings (AI models & API key vault editor, backups),
+   light theme, encrypted memory sync, and local ONNX wake word / Silero VAD barge-in, plus live
+   multi-DPI (100/125/150 %) visual accessibility pass.
 2. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)

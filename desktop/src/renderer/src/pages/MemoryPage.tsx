@@ -1,0 +1,157 @@
+/**
+ * Memory workspace: view, search, add, edit and delete long-term memories backed by
+ * /api/memory/{list,add,update,delete} and RAM-only search.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Brain, Edit3, Plus, Search, Trash2 } from 'lucide-react'
+import { kalki } from '@/lib/bridge'
+import { useStore } from '@/state/store'
+import { play } from '@/audio/sfx'
+
+interface MemoryDoc {
+  id: string
+  text: string
+  type?: string
+  importance?: number
+  tags?: string[]
+  created_at?: string
+}
+
+export function MemoryPage() {
+  const ready = useStore((s) => s.sidecar.phase === 'ready')
+  const [memories, setMemories] = useState<MemoryDoc[]>([])
+  const [query, setQuery] = useState('')
+  const [newText, setNewText] = useState('')
+  const [importance, setImportance] = useState(6)
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const [notice, setNotice] = useState('')
+
+  const load = useCallback(async () => {
+    if (!ready) return
+    const r = await kalki().post<{ memories?: MemoryDoc[] }>('/api/memory/list', {})
+    if (r.ok && Array.isArray(r.data?.memories)) setMemories(r.data.memories)
+  }, [ready])
+
+  useEffect(() => { void load() }, [load])
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return memories
+    return memories.filter((m) =>
+      m.text.toLowerCase().includes(q) || (m.tags ?? []).some((t) => t.toLowerCase().includes(q))
+    )
+  }, [memories, query])
+
+  const add = async () => {
+    if (!newText.trim()) return
+    play('tick')
+    const r = await kalki().post('/api/memory/add', { text: newText.trim(), importance })
+    if (r.ok) {
+      setNewText('')
+      setNotice('Saved to encrypted memory')
+      setTimeout(() => setNotice(''), 2000)
+      await load()
+    }
+  }
+
+  const saveEdit = async () => {
+    if (!editing || !editing.text.trim()) return
+    play('tick')
+    const r = await kalki().post('/api/memory/update', { id: editing.id, text: editing.text.trim() })
+    if (r.ok) {
+      setEditing(null)
+      await load()
+    }
+  }
+
+  const remove = async (id: string) => {
+    play('tick')
+    const r = await kalki().post('/api/memory/delete', { id })
+    if (r.ok) await load()
+  }
+
+  return (
+    <div className="scroll-quiet flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-[860px] px-10 py-8 kl-content-in">
+        <div className="mb-6 flex items-end justify-between">
+          <div>
+            <h1 className="m-0 font-display text-[26px] font-semibold text-text">Memory</h1>
+            <p className="mt-1 text-[13px] text-mut">Facts, preferences and context KALKI keeps encrypted on your PC.</p>
+          </div>
+          {notice && <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{notice}</span>}
+        </div>
+
+        <form onSubmit={(e) => { e.preventDefault(); void add() }} className="glass-card mb-6 space-y-3 p-4">
+          <div className="flex gap-2">
+            <input
+              value={newText}
+              onChange={(e) => setNewText(e.target.value)}
+              placeholder="Teach KALKI something to remember…"
+              className="flex-1 rounded-xl border border-line bg-inset px-3.5 py-2 text-[13.5px] text-text outline-none focus:border-lst"
+            />
+            <button type="submit" disabled={!newText.trim()}
+              className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-fil px-4 py-2 text-[13px] font-medium text-on-fil disabled:opacity-35">
+              <Plus size={14} /> Remember
+            </button>
+          </div>
+          <div className="flex items-center gap-3 text-[12px] text-mut">
+            <span>Importance:</span>
+            <input type="range" min={1} max={10} value={importance} onChange={(e) => setImportance(Number(e.target.value))} className="accent-[#efe3cf]" />
+            <span className="font-mono text-t2">{importance}/10</span>
+          </div>
+        </form>
+
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-inset px-3 py-2">
+          <Search size={14} className="text-mut" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${memories.length} memories…`}
+            className="w-full bg-transparent text-[13px] text-text outline-none placeholder:text-faint"
+          />
+        </div>
+
+        <div className="space-y-2.5">
+          {filtered.length === 0 ? (
+            <div className="py-12 text-center text-[13px] text-mut">No memories match.</div>
+          ) : filtered.map((m) => (
+            <div key={m.id} className="glass-card flex items-start gap-3 p-4">
+              <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-[#e2843a]/15 text-[#f3b47a]">
+                <Brain size={14} />
+              </span>
+              <div className="min-w-0 flex-1">
+                {editing?.id === m.id ? (
+                  <div className="space-y-2">
+                    <textarea rows={2} value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                      className="w-full rounded-lg border border-line bg-inset p-2 text-[13.5px] text-text outline-none" />
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setEditing(null)} className="rounded-lg bg-white/8 px-2.5 py-1 text-[12px]">Cancel</button>
+                      <button type="button" onClick={() => void saveEdit()} className="rounded-lg bg-fil px-2.5 py-1 text-[12px] font-medium text-on-fil">Save</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-[13.5px] leading-6 text-text">{m.text}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-faint">
+                      <span>{m.type || 'fact'}</span>
+                      <span>· priority {m.importance ?? 5}</span>
+                      {m.created_at && <span>· {m.created_at.slice(0, 10)}</span>}
+                    </div>
+                  </>
+                )}
+              </div>
+              {editing?.id !== m.id && (
+                <div className="flex gap-1">
+                  <button type="button" aria-label="Edit memory" onClick={() => setEditing({ id: m.id, text: m.text })}
+                    className="rounded-md p-1 text-mut hover:bg-white/8 hover:text-text"><Edit3 size={13} /></button>
+                  <button type="button" aria-label="Delete memory" onClick={() => void remove(m.id)}
+                    className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={13} /></button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

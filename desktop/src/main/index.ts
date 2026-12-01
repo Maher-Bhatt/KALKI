@@ -28,7 +28,7 @@ let quitting = false
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 600, height: 340 }
+const NOTCH = { width: 760, height: 420 }
 /** Room for the pet (bottom) and its speech bubble (above it). */
 const PET = { width: 300, height: 420 }
 const PET_FIGURE = 140
@@ -327,8 +327,13 @@ function applyPrefs(p: Prefs): void {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
   const notch = windows.notch
   if (notch && !notch.isDestroyed()) {
+    notch.setContentProtection(Boolean(p.notchContentProtected))
     if (p.notchMode === 'off') notch.hide()
     else if (!notch.isVisible()) notch.showInactive()
+  }
+  const pet = windows.pet
+  if (pet && !pet.isDestroyed()) {
+    pet.setContentProtection(Boolean(p.notchContentProtected))
   }
   refreshTray()
   broadcast('kalki:prefs', p)
