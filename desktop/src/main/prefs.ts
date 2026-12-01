@@ -1,4 +1,4 @@
-/** The desktop app's own settings (window, pet, notch, talk button), in userData/desktop.json. */
+/** The desktop app's own settings (window, pet, notch, audio, talk button), in userData/desktop.json. */
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +8,8 @@ export interface TalkKey {
   code: number
   label: string
 }
+
+export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'next', 'approvals', 'pc', 'mail'] as const
 
 export interface Prefs {
   onboarded: boolean
@@ -19,6 +21,14 @@ export interface Prefs {
   notchMode: 'always' | 'hover' | 'off'
   launchAtLogin: boolean
   sounds: boolean
+  companionMode: 'pet' | 'orb' | 'interaction'
+  notchContentProtected: boolean
+  notchDeckTiles: string[]
+  speechMuted: boolean
+  speechVolume: number
+  inputDeviceId: string
+  outputDeviceId: string
+  wakeWordEnabled: boolean
 }
 
 const DEFAULTS: Prefs = {
@@ -30,6 +40,14 @@ const DEFAULTS: Prefs = {
   notchMode: 'always',
   launchAtLogin: true,
   sounds: true,
+  companionMode: 'pet',
+  notchContentProtected: false,
+  notchDeckTiles: [...DEFAULT_NOTCH_TILES],
+  speechMuted: false,
+  speechVolume: 100,
+  inputDeviceId: '',
+  outputDeviceId: '',
+  wakeWordEnabled: false,
 }
 
 let cached: Prefs | null = null
@@ -45,6 +63,21 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.launchAtLogin === 'boolean') out.launchAtLogin = v.launchAtLogin
   if (typeof v.sounds === 'boolean') out.sounds = v.sounds
   if (v.notchMode === 'always' || v.notchMode === 'hover' || v.notchMode === 'off') out.notchMode = v.notchMode
+  if (v.companionMode === 'pet' || v.companionMode === 'orb' || v.companionMode === 'interaction') out.companionMode = v.companionMode
+  if (typeof v.notchContentProtected === 'boolean') out.notchContentProtected = v.notchContentProtected
+  if (Array.isArray(v.notchDeckTiles)) {
+    const allowed = new Set<string>(DEFAULT_NOTCH_TILES)
+    const clean = v.notchDeckTiles.filter((t): t is string => typeof t === 'string' && allowed.has(t))
+    if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean))
+  }
+  if (typeof v.speechMuted === 'boolean') out.speechMuted = v.speechMuted
+  if (typeof v.speechVolume === 'number' && Number.isFinite(v.speechVolume)) {
+    out.speechVolume = Math.max(0, Math.min(100, Math.round(v.speechVolume)))
+  }
+  if (typeof v.inputDeviceId === 'string') out.inputDeviceId = v.inputDeviceId.slice(0, 128)
+  if (typeof v.outputDeviceId === 'string') out.outputDeviceId = v.outputDeviceId.slice(0, 128)
+  if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
+
   const k = v.talkKey as Record<string, unknown> | null | undefined
   if (k === null) out.talkKey = null
   else if (k && (k.kind === 'mouse' || k.kind === 'key') && Number.isInteger(k.code) && typeof k.label === 'string') {

@@ -6,6 +6,12 @@ export interface Playback {
   stop(): void
 }
 
+export interface SpeechOptions {
+  muted?: boolean
+  volume?: number
+  outputDeviceId?: string
+}
+
 /** Text that reads well aloud: no Markdown symbols or code. */
 export function speakable(text: string): string {
   return text
@@ -17,12 +23,24 @@ export function speakable(text: string): string {
     .trim()
 }
 
-/** null when KALKI's voice isn't available; the caller then just shows the text. */
-export async function speak(text: string, onLevel: (level: number) => void): Promise<Playback | null> {
+/** null when muted or when KALKI's voice isn't available; the caller just shows text. */
+export async function speak(
+  text: string,
+  onLevel: (level: number) => void,
+  opts: SpeechOptions = {},
+): Promise<Playback | null> {
+  if (opts.muted || (opts.volume ?? 100) <= 0) return null
   const r = await kalki().post<{ ok: boolean; audio?: string }>('/api/voice/speak', { text: speakable(text) })
   if (!r.ok || !r.data?.audio) return null
   const bytes = Uint8Array.from(atob(r.data.audio), (c) => c.charCodeAt(0))
   const ctx = new AudioContext()
+  if (opts.outputDeviceId && 'setSinkId' in ctx) {
+    try {
+      await (ctx as AudioContext & { setSinkId: (id: string) => Promise<void> }).setSinkId(opts.outputDeviceId)
+    } catch {
+      /* Fallback to default output if selected device disappeared. */
+    }
+  }
   let buffer: AudioBuffer
   try {
     buffer = await ctx.decodeAudioData(bytes.buffer)
@@ -32,9 +50,11 @@ export async function speak(text: string, onLevel: (level: number) => void): Pro
   }
   const source = ctx.createBufferSource()
   source.buffer = buffer
+  const gain = ctx.createGain()
+  gain.gain.value = Math.max(0, Math.min(1, (opts.volume ?? 100) / 100))
   const analyser = ctx.createAnalyser()
   analyser.fftSize = 512
-  source.connect(analyser).connect(ctx.destination)
+  source.connect(gain).connect(analyser).connect(ctx.destination)
   const data = new Float32Array(analyser.fftSize)
   let raf = 0
   let stopped = false

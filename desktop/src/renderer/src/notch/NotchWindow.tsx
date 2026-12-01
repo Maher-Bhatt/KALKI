@@ -1,19 +1,13 @@
 /**
- * The notch: a small black tab at the top of the screen that morphs into a compact glass
- * panel on hover, like a dynamic island.
- *
- * At rest it's a 130×28 tab. While you talk it widens to show a live waveform and what was
- * heard or said. When the pet is docked, its head peeks up from inside the tab. Open, it has
- * KALKI's own tiles (talk, now playing, focus, next event, approvals, this PC, mail) and a
- * chat tab. Everything shown comes from the service or the voice engine.
- *
- * The window is click-through except the tab or panel (shapes reported to the main process),
- * and it never takes focus unless you click into the chat box.
+ * The notch: a compact black pill at the top of the screen that morphs into a smoked-glass
+ * command deck & mini assistant on hover. Supports live voice waveforms, docked companion,
+ * customizable tile deck, inline action approvals, screen-share hiding, and speech mute.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AudioLines, Bell, CalendarDays, Cpu, Eye, EyeOff, LayoutGrid, Mail, MessageSquare, Mic, MicOff,
-  Pause, Play, SkipBack, SkipForward, Square, Timer, AppWindow, Sparkles,
+  AppWindow, ArrowLeft, AudioLines, Bell, CalendarDays, Check, Cpu, Eye, EyeOff,
+  LayoutGrid, Mail, MessageSquare, Mic, MicOff, MonitorOff, Pause, Play,
+  SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, Timer, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { IDLE_VOICE, kalki, trackOverlayHits, type Prefs, type VoiceState } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
@@ -23,9 +17,20 @@ import { Mascot } from '@/pet/Mascot'
 import './notch.css'
 
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
+interface ApprovalItem { id: string; description: string }
 
 const CLOSE_DELAY_MS = 380
-const PANEL = { width: 540, height: 288 }
+const PANEL = { width: 580, height: 308 }
+
+const TILE_META: Array<{ id: string; label: string; span?: number }> = [
+  { id: 'talk', label: 'Talk' },
+  { id: 'music', label: 'Now playing', span: 2 },
+  { id: 'focus', label: 'Focus' },
+  { id: 'next', label: 'Next up' },
+  { id: 'approvals', label: 'Approvals' },
+  { id: 'pc', label: 'This PC' },
+  { id: 'mail', label: 'Mail' },
+]
 
 function Waveform({ level, bars = 14, live = true }: { level: number; bars?: number; live?: boolean }) {
   const [tick, setTick] = useState(0)
@@ -45,7 +50,6 @@ function Waveform({ level, bars = 14, live = true }: { level: number; bars?: num
   )
 }
 
-/** A glass tile. `tone` colours its icon chip so the panel isn't a wall of grey. */
 function Tile({ children, className = '', onClick, label }: { children: ReactNode; className?: string; onClick?: () => void; label?: string }) {
   const base = `notch-tile relative flex flex-col overflow-hidden rounded-[16px] p-3 text-left ${className}`
   return onClick
@@ -88,11 +92,16 @@ function formatSeconds(s: number): string {
 
 export function NotchWindow() {
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'grid' | 'chat'>('grid')
+  const [tab, setTab] = useState<'grid' | 'chat' | 'approvals'>('grid')
+  const [customizing, setCustomizing] = useState(false)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [media, setMedia] = useState<NowPlaying | null>(null)
+  const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [question, setQuestion] = useState('')
+  const [burst, setBurst] = useState<{ text: string; count: number } | null>(null)
+  const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastBurstAt = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const status = useStore((s) => s.status)
   const sidecar = useStore((s) => s.sidecar)
@@ -110,28 +119,51 @@ export function NotchWindow() {
       if (wantTab) setTab(wantTab)
       setOpen(wantOpen)
     })
-    return () => { offPrefs(); offVoice(); offHits(); offPreview() }
+    const offEvents = k.events.on((ev) => {
+      let msg = ''
+      if (ev.type === 'approvals' && ev.data && typeof ev.data === 'object') {
+        const cnt = Number((ev.data as { count?: unknown }).count ?? 0)
+        if (cnt > 0) msg = cnt === 1 ? '1 action awaiting approval' : `${cnt} actions awaiting approval`
+      } else if ((ev.type === 'alert' || ev.type === 'reminder') && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { title?: unknown; text?: unknown; message?: unknown }
+        msg = String(d.title || d.text || d.message || 'New notification')
+      }
+      if (!msg) return
+      const now = Date.now()
+      const within6s = now - lastBurstAt.current < 6000
+      lastBurstAt.current = now
+      setBurst((prev) => within6s && prev ? { text: msg, count: prev.count + 1 } : { text: msg, count: 1 })
+      if (burstTimer.current) clearTimeout(burstTimer.current)
+      burstTimer.current = setTimeout(() => setBurst(null), 6000)
+    })
+    return () => { offPrefs(); offVoice(); offHits(); offPreview(); offEvents() }
   }, [])
 
   useEffect(() => {
     kalki().notch.open(open)
-    if (!open) return
+    if (!open) {
+      setCustomizing(false)
+      return
+    }
     return kalki().notch.onCursorOut(() => leave())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  // Media only while the panel is open: it's the one thing that costs a call.
   useEffect(() => {
     if (!open || sidecar.phase !== 'ready') return
     let stop = false
     const load = async () => {
-      const r = await kalki().get<NowPlaying>('/api/media/now_json')
-      if (!stop && r.ok) setMedia(r.data)
+      const [mRes, aRes] = await Promise.all([
+        kalki().get<NowPlaying>('/api/media/now_json'),
+        kalki().post<{ pending?: ApprovalItem[] }>('/api/approvals/list', {}),
+      ])
+      if (!stop && mRes.ok) setMedia(mRes.data)
+      if (!stop && aRes.ok && Array.isArray(aRes.data?.pending)) setApprovals(aRes.data.pending)
     }
     void load()
     const id = setInterval(load, 4000)
     return () => { stop = true; clearInterval(id) }
-  }, [open, sidecar.phase])
+  }, [open, sidecar.phase, status?.pendingApprovals])
 
   const enter = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current)
@@ -140,7 +172,6 @@ export function NotchWindow() {
     setOpen(true)
   }
   const leave = () => {
-    // Already closing: don't restart the countdown (cursor checks arrive every 200 ms).
     if (closeTimer.current) return
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null
@@ -164,6 +195,21 @@ export function NotchWindow() {
   const focus = status?.focus
   const nextEvent = status?.todayEvents?.[0]
   const playing = media && media.status !== 'NoMedia'
+  const visibleTiles = prefs?.notchDeckTiles?.length ? prefs.notchDeckTiles : TILE_META.map((t) => t.id)
+
+  const toggleDeckTile = (id: string) => {
+    const next = visibleTiles.includes(id)
+      ? visibleTiles.filter((t) => t !== id)
+      : [...visibleTiles, id]
+    if (next.length === 0) return
+    void kalki().prefs.set({ notchDeckTiles: next }).then(setPrefs)
+  }
+
+  const decideApproval = async (id: string, decision: 'approve' | 'deny') => {
+    play('tick')
+    await kalki().post('/api/approvals/decide', { id, decision })
+    setApprovals((cur) => cur.filter((a) => a.id !== id))
+  }
 
   const send = () => {
     const q = question.trim()
@@ -172,10 +218,108 @@ export function NotchWindow() {
     void ask(q)
   }
 
-  // The tab's size at rest, while talking, or with the pet tucked in.
-  const rest = live ? { width: 320, height: 32 } : docked ? { width: 150, height: 36 } : { width: 130, height: 28 }
+  const rest = live
+    ? { width: 320, height: 32 }
+    : burst
+      ? { width: 300, height: 32 }
+      : docked
+        ? { width: 150, height: 36 }
+        : { width: 130, height: 28 }
   const size = open ? PANEL : rest
   if (prefs?.notchMode === 'off') return null
+
+  const renderTile = (id: string) => {
+    switch (id) {
+      case 'talk':
+        return (
+          <Tile key="talk" label="Talk to KALKI" onClick={() => kalki().voice.toggle()} className="notch-talk items-center justify-center gap-1.5 text-[#1a140d]">
+            {live && (voice.phase === 'listening' || voice.phase === 'speaking') ? <Waveform level={voice.level} bars={10} /> : <AudioLines size={20} />}
+            <span className="text-[13px] font-semibold">{live && voice.phase !== 'error' ? voiceWords(voice) : 'Talk'}</span>
+            <span className="text-[10.5px] opacity-65">{talkLabel}</span>
+          </Tile>
+        )
+      case 'music':
+        return (
+          <Tile key="music" className="col-span-2 justify-between">
+            {media?.thumbnail && <img src={media.thumbnail} alt="" className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-25 blur-2xl" />}
+            <div className="relative flex items-start gap-2.5">
+              {media?.thumbnail
+                ? <img src={media.thumbnail} alt="" className="size-11 rounded-lg object-cover shadow-lg" />
+                : <div className="grid size-11 place-items-center rounded-lg bg-gradient-to-br from-[#3b2a55] to-[#1b2a3f] text-white/60"><Play size={16} /></div>}
+              <div className="min-w-0 flex-1">
+                <Label>{media?.source || 'Now playing'}</Label>
+                <p className="m-0 truncate text-[13px] font-medium text-white">{playing ? media.title : 'Nothing playing'}</p>
+                <p className="m-0 truncate text-[11.5px] text-white/55">{playing ? media.artist : 'Play something in Music or Spotify'}</p>
+              </div>
+            </div>
+            <div className="relative flex items-center justify-center gap-1.5">
+              <IconButton label="Previous" onClick={() => void kalki().post('/api/media/prev', {})}><SkipBack size={12} /></IconButton>
+              <IconButton label={media?.status === 'Playing' ? 'Pause' : 'Play'} active
+                onClick={() => void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {})}>
+                {media?.status === 'Playing' ? <Pause size={12} /> : <Play size={12} />}
+              </IconButton>
+              <IconButton label="Next" onClick={() => void kalki().post('/api/media/next', {})}><SkipForward size={12} /></IconButton>
+            </div>
+          </Tile>
+        )
+      case 'focus':
+        return (
+          <Tile key="focus" label={focus?.active ? 'Stop focus session' : 'Start a 25 minute focus session'}
+            onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}
+            className="justify-between">
+            <div className="flex items-center justify-between"><Label>focus</Label><Chip tone="bg-[#e2843a]/20 text-[#f3b47a]"><Timer size={12} /></Chip></div>
+            <span className="font-mono text-[22px] font-semibold leading-none text-white">
+              {focus?.active ? formatSeconds(focus.remainingSec ?? 0) : '25:00'}
+            </span>
+            <span className="text-[10.5px] text-white/50">{focus?.active ? 'Tap to stop' : 'Tap to start'}</span>
+          </Tile>
+        )
+      case 'next':
+        return (
+          <Tile key="next" label="Open Planner" onClick={() => kalki().showMain('planner')} className="justify-between">
+            <div className="flex items-center justify-between"><Label>next up</Label><Chip tone="bg-[#5b8def]/20 text-[#9dbcf7]"><CalendarDays size={12} /></Chip></div>
+            {status?.gcalConfigured
+              ? nextEvent
+                ? <><p className="m-0 line-clamp-2 text-[12px] font-medium leading-4 text-white">{nextEvent.summary}</p><span className="text-[10.5px] text-white/50">{nextEvent.when}</span></>
+                : <p className="m-0 text-[12px] text-white/60">Nothing else today</p>
+              : <p className="m-0 text-[11.5px] leading-4 text-white/40">Open Planner →</p>}
+          </Tile>
+        )
+      case 'approvals':
+        return (
+          <Tile key="approvals" label="Review approvals" onClick={() => setTab('approvals')} className="justify-between">
+            <div className="flex items-center justify-between"><Label>approvals</Label><Chip tone="bg-[#e8a95a]/18 text-[#f0c58d]"><Bell size={12} /></Chip></div>
+            <span className="font-mono text-[22px] font-semibold leading-none text-white">{approvals.length || status?.pendingApprovals || 0}</span>
+            <span className="text-[10.5px] text-white/50">{(approvals.length || status?.pendingApprovals) ? 'Review inline →' : 'All clear'}</span>
+          </Tile>
+        )
+      case 'pc':
+        return (
+          <Tile key="pc" label="Open System & Security" onClick={() => kalki().showMain('system')} className="justify-between">
+            <div className="flex items-center justify-between"><Label>this pc</Label><Chip tone="bg-[#3fbfae]/18 text-[#86ddd1]"><Cpu size={12} /></Chip></div>
+            <div className="space-y-1.5">
+              {([['CPU', status?.cpu], ['RAM', status?.ram]] as Array<[string, number | undefined]>).map(([name, value]) => (
+                <div key={name}>
+                  <div className="flex justify-between font-mono text-[10.5px] text-white/75"><span>{name}</span><span>{value != null ? `${Math.round(value)}%` : '–'}</span></div>
+                  <div className="mt-0.5 h-1 rounded-full bg-white/10"><div className="h-1 rounded-full bg-gradient-to-r from-[#3fbfae] to-[#9be3b4]" style={{ width: `${Math.min(100, value ?? 0)}%` }} /></div>
+                </div>
+              ))}
+            </div>
+          </Tile>
+        )
+      case 'mail':
+        return (
+          <Tile key="mail" className="justify-between">
+            <div className="flex items-center justify-between"><Label>mail</Label><Chip tone="bg-[#d46fa0]/18 text-[#eaa3c6]"><Mail size={12} /></Chip></div>
+            {status?.mailConfigured
+              ? <><span className="font-mono text-[22px] font-semibold leading-none text-white">{status.unreadImportant ?? 0}</span><span className="text-[10.5px] text-white/50">important unread</span></>
+              : <p className="m-0 text-[11.5px] leading-4 text-white/40">Mail not connected</p>}
+          </Tile>
+        )
+      default:
+        return null
+    }
+  }
 
   return (
     <div className="fixed inset-x-0 top-0 flex select-none justify-center">
@@ -183,7 +327,7 @@ export function NotchWindow() {
         className={`notch-shell ${open ? 'is-open' : ''} ${hoverOnly && !open && !live ? 'is-ghost' : ''}`}
         style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 26 : 14, borderBottomRightRadius: open ? 26 : 14 }}>
 
-        {/* ── At rest ─────────────────────────────────────────────────── */}
+        {/* At rest */}
         <div className={`notch-face absolute inset-0 flex items-center justify-center gap-2.5 px-4 ${open ? 'opacity-0' : 'opacity-100'}`}>
           {live ? (
             <>
@@ -192,6 +336,13 @@ export function NotchWindow() {
                 : <span className="size-1.5 animate-pulse rounded-full bg-[#ffe3b8]" aria-hidden="true" />}
               <span className="truncate text-[11.5px] text-white/80" role="status">
                 {voice.phase === 'speaking' && voice.reply ? voice.reply : voice.heard || voiceWords(voice)}
+              </span>
+            </>
+          ) : burst ? (
+            <>
+              <span className="size-1.5 animate-pulse rounded-full bg-[#e8a95a]" aria-hidden="true" />
+              <span className="truncate text-[11.5px] text-[#f0c58d]" role="status">
+                {burst.count > 1 ? `${burst.count} notices · ${burst.text}` : burst.text}
               </span>
             </>
           ) : docked ? (
@@ -204,16 +355,21 @@ export function NotchWindow() {
           )}
         </div>
 
-        {/* ── Open ────────────────────────────────────────────────────── */}
+        {/* Open */}
         <div className={`notch-panel absolute inset-x-0 top-0 px-4 pt-3 ${open ? 'is-shown' : ''}`} style={{ width: PANEL.width }} onMouseLeave={leave}>
-          <div className="mb-3 flex items-center gap-2">
+          <div className="mb-3 flex items-center gap-1.5">
             <span className={`inline-flex items-center gap-1.5 rounded-full bg-white/6 px-2.5 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-wider ${badge.tone}`}>
               <span className={`size-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />{badge.text}
             </span>
             <IconButton label="Open KALKI" onClick={() => kalki().showMain()}><AppWindow size={13} /></IconButton>
+            {tab === 'grid' && (
+              <IconButton label="Customize deck tiles" active={customizing} onClick={() => setCustomizing((c) => !c)}>
+                <SlidersHorizontal size={12} />
+              </IconButton>
+            )}
             {docked && (
               <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('pop'); kalki().pet.pullOut() } }}
-                title="Drag the pet out" className="flex h-7 items-center gap-1 overflow-hidden rounded-full bg-white/6 pl-0.5 pr-2.5 text-[11px] text-white/70 hover:bg-white/12 hover:text-white">
+                title="Drag companion out" className="flex h-7 items-center gap-1 overflow-hidden rounded-full bg-white/6 pl-0.5 pr-2.5 text-[11px] text-white/70 hover:bg-white/12 hover:text-white">
                 <span className="grid size-6 place-items-center overflow-hidden rounded-full bg-black/40"><Mascot pose="sleep" size={30} headOnly /></span>Wake up
               </button>
             )}
@@ -221,107 +377,93 @@ export function NotchWindow() {
               {(voice.phase === 'speaking' || status?.speaking) && (
                 <IconButton label="Stop talking" onClick={() => void kalki().post('/api/stop', {})}><Square size={11} fill="currentColor" /></IconButton>
               )}
+              <IconButton label={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'} active={!!prefs?.speechMuted}
+                onClick={() => void kalki().prefs.set({ speechMuted: !prefs?.speechMuted }).then(setPrefs)}>
+                {prefs?.speechMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+              </IconButton>
+              <IconButton label={prefs?.notchContentProtected ? 'Hidden from screen share (click to show)' : 'Hide notch from screen share'}
+                active={!!prefs?.notchContentProtected}
+                onClick={() => void kalki().prefs.set({ notchContentProtected: !prefs?.notchContentProtected }).then(setPrefs)}>
+                <MonitorOff size={12} />
+              </IconButton>
               {status?.listenerOnline && (
-                <IconButton label={micMuted ? 'Turn the wake word back on' : 'Stop listening for "Hey KALKI"'} active={micMuted}
+                <IconButton label={micMuted ? 'Resume wake listener' : 'Pause wake listener'} active={micMuted}
                   onClick={() => void kalki().post(micMuted ? '/api/listener/resume' : '/api/listener/pause', {})}>
                   {micMuted ? <MicOff size={13} /> : <Mic size={13} />}
                 </IconButton>
               )}
-              <IconButton label={prefs?.petVisible ? 'Hide the pet' : 'Show the pet'} onClick={() => void kalki().prefs.set({ petVisible: !prefs?.petVisible })}>
+              <IconButton label={prefs?.petVisible ? 'Hide companion' : 'Show companion'} onClick={() => void kalki().prefs.set({ petVisible: !prefs?.petVisible })}>
                 {prefs?.petVisible ? <Eye size={13} /> : <EyeOff size={13} />}
               </IconButton>
               <div className="flex rounded-full bg-white/6 p-0.5" role="tablist" aria-label="Notch view">
                 {([['grid', 'Tiles', LayoutGrid], ['chat', 'Chat', MessageSquare]] as const).map(([id, name, Icon]) => (
-                  <button key={id} type="button" role="tab" aria-selected={tab === id} aria-label={name} onClick={() => setTab(id)}
+                  <button key={id} type="button" role="tab" aria-selected={tab === id} aria-label={name}
+                    onClick={() => { setCustomizing(false); setTab(id) }}
                     className={`grid size-6 place-items-center rounded-full ${tab === id ? 'bg-white/16 text-white' : 'text-white/50 hover:text-white/80'}`}><Icon size={12} /></button>
                 ))}
               </div>
             </div>
           </div>
 
-          {tab === 'grid' ? (
-            <div className="grid h-[212px] grid-cols-4 grid-rows-2 gap-2">
-              {/* Talk. */}
-              <Tile label="Talk to KALKI" onClick={() => kalki().voice.toggle()} className="notch-talk items-center justify-center gap-1.5 text-[#1a140d]">
-                {live && (voice.phase === 'listening' || voice.phase === 'speaking') ? <Waveform level={voice.level} bars={10} /> : <AudioLines size={20} />}
-                <span className="text-[13px] font-semibold">{live && voice.phase !== 'error' ? voiceWords(voice) : 'Talk'}</span>
-                <span className="text-[10.5px] opacity-65">{talkLabel}</span>
-              </Tile>
-
-              {/* Now playing. */}
-              <Tile className="col-span-2 justify-between">
-                {media?.thumbnail && <img src={media.thumbnail} alt="" className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-25 blur-2xl" />}
-                <div className="relative flex items-start gap-2.5">
-                  {media?.thumbnail
-                    ? <img src={media.thumbnail} alt="" className="size-11 rounded-lg object-cover shadow-lg" />
-                    : <div className="grid size-11 place-items-center rounded-lg bg-gradient-to-br from-[#3b2a55] to-[#1b2a3f] text-white/60"><Play size={16} /></div>}
-                  <div className="min-w-0 flex-1">
-                    <Label>{media?.source || 'Now playing'}</Label>
-                    <p className="m-0 truncate text-[13px] font-medium text-white">{playing ? media.title : 'Nothing playing'}</p>
-                    <p className="m-0 truncate text-[11.5px] text-white/55">{playing ? media.artist : 'Play something anywhere'}</p>
-                  </div>
-                </div>
-                <div className="relative flex items-center justify-center gap-1.5">
-                  <IconButton label="Previous" onClick={() => void kalki().post('/api/media/prev', {})}><SkipBack size={12} /></IconButton>
-                  <IconButton label={media?.status === 'Playing' ? 'Pause' : 'Play'} active
-                    onClick={() => void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {})}>
-                    {media?.status === 'Playing' ? <Pause size={12} /> : <Play size={12} />}
-                  </IconButton>
-                  <IconButton label="Next" onClick={() => void kalki().post('/api/media/next', {})}><SkipForward size={12} /></IconButton>
-                </div>
-              </Tile>
-
-              {/* Focus. */}
-              <Tile label={focus?.active ? 'Stop focus session' : 'Start a 25 minute focus session'}
-                onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}
-                className="justify-between">
-                <div className="flex items-center justify-between"><Label>focus</Label><Chip tone="bg-[#e2843a]/20 text-[#f3b47a]"><Timer size={12} /></Chip></div>
-                <span className="font-mono text-[22px] font-semibold leading-none text-white">
-                  {focus?.active ? formatSeconds(focus.remainingSec ?? 0) : '25:00'}
-                </span>
-                <span className="text-[10.5px] text-white/50">{focus?.active ? 'Tap to stop' : 'Tap to start'}</span>
-              </Tile>
-
-              {/* Next event. */}
-              <Tile className="justify-between">
-                <div className="flex items-center justify-between"><Label>next up</Label><Chip tone="bg-[#5b8def]/20 text-[#9dbcf7]"><CalendarDays size={12} /></Chip></div>
-                {status?.gcalConfigured
-                  ? nextEvent
-                    ? <><p className="m-0 line-clamp-2 text-[12px] font-medium leading-4 text-white">{nextEvent.summary}</p><span className="text-[10.5px] text-white/50">{nextEvent.when}</span></>
-                    : <p className="m-0 text-[12px] text-white/60">Nothing else today</p>
-                  : <p className="m-0 text-[11.5px] leading-4 text-white/40">Calendar not connected</p>}
-              </Tile>
-
-              {/* Approvals. */}
-              <Tile label="Review approvals" onClick={() => kalki().openClassic('oversight')} className="justify-between">
-                <div className="flex items-center justify-between"><Label>approvals</Label><Chip tone="bg-[#e8a95a]/18 text-[#f0c58d]"><Bell size={12} /></Chip></div>
-                <span className="font-mono text-[22px] font-semibold leading-none text-white">{status?.pendingApprovals ?? '–'}</span>
-                <span className="text-[10.5px] text-white/50">{status?.pendingApprovals ? 'Waiting for you' : 'All clear'}</span>
-              </Tile>
-
-              {/* This PC. */}
-              <Tile className="justify-between">
-                <div className="flex items-center justify-between"><Label>this pc</Label><Chip tone="bg-[#3fbfae]/18 text-[#86ddd1]"><Cpu size={12} /></Chip></div>
-                <div className="space-y-1.5">
-                  {([['CPU', status?.cpu], ['RAM', status?.ram]] as Array<[string, number | undefined]>).map(([name, value]) => (
-                    <div key={name}>
-                      <div className="flex justify-between font-mono text-[10.5px] text-white/75"><span>{name}</span><span>{value != null ? `${Math.round(value)}%` : '–'}</span></div>
-                      <div className="mt-0.5 h-1 rounded-full bg-white/10"><div className="h-1 rounded-full bg-gradient-to-r from-[#3fbfae] to-[#9be3b4]" style={{ width: `${Math.min(100, value ?? 0)}%` }} /></div>
+          {tab === 'approvals' ? (
+            <div className="notch-tile flex h-[230px] flex-col rounded-[16px] p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <button type="button" onClick={() => setTab('grid')} className="inline-flex items-center gap-1.5 text-[12px] text-white/75 hover:text-white">
+                  <ArrowLeft size={13} /> Back to tiles
+                </button>
+                <span className="font-mono text-[10.5px] uppercase tracking-wider text-white/50">Pending approvals</span>
+              </div>
+              <div className="scroll-quiet flex-1 space-y-2 overflow-y-auto">
+                {approvals.length === 0 ? (
+                  <div className="grid h-full place-items-center text-[12.5px] text-white/45">No actions waiting right now.</div>
+                ) : approvals.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/6 p-2.5">
+                    <span className="min-w-0 flex-1 text-[12px] leading-4 text-white">{a.description}</span>
+                    <div className="flex shrink-0 gap-1.5">
+                      <button type="button" onClick={() => void decideApproval(a.id, 'approve')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#ffe3b8] px-2.5 py-1 text-[11px] font-semibold text-[#1a140d]">
+                        <Check size={11} /> Approve
+                      </button>
+                      <button type="button" onClick={() => void decideApproval(a.id, 'deny')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] text-white/80 hover:bg-white/15">
+                        <X size={11} /> Deny
+                      </button>
                     </div>
-                  ))}
-                </div>
-              </Tile>
-
-              {/* Mail. */}
-              <Tile className="justify-between">
-                <div className="flex items-center justify-between"><Label>mail</Label><Chip tone="bg-[#d46fa0]/18 text-[#eaa3c6]"><Mail size={12} /></Chip></div>
-                {status?.gcalConfigured
-                  ? <><span className="font-mono text-[22px] font-semibold leading-none text-white">{status.unreadImportant ?? 0}</span><span className="text-[10.5px] text-white/50">important unread</span></>
-                  : <p className="m-0 text-[11.5px] leading-4 text-white/40">Gmail not connected</p>}
-              </Tile>
+                  </div>
+                ))}
+              </div>
             </div>
+          ) : tab === 'grid' ? (
+            customizing ? (
+              <div className="notch-tile flex h-[230px] flex-col justify-between rounded-[16px] p-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-white/70">Customize Deck Tiles</span>
+                  <button type="button" onClick={() => setCustomizing(false)}
+                    className="rounded-lg bg-[#ffe3b8] px-3 py-1 text-[11.5px] font-semibold text-[#1a140d]">Done</button>
+                </div>
+                <div className="grid grid-cols-3 gap-2 py-2">
+                  {TILE_META.map((t) => {
+                    const active = visibleTiles.includes(t.id)
+                    return (
+                      <button key={t.id} type="button" onClick={() => toggleDeckTile(t.id)}
+                        className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-[12px] transition-colors ${
+                          active ? 'bg-white/14 text-white shadow-[inset_0_0_0_1px_rgba(255,227,184,0.45)]' : 'bg-white/5 text-white/45 hover:bg-white/8'
+                        }`}>
+                        <span>{t.label}</span>
+                        <span className={`size-2 rounded-full ${active ? 'bg-[#ffe3b8]' : 'bg-white/20'}`} />
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="m-0 text-[11px] text-white/45">Choose which quick tiles appear in your expanded notch.</p>
+              </div>
+            ) : (
+              <div className="grid h-[230px] grid-cols-4 grid-rows-2 gap-2">
+                {visibleTiles.slice(0, 7).map((id) => renderTile(id))}
+              </div>
+            )
           ) : (
-            <div className="notch-tile flex h-[212px] flex-col rounded-[16px] p-3">
+            <div className="notch-tile flex h-[230px] flex-col rounded-[16px] p-3">
               <div className="scroll-quiet flex-1 space-y-2.5 overflow-y-auto text-[12.5px] leading-5">
                 {voice.heard || voice.reply ? (
                   <>

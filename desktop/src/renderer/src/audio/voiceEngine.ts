@@ -63,10 +63,16 @@ async function interrupt(): Promise<void> {
 export async function startListening(): Promise<void> {
   if (state.phase === 'listening') return
   await interrupt()
+  const p = await kalki().prefs.get().catch(() => null)
+  const audioConstraints: MediaTrackConstraints = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    ...(p?.inputDeviceId ? { deviceId: { ideal: p.inputDeviceId } } : {}),
+  }
   try {
-    mic = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    })
+    mic = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints })
   } catch (error) {
     play('error')
     report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
@@ -192,8 +198,17 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
 
 /** Speak a line in KALKI's voice, moving the level with the real audio. */
 export async function say(text: string, mine = ++turn): Promise<void> {
+  const p = await kalki().prefs.get().catch(() => null)
+  if (p?.speechMuted) {
+    if (mine === turn) report({ phase: 'idle', level: 0 })
+    return
+  }
   if (state.phase !== 'speaking') report({ phase: 'speaking', reply: state.reply || text })
-  const playback = await speak(text, reportLevel)
+  const playback = await speak(text, reportLevel, {
+    muted: p?.speechMuted,
+    volume: p?.speechVolume ?? 100,
+    outputDeviceId: p?.outputDeviceId || '',
+  })
   if (!playback) {
     if (mine === turn) report({ phase: 'idle', level: 0 })
     return
@@ -210,7 +225,11 @@ let engineStarted = false
 export function startVoiceEngine(): void {
   if (engineStarted) return
   engineStarted = true
-  const v = kalki().voice
+  const k = kalki()
+  k.prefs.onChange((p) => {
+    if (p.speechMuted) stopPlayback()
+  })
+  const v = k.voice
   v.onPttDown(() => { void startListening() })
   v.onPttUp(() => { void stopListening() })
   v.onToggle(() => {

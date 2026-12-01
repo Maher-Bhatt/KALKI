@@ -5519,6 +5519,20 @@ class Handler(BaseHTTPRequestHandler):
             self._json(cloud_ai.usage())
             return
 
+        if path == "/api/workflow/list":
+            self._json({
+                "ok": True,
+                "routines": [
+                    {
+                        "name": name,
+                        "actions": [list(step) for step in steps],
+                        "aliases": workflows.MODE_ALIASES.get(name, []),
+                    }
+                    for name, steps in workflows.MODES.items()
+                ],
+            })
+            return
+
         if path == "/api/media/now" or path == "/api/media/now_json":
             try:
                 self._json(media_mod.now_playing_json())

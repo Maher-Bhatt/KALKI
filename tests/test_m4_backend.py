@@ -383,5 +383,28 @@ class TestWebSockets(unittest.TestCase):
                 self.assertTrue(stopped["data"]["ok"])
 
 
+class TestDesktopV2Endpoints(unittest.TestCase):
+    def test_workflow_list_and_alert_settings(self):
+        client = make_client()
+        wf = client.get("/api/workflow/list", headers=AUTH_HEADERS)
+        self.assertEqual(wf.status_code, 200)
+        body = wf.json()
+        self.assertTrue(body["ok"])
+        names = [r["name"] for r in body["routines"]]
+        self.assertIn("study mode", names)
+        self.assertIn("focus mode", names)
+
+        saved = client.post(
+            "/api/settings/save",
+            headers=AUTH_HEADERS,
+            json={"NOTIFY_REMINDER_SOUND": False, "NOTIFY_CALENDAR_SPEAK": False},
+        )
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.json()["ok"])
+        got = client.get("/api/settings/get", headers=AUTH_HEADERS).json()["settings"]
+        self.assertFalse(got["NOTIFY_REMINDER_SOUND"])
+        self.assertFalse(got["NOTIFY_CALENDAR_SPEAK"])
+
+
 if __name__ == "__main__":
     unittest.main()

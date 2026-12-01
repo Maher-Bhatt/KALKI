@@ -46,6 +46,14 @@ export interface Prefs {
   notchMode: 'always' | 'hover' | 'off'
   launchAtLogin: boolean
   sounds: boolean
+  companionMode: 'pet' | 'orb' | 'interaction'
+  notchContentProtected: boolean
+  notchDeckTiles: string[]
+  speechMuted: boolean
+  speechVolume: number
+  inputDeviceId: string
+  outputDeviceId: string
+  wakeWordEnabled: boolean
   hotkeyAvailable?: boolean
 }
 
