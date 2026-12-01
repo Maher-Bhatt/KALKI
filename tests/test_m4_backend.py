@@ -717,6 +717,37 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         self.assertFalse(wake_detect.is_probable_speech(short_click))
         self.assertTrue(wake_detect.is_probable_speech(voiced))
 
+    def test_sound_governor_quiet_hours_and_rate_cap(self):
+        from datetime import datetime as _dt
+        import orchestrator
+
+        with mock.patch.object(server.config, "QUIET_HOURS_ENABLED", True, create=True), \
+                mock.patch.object(server.config, "QUIET_HOURS_START", "22:30", create=True), \
+                mock.patch.object(server.config, "QUIET_HOURS_END", "07:30", create=True):
+            self.assertTrue(orchestrator.in_quiet_hours(_dt(2026, 12, 1, 23, 15)))
+            self.assertTrue(orchestrator.in_quiet_hours(_dt(2026, 12, 1, 6, 45)))
+            self.assertFalse(orchestrator.in_quiet_hours(_dt(2026, 12, 1, 14, 0)))
+
+        with mock.patch.object(orchestrator, "is_quiet_now", return_value=False):
+            orchestrator._sound_timestamps.clear()
+            base = 1700000000.0
+            self.assertTrue(orchestrator.allow_proactive_sound(now_ts=base, max_per_minute=3))
+            self.assertTrue(orchestrator.allow_proactive_sound(now_ts=base + 5, max_per_minute=3))
+            self.assertTrue(orchestrator.allow_proactive_sound(now_ts=base + 10, max_per_minute=3))
+            # 4th within 60 s is throttled
+            self.assertFalse(orchestrator.allow_proactive_sound(now_ts=base + 20, max_per_minute=3))
+            # Outside 60 s window is allowed again
+            self.assertTrue(orchestrator.allow_proactive_sound(now_ts=base + 70, max_per_minute=3))
+
+        with mock.patch.object(orchestrator, "is_quiet_now", return_value=True):
+            self.assertFalse(orchestrator.allow_proactive_sound())
+
+        # /api/status includes quietActive field
+        client = make_client()
+        st = client.get("/api/status", headers=AUTH_HEADERS)
+        self.assertEqual(st.status_code, 200)
+        self.assertIn("quietActive", st.json())
+
 
 if __name__ == "__main__":
     unittest.main()

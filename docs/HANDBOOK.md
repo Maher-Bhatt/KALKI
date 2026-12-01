@@ -315,12 +315,19 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     with clean `interrupt()` cut-off, plus fast local 16 kHz PCM frame energy gating
     (`wake_detect.is_probable_speech`) to filter clicks/silence before cloud STT.
 
+  - Sound Governor & Quiet Mode (`app/orchestrator.py`, `app/server.py`, `settings_schema.py`,
+    `routes_settings.py`, `sfx.ts`, `NotchWindow.tsx`, `Settings.tsx`): Windows
+    `SHQueryUserNotificationState` fullscreen/busy/presentation detection, overnight/daytime
+    `QUIET_HOURS_*` schedule, rolling per-minute proactive alert/SFX rate caps, `quietActive`
+    in `/api/status`, and Settings → Alerts controls (`628 passed, 1 skipped`).
+
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M6 Pet & Notch Polish:** Sound governor (quiet hours, per-minute cap, call/fullscreen
-   suppression), screen pointer callout overlay, accessibility & multi-DPI (100/125/150 %) QA.
-2. **M7–M9:** Lean PyInstaller `--onedir` sidecar + NSIS `.exe` / `.msi` installers, Electron fuses,
-   `electron-updater` → Razorpay + Lemon Squeezy → launch.
+1. **M7 Packaging & Updates (Next):** Lean PyInstaller `--onedir` sidecar (`KALKI_Server.exe` &
+   `KALKI_Listener.exe`), `electron-builder` NSIS `.exe` & `.msi` Windows installers with `kalki://`
+   protocol registration, Electron fuses lock, and `electron-updater` GitHub Releases wiring, plus
+   full multi-DPI (100/125/150 %) & live PC walkthrough before final build.
+2. **M8–M9:** Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 

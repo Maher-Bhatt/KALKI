@@ -34,6 +34,7 @@ export interface Status {
   focus?: { active?: boolean; remainingSec?: number; minutes?: number; label?: string } | null
   conversationSeq?: number
   recentExchange?: { seq?: number; threadId?: string | null; user?: string; reply?: string; ts?: number } | null
+  quietActive?: boolean
 }
 
 export interface Message {

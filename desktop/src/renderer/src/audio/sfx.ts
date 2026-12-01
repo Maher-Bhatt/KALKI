@@ -5,9 +5,15 @@
 let ctx: AudioContext | null = null
 let closeTimer: ReturnType<typeof setTimeout> | null = null
 let enabled = true
+let quietMode = false
+const chimeTimes: number[] = []
 
 export function setSoundsEnabled(on: boolean): void {
   enabled = on
+}
+
+export function setQuietMode(quiet: boolean): void {
+  quietMode = quiet
 }
 
 function audio(): AudioContext {
@@ -78,5 +84,12 @@ export type Sound = keyof typeof SOUNDS
 
 export function play(sound: Sound): void {
   if (!enabled) return
+  if (quietMode && sound !== 'listenStart' && sound !== 'listenStop') return
+  if (sound === 'done' || sound === 'error') {
+    const now = performance.now()
+    while (chimeTimes.length && now - chimeTimes[0] > 60_000) chimeTimes.shift()
+    if (chimeTimes.length >= 6) return
+    chimeTimes.push(now)
+  }
   try { SOUNDS[sound]() } catch { /* Sound is a nicety; never break the app for it. */ }
 }
