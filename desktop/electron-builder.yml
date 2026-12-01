@@ -10,7 +10,7 @@ directories:
 files:
   - out/**/*
   - package.json
-  - "!out/**/*.map"
+  - "!**/*.map"
 extraResources:
   - from: ../assets/kalki_icon.ico
     to: kalki_icon.ico
@@ -21,6 +21,7 @@ protocols:
     schemes:
       - kalki
 afterPack: ./scripts/afterPack.mjs
+generateUpdatesFilesForAllChannels: true
 win:
   icon: ../assets/kalki_icon.ico
   artifactName: "${productName}-${version}-win-${arch}.${ext}"
@@ -48,3 +49,4 @@ publish:
   provider: github
   owner: Maher-Bhatt
   repo: KALKI
+  releaseType: prerelease

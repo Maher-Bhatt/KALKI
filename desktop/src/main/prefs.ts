@@ -30,6 +30,7 @@ export interface Prefs {
   outputDeviceId: string
   wakeWordEnabled: boolean
   theme: 'dark' | 'light'
+  crashReporting: boolean
 }
 
 const DEFAULTS: Prefs = {
@@ -50,6 +51,7 @@ const DEFAULTS: Prefs = {
   outputDeviceId: '',
   wakeWordEnabled: false,
   theme: 'dark',
+  crashReporting: false,
 }
 
 let cached: Prefs | null = null
@@ -80,6 +82,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.outputDeviceId === 'string') out.outputDeviceId = v.outputDeviceId.slice(0, 128)
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
   if (v.theme === 'dark' || v.theme === 'light') out.theme = v.theme
+  if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
 
   const k = v.talkKey as Record<string, unknown> | null | undefined
   if (k === null) out.talkKey = null

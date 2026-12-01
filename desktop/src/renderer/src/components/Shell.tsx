@@ -8,7 +8,7 @@ import {
   ArrowLeft, ArrowRight, Brain, CalendarDays, Home, Music2, PanelLeft, Plug,
   Search, Settings, Shield, SquarePen, Workflow,
 } from 'lucide-react'
-import { kalki, type AccountState } from '@/lib/bridge'
+import { kalki, type AccountState, type UpdateState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
 import { NotificationsPopover } from './NotificationsPopover'
@@ -180,11 +180,16 @@ export function Shell({
   const newConversation = useStore((s) => s.newConversation)
   const status = useStore((s) => s.status)
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  const [update, setUpdate] = useState<UpdateState | null>(null)
   const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
-    kalki().account.get().then(setAccount)
-    return kalki().account.onChange(setAccount)
+    const k = kalki()
+    k.account.get().then(setAccount)
+    const offAccount = k.account.onChange(setAccount)
+    void k.updates?.get().then(setUpdate).catch(() => undefined)
+    const offUpdates = k.updates?.onChange(setUpdate) ?? (() => {})
+    return () => { offAccount(); offUpdates() }
   }, [])
 
   const user = account.phase === 'signedIn' ? account.user : null
@@ -229,11 +234,31 @@ export function Shell({
             <RailButton key={p} label={label} icon={icon} active={page === p} collapsed={collapsed} onClick={() => onPage(p)} />
           ))}
 
+          {update?.phase === 'downloaded' && (
+            <button
+              type="button"
+              onClick={() => { play('tick'); void kalki().updates?.install() }}
+              title={`Restart to install v${update.availableVersion ?? ''}`}
+              className={`kl-btn-press surface-card mt-auto mb-2 flex items-center rounded-xl text-left text-[12px] hover:bg-overlay ${
+                collapsed ? 'justify-center px-1 py-2' : 'justify-between gap-2 px-3 py-2'
+              }`}
+            >
+              {collapsed ? (
+                <span className="size-2 rounded-full bg-ok" aria-label="Update ready" />
+              ) : (
+                <>
+                  <span className="min-w-0 truncate text-t2">Update v{update.availableVersion}</span>
+                  <span className="shrink-0 rounded-md bg-fil px-2 py-0.5 font-mono text-[10.5px] font-semibold text-on-fil">Restart</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => { play('tick'); onPage('settings') }}
             title={collapsed ? (name || 'Profile & Settings') : undefined}
-            className={`kl-btn-press mt-auto flex items-center rounded-xl py-2 text-left hover:bg-overlay ${
+            className={`kl-btn-press ${update?.phase === 'downloaded' ? '' : 'mt-auto '}flex items-center rounded-xl py-2 text-left hover:bg-overlay ${
               collapsed ? 'justify-center px-1' : 'gap-2.5 px-2.5'
             }`}
           >

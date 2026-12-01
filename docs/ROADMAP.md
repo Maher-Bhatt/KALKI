@@ -83,19 +83,21 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
   125%/150% layout check passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (Windows installers built; Sentry & signing pre-release)
+## M7 · Packaging and updates (early-beta `v2.0.0-beta.1` released; commercial signing deferred to M9)
 - [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
 - [x] Installer registers `kalki://`, desktop/start-menu shortcuts, clean uninstall.
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
-  only-load-from-ASAR on, cookie encryption on); no source maps shipped.
-- [x] Auto-update via GitHub Releases (`electron-updater` wired in `desktop/src/main/updater.ts`).
-- [ ] Live GitHub Releases update test against a published pre-release, plus crash reporting
-  (Sentry free tier, opt-in, redacted).
+  only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
+- [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
+  and published `v2.0.0-beta.1` pre-release assets + `latest.yml`).
+- [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
+  `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
   SmartScreen warnings for beta testers.
-- **Done when:** a fresh Windows PC installs, signs in, syncs, updates itself.
+- **Done when:** a fresh Windows PC installs `v2.0.0-beta.1`, signs in, syncs, and pulls subsequent
+  beta updates cleanly.
 
 ## M8 · Plans and payments
 - Free vs Pro (e.g. Pro: higher AI quota, chat/memory sync across PCs, premium voices, more

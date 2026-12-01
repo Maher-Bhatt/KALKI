@@ -321,27 +321,34 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     `QUIET_HOURS_*` schedule, rolling per-minute proactive alert/SFX rate caps, `quietActive`
     in `/api/status`, and Settings → Alerts controls (`628 passed, 1 skipped`).
 
-  - Windows Packaging, Sidecar & Updater (`tools/build_sidecar.py`, `app/runtime_paths.py`,
-    `app/server.py`, `app/orchestrator.py`, `app/workflows.py`, `desktop/electron-builder.yml`,
-    `desktop/scripts/afterPack.mjs`, `desktop/src/main/updater.ts`, `desktop/src/main/index.ts`):
+  - Windows Packaging, Sidecar, Crash Reporting & Updater (`tools/build_sidecar.py`,
+    `app/runtime_paths.py`, `app/server.py`, `app/orchestrator.py`, `app/workflows.py`,
+    `desktop/electron-builder.yml`, `desktop/scripts/afterPack.mjs`, `desktop/src/main/updater.ts`,
+    `desktop/src/main/crash.ts`, `desktop/src/main/redact.ts`, `desktop/src/main/prefs.ts`,
+    `desktop/src/main/index.ts`, `Shell.tsx`, `Settings.tsx`):
     lean multi-EXE PyInstaller `--onedir` sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`),
-    read-only install safe per-user `%APPDATA%\KALKI` config/data bootstrap (`store_build.txt`),
-    `KALKI_PORT` override, `@electron/fuses` security lock on `KALKI.exe`, `kalki://` protocol,
-    `electron-updater` GitHub Releases wiring (active when packaged), and built Windows x64
-    installers (`KALKI-2.0.0-alpha.1-win-x64.exe` 218.72 MB, `KALKI-2.0.0-alpha.1-win-x64.msi`
-    221.39 MB). Verified packaged `KALKI.exe` booting `KALKI_Server.exe` cleanly (`{"ok":true}`)
-    in an isolated sandbox profile (`628 passed, 1 skipped`, `desktop` typecheck, `web` tsc).
+    per-user `%APPDATA%\KALKI` config/data bootstrap (`store_build.txt`), `KALKI_PORT` override,
+    locked `@electron/fuses` on `KALKI.exe`, `kalki://` protocol, `electron-updater` GitHub Releases
+    with `allowPrerelease` + sidebar/Settings UI (`Check for updates` / `Restart & install`),
+    opt-in redacted crash reporter (scrubs paths, tokens, emails; local logs + optional
+    `KALKI_SENTRY_DSN` envelope upload), zero `.map` files in `app.asar` (`SOURCE_MAPS=0`), and
+    built `2.0.0-beta.1` Windows x64 installers (`KALKI-2.0.0-beta.1-win-x64.exe` 216.48 MB,
+    `KALKI-2.0.0-beta.1-win-x64.msi` 219.58 MB, `latest.yml`, `.blockmap`). Verified packaged
+    `KALKI.exe` booting `KALKI_Server.exe` (`{"ok":true}`) + `KALKI_Listener.exe`, 125%/150% DPI
+    layout checks, `631 passed, 1 skipped` (`tests/test_m7_packaging.py` included), `desktop`
+    typecheck, and `web` tsc.
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Owner PC Walkthrough & M6/M7 Sign-off (Next):** Install/run the built NSIS `.exe` or
-   `.msi` (or live `npm --prefix desktop run dev` + `npm --prefix web run dev`) to exercise full
-   Clerk login, voice onboarding, wake word, music playback, routines, notch/pet multi-monitor
-   behavior, and Neon sync end-to-end on real hardware.
-2. **M7 Release Hardening:** Wire opt-in Sentry crash reporting, test live GitHub Releases
-   auto-update against a published pre-release tag, and enable Azure Trusted Signing before
-   commercial launch.
-3. **M8–M9:** Razorpay + Lemon Squeezy → launch.
+1. **Owner PC Walkthrough & Pre-Release Verification (Next):** Install/run the `v2.0.0-beta.1`
+   NSIS `.exe` or `.msi` from GitHub Releases against `https://www.getkalki.xyz` to verify fresh
+   install, `kalki://` Clerk login, voice onboarding, wake word, music playback, routines,
+   notch/pet multi-monitor soak (M6), and Neon sync on physical hardware.
+2. **M8 · Plans & Payments (Next build milestone):** Set Free vs Pro tiers & pricing with the
+   owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and
+   Settings → Plan & billing.
+3. **M9 · Pre-Launch & Commercial Signing:** Set `KALKI_SENTRY_DSN` for live Sentry telemetry
+   when desired, enable Azure Trusted Signing when selling, and run closed beta → public launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 

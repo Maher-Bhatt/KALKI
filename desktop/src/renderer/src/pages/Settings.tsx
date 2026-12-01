@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Bell, Bot, CheckCircle2, Download, KeyRound, LogOut, RefreshCw, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX } from 'lucide-react'
-import { kalki, type AccountState, type Prefs, type SyncState } from '@/lib/bridge'
+import { kalki, type AccountState, type DiagnosticsState, type Prefs, type SyncState, type UpdateState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
 
@@ -107,6 +107,8 @@ export function SettingsPage() {
   const [notes, setNotes] = useState('')
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
   const [sync, setSync] = useState<SyncState>({ phase: 'idle', lastSyncedAt: null })
+  const [updates, setUpdates] = useState<UpdateState | null>(null)
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsState | null>(null)
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([])
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([])
 
@@ -121,12 +123,16 @@ export function SettingsPage() {
   }, [])
 
   useEffect(() => {
-    kalki().account.get().then(setAccount)
-    const offAccount = kalki().account.onChange(setAccount)
-    kalki().sync.get().then(setSync)
-    const offSync = kalki().sync.onChange(setSync)
+    const k = kalki()
+    k.account.get().then(setAccount)
+    const offAccount = k.account.onChange(setAccount)
+    k.sync.get().then(setSync)
+    const offSync = k.sync.onChange(setSync)
+    void k.updates?.get().then(setUpdates).catch(() => undefined)
+    const offUpdates = k.updates?.onChange(setUpdates) ?? (() => {})
+    void k.diagnostics?.get().then(setDiagnostics).catch(() => undefined)
     void refreshDevices()
-    return () => { offAccount(); offSync() }
+    return () => { offAccount(); offSync(); offUpdates() }
   }, [refreshDevices])
 
   const reloadSettings = useCallback(async () => {
@@ -608,6 +614,58 @@ export function SettingsPage() {
               ) : (
                 <Row title="Not signed in" hint="Sign in to keep your setup when you move to a new PC."><span /></Row>
               )}
+            </Group>
+
+            <Group title="Updates & Diagnostics">
+              <Row
+                title={`KALKI Desktop${updates?.currentVersion ? ` v${updates.currentVersion}` : ''}`}
+                hint={updates?.detail || 'Checks GitHub Releases automatically when packaged.'}
+              >
+                <div className="flex items-center gap-2">
+                  {updates?.phase === 'downloaded' ? (
+                    <button type="button" onClick={() => { play('tick'); void kalki().updates?.install() }}
+                      className="rounded-lg bg-fil px-3 py-1.5 text-[12.5px] font-medium text-on-fil hover:opacity-90">
+                      Restart &amp; install
+                    </button>
+                  ) : (
+                    <button type="button" disabled={updates?.phase === 'checking' || updates?.phase === 'downloading'}
+                      onClick={() => { play('tick'); void kalki().updates?.check().then(setUpdates) }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">
+                      <RefreshCw size={13} className={updates?.phase === 'checking' || updates?.phase === 'downloading' ? 'animate-spin' : ''} />
+                      Check for updates
+                    </button>
+                  )}
+                </div>
+              </Row>
+              <Row
+                title="Share redacted crash reports (opt-in)"
+                hint="Usernames, paths, emails, and API tokens are scrubbed before saving locally or uploading when enabled."
+              >
+                <Toggle
+                  label="Share redacted crash reports"
+                  on={Boolean(prefs.crashReporting)}
+                  onChange={(v) => {
+                    void setPref({ crashReporting: v }, v ? 'Opt-in crash reporting enabled' : 'Crash reporting disabled')
+                    void kalki().diagnostics?.get().then(setDiagnostics)
+                  }}
+                />
+              </Row>
+              <Row
+                title="Local crash logs"
+                hint={`${diagnostics?.localCount ?? 0} redacted report${(diagnostics?.localCount ?? 0) === 1 ? '' : 's'} stored on this PC.`}
+              >
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => { play('tick'); void kalki().diagnostics?.openFolder() }}
+                    className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
+                    Open folder
+                  </button>
+                  <button type="button" disabled={!diagnostics?.localCount}
+                    onClick={() => { play('tick'); void kalki().diagnostics?.clear().then(setDiagnostics) }}
+                    className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">
+                    Clear
+                  </button>
+                </div>
+              </Row>
             </Group>
 
             <Group title="Backups & Reset">
