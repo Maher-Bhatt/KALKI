@@ -647,6 +647,57 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         self.assertTrue(clear_res.json()["ok"])
         self.assertFalse(clear_res.json()["secretStatus"]["GITHUB_TOKEN"])
 
+    def test_memory_sync_snapshot_and_apply(self):
+        client = make_client()
+        apply_res = client.post(
+            "/api/memory/sync_apply",
+            headers=AUTH_HEADERS,
+            json={
+                "items": [{
+                    "id": "mem_sync_test_001",
+                    "updatedAt": 1700000001000,
+                    "deleted": False,
+                    "memory": {"text": "Prefers espresso over tea", "tags": ["prefs"], "importance": 7, "type": "fact"},
+                }]
+            },
+        )
+        self.assertEqual(apply_res.status_code, 200)
+        self.assertEqual(apply_res.json()["applied"], 1)
+
+        snap = client.post("/api/memory/sync_snapshot", headers=AUTH_HEADERS, json={}).json()["memories"]
+        hit = next((m for m in snap if m["id"] == "mem_sync_test_001"), None)
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit["text"], "Prefers espresso over tea")
+
+        # Update via newer timestamp
+        upd = client.post(
+            "/api/memory/sync_apply",
+            headers=AUTH_HEADERS,
+            json={
+                "items": [{
+                    "id": "mem_sync_test_001",
+                    "updatedAt": 1700000002000,
+                    "deleted": False,
+                    "memory": {"text": "Prefers oat latte", "tags": ["prefs"], "importance": 8, "type": "fact"},
+                }]
+            },
+        )
+        self.assertEqual(upd.json()["applied"], 1)
+
+        snap2 = client.post("/api/memory/sync_snapshot", headers=AUTH_HEADERS, json={}).json()["memories"]
+        hit2 = next((m for m in snap2 if m["id"] == "mem_sync_test_001"), None)
+        self.assertEqual(hit2["text"], "Prefers oat latte")
+
+        # Delete via tombstone
+        rm = client.post(
+            "/api/memory/sync_apply",
+            headers=AUTH_HEADERS,
+            json={"items": [{"id": "mem_sync_test_001", "updatedAt": 1700000003000, "deleted": True}]},
+        )
+        self.assertEqual(rm.json()["applied"], 1)
+        snap3 = client.post("/api/memory/sync_snapshot", headers=AUTH_HEADERS, json={}).json()["memories"]
+        self.assertFalse(any(m["id"] == "mem_sync_test_001" for m in snap3))
+
 
 if __name__ == "__main__":
     unittest.main()

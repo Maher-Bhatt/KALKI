@@ -1,8 +1,10 @@
 import os
 import json
 import math
+import time
 import urllib.request
 import urllib.parse
+import uuid
 from collections import Counter
 import re
 import threading
@@ -193,6 +195,10 @@ class SemanticMemory:
             meta = dict(metadata) if isinstance(metadata, dict) else {}
             if "topic" not in meta:
                 meta["topic"] = resolved_topic
+            if not meta.get("sync_id"):
+                meta["sync_id"] = f"mem_{uuid.uuid4().hex[:20]}"
+            if not meta.get("updated_at"):
+                meta["updated_at"] = int(time.time() * 1000)
                 
             doc = {
                 "text": text.strip(),
@@ -231,6 +237,11 @@ class SemanticMemory:
                         doc["topic"] = topic
                     if metadata is not None:
                         doc["metadata"] = metadata
+                    meta = doc.setdefault("metadata", {})
+                    if not meta.get("sync_id"):
+                        meta["sync_id"] = f"mem_{uuid.uuid4().hex[:20]}"
+                    if not (isinstance(metadata, dict) and metadata.get("updated_at")):
+                        meta["updated_at"] = int(time.time() * 1000)
                     # Re-vectorize if content changed
                     doc["vector"] = vector
                     self._persist(doc)
@@ -268,6 +279,78 @@ class SemanticMemory:
                 }
                 for d in self.documents
             ]
+
+    def sync_snapshot(self):
+        """Return sync-ready memory records with stable sync_id & updatedAt timestamps."""
+        with _lock:
+            now_ms = int(time.time() * 1000)
+            out = []
+            for d in self.documents:
+                meta = d.setdefault("metadata", {})
+                dirty = False
+                if not meta.get("sync_id"):
+                    meta["sync_id"] = f"mem_{uuid.uuid4().hex[:20]}"
+                    dirty = True
+                if not meta.get("updated_at"):
+                    meta["updated_at"] = now_ms
+                    dirty = True
+                if dirty:
+                    self._persist(d)
+                out.append({
+                    "id": str(meta["sync_id"]),
+                    "updatedAt": int(meta["updated_at"]),
+                    "text": d["text"],
+                    "tags": d.get("tags", []),
+                    "importance": d.get("importance", 5),
+                    "type": d.get("type", "fact"),
+                    "topic": d.get("topic", "General"),
+                    "metadata": meta,
+                })
+            return out
+
+    def apply_sync_items(self, items):
+        """Apply pulled encrypted memory items (upserts & deletions) by sync_id."""
+        applied = 0
+        for item in items or []:
+            if not isinstance(item, dict):
+                continue
+            sync_id = str(item.get("id") or "").strip()
+            updated_at = int(item.get("updatedAt") or 0)
+            if not sync_id or updated_at <= 0:
+                continue
+            deleted = bool(item.get("deleted"))
+            existing = None
+            with _lock:
+                for d in self.documents:
+                    if (d.get("metadata") or {}).get("sync_id") == sync_id:
+                        existing = d
+                        break
+            local_ts = int(((existing or {}).get("metadata") or {}).get("updated_at") or 0)
+            if deleted:
+                if existing is not None and local_ts <= updated_at:
+                    if self.delete_memory(existing["id"]):
+                        applied += 1
+                continue
+            mem = item.get("memory")
+            if not isinstance(mem, dict):
+                continue
+            text = str(mem.get("text") or "").strip()
+            if not text:
+                continue
+            tags = mem.get("tags") if isinstance(mem.get("tags"), list) else None
+            importance = mem.get("importance") if isinstance(mem.get("importance"), int) else 5
+            mem_type = str(mem.get("type") or "fact")
+            topic = str(mem.get("topic") or "General")
+            meta = dict(mem.get("metadata") or {}) if isinstance(mem.get("metadata"), dict) else {}
+            meta["sync_id"] = sync_id
+            meta["updated_at"] = updated_at
+            if existing is None:
+                self.add_memory(text, tags=tags, importance=importance, memory_type=mem_type, topic=topic, metadata=meta)
+                applied += 1
+            elif updated_at > local_ts:
+                if self.update_memory(existing["id"], text, tags=tags, importance=importance, memory_type=mem_type, topic=topic, metadata=meta):
+                    applied += 1
+        return applied
 
     def _tokenize(self, text):
         return re.findall(r'\w+', text.lower())

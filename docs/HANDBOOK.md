@@ -304,10 +304,16 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     Electron (`win=auth`) and Edge Chromium (`win=main`, all sidebar pages, and `OnboardingPage`),
     alongside expanded unit tests in `tests/test_m4_backend.py` (`624 passed, 1 skipped`).
 
+  - Encrypted Memory Sync (`web/lib/memoryStore.ts`, `web/app/api/desktop/memories/route.ts`,
+    `app/semantic_memory.py`, `app/routes_memory.py`, `desktop/src/main/sync.ts`, `MemoryPage.tsx`):
+    Neon `kalki_memories` AES-256-GCM encrypted table (`kalkiMemoryKey` per-account key in Clerk
+    `privateMetadata`), `/api/memory/sync_{snapshot,apply}`, and automatic bidirectional sync inside
+    `runPass()` alongside chat sync.
+
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M5 Remaining desktop items:** Encrypted memory sync (`web/` Neon + `sync.ts`), sentence-streamed
-   TTS + local ONNX wake word / Silero VAD barge-in, and accessibility / multi-DPI (100/125/150 %) QA.
+1. **M5 Remaining voice items:** Sentence-streamed TTS + local ONNX wake word / Silero VAD barge-in,
+   and accessibility / multi-DPI (100/125/150 %) QA.
 2. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
