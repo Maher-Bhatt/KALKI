@@ -94,6 +94,17 @@ const kalki = {
     onPttUp: (fn: Listener<void>) => subscribe('ptt:up', fn),
     onToggle: (fn: Listener<void>) => subscribe('voice:toggle', fn),
   },
+  updates: {
+    get: () => ipcRenderer.invoke('kalki:updates:get'),
+    check: () => ipcRenderer.invoke('kalki:updates:check'),
+    install: () => ipcRenderer.invoke('kalki:updates:install'),
+    onChange: (fn: Listener<unknown>) => subscribe('kalki:updates', fn),
+  },
+  diagnostics: {
+    get: () => ipcRenderer.invoke('kalki:diagnostics:get'),
+    openFolder: () => ipcRenderer.invoke('kalki:diagnostics:openFolder'),
+    clear: () => ipcRenderer.invoke('kalki:diagnostics:clear'),
+  },
 }
 
 contextBridge.exposeInMainWorld('kalki', kalki)

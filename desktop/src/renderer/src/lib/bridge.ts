@@ -55,6 +55,7 @@ export interface Prefs {
   outputDeviceId: string
   wakeWordEnabled: boolean
   theme: 'dark' | 'light'
+  crashReporting: boolean
   hotkeyAvailable?: boolean
 }
 
@@ -94,6 +95,31 @@ export interface SyncState {
   lastSyncedAt: number | null
   error?: string
   notice?: string
+}
+
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'up-to-date'
+  | 'error'
+  | 'unavailable'
+
+export interface UpdateState {
+  phase: UpdatePhase
+  currentVersion: string
+  availableVersion: string | null
+  progress: number | null
+  detail: string
+}
+
+export interface DiagnosticsState {
+  enabled: boolean
+  sentryConfigured: boolean
+  localCount: number
+  folder: string
 }
 
 export interface SidecarEvent {
@@ -173,6 +199,17 @@ interface KalkiBridge {
     onPttDown(fn: () => void): () => void
     onPttUp(fn: () => void): () => void
     onToggle(fn: () => void): () => void
+  }
+  updates?: {
+    get(): Promise<UpdateState>
+    check(): Promise<UpdateState>
+    install(): Promise<boolean>
+    onChange(fn: (s: UpdateState) => void): () => void
+  }
+  diagnostics?: {
+    get(): Promise<DiagnosticsState>
+    openFolder(): Promise<boolean>
+    clear(): Promise<DiagnosticsState>
   }
 }
 

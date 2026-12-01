@@ -17,7 +17,8 @@ import {
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
-import { initUpdater } from './updater'
+import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
+import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth'
 
@@ -39,6 +40,8 @@ const PET_FIGURE = 140
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
 }
+
+initCrashReporting()
 
 // kalki:// brings the browser sign-in back to the app.
 registerProtocol(app.getAppPath())
@@ -95,6 +98,9 @@ function lockDown(win: BrowserWindow): void {
   })
   win.webContents.on('will-navigate', (event, url) => {
     if (!isOwnPage(url)) event.preventDefault()
+  })
+  win.webContents.on('render-process-gone', (_event, details) => {
+    recordCrash('renderer_gone', `reason=${details.reason} exitCode=${details.exitCode}`)
   })
 }
 
@@ -582,6 +588,12 @@ function registerIpc(): void {
   ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
   ipcMain.handle('kalki:sync:get', () => syncState())
   ipcMain.handle('kalki:sync:now', () => syncNow())
+  ipcMain.handle('kalki:updates:get', () => updateState())
+  ipcMain.handle('kalki:updates:check', () => checkForUpdatesNow())
+  ipcMain.handle('kalki:updates:install', () => installDownloadedUpdate())
+  ipcMain.handle('kalki:diagnostics:get', () => diagnosticsState())
+  ipcMain.handle('kalki:diagnostics:openFolder', () => { openCrashFolder(); return true })
+  ipcMain.handle('kalki:diagnostics:clear', () => clearCrashLogs())
   ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
   ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
 
@@ -637,13 +649,14 @@ function watchIdle(): void {
 }
 
 async function boot(): Promise<void> {
-  app.setAppUserModelId('ai.kalki.desktop')
+  app.setAppUserModelId('xyz.getkalki.desktop')
   allowMicrophone()
   registerIpc()
   sidecar.onChange((state: SidecarState) => {
     console.info(`[kalki] service ${state.phase} on port ${state.port}${state.owned ? ' (started by this app)' : ''}${state.detail ? `: ${state.detail}` : ''}`)
     broadcast('kalki:sidecar', state)
     if (state.phase === 'ready') void pushCloudSession()
+    if (state.phase === 'failed') recordCrash('sidecar_failed', state.detail || 'sidecar failed')
   })
   sidecar.onEvent((ev) => {
     broadcast('kalki:event', ev)
@@ -667,7 +680,7 @@ async function boot(): Promise<void> {
   watchIdle()
   watchOverlayHits()
   screen.on('display-metrics-changed', () => windows.notch?.setBounds(notchBounds()))
-  initUpdater()
+  initUpdater((next) => broadcast('kalki:updates', next))
 }
 
 // ── Account gate ─────────────────────────────────────────────────────────────
