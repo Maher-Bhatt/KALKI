@@ -15,8 +15,8 @@ import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './spe
 const RATE = 16000
 const MIN_MS = 350
 const MAX_MS = 60_000
-const MIN_STREAM_SENTENCE_CHARS = 10
-const CLAUSE_SPLIT_MIN_CHARS = 36
+const MIN_STREAM_SENTENCE_CHARS = 8
+const CLAUSE_SPLIT_MIN_CHARS = 24
 const MIC_STANDBY_MS = 45_000
 
 let state: VoiceState = { ...IDLE_VOICE }
@@ -327,7 +327,7 @@ export async function say(text: string, mine = ++turn): Promise<void> {
     if (mine === turn) report({ phase: 'idle', level: 0 })
     return
   }
-  if (state.phase !== 'speaking') report({ phase: 'speaking', reply: state.reply || text })
+  if (state.phase !== 'speaking') report({ phase: 'speaking', heard: '', reply: text })
   const playback = await speak(text, reportLevel, {
     muted: p?.speechMuted,
     volume: p?.speechVolume ?? 100,

@@ -297,3 +297,18 @@ body {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.90));
   box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10);
 }
+
+/* Lightweight rendering mode for low-spec / integrated GPU machines */
+:root[data-low-end="true"] body {
+  background: var(--color-void) !important;
+}
+:root[data-low-end="true"] .glass-card,
+:root[data-low-end="true"] .glass-panel,
+:root[data-low-end="true"] .surface-popover {
+  backdrop-filter: none !important;
+  box-shadow: inset 0 0 0 1px var(--border-subtle) !important;
+  background: var(--color-panel) !important;
+}
+:root[data-low-end="true"] .kl-bg-grid {
+  background-image: none !important;
+}

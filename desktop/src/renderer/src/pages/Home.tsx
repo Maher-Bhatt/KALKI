@@ -4,11 +4,10 @@
  * type; sending anything switches to chat so the answer is visible. Every card shows real
  * service state, and says so when something isn't connected.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AudioLines, CalendarDays, Cpu, Flame, HeartHandshake, Leaf, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AudioLines, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
 import { kalki, type Prefs } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
-import { say } from '@/audio/voiceEngine'
 import { useStore } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
@@ -138,65 +137,16 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const streaming = useStore((s) => !!s.streamingId)
   const hasMessages = useStore((s) => s.messages.length > 0)
+  const greetingLine = useStore((s) => s.startupGreeting)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
-  const [moodOverride, setMoodOverride] = useState<'buddy' | 'savage' | 'calm' | null>(null)
-  const [greetingLine, setGreetingLine] = useState<string>('')
-  const coldGreetedRef = useRef(false)
-  const lastGreetAtRef = useRef(0)
   const phase = voicePhase(status, streaming)
   const name = status?.owner && status.owner !== 'YourName' ? status.owner.split(' ')[0] : ''
-  const serverMood = (['buddy', 'savage', 'calm'].includes(String(status?.persona || ''))
-    ? String(status?.persona)
-    : status?.roastMode ? 'savage' : 'buddy') as 'buddy' | 'savage' | 'calm'
-  const activeMood = moodOverride || serverMood
   const now = new Date()
-
-  useEffect(() => {
-    if (moodOverride && serverMood === moodOverride) setMoodOverride(null)
-  }, [serverMood, moodOverride])
 
   useEffect(() => {
     kalki().prefs.get().then(setPrefs)
     return kalki().prefs.onChange(setPrefs)
   }, [])
-
-  const triggerGreeting = async (reason: 'boot' | 'reopen', hiddenDurationSec = 0) => {
-    const t = Date.now()
-    if (t - lastGreetAtRef.current < 10_000) return
-    lastGreetAtRef.current = t
-    const r = await kalki().post<{ ok?: boolean; text?: string; mood?: string; shouldSpeak?: boolean; enabled?: boolean }>(
-      '/api/greeting/startup',
-      { reason, hiddenSec: hiddenDurationSec, speak: true },
-    )
-    if (!r.ok || !r.data?.enabled || !r.data.text) return
-    setGreetingLine(r.data.text)
-    kalki().pet.cue({ pose: reason === 'reopen' ? 'wave' : 'happy', text: r.data.text })
-    if (r.data.shouldSpeak && !prefs?.speechMuted) {
-      void say(r.data.text)
-    }
-  }
-
-  useEffect(() => {
-    if (!ready || coldGreetedRef.current) return
-    coldGreetedRef.current = true
-    void triggerGreeting('boot', 0)
-  }, [ready])
-
-  useEffect(() => {
-    if (!kalki().onAppOpened) return
-    return kalki().onAppOpened?.((info) => {
-      if (!ready) return
-      void triggerGreeting(info.reason || 'reopen', info.hiddenDurationSec || 0)
-    })
-  }, [ready, prefs?.speechMuted])
-
-  const switchMood = async (m: 'buddy' | 'savage' | 'calm') => {
-    play('tick')
-    setMoodOverride(m)
-    await kalki().post('/api/settings/save', { PERSONA: m, ROAST_MODE: m === 'savage' })
-    const cueMap = { buddy: 'happy', savage: 'smirk', calm: 'idle' } as const
-    kalki().pet.cue({ pose: cueMap[m], text: m === 'savage' ? 'Savage mode armed.' : m === 'calm' ? 'Calm focus mode.' : 'Buddy mode ready.' })
-  }
 
   const toggleMute = () => {
     play('tick')
@@ -206,37 +156,6 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
   return (
     <div className="flex min-h-0 flex-1 flex-col kl-content-in">
       <div className="flex items-center gap-2.5 px-6 py-3.5">
-        <div
-          role="group"
-          aria-label="KALKI Mood"
-          className="surface-pill inline-flex items-center gap-0.5 rounded-full p-0.5 text-[11.5px]"
-        >
-          {([
-            { id: 'buddy', label: 'Buddy', icon: HeartHandshake },
-            { id: 'savage', label: 'Savage', icon: Flame },
-            { id: 'calm', label: 'Calm', icon: Leaf },
-          ] as const).map(({ id, label, icon: Icon }) => {
-            const on = activeMood === id
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => void switchMood(id)}
-                aria-pressed={on}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors ${
-                  on
-                    ? id === 'savage'
-                      ? 'bg-accent/20 text-accent shadow-xs'
-                      : 'bg-panel-2 text-text shadow-xs'
-                    : 'text-mut hover:text-text'
-                }`}
-              >
-                <Icon size={11.5} aria-hidden="true" />
-                {label}
-              </button>
-            )
-          })}
-        </div>
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"

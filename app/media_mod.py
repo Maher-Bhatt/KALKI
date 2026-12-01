@@ -324,6 +324,174 @@ def play_app(fragment):
         return None
 
 
+def find_app_window(fragment: str):
+    """Return (hwnd, (left, top, right, bottom), title) for the best matching visible window."""
+    import os
+    frag = str(fragment or "").strip().lower()
+    if os.name != "nt" or not frag:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        matches = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+        def _enum_cb(hwnd, _lp):
+            if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            title = ""
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                title = buf.value.strip()
+            proc_name = ""
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            try:
+                import psutil
+                proc_name = (psutil.Process(pid.value).name() or "").lower()
+            except Exception:
+                proc_name = ""
+            hay = f"{title.lower()} {proc_name}"
+            if frag in hay or frag.replace(" ", "") in hay.replace(" ", ""):
+                rect = wintypes.RECT()
+                if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                    w = rect.right - rect.left
+                    h = rect.bottom - rect.top
+                    if w >= 120 and h >= 80:
+                        matches.append((hwnd, (rect.left, rect.top, rect.right, rect.bottom), title))
+            return True
+
+        user32.EnumWindows(_enum_cb, 0)
+        return matches[0] if matches else None
+    except Exception:
+        return None
+
+
+def uia_play_app(fragment: str) -> bool:
+    """Focus the matching app window and invoke its Play/Resume control via Windows UI Automation."""
+    import ctypes
+    import os
+    import time
+    if os.name != "nt":
+        return False
+    win = find_app_window(fragment)
+    if not win:
+        return False
+    hwnd, (left, top, right, bottom), _title = win
+    try:
+        user32 = ctypes.windll.user32
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE if needed
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.18)
+    except Exception as exc:
+        _ = exc
+
+    try:
+        import os as _os
+        import sys as _sys
+        import comtypes
+        import comtypes.client
+        comtypes.CoInitialize()
+        if getattr(_sys, "frozen", False):
+            gen_cache = _os.path.join(_os.environ.get("APPDATA") or _os.path.expanduser("~"), "KALKI", "comtypes_gen")
+            _os.makedirs(gen_cache, exist_ok=True)
+            comtypes.client.gen_dir = gen_cache
+        mod = comtypes.client.GetModule("UIAutomationCore.dll")
+        uia = comtypes.client.CreateObject(mod.CUIAutomation)
+        root = uia.ElementFromHandle(hwnd)
+        if root:
+            # 4 = TreeScope_Descendants
+            buttons = root.FindAll(4, uia.CreatePropertyCondition(30003, 50000))  # UIA_ControlTypePropertyId = UIA_ButtonControlTypeId
+            for i in range(buttons.Length):
+                btn = buttons.GetElement(i)
+                name = str(btn.CurrentName or "").strip().lower()
+                if not name:
+                    continue
+                if any(bad in name for bad in ("pause", "playlist", "autoplay", "next", "previous", "prev", "close", "minimize")):
+                    continue
+                if name == "play" or name.startswith(("play ", "resume")) or "play/pause" in name:
+                    try:
+                        inv = btn.GetCurrentPattern(10000).QueryInterface(mod.IUIAutomationInvokePattern)  # UIA_InvokePatternId
+                        inv.Invoke()
+                        return True
+                    except Exception:
+                        try:
+                            rect = btn.CurrentBoundingRectangle
+                            cx = int((rect.left + rect.right) / 2)
+                            cy = int((rect.top + rect.bottom) / 2)
+                            if cx > 0 and cy > 0:
+                                ctypes.windll.user32.SetCursorPos(cx, cy)
+                                ctypes.windll.user32.mouse_event(0x0002, 0, 0, 0, 0)
+                                ctypes.windll.user32.mouse_event(0x0004, 0, 0, 0, 0)
+                                return True
+                        except Exception as click_exc:
+                            _ = click_exc
+    except Exception as uia_exc:
+        _ = uia_exc
+
+    # Fallback: Send Spacebar while target app is foreground
+    try:
+        ctypes.windll.user32.keybd_event(0x20, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(0x20, 0, 2, 0)
+        return True
+    except Exception:
+        return False
+
+
+def foreground_window_rect():
+    """Return physical screen rect of the active non-KALKI foreground window for pet perching/dashing."""
+    import os
+    if os.name != "nt":
+        return {"ok": False}
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd or not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            return {"ok": False}
+        length = user32.GetWindowTextLengthW(hwnd)
+        title = ""
+        if length > 0:
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.strip()
+        if not title or title.lower() in ("program manager", "windows input experience", "search"):
+            return {"ok": False}
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        exe = ""
+        try:
+            import psutil
+            exe = (psutil.Process(pid.value).name() or "").lower()
+        except Exception:
+            exe = ""
+        rect = wintypes.RECT()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return {"ok": False}
+        w = int(rect.right - rect.left)
+        h = int(rect.bottom - rect.top)
+        if w < 360 or h < 220:
+            return {"ok": False}
+        return {
+            "ok": True,
+            "title": title,
+            "exe": exe,
+            "x": int(rect.left),
+            "y": int(rect.top),
+            "width": w,
+            "height": h,
+        }
+    except Exception:
+        return {"ok": False}
+
+
 def pause():
     if _winrt_available:
         try:

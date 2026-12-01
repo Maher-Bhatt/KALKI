@@ -129,9 +129,13 @@ def connect(body: Dict[str, Any]) -> Result:
         }, 200
 
     try:
+        import socket as _sock
+        with _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            oauth_port = s.getsockname()[1]
         _, InstalledAppFlow, _ = gcal._lazy_imports()
         flow = InstalledAppFlow.from_client_secrets_file(
-            gcal.CRED_PATH, gcal.SCOPES, redirect_uri="http://localhost:8080/"
+            gcal.CRED_PATH, gcal.SCOPES, redirect_uri=f"http://localhost:{oauth_port}/"
         )
         auth_url, _ = flow.authorization_url(prompt="consent", access_type="offline")
     except Exception as exc:
@@ -140,7 +144,7 @@ def connect(body: Dict[str, Any]) -> Result:
     def sign_in():
         try:
             log("[Calendar] Starting Google sign-in...")
-            creds = flow.run_local_server(port=8080, open_browser=True)
+            creds = flow.run_local_server(port=oauth_port, open_browser=True)
             gcal._atomic_pickle_dump(creds, gcal.TOKEN_PATH)
             log("[Calendar] Google sign-in finished.")
         except Exception as exc:
@@ -150,6 +154,7 @@ def connect(body: Dict[str, Any]) -> Result:
     return {
         "ok": True,
         "authUrl": auth_url,
+        "port": oauth_port,
         "message": "Finish Google sign-in in the browser window that just opened.",
     }, 200
 

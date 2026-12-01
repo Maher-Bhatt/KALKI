@@ -9,7 +9,7 @@ export interface TalkKey {
   label: string
 }
 
-export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'next', 'approvals', 'pc', 'mail'] as const
+export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc', 'mail', 'approvals'] as const
 
 export interface Prefs {
   onboarded: boolean
@@ -32,6 +32,8 @@ export interface Prefs {
   keepMicWarm: boolean
   screenGuidePointer: boolean
   theme: 'dark' | 'light'
+  lowEndMode: boolean
+  disableGpu: boolean
   crashReporting: boolean
 }
 
@@ -55,6 +57,8 @@ const DEFAULTS: Prefs = {
   keepMicWarm: true,
   screenGuidePointer: true,
   theme: 'dark',
+  lowEndMode: false,
+  disableGpu: false,
   crashReporting: false,
 }
 
@@ -88,6 +92,8 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.keepMicWarm === 'boolean') out.keepMicWarm = v.keepMicWarm
   if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
   if (v.theme === 'dark' || v.theme === 'light') out.theme = v.theme
+  if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
+  if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
 
   const k = v.talkKey as Record<string, unknown> | null | undefined

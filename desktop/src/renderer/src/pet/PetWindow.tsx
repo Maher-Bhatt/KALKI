@@ -1,18 +1,14 @@
 /**
  * The pet on the desktop. It lives in its own transparent, always-on-top window that is
- * click-through everywhere except the pet and its speech bubble.
+ * click-through everywhere except the companion itself.
  *
- * - Idle habits on a schedule: looks around, cleans its glasses, stretches, wanders.
- * - Naps when you've been away from the keyboard and mouse for two minutes.
- * - Click to talk (same as holding the talk button). Right-click for its menu.
- * - Drag it anywhere: it dangles and leans with the motion, then lands with a thud.
- *   Drop it at the top-centre of the screen and it curls up in the notch.
- * - Poke it too often and it gets annoyed and walks off.
- * - Mirrors the real voice state: ears up while listening, dots while thinking, mouth
- *   moving with the actual audio while it speaks.
+ * - Conversational captions & transcripts live cleanly in the Notch (zero speech clouds here).
+ * - Spontaneous habits: teleporting across screen edges, lounging in its cyber chair sipping coffee,
+ *   perching atop active application windows (avoiding window close/min controls), cleaning glasses,
+ *   stretching, walking, dancing with headphones when music plays, and dashing to target apps.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type VoiceState } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type Rect, type VoiceState } from '@/lib/bridge'
 import { play, setSoundsEnabled } from '@/audio/sfx'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
@@ -23,16 +19,20 @@ const SLEEP_AFTER_S = 120
 const CLICK_MS = 260
 const DRAG_PX = 5
 const PET_W = 280
-/** Drop with the cursor this close to the top-centre and the pet curls up in the notch. */
+const PET_H = 300
 const DOCK_ZONE = { top: 48, halfWidth: 160 }
 
-type Habit = { pose: Pose; ms: number; weight: number; cooldownMs: number }
+type HabitKind = 'look-left' | 'look-right' | 'clean' | 'stretch' | 'walk' | 'sit-chair' | 'teleport' | 'perch'
+type Habit = { kind: HabitKind; ms: number; weight: number; cooldownMs: number }
 const HABITS: Habit[] = [
-  { pose: 'look-left', ms: 2400, weight: 4, cooldownMs: 0 },
-  { pose: 'look-right', ms: 2400, weight: 4, cooldownMs: 0 },
-  { pose: 'clean', ms: 3600, weight: 2, cooldownMs: 4 * 60_000 },
-  { pose: 'stretch', ms: 2600, weight: 1.5, cooldownMs: 3 * 60_000 },
-  { pose: 'walk', ms: 0, weight: 2.5, cooldownMs: 90_000 },
+  { kind: 'look-left', ms: 2200, weight: 3.5, cooldownMs: 0 },
+  { kind: 'look-right', ms: 2200, weight: 3.5, cooldownMs: 0 },
+  { kind: 'clean', ms: 3400, weight: 2.5, cooldownMs: 75_000 },
+  { kind: 'stretch', ms: 2600, weight: 1.8, cooldownMs: 90_000 },
+  { kind: 'sit-chair', ms: 6500, weight: 2.8, cooldownMs: 95_000 },
+  { kind: 'perch', ms: 6200, weight: 2.2, cooldownMs: 110_000 },
+  { kind: 'teleport', ms: 0, weight: 2.4, cooldownMs: 85_000 },
+  { kind: 'walk', ms: 0, weight: 2.5, cooldownMs: 55_000 },
 ]
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -44,26 +44,90 @@ export function PetWindow() {
   const [facing, setFacing] = useState<1 | -1>(1)
   const [tilt, setTilt] = useState(0)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
-  const [bubble, setBubble] = useState<string>('')
+  const [tipNote, setTipNote] = useState<string>('')
   const [mouth, setMouth] = useState(0)
   const [guideHandoff, setGuideHandoff] = useState(false)
 
-  const busy = useRef(false) // a habit, walk, drag or reaction is playing
+  const busy = useRef(false)
   const asleep = useRef(false)
   const dragging = useRef(false)
-  const lastHabit = useRef(new Map<Pose, number>())
+  const lastHabit = useRef(new Map<HabitKind, number>())
   const clicks = useRef<number[]>([])
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceActive = voice.phase !== 'idle' && voice.phase !== 'error'
   const onboarding = prefs !== null && !prefs.onboarded
+
+  const flashTip = useCallback((text: string, ms = 2600) => {
+    setTipNote(text)
+    if (tipTimer.current) clearTimeout(tipTimer.current)
+    if (ms > 0) tipTimer.current = setTimeout(() => setTipNote(''), ms)
+  }, [])
+
+  const act = useCallback(async (next: Pose, ms: number) => {
+    busy.current = true
+    setPose(next)
+    await sleep(ms)
+    busy.current = false
+    if (!dragging.current) setPose('idle')
+  }, [])
+
+  /** Smoothly sprint the companion to a target window or screen coordinate. */
+  const dashToTarget = useCallback(async (rect: Rect) => {
+    const where = await kalki().pet.position()
+    if (!where || dragging.current) return
+    const { area } = where
+    const desiredX = rect.x + rect.width + 12 < area.x + area.width - PET_W + 40
+      ? rect.x + rect.width - 54
+      : Math.max(area.x, rect.x - PET_W + 58)
+    const desiredY = Math.max(
+      area.y,
+      Math.min(area.y + area.height - PET_H + 16, rect.y + 32),
+    )
+    const startX = window.screenX
+    const startY = window.screenY
+    const dist = Math.hypot(desiredX - startX, desiredY - startY)
+    if (dist < 24) {
+      void act('point', 2400)
+      return
+    }
+    busy.current = true
+    setFacing(desiredX >= startX ? 1 : -1)
+    setPose('dash')
+    play('whooshOut')
+    const dur = Math.max(260, Math.min(580, dist * 0.45))
+    const t0 = performance.now()
+    await new Promise<void>((resolve) => {
+      const step = (now: number) => {
+        if (dragging.current) return resolve()
+        const raw = Math.min(1, (now - t0) / dur)
+        const eased = 1 - Math.pow(1 - raw, 2.4)
+        kalki().pet.moveTo(startX + (desiredX - startX) * eased, startY + (desiredY - startY) * eased)
+        if (raw >= 1) resolve()
+        else requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    })
+    if (!dragging.current) {
+      setPose('point')
+      await sleep(2100)
+    }
+    busy.current = false
+    if (!dragging.current) {
+      setPose('idle')
+      kalki().pet.savePosition()
+    }
+  }, [act])
 
   // ── Wiring ────────────────────────────────────────────────────────────────
   useEffect(() => {
     document.documentElement.classList.add('overlay')
     const k = kalki()
-    k.prefs.get().then((p) => { setPrefs(p); setSoundsEnabled(p.sounds) })
-    const offPrefs = k.prefs.onChange((p) => { setPrefs(p); setSoundsEnabled(p.sounds) })
+    const applyLowEnd = (p: Prefs) => {
+      document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
+    }
+    k.prefs.get().then((p) => { setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
+    const offPrefs = k.prefs.onChange((p) => { setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
     const offGuide = k.guide?.onState((g) => {
@@ -72,7 +136,7 @@ export function PetWindow() {
         setGuideHandoff(true)
       } else {
         setGuideHandoff((was) => {
-          if (was) void act('drop', 560)
+          if (was) void act('drop', 540)
           return false
         })
       }
@@ -84,34 +148,32 @@ export function PetWindow() {
       play('whooshOut')
       void act('drop', 600)
     })
-    const offCue = k.pet.onCue(({ pose: nextPose, text }) => {
+    const offCue = k.pet.onCue(({ pose: nextPose, targetDip }) => {
+      if (targetDip && !dragging.current) {
+        void dashToTarget(targetDip)
+        return
+      }
       if (nextPose && !dragging.current) {
         void act(nextPose as Pose, nextPose === 'dance' ? 6500 : 4200)
       }
-      if (text) say(text, 4500)
     })
     const offEvents = k.events.on((ev) => {
       if (dragging.current || onboarding) return
       if (ev.type === 'greeting' && ev.data && typeof ev.data === 'object') {
-        const g = ev.data as { text?: string; mood?: string }
-        void act(g.mood === 'savage' ? 'smirk' : 'wave', 3600)
-        if (g.text) say(g.text, 4800)
+        const g = ev.data as { mood?: string }
+        void act(g.mood === 'savage' ? 'smirk' : 'wave', 3400)
         return
       }
       if (ev.type === 'screen_watch' && ev.data && typeof ev.data === 'object') {
-        const d = ev.data as { active?: boolean; window?: string }
-        if (d.active) {
-          void act('work', 2400)
-          say(d.window ? `Looking at ${d.window.slice(0, 32)}…` : 'Looking at screen…', 2500)
-        }
+        const d = ev.data as { active?: boolean }
+        if (d.active) void act('work', 2400)
       } else if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
         const d = ev.data as { action?: string }
         if (d.action === 'play' && !busy.current) {
-          void act('dance', 3600)
+          void act('dance', 3800)
         }
       }
     })
-    // Carried out of the notch by the main process: dangle and swing, then land.
     let lean = 0
     const offCarry = k.pet.onCarry(({ carrying, vx }) => {
       if (carrying) {
@@ -129,46 +191,34 @@ export function PetWindow() {
       }
     })
     play('whooshIn')
-    const settle = setTimeout(() => setPose('idle'), 950)
+    const settle = setTimeout(() => setPose('idle'), 900)
     return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); clearTimeout(settle) }
-  }, [])
+  }, [act, dashToTarget, onboarding, prefs?.screenGuidePointer])
 
-  const say = useCallback((text: string, ms = 6000) => {
-    setBubble(text)
-    if (bubbleTimer.current) clearTimeout(bubbleTimer.current)
-    if (ms > 0) bubbleTimer.current = setTimeout(() => setBubble(''), ms)
-  }, [])
-
-  /** Play one pose for a while, then go back to idle. */
-  const act = useCallback(async (next: Pose, ms: number) => {
-    busy.current = true
-    setPose(next)
-    await sleep(ms)
-    busy.current = false
-    if (!dragging.current) setPose('idle')
-  }, [])
-
-  // ── Voice reactions ─────────────────────────────────────────────────────────
+  // ── Voice reactions (pure animation, zero speech cloud bubble!) ────────────
   useEffect(() => {
     if (dragging.current) return
-    if (voice.phase === 'listening') { asleep.current = false; setPose('listen'); setBubble('') }
-    else if (voice.phase === 'transcribing' || voice.phase === 'thinking') {
+    if (voice.phase === 'listening') {
+      asleep.current = false
+      setPose('listen')
+      setTipNote('')
+    } else if (voice.phase === 'transcribing' || voice.phase === 'thinking') {
       setPose('think')
-      if (voice.heard && !onboarding) say(`“${voice.heard}”`, 0)
     } else if (voice.phase === 'speaking') {
       setPose('speak')
-      if (voice.reply && !onboarding) say(voice.reply.length > 220 ? voice.reply.slice(0, 217) + '…' : voice.reply, 0)
+      setTipNote('')
     } else if (voice.phase === 'error') {
-      if (!onboarding) say(voice.error, 5000)
-      void act('sad', 1800)
+      if (!onboarding && voice.error) flashTip(voice.error, 4000)
+      void act('sad', 1600)
     } else if (!busy.current) {
       setPose(asleep.current ? 'sleep' : 'idle')
-      if (bubble && !onboarding) say(bubble, 6000)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voice.phase, voice.heard, voice.reply, voice.error])
+  }, [voice.phase, voice.error])
 
-  useEffect(() => { setMouth(voice.phase === 'speaking' ? voice.level : 0) }, [voice.level, voice.phase])
+  useEffect(() => {
+    setMouth(voice.phase === 'speaking' ? voice.level : 0)
+  }, [voice.level, voice.phase])
 
   // ── Naps ──────────────────────────────────────────────────────────────────
   useEffect(() => kalki().onIdle((seconds) => {
@@ -178,24 +228,24 @@ export function PetWindow() {
       setPose('sleep')
     } else if (seconds < 5 && asleep.current) {
       asleep.current = false
-      void act('wake', 1400)
+      void act('wake', 1300)
     }
   }), [onboarding, voiceActive, act])
 
-  // ── Wandering ─────────────────────────────────────────────────────────────
+  // ── Spontaneous Habits: Teleport, Chair, Window Perch, Walk ───────────────
   const walk = useCallback(async () => {
     const where = await kalki().pet.position()
     if (!where) return
     const { area } = where
     const dir: 1 | -1 = Math.random() < 0.5 ? -1 : 1
     const startX = window.screenX
-    let target = startX + dir * rand(80, 220)
+    let target = startX + dir * rand(90, 230)
     target = Math.min(Math.max(target, area.x), area.x + area.width - PET_W)
     if (Math.abs(target - startX) < 40) return
     busy.current = true
     setFacing(target > startX ? 1 : -1)
     setPose('walk')
-    const speed = 70 // px per second
+    const speed = 78
     const y = window.screenY
     let x = startX
     let last = performance.now()
@@ -219,25 +269,89 @@ export function PetWindow() {
     if (!dragging.current) { setPose('idle'); kalki().pet.savePosition() }
   }, [])
 
+  const teleportOpposite = useCallback(async () => {
+    const where = await kalki().pet.position()
+    if (!where || dragging.current) return
+    const { area } = where
+    const mid = area.x + area.width / 2
+    const goLeft = window.screenX + PET_W / 2 > mid
+    const destX = goLeft ? area.x + 26 : area.x + area.width - PET_W - 26
+    const destY = area.y + area.height - PET_H + 18
+    busy.current = true
+    setPose('teleport-out')
+    play('whooshOut')
+    await sleep(380)
+    if (dragging.current) { busy.current = false; return }
+    kalki().pet.moveTo(destX, destY)
+    setFacing(goLeft ? 1 : -1)
+    setPose('teleport-in')
+    play('whooshIn')
+    await sleep(520)
+    busy.current = false
+    if (!dragging.current) { setPose('idle'); kalki().pet.savePosition() }
+  }, [])
+
+  const perchOnActiveWindow = useCallback(async (ms: number) => {
+    const fg = await kalki().pet.foregroundRect?.()
+    if (!fg || !fg.ok || fg.width < 360 || fg.height < 220 || dragging.current) {
+      await act('sit-chair', 5500)
+      return
+    }
+    const { area } = fg
+    // Keep rightmost 160px of window free for window minimize/maximize/close controls
+    const safeMaxX = fg.x + fg.width - 160 - PET_W * 0.55
+    const safeMinX = fg.x + 24
+    if (safeMaxX <= safeMinX) {
+      await act('sit-chair', 5500)
+      return
+    }
+    const perchX = Math.max(area.x, Math.min(area.x + area.width - PET_W, safeMinX + Math.random() * (safeMaxX - safeMinX)))
+    const perchY = Math.max(area.y - PET_H + 135, fg.y - PET_H + 108)
+    const oldX = window.screenX
+    const oldY = window.screenY
+    busy.current = true
+    setPose('teleport-out')
+    await sleep(340)
+    if (dragging.current) { busy.current = false; return }
+    kalki().pet.moveTo(perchX, perchY)
+    setFacing(perchX > area.x + area.width / 2 ? -1 : 1)
+    setPose('perch')
+    play('whooshIn')
+    await sleep(ms)
+    if (dragging.current) { busy.current = false; return }
+    // Drop back neatly if still perching
+    setPose('teleport-out')
+    await sleep(300)
+    if (!dragging.current) {
+      kalki().pet.moveTo(oldX, oldY)
+      setPose('teleport-in')
+      await sleep(420)
+      setPose('idle')
+    }
+    busy.current = false
+  }, [act])
+
   useEffect(() => {
     let stop = false
     const loop = async () => {
       while (!stop) {
-        await sleep(rand(7000, 15000))
+        await sleep(rand(6500, 14000))
         if (stop || busy.current || asleep.current || dragging.current || voiceActive || onboarding) continue
         const now = Date.now()
-        const options = HABITS.filter((h) => now - (lastHabit.current.get(h.pose) ?? 0) >= h.cooldownMs)
+        const options = HABITS.filter((h) => now - (lastHabit.current.get(h.kind) ?? 0) >= h.cooldownMs)
         const total = options.reduce((n, h) => n + h.weight, 0)
         let pick = Math.random() * total
         const habit = options.find((h) => (pick -= h.weight) <= 0) ?? options[0]
-        lastHabit.current.set(habit.pose, now)
-        if (habit.pose === 'walk') await walk()
-        else await act(habit.pose, habit.ms)
+        lastHabit.current.set(habit.kind, now)
+        if (habit.kind === 'walk') await walk()
+        else if (habit.kind === 'teleport') await teleportOpposite()
+        else if (habit.kind === 'perch') await perchOnActiveWindow(habit.ms)
+        else await act(habit.kind, habit.ms)
       }
     }
     void loop()
     return () => { stop = true }
-  }, [voiceActive, onboarding, walk, act])
+  }, [voiceActive, onboarding, walk, teleportOpposite, perchOnActiveWindow, act])
 
   // ── Click, poke, drag ─────────────────────────────────────────────────────
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -274,7 +388,7 @@ export function PetWindow() {
         dragging.current = true
         lockOverlayHit(true)
         asleep.current = false
-        setBubble('')
+        setTipNote('')
         setPose('drag')
       }
       const now = performance.now()
@@ -343,24 +457,23 @@ export function PetWindow() {
     if (clicks.current.length >= 5) {
       clicks.current = []
       if (clickTimer.current) clearTimeout(clickTimer.current)
-      say(['Hey! That tickles.', 'Okay, okay, I\'m awake!', 'I need some space…'][Math.floor(Math.random() * 3)], 3000)
-      void act('annoyed', 1100).then(() => walk())
+      flashTip(['Watch the goggles!', 'Hey! Personal space.', 'Alright, alright, teleporting out…'][Math.floor(Math.random() * 3)], 2400)
+      void act('annoyed', 950).then(() => teleportOpposite())
       return
     }
     if (clickTimer.current) clearTimeout(clickTimer.current)
     clickTimer.current = setTimeout(() => {
       if (clicks.current.length === 1 && !onboarding) {
-        if (asleep.current) { asleep.current = false; void act('wake', 1400) }
+        if (asleep.current) { asleep.current = false; void act('wake', 1300) }
         play('pop')
         kalki().voice.toggle()
       }
     }, CLICK_MS)
   }
 
-  const showBubble = !!bubble
   const compMode = prefs?.companionMode ?? 'pet'
   const interactionOnly = compMode === 'interaction'
-  const visibleNow = (!interactionOnly || voiceActive || showBubble || dragging.current) && !guideHandoff
+  const visibleNow = (!interactionOnly || voiceActive || !!tipNote || dragging.current) && !guideHandoff
   const orbPhase: VoicePhase = voice.phase === 'listening'
     ? 'listening'
     : voice.phase === 'speaking'
@@ -371,9 +484,9 @@ export function PetWindow() {
 
   return (
     <div className={`fixed inset-0 flex select-none flex-col items-center justify-end transition-all duration-200 ${guideHandoff ? 'pet-handoff' : visibleNow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-      {showBubble && (
-        <div data-hit className="pet-bubble mb-1 w-[260px] rounded-2xl border border-white/10 bg-[#121212]/95 px-4 py-3 text-[13px] leading-5 text-[#ededed] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
-          <p className="m-0">{bubble}</p>
+      {tipNote && (
+        <div data-hit className="mb-1 max-w-[230px] rounded-full border border-white/12 bg-[#12141e]/95 px-3 py-1 text-center text-[11.5px] font-medium text-[#ffe3b8] shadow-lg">
+          {tipNote}
         </div>
       )}
       {visibleNow && (
@@ -381,7 +494,7 @@ export function PetWindow() {
           className="cursor-grab p-2 active:cursor-grabbing" aria-label="KALKI companion. Click to talk, drag to move, right-click for options." role="button" tabIndex={-1}>
           {compMode === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} size={112} /></div>
-            : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={116} />}
+            : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={120} />}
         </div>
       )}
     </div>

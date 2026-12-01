@@ -83,7 +83,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (`v2.0.0-beta.2` pre-release; commercial signing deferred to M9)
+## M7 · Packaging and updates (`v2.0.0-beta.3` pre-release; commercial signing deferred to M9)
 - [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
@@ -91,7 +91,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and published `v2.0.0-beta.2` pre-release replacing `v2.0.0-beta.1` with real hardware/music/Notch/pet/theme fixes).
+  and published `v2.0.0-beta.3` pre-release replacing `v2.0.0-beta.2` with instant local ~15 ms COM SAPI TTS, push-to-talk default, non-clipping Bento Notch, Kuro-Ember Hoodie-Cat Pet, UIA Apple Music clicker, live Music Search, classic Integrations + `.ics` calendar sync, and Low-End PC optimization).
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

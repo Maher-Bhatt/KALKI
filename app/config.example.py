@@ -37,7 +37,7 @@ AUTO_IP_LOCATION = False  # Explicit opt-in only; never sends IP to 3rd party by
 # ── VOICE (edge-tts) ────────────────────────────────────────
 # Edge neural TTS is the single supported voice path in the desktop build so
 # modes and notifications never switch to a different assistant identity.
-TTS_PROVIDER = "edge"
+TTS_PROVIDER = "sapi"
 TTS_GROQ_TIMEOUT_SEC = 3
 # Expressive neural voice used everywhere (en-US-AndrewMultilingualNeural or en-US-AndrewNeural fallback).
 TTS_VOICE  = "en-US-AndrewMultilingualNeural"
@@ -105,7 +105,7 @@ WAKE_WORDS = ["hey kalki", "kalki", "hey sir", "ok kalki"]
 # "always" = hands-free always-on wake word (continuous mic).
 # "push"   = push-to-talk (mic off until you tap the HUD mic button). Use this
 #            if you share a Bluetooth headset with a phone (no audio cuts).
-LISTEN_MODE = "always"
+LISTEN_MODE = "push"
 
 # ── MIC / STT INPUT ─────────────────────────────────────────
 # Keep Bluetooth headphones in high-quality A2DP: the listener avoids the

@@ -89,9 +89,9 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
         part = "Good morning" if 5 <= hr < 12 else "Good afternoon" if 12 <= hr < 17 else "Good evening" if 17 <= hr < 22 else "Hello"
         if _mood == "savage":
             tails = [
-                "Still standing and back already? What do we need?",
-                "Took you long enough. What are we fixing or building?",
-                "Okay, lay it on me — what's the crisis today?",
+                "Still standing and dragging your ass back already? What do we need?",
+                "Took you long enough. What are we fixing or un-breaking right now?",
+                "Alright, lay it on me — what's the fucking crisis today?",
             ]
         elif _mood == "calm":
             tails = [
@@ -100,16 +100,16 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
             ]
         else:
             tails = [
-                "What can I do for you?",
-                "I'm here. What are we working on?",
-                "Ready when you are.",
+                "What are we getting done right now?",
+                "Right here with you. What's first on the board?",
+                "Warm and ready whenever you are.",
             ]
         return spice(f"{_hi(part)}. {random.choice(tails)}")
     if g_kind == "how":
         if _mood == "savage":
             lines = [
-                f"Surviving your tabs{', ' + _title() if _title() else ''}. What do you need?",
-                "Better before you asked for work. Go ahead, what's up?",
+                f"Surviving your cursed tab collection{', ' + _title() if _title() else ''}. What the hell do you need?",
+                "Way better ten seconds ago before you brought me more chaos. Go ahead, what's up?",
             ]
         elif _mood == "calm":
             lines = [

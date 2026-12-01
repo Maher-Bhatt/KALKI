@@ -105,6 +105,48 @@ class ScreenGuideManager:
                 self._box = None
         self._publish()
 
+    def _focus_target_app_for_goal(self, clean_goal: str) -> None:
+        """If the user's goal mentions a desktop app (e.g. Discord), open/focus it and dash the companion there."""
+        low = clean_goal.lower()
+        known_apps = ("discord", "spotify", "chrome", "code", "vscode", "obs", "steam", "terminal", "notion", "slack", "figma")
+        mentioned = next((app_name for app_name in known_apps if app_name in low), None)
+        if not mentioned:
+            return
+        try:
+            import media_mod
+            import app_launcher
+            win = media_mod.find_app_window(mentioned)
+            if not win:
+                app_launcher.launch(mentioned)
+                for _ in range(10):
+                    time.sleep(0.35)
+                    win = media_mod.find_app_window(mentioned)
+                    if win:
+                        break
+            if win:
+                hwnd, (left, top, right, bottom), title = win
+                try:
+                    import ctypes
+                    u32 = ctypes.windll.user32
+                    u32.ShowWindow(hwnd, 9)
+                    u32.BringWindowToTop(hwnd)
+                    u32.SetForegroundWindow(hwnd)
+                except Exception as fg_exc:
+                    _ = fg_exc
+                events.publish("pet", {
+                    "pose": "dash",
+                    "targetRect": {
+                        "x": int(left),
+                        "y": int(top),
+                        "width": int(right - left),
+                        "height": int(bottom - top),
+                        "title": title,
+                    },
+                })
+                time.sleep(0.35)
+        except Exception as exc:
+            _ = exc
+
     def start(
         self,
         goal: str,
@@ -117,6 +159,7 @@ class ScreenGuideManager:
         if not clean_goal:
             return {"ok": False, "error": "goal required"}
 
+        self._focus_target_app_for_goal(clean_goal)
         sid = uuid.uuid4().hex[:12]
         with self._lock:
             self._active = True
@@ -176,6 +219,36 @@ class ScreenGuideManager:
             name=f"guide-next-{sid}-{next_step}",
         ).start()
         return snap
+
+    def click_current_step(self, display_bounds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Click the center of the currently highlighted UI box on Windows and advance."""
+        import os
+        with self._lock:
+            if not self._active or not self._box or len(self._box) != 4:
+                return {"ok": False, "error": "No highlighted control to click."}
+            box = list(self._box)
+            bounds = dict(display_bounds) if isinstance(display_bounds, dict) else dict(self._display_bounds or {})
+            label = self._target_label or "control"
+        if os.name != "nt":
+            return {"ok": False, "error": "Auto-click is only available on Windows desktop."}
+        try:
+            import ctypes
+            u32 = ctypes.windll.user32
+            bx = int(bounds.get("x") or 0)
+            by = int(bounds.get("y") or 0)
+            bw = int(bounds.get("width") or u32.GetSystemMetrics(0))
+            bh = int(bounds.get("height") or u32.GetSystemMetrics(1))
+            ymin, xmin, ymax, xmax = box
+            cx = bx + int(((xmin + xmax) / 2000.0) * bw)
+            cy = by + int(((ymin + ymax) / 2000.0) * bh)
+            u32.SetCursorPos(cx, cy)
+            time.sleep(0.06)
+            u32.mouse_event(0x0002, 0, 0, 0, 0)
+            u32.mouse_event(0x0004, 0, 0, 0, 0)
+            snap = self.advance(reason="click", display_bounds=bounds, blocking=False)
+            return {"ok": True, "clicked": label, **snap}
+        except Exception as exc:
+            return {"ok": False, "error": f"Auto-click failed: {exc}"}
 
     def stop(self, reason: str = "user") -> Dict[str, Any]:
         with self._lock:
