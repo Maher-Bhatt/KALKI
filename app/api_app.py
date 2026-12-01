@@ -145,6 +145,10 @@ def create_app() -> FastAPI:
         payload = await anyio.to_thread.run_sync(search_fts.search_all, term, limit)
         return JSONResponse(payload)
 
+    @app.get("/api/tts/voices")
+    async def tts_voices_route() -> Dict[str, Any]:
+        return await anyio.to_thread.run_sync(legacy_server.tts_voices_payload)
+
     @app.post("/api/voice/speak_raw")
     async def voice_speak_raw(request: Request) -> Response:
         raw = await request.body()
