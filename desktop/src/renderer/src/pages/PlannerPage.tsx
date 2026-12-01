@@ -232,7 +232,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Calendar today</span>
                 {!calConnected && (
                   <button type="button" onClick={() => void kalki().post('/api/calendar/connect', {})}
-                    className="kl-btn-press rounded-lg bg-white/8 px-2.5 py-1 text-[12px] text-fil hover:bg-white/12">
+                    className="kl-btn-press surface-pill rounded-lg px-2.5 py-1 text-[12px] text-fil">
                     Connect Google
                   </button>
                 )}
@@ -241,7 +241,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                 events.length ? (
                   <div className="space-y-2.5">
                     {events.map((ev, i) => (
-                      <div key={ev.id || i} className="rounded-xl bg-white/4 px-3.5 py-2.5">
+                      <div key={ev.id || i} className="surface-soft rounded-xl px-3.5 py-2.5">
                         <div className="text-[13.5px] text-text">{ev.summary}</div>
                         <div className="mt-0.5 text-[12px] text-mut">{ev.when}{ev.location ? ` · ${ev.location}` : ''}</div>
                       </div>
@@ -270,8 +270,8 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                 <div className="space-y-2">
                   {tasks.filter((t) => !t.done).slice(0, 6).map((t) => (
                     <button key={t.id} type="button" onClick={() => void toggleTask(t.id)}
-                      className="flex w-full items-center gap-2.5 rounded-xl bg-white/4 px-3 py-2 text-left text-[13px] text-t2 hover:bg-white/7">
-                      <span className="size-4 rounded border border-white/25" />
+                      className="surface-soft flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-t2 hover:bg-overlay">
+                      <span className="size-4 rounded border border-lst" />
                       <span className="truncate">{t.text}</span>
                     </button>
                   ))}
@@ -313,7 +313,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               {tags.slice(0, 8).map((tg) => (
                 <button key={tg} type="button" onClick={() => setNoteTag((cur) => (cur === tg ? '' : tg))}
                   className={`rounded-full px-2.5 py-1 font-mono text-[11px] transition-colors ${
-                    noteTag === tg ? 'bg-fil text-on-fil' : 'bg-white/6 text-mut hover:text-t2'
+                    noteTag === tg ? 'bg-fil text-on-fil' : 'surface-pill text-mut hover:text-t2'
                   }`}>
                   #{tg}
                 </button>
@@ -325,7 +325,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
             </div>
 
             {deletedUndo && (
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-raised px-4 py-2 text-[12.5px] text-t2">
+              <div className="flex items-center justify-between rounded-xl border border-line bg-raised px-4 py-2 text-[12.5px] text-t2">
                 <span>Deleted note.</span>
                 <button type="button" onClick={() => void restoreNote()} className="font-medium text-fil hover:underline">Undo delete</button>
               </div>
@@ -345,7 +345,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                         className="w-full resize-y rounded-lg border border-line bg-inset p-2.5 text-[13.5px] text-text outline-none focus:border-lst"
                       />
                       <div className="mt-2 flex justify-end gap-2">
-                        <button type="button" onClick={() => setEditingNote(null)} className="rounded-lg bg-white/8 px-3 py-1 text-[12px] text-t2">Cancel</button>
+                        <button type="button" onClick={() => setEditingNote(null)} className="surface-pill rounded-lg px-3 py-1 text-[12px] text-t2">Cancel</button>
                         <button type="button" onClick={() => void saveEditNote()} className="rounded-lg bg-fil px-3 py-1 text-[12px] font-medium text-on-fil">Save</button>
                       </div>
                     </div>
@@ -356,12 +356,12 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono">{n.date}</span>
                           {n.tags.map((tg) => (
-                            <span key={tg} className="rounded bg-white/6 px-1.5 py-0.5 font-mono text-[10.5px] text-mut">#{tg}</span>
+                            <span key={tg} className="surface-pill rounded px-1.5 py-0.5 font-mono text-[10.5px] text-mut">#{tg}</span>
                           ))}
                         </div>
                         <div className="flex gap-1.5">
                           <button type="button" aria-label="Edit note" onClick={() => setEditingNote({ id: n.id, text: n.text })}
-                            className="rounded-md p-1 text-mut hover:bg-white/8 hover:text-text"><Edit3 size={13} /></button>
+                            className="rounded-md p-1 text-mut hover:bg-overlay hover:text-text"><Edit3 size={13} /></button>
                           <button type="button" aria-label="Delete note" onClick={() => void deleteNote(n)}
                             className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={13} /></button>
                         </div>
@@ -396,7 +396,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               </button>
             </div>
 
-            <div className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-white/[0.02]">
+            <div className="surface-soft divide-subtle rounded-2xl">
               {tasks.length === 0 ? (
                 <div className="p-8 text-center text-[13px] text-mut">No tasks yet.</div>
               ) : tasks.map((t) => (
@@ -407,7 +407,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                     onClick={() => void toggleTask(t.id)}
                     aria-label={t.done ? 'Completed' : 'Mark complete'}
                     className={`grid size-5 shrink-0 place-items-center rounded-md border ${
-                      t.done ? 'border-ok/60 bg-ok/20 text-ok' : 'border-white/25 hover:border-fil'
+                      t.done ? 'border-ok/60 bg-ok/20 text-ok' : 'border-lst hover:border-fil'
                     }`}
                   >
                     {t.done && <Check size={12} />}
@@ -454,7 +454,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                 <div className="flex flex-wrap gap-1.5">
                   {[['In 10 min', 10], ['In 30 min', 30], ['In 1 hour', 60]].map(([lbl, mins]) => (
                     <button key={String(lbl)} type="button" onClick={() => setRemDue(formatMinutesFromNow(Number(mins)))}
-                      className="rounded-lg bg-white/6 px-2.5 py-1 text-[12px] text-t2 hover:bg-white/10">
+                      className="surface-pill rounded-lg px-2.5 py-1 text-[12px] text-t2">
                       <Clock size={11} className="mr-1 inline" />{lbl}
                     </button>
                   ))}
@@ -466,7 +466,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               </div>
             </form>
 
-            <div className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-white/[0.02]">
+            <div className="surface-soft divide-subtle rounded-2xl">
               {reminders.length === 0 ? (
                 <div className="p-8 text-center text-[13px] text-mut">No upcoming reminders.</div>
               ) : reminders.map((r) => (
@@ -477,7 +477,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                     <div className="text-[11.5px] text-mut">{r.due}{r.repeat ? ` · repeats ${r.repeat}` : ''}</div>
                   </div>
                   <button type="button" onClick={() => void kalki().post('/api/reminders/snooze', { id: r.id, minutes: 10 }).then(loadAll)}
-                    className="rounded-lg bg-white/6 px-2.5 py-1 text-[11.5px] text-t2 hover:bg-white/10">+10m</button>
+                    className="surface-pill rounded-lg px-2.5 py-1 text-[11.5px] text-t2">+10m</button>
                   <button type="button" aria-label="Delete reminder"
                     onClick={() => void kalki().post('/api/reminders/delete', { id: r.id }).then(loadAll)}
                     className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"><X size={14} /></button>

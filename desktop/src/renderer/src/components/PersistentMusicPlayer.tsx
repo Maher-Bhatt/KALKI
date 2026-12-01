@@ -1,9 +1,9 @@
 /**
  * Persistent background music player mounted inside MainApp so playback continues
  * across page navigation, responds live to AI `music` events over /ws/events, and
- * ducks softly when KALKI is listening or speaking.
+ * ducks in-place via YouTube postMessage when KALKI is listening or speaking.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Music2, Pause, Play, X } from 'lucide-react'
 import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
@@ -26,6 +26,7 @@ export function PersistentMusicPlayer({
   const [track, setTrack] = useState<ActiveMusicTrack | null>(null)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const speaking = useStore((s) => s.status?.speaking)
+  const frameRef = useRef<HTMLIFrameElement>(null)
 
   useEffect(() => {
     const k = kalki()
@@ -51,17 +52,30 @@ export function PersistentMusicPlayer({
     return () => { offEv(); offVoice() }
   }, [])
 
-  if (!track) return null
-
-  // Duck volume when voice is actively listening or speaking
   const ducked = voice.phase === 'listening' || voice.phase === 'speaking' || !!speaking
+
+  // Adjust YouTube iframe volume cleanly in-place without reloading/restarting playback.
+  useEffect(() => {
+    const win = frameRef.current?.contentWindow
+    if (!win || !track?.playing) return
+    try {
+      win.postMessage(
+        JSON.stringify({ event: 'command', func: 'setVolume', args: [ducked ? 18 : 85] }),
+        '*',
+      )
+    } catch {
+      /* Iframe may still be initializing; initial volume applies once ready. */
+    }
+  }, [ducked, track?.playing, track?.videoId])
+
+  if (!track) return null
 
   return (
     <>
-      {/* Hidden/embedded iframe keeps playback alive even when navigated away from Music */}
       {track.playing && (
         <iframe
-          key={`${track.videoId}-${ducked ? 'd' : 'n'}`}
+          ref={frameRef}
+          key={track.videoId}
           title={track.title}
           src={`https://www.youtube-nocookie.com/embed/${track.videoId}?autoplay=1&enablejsapi=1`}
           allow="autoplay; encrypted-media"
@@ -70,11 +84,11 @@ export function PersistentMusicPlayer({
       )}
 
       {!hidden && (
-        <div className="kl-toast-in fixed bottom-5 right-5 z-30 flex max-w-[300px] items-center gap-2.5 rounded-2xl border border-white/10 bg-[#141417]/95 p-2.5 pr-3 shadow-[0_14px_40px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+        <div className="kl-toast-in surface-popover fixed bottom-5 right-5 z-30 flex max-w-[300px] items-center gap-2.5 rounded-2xl p-2.5 pr-3">
           <button
             type="button"
             onClick={onOpenMusicPage}
-            className="grid size-9 shrink-0 place-items-center rounded-xl bg-fil/15 text-fil hover:bg-fil/25"
+            className="tone-amber grid size-9 shrink-0 place-items-center rounded-xl transition hover:opacity-85"
             title="Open Music"
           >
             <Music2 size={15} />
@@ -90,7 +104,7 @@ export function PersistentMusicPlayer({
               play('tick')
               void kalki().post(track.playing ? '/api/media/pause' : '/api/media/play', {})
             }}
-            className="grid size-7 shrink-0 place-items-center rounded-full bg-white/10 text-text hover:bg-white/20"
+            className="surface-pill grid size-7 shrink-0 place-items-center rounded-full text-text"
           >
             {track.playing ? <Pause size={12} /> : <Play size={12} />}
           </button>
@@ -101,7 +115,7 @@ export function PersistentMusicPlayer({
               void kalki().post('/api/media/pause', {})
               setTrack(null)
             }}
-            className="grid size-6 shrink-0 place-items-center rounded-full text-mut hover:bg-white/10 hover:text-text"
+            className="grid size-6 shrink-0 place-items-center rounded-full text-mut hover:bg-overlay hover:text-text"
           >
             <X size={12} />
           </button>

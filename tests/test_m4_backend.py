@@ -459,6 +459,102 @@ class TestDesktopV2Endpoints(unittest.TestCase):
             res = orchestrator.inspect_screen_context("What is on screen?")
         self.assertIn("turned off", res.lower())
 
+    def test_llm_multi_tool_orchestration_play_music_and_dance(self):
+        import orchestrator
+
+        class _FakeHTTPResp:
+            def __init__(self, payload: dict):
+                self._raw = json.dumps(payload).encode("utf-8")
+
+            def read(self):
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a):
+                return False
+
+        tool_call_resp = _FakeHTTPResp({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "tc_1",
+                            "type": "function",
+                            "function": {
+                                "name": "play_music",
+                                "arguments": json.dumps({"query": "upbeat dance"}),
+                            },
+                        },
+                        {
+                            "id": "tc_2",
+                            "type": "function",
+                            "function": {
+                                "name": "companion_perform",
+                                "arguments": json.dumps({"pose": "dance", "message": "Vibing to the beat!"}),
+                            },
+                        },
+                    ],
+                }
+            }]
+        })
+        final_resp = _FakeHTTPResp({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "Queued upbeat dance music and hit the dance floor!",
+                }
+            }]
+        })
+        pet_events = []
+
+        def _capture_pet(kind, payload):
+            if kind == "pet" and isinstance(payload, dict):
+                pet_events.append(payload)
+
+        server._take_tool_cards()  # Drain any prior cards
+        with mock.patch.object(server.config, "GROQ_API_KEY", "gsk_test_dummy"), \
+                mock.patch.object(server.urllib.request, "urlopen", side_effect=[tool_call_resp, final_resp]), \
+                mock.patch.object(orchestrator.events, "publish", side_effect=_capture_pet):
+            reply = server.ask_groq(
+                [{"role": "user", "content": "play upbeat music and dance"}],
+                model="llama-3.3-70b-versatile",
+                use_tools=True,
+            )
+
+        cards = server._take_tool_cards()
+        self.assertIn("upbeat dance", reply.lower())
+        self.assertEqual([c["tool"] for c in cards], ["play_music", "companion_perform"])
+        self.assertTrue(all(c["status"] == "done" for c in cards))
+        self.assertTrue(any(e.get("pose") == "dance" for e in pet_events))
+
+        # Clean up music playback state
+        orchestrator.control_builtin("pause")
+
+    def test_run_tool_call_companion_and_focus(self):
+        comp = server._run_tool_call("companion_perform", {"pose": "celebrate", "message": "Nice!"})
+        self.assertIn("celebrate", comp.lower())
+
+        foc_start = server._run_tool_call("manage_focus", {"action": "start", "minutes": 15, "label": "Theme QA"})
+        self.assertIn("focus", foc_start.lower())
+        foc_stop = server._run_tool_call("manage_focus", {"action": "stop"})
+        self.assertTrue("stopped" in foc_stop.lower() or "focus" in foc_stop.lower())
+
+    def test_tts_falls_back_to_windows_sapi_when_edge_fails(self):
+        with mock.patch.object(server, "_tts_provider", return_value="edge"), \
+                mock.patch.object(server, "_build_edge_tts_file", side_effect=RuntimeError("edge offline")), \
+                mock.patch.object(server, "_groq_tts_available", return_value=False), \
+                mock.patch.object(server.cloud_ai, "configured", return_value=False), \
+                mock.patch.object(server, "_fallback_voice_allowed", return_value=True), \
+                mock.patch.object(server, "_build_windows_sapi_wav", return_value="fallback_sapi.wav"), \
+                mock.patch.object(server.os, "name", "nt"):
+            path, engine = server._build_tts_file("Testing voice fallback")
+        self.assertEqual(path, "fallback_sapi.wav")
+        self.assertEqual(engine, "windows-sapi")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -110,12 +110,12 @@ export function SystemPage() {
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-white/8 bg-white/[0.02]">
+            <div className="surface-soft overflow-hidden rounded-2xl">
               <div className="rule-b flex items-center justify-between px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-wider text-faint">
                 <span>Top processes by RAM</span>
                 <span>Memory / Action</span>
               </div>
-              <div className="divide-y divide-white/6">
+              <div className="divide-subtle">
                 {procs.slice(0, 20).map((p) => (
                   <div key={`${p.pid}-${p.name}`} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
                     <span className="min-w-0 flex-1 truncate text-text">{p.name}</span>
@@ -158,13 +158,13 @@ export function SystemPage() {
             </div>
 
             {scanResult && (
-              <div role="status" className="rounded-xl border border-white/10 bg-white/4 px-4 py-2.5 text-[13px] text-t2">{scanResult}</div>
+              <div role="status" className="surface-soft rounded-xl px-4 py-2.5 text-[13px] text-t2">{scanResult}</div>
             )}
 
             <section>
               <h2 className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-faint">Pending approvals</h2>
               {approvals.length === 0 ? (
-                <div className="rounded-2xl border border-white/8 bg-white/[0.02] p-6 text-center text-[13px] text-mut">
+                <div className="surface-soft rounded-2xl p-6 text-center text-[13px] text-mut">
                   No actions awaiting your confirmation.
                 </div>
               ) : (
@@ -178,7 +178,7 @@ export function SystemPage() {
                           <Check size={12} /> Approve
                         </button>
                         <button type="button" onClick={() => void kalki().post('/api/approvals/decide', { id: a.id, decision: 'deny' }).then(load)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-white/8 px-3 py-1.5 text-[12px] text-t2">
+                          className="surface-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] text-t2">
                           <X size={12} /> Deny
                         </button>
                       </div>

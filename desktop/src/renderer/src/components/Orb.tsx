@@ -28,7 +28,11 @@ export function Orb({ phase, level, size = 240 }: { phase: VoicePhase; level: nu
     const c = size / 2
     const base = size * 0.3
 
-    const rgba = (a: number) => `rgba(${FIL[0]}, ${FIL[1]}, ${FIL[2]}, ${a})`
+    const isLight = () => document.documentElement.dataset.theme === 'light'
+    const rgba = (a: number) => {
+      const rgb = isLight() ? [62, 46, 32] : FIL
+      return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`
+    }
 
     const draw = (t: number) => {
       const { phase: p, level: lv } = live.current
@@ -36,12 +40,13 @@ export function Orb({ phase, level, size = 240 }: { phase: VoicePhase; level: nu
       smooth += (Math.min(1, Math.max(0, lv)) - smooth) * 0.2
       ctx.clearRect(0, 0, size, size)
       const dim = p === 'off' || p === 'muted' || p === 'offline'
+      const light = isLight()
 
       // Glow behind the ring.
       const glowR = base * (1.8 + (p === 'listening' ? smooth * 0.6 : 0) + (p === 'speaking' ? 0.15 * Math.sin(time * 6) : 0))
       const glow = ctx.createRadialGradient(c, c, base * 0.4, c, c, glowR)
-      glow.addColorStop(0, rgba(dim ? 0.05 : 0.2))
-      glow.addColorStop(0.55, dim ? 'rgba(226,132,58,0.03)' : 'rgba(226,132,58,0.12)')
+      glow.addColorStop(0, rgba(dim ? (light ? 0.08 : 0.05) : (light ? 0.14 : 0.2)))
+      glow.addColorStop(0.55, dim ? 'rgba(226,132,58,0.04)' : (light ? 'rgba(196,100,31,0.14)' : 'rgba(226,132,58,0.12)'))
       glow.addColorStop(1, 'rgba(226,132,58,0)')
       ctx.fillStyle = glow
       ctx.fillRect(0, 0, size, size)
@@ -49,7 +54,7 @@ export function Orb({ phase, level, size = 240 }: { phase: VoicePhase; level: nu
       // The ring itself: breathing radius, wobble from the mic when listening.
       const breathe = p === 'ready' ? Math.sin(time * 1.4) * 2 : 0
       ctx.lineWidth = 2
-      ctx.strokeStyle = rgba(dim ? 0.25 : 0.85)
+      ctx.strokeStyle = rgba(dim ? (light ? 0.42 : 0.25) : 0.85)
       ctx.beginPath()
       const steps = 120
       for (let i = 0; i <= steps; i++) {
