@@ -82,9 +82,6 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
         raw_q = m_apple_play.group(1).strip()
         plain_q = re.sub(r"^(?:the|some|a|an|any|my)\s+", "", raw_q).strip()
         reply = deps["apple_music"](None if plain_q in _GENERIC else raw_q)
-        if "play_builtin" in deps and ("didn't start" in str(reply).lower() or "press play there" in str(reply).lower() or "couldn't" in str(reply).lower() or "pick a result" in str(reply).lower()):
-            tr = deps["play_builtin"](query="upbeat music" if plain_q in _GENERIC else raw_q)
-            return True, f"Apple Music didn't auto-start, so I started {tr['title']} in KALKI Music."
         return True, reply
     if t in _RESUME:
         if linked:

@@ -5,13 +5,14 @@
  * service state, and says so when something isn't connected.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { AudioLines, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
-import { kalki, type Prefs } from '@/lib/bridge'
+import { AudioLines, Bug, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
+import { kalki, type BugDashboardData, type Prefs } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { Composer, MessageList } from '@/components/Conversation'
+import { BugReportModal } from '@/components/BugReportModal'
 
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
 
@@ -147,6 +148,8 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
   const hasMessages = useStore((s) => s.messages.length > 0)
   const greetingLine = useStore((s) => s.startupGreeting)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const [bugOpen, setBugOpen] = useState(false)
+  const [bugDashboard, setBugDashboard] = useState<BugDashboardData | null>(null)
   const phase = voicePhase(status, streaming)
   const name = status?.owner && status.owner !== 'YourName' ? status.owner.split(' ')[0] : ''
   const now = new Date()
@@ -154,6 +157,18 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
   useEffect(() => {
     kalki().prefs.get().then(setPrefs)
     return kalki().prefs.onChange(setPrefs)
+  }, [])
+
+  useEffect(() => {
+    let stop = false
+    const fetchBugs = () => {
+      void kalki().bugs?.summary?.().then((res) => {
+        if (!stop && res) setBugDashboard({ signedIn: res.signedIn, account: res.account, recentReports: res.recentReports, error: res.error })
+      }).catch(() => undefined)
+    }
+    fetchBugs()
+    const offAcc = kalki().account.onChange(() => fetchBugs())
+    return () => { stop = true; offAcc() }
   }, [])
 
   const toggleMute = () => {
@@ -164,6 +179,18 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
   return (
     <div className="flex min-h-0 flex-1 flex-col kl-content-in">
       <div className="flex items-center gap-2.5 px-6 py-3.5">
+        <button
+          type="button"
+          onClick={() => setBugOpen(true)}
+          className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:border-fil/50 hover:text-text"
+          title="Report a Closed Beta bug and earn reward points"
+        >
+          <Bug size={13} className="text-fil" aria-hidden="true" />
+          <span>Report bug</span>
+          <span className="rounded-full bg-fil/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fil">
+            {bugDashboard?.account ? `${bugDashboard.account.totalPoints} pts` : '+pts'}
+          </span>
+        </button>
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
@@ -226,6 +253,12 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
           <Composer autoFocus />
         </>
       )}
+      <BugReportModal
+        open={bugOpen}
+        onClose={() => setBugOpen(false)}
+        dashboard={bugDashboard}
+        onDashboardUpdate={setBugDashboard}
+      />
     </div>
   )
 }
