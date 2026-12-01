@@ -2,8 +2,8 @@ import "server-only";
 
 /**
  * What KALKI remembers with the account, so a new PC or reinstall restores it and skips
- * setup. Kept in Clerk privateMetadata: readable and writable only by our server.
- * Chats are not here: they need encrypted cloud storage (planned with KALKI Cloud).
+ * setup. Kept in Clerk privateMetadata AND mirrored into Neon `kalki_user_profiles`
+ * for founder visibility, analytics, and multi-device consistency.
  */
 export interface DesktopProfile {
   onboarded: boolean
@@ -12,13 +12,32 @@ export interface DesktopProfile {
   humor: 0 | 1 | 2
   replyLength: "short" | "normal" | "detailed"
   talkKey: { kind: "mouse" | "key"; code: number; label: string } | null
+  language: string
+  foundVia: string
+  workMode: string
+  ttsVoice: string
+  plan: "free" | "pro"
+  appVersion: string
+  osInfo: string
 }
 
 export const EMPTY_PROFILE: DesktopProfile = {
-  onboarded: false, name: "", persona: "", humor: 1, replyLength: "normal", talkKey: null,
+  onboarded: false,
+  name: "",
+  persona: "",
+  humor: 1,
+  replyLength: "normal",
+  talkKey: null,
+  language: "en-IN",
+  foundVia: "",
+  workMode: "",
+  ttsVoice: "en-US-AndrewNeural",
+  plan: "free",
+  appVersion: "",
+  osInfo: "",
 }
 
-/** Keep only known fields with valid values. Anything else is dropped. */
+/** Keep only known fields with valid values. Never lets client self-promote `plan`. */
 export function cleanProfile(value: unknown, base: DesktopProfile = EMPTY_PROFILE): DesktopProfile {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>
   const out: DesktopProfile = { ...base }
@@ -32,5 +51,17 @@ export function cleanProfile(value: unknown, base: DesktopProfile = EMPTY_PROFIL
   else if (k && (k.kind === "mouse" || k.kind === "key") && Number.isInteger(k.code) && typeof k.label === "string") {
     out.talkKey = { kind: k.kind, code: k.code as number, label: k.label.slice(0, 40) }
   }
+  if (typeof v.language === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(v.language.trim())) {
+    out.language = v.language.trim().slice(0, 20)
+  }
+  if (typeof v.foundVia === "string") out.foundVia = v.foundVia.trim().slice(0, 80)
+  if (typeof v.workMode === "string") out.workMode = v.workMode.trim().slice(0, 40)
+  if (typeof v.ttsVoice === "string" && v.ttsVoice.trim()) {
+    const cleanVoice = v.ttsVoice.trim().slice(0, 80)
+    out.ttsVoice = cleanVoice.toLowerCase() === "en-us-andrewmultilingualneural" ? "en-US-AndrewNeural" : cleanVoice
+  }
+  if (typeof v.appVersion === "string") out.appVersion = v.appVersion.trim().slice(0, 40)
+  if (typeof v.osInfo === "string") out.osInfo = v.osInfo.trim().slice(0, 100)
+  out.plan = base.plan === "pro" ? "pro" : "free"
   return out
 }

@@ -71,9 +71,14 @@ for _k, _v in api_vault.list_secrets().items():
 
 _CONFIG_DEFAULTS = {
     "CURRENT_VERSION": getattr(config, "CURRENT_VERSION", "v1.3.0"),
-    "TTS_PROVIDER": "sapi",
+    "TTS_PROVIDER": "edge",
     "TTS_GROQ_TIMEOUT_SEC": 3,
-    "TTS_VOICE": "en-US-AndrewMultilingualNeural",
+    "TTS_VOICE": "en-US-AndrewNeural",
+    "TTS_SAPI_VOICE": "david",
+    "TTS_EMOTIONS": True,
+    "ACCOUNT_PLAN": "free",
+    "ONBOARDING_SOURCE": "",
+    "ONBOARDING_FOCUS": "",
     "TTS_RATE": "+0%",
     "TTS_PITCH": "+0Hz",
     "TTS_VOLUME": "+0%",
@@ -156,6 +161,22 @@ except Exception:
     pass
 
 SETTINGS_PROBLEMS = settings_schema.apply_user_config(config, getattr(config, "_USER_CONFIG_PATH", ""))
+
+
+def _migrate_legacy_tts_defaults() -> None:
+    """Promote older beta.3-5 hardcoded 'sapi'/'AndrewMultilingual' template defaults to live Neural."""
+    saved_cfg, _ = settings_schema.read_raw_user_config(getattr(config, "_USER_CONFIG_PATH", ""))
+    if "TTS_PROVIDER" not in saved_cfg and str(getattr(config, "TTS_PROVIDER", "") or "").lower() == "sapi":
+        config.TTS_PROVIDER = "edge"
+    raw_voice = str(getattr(config, "TTS_VOICE", "") or "").strip()
+    low_voice = raw_voice.lower()
+    if low_voice in ("zira", "sapi-female") and "TTS_SAPI_VOICE" not in saved_cfg:
+        config.TTS_SAPI_VOICE = "zira"
+    if not raw_voice or low_voice in ("david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
+        config.TTS_VOICE = "en-US-AndrewNeural"
+
+
+_migrate_legacy_tts_defaults()
 
 # ─────────────────────────────────────────────────────────────
 # Optional dependencies — degrade gracefully if missing
@@ -1054,14 +1075,15 @@ async def _collect_edge_bytes(communicate) -> bytes:
 
 
 async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
-    voices_to_try = [voice]
-    if "Multilingual" in voice:
-        alt = voice.replace("MultilingualNeural", "Neural")
+    requested = str(voice or "").strip()
+    if requested.lower() in ("", "david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
+        requested = "en-US-AndrewNeural"
+    voices_to_try = [requested]
+    if "Multilingual" in requested:
+        alt = requested.replace("MultilingualNeural", "Neural")
         if alt not in voices_to_try:
             voices_to_try.append(alt)
-    if "en-US-AndrewNeural" not in voices_to_try:
-        voices_to_try.append("en-US-AndrewNeural")
-    for fallback_voice in ("en-US-GuyNeural", "en-US-AriaNeural"):
+    for fallback_voice in ("en-US-AndrewNeural", "en-US-GuyNeural", "en-US-AriaNeural"):
         if fallback_voice not in voices_to_try:
             voices_to_try.append(fallback_voice)
 
@@ -1239,11 +1261,116 @@ def _tts_output_device():
     return _TTS_DEV
 
 
+DEFAULT_NEURAL_VOICE = "en-US-AndrewNeural"
+
+VOICE_CATALOG = (
+    {"id": "en-US-AndrewNeural", "label": "Andrew", "accent": "US Warm", "tier": "free", "groq_voice": "troy", "sapi_voice": "david", "desc": "Warm, human, default KALKI voice across every PC."},
+    {"id": "en-US-AvaMultilingualNeural", "label": "Ava", "accent": "US Expressive", "tier": "pro", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Bright, conversational female voice."},
+    {"id": "en-US-BrianMultilingualNeural", "label": "Brian", "accent": "US Deep", "tier": "pro", "groq_voice": "daniel", "sapi_voice": "david", "desc": "Calm, grounded low-register studio voice."},
+    {"id": "en-US-EmmaMultilingualNeural", "label": "Emma", "accent": "US Clear", "tier": "pro", "groq_voice": "hannah", "sapi_voice": "zira", "desc": "Crisp, natural everyday companion voice."},
+    {"id": "en-US-AriaNeural", "label": "Aria", "accent": "US Lively", "tier": "pro", "groq_voice": "diana", "sapi_voice": "zira", "desc": "Animated expressive voice for storytelling."},
+    {"id": "en-IN-PrabhatNeural", "label": "Prabhat", "accent": "IN Natural", "tier": "pro", "groq_voice": "austin", "sapi_voice": "david", "desc": "Natural Indian English pronunciation."},
+    {"id": "en-US-SteffanNeural", "label": "Steffan", "accent": "US Studio", "tier": "pro", "groq_voice": "troy", "sapi_voice": "david", "desc": "Clean, sharp broadcast voice."},
+)
+_VOICE_BY_ID = {item["id"]: item for item in VOICE_CATALOG}
+
+
+def _active_plan() -> str:
+    raw = str(getattr(config, "ACCOUNT_PLAN", "free") or "free").strip().lower()
+    return "pro" if raw == "pro" else "free"
+
+
+def _resolve_tts_voice(plan: str | None = None) -> str:
+    """Resolve active neural voice, keeping one consistent free voice and Pro tier gate."""
+    raw = str(getattr(config, "TTS_VOICE", "") or "").strip()
+    low = raw.lower()
+    if not raw or low in ("david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
+        candidate = DEFAULT_NEURAL_VOICE
+    else:
+        candidate = raw
+    entry = _VOICE_BY_ID.get(candidate)
+    tier = _active_plan() if plan is None else str(plan).strip().lower()
+    if entry and entry["tier"] == "pro" and tier != "pro":
+        return DEFAULT_NEURAL_VOICE
+    return candidate
+
+
+def tts_voices_payload() -> dict:
+    plan = _active_plan()
+    active = _resolve_tts_voice(plan)
+    return {
+        "ok": True,
+        "plan": plan,
+        "activeVoice": active,
+        "defaultVoice": DEFAULT_NEURAL_VOICE,
+        "voices": [
+            {
+                "id": v["id"],
+                "label": v["label"],
+                "accent": v["accent"],
+                "tier": v["tier"],
+                "locked": (v["tier"] == "pro" and plan != "pro"),
+                "desc": v["desc"],
+            }
+            for v in VOICE_CATALOG
+        ],
+    }
+
+
+def _shift_percent(base_str: str, delta: int) -> str:
+    try:
+        base = int(str(base_str or "0").replace("%", "").replace("+", "").strip() or 0)
+    except Exception:
+        base = 0
+    val = max(-25, min(30, base + delta))
+    return f"+{val}%" if val >= 0 else f"{val}%"
+
+
+def _shift_hz(base_str: str, delta: int) -> str:
+    try:
+        base = int(str(base_str or "0").lower().replace("hz", "").replace("+", "").strip() or 0)
+    except Exception:
+        base = 0
+    val = max(-12, min(12, base + delta))
+    return f"+{val}Hz" if val >= 0 else f"{val}Hz"
+
+
+def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[str, str, str]:
+    """Compute emotion-matched (rate, pitch, volume) strings for expressive neural delivery."""
+    base_rate = str(getattr(config, "TTS_RATE", "+0%") or "+0%")
+    base_pitch = str(getattr(config, "TTS_PITCH", "+0Hz") or "+0Hz")
+    volume = str(getattr(config, "TTS_VOLUME", "+0%") or "+0%")
+    if not getattr(config, "TTS_EMOTIONS", True):
+        return _shift_percent(base_rate, 0), _shift_hz(base_pitch, 0), volume
+
+    low = str(text or "").strip().lower()
+    active_persona = (persona_name or persona.current(config) or "buddy").lower()
+    d_rate = 0
+    d_pitch = 0
+
+    if any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "careful", "blocked")):
+        d_rate, d_pitch = 7, 2
+    elif any(w in low for w in ("sorry", "don't worry", "dont worry", "take a breath", "you got this", "apolog")):
+        d_rate, d_pitch = -4, -1
+    elif any(w in low for w in ("awesome", "let's go", "lets go", "boom", "nailed it", "hell yeah", "congrats")) or low.count("!") >= 2:
+        d_rate, d_pitch = 6, 3
+    elif active_persona == "savage" or any(w in low for w in ("bro", "seriously", "roast", "dumbass", "shit", "fuck")):
+        d_rate, d_pitch = (5, 2) if "!" in low else (5, -1)
+    elif active_persona == "calm":
+        d_rate, d_pitch = -5, -2
+    elif low.endswith("?"):
+        d_rate, d_pitch = 2, 3
+    elif low.endswith("!"):
+        d_rate, d_pitch = 4, 2
+
+    return _shift_percent(base_rate, d_rate), _shift_hz(base_pitch, d_pitch), volume
+
+
 def _tts_provider():
-    raw = str(getattr(config, "TTS_PROVIDER", "sapi") or "sapi").strip().lower()
-    if raw in ("sapi", "hybrid", "edge", "groq", "elevenlabs"):
+    raw = str(getattr(config, "TTS_PROVIDER", "edge") or "edge").strip().lower()
+    if raw in ("edge", "hybrid", "sapi", "groq", "elevenlabs"):
         return raw
-    return "sapi"
+    return "edge"
 
 
 _SAPI_REQ_Q = None
@@ -1335,7 +1462,7 @@ def _build_fast_sapi_bytes(text: str) -> bytes:
     import queue as _q
     req_q = _ensure_sapi_worker()
     reply_q = _q.Queue(maxsize=1)
-    voice_pref = str(getattr(config, "TTS_VOICE", "") or "")
+    voice_pref = str(getattr(config, "TTS_SAPI_VOICE", "") or getattr(config, "TTS_VOICE", "") or "")
     sapi_rate = _parse_tts_rate_to_sapi(getattr(config, "TTS_RATE", "+0%"))
     req_q.put((text, voice_pref, sapi_rate, reply_q))
     ok, payload = reply_q.get(timeout=8.0)
@@ -1347,6 +1474,9 @@ def _build_fast_sapi_bytes(text: str) -> bytes:
 
 
 def _prewarm_tts() -> None:
+    if edge_tts is not None and _tts_provider() in ("edge", "hybrid"):
+        with contextlib.suppress(Exception):
+            _ = asyncio.run(_speak_async_bytes("Ready.", _resolve_tts_voice(), "+0%", "+0%", "+0Hz"))
     if os.name == "nt":
         with contextlib.suppress(Exception):
             _build_fast_sapi_bytes(" ")
@@ -1366,13 +1496,8 @@ def _tts_timeout_seconds():
 def _build_edge_tts_file(text):
     if edge_tts is None:
         raise RuntimeError("edge-tts is not installed")
-    # One voice identity and one neutral delivery across every mode. Mode
-    # changes may alter UI color/status, but never make KALKI sound like a
-    # different assistant.
-    voice = getattr(config, "TTS_VOICE", "") or "en-US-AndrewMultilingualNeural"
-    rate = getattr(config, "TTS_RATE", "+0%")
-    volume = getattr(config, "TTS_VOLUME", "+0%")
-    pitch = getattr(config, "TTS_PITCH", "+0Hz")
+    voice = _resolve_tts_voice()
+    rate, pitch, volume = analyze_speech_emotion(text)
     return asyncio.run(_speak_async(
         text,
         voice,
@@ -1382,34 +1507,44 @@ def _build_edge_tts_file(text):
     ))
 
 
-def _build_groq_tts_file(text):
+def _build_groq_tts_bytes(text: str) -> bytes:
     if not _groq_tts_available():
         raise RuntimeError("Groq API key is not configured")
-    tmp = tempfile.mktemp(suffix=".mp3")
+    voice_meta = _VOICE_BY_ID.get(_resolve_tts_voice(), {})
+    groq_voice = voice_meta.get("groq_voice") or "troy"
     payload = json.dumps({
-        "model": "orpheus",
-        "input": text,
-        "voice": "kalki"
+        "model": "canopylabs/orpheus-v1-english",
+        "input": str(text or "").strip()[:1500],
+        "voice": groq_voice,
+        "response_format": "wav",
     }).encode("utf-8")
     req = urllib.request.Request(
         "https://api.groq.com/openai/v1/audio/speech",
         data=payload,
         headers={
             "Authorization": f"Bearer {config.GROQ_API_KEY}",
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KALKI/2.0",
         },
-        method="POST"
+        method="POST",
     )
+    with urllib.request.urlopen(req, timeout=_tts_timeout_seconds()) as r:
+        data = r.read()
+    if not data:
+        raise RuntimeError("Groq TTS returned empty audio")
+    return data
+
+
+def _build_groq_tts_file(text):
+    data = _build_groq_tts_bytes(text)
+    fd, tmp = tempfile.mkstemp(suffix=".wav")
     try:
-        with urllib.request.urlopen(req, timeout=_tts_timeout_seconds()) as r:
-            with open(tmp, "wb") as f:
-                f.write(r.read())
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
         return tmp
     except Exception:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except Exception:
-            pass
         raise
 
 
@@ -1444,17 +1579,25 @@ def _build_windows_sapi_wav(text):
     return tmp
 
 
+def _cache_tts_put(cache_key, audio: bytes, mime: str) -> None:
+    if cache_key is None or not audio:
+        return
+    with _TTS_BYTES_LOCK:
+        c = _tts_cache()
+        c[cache_key] = (audio, mime)
+        while len(c) > 48:
+            c.popitem(last=False)
+
+
 def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
-    """Synthesize speech in memory (LRU-cached for short repeated replies) -> (bytes, mime, provider)."""
+    """Synthesize expressive neural speech first; fall back to Groq/Cloud/SAPI offline -> (bytes, mime, provider)."""
     clean_text = str(text or "").strip()
     if not clean_text:
         raise ValueError("empty text")
     provider = _tts_provider()
-    voice = getattr(config, "TTS_VOICE", "") or "en-US-AndrewMultilingualNeural"
-    rate = getattr(config, "TTS_RATE", "+0%")
-    volume = getattr(config, "TTS_VOLUME", "+0%")
-    pitch = getattr(config, "TTS_PITCH", "+0Hz")
-    cache_key = (provider, voice, rate, clean_text) if len(clean_text) <= 160 else None
+    voice = _resolve_tts_voice()
+    rate, pitch, volume = analyze_speech_emotion(clean_text)
+    cache_key = (provider, voice, rate, pitch, clean_text) if len(clean_text) <= 160 else None
     if cache_key is not None:
         with _TTS_BYTES_LOCK:
             hit = _tts_cache().get(cache_key)
@@ -1462,48 +1605,46 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
                 _tts_cache().move_to_end(cache_key)
                 return hit[0], hit[1], f"{provider}-cache"
 
-    if os.name == "nt" and (provider == "sapi" or (provider == "hybrid" and len(clean_text) <= 180)):
+    if provider == "sapi" and os.name == "nt":
         try:
             audio = _build_fast_sapi_bytes(clean_text)
-            if cache_key is not None:
-                with _TTS_BYTES_LOCK:
-                    c = _tts_cache()
-                    c[cache_key] = (audio, "audio/wav")
-                    while len(c) > 48:
-                        c.popitem(last=False)
+            _cache_tts_put(cache_key, audio, "audio/wav")
             return audio, "audio/wav", "windows-sapi"
         except Exception as e_sapi:
             log(f"Fast Windows SAPI bytes failed, trying fallback: {e_sapi}")
 
+    if provider == "groq" and _groq_tts_available():
+        try:
+            audio = _build_groq_tts_bytes(clean_text)
+            _cache_tts_put(cache_key, audio, "audio/wav")
+            return audio, "audio/wav", "groq"
+        except Exception as e_groq:
+            log(f"Groq Orpheus bytes failed, falling back to Edge Neural: {e_groq}")
+
+    last_err = None
     if edge_tts is not None:
         try:
             audio = asyncio.run(_speak_async_bytes(clean_text, voice, rate, volume, pitch))
-            if cache_key is not None:
-                with _TTS_BYTES_LOCK:
-                    c = _tts_cache()
-                    c[cache_key] = (audio, "audio/mpeg")
-                    while len(c) > 48:
-                        c.popitem(last=False)
+            _cache_tts_put(cache_key, audio, "audio/mpeg")
             return audio, "audio/mpeg", "edge"
         except Exception as e_edge:
-            if not _groq_tts_available() and cloud_ai.configured():
-                try:
-                    audio, mime, cloud_provider = cloud_ai.speak_bytes(clean_text)
-                    return audio, mime, cloud_provider
-                except Exception as e_cloud:
-                    log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
-            if _fallback_voice_allowed() and os.name == "nt":
-                path = _build_windows_sapi_wav(clean_text)
-                try:
-                    with open(path, "rb") as f:
-                        return f.read(), "audio/wav", "windows-sapi"
-                finally:
-                    with contextlib.suppress(OSError):
-                        os.unlink(path)
-            raise e_edge
+            last_err = e_edge
 
-    if not _groq_tts_available() and cloud_ai.configured():
-        return cloud_ai.speak_bytes(clean_text)
+    if _groq_tts_available() and provider != "groq":
+        try:
+            audio = _build_groq_tts_bytes(clean_text)
+            _cache_tts_put(cache_key, audio, "audio/wav")
+            return audio, "audio/wav", "groq"
+        except Exception as e_groq_fb:
+            log(f"Groq TTS fallback failed: {e_groq_fb}")
+
+    if cloud_ai.configured():
+        try:
+            audio, mime, cloud_provider = cloud_ai.speak_bytes(clean_text)
+            return audio, mime, cloud_provider
+        except Exception as e_cloud:
+            log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
+
     if _fallback_voice_allowed() and os.name == "nt":
         path = _build_windows_sapi_wav(clean_text)
         try:
@@ -1512,6 +1653,9 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
         finally:
             with contextlib.suppress(OSError):
                 os.unlink(path)
+
+    if last_err is not None:
+        raise last_err
     raise RuntimeError("No TTS engine available")
 
 
@@ -1523,11 +1667,6 @@ def _build_tts_file(text):
         except Exception as e_sapi:
             STATE["last_tts_error"] = f"Windows SAPI failed, falling back to Edge: {e_sapi}"
             log(STATE["last_tts_error"])
-    if provider == "hybrid" and os.name == "nt" and len(str(text or "")) <= 180:
-        try:
-            return _build_windows_sapi_wav(text), "windows-sapi"
-        except Exception as e_hyb:
-            log(f"Hybrid SAPI failed, falling back to Edge: {e_hyb}")
     if provider == "groq":
         try:
             return _build_groq_tts_file(text), "groq"
@@ -1538,7 +1677,12 @@ def _build_tts_file(text):
         return _build_edge_tts_file(text), "edge"
     except Exception as e_edge:
         STATE["last_tts_error"] = f"Edge TTS failed: {e_edge}"
-        if not _groq_tts_available() and cloud_ai.configured():
+        if _groq_tts_available() and provider != "groq":
+            try:
+                return _build_groq_tts_file(text), "groq"
+            except Exception as e_g:
+                log(f"Groq TTS fallback failed: {e_g}")
+        if cloud_ai.configured():
             try:
                 audio, mime, used_provider = cloud_ai.speak_bytes(text)
                 suffix = ".wav" if "wav" in mime else ".mp3"
@@ -5913,6 +6057,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/skills/list":
             self._do_post_inner()
+            return
+
+        if path == "/api/tts/voices":
+            self._json(tts_voices_payload())
             return
 
         if path == "/api/health":

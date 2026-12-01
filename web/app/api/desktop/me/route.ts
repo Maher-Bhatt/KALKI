@@ -2,6 +2,7 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cleanProfile } from "@/lib/profile";
 import { rateLimit } from "@/lib/rateLimit";
+import { upsertUserProfile } from "@/lib/userDirectory";
 
 /** Who the desktop app is signed in as, and the KALKI profile saved with the account. */
 export async function GET(request: Request) {
@@ -13,14 +14,17 @@ export async function GET(request: Request) {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
     const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0];
+    const profile = cleanProfile((user.privateMetadata as Record<string, unknown>)?.kalki);
+    void upsertUserProfile({ userId, email, displayName: name }, profile).catch(() => undefined);
     return Response.json(
       {
         id: user.id,
-        name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0],
+        name,
         firstName: user.firstName ?? "",
         email,
         imageUrl: user.imageUrl,
-        profile: cleanProfile((user.privateMetadata as Record<string, unknown>)?.kalki),
+        profile,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

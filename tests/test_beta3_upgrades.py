@@ -68,8 +68,9 @@ class TestAppLaunchAndOpenNormalization(unittest.TestCase):
 
 
 class TestFastLocalTTSAndPushDefault(unittest.TestCase):
-    def test_defaults_are_fast_sapi_and_push_to_talk(self):
-        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "sapi")
+    def test_defaults_are_neural_tts_and_push_to_talk(self):
+        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "edge")
+        self.assertEqual(settings_schema.SCHEMA["TTS_VOICE"].default, "en-US-AndrewNeural")
         self.assertEqual(settings_schema.SCHEMA["LISTEN_MODE"].default, "push")
 
     @unittest.skipUnless(os.name == "nt", "Windows COM SAPI check")

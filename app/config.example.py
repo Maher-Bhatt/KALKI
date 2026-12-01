@@ -35,12 +35,14 @@ OWNER_COUNTRY = "YourCountry"
 AUTO_IP_LOCATION = False  # Explicit opt-in only; never sends IP to 3rd party by default
 
 # ── VOICE (edge-tts) ────────────────────────────────────────
-# Edge neural TTS is the single supported voice path in the desktop build so
-# modes and notifications never switch to a different assistant identity.
-TTS_PROVIDER = "sapi"
+# Edge neural TTS is the primary humanized voice path in the desktop build so
+# every connected user hears the same natural expressive voice across devices.
+TTS_PROVIDER = "edge"
 TTS_GROQ_TIMEOUT_SEC = 3
-# Expressive neural voice used everywhere (en-US-AndrewMultilingualNeural or en-US-AndrewNeural fallback).
-TTS_VOICE  = "en-US-AndrewMultilingualNeural"
+# Signature expressive neural voice used across Free / Closed Beta (Pro unlocks more later).
+TTS_VOICE  = "en-US-AndrewNeural"
+TTS_SAPI_VOICE = "david"
+TTS_EMOTIONS = True
 TTS_RATE   = "+0%"                # +N% faster, -N% slower
 TTS_PITCH  = "+0Hz"               # +/-N Hz to shift pitch
 TTS_VOLUME = "+0%"

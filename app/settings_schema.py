@@ -150,8 +150,13 @@ SCHEMA: Dict[str, Spec] = {
     # This PC's location from Windows (GPS, Wi-Fi), for the weather. Never the IP address.
     "USE_DEVICE_LOCATION": Spec(_bool, False),
     # Voice.
-    "TTS_PROVIDER": Spec(_text(40), "sapi"),
-    "TTS_VOICE": Spec(_text(100), "en-US-AndrewMultilingualNeural"),
+    "TTS_PROVIDER": Spec(_text(40), "edge"),
+    "TTS_VOICE": Spec(_text(100), "en-US-AndrewNeural"),
+    "TTS_SAPI_VOICE": Spec(_choice("david", "zira"), "david"),
+    "TTS_EMOTIONS": Spec(_bool, True),
+    "ACCOUNT_PLAN": Spec(_choice("free", "pro"), "free"),
+    "ONBOARDING_SOURCE": Spec(_text(80), ""),
+    "ONBOARDING_FOCUS": Spec(_text(40), ""),
     "TTS_RATE": Spec(_SIGNED_PERCENT, "+0%"),
     "TTS_PITCH": Spec(_SIGNED_HZ, "+0Hz"),
     "TTS_VOLUME": Spec(_SIGNED_PERCENT, "+0%"),
