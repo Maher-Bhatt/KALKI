@@ -12,7 +12,7 @@ import {
 import { IDLE_VOICE, kalki, trackOverlayHits, type Prefs, type VoiceState } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
-import { play, setSoundsEnabled } from '@/audio/sfx'
+import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
 import { Mascot } from '@/pet/Mascot'
 import './notch.css'
 
@@ -106,6 +106,10 @@ export function NotchWindow() {
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const status = useStore((s) => s.status)
   const sidecar = useStore((s) => s.sidecar)
+
+  useEffect(() => {
+    setQuietMode(Boolean(status?.quietActive))
+  }, [status?.quietActive])
 
   useEffect(() => {
     document.documentElement.classList.add('overlay')

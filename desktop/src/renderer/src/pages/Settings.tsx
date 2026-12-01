@@ -552,6 +552,38 @@ export function SettingsPage() {
                 )
               })}
             </Group>
+
+            <Group title="Sound Governor & Quiet Mode">
+              <Row title="Suppress sounds in games & fullscreen" hint="Automatically silences proactive chimes and voice alerts during fullscreen apps or presentations.">
+                <Toggle label="Suppress sounds in games & fullscreen" on={values.QUIET_ON_FULLSCREEN !== false}
+                  onChange={(v) => void save({ QUIET_ON_FULLSCREEN: v })} />
+              </Row>
+              <Row title="Quiet hours" hint="Mute scheduled background chimes and spoken notifications overnight.">
+                <Toggle label="Quiet hours" on={Boolean(values.QUIET_HOURS_ENABLED)}
+                  onChange={(v) => void save({ QUIET_HOURS_ENABLED: v })} />
+              </Row>
+              {Boolean(values.QUIET_HOURS_ENABLED) && (
+                <Row title="Quiet schedule" hint="24-hour window (HH:MM) during which background alerts stay silent.">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="time"
+                      aria-label="Quiet hours start"
+                      value={String(values.QUIET_HOURS_START || '22:30')}
+                      onChange={(e) => void save({ QUIET_HOURS_START: e.target.value }, 'Quiet hours updated')}
+                      className="rounded-lg border border-line bg-inset px-2.5 py-1 font-mono text-[12px] text-text outline-none"
+                    />
+                    <span className="text-[12px] text-mut">to</span>
+                    <input
+                      type="time"
+                      aria-label="Quiet hours end"
+                      value={String(values.QUIET_HOURS_END || '07:30')}
+                      onChange={(e) => void save({ QUIET_HOURS_END: e.target.value }, 'Quiet hours updated')}
+                      className="rounded-lg border border-line bg-inset px-2.5 py-1 font-mono text-[12px] text-text outline-none"
+                    />
+                  </div>
+                </Row>
+              )}
+            </Group>
           </div>
         )}
 

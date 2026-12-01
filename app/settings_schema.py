@@ -239,6 +239,10 @@ SCHEMA: Dict[str, Spec] = {
     "NOTIFY_SECURITY_SPEAK": Spec(_bool, True),
     "NOTIFY_SYSTEM_SOUND": Spec(_bool, True),
     "NOTIFY_SYSTEM_SPEAK": Spec(_bool, False),
+    "QUIET_HOURS_ENABLED": Spec(_bool, False),
+    "QUIET_HOURS_START": Spec(_text(5), "22:30"),
+    "QUIET_HOURS_END": Spec(_text(5), "07:30"),
+    "QUIET_ON_FULLSCREEN": Spec(_bool, True),
 }
 
 

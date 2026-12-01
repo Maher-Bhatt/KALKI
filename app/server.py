@@ -4747,6 +4747,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
     if is_listener:
         STATE["listener_last_seen"] = time.time()
     pending_count = approvals.count()
+    import orchestrator
 
     return {
         "ok": True,
@@ -4803,6 +4804,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "updateAvailable": _update_available(),
         "updateProgress": up_prog,
         "terminalLogs": _get_recent_logs(),
+        "quietActive": orchestrator.is_quiet_now(),
     }
 
 
@@ -6780,7 +6782,7 @@ def main():
             try:
                 due = taskmod.pop_due_reminders()
                 for r in due:
-                    import oversight, notify
+                    import orchestrator, oversight, notify
                     text = r["text"]
                     if r.get("late_minutes", 0) >= 3:
                         try:
@@ -6790,7 +6792,8 @@ def main():
                         spoken = f"You missed a reminder from {was}: {text}"
                     else:
                         spoken = f"Reminder, {config.OWNER_TITLE}: {text}"
-                    speak(spoken)
+                    if orchestrator.allow_proactive_sound():
+                        speak(spoken)
                     oversight.record_alert("reminder", spoken, "info")
                     if not notify.notify_desktop("Reminder", spoken):
                         log("the reminder notification couldn't be shown")
@@ -6837,9 +6840,17 @@ def main():
 
                 net_ok = check_network()
                 if net_ok and not last_network_ok:
-                    speak(f"Internet connection restored, {config.OWNER_TITLE}."); import oversight, notify; oversight.record_alert("network", "Internet connection restored", "info"); notify.notify_desktop("Network", "Internet connection restored") if STATE.get("frontend_hidden", False) else None
+                    import orchestrator, oversight, notify
+                    if orchestrator.allow_proactive_sound():
+                        speak(f"Internet connection restored, {config.OWNER_TITLE}.")
+                    oversight.record_alert("network", "Internet connection restored", "info")
+                    notify.notify_desktop("Network", "Internet connection restored") if STATE.get("frontend_hidden", False) else None
                 elif not net_ok and last_network_ok:
-                    speak(f"Internet connection lost, {config.OWNER_TITLE}."); import oversight, notify; oversight.record_alert("network", "Internet connection lost", "warning"); notify.notify_desktop("Network", "Internet connection lost") if STATE.get("frontend_hidden", False) else None
+                    import orchestrator, oversight, notify
+                    if orchestrator.allow_proactive_sound():
+                        speak(f"Internet connection lost, {config.OWNER_TITLE}.")
+                    oversight.record_alert("network", "Internet connection lost", "warning")
+                    notify.notify_desktop("Network", "Internet connection lost") if STATE.get("frontend_hidden", False) else None
                 last_network_ok = net_ok
 
                 # Clipboard Monitor expiration check

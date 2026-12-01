@@ -548,3 +548,72 @@ def has_compound_or_orchestrated_intent(text: str) -> bool:
     if re.search(r"\b(?:dance|do a dance|celebrate|wave at me|on my screen|what'?s on (?:my|the) screen|what am i looking at)\b", low):
         return True
     return False
+
+
+_sound_timestamps: List[float] = []
+
+
+def is_windows_fullscreen_busy() -> bool:
+    """True when Windows reports fullscreen D3D/exclusive app, busy state, or presentation mode."""
+    if os.name != "nt":
+        return False
+    try:
+        state = ctypes.c_int(0)
+        hr = ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
+        # QUNS_BUSY=2, QUNS_RUNNING_D3D_FULL_SCREEN=3, QUNS_PRESENTATION_MODE=4
+        return hr == 0 and state.value in (2, 3, 4)
+    except Exception as exc:
+        _ = exc
+        return False
+
+
+def _parse_hhmm(value: Any, fallback: Tuple[int, int]) -> int:
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(value or ""))
+    if not m:
+        return fallback[0] * 60 + fallback[1]
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        return fallback[0] * 60 + fallback[1]
+    return hh * 60 + mm
+
+
+def in_quiet_hours(now_dt: Optional[Any] = None) -> bool:
+    """True when QUIET_HOURS_ENABLED and current local minute falls within [start, end)."""
+    import config
+    if not getattr(config, "QUIET_HOURS_ENABLED", False):
+        return False
+    from datetime import datetime as _dt
+    dt = now_dt or _dt.now()
+    cur = dt.hour * 60 + dt.minute
+    start = _parse_hhmm(getattr(config, "QUIET_HOURS_START", "22:30"), (22, 30))
+    end = _parse_hhmm(getattr(config, "QUIET_HOURS_END", "07:30"), (7, 30))
+    if start == end:
+        return False
+    if start < end:
+        return start <= cur < end
+    return cur >= start or cur < end
+
+
+def is_quiet_now() -> bool:
+    import config
+    if in_quiet_hours():
+        return True
+    if getattr(config, "QUIET_ON_FULLSCREEN", True) and is_windows_fullscreen_busy():
+        return True
+    return False
+
+
+def allow_proactive_sound(now_ts: Optional[float] = None, max_per_minute: int = 3) -> bool:
+    """Sound governor: suppresses proactive speech/chimes during quiet mode or rapid bursts."""
+    if is_quiet_now():
+        return False
+    ts = float(now_ts if now_ts is not None else time.time())
+    with _media_lock:
+        cutoff = ts - 60.0
+        kept = [t for t in _sound_timestamps if t >= cutoff]
+        if len(kept) >= max_per_minute:
+            _sound_timestamps[:] = kept
+            return False
+        kept.append(ts)
+        _sound_timestamps[:] = kept
+        return True
