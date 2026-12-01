@@ -150,6 +150,9 @@ interface KalkiBridge {
   voice: {
     report(state: VoiceState): void
     toggle(): void
+    ask(id: string, body: unknown): Promise<{ ok: boolean; reply: string; error?: string }>
+    stop(id?: string): Promise<boolean>
+    onToken(fn: (ev: { id: string; token: string }) => void): () => void
     onState(fn: (s: VoiceState) => void): () => void
     onPttDown(fn: () => void): () => void
     onPttUp(fn: () => void): () => void

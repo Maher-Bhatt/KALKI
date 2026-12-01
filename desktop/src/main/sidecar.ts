@@ -286,4 +286,95 @@ export class Sidecar {
       throw new Error(detail || 'No answer from the AI service.')
     }
   }
+
+  /** Run a voice turn over /ws/voice, streaming tokens and supporting mid-turn abort, with HTTP fallback. */
+  async voiceTurn(
+    body: Record<string, unknown>,
+    onToken: (token: string) => void,
+    signal?: AbortSignal,
+  ): Promise<{ ok: boolean; reply: string; error?: string }> {
+    if (this.state.phase !== 'ready' || !this.token) {
+      return { ok: false, reply: '', error: "KALKI's service isn't running." }
+    }
+    if (signal?.aborted) return { ok: false, reply: '', error: 'cancelled' }
+
+    const wsUrl = `ws://127.0.0.1:${this.port}/ws/voice?token=${encodeURIComponent(this.token)}`
+    try {
+      return await new Promise((resolve, reject) => {
+        const sock = new WebSocket(wsUrl)
+        let settled = false
+        let opened = false
+        let sentTurn = false
+        let fullReply = ''
+
+        const cleanup = (): void => {
+          signal?.removeEventListener('abort', onAbort)
+        }
+        const finish = (res: { ok: boolean; reply: string; error?: string }): void => {
+          if (settled) return
+          settled = true
+          cleanup()
+          try { sock.close() } catch { /* ignore teardown */ }
+          resolve(res)
+        }
+        const onAbort = (): void => {
+          if (sock.readyState === WebSocket.OPEN) {
+            try { sock.send(JSON.stringify({ type: 'stop' })) } catch { /* ignore */ }
+          }
+          finish({ ok: false, reply: '', error: 'cancelled' })
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+
+        sock.addEventListener('open', () => { opened = true })
+        sock.addEventListener('message', (msg) => {
+          let parsed: { type?: string; data?: Record<string, unknown> }
+          try { parsed = JSON.parse(String(msg.data)) } catch { return }
+          if (parsed.type === 'ready' && !sentTurn) {
+            sentTurn = true
+            sock.send(JSON.stringify({ type: 'turn', stream: true, ...body }))
+          } else if (parsed.type === 'token') {
+            const tok = typeof parsed.data?.token === 'string' ? parsed.data.token : ''
+            if (tok) {
+              fullReply += tok
+              onToken(tok)
+            }
+          } else if (parsed.type === 'done') {
+            const replyText = fullReply || (typeof parsed.data?.reply === 'string' ? parsed.data.reply : '')
+            finish({ ok: true, reply: replyText })
+          } else if (parsed.type === 'error') {
+            const err = typeof parsed.data?.error === 'string' ? parsed.data.error : "KALKI couldn't answer that."
+            finish({ ok: false, reply: '', error: err })
+          } else if (parsed.type === 'stopped') {
+            finish({ ok: false, reply: '', error: 'cancelled' })
+          }
+        })
+        sock.addEventListener('error', () => {
+          if (!opened && !settled) {
+            settled = true
+            cleanup()
+            reject(new Error('ws_voice_unavailable'))
+          } else {
+            finish({ ok: false, reply: '', error: 'Voice socket error.' })
+          }
+        })
+        sock.addEventListener('close', () => {
+          if (!settled) {
+            if (!opened) {
+              settled = true
+              cleanup()
+              reject(new Error('ws_voice_unavailable'))
+            } else {
+              finish({ ok: !!fullReply, reply: fullReply, error: fullReply ? undefined : 'Voice stream closed.' })
+            }
+          }
+        })
+      })
+    } catch {
+      const res = await this.request('POST', '/api/chat', { ...body, stream: false })
+      const data = (res.data && typeof res.data === 'object' ? res.data : {}) as { reply?: string; error?: string }
+      const reply = typeof data.reply === 'string' ? data.reply : ''
+      if (!res.ok || !reply) return { ok: false, reply: '', error: data.error || `HTTP ${res.status}` }
+      return { ok: true, reply }
+    }
+  }
 }

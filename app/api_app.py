@@ -178,6 +178,7 @@ def create_app() -> FastAPI:
         # threading.local state in tool_policy and _tool_cards never crosses threads.
         loop = asyncio.get_running_loop()
         q: asyncio.Queue = asyncio.Queue()
+        cancel_event = threading.Event()
 
         def _emit(frame: Dict[str, Any]) -> None:
             chunk = f"data: {json.dumps(frame)}\n\n".encode("utf-8")
@@ -185,7 +186,7 @@ def create_app() -> FastAPI:
 
         def _stream_worker() -> None:
             try:
-                res = legacy_server.run_chat_turn(body, emit=_emit)
+                res = legacy_server.run_chat_turn(body, emit=_emit, cancel_event=cancel_event)
                 if res is not None:
                     payload, code = res
                     loop.call_soon_threadsafe(q.put_nowait, ("early", (payload, code)))
@@ -204,13 +205,19 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": True, "reply": ""})
 
         async def _sse_gen():
-            yield first_val
-            while True:
-                kind, val = await q.get()
-                if kind == "eof":
-                    break
-                if kind == "chunk":
-                    yield val
+            try:
+                yield first_val
+                while True:
+                    if await request.is_disconnected():
+                        cancel_event.set()
+                        break
+                    kind, val = await q.get()
+                    if kind == "eof":
+                        break
+                    if kind == "chunk":
+                        yield val
+            finally:
+                cancel_event.set()
 
         return StreamingResponse(
             _sse_gen(),
@@ -231,10 +238,12 @@ def create_app() -> FastAPI:
 
         await websocket.accept()
         loop = asyncio.get_running_loop()
-        legacy_server.events.start_status_loop(legacy_server.build_status_payload)
+        legacy_server.events.start_status_loop(
+            lambda: legacy_server.build_status_payload(None, False, False)
+        )
         sub_id, q = legacy_server.events.subscribe(loop)
         try:
-            initial = await anyio.to_thread.run_sync(legacy_server.build_status_payload, False, False)
+            initial = await anyio.to_thread.run_sync(legacy_server.build_status_payload, None, False, False)
             await websocket.send_json({"type": "status", "data": initial, "ts": time.time()})
 
             async def _writer() -> None:
@@ -252,8 +261,11 @@ def create_app() -> FastAPI:
                     mtype = msg.get("type") if isinstance(msg, dict) else ""
                     if mtype == "ping":
                         await websocket.send_json({"type": "pong", "ts": time.time()})
+                    elif mtype == "ack_wake":
+                        with legacy_server._state_lock:
+                            legacy_server.STATE["wake_pending"] = False
                     elif mtype == "refresh":
-                        snap = await anyio.to_thread.run_sync(legacy_server.build_status_payload, False, False)
+                        snap = await anyio.to_thread.run_sync(legacy_server.build_status_payload, None, False, False)
                         await websocket.send_json({"type": "status", "data": snap, "ts": time.time()})
 
             writer_task = asyncio.create_task(_writer())
@@ -286,6 +298,7 @@ def create_app() -> FastAPI:
 
         await websocket.accept()
         loop = asyncio.get_running_loop()
+        active_cancel: threading.Event | None = None
         try:
             await websocket.send_json({"type": "ready", "ts": time.time()})
             while True:
@@ -304,6 +317,8 @@ def create_app() -> FastAPI:
                     await websocket.send_json({"type": "pong", "ts": time.time()})
                     continue
                 if mtype == "stop":
+                    if active_cancel is not None:
+                        active_cancel.set()
                     stopped = await anyio.to_thread.run_sync(legacy_server.stop_speaking)
                     await websocket.send_json({"type": "stopped", "data": {"ok": stopped}})
                     continue
@@ -320,6 +335,8 @@ def create_app() -> FastAPI:
                     turn_body["source"] = "voice-mode"
 
                 q: asyncio.Queue = asyncio.Queue()
+                cancel_event = threading.Event()
+                active_cancel = cancel_event
 
                 def _emit_ws(frame: Dict[str, Any]) -> None:
                     if "tool" in frame:
@@ -332,25 +349,51 @@ def create_app() -> FastAPI:
 
                 def _voice_worker() -> None:
                     try:
-                        res = legacy_server.run_chat_turn(turn_body, emit=_emit_ws)
-                        if res is not None:
+                        res = legacy_server.run_chat_turn(turn_body, emit=_emit_ws, cancel_event=cancel_event)
+                        if res is not None and not cancel_event.is_set():
                             payload, code = res
                             if code >= 400 or payload.get("ok") is False:
                                 loop.call_soon_threadsafe(q.put_nowait, ("event", {"type": "error", "data": payload}))
                             else:
                                 loop.call_soon_threadsafe(q.put_nowait, ("event", {"type": "done", "data": payload}))
                     except Exception as exc:
-                        loop.call_soon_threadsafe(q.put_nowait, ("event", {"type": "error", "data": {"error": str(exc)}}))
+                        if not cancel_event.is_set():
+                            loop.call_soon_threadsafe(q.put_nowait, ("event", {"type": "error", "data": {"error": str(exc)}}))
                     finally:
                         loop.call_soon_threadsafe(q.put_nowait, ("eof", None))
 
                 threading.Thread(target=_voice_worker, daemon=True, name="ws-voice-turn").start()
                 while True:
-                    kind, val = await q.get()
-                    if kind == "eof":
-                        break
-                    await websocket.send_json(val)
+                    q_task = asyncio.create_task(q.get())
+                    r_task = asyncio.create_task(websocket.receive_text())
+                    done, pending = await asyncio.wait(
+                        [q_task, r_task],
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if q_task in done:
+                        r_task.cancel()
+                        kind, val = q_task.result()
+                        if kind == "eof":
+                            break
+                        await websocket.send_json(val)
+                    else:
+                        q_task.cancel()
+                        ctrl_raw = r_task.result()
+                        try:
+                            ctrl = json.loads(ctrl_raw)
+                        except Exception:
+                            ctrl = {}
+                        if isinstance(ctrl, dict) and ctrl.get("type") == "stop":
+                            cancel_event.set()
+                            stopped = await anyio.to_thread.run_sync(legacy_server.stop_speaking)
+                            await websocket.send_json({"type": "stopped", "data": {"ok": stopped}})
+                            break
+                        elif isinstance(ctrl, dict) and ctrl.get("type") == "ping":
+                            await websocket.send_json({"type": "pong", "ts": time.time()})
+                active_cancel = None
         except WebSocketDisconnect:
+            if active_cancel is not None:
+                active_cancel.set()
             return
 
     @app.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "DELETE", "HEAD"])

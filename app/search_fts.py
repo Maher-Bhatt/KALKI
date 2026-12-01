@@ -25,8 +25,8 @@ def build_fts_query(raw: str) -> str:
     return " AND ".join(f'"{t}"*' for t in seen)
 
 
-def _has_special_chars(raw: str) -> bool:
-    return bool(re.search(r"[%_\\*\"':(){}\[\]\-]", str(raw or "")))
+def _has_sql_wildcards(raw: str) -> bool:
+    return bool(re.search(r"[%_\\]", str(raw or "")))
 
 
 def _clamp_limit(limit: Any, default: int = 20, max_limit: int = 100) -> int:
@@ -61,7 +61,7 @@ def search_notes(query: str = "", tag: str = "", limit: int = 50) -> List[Dict[s
     clean_tag = str(tag or "").strip().lstrip("#").lower()
     cap = _clamp_limit(limit, default=50, max_limit=500)
 
-    if q and not _has_special_chars(q):
+    if q and not _has_sql_wildcards(q):
         fts_q = build_fts_query(q)
         if fts_q:
             with db.connect() as conn:
@@ -120,7 +120,7 @@ def search_chats(query: str = "", limit: int = 20, include_archived: bool = Fals
 
     hits: Dict[str, Dict[str, Any]] = {}
 
-    if fts_q and not _has_special_chars(q):
+    if fts_q and not _has_sql_wildcards(q):
         with db.connect() as conn:
             msg_rows = conn.execute(
                 f"""

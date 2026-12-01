@@ -25,6 +25,7 @@ let maxTimer: ReturnType<typeof setTimeout> | null = null
 let turn = 0
 let player: Playback | null = null
 let lastLevelSent = 0
+let activeVoiceId: string | null = null
 
 function report(patch: Partial<VoiceState>): void {
   state = { ...state, ...patch }
@@ -50,6 +51,12 @@ function stopPlayback(): void {
 async function interrupt(): Promise<void> {
   turn++
   stopPlayback()
+  if (activeVoiceId) {
+    const id = activeVoiceId
+    activeVoiceId = null
+    await kalki().voice.stop(id)
+    return
+  }
   if (state.phase === 'thinking' || state.phase === 'speaking') await kalki().post('/api/stop', {})
 }
 
@@ -147,18 +154,34 @@ export async function stopListening(): Promise<void> {
   await ask(text, mine)
 }
 
-/** Send what was said (or typed in voice context) and speak the answer. */
+/** Send what was said (or typed in voice context) and speak the answer over /ws/voice. */
 export async function ask(text: string, mine = ++turn): Promise<void> {
+  const voiceId = `v_${mine}_${Date.now()}`
+  activeVoiceId = voiceId
+  let accum = ''
   report({ phase: 'thinking', heard: text, reply: '', error: '', level: 0 })
-  const answer = await kalki().post<{ reply?: string; error?: string }>('/api/chat', {
-    messages: [{ role: 'user', content: text }],
-    source: 'voice-mode', voiceMode: true, clientSpeech: true,
+  const unsub = kalki().voice.onToken((ev) => {
+    if (ev.id !== voiceId || mine !== turn) return
+    accum += ev.token
+    report({ phase: 'thinking', reply: accum })
   })
+  let answer: { ok: boolean; reply: string; error?: string }
+  try {
+    answer = await kalki().voice.ask(voiceId, {
+      messages: [{ role: 'user', content: text }],
+      source: 'voice-mode',
+      voiceMode: true,
+      clientSpeech: true,
+    })
+  } finally {
+    unsub()
+    if (activeVoiceId === voiceId) activeVoiceId = null
+  }
   if (mine !== turn) return
-  const reply = answer.data?.reply?.trim() ?? ''
+  const reply = answer.reply?.trim() ?? ''
   if (!answer.ok || !reply) {
     play('error')
-    report({ phase: 'error', error: answer.data?.error || "KALKI couldn't answer that." })
+    report({ phase: 'error', error: answer.error || "KALKI couldn't answer that." })
     return
   }
   play('done')
