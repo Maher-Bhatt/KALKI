@@ -389,11 +389,18 @@ export function SettingsPage() {
         {tab === 'ai' && (
           <div className="kl-content-in">
             <Group title="Voice & Model Routing">
-              <Row title="Voice synthesis engine" hint="Edge neural TTS is free and built-in; Groq or ElevenLabs require an API key.">
-                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'edge')}
-                  options={[['edge', 'Edge (Free)'], ['groq', 'Groq Orpheus'], ['elevenlabs', 'ElevenLabs']]}
+              <Row title="Voice synthesis engine" hint="Instant Local speaks in ~15ms offline; Hybrid balances speed & neural tone; Edge/Groq/ElevenLabs use cloud voices.">
+                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'sapi')}
+                  options={[['sapi', 'Instant (~15ms)'], ['hybrid', 'Hybrid'], ['edge', 'Edge Neural'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs']]}
                   onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
               </Row>
+              {(String(values.TTS_PROVIDER || 'sapi') === 'sapi' || String(values.TTS_PROVIDER || '') === 'hybrid') && (
+                <Row title="Local Windows voice" hint="Instant voice tone when speaking offline.">
+                  <Segmented label="Local Windows voice" value={String(values.TTS_VOICE || '').toLowerCase().includes('zira') ? 'zira' : 'david'}
+                    options={[['david', 'David (Warm Male)'], ['zira', 'Zira (Crisp Female)']]}
+                    onChange={(v) => void save({ TTS_VOICE: v }, 'Local voice saved')} />
+                </Row>
+              )}
               <Row title="Chat model route" hint="Choose automatic smart routing or force a specific tier.">
                 <Segmented label="Chat model route" value={String(values.MODEL_CHAT || 'auto')}
                   options={[['auto', 'Auto'], ['fast', 'Fast'], ['smart', 'Reasoning'], ['local', 'Local Ollama']]}
@@ -528,7 +535,13 @@ export function SettingsPage() {
               </Row>
             </Group>
 
-            <Group title="Startup">
+            <Group title="Startup & Performance">
+              <Row title="Low-End PC Mode" hint="Disables heavy Acrylic backdrop blur, frosted glow & shadow filters to boost FPS on older laptops.">
+                <Toggle label="Low-End PC Mode" on={Boolean(prefs.lowEndMode)} onChange={(v) => void setPref({ lowEndMode: v }, v ? 'Lightweight graphics enabled' : 'Full glass graphics enabled')} />
+              </Row>
+              <Row title="Disable GPU acceleration (on restart)" hint="Advanced fallback if transparent overlays glitch or driver crashes occur; restart KALKI after toggling.">
+                <Toggle label="Disable GPU acceleration" on={Boolean(prefs.disableGpu)} onChange={(v) => void setPref({ disableGpu: v }, 'Saved — applies next launch')} />
+              </Row>
               <Row title="Start KALKI with Windows" hint="Runs quietly in the tray with your companion and notch.">
                 <Toggle label="Start KALKI with Windows" on={prefs.launchAtLogin} onChange={(v) => void setPref({ launchAtLogin: v })} />
               </Row>

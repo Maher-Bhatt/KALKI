@@ -266,11 +266,11 @@ TOOLS_SCHEMA = [
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "The action to perform: 'lock', 'sleep', 'restart', 'shutdown', 'volume_set', 'brightness_set', 'media_control', 'process_kill', 'battery_status', or 'open_app'."
+                        "description": "The action to perform: 'lock', 'sleep', 'restart', 'shutdown', 'volume_set', 'brightness_set', 'media_control', 'process_kill', 'battery_status', 'open_app', or 'open_url'."
                     },
                     "target": {
                         "type": "string",
-                        "description": "Target parameter: app name (e.g., 'notepad'), volume level (0-100), brightness percentage (0-100), media command ('play_pause', 'next', 'previous', 'mute'), or process name to kill (e.g. 'chrome.exe')."
+                        "description": "Target parameter: app or web-app name (e.g., 'notepad', 'discord', 'youtube'), full URL ('https://...'), volume level (0-100), brightness percentage (0-100), media command ('play_pause', 'next', 'previous', 'mute'), or process name to kill (e.g. 'chrome.exe')."
                     }
                 },
                 "required": ["action"]

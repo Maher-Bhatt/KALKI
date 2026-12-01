@@ -3,14 +3,15 @@
  * search trigger, and Windows caption buttons on the right), collapsible rail, notifications
  * popover, and keep-alive content host.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft, ArrowRight, Brain, CalendarDays, Home, Music2, PanelLeft, Plug,
   Search, Settings, Shield, SquarePen, Workflow,
 } from 'lucide-react'
-import { kalki, type AccountState, type UpdateState } from '@/lib/bridge'
+import { kalki, type AccountState, type Prefs, type UpdateState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
+import { say } from '@/audio/voiceEngine'
 import { NotificationsPopover } from './NotificationsPopover'
 
 export type Page = 'home' | 'planner' | 'memory' | 'integrations' | 'routines' | 'music' | 'system' | 'settings'
@@ -178,19 +179,60 @@ export function Shell({
   children: ReactNode
 }) {
   const newConversation = useStore((s) => s.newConversation)
+  const setStartupGreeting = useStore((s) => s.setStartupGreeting)
+  const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [update, setUpdate] = useState<UpdateState | null>(null)
   const [collapsed, setCollapsed] = useState(false)
+  const coldGreetedRef = useRef(false)
+  const lastGreetAtRef = useRef(0)
 
   useEffect(() => {
     const k = kalki()
     k.account.get().then(setAccount)
     const offAccount = k.account.onChange(setAccount)
+    k.prefs.get().then(setPrefs)
+    const offPrefs = k.prefs.onChange(setPrefs)
     void k.updates?.get().then(setUpdate).catch(() => undefined)
     const offUpdates = k.updates?.onChange(setUpdate) ?? (() => {})
-    return () => { offAccount(); offUpdates() }
+    return () => { offAccount(); offPrefs(); offUpdates() }
   }, [])
+
+  const triggerGreeting = async (reason: 'boot' | 'reopen', hiddenDurationSec = 0) => {
+    const nowTs = Date.now()
+    if (nowTs - lastGreetAtRef.current < 10_000) return
+    lastGreetAtRef.current = nowTs
+    const r = await kalki().post<{ ok?: boolean; text?: string; mood?: string; shouldSpeak?: boolean; enabled?: boolean }>(
+      '/api/greeting/startup',
+      { reason, hiddenSec: hiddenDurationSec, speak: true },
+    )
+    if (!r.ok || !r.data?.enabled || !r.data.text) return
+    setStartupGreeting(r.data.text)
+    kalki().pet.cue({ pose: r.data.mood === 'savage' ? 'smirk' : reason === 'reopen' ? 'wave' : 'happy' })
+    const latestPrefs = await kalki().prefs.get().catch(() => prefs)
+    if (r.data.shouldSpeak && !latestPrefs?.speechMuted) {
+      void say(r.data.text)
+    }
+  }
+
+  // Fires ONCE per session on initial sidecar ready — never on route navigation
+  useEffect(() => {
+    if (!ready || coldGreetedRef.current) return
+    coldGreetedRef.current = true
+    void triggerGreeting('boot', 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
+
+  useEffect(() => {
+    if (!kalki().onAppOpened) return
+    return kalki().onAppOpened?.((info) => {
+      if (!ready) return
+      void triggerGreeting(info.reason || 'reopen', info.hiddenDurationSec || 0)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
 
   const user = account.phase === 'signedIn' ? account.user : null
   const name = (status?.owner && status.owner !== 'YourName' ? status.owner : '') || user?.name || ''

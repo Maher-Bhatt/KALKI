@@ -1,20 +1,28 @@
 /**
- * Music studio: built-in audible streaming (/api/music/stream via kalki-audio://),
- * live scrubbar + animated equalizer, curated vibe stations, playlist URL/screenshot
- * import, preferred app selector (Built-in / Apple Music / Spotify / YouTube), and
- * OS transport controls.
+ * Music Studio: live song search (/api/music/search), direct in-app streaming (/api/music/stream),
+ * animated equalizer bars, live scrubbar, Up Next queue, curated vibe stations, and
+ * playlist URL/screenshot import + CRUD.
  */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import {
   AudioLines, Camera, ChevronDown, ChevronRight, Link2, ListMusic, Music2,
-  Pause, Play, Plus, Radio, SkipBack, SkipForward, Sparkles, Trash2, Volume2,
+  Pause, Play, Plus, Radio, Search, SkipBack, SkipForward, Sparkles, Trash2, Volume2,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 
-interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string; videoId?: string }
-interface TrackItem { id: string; title: string; videoId: string; artist: string }
+interface TrackItem { id?: string; title: string; videoId: string; artist: string; thumbnail?: string | null }
+interface NowPlaying {
+  status: string
+  title: string
+  artist: string
+  thumbnail: string | null
+  source: string
+  videoId?: string
+  queue?: TrackItem[]
+  queueIndex?: number
+}
 interface Playlist { id: string; title: string; provider: string; sourceUrl?: string; tracks: TrackItem[] }
 
 const VIBES = [
@@ -32,11 +40,31 @@ function fmtTime(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+function EqVisualizer({ active }: { active: boolean }) {
+  return (
+    <div className="flex h-6 items-end gap-[3px]" aria-hidden="true">
+      {[0.65, 1.0, 0.5, 0.9, 0.72, 0.95, 0.55].map((h, i) => (
+        <span
+          key={i}
+          className={`w-[3px] rounded-full bg-fil transition-all duration-150 ${active ? 'animate-pulse' : 'opacity-35'}`}
+          style={{
+            height: active ? `${Math.round(8 + h * 16)}px` : '4px',
+            animationDelay: `${i * 95}ms`,
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
 export function MusicPage() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [musicApp, setMusicApp] = useState<string>('auto')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [searchResults, setSearchResults] = useState<TrackItem[]>([])
   const [linkInput, setLinkInput] = useState('')
   const [importing, setImporting] = useState(false)
   const [creatingEmpty, setCreatingEmpty] = useState(false)
@@ -78,7 +106,7 @@ export function MusicPage() {
       if (!stop && r.ok) setMedia(r.data)
     }
     void loadNow()
-    const id = setInterval(loadNow, 4000)
+    const id = setInterval(loadNow, 3000)
     const onProgress = (e: Event) => {
       const d = (e as CustomEvent<{ cur?: number; dur?: number }>).detail
       if (d) setProgress({ cur: d.cur ?? 0, dur: d.dur ?? 0 })
@@ -86,6 +114,19 @@ export function MusicPage() {
     window.addEventListener('kalki-music-progress', onProgress)
     return () => { stop = true; clearInterval(id); window.removeEventListener('kalki-music-progress', onProgress) }
   }, [ready])
+
+  const searchSongs = async () => {
+    const q = searchQuery.trim()
+    if (!q || searching) return
+    play('tick')
+    setSearching(true)
+    const r = await kalki().post<{ ok?: boolean; tracks?: TrackItem[] }>('/api/music/search', { query: q, limit: 8 })
+    setSearching(false)
+    if (r.ok && Array.isArray(r.data?.tracks)) {
+      setSearchResults(r.data.tracks)
+      if (r.data.tracks.length === 0) flash('No matching tracks found.')
+    }
+  }
 
   const importUrl = async () => {
     if (!linkInput.trim() || importing) return
@@ -121,7 +162,7 @@ export function MusicPage() {
       if (r.ok && Array.isArray(r.data?.playlists)) {
         setPlaylists(r.data.playlists)
         if (r.data?.playlist?.id) setExpanded((ex) => ({ ...ex, [r.data!.playlist!.id]: true }))
-        flash(`Extracted tracks from screenshot`)
+        flash('Extracted tracks from screenshot')
       } else {
         flash(r.data?.error || 'Could not read tracks from that image')
       }
@@ -182,13 +223,27 @@ export function MusicPage() {
     flash(`Playing ${pl.title}`)
   }
 
+  const saveSearchTrackToPlaylist = async (playlistId: string, tr: TrackItem) => {
+    play('tick')
+    const r = await kalki().post<{ ok?: boolean; playlists?: Playlist[] }>('/api/music/playlists', {
+      action: 'add_track',
+      id: playlistId,
+      query: tr.title,
+      url: tr.videoId ? `https://www.youtube.com/watch?v=${tr.videoId}` : '',
+    })
+    if (r.ok && Array.isArray(r.data?.playlists)) {
+      setPlaylists(r.data.playlists)
+      flash(`Saved to playlist`)
+    }
+  }
+
   const addTrackToPlaylist = async (playlistId: string) => {
     const q = trackQuery.trim()
     if (!q) return
     play('tick')
     const r = await kalki().post<{ ok?: boolean; playlists?: Playlist[]; error?: string }>('/api/music/playlists', {
       action: 'add_track',
-      playlistId,
+      id: playlistId,
       query: q,
     })
     if (r.ok && Array.isArray(r.data?.playlists)) {
@@ -211,7 +266,7 @@ export function MusicPage() {
     play('tick')
     const r = await kalki().post<{ playlists?: Playlist[] }>('/api/music/playlists', {
       action: 'remove_track',
-      playlistId,
+      id: playlistId,
       trackId,
     })
     if (r.ok && Array.isArray(r.data?.playlists)) setPlaylists(r.data.playlists)
@@ -225,15 +280,16 @@ export function MusicPage() {
   }
 
   const isPlaying = media?.status === 'Playing'
-  const active = media && media.status !== 'NoMedia'
+  const active = media && media.status !== 'NoMedia' && !!media.title && media.title !== 'Nothing playing'
+  const queue = Array.isArray(media?.queue) ? media.queue : []
 
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
-      <div className="mx-auto w-full max-w-[900px] space-y-6">
+      <div className="mx-auto w-full max-w-[920px] space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Music & Vibes</h1>
-            <p className="m-0 mt-1 text-[13px] text-mut">Direct in-app audio streaming, vibe stations, and imported playlists.</p>
+            <p className="m-0 mt-1 text-[13px] text-mut">Search any song, stream inside KALKI with automatic voice ducking, or control Apple Music & Spotify.</p>
           </div>
           <div className="flex items-center gap-2">
             <select
@@ -251,6 +307,58 @@ export function MusicPage() {
           </div>
         </header>
 
+        {/* Live Song Search Bar */}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void searchSongs() }}>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl border border-subtle bg-raised/75 px-3.5 py-2.5 focus-within:border-fil">
+            <Search size={15} className="shrink-0 text-mut" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search any song, artist, album or vibe to play now…"
+              className="min-w-0 flex-1 bg-transparent text-[13.5px] text-text outline-none placeholder:text-faint"
+            />
+          </div>
+          <button type="submit" disabled={!searchQuery.trim() || searching}
+            className="kl-btn-press rounded-2xl bg-fil px-5 py-2 text-[13px] font-medium text-on-fil disabled:opacity-40">
+            {searching ? 'Searching…' : 'Search'}
+          </button>
+        </form>
+
+        {/* Search Results Grid */}
+        {searchResults.length > 0 && (
+          <section className="glass-card p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Search Results</span>
+              <button type="button" onClick={() => setSearchResults([])} className="text-[11.5px] text-mut hover:text-text">Clear</button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {searchResults.map((tr) => (
+                <div key={tr.videoId} className="flex items-center gap-3 rounded-xl bg-inset/60 p-2.5 hover:bg-float/50">
+                  <button type="button" onClick={() => void playTrack(tr)} className="relative shrink-0 overflow-hidden rounded-lg">
+                    {tr.thumbnail
+                      ? <img src={tr.thumbnail} alt="" className="size-11 object-cover" />
+                      : <div className="tone-amber grid size-11 place-items-center"><Music2 size={16} /></div>}
+                    <span className="absolute inset-0 grid place-items-center bg-black/35 text-white opacity-0 transition-opacity hover:opacity-100">
+                      <Play size={14} fill="currentColor" />
+                    </span>
+                  </button>
+                  <button type="button" onClick={() => void playTrack(tr)} className="min-w-0 flex-1 text-left">
+                    <div className="truncate text-[13px] font-medium text-text">{tr.title}</div>
+                    <div className="truncate text-[11.5px] text-mut">{tr.artist}</div>
+                  </button>
+                  {playlists[0] && (
+                    <button type="button" title={`Add to ${playlists[0].title}`}
+                      onClick={() => void saveSearchTrackToPlaylist(playlists[0].id, tr)}
+                      className="surface-pill rounded-lg px-2 py-1 text-[11px] text-t2 hover:text-text">
+                      + Save
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Now Playing Hero Stage */}
         <section className="glass-card relative overflow-hidden p-5">
           {media?.thumbnail && (
@@ -262,18 +370,12 @@ export function MusicPage() {
                 ? <img src={media.thumbnail} alt="" className="size-16 shrink-0 rounded-2xl object-cover shadow-lg ring-1 ring-white/10" />
                 : <div className="tone-amber grid size-16 shrink-0 place-items-center rounded-2xl shadow-lg"><Music2 size={24} /></div>}
               <div className="min-w-0">
-                <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">
+                <div className="flex items-center gap-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">
                   <span>{media?.source || 'KALKI Audio Engine'}</span>
-                  {isPlaying && (
-                    <span className="inline-flex items-end gap-[2px] h-3">
-                      <span className="w-[2px] animate-pulse rounded-full bg-fil h-2" />
-                      <span className="w-[2px] animate-pulse rounded-full bg-fil h-3 [animation-delay:120ms]" />
-                      <span className="w-[2px] animate-pulse rounded-full bg-fil h-2.5 [animation-delay:240ms]" />
-                    </span>
-                  )}
+                  <EqVisualizer active={isPlaying} />
                 </div>
-                <div className="mt-1 truncate font-display text-[19px] font-semibold text-text">
-                  {active ? media.title : 'Pick a vibe station or playlist below'}
+                <div className="mt-1 truncate font-display text-[20px] font-semibold text-text">
+                  {active ? media.title : 'Pick a song or vibe station below'}
                 </div>
                 <div className="truncate text-[13px] text-mut">{active ? media.artist : 'Plays audibly inside KALKI with voice ducking'}</div>
               </div>
@@ -328,33 +430,58 @@ export function MusicPage() {
           )}
         </section>
 
-        {/* Quick Vibe Stations */}
-        <section className="glass-card p-4">
-          <div className="mb-2.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
-            <Radio size={12} className="text-fil" /> Instant Vibe Stations
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {VIBES.map((v) => (
-              <button
-                key={v.label}
-                type="button"
-                onClick={() => void playVibe(v.query, v.label)}
-                className="kl-btn-press surface-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] text-text"
-              >
-                <AudioLines size={12} className="text-fil" />
-                <span>{v.label}</span>
-                <span className="rounded-full bg-overlay px-1.5 py-0.5 text-[10px] text-mut">{v.tag}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        {/* Quick Vibe Stations + Up Next Queue */}
+        <div className={`grid gap-4 ${queue.length > 0 ? 'lg:grid-cols-[1.1fr_1fr]' : ''}`}>
+          <section className="glass-card p-4">
+            <div className="mb-2.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+              <Radio size={12} className="text-fil" /> Instant Vibe Stations
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {VIBES.map((v) => (
+                <button
+                  key={v.label}
+                  type="button"
+                  onClick={() => void playVibe(v.query, v.label)}
+                  className="kl-btn-press surface-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] text-text"
+                >
+                  <AudioLines size={12} className="text-fil" />
+                  <span>{v.label}</span>
+                  <span className="rounded-full bg-overlay px-1.5 py-0.5 text-[10px] text-mut">{v.tag}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {queue.length > 0 && (
+            <section className="glass-card p-4">
+              <div className="mb-2.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+                <ListMusic size={12} className="text-fil" /> Up Next Queue ({queue.length})
+              </div>
+              <div className="scroll-quiet max-h-[120px] space-y-1.5 overflow-y-auto pr-1">
+                {queue.map((qItem, idx) => {
+                  const isCurrent = idx === media?.queueIndex
+                  return (
+                    <button key={`${qItem.videoId}-${idx}`} type="button" onClick={() => void playTrack(qItem)}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+                        isCurrent ? 'bg-fil/15 text-text' : 'hover:bg-float/45 text-mut hover:text-text'
+                      }`}>
+                      <span className="w-4 font-mono text-[10px] opacity-65">{idx + 1}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{qItem.title}</span>
+                      <span className="shrink-0 text-[10.5px] opacity-65">{qItem.artist}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+        </div>
 
         {/* Import Playlist Card */}
         <section className="glass-card p-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Sparkles size={14} className="text-fil" />
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Import a playlist</span>
+              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Import or create a playlist</span>
             </div>
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => setCreatingEmpty((c) => !c)}
@@ -457,8 +584,8 @@ export function MusicPage() {
                   <div className="divide-y divide-subtle border-t border-subtle">
                     {pl.tracks.length === 0 ? (
                       <div className="px-4 py-3 text-[12.5px] text-mut">Empty playlist — add a song or scan a screenshot.</div>
-                    ) : pl.tracks.map((tr) => (
-                      <div key={tr.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-float/35">
+                    ) : pl.tracks.map((tr, i) => (
+                      <div key={tr.id || `${tr.videoId}-${i}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-float/35">
                         <button type="button" onClick={() => void playTrack(tr)}
                           className="surface-pill grid size-7 shrink-0 place-items-center rounded-full text-t2 hover:bg-fil hover:text-on-fil"
                           aria-label={`Play ${tr.title}`}>
@@ -468,8 +595,10 @@ export function MusicPage() {
                           <div className="truncate text-[13px] text-text">{tr.title}</div>
                           <div className="truncate text-[11px] text-mut">{tr.artist}</div>
                         </button>
-                        <button type="button" aria-label={`Remove ${tr.title}`} onClick={() => void removeTrack(pl.id, tr.id)}
-                          className="grid size-6 place-items-center rounded text-faint hover:text-dng"><Trash2 size={12} /></button>
+                        {tr.id && (
+                          <button type="button" aria-label={`Remove ${tr.title}`} onClick={() => void removeTrack(pl.id, tr.id!)}
+                            className="grid size-6 place-items-center rounded text-faint hover:text-dng"><Trash2 size={12} /></button>
+                        )}
                       </div>
                     ))}
                   </div>

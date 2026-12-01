@@ -396,7 +396,7 @@ def _supervise_services():
 
                 time.sleep(3)
 
-            listen_mode = (getattr(config, "LISTEN_MODE", "always") or "always").lower()
+            listen_mode = (getattr(config, "LISTEN_MODE", "push") or "push").lower()
 
             # The listener handles both hands-free and push-to-talk and switches between them
             # live, so it's restarted whichever mode is set.

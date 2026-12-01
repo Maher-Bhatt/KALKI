@@ -100,6 +100,21 @@ export function PersistentMusicPlayer({
     }
   }, [track?.videoId, track?.playing, volume, ducked, useIframe])
 
+  // Sync Windows / Chromium MediaSession transport metadata
+  useEffect(() => {
+    if (!track || !('mediaSession' in navigator)) return
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: 'KALKI Music',
+    })
+    navigator.mediaSession.playbackState = track.playing ? 'playing' : 'paused'
+    navigator.mediaSession.setActionHandler('play', () => void kalki().post('/api/media/play', {}))
+    navigator.mediaSession.setActionHandler('pause', () => void kalki().post('/api/media/pause', {}))
+    navigator.mediaSession.setActionHandler('previoustrack', () => void kalki().post('/api/media/prev', {}))
+    navigator.mediaSession.setActionHandler('nexttrack', () => void kalki().post('/api/media/next', {}))
+  }, [track])
+
   // Fallback YouTube iframe volume ducking when iframe mode is active.
   useEffect(() => {
     const win = frameRef.current?.contentWindow

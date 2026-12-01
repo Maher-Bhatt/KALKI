@@ -31,10 +31,10 @@ let lastHiddenAt = 0
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 520, height: 310 }
-/** Room for the pet (bottom) and its speech bubble (above it). */
-const PET = { width: 280, height: 390 }
-const PET_FIGURE = 136
+const NOTCH = { width: 620, height: 320 }
+/** Room for the pet figurine and optional guide cue. */
+const PET = { width: 280, height: 300 }
+const PET_FIGURE = 148
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'kalki-audio', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
@@ -44,6 +44,9 @@ protocol.registerSchemesAsPrivileged([
 // folder. Keep the desktop app's caches and prefs in their own subfolder (unless overridden).
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', join(app.getPath('appData'), 'KALKI', 'desktop'))
+}
+if (prefs().disableGpu) {
+  app.disableHardwareAcceleration()
 }
 
 initCrashReporting()
@@ -78,7 +81,7 @@ function iconPath(): string | undefined {
 
 /** The main window gets the page with the boot splash; the see-through overlays don't. */
 function rendererUrl(win: Win): { url?: string; file?: string; query: Record<string, string> } {
-  const query: Record<string, string> = { win, glass: win === 'main' && supportsAcrylic() ? '1' : '0' }
+  const query: Record<string, string> = { win, glass: win === 'main' && supportsAcrylic() && !prefs().lowEndMode ? '1' : '0' }
   const page = win === 'main' ? 'index.html' : 'overlay.html'
   if (process.env.ELECTRON_RENDERER_URL) return { url: `${process.env.ELECTRON_RENDERER_URL}/${page}?${new URLSearchParams(query)}`, query }
   return { file: join(__dirname, '../renderer', page), query }
@@ -143,7 +146,7 @@ function supportsAcrylic(): boolean {
 }
 
 function createMain(): BrowserWindow {
-  const glass = supportsAcrylic()
+  const glass = supportsAcrylic() && !prefs().lowEndMode
   const win = new BrowserWindow({
     width: 1200, height: 780, minWidth: 960, minHeight: 680, show: false, title: 'KALKI', icon: iconPath(),
     backgroundColor: glass ? '#00000000' : '#0a0a0a',
@@ -604,6 +607,17 @@ function registerIpc(): void {
     const area = screen.getDisplayNearestPoint({ x, y }).workArea
     return { x, y, area }
   })
+  ipcMain.handle('pet:foregroundRect', async () => {
+    const res = await sidecar.request('GET', '/api/system/foreground_rect')
+    if (!res.ok || !res.data || typeof res.data !== 'object') return null
+    const raw = res.data as { ok?: boolean; title?: string; exe?: string; x?: number; y?: number; width?: number; height?: number }
+    if (!raw.ok || typeof raw.x !== 'number' || typeof raw.y !== 'number' || typeof raw.width !== 'number' || typeof raw.height !== 'number') {
+      return null
+    }
+    const dip = screen.screenToDipRect(null, { x: raw.x, y: raw.y, width: raw.width, height: raw.height })
+    const area = screen.getDisplayNearestPoint({ x: dip.x + dip.width / 2, y: dip.y + dip.height / 2 }).workArea
+    return { ok: true, title: raw.title || '', exe: raw.exe || '', ...dip, area }
+  })
   ipcMain.on('pet:savePosition', () => {
     const pet = windows.pet
     if (!pet) return
@@ -704,6 +718,10 @@ function registerIpc(): void {
     return sidecar.request('POST', '/api/guide/next', { reason: 'manual', displayBounds: physicalBounds })
   })
   ipcMain.handle('kalki:guide:stop', () => sidecar.request('POST', '/api/guide/stop'))
+  ipcMain.handle('kalki:guide:clickStep', () => {
+    const { physicalBounds } = resolveTargetDisplay()
+    return sidecar.request('POST', '/api/guide/click_step', { displayBounds: physicalBounds })
+  })
   ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
   ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
 
@@ -732,7 +750,12 @@ const hitState: Record<'notch' | 'pet', { rects: Electron.Rectangle[]; locked: b
 
 /** 25 times a second: does the cursor sit on the pet or notch? Only then take the mouse. */
 function watchOverlayHits(): void {
+  let lastPoll = 0
   setInterval(() => {
+    const interval = prefs().lowEndMode ? 100 : 40
+    const now = Date.now()
+    if (now - lastPoll < interval - 5) return
+    lastPoll = now
     const cursor = screen.getCursorScreenPoint()
     for (const kind of ['notch', 'pet'] as const) {
       const win = windows[kind]
@@ -785,9 +808,15 @@ async function boot(): Promise<void> {
     broadcast('kalki:event', ev)
     if (ev.type === 'pet' && ev.data && typeof ev.data === 'object') {
       const petWin = windows.pet
+      const rawPet = ev.data as Record<string, unknown>
+      let targetDip: Electron.Rectangle | undefined
+      const tr = rawPet.targetRect as { x?: number; y?: number; width?: number; height?: number } | undefined
+      if (tr && typeof tr.x === 'number' && typeof tr.y === 'number' && typeof tr.width === 'number' && typeof tr.height === 'number') {
+        targetDip = screen.screenToDipRect(null, { x: tr.x, y: tr.y, width: tr.width, height: tr.height })
+      }
       if (petWin && !petWin.isDestroyed()) {
         if (prefs().petVisible && !prefs().petDocked && !petWin.isVisible()) petWin.showInactive()
-        petWin.webContents.send('pet:cue', ev.data)
+        petWin.webContents.send('pet:cue', targetDip ? { ...rawPet, targetDip } : rawPet)
       }
     } else if (ev.type === 'guide' && ev.data && typeof ev.data === 'object') {
       handleGuideEvent(ev.data as Record<string, unknown>)

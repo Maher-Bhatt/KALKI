@@ -10,7 +10,7 @@
 
 .mascot-actor {
   transform-box: fill-box;
-  transform-origin: 50% 82%;
+  transform-origin: 50% 84%;
   transform: scaleX(var(--facing, 1));
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -20,8 +20,9 @@
 .mascot-arm,
 .mascot-gaze,
 .mascot-shadow,
-.mascot-halo,
-.mascot-ear {
+.mascot-ear,
+.mascot-tail,
+.mascot-portal {
   transform-box: fill-box;
   transform-origin: 50% 50%;
 }
@@ -30,35 +31,30 @@
   transform-origin: 50% 88%;
 }
 
-.mascot-halo {
-  animation: mascot-halo-float 3.4s ease-in-out infinite;
+.mascot-tail {
+  transform-origin: 90% 88%;
+  animation: mascot-tail-swish 3.4s ease-in-out infinite;
 }
 
 .mascot-arm-l {
-  transform-origin: 70% 18%;
+  transform-origin: 72% 18%;
 }
 
 .mascot-arm-r {
-  transform-origin: 30% 18%;
+  transform-origin: 28% 18%;
 }
 
 .mascot-eye {
   transform-box: fill-box;
   transform-origin: 50% 50%;
-  animation: mascot-blink 5.2s ease-in-out infinite;
+  animation: mascot-blink 4.8s ease-in-out infinite;
 }
 
-.mascot-core {
-  animation: mascot-core-pulse 3.6s ease-in-out infinite;
+.mascot-steam {
+  animation: mascot-steam 1.8s ease-in-out infinite;
 }
 
-.mascot-thruster {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: mascot-jet 0.45s ease-in-out infinite alternate;
-}
-
-/* ── Idle breathing ──────────────────────────────────────────────────────── */
+/* ── Idle, Lounge & Perch ─────────────────────────────────────────────────── */
 .pose-idle .mascot-actor,
 .pose-smirk .mascot-actor,
 .pose-work .mascot-actor {
@@ -67,81 +63,119 @@
 .pose-idle .mascot-arm-l { animation: mascot-arm-rest-l 4.2s ease-in-out infinite; }
 .pose-idle .mascot-arm-r { animation: mascot-arm-rest-r 4.2s ease-in-out infinite; }
 
-.pose-look-left .mascot-gaze { transform: translate(-5px, 0); transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
-.pose-look-left .mascot-head { transform: rotate(-5deg); transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
-.pose-look-right .mascot-gaze { transform: translate(5px, 0); transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
-.pose-look-right .mascot-head { transform: rotate(5deg); transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
-.pose-smirk .mascot-head { transform: rotate(-4deg) translateY(-1px); transition: transform 280ms ease; }
-.pose-smirk .mascot-ear-r { transform: rotate(-8deg); }
+.pose-sit-chair .mascot-actor {
+  animation: mascot-chair-rock 3.4s ease-in-out infinite;
+}
+.pose-sit-chair .mascot-arm-r {
+  animation: mascot-sip 4.2s ease-in-out infinite;
+}
 
-.pose-clean .mascot-head { animation: mascot-preen 0.68s ease-in-out infinite; }
+.pose-perch .mascot-actor {
+  transform: scaleX(var(--facing, 1)) translateY(5px);
+}
+.pose-perch .mascot-foot-l { animation: mascot-dangle-l 2.2s ease-in-out infinite; }
+.pose-perch .mascot-foot-r { animation: mascot-dangle-r 2.2s ease-in-out infinite; }
+.pose-perch .mascot-tail { animation: mascot-tail-swish 2.4s ease-in-out infinite; }
+
+/* ── Portal Teleportation ─────────────────────────────────────────────────── */
+.pose-teleport-out .mascot-actor {
+  animation: mascot-portal-out 0.36s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+.pose-teleport-out .mascot-portal,
+.pose-teleport-in .mascot-portal {
+  animation: mascot-portal-spin 0.8s linear infinite;
+}
+.pose-teleport-in .mascot-actor {
+  animation: mascot-portal-in 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* ── Looking, Cleaning & Stretching ───────────────────────────────────────── */
+.pose-look-left .mascot-gaze { transform: translate(-4.5px, 0); transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pose-look-left .mascot-head { transform: rotate(-5deg); transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pose-look-right .mascot-gaze { transform: translate(4.5px, 0); transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pose-look-right .mascot-head { transform: rotate(5deg); transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pose-smirk .mascot-head { transform: rotate(-4deg) translateY(-1px); transition: transform 280ms ease; }
+.pose-smirk .mascot-ear-r { transform: rotate(-10deg); }
+
+.pose-clean .mascot-arm-r { animation: mascot-wipe-glasses 0.72s ease-in-out infinite; }
+.pose-clean .mascot-head { animation: mascot-preen 0.72s ease-in-out infinite; }
 .pose-stretch .mascot-head { animation: mascot-stretch-h 1.8s ease-in-out infinite; }
 .pose-stretch .mascot-arm-l { transform: rotate(-112deg); transition: transform 420ms ease; }
 .pose-stretch .mascot-arm-r { transform: rotate(112deg); transition: transform 420ms ease; }
 
-/* ── Sleep & wake ────────────────────────────────────────────────────────── */
+/* ── Sleep & Wake ─────────────────────────────────────────────────────────── */
 .pose-sleep .mascot-actor { transform: scaleX(var(--facing, 1)) scaleY(0.95) translateY(6px); }
 .pose-sleep .mascot-head { animation: mascot-snore 4.2s ease-in-out infinite; }
-.pose-sleep .mascot-halo { opacity: 0.38; animation: none; }
-.pose-z { opacity: 0; animation: mascot-z 2.6s ease-out infinite; }
+.pose-sleep .mascot-tail { animation: none; transform: rotate(10deg); }
+.mascot-z { opacity: 0; animation: mascot-z 2.6s ease-out infinite; }
 .mascot-z-2 { animation-delay: 1.2s; }
 
 .pose-wake .mascot-actor { animation: mascot-wake 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
 .pose-enter .mascot-actor { animation: mascot-pop 0.56s cubic-bezier(0.34, 1.56, 0.64, 1); }
 
-/* ── Walk ────────────────────────────────────────────────────────────────── */
-.pose-walk .mascot-actor { animation: mascot-bob 0.42s ease-in-out infinite; }
-.pose-walk .mascot-foot-l { animation: mascot-step 0.42s ease-in-out infinite; }
-.pose-walk .mascot-foot-r { animation: mascot-step 0.42s ease-in-out infinite 0.21s; }
-.pose-walk .mascot-arm-l { animation: mascot-swing 0.42s ease-in-out infinite; }
-.pose-walk .mascot-arm-r { animation: mascot-swing 0.42s ease-in-out infinite reverse; }
+/* ── Walk & Dash ──────────────────────────────────────────────────────────── */
+.pose-walk .mascot-actor { animation: mascot-bob 0.4s ease-in-out infinite; }
+.pose-walk .mascot-foot-l { animation: mascot-step 0.4s ease-in-out infinite; }
+.pose-walk .mascot-foot-r { animation: mascot-step 0.4s ease-in-out infinite 0.2s; }
+.pose-walk .mascot-arm-l { animation: mascot-swing 0.4s ease-in-out infinite; }
+.pose-walk .mascot-arm-r { animation: mascot-swing 0.4s ease-in-out infinite reverse; }
 
-/* ── Wave, talk, think, music, inspect ───────────────────────────────────── */
+.pose-dash .mascot-actor {
+  transform: scaleX(var(--facing, 1)) skewX(-8deg) translateY(-3px);
+  animation: mascot-bob 0.24s ease-in-out infinite;
+}
+.pose-dash .mascot-foot-l { animation: mascot-step 0.24s ease-in-out infinite; }
+.pose-dash .mascot-foot-r { animation: mascot-step 0.24s ease-in-out infinite 0.12s; }
+.pose-dash .mascot-tail { animation: mascot-tail-fast 0.35s ease-in-out infinite; }
+
+/* ── Wave, Speak, Think, Music, Point ─────────────────────────────────────── */
 .pose-wave .mascot-arm-r { animation: mascot-wave 0.42s ease-in-out infinite; }
 .pose-wave .mascot-head { transform: rotate(-6deg); transition: transform 250ms ease; }
 .pose-nod .mascot-head { animation: mascot-nod 0.52s ease-in-out infinite; }
 
-.pose-listen .mascot-head { transform: rotate(9deg) translateY(-2px); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pose-listen .mascot-head { transform: rotate(8deg) translateY(-2px); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
 .pose-listen .mascot-ear { animation: mascot-ear-perk 0.9s ease-in-out infinite alternate; }
 
 .pose-think .mascot-head { transform: rotate(-8deg); transition: transform 280ms ease; }
 .pose-think .mascot-gaze { transform: translate(4px, -3px); }
-.pose-think .mascot-dot { animation: mascot-dots 1.2s ease-in-out infinite; }
+.mascot-dot { animation: mascot-dots 1.2s ease-in-out infinite; }
 .mascot-dot-2 { animation-delay: 0.2s !important; }
 .mascot-dot-3 { animation-delay: 0.4s !important; }
 
-.pose-speak .mascot-head { animation: mascot-talk 0.42s ease-in-out infinite alternate; }
+.pose-speak .mascot-head { animation: mascot-talk 0.38s ease-in-out infinite alternate; }
+.pose-speak .mascot-arm-l { animation: mascot-arm-talk-l 0.68s ease-in-out infinite alternate; }
+.pose-speak .mascot-arm-r { animation: mascot-arm-talk-r 0.68s ease-in-out infinite alternate; }
+.pose-speak .mascot-ear-l { animation: mascot-ear-perk 0.7s ease-in-out infinite alternate; }
+
 .pose-happy .mascot-actor,
-.pose-celebrate .mascot-actor { animation: mascot-hop 0.52s ease-in-out infinite alternate; }
+.pose-celebrate .mascot-actor { animation: mascot-hop 0.5s ease-in-out infinite alternate; }
 .pose-happy .mascot-arm-l,
 .pose-celebrate .mascot-arm-l { animation: mascot-wave 0.38s ease-in-out infinite reverse; }
 .pose-happy .mascot-arm-r,
 .pose-celebrate .mascot-arm-r { animation: mascot-wave 0.38s ease-in-out infinite; }
 
-.pose-dance .mascot-actor { animation: mascot-dance-bounce 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) infinite alternate; }
-.pose-dance .mascot-head { animation: mascot-dance-head 0.96s ease-in-out infinite; }
-.pose-dance .mascot-arm-l { animation: mascot-dance-arm 0.48s ease-in-out infinite; }
-.pose-dance .mascot-arm-r { animation: mascot-dance-arm 0.48s ease-in-out infinite reverse; }
+.pose-dance .mascot-actor { animation: mascot-dance-bounce 0.46s cubic-bezier(0.34, 1.56, 0.64, 1) infinite alternate; }
+.pose-dance .mascot-head { animation: mascot-dance-head 0.92s ease-in-out infinite; }
+.pose-dance .mascot-arm-l { animation: mascot-dance-arm 0.46s ease-in-out infinite; }
+.pose-dance .mascot-arm-r { animation: mascot-dance-arm 0.46s ease-in-out infinite reverse; }
 
 .pose-work .mascot-head { animation: mascot-inspect-tilt 2.2s ease-in-out infinite; }
 .pose-work .mascot-gaze { animation: mascot-scan-eye 1.6s ease-in-out infinite; }
-.pose-work .mascot-work-glint { animation: mascot-sparkle 0.9s ease-in-out infinite; }
 
-.pose-point .mascot-head { transform: rotate(8deg); }
-.pose-point .mascot-arm-r { transform: rotate(-108deg); transition: transform 220ms ease; }
+.pose-point .mascot-head { transform: rotate(6deg); }
+.pose-point .mascot-arm-r { transform: rotate(-102deg); transition: transform 220ms ease; }
 .pose-inspect .mascot-gaze { animation: mascot-scan-eye 1.2s ease-in-out infinite; }
 
 .pose-sad .mascot-head { transform: rotate(-4deg) translateY(5px); transition: transform 350ms ease; }
-.pose-sad .mascot-ear { opacity: 0.55; }
+.pose-sad .mascot-ear { opacity: 0.65; }
 .pose-annoyed .mascot-actor { animation: mascot-shake 0.2s ease-in-out 4; }
 
 .pose-drag .mascot-actor { transform: scaleX(var(--facing, 1)) rotate(var(--tilt, 0deg)) scaleY(1.06) scaleX(0.95); transition: transform 70ms linear; }
-.pose-drag .mascot-shadow { opacity: 0.25; transform: scale(0.72); }
+.pose-drag .mascot-shadow { opacity: 0.22; transform: scale(0.72); }
 .pose-drag .mascot-arm-l { transform: rotate(-55deg); }
 .pose-drag .mascot-arm-r { transform: rotate(55deg); }
 
 .pose-drop .mascot-actor { animation: mascot-land 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
-.pose-dash .mascot-actor { animation: mascot-dash-out 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
 .mascot-sparkle { animation: mascot-sparkle 1s ease-in-out infinite; }
 
@@ -152,16 +186,34 @@
   transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-/* ── Keyframes ───────────────────────────────────────────────────────────── */
+/* ── Keyframes ────────────────────────────────────────────────────────────── */
 @keyframes mascot-float { 0%, 100% { transform: scaleX(var(--facing, 1)) translateY(0); } 50% { transform: scaleX(var(--facing, 1)) translateY(-3.5px); } }
-@keyframes mascot-halo-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.8px); } }
-@keyframes mascot-core-pulse { 0%, 100% { opacity: 0.85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
-@keyframes mascot-jet { from { transform: scaleY(0.82); opacity: 0.7; } to { transform: scaleY(1.22); opacity: 1; } }
+@keyframes mascot-tail-swish { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(10deg); } }
+@keyframes mascot-tail-fast { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
 @keyframes mascot-arm-rest-l { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(4deg); } }
 @keyframes mascot-arm-rest-r { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-4deg); } }
+@keyframes mascot-arm-talk-l { from { transform: rotate(4deg); } to { transform: rotate(-14deg); } }
+@keyframes mascot-arm-talk-r { from { transform: rotate(-4deg); } to { transform: rotate(18deg); } }
+@keyframes mascot-chair-rock { 0%, 100% { transform: scaleX(var(--facing, 1)) rotate(-1.5deg); } 50% { transform: scaleX(var(--facing, 1)) rotate(2deg); } }
+@keyframes mascot-sip { 0%, 50%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-38deg) translateY(-6px); } }
+@keyframes mascot-steam { 0%, 100% { opacity: 0.35; transform: translateY(0); } 50% { opacity: 0.9; transform: translateY(-4px); } }
+@keyframes mascot-dangle-l { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+@keyframes mascot-dangle-r { 0%, 100% { transform: rotate(8deg); } 50% { transform: rotate(-6deg); } }
+@keyframes mascot-portal-spin { from { transform: scale(1) rotate(0deg); } to { transform: scale(1.04) rotate(360deg); } }
+@keyframes mascot-portal-out {
+  0% { transform: scaleX(var(--facing, 1)) scale(1); opacity: 1; }
+  45% { transform: scaleX(var(--facing, 1)) scale(0.7, 1.32) translateY(8px); opacity: 0.85; }
+  100% { transform: scaleX(var(--facing, 1)) scale(0.08, 0.25) translateY(28px); opacity: 0; }
+}
+@keyframes mascot-portal-in {
+  0% { transform: scaleX(var(--facing, 1)) scale(0.15, 0.35) translateY(24px); opacity: 0; }
+  65% { transform: scaleX(var(--facing, 1)) scale(1.06, 0.94) translateY(-6px); opacity: 1; }
+  100% { transform: scaleX(var(--facing, 1)) scale(1); opacity: 1; }
+}
+@keyframes mascot-wipe-glasses { 0%, 100% { transform: rotate(-88deg); } 50% { transform: rotate(-108deg); } }
 @keyframes mascot-ear-perk { from { transform: scaleY(1); } to { transform: scaleY(1.14) translateY(-1.5px); } }
 @keyframes mascot-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
-@keyframes mascot-preen { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(6deg); } }
+@keyframes mascot-preen { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
 @keyframes mascot-stretch-h { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04, 0.96); } }
 @keyframes mascot-snore { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(3px) rotate(2deg); } }
 @keyframes mascot-z { 0% { opacity: 0; transform: translate(0, 6px) scale(0.75); } 25% { opacity: 0.9; } 100% { opacity: 0; transform: translate(8px, -22px) scale(1.15); } }
@@ -170,9 +222,9 @@
 @keyframes mascot-bob { 0%, 100% { transform: scaleX(var(--facing, 1)) translateY(0); } 50% { transform: scaleX(var(--facing, 1)) translateY(-4.5px); } }
 @keyframes mascot-step { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes mascot-swing { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
-@keyframes mascot-wave { 0%, 100% { transform: rotate(-120deg); } 50% { transform: rotate(-152deg); } }
+@keyframes mascot-wave { 0%, 100% { transform: rotate(-118deg); } 50% { transform: rotate(-148deg); } }
 @keyframes mascot-nod { 0%, 100% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(5deg) translateY(3px); } }
-@keyframes mascot-talk { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+@keyframes mascot-talk { from { transform: translateY(0) rotate(-1deg); } to { transform: translateY(-2.5px) rotate(1.5deg); } }
 @keyframes mascot-hop { from { transform: scaleX(var(--facing, 1)) translateY(0); } to { transform: scaleX(var(--facing, 1)) translateY(-8px); } }
 @keyframes mascot-shake { 0%, 100% { transform: scaleX(var(--facing, 1)) translateX(0); } 25% { transform: scaleX(var(--facing, 1)) translateX(-4px); } 75% { transform: scaleX(var(--facing, 1)) translateX(4px); } }
 @keyframes mascot-land { 0% { transform: scaleX(var(--facing, 1)) scale(1.06, 0.88); } 45% { transform: scaleX(var(--facing, 1)) translateY(-5px) scale(0.97, 1.04); } 100% { transform: scaleX(var(--facing, 1)) scale(1, 1); } }
@@ -183,4 +235,7 @@
 @keyframes mascot-dance-arm { 0%, 100% { transform: rotate(-108deg); } 50% { transform: rotate(-38deg); } }
 @keyframes mascot-inspect-tilt { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 @keyframes mascot-scan-eye { 0%, 100% { transform: translate(-4px, -1px); } 50% { transform: translate(4px, 1px); } }
-@keyframes mascot-dash-out { to { transform: scaleX(var(--facing, 1)) scale(0.65) translateY(-16px); opacity: 0; } }
+
+[data-low-end='true'] .mascot {
+  filter: none !important;
+}

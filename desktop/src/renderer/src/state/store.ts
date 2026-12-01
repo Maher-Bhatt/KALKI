@@ -59,6 +59,8 @@ interface State {
   threadId: string
   messages: Message[]
   streamingId: string | null
+  startupGreeting: string
+  setStartupGreeting(text: string): void
   setHomeMode(mode: 'voice' | 'chat'): void
   send(text: string): Promise<void>
   stop(): Promise<void>
@@ -74,7 +76,9 @@ export const useStore = create<State>((set, get) => ({
   threadId: uid('t_'),
   messages: [],
   streamingId: null,
+  startupGreeting: '',
 
+  setStartupGreeting: (text) => set({ startupGreeting: text }),
   setHomeMode: (mode) => set({ homeMode: mode }),
 
   newConversation: () => {

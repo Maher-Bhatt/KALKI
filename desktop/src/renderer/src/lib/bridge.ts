@@ -57,6 +57,8 @@ export interface Prefs {
   keepMicWarm?: boolean
   screenGuidePointer?: boolean
   theme: 'dark' | 'light'
+  lowEndMode?: boolean
+  disableGpu?: boolean
   crashReporting: boolean
   hotkeyAvailable?: boolean
 }
@@ -196,16 +198,17 @@ interface KalkiBridge {
   pet: {
     moveTo(x: number, y: number): void
     position(): Promise<{ x: number; y: number; area: Rect } | null>
+    foregroundRect?(): Promise<{ ok: boolean; title?: string; exe?: string; x: number; y: number; width: number; height: number; area: Rect } | null>
     savePosition(): void
     menu(): void
     onboarded(): void
     dock(): void
     undock(): void
     pullOut(): void
-    cue(payload: { pose?: string; text?: string }): void
+    cue(payload: { pose?: string; text?: string; targetDip?: Rect }): void
     onCarry(fn: (c: { carrying: boolean; vx: number }) => void): () => void
     onUndocked(fn: () => void): () => void
-    onCue(fn: (payload: { pose?: string; text?: string }) => void): () => void
+    onCue(fn: (payload: { pose?: string; text?: string; targetDip?: Rect }) => void): () => void
   }
   voice: {
     report(state: VoiceState): void
@@ -234,6 +237,7 @@ interface KalkiBridge {
     getState(): Promise<GuideState>
     start(goal: string): Promise<unknown>
     next(): Promise<unknown>
+    clickStep?(): Promise<unknown>
     stop(): Promise<unknown>
     onState(fn: (s: GuideState) => void): () => void
   }

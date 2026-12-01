@@ -541,7 +541,7 @@ import wake_detect
 def current_mode():
     """The listening mode from KALKI's settings, read live so a change applies at once."""
     st = LAST_STATUS if LAST_STATUS else _status()
-    mode = str(st.get("listenMode") or getattr(config, "LISTEN_MODE", "always") or "always").lower()
+    mode = str(st.get("listenMode") or getattr(config, "LISTEN_MODE", "push") or "push").lower()
     return "push" if mode == "push" else "always"
 
 

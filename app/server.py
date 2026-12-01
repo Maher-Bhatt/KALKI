@@ -17,6 +17,8 @@ import threading
 import traceback
 import ssl
 import re
+import io
+import wave
 
 # Keep the platform certificate store and hostname verification enabled for
 # every provider, OAuth, and telemetry request. If a packaged installation
@@ -69,7 +71,7 @@ for _k, _v in api_vault.list_secrets().items():
 
 _CONFIG_DEFAULTS = {
     "CURRENT_VERSION": getattr(config, "CURRENT_VERSION", "v1.3.0"),
-    "TTS_PROVIDER": "edge",
+    "TTS_PROVIDER": "sapi",
     "TTS_GROQ_TIMEOUT_SEC": 3,
     "TTS_VOICE": "en-US-AndrewMultilingualNeural",
     "TTS_RATE": "+0%",
@@ -837,15 +839,54 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
             except (ValueError, TypeError, AttributeError) as e:
                 log(f"memory extraction returned unreadable data: {e}")
 
+        # 1b. Gemini extraction fallback if only Gemini key is available
+        if not extracted and gemini_key and not gemini_key.startswith("PASTE_") and not gemini_key.startswith("your_"):
+            try:
+                g_prompt = (
+                    "Extract lasting facts, preferences, projects, work, music tastes, or tech stack from this turn. "
+                    "Allowed topics strictly: Preferences, Projects, Personal, Work, Music, Tech. "
+                    "Return ONLY a JSON array [{\"topic\": \"...\", \"fact\": \"...\"}] or [].\n"
+                    f"User: {user_text}\nAssistant: {reply_text[:300] if reply_text else ''}"
+                )
+                g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={urllib.parse.quote(gemini_key)}"
+                g_payload = json.dumps({
+                    "contents": [{"parts": [{"text": g_prompt}]}],
+                    "generationConfig": {"temperature": 0.1, "maxOutputTokens": 200},
+                }).encode("utf-8")
+                g_req = urllib.request.Request(g_url, data=g_payload, headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(g_req, timeout=4.0) as g_resp:
+                    if g_resp.status == 200:
+                        g_data = json.loads(g_resp.read().decode("utf-8", errors="ignore"))
+                        cands = g_data.get("candidates") or []
+                        txt = "".join(p.get("text", "") for p in ((cands[0].get("content") or {}).get("parts") or [])) if cands else ""
+                        s_i, e_i = txt.find("["), txt.rfind("]")
+                        if s_i != -1 and e_i != -1:
+                            parsed = json.loads(txt[s_i:e_i + 1])
+                            if isinstance(parsed, list):
+                                for item in parsed:
+                                    if isinstance(item, dict) and item.get("topic") and item.get("fact"):
+                                        extracted.append((item["topic"].strip(), item["fact"].strip()))
+            except Exception as exc:
+                _ = exc
+
         # 2. Heuristic extraction fallback / enhancement
         if not extracted:
+            # Identity / name / study / goals
+            m = re.search(r"(?:my name is|call me|i am called|you can call me)\s+([a-zA-Z][a-zA-Z0-9 .'-]{1,40})", user_text, re.I)
+            if m:
+                extracted.append(("Personal", f"User prefers to be called: {m.group(1).strip()}"))
+
+            m = re.search(r"(?:i(?:'m| am)\s+(?:studying|learning|preparing for)|my goal is)\s+([^.,;?!]+)", user_text, re.I)
+            if m:
+                extracted.append(("Projects", f"Goal/Study focus: {m.group(1).strip()}"))
+
             # Music
-            m = re.search(r"(?:my favorite (?:song|music|band|artist|singer|track) is|i (?:love|like) listening to|my jam is)\s+([^.,;?!]+)", user_text, re.I)
+            m = re.search(r"(?:my favorite (?:song|music|band|artist|singer|track) is|i (?:love|like|enjoy) listening to|my jam is)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Music", f"Favorite music/artist: {m.group(1).strip()}"))
 
             # Preferences
-            m = re.search(r"(?:i prefer|my preference is|i (?:always|really) prefer|i hate|i dislike|call me|i like to be called)\s+([^.,;?!]+)", user_text, re.I)
+            m = re.search(r"(?:i prefer|my preference is|i (?:always|really) prefer|i hate|i dislike|don't use|never use)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 matched = m.group(0).strip()
                 extracted.append(("Preferences", f"Preference: {matched}"))
@@ -1194,10 +1235,116 @@ def _tts_output_device():
 
 
 def _tts_provider():
-    # KALKI deliberately keeps one reply voice across chat, notifications,
-    # workflows, and voice commands. Groq voice is not selected here because
-    # it can use a different voice identity from the configured Ryan voice.
-    return "edge"
+    raw = str(getattr(config, "TTS_PROVIDER", "sapi") or "sapi").strip().lower()
+    if raw in ("sapi", "hybrid", "edge", "groq", "elevenlabs"):
+        return raw
+    return "sapi"
+
+
+_SAPI_REQ_Q = None
+_SAPI_Q_LOCK = threading.Lock()
+_SAPI_WORKER_STARTED = False
+
+
+def _parse_tts_rate_to_sapi(rate_str: str) -> int:
+    """Convert Edge-style '+15%' / '-10%' rate string into SAPI Rate (-6..8)."""
+    try:
+        pct = int(str(rate_str or "0").replace("%", "").replace("+", "").strip() or 0)
+        return max(-6, min(8, round((pct + 10) / 12.0)))
+    except Exception:
+        return 1
+
+
+def _sapi_worker_loop(req_q) -> None:
+    import comtypes
+    import comtypes.client
+
+    comtypes.CoInitialize()
+    voice = None
+    last_voice_pref = None
+    try:
+        while True:
+            item = req_q.get()
+            if item is None:
+                break
+            text, voice_pref, sapi_rate, reply_q = item
+            try:
+                if voice is None:
+                    voice = comtypes.client.CreateObject("SAPI.SpVoice")
+                want_low = str(voice_pref or "").lower()
+                if want_low != last_voice_pref:
+                    last_voice_pref = want_low
+                    try:
+                        tokens = voice.GetVoices()
+                        chosen = None
+                        for idx in range(tokens.Count):
+                            tok = tokens.Item(idx)
+                            desc = str(tok.GetDescription() or "").lower()
+                            if want_low in ("sapi-female", "zira", "female") and "zira" in desc:
+                                chosen = tok
+                                break
+                            if "david" in desc:
+                                chosen = tok
+                        if chosen is not None:
+                            voice.Voice = chosen
+                    except Exception as exc:
+                        _ = exc
+                stream = comtypes.client.CreateObject("SAPI.SpMemoryStream")
+                wf = stream.Format.GetWaveFormatEx()
+                voice.Rate = sapi_rate
+                voice.AudioOutputStream = stream
+                voice.Speak(text)
+                voice.AudioOutputStream = None
+                pcm = bytes(stream.GetData() or b"")
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as wav_out:
+                    wav_out.setnchannels(int(getattr(wf, "Channels", 1) or 1))
+                    wav_out.setsampwidth(max(1, int(getattr(wf, "BitsPerSample", 16) or 16) // 8))
+                    wav_out.setframerate(int(getattr(wf, "SamplesPerSec", 22050) or 22050))
+                    wav_out.writeframes(pcm)
+                reply_q.put((True, buf.getvalue()))
+            except Exception as exc:
+                voice = None
+                reply_q.put((False, exc))
+    finally:
+        with contextlib.suppress(Exception):
+            comtypes.CoUninitialize()
+
+
+def _ensure_sapi_worker():
+    global _SAPI_REQ_Q, _SAPI_WORKER_STARTED
+    import queue as _q
+    with _SAPI_Q_LOCK:
+        if not _SAPI_WORKER_STARTED or _SAPI_REQ_Q is None:
+            _SAPI_REQ_Q = _q.Queue()
+            t = threading.Thread(target=_sapi_worker_loop, args=(_SAPI_REQ_Q,), daemon=True, name="kalki-sapi-tts")
+            t.start()
+            _SAPI_WORKER_STARTED = True
+        return _SAPI_REQ_Q
+
+
+def _build_fast_sapi_bytes(text: str) -> bytes:
+    """In-memory Windows SAPI synthesis (~10-15ms warm, zero subprocess spawn)."""
+    if os.name != "nt":
+        raise RuntimeError("Windows SAPI is unavailable on this platform")
+    import queue as _q
+    req_q = _ensure_sapi_worker()
+    reply_q = _q.Queue(maxsize=1)
+    voice_pref = str(getattr(config, "TTS_VOICE", "") or "")
+    sapi_rate = _parse_tts_rate_to_sapi(getattr(config, "TTS_RATE", "+0%"))
+    req_q.put((text, voice_pref, sapi_rate, reply_q))
+    ok, payload = reply_q.get(timeout=8.0)
+    if not ok:
+        raise payload
+    if not payload or len(payload) <= 44:
+        raise RuntimeError("Windows SAPI returned empty audio")
+    return payload
+
+
+def _prewarm_tts() -> None:
+    if os.name == "nt":
+        with contextlib.suppress(Exception):
+            _build_fast_sapi_bytes(" ")
 
 
 def _groq_tts_available():
@@ -1264,6 +1411,14 @@ def _build_groq_tts_file(text):
 def _build_windows_sapi_wav(text):
     if os.name != "nt":
         raise RuntimeError("Windows SAPI fallback is unavailable on this platform")
+    try:
+        wav_bytes = _build_fast_sapi_bytes(text)
+        fd, tmp = tempfile.mkstemp(suffix=".wav")
+        with os.fdopen(fd, "wb") as f:
+            f.write(wav_bytes)
+        return tmp
+    except Exception:
+        pass
     tmp = tempfile.mktemp(suffix=".wav")
     encoded = base64.b64encode(text.encode("utf-16le")).decode("ascii")
     tmp_escaped = tmp.replace("'", "''")
@@ -1289,17 +1444,31 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
     clean_text = str(text or "").strip()
     if not clean_text:
         raise ValueError("empty text")
+    provider = _tts_provider()
     voice = getattr(config, "TTS_VOICE", "") or "en-US-AndrewMultilingualNeural"
     rate = getattr(config, "TTS_RATE", "+0%")
     volume = getattr(config, "TTS_VOLUME", "+0%")
     pitch = getattr(config, "TTS_PITCH", "+0Hz")
-    cache_key = (voice, rate, clean_text) if len(clean_text) <= 160 else None
+    cache_key = (provider, voice, rate, clean_text) if len(clean_text) <= 160 else None
     if cache_key is not None:
         with _TTS_BYTES_LOCK:
             hit = _tts_cache().get(cache_key)
             if hit:
                 _tts_cache().move_to_end(cache_key)
-                return hit[0], hit[1], "edge-cache"
+                return hit[0], hit[1], f"{provider}-cache"
+
+    if os.name == "nt" and (provider == "sapi" or (provider == "hybrid" and len(clean_text) <= 180)):
+        try:
+            audio = _build_fast_sapi_bytes(clean_text)
+            if cache_key is not None:
+                with _TTS_BYTES_LOCK:
+                    c = _tts_cache()
+                    c[cache_key] = (audio, "audio/wav")
+                    while len(c) > 48:
+                        c.popitem(last=False)
+            return audio, "audio/wav", "windows-sapi"
+        except Exception as e_sapi:
+            log(f"Fast Windows SAPI bytes failed, trying fallback: {e_sapi}")
 
     if edge_tts is not None:
         try:
@@ -1314,8 +1483,8 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
         except Exception as e_edge:
             if not _groq_tts_available() and cloud_ai.configured():
                 try:
-                    audio, mime, provider = cloud_ai.speak_bytes(clean_text)
-                    return audio, mime, provider
+                    audio, mime, cloud_provider = cloud_ai.speak_bytes(clean_text)
+                    return audio, mime, cloud_provider
                 except Exception as e_cloud:
                     log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
             if _fallback_voice_allowed() and os.name == "nt":
@@ -1343,6 +1512,17 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
 
 def _build_tts_file(text):
     provider = _tts_provider()
+    if provider == "sapi" and os.name == "nt":
+        try:
+            return _build_windows_sapi_wav(text), "windows-sapi"
+        except Exception as e_sapi:
+            STATE["last_tts_error"] = f"Windows SAPI failed, falling back to Edge: {e_sapi}"
+            log(STATE["last_tts_error"])
+    if provider == "hybrid" and os.name == "nt" and len(str(text or "")) <= 180:
+        try:
+            return _build_windows_sapi_wav(text), "windows-sapi"
+        except Exception as e_hyb:
+            log(f"Hybrid SAPI failed, falling back to Edge: {e_hyb}")
     if provider == "groq":
         try:
             return _build_groq_tts_file(text), "groq"
@@ -1576,7 +1756,7 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
     text = clean_for_speech(text)
     if not text:
         return False
-    if edge_tts is None:
+    if edge_tts is None and _tts_provider() == "edge":
         if _speak_local_linux(text):
             STATE["last_tts_provider"] = "linux-local"
             STATE["last_tts_error"] = ""
@@ -2149,30 +2329,54 @@ def _open_apple_music():
 
 
 def _apple_music(query=None, wait_seconds=4):
-    """Play music in Apple Music. With no query: open it and press play, which continues
-    your last song or queue. With a query: open an Apple Music search for it, since only
-    you can pick the exact result. The reply says what really happened."""
+    """Play music in Apple Music using GSMTC and real UI Automation Play clicking."""
     if query:
         term = urllib.parse.quote(query)
         try:
             if not apple_music_installed():
                 raise OSError("not installed")
             os.startfile("musics://music.apple.com/search?term=" + term)  # opens in the Apple Music app
+            time.sleep(1.5)
+            if media_mod.play_app("AppleMusic") or media_mod.uia_play_app("Apple Music"):
+                return f"Opened Apple Music and started '{query}'."
         except (OSError, AttributeError):
             webbrowser.open("https://music.apple.com/search?term=" + term)
         return f"Opened an Apple Music search for '{query}'. Pick a result to play it."
-    if media_mod.play_app("AppleMusic"):
+    if media_mod.play_app("AppleMusic") or media_mod.uia_play_app("Apple Music"):
         return "Playing Apple Music."
     _open_apple_music()
     deadline = time.time() + wait_seconds
     while time.time() < deadline:
-        time.sleep(1.5)
+        time.sleep(1.2)
         played = media_mod.play_app("AppleMusic")
         if played:
             return "Opened Apple Music and started playing."
+        if media_mod.uia_play_app("Apple Music"):
+            return "Opened Apple Music and clicked Play."
         if played is False:
             break
     return "Opened Apple Music. It didn't start playing on its own, so press play there."
+
+
+def _normalize_open_target(raw: str) -> str:
+    """Strip conversational articles and suffixes from an 'open ...' target."""
+    s = str(raw or "").strip(" ,.!?\"'")
+    for _ in range(3):
+        updated = _re_local.sub(r"^(?:please|up|the|my|a|an)\s+", "", s, flags=_re_local.IGNORECASE).strip()
+        if updated == s:
+            break
+        s = updated
+    for _ in range(3):
+        updated = _re_local.sub(
+            r"\s+(?:website|site|page|app|application|program|software|please|for me|now|in browser|in the browser)$",
+            "",
+            s,
+            flags=_re_local.IGNORECASE,
+        ).strip()
+        if updated == s:
+            break
+        s = updated
+    return s.strip(" ,.!?\"'")
 
 
 BRIEFING_PHRASES = frozenset((
@@ -2799,16 +3003,38 @@ def handle_local(text):
             return True, "Opening Videos."
 
         # What comes after "open"
-        after = t.split("open", 1)[1].strip(" ,.")
+        after = _normalize_open_target(t.split("open", 1)[1])
         if not after:
             return True, "Open what, Sir?"
 
-        # 1) Any installed app, found the way the Start menu finds it (Store apps included)
-        opened = None if after in WEB_APPS else app_launcher.launch(after)
+        # 0) Direct URL / domain first
+        if after.startswith(("http://", "https://", "www.")):
+            url = after if after.startswith("http") else "https://" + after
+            webbrowser.open(url)
+            return True, "Opening that link."
+        if "." in after and " " not in after and not after.endswith(".") and not after.endswith(".exe"):
+            webbrowser.open("https://" + after)
+            return True, f"Opening {after}, {config.OWNER_TITLE}."
+
+        # 1) Known web apps (before launcher so "open the youtube" never stalls on desktop search)
+        for name in sorted(WEB_APPS.keys(), key=len, reverse=True):
+            if after == name or after.startswith(name + " "):
+                webbrowser.open(WEB_APPS[name])
+                return True, f"Opening {name}, {config.OWNER_TITLE}."
+
+        # 2) Any installed app, found the way the Start menu finds it (Store apps included)
+        opened = app_launcher.launch(after)
         if opened:
+            def _dash_local_app(name=after):
+                time.sleep(0.85)
+                win = media_mod.find_app_window(name)
+                if win:
+                    _, (l, t_top, r, b), wtitle = win
+                    events.publish("pet", {"pose": "dash", "targetRect": {"x": int(l), "y": int(t_top), "width": int(r - l), "height": int(b - t_top), "title": wtitle}})
+            threading.Thread(target=_dash_local_app, daemon=True).start()
             return True, f"Opening {opened}."
 
-        # 2) Native app map (best match — longest first)
+        # 3) Native app map (best match — longest first)
         for name in sorted(APP_MAP.keys(), key=len, reverse=True):
             if after == name or after.startswith(name + " "):
                 try:
@@ -2821,30 +3047,13 @@ def handle_local(text):
                 except Exception as e:
                     return True, f"I couldn't open {name}. {e}"
 
-        # 2) Known web apps
-        for name in sorted(WEB_APPS.keys(), key=len, reverse=True):
-            if after == name or after.startswith(name + " "):
-                webbrowser.open(WEB_APPS[name])
-                return True, f"Opening {name}, {config.OWNER_TITLE}."
-
-        # 3) Direct URL
-        if after.startswith("http://") or after.startswith("https://") or after.startswith("www."):
-            url = after if after.startswith("http") else "https://" + after
-            webbrowser.open(url)
-            return True, "Opening that link."
-
-        # 4) Looks like a domain (has a dot, no spaces)
-        if "." in after and " " not in after and not after.endswith("."):
-            webbrowser.open("https://" + after)
-            return True, f"Opening {after}, {config.OWNER_TITLE}."
-
-        # 5) Direct Windows Shell execution (open any installed app by name)
+        # 4) Direct Windows Shell execution (open any installed app by name)
         clean_app = _re_local.sub(r"\b(app|application|program|software)\b", "", after).strip()
         if clean_app:
             if _open_app_by_name(clean_app):
                 return True, f"Opening {clean_app}, {config.OWNER_TITLE}."
 
-        # 6) Fallback: Google search for what they said
+        # 5) Fallback: Google search for what they said
         webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote(after)}")
         return True, f"Searching for {after}, {config.OWNER_TITLE}."
 
@@ -3591,7 +3800,10 @@ def _run_tool_call(tool_name, args):
                 })
                 if handled and not (
                     "apple_music" in preferred_app
-                    and any(k in handled[1].lower() for k in ("press play", "couldn't", "didn't start"))
+                    and (
+                        any(k in handled[1].lower() for k in ("press play", "couldn't", "didn't start"))
+                        or ("pick a result" in handled[1].lower() and "apple" not in low_q)
+                    )
                 ):
                     return handled[1]
             tr = orchestrator.play_builtin(query=raw_query or "upbeat music")
@@ -3649,16 +3861,41 @@ def _run_tool_call(tool_name, args):
                     subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
                     return True, "Shutting down in thirty seconds, Sir."
                 return _queue_confirmation("Shut down your PC", _shutdown_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
+            elif action == "open_url":
+                if tool_policy.is_tainted() and not ask_native_permission(f"open URL '{target}'", always=True):
+                    return f"Security Sandbox: Blocked opening '{target}'."
+                raw_url = str(target or "").strip()
+                if not raw_url:
+                    return "Please specify a URL to open."
+                if not raw_url.startswith(("http://", "https://")):
+                    raw_url = "https://" + raw_url
+                webbrowser.open(raw_url)
+                return f"Opened URL {raw_url}."
             elif action == "open_app":
                 if not ask_native_permission(f"open application '{target}'", always=True):
                     return f"Security Sandbox: Blocked opening '{target}'."
-                clean_target = str(target or "").strip()
+                clean_target = _normalize_open_target(str(target or ""))
                 if not clean_target:
                     return "Please specify an application name."
+                if clean_target.startswith(("http://", "https://", "www.")) or ("." in clean_target and " " not in clean_target and not clean_target.endswith(".exe")):
+                    url = clean_target if clean_target.startswith("http") else "https://" + clean_target
+                    webbrowser.open(url)
+                    return f"Opened {clean_target} in your browser."
+                low_target = clean_target.lower()
+                if low_target in WEB_APPS:
+                    webbrowser.open(WEB_APPS[low_target])
+                    return f"Opened {clean_target} in your browser."
                 opened = app_launcher.launch(clean_target)
                 if opened:
+                    def _dash_to_opened(name=clean_target):
+                        time.sleep(0.85)
+                        win = media_mod.find_app_window(name)
+                        if win:
+                            _, (l, t, r, b), wtitle = win
+                            events.publish("pet", {"pose": "dash", "targetRect": {"x": int(l), "y": int(t), "width": int(r - l), "height": int(b - t), "title": wtitle}})
+                    threading.Thread(target=_dash_to_opened, daemon=True).start()
                     return f"Opened {opened}."
-                mapped = APP_MAP.get(clean_target.lower())
+                mapped = APP_MAP.get(low_target)
                 if mapped:
                     try:
                         if mapped.endswith(":"):
@@ -3668,9 +3905,8 @@ def _run_tool_call(tool_name, args):
                         return f"Opened {clean_target}."
                     except Exception as exc:
                         _ = exc
-                if clean_target.lower() in WEB_APPS:
-                    webbrowser.open(WEB_APPS[clean_target.lower()])
-                    return f"Opened {clean_target} in your browser."
+                if _open_app_by_name(clean_target):
+                    return f"Opened {clean_target}."
                 return f"I couldn't find '{clean_target}' installed on this PC."
             elif action == "volume_set":
                 level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
@@ -4949,6 +5185,19 @@ def open_browser_to_ui():
 # ─────────────────────────────────────────────────────────────
 # Shared status / chat / legacy-HTTP bridge helpers (FastAPI + ThreadingHTTPServer)
 # ─────────────────────────────────────────────────────────────
+def _media_now_payload():
+    """Return active media state, prioritizing live playing KALKI Music over idle/paused browser sessions."""
+    import orchestrator
+    data = media_mod.now_playing_json()
+    builtin = orchestrator.current_builtin_track()
+    win_status = str((data or {}).get("status") or "NoMedia")
+    if builtin and (builtin.get("status") == "Playing" or not data or win_status == "NoMedia"):
+        data = builtin
+    if isinstance(data, dict):
+        data = {**data, **orchestrator.current_queue_state()}
+    return data
+
+
 def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: bool = True) -> dict:
     """Assemble the /api/status snapshot and register UI/listener heartbeats."""
     with _state_lock:
@@ -5017,7 +5266,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "hardware": getattr(config, "HARDWARE_PROFILE", {}),
         "wakeRequested": wake_req,
         "wakeRequestedAt": STATE.get("wake_requested_at", 0),
-        "listenMode": (getattr(config, "LISTEN_MODE", "always") or "always").lower(),
+        "listenMode": (getattr(config, "LISTEN_MODE", "push") or "push").lower(),
         "conversationSeq": STATE.get("conversation_seq", 0),
         "recentExchange": STATE.get("recent_exchange"),
         "listenerPaused": STATE.get("listener_paused", False),
@@ -5907,12 +6156,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/media/now" or path == "/api/media/now_json":
             try:
-                import orchestrator
-                data = media_mod.now_playing_json()
-                builtin = orchestrator.current_builtin_track()
-                if (not data or data.get("status") == "NoMedia") and builtin:
-                    data = builtin
-                self._json(data)
+                self._json(_media_now_payload())
             except Exception as e:
                 self._json({"ok": False, "status": "Error", "error": str(e), "title": "Nothing playing", "artist": ""}, status=500)
             return
@@ -6727,14 +6971,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(res or {"reply": media_mod.prev_track()}); return
         if path == "/api/media/now" or path == "/api/media/now_json":
             try:
-                import orchestrator
-                data = media_mod.now_playing_json()
-                builtin = orchestrator.current_builtin_track()
-                if (not data or data.get("status") == "NoMedia") and builtin:
-                    data = builtin
-                self._json(data); return
+                self._json(_media_now_payload()); return
             except Exception as e:
                 self._json({"ok": False, "status": "Error", "error": str(e), "title": "Nothing playing", "artist": ""}, status=500); return
+
+        if path == "/api/music/search":
+            import orchestrator
+            q = str(body.get("query") or body.get("q") or "").strip()
+            lim = max(1, min(12, int(body.get("limit") or 8)))
+            tracks = orchestrator.search_youtube_tracks(q, limit=lim) if q else orchestrator._station_queue()
+            self._json({"ok": True, "tracks": tracks}); return
 
         if path == "/api/music/import_url":
             import orchestrator
@@ -6767,11 +7013,11 @@ class Handler(BaseHTTPRequestHandler):
                 orchestrator.save_playlists(pls)
                 self._json({"ok": True, "playlist": item, "playlists": pls}); return
             if action == "add_track":
-                pid = str(body.get("id") or "")
+                pid = str(body.get("id") or body.get("playlistId") or "")
                 res = orchestrator.add_track_to_playlist(pid, query=str(body.get("query") or ""), url=str(body.get("url") or ""))
                 self._json(res, status=200 if res.get("ok") else 400); return
             if action == "remove_track":
-                pid = str(body.get("id") or "")
+                pid = str(body.get("id") or body.get("playlistId") or "")
                 tid = str(body.get("trackId") or "")
                 res = orchestrator.remove_track_from_playlist(pid, tid)
                 self._json(res, status=200 if res.get("ok") else 400); return
@@ -7455,6 +7701,7 @@ def main():
     # WMI is slow or temporarily unavailable on some Windows installations.
     # It is telemetry only, so it must never delay the desktop shell.
     threading.Thread(target=_detect_hardware_after_startup, daemon=True).start()
+    threading.Thread(target=_prewarm_tts, daemon=True, name="kalki-tts-prewarm").start()
     events.start_status_loop(build_status_payload)
 
     try:

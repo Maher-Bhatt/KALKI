@@ -79,6 +79,7 @@ function MainApp() {
     const syncPrefs = (p: Prefs) => {
       setPrefs(p)
       document.documentElement.dataset.theme = p.theme === 'light' ? 'light' : 'dark'
+      document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
     }
     void k.prefs.get().then(syncPrefs)
     const offPrefs = k.prefs.onChange(syncPrefs)

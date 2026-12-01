@@ -216,6 +216,23 @@ def create_app() -> FastAPI:
         import screen_guide
         return {"ok": True, **screen_guide.guide.stop(reason="user")}
 
+    @app.post("/api/guide/click_step")
+    async def guide_click_step_route(request: Request) -> Response:
+        import screen_guide
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        bounds = body.get("displayBounds") if isinstance(body, dict) and isinstance(body.get("displayBounds"), dict) else None
+        snap = await anyio.to_thread.run_sync(lambda: screen_guide.guide.click_current_step(display_bounds=bounds))
+        return JSONResponse(snap, status_code=200 if snap.get("ok") else 400)
+
+    @app.get("/api/system/foreground_rect")
+    async def system_foreground_rect_route() -> Dict[str, Any]:
+        import media_mod
+        return await anyio.to_thread.run_sync(media_mod.foreground_window_rect)
+
     @app.post("/api/security/check_link")
     async def security_check_link_route(request: Request) -> Response:
         import webscan
@@ -279,7 +296,8 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": "No stream available"}, status_code=404)
 
         target_url = info["url"]
-        req_headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        req_headers = dict(info.get("headers") or {})
+        req_headers.setdefault("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
         rng = request.headers.get("range") if request else None
         if rng:
             req_headers["Range"] = rng
