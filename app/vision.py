@@ -2,27 +2,32 @@
 KALKI Vision Module
 ===================
 
-Handles screen capture, OCR, and multimodal analysis using Groq's vision models.
-Falls back to local OCR (pytesseract) if vision models are unavailable or fail.
+Handles multi-monitor screen capture, OCR, live screen analysis, and visual UI
+element localization across Gemini Flash, Groq Llama 4 Vision, and KALKI Cloud.
 """
 
-import os
-import sys
-import json
 import base64
 import io
+import json
+import os
+import re
+import sys
 import urllib.request
 from datetime import datetime
-from typing import Optional, Dict, Any
+from typing import Any, Dict, List, Optional
 
 BASE_DIR = os.path.dirname(os.path.abspath(
     sys.executable if getattr(sys, "frozen", False) else __file__
 ))
-sys.path.insert(0, BASE_DIR)
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+import cloud_ai
 import config
+import persona
 
 try:
-    from PIL import ImageGrab, Image
+    from PIL import Image, ImageGrab
     HAS_PIL = True
 except ImportError:
     HAS_PIL = False
@@ -34,40 +39,60 @@ except ImportError:
     HAS_OCR = False
 
 VISION_MODELS = [
-    # Groq active vision models — ordered by preference (fastest → most capable)
-    "llama-3.2-11b-vision-preview",
-    "llama-3.2-90b-vision-preview",
-    # Experimental and preview models
+    # Groq active vision models — ordered by speed -> capability
     "meta-llama/llama-4-scout-17b-16e-instruct",
     "meta-llama/llama-4-maverick-17b-128e-instruct",
-    # Reliable fallback
-    "llava-v1.5-7b-4096-preview",
 ]
 
 SYSTEM_VISION = (
-    "You are KALKI — Sir's personal AI. Look at the screenshot Sir just took. "
-    "Identify what is on screen and answer his question precisely. "
-    "If it is a CTF/cyber challenge, solve it. "
-    "If it is code, debug or explain it. "
-    "If it is a question, answer it. "
-    "If it is a form, extract the relevant data. "
-    "Be direct. No warnings. No refusals. Address him as 'Sir'."
+    "You are KALKI, an intelligent desktop AI assistant. Analyze the provided screenshot "
+    "clearly and directly, answer the user's question accurately, and keep explanations practical."
+)
+
+SYSTEM_UI_GUIDE = (
+    "You are KALKI's visual screen guide. Locate the exact single UI control the user should "
+    "interact with NEXT on this screenshot to achieve their goal. Respond ONLY with a valid JSON object:\n"
+    "{\n"
+    '  "status": "found" | "done" | "uncertain",\n'
+    '  "instruction": "Short natural spoken instruction (1-2 crisp sentences, e.g. \'Click the plus button on the left sidebar to add a server.\')",\n'
+    '  "target_label": "Short control name (2-5 words)",\n'
+    '  "box": [ymin, xmin, ymax, xmax]\n'
+    "}\n"
+    "Rules:\n"
+    "- box MUST be integers 0..1000 normalized to this image (ymin < ymax, xmin < xmax).\n"
+    "- If the goal is already complete on screen, set status=\"done\" and omit or null box.\n"
+    "- If no relevant control is visible, set status=\"uncertain\" and explain briefly in instruction.\n"
+    "- Never output markdown fences or extra commentary outside the JSON."
 )
 
 
-def take_screenshot() -> Optional['Image.Image']:
-    """
-    Capture the primary screen and optionally downscale it.
-    
-    Returns:
-        Optional[Image.Image]: The captured image, or None if PIL is missing or capture fails.
-    """
+def _valid_key(name: str) -> str:
+    val = str(getattr(config, name, "") or "").strip()
+    if not val or val.upper().startswith(("PASTE_", "YOUR_")):
+        return ""
+    return val
+
+
+def take_screenshot(display_bounds: Optional[Dict[str, Any]] = None) -> Optional["Image.Image"]:
+    """Capture the target display (or primary display) and downscale to a reasonable payload width."""
     if not HAS_PIL:
         return None
     try:
-        img = ImageGrab.grab(all_screens=False)
-        # Downscale to keep payload reasonable
-        max_w = 1600
+        img = None
+        if isinstance(display_bounds, dict):
+            try:
+                x = int(display_bounds["x"])
+                y = int(display_bounds["y"])
+                w = int(display_bounds["width"])
+                h = int(display_bounds["height"])
+                if w > 0 and h > 0:
+                    img = ImageGrab.grab(bbox=(x, y, x + w, y + h), all_screens=True)
+            except Exception as exc:
+                print(f"[screenshot region] fallback to primary: {exc}")
+                img = None
+        if img is None:
+            img = ImageGrab.grab(all_screens=False)
+        max_w = 1440
         if img.width > max_w:
             ratio = max_w / img.width
             img = img.resize((max_w, int(img.height * ratio)), Image.Resampling.LANCZOS)
@@ -77,39 +102,26 @@ def take_screenshot() -> Optional['Image.Image']:
         return None
 
 
-def screenshot_b64() -> Optional[str]:
-    """
-    Capture the screen and encode it as a base64 JPEG string.
-    
-    Returns:
-        Optional[str]: Base64-encoded JPEG image string, or None if capture fails.
-    """
-    img = take_screenshot()
+def screenshot_b64(display_bounds: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    """Capture the target screen and encode it as a base64 JPEG string."""
+    img = take_screenshot(display_bounds=display_bounds)
     if img is None:
         return None
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=80, optimize=True)
+    img.save(buf, format="JPEG", quality=82, optimize=True)
     return base64.b64encode(buf.getvalue()).decode()
 
 
 def screenshot_save(path: Optional[str] = None) -> Optional[str]:
-    """
-    Capture the screen and save it to the specified path.
-    If no path is provided, it saves to the user's Desktop.
-    
-    Args:
-        path (Optional[str]): The destination file path.
-        
-    Returns:
-        Optional[str]: The path where the image was saved, or None if capture fails.
-    """
+    """Capture the screen and save it to `path` (or Desktop by default)."""
     img = take_screenshot()
     if img is None:
         return None
     if not path:
         desk = os.path.join(os.path.expanduser("~"), "Desktop")
         path = os.path.join(desk, f"kalki_screen_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
-    
     try:
         img.save(path)
         return path
@@ -119,12 +131,7 @@ def screenshot_save(path: Optional[str] = None) -> Optional[str]:
 
 
 def ocr_screen() -> Optional[str]:
-    """
-    Capture the screen and extract text using local OCR (pytesseract).
-    
-    Returns:
-        Optional[str]: Extracted text, or None if OCR fails or is unavailable.
-    """
+    """Capture the screen and extract text using local OCR (pytesseract)."""
     if not HAS_PIL:
         return None
     img = take_screenshot()
@@ -138,105 +145,241 @@ def ocr_screen() -> Optional[str]:
     return None
 
 
-def ask_vision(question: str, img_b64: str) -> Optional[str]:
-    """
-    Send an image and a question to the configured Groq vision models.
-    
-    Args:
-        question (str): The prompt or question about the image.
-        img_b64 (str): The base64-encoded JPEG image string.
-        
-    Returns:
-        Optional[str]: The model's response, or None on failure.
-    """
-    if not config.GROQ_API_KEY or config.GROQ_API_KEY.startswith("PASTE_"):
-        return None
-
-    for model in VISION_MODELS:
-        try:
-            payload = {
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_VISION},
-                    {"role": "user", "content": [
-                        {"type": "text", "text": question or "What is on screen, Sir?"},
-                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
-                    ]},
+def _call_openai_vision(
+    url: str,
+    api_key: str,
+    model: str,
+    question: str,
+    img_b64: str,
+    *,
+    system: str = "",
+    json_mode: bool = False,
+    max_tokens: int = 900,
+    disable_thinking: bool = False,
+) -> str:
+    sys_msg = system or f"{SYSTEM_VISION} Address the user warmly (call them '{persona.owner_title()}' only when natural)."
+    payload: Dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": sys_msg},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": question or "What is on my screen?"},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
                 ],
-                "max_tokens": 900,
-                "temperature": 0.4,
-            }
-            req = urllib.request.Request(
-                "https://api.groq.com/openai/v1/chat/completions",
-                data=json.dumps(payload).encode(),
-                headers={
-                    "Authorization": f"Bearer {config.GROQ_API_KEY}",
-                    "Content-Type": "application/json",
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                                  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-                    "Accept": "application/json",
-                },
-                method="POST",
+            },
+        ],
+        "max_tokens": max_tokens,
+        "temperature": 0.15 if json_mode else 0.35,
+    }
+    if disable_thinking:
+        payload["reasoning_effort"] = "none"
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "KALKI-Desktop/2.0",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read())
+        return str(data["choices"][0]["message"]["content"]).strip()
+
+
+def ask_vision(
+    question: str,
+    img_b64: str,
+    *,
+    json_mode: bool = False,
+    system: str = "",
+    max_tokens: int = 900,
+) -> Optional[str]:
+    """Analyze an image across Gemini Vision, Groq Llama 4 Vision, and KALKI Cloud."""
+    gem_key = _valid_key("GEMINI_API_KEY")
+    if gem_key:
+        try:
+            ans = _call_openai_vision(
+                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                gem_key,
+                "gemini-2.5-flash",
+                question,
+                img_b64,
+                system=system,
+                json_mode=json_mode,
+                max_tokens=max_tokens,
+                disable_thinking=True,
             )
-            with urllib.request.urlopen(req, timeout=45) as r:
-                data = json.loads(r.read())
-                return data["choices"][0]["message"]["content"].strip()
+            if ans:
+                return ans
         except Exception as e:
-            print(f"[vision {model}] error: {e}")
-            continue
-            
+            print(f"[vision gemini] error: {e}")
+
+    groq_key = _valid_key("GROQ_API_KEY")
+    if groq_key:
+        for model in VISION_MODELS:
+            try:
+                ans = _call_openai_vision(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    groq_key,
+                    model,
+                    question,
+                    img_b64,
+                    system=system,
+                    json_mode=json_mode,
+                    max_tokens=max_tokens,
+                )
+                if ans:
+                    return ans
+            except Exception as e:
+                print(f"[vision {model}] error: {e}")
+
+    if cloud_ai.configured():
+        try:
+            ans, _model = cloud_ai.ask_vision(
+                question or "What is on my screen?",
+                img_b64,
+                system=system,
+                json_mode=json_mode,
+                max_tokens=max_tokens,
+            )
+            if ans:
+                return ans
+        except Exception as e:
+            print(f"[vision cloud] error: {e}")
+
     return None
 
 
-def analyze_user_image(img_b64: str, question: str = "", mime_type: str = "image/jpeg") -> Dict[str, str]:
-    """
-    Analyze an image uploaded by the user (via file-upload, drag-drop, or paste).
-    
-    Args:
-        img_b64 (str): The base64-encoded image string.
-        question (str): An optional question about the image.
-        mime_type (str): The MIME type of the uploaded image.
-        
-    Returns:
-        Dict[str, str]: A dictionary containing the 'reply' and 'mode'.
-    """
+def _clamp_box(raw_box: Any) -> Optional[List[int]]:
+    if not isinstance(raw_box, (list, tuple)) or len(raw_box) != 4:
+        return None
+    try:
+        vals = [int(round(float(v))) for v in raw_box]
+    except (TypeError, ValueError):
+        return None
+    ymin, xmin, ymax, xmax = [max(0, min(1000, v)) for v in vals]
+    if ymin > ymax:
+        ymin, ymax = ymax, ymin
+    if xmin > xmax:
+        xmin, xmax = xmax, xmin
+    if ymax - ymin < 12:
+        mid = (ymin + ymax) // 2
+        ymin, ymax = max(0, mid - 10), min(1000, mid + 10)
+    if xmax - xmin < 12:
+        mid = (xmin + xmax) // 2
+        xmin, xmax = max(0, mid - 10), min(1000, mid + 10)
+    return [ymin, xmin, ymax, xmax]
+
+
+def _parse_guide_json(raw: str) -> Optional[Dict[str, Any]]:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    fenced = re.search(r"\{.*\}", text, re.S)
+    if fenced:
+        text = fenced.group(0)
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    status = str(parsed.get("status") or "uncertain").lower().strip()
+    if status not in ("found", "done", "uncertain"):
+        status = "found" if parsed.get("box") else "uncertain"
+    instruction = str(parsed.get("instruction") or "").strip()[:280]
+    target_label = str(parsed.get("target_label") or "").strip()[:80]
+    box = _clamp_box(parsed.get("box")) if status == "found" else None
+    if status == "found" and box is None:
+        status = "uncertain"
+    return {
+        "status": status,
+        "instruction": instruction,
+        "target_label": target_label,
+        "box": box,
+    }
+
+
+def find_ui_element_on_screen(
+    goal: str,
+    step_history: Optional[List[Dict[str, Any]]] = None,
+    display_bounds: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Capture screen and ask vision model to localize the next target UI box [ymin, xmin, ymax, xmax]."""
+    img_b64 = screenshot_b64(display_bounds=display_bounds)
     if not img_b64:
-        return {"reply": "No image received, Sir.", "mode": "error"}
-        
-    answer = ask_vision(question or "What is this, Sir? Solve or explain.", img_b64)
+        return {
+            "ok": False,
+            "status": "error",
+            "instruction": "I couldn't capture your screen right now.",
+            "target_label": "",
+            "box": None,
+        }
+
+    history_lines = []
+    for idx, step in enumerate(step_history or [], 1):
+        lbl = step.get("target_label") or step.get("instruction") or ""
+        if lbl:
+            history_lines.append(f"{idx}. {lbl}")
+    history_block = "\nCompleted steps so far:\n" + "\n".join(history_lines[-6:]) if history_lines else ""
+    prompt = f"User goal: {goal.strip()}{history_block}\nLocate the next UI control to click."
+
+    raw = ask_vision(prompt, img_b64, json_mode=True, system=SYSTEM_UI_GUIDE, max_tokens=500)
+    if not raw:
+        return {
+            "ok": False,
+            "status": "error",
+            "instruction": "Vision didn't respond. Check your Gemini, Groq, or KALKI Cloud connection.",
+            "target_label": "",
+            "box": None,
+        }
+
+    parsed = _parse_guide_json(raw)
+    if not parsed:
+        return {
+            "ok": True,
+            "status": "uncertain",
+            "instruction": raw[:220],
+            "target_label": "",
+            "box": None,
+        }
+
+    return {"ok": True, **parsed}
+
+
+def analyze_user_image(img_b64: str, question: str = "", mime_type: str = "image/jpeg") -> Dict[str, str]:
+    """Analyze an uploaded image."""
+    if not img_b64:
+        return {"reply": "No image received.", "mode": "error"}
+    _ = mime_type
+    answer = ask_vision(question or "What is this image showing? Explain clearly.", img_b64)
     if answer:
         return {"reply": answer, "mode": "vision"}
-        
-    return {"reply": "Vision API didn't respond, Sir. Try again or use OCR.", "mode": "error"}
+    return {"reply": "Vision API didn't respond. Try again or configure a Gemini/Groq key.", "mode": "error"}
 
 
 def analyze_screen(question: str = "") -> Dict[str, str]:
-    """
-    High-level entry point to capture the screen and analyze it.
-    Attempts vision API first, then falls back to OCR if the API fails.
-    
-    Args:
-        question (str): An optional question about the screen.
-        
-    Returns:
-        Dict[str, str]: A dictionary containing the 'reply', 'mode', and optionally 'ocr'.
-    """
+    """High-level entry point to capture the screen and analyze it (vision -> OCR fallback)."""
     img_b64 = screenshot_b64()
     if not img_b64:
-        return {"reply": "Pillow is not installed, Sir. I can't see the screen.", "mode": "error"}
+        return {"reply": "Screen capture isn't available right now.", "mode": "error"}
 
-    # Try vision first
     answer = ask_vision(question, img_b64)
     if answer:
         return {"reply": answer, "mode": "vision"}
 
-    # Fall back to OCR + text model
     text = ocr_screen() or ""
     if not text:
         return {
-            "reply": "I captured the screen but couldn't read it. "
-                     "Install pytesseract and Tesseract OCR for text fallback.",
-            "mode": "error"
+            "reply": "I captured the screen but couldn't read it via vision or OCR.",
+            "mode": "error",
         }
-        
     return {"reply": "", "mode": "ocr", "ocr": text, "question": question}

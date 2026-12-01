@@ -415,6 +415,28 @@ def add_track_to_playlist(playlist_id: str, query: str = "", url: str = "") -> D
     return {"ok": True, "track": tr, "playlist": target, "playlists": playlists}
 
 
+def remove_track_from_playlist(playlist_id: str, track_id: str) -> Dict[str, Any]:
+    """Remove a single track by ID from an existing playlist."""
+    playlists = load_playlists()
+    target = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if target is None:
+        return {"ok": False, "error": "Playlist not found"}
+    before = list(target.get("tracks") or [])
+    after = [t for t in before if str(t.get("id") or "") != track_id]
+    if len(after) == len(before):
+        return {"ok": False, "error": "Track not found"}
+    target["tracks"] = after
+    save_playlists(playlists)
+    return {"ok": True, "playlist": target, "playlists": playlists}
+
+
+def set_music_volume(level: int) -> Dict[str, Any]:
+    """Broadcast music volume change (0..100) to the persistent player."""
+    vol = max(0, min(100, int(level)))
+    events.publish("music", {"action": "volume", "volume": vol})
+    return {"ok": True, "volume": vol}
+
+
 def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: str = "", playlist_id: str = "") -> Dict[str, Any]:
     global _active_queue, _active_index
     queue: List[Dict[str, str]] = []
@@ -614,6 +636,56 @@ def is_quiet_now() -> bool:
     if getattr(config, "QUIET_ON_FULLSCREEN", True) and is_windows_fullscreen_busy():
         return True
     return False
+
+
+_audio_url_lock = threading.Lock()
+_audio_url_cache: Dict[str, Tuple[float, str, str]] = {}  # video_id -> (expires_at, direct_url, mime)
+
+BUILTIN_AUDIO_FALLBACKS: List[Dict[str, str]] = [
+    {"url": "https://ice1.somafm.com/groovesalad-128-mp3", "mime": "audio/mpeg"},
+    {"url": "https://ice1.somafm.com/beatblender-128-mp3", "mime": "audio/mpeg"},
+    {"url": "https://ice1.somafm.com/lush-128-mp3", "mime": "audio/mpeg"},
+    {"url": "https://ice1.somafm.com/defcon-128-mp3", "mime": "audio/mpeg"},
+]
+
+
+def resolve_audio_stream_info(video_id: str) -> Optional[Dict[str, str]]:
+    """Resolve a direct playable audio URL via yt_dlp (90 min TTL), with reliable radio stream fallback."""
+    vid = re.sub(r"[^A-Za-z0-9_-]", "", str(video_id or "").strip())[:16]
+    if not vid:
+        fb = BUILTIN_AUDIO_FALLBACKS[0]
+        return {"url": fb["url"], "mime": fb["mime"], "source": "radio-fallback"}
+
+    now = time.time()
+    with _audio_url_lock:
+        hit = _audio_url_cache.get(vid)
+        if hit and now < hit[0]:
+            return {"url": hit[1], "mime": hit[2], "source": "yt-dlp-cache"}
+
+    try:
+        import yt_dlp
+        opts = {
+            "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "extract_flat": False,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+        direct_url = str((info or {}).get("url") or "").strip()
+        if direct_url.startswith(("http://", "https://")):
+            ext = str((info or {}).get("ext") or "m4a").lower()
+            mime = "audio/mp4" if ext in ("m4a", "mp4") else "audio/webm" if ext == "webm" else "audio/mpeg"
+            with _audio_url_lock:
+                _audio_url_cache[vid] = (now + 5400, direct_url, mime)
+            return {"url": direct_url, "mime": mime, "source": "yt-dlp"}
+    except Exception as exc:
+        _ = exc
+
+    idx = abs(hash(vid)) % len(BUILTIN_AUDIO_FALLBACKS)
+    fb = BUILTIN_AUDIO_FALLBACKS[idx]
+    return {"url": fb["url"], "mime": fb["mime"], "source": "radio-fallback"}
 
 
 def allow_proactive_sound(now_ts: Optional[float] = None, max_per_minute: int = 3) -> bool:

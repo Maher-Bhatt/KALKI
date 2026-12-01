@@ -27,9 +27,10 @@ const kalki = {
     onFrame: (fn: Listener<unknown>) => subscribe('kalki:chat:frame', fn),
     onEnd: (fn: Listener<unknown>) => subscribe('kalki:chat:end', fn),
   },
-  openClassic: (route?: string) => ipcRenderer.invoke('kalki:openClassic', route ?? ''),
+  openExternal: (url: string) => ipcRenderer.invoke('kalki:openExternal', url),
   showMain: (route?: string) => ipcRenderer.invoke('kalki:showMain', route ?? ''),
   onRoute: (fn: Listener<string>) => subscribe('kalki:route', fn),
+  onAppOpened: (fn: Listener<{ reason: 'boot' | 'reopen'; hiddenDurationSec: number }>) => subscribe('kalki:appOpened', fn),
 
   prefs: {
     get: () => ipcRenderer.invoke('kalki:prefs'),
@@ -88,6 +89,7 @@ const kalki = {
     toggle: () => ipcRenderer.send('voice:toggle'),
     ask: (id: string, body: unknown) => ipcRenderer.invoke('kalki:voice:ask', id, body),
     stop: (id?: string) => ipcRenderer.invoke('kalki:voice:stop', id),
+    speak: (text: string) => ipcRenderer.invoke('kalki:voice:speak', text),
     onToken: (fn: Listener<{ id: string; token: string }>) => subscribe('kalki:voice:token', fn),
     onState: (fn: Listener<unknown>) => subscribe('voice:state', fn),
     onPttDown: (fn: Listener<void>) => subscribe('ptt:down', fn),
@@ -104,6 +106,13 @@ const kalki = {
     get: () => ipcRenderer.invoke('kalki:diagnostics:get'),
     openFolder: () => ipcRenderer.invoke('kalki:diagnostics:openFolder'),
     clear: () => ipcRenderer.invoke('kalki:diagnostics:clear'),
+  },
+  guide: {
+    getState: () => ipcRenderer.invoke('kalki:guide:getState'),
+    start: (goal: string) => ipcRenderer.invoke('kalki:guide:start', goal),
+    next: () => ipcRenderer.invoke('kalki:guide:next'),
+    stop: () => ipcRenderer.invoke('kalki:guide:stop'),
+    onState: (fn: Listener<unknown>) => subscribe('guide:state', fn),
   },
 }
 

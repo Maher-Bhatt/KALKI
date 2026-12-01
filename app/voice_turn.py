@@ -12,6 +12,7 @@ Speech to text, in order of preference:
 """
 
 import base64
+import contextlib
 import io
 import json
 import os
@@ -32,12 +33,17 @@ VOICE_STYLE = ("This is a spoken conversation in KALKI's voice mode. Reply the w
                "Ask a short follow-up only when it really helps.")
 
 _build_tts_file: Optional[Callable[[str], Tuple[str, str]]] = None
+_build_tts_bytes: Optional[Callable[[str], Tuple[bytes, str, str]]] = None
 _log: Callable[[str], None] = lambda m: None
 
 
-def configure(build_tts_file: Callable[[str], Tuple[str, str]], log: Callable[[str], None]) -> None:
-    global _build_tts_file, _log
-    _build_tts_file, _log = build_tts_file, log
+def configure(
+    build_tts_file: Callable[[str], Tuple[str, str]],
+    log: Callable[[str], None],
+    build_tts_bytes: Optional[Callable[[str], Tuple[bytes, str, str]]] = None,
+) -> None:
+    global _build_tts_file, _log, _build_tts_bytes
+    _build_tts_file, _log, _build_tts_bytes = build_tts_file, log, build_tts_bytes
 
 
 def _key(name: str) -> str:
@@ -108,24 +114,57 @@ def transcribe(wav: bytes, prompt: str = "KALKI") -> Dict[str, Any]:
     return {"ok": False, "error": "KALKI couldn't turn that into text (" + "; ".join(tried) + ")."}
 
 
-def speech_audio(text: str) -> Dict[str, Any]:
-    """MP3 of KALKI's voice saying `text`, for the app to play."""
+def speech_audio_bytes(text: str) -> Tuple[Optional[bytes], str, str, str]:
+    """Raw audio bytes for KALKI's voice saying `text` -> (bytes|None, mime, provider, error)."""
+    clean = str(text or "").strip()[:1500]
+    if not clean:
+        return None, "audio/mpeg", "", "text required"
+    if _build_tts_bytes:
+        try:
+            data, mime, provider = _build_tts_bytes(clean)
+            return data, mime, provider, ""
+        except Exception as e:
+            return None, "audio/mpeg", "", str(e)
     if not _build_tts_file:
-        return {"ok": False, "error": "Speech isn't set up."}
+        return None, "audio/mpeg", "", "Speech isn't set up."
     path = None
     try:
-        path, provider = _build_tts_file(text)
+        path, provider = _build_tts_file(clean)
         with open(path, "rb") as f:
             data = f.read()
-        return {"ok": True, "audio": base64.b64encode(data).decode("ascii"), "mime": "audio/mpeg", "provider": provider}
+        mime = "audio/wav" if path.lower().endswith(".wav") else "audio/mpeg"
+        return data, mime, provider, ""
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        return None, "audio/mpeg", "", str(e)
     finally:
         if path:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(path)
-            except OSError:
-                pass
+
+
+def speech_audio(text: str) -> Dict[str, Any]:
+    """Base64 MP3/WAV JSON payload for legacy callers."""
+    clean = str(text or "").strip()[:1500]
+    if not clean:
+        return {"ok": False, "error": "text required"}
+    if _build_tts_file:
+        path = None
+        try:
+            path, provider = _build_tts_file(clean)
+            with open(path, "rb") as f:
+                data = f.read()
+            mime = "audio/wav" if path.lower().endswith(".wav") else "audio/mpeg"
+            return {"ok": True, "audio": base64.b64encode(data).decode("ascii"), "mime": mime, "provider": provider}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        finally:
+            if path:
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+    data, mime, provider, err = speech_audio_bytes(clean)
+    if data is None:
+        return {"ok": False, "error": err or "Speech isn't set up."}
+    return {"ok": True, "audio": base64.b64encode(data).decode("ascii"), "mime": mime, "provider": provider}
 
 
 # ── Routes ────────────────────────────────────────────────────────────────

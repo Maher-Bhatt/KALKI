@@ -146,8 +146,8 @@ function RailButton({
         active ? 'surface-pill-active text-text' : 'text-mut hover:bg-overlay hover:text-t2'
       }`}
     >
-      {active && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-fil" aria-hidden="true" />}
-      <Icon size={16} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+      {active && <span className="kl-nav-indicator absolute inset-y-2 left-0 w-[2.5px] rounded-full bg-fil" aria-hidden="true" />}
+      <Icon size={16} strokeWidth={1.8} className="shrink-0 transition-transform duration-150 group-hover:translate-x-[1.5px]" aria-hidden="true" />
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
     </button>
   )

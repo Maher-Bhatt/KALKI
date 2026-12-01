@@ -99,3 +99,68 @@ def options() -> Dict[str, Any]:
         "personas": [{"id": key, "label": p["label"], "summary": p["summary"]} for key, p in PERSONAS.items()],
         "default": DEFAULT_PERSONA,
     }
+
+
+def startup_greeting(cfg: Any, reason: str = "boot", hidden_sec: float = 0.0) -> Dict[str, str]:
+    """Return a natural, mood-matched greeting for cold launch or re-open."""
+    import random
+    from datetime import datetime
+
+    mood = current(cfg)
+    if getattr(cfg, "ROAST_MODE", False):
+        mood = "savage"
+    title = str(getattr(cfg, "OWNER_TITLE", "") or "").strip()
+    name_part = f", {title}" if title else ""
+    hr = datetime.now().hour
+    part = (
+        "Good morning" if 5 <= hr < 12
+        else "Good afternoon" if 12 <= hr < 17
+        else "Good evening" if 17 <= hr < 22
+        else "Up late"
+    )
+    reopened = str(reason or "boot").lower().strip() == "reopen"
+
+    if mood == "savage":
+        if reopened:
+            if float(hidden_sec or 0) < 120:
+                lines = [
+                    f"Oh, look who wandered back already{name_part}. Closed me two minutes ago just to miss me?",
+                    "Shut the door in my face and popped right back open. What broke now?",
+                    f"Couldn't last five minutes without me{name_part}? Go on, tell me what you messed up.",
+                ]
+            else:
+                lines = [
+                    f"Finally remembered I exist{name_part}? What did you break while I was gone?",
+                    "Oh good, you came back. Let's fix whatever chaos you started.",
+                    f"Back for more{name_part}? Try keeping me open this time.",
+                ]
+        else:
+            lines = [
+                f"{part}{name_part}. Try not to break anything before I finish waking up.",
+                f"{part}{name_part}. Tell me you actually have a plan today.",
+                "Alive, awake, and mildly judging your open tabs. What do we need?",
+            ]
+    elif mood == "calm":
+        if reopened:
+            lines = [
+                f"Welcome back{name_part}. Steady and ready when you are.",
+                "Back online. Take your time — what would you like to tackle?",
+            ]
+        else:
+            lines = [
+                f"{part}{name_part}. Everything is quiet and ready.",
+                f"{part}{name_part}. Let's take things one clear step at a time.",
+            ]
+    else:  # buddy
+        if reopened:
+            lines = [
+                f"Welcome back{name_part}! Ready to pick up right where we left off.",
+                f"Hey{name_part}, glad you're back — what are we working on next?",
+                "Good to see you again! What can I jump on for you?",
+            ]
+        else:
+            lines = [
+                f"{part}{name_part}! Everything's warmed up and ready for you.",
+                f"{part}{name_part}. Good to see you — what's first on the list?",
+            ]
+    return {"mood": mood, "text": random.choice(lines), "reason": "reopen" if reopened else "boot"}

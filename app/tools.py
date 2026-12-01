@@ -118,17 +118,17 @@ TOOLS_SCHEMA = [
     {
         "type": "function",
         "function": {
-            "name": "scan_network",
-            "description": "Scans a target domain or IP for open ports, vulnerabilities, and attack surface.",
+            "name": "check_link_safety",
+            "description": "Checks a website URL or link passively for HTTPS/TLS certificate health, security headers, and phishing indicators.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "target": {
+                    "url": {
                         "type": "string",
-                        "description": "The domain name (e.g., example.com) or IP address to scan."
+                        "description": "The full website URL or hostname to verify (e.g., 'https://example.com')."
                     }
                 },
-                "required": ["target"]
+                "required": ["url"]
             }
         }
     },
@@ -183,6 +183,23 @@ TOOLS_SCHEMA = [
                         "description": "What to look for or answer on the user's screen."
                     }
                 }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "guide_on_screen",
+            "description": "Starts an interactive visual step-by-step guide on the user's screen when they ask how or where to do something in an app or website (e.g., 'How do I set up a new Discord server?', 'Where is the export button?'). Captures the display, highlights the target control with the floating pointer, and returns the step instruction to explain.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {
+                        "type": "string",
+                        "description": "The user's goal to guide them through step-by-step on their current screen."
+                    }
+                },
+                "required": ["goal"]
             }
         }
     },

@@ -16,12 +16,12 @@ export function voicePhase(status: Status | null, streaming: boolean): VoicePhas
 export function phaseLine(phase: VoicePhase, status: Status | null): string {
   switch (phase) {
     case 'offline': return "Connecting to KALKI's service…"
-    case 'off': return "Voice isn't running. Type below, or start voice from classic KALKI."
+    case 'off': return "Voice isn't running. Type below or hold the talk hotkey."
     case 'muted': return 'Microphone is off.'
     case 'listening': return 'Listening…'
     case 'thinking': return 'Thinking…'
     case 'speaking': return 'Speaking…'
     case 'ready':
-      return status?.listenMode === 'push' ? 'Push-to-talk is on. Press the mic in classic KALKI to talk.' : 'Say “Hey KALKI”'
+      return status?.listenMode === 'push' ? 'Push-to-talk is on. Hold your talk hotkey or press the mic below.' : 'Say “Hey KALKI”'
   }
 }
