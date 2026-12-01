@@ -18,6 +18,7 @@ import { SettingsPage } from '@/pages/Settings'
 import { OnboardingPage } from '@/pages/OnboardingPage'
 import { NotchWindow } from '@/notch/NotchWindow'
 import { PetWindow } from '@/pet/PetWindow'
+import { PointerOverlay } from '@/pointer/PointerOverlay'
 import { AuthWindow } from '@/pages/AuthWindow'
 
 const params = new URLSearchParams(location.search)
@@ -78,6 +79,7 @@ function MainApp() {
     const syncPrefs = (p: Prefs) => {
       setPrefs(p)
       document.documentElement.dataset.theme = p.theme === 'light' ? 'light' : 'dark'
+      document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
     }
     void k.prefs.get().then(syncPrefs)
     const offPrefs = k.prefs.onChange(syncPrefs)
@@ -148,6 +150,8 @@ if (win === 'auth') {
   root.render(<StrictMode><NotchWindow /></StrictMode>)
 } else if (win === 'pet') {
   root.render(<StrictMode><PetWindow /></StrictMode>)
+} else if (win === 'pointer') {
+  root.render(<StrictMode><PointerOverlay /></StrictMode>)
 } else {
   startStore()
   root.render(<StrictMode><MainApp /></StrictMode>)

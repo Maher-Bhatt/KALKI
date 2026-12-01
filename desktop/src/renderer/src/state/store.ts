@@ -26,6 +26,8 @@ export interface Status {
   mailConfigured: boolean
   owner: string
   title: string
+  persona?: 'buddy' | 'savage' | 'calm' | string
+  roastMode?: boolean
   storeError: string
   cpu?: number
   ram?: number
@@ -49,6 +51,13 @@ export interface Message {
   model?: string
 }
 
+export interface ThreadSummary {
+  id: string
+  title: string
+  updatedAt: number
+  messages?: Message[]
+}
+
 interface State {
   sidecar: SidecarState
   status: Status | null
@@ -56,12 +65,16 @@ interface State {
   homeMode: 'voice' | 'chat'
   threadId: string
   messages: Message[]
+  recentThreads: ThreadSummary[]
   streamingId: string | null
+  startupGreeting: string
+  setStartupGreeting(text: string): void
   setHomeMode(mode: 'voice' | 'chat'): void
   send(text: string): Promise<void>
   stop(): Promise<void>
   newConversation(): void
   loadThread(threadId: string): Promise<void>
+  refreshThreads(): Promise<void>
 }
 
 export const useStore = create<State>((set, get) => ({
@@ -71,24 +84,36 @@ export const useStore = create<State>((set, get) => ({
   homeMode: 'voice',
   threadId: uid('t_'),
   messages: [],
+  recentThreads: [],
   streamingId: null,
+  startupGreeting: '',
 
+  setStartupGreeting: (text) => set({ startupGreeting: text }),
   setHomeMode: (mode) => set({ homeMode: mode }),
 
   newConversation: () => {
     if (get().streamingId) return
-    set({ threadId: uid('t_'), messages: [] })
+    set({ threadId: uid('t_'), messages: [], homeMode: 'voice' })
+  },
+
+  refreshThreads: async () => {
+    const r = await kalki().post<{ threads?: ThreadSummary[] }>('/api/threads/list', {})
+    if (!r.ok || !Array.isArray(r.data?.threads)) return
+    const sorted = [...r.data.threads].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    set({ recentThreads: sorted.slice(0, 12) })
   },
 
   loadThread: async (targetId) => {
     if (get().streamingId) return
-    const r = await kalki().get<{ threads?: Array<{ id: string; messages?: Message[] }> }>('/api/threads/list')
+    const r = await kalki().post<{ threads?: ThreadSummary[] }>('/api/threads/list', {})
     if (!r.ok || !Array.isArray(r.data?.threads)) return
-    const hit = r.data.threads.find((t) => t.id === targetId)
+    const sorted = [...r.data.threads].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    const hit = sorted.find((t) => t.id === targetId)
     if (hit) {
       set({
         threadId: hit.id,
         messages: Array.isArray(hit.messages) ? hit.messages : [],
+        recentThreads: sorted.slice(0, 12),
         homeMode: 'chat',
       })
     }
@@ -144,7 +169,10 @@ async function saveThread(): Promise<void> {
       })),
     },
   })
-  if (r.ok) void kalki().sync.now()
+  if (r.ok) {
+    void useStore.getState().refreshThreads()
+    void kalki().sync.now()
+  }
 }
 
 function onFrame({ id, payload }: ChatFrame): void {
@@ -159,12 +187,52 @@ function onFrame({ id, payload }: ChatFrame): void {
   if (payload.done && payload.model) patchMessage(id, () => ({ model: payload.model }))
 }
 
+let restoredInitialThreads = false
+let lastExchangeSeq = -1
+
+async function restoreRecentConversations(): Promise<void> {
+  if (restoredInitialThreads) return
+  restoredInitialThreads = true
+  const st = useStore.getState()
+  const r = await kalki().post<{ threads?: ThreadSummary[] }>('/api/threads/list', {})
+  if (r.ok && Array.isArray(r.data?.threads) && r.data.threads.length > 0) {
+    const sorted = [...r.data.threads].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    useStore.setState({ recentThreads: sorted.slice(0, 12) })
+    const newest = sorted[0]
+    if (st.messages.length === 0 && Array.isArray(newest.messages) && newest.messages.length > 0) {
+      useStore.setState({
+        threadId: newest.id,
+        messages: newest.messages,
+      })
+    }
+    return
+  }
+  // Fallback: hydrate from backend rolling /api/history if threads table is empty
+  const hr = await kalki().get<{ history?: Array<{ role?: string; content?: string }> }>('/api/history')
+  if (hr.ok && Array.isArray(hr.data?.history) && hr.data.history.length > 0 && st.messages.length === 0) {
+    const hydrated: Message[] = hr.data.history
+      .filter((h) => h.content && (h.role === 'user' || h.role === 'assistant'))
+      .map((h) => ({
+        id: uid('m_'),
+        role: h.role as 'user' | 'assistant',
+        content: String(h.content || ''),
+        ts: Date.now(),
+        done: true,
+      }))
+    if (hydrated.length > 0) useStore.setState({ messages: hydrated })
+  }
+}
+
 async function fetchStatusOnce(): Promise<void> {
   const { sidecar } = useStore.getState()
   if (sidecar.phase !== 'ready') return
   const r = await kalki().get<Status>('/api/status')
-  if (r.ok) useStore.setState({ status: r.data, statusError: '' })
-  else useStore.setState({ statusError: (r.data as unknown as { error?: string })?.error || `HTTP ${r.status}` })
+  if (r.ok) {
+    useStore.setState({ status: r.data, statusError: '' })
+    void restoreRecentConversations()
+  } else {
+    useStore.setState({ statusError: (r.data as unknown as { error?: string })?.error || `HTTP ${r.status}` })
+  }
 }
 
 let storeStarted = false
@@ -189,7 +257,8 @@ export function startStore(): void {
       const cur = useStore.getState().status
       if (cur) useStore.setState({ status: { ...cur, speaking: Boolean((ev.data as { speaking?: unknown }).speaking) } })
     } else if (ev.type === 'exchange' && ev.data && typeof ev.data === 'object') {
-      const cur = useStore.getState().status
+      const state = useStore.getState()
+      const cur = state.status
       const ex = ev.data as Status['recentExchange'] & { seq?: number }
       if (cur && ex) {
         useStore.setState({
@@ -199,6 +268,22 @@ export function startStore(): void {
             recentExchange: ex,
           },
         })
+      }
+      const seqNum = typeof ex?.seq === 'number' ? ex.seq : -1
+      const userLine = String(ex?.user || '').trim()
+      const botLine = String(ex?.reply || '').trim()
+      if ((seqNum < 0 || seqNum !== lastExchangeSeq) && (userLine || botLine) && !state.streamingId) {
+        if (seqNum >= 0) lastExchangeSeq = seqNum
+        const appended: Message[] = []
+        if (userLine) appended.push({ id: uid('m_'), role: 'user', content: userLine, ts: Date.now(), done: true })
+        if (botLine) appended.push({ id: uid('m_'), role: 'assistant', content: botLine, ts: Date.now(), done: true })
+        if (appended.length > 0) {
+          useStore.setState((s) => ({
+            messages: [...s.messages, ...appended],
+            ...(ex?.threadId && s.messages.length === 0 ? { threadId: ex.threadId } : {}),
+          }))
+          void saveThread()
+        }
       }
     }
   })

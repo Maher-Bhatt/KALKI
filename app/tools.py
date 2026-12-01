@@ -118,17 +118,17 @@ TOOLS_SCHEMA = [
     {
         "type": "function",
         "function": {
-            "name": "scan_network",
-            "description": "Scans a target domain or IP for open ports, vulnerabilities, and attack surface.",
+            "name": "check_link_safety",
+            "description": "Checks a website URL or link passively for HTTPS/TLS certificate health, security headers, and phishing indicators.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "target": {
+                    "url": {
                         "type": "string",
-                        "description": "The domain name (e.g., example.com) or IP address to scan."
+                        "description": "The full website URL or hostname to verify (e.g., 'https://example.com')."
                     }
                 },
-                "required": ["target"]
+                "required": ["url"]
             }
         }
     },
@@ -183,6 +183,23 @@ TOOLS_SCHEMA = [
                         "description": "What to look for or answer on the user's screen."
                     }
                 }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "guide_on_screen",
+            "description": "Starts an interactive visual step-by-step guide on the user's screen when they ask how or where to do something in an app or website (e.g., 'How do I set up a new Discord server?', 'Where is the export button?'). Captures the display, highlights the target control with the floating pointer, and returns the step instruction to explain.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {
+                        "type": "string",
+                        "description": "The user's goal to guide them through step-by-step on their current screen."
+                    }
+                },
+                "required": ["goal"]
             }
         }
     },
@@ -249,11 +266,11 @@ TOOLS_SCHEMA = [
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "The action to perform: 'lock', 'sleep', 'restart', 'shutdown', 'volume_set', 'brightness_set', 'media_control', 'process_kill', 'battery_status', or 'open_app'."
+                        "description": "The action to perform: 'lock', 'sleep', 'restart', 'shutdown', 'volume_set', 'brightness_set', 'media_control', 'process_kill', 'battery_status', 'open_app', or 'open_url'."
                     },
                     "target": {
                         "type": "string",
-                        "description": "Target parameter: app name (e.g., 'notepad'), volume level (0-100), brightness percentage (0-100), media command ('play_pause', 'next', 'previous', 'mute'), or process name to kill (e.g. 'chrome.exe')."
+                        "description": "Target parameter: app or web-app name (e.g., 'notepad', 'discord', 'youtube'), full URL ('https://...'), volume level (0-100), brightness percentage (0-100), media command ('play_pause', 'next', 'previous', 'mute'), or process name to kill (e.g. 'chrome.exe')."
                     }
                 },
                 "required": ["action"]

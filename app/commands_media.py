@@ -47,7 +47,8 @@ _PREVIOUS = ("previous", "previous song", "previous track", "last song", "go bac
 _NOW = ("what's playing", "what is playing", "current song", "now playing", "what song is this")
 _SHUFFLE = ("shuffle", "shuffle on", "turn shuffle on")
 _GENERIC = ("music", "song", "songs", "track", "tracks", "playlist", "spotify", "something")
-_APPLE = re.compile(r"^(?:open|start|use|launch)\s+apple\s+music$|^play\s+(?:.+\s+)?on\s+apple(?:\s+music)?$|^apple\s+music$")
+_OPEN_APPLE = re.compile(r"^(?:open|start|use|launch)\s+apple\s+music$|^apple\s+music$")
+_PLAY_ON_APPLE = re.compile(r"^play\s+(.+?)\s+on\s+apple(?:\s+music)?$")
 _CONTACTS = ("list contacts", "list my contacts", "show contacts", "show my contacts", "my contacts")
 
 
@@ -73,9 +74,18 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
 
     if t in _PAUSE:
         return (True, spotify.pause()) if linked else windows(media.pause, "I couldn't pause the music")
-    if _APPLE.match(t):
+    if _OPEN_APPLE.match(t):
         deps["open_apple_music"]()
         return True, _done("Opening Apple Music.")
+    m_apple_play = _PLAY_ON_APPLE.match(t)
+    if m_apple_play and "apple_music" in deps:
+        raw_q = m_apple_play.group(1).strip()
+        plain_q = re.sub(r"^(?:the|some|a|an|any|my)\s+", "", raw_q).strip()
+        reply = deps["apple_music"](None if plain_q in _GENERIC else raw_q)
+        if "play_builtin" in deps and ("didn't start" in str(reply).lower() or "press play there" in str(reply).lower() or "couldn't" in str(reply).lower() or "pick a result" in str(reply).lower()):
+            tr = deps["play_builtin"](query="upbeat music" if plain_q in _GENERIC else raw_q)
+            return True, f"Apple Music didn't auto-start, so I started {tr['title']} in KALKI Music."
+        return True, reply
     if t in _RESUME:
         if linked:
             return True, spotify.play()
@@ -83,7 +93,14 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
         if playing.get("title") and playing.get("title") not in ("Unknown", "Nothing playing"):
             return windows(media.play, "I couldn't resume the music")
         if apple:
-            return True, deps["apple_music"](None)
+            reply = deps["apple_music"](None)
+            if "play_builtin" in deps and ("didn't start" in str(reply).lower() or "press play there" in str(reply).lower()):
+                tr = deps["play_builtin"](query="upbeat music")
+                return True, f"Apple Music didn't auto-play, so I started {tr['title']} in KALKI Music."
+            return True, reply
+        if "play_builtin" in deps:
+            tr = deps["play_builtin"](query="upbeat music")
+            return True, f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
         open_url("https://music.youtube.com")
         return True, "Nothing was playing, so I opened YouTube Music."
     if t in _AGAIN:
@@ -115,7 +132,14 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
                 return True, spotify.play_lofi()
             return True, spotify.play(query)
         if apple:
-            return True, deps["apple_music"](None if plain in _GENERIC else query)
+            reply = deps["apple_music"](None if plain in _GENERIC else query)
+            if "play_builtin" in deps and ("didn't start" in str(reply).lower() or "press play there" in str(reply).lower() or "couldn't" in str(reply).lower()):
+                tr = deps["play_builtin"](query="upbeat music" if plain in _GENERIC else query)
+                return True, f"Apple Music didn't start playback, so I'm playing {tr['title']} in KALKI Music."
+            return True, reply
+        if "play_builtin" in deps:
+            tr = deps["play_builtin"](query="lofi focus" if plain.replace("-", "").replace(" ", "") == "lofi" else ("upbeat music" if plain in _GENERIC else query))
+            return True, f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
         if plain in _GENERIC or plain.replace("-", "").replace(" ", "") == "lofi":
             play_q = "lofi hip hop radio live chill beats" if "lofi" in plain else "top hits music playlist"
             url = get_youtube_play_url(play_q)

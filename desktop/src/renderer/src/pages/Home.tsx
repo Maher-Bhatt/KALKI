@@ -11,7 +11,6 @@ import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
-import { StatusChips } from '@/components/StatusChips'
 import { Composer, MessageList } from '@/components/Conversation'
 
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
@@ -28,10 +27,18 @@ function greeting(): string {
 
 function ServiceProblem() {
   const sidecar = useStore((s) => s.sidecar)
+  const [restarting, setRestarting] = useState(false)
   if (sidecar.phase !== 'failed') return null
   return (
     <div role="alert" className="mx-auto mt-4 flex max-w-[560px] items-center gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">
       <span className="flex-1">{sidecar.detail || "KALKI's service stopped."}</span>
+      {kalki().sidecarRestart && (
+        <button type="button" disabled={restarting}
+          onClick={async () => { setRestarting(true); await kalki().sidecarRestart?.(); setRestarting(false) }}
+          className="rounded-lg bg-fil px-3 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-40">
+          {restarting ? 'Restarting…' : 'Restart service'}
+        </button>
+      )}
       <button type="button" onClick={() => location.reload()} className="surface-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-text">
         <RotateCw size={13} aria-hidden="true" /> Reload
       </button>
@@ -76,13 +83,24 @@ function Cards({ onConnectCalendar }: { onConnectCalendar: () => void }) {
   const focus = status?.focus
   const next = status?.todayEvents?.[0]
   const playing = media && media.status !== 'NoMedia'
+  const [liveRemaining, setLiveRemaining] = useState<number>(focus?.remainingSec ?? 0)
+
+  useEffect(() => {
+    setLiveRemaining(focus?.remainingSec ?? 0)
+    if (!focus?.active) return
+    const id = setInterval(() => {
+      setLiveRemaining((s) => Math.max(0, s - 1))
+    }, 1000)
+    return () => clearInterval(id)
+  }, [focus?.active, focus?.remainingSec])
+
   const mins = (s = 0) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
   return (
-    <div className="grid w-full max-w-[860px] grid-cols-4 gap-3">
+    <div className="kl-card-grid grid w-full max-w-[860px] grid-cols-4 gap-3">
       <Card icon={<Timer size={14} />} tone="tone-amber" label="focus"
         onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}>
-        <span className="font-mono text-[24px] font-semibold leading-none text-text">{focus?.active ? mins(focus.remainingSec) : '25:00'}</span>
+        <span className="font-mono text-[24px] font-semibold leading-none text-text">{focus?.active ? mins(liveRemaining) : '25:00'}</span>
         <span className="mt-auto pt-2 text-[12px] text-mut">{focus?.active ? 'In focus. Tap to stop.' : 'Tap to start a session'}</span>
       </Card>
       <Card icon={<Music2 size={14} />} tone="tone-violet" label={media?.source || 'now playing'}
@@ -127,6 +145,7 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const streaming = useStore((s) => !!s.streamingId)
   const hasMessages = useStore((s) => s.messages.length > 0)
+  const greetingLine = useStore((s) => s.startupGreeting)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const phase = voicePhase(status, streaming)
   const name = status?.owner && status.owner !== 'YourName' ? status.owner.split(' ')[0] : ''
@@ -145,7 +164,6 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
   return (
     <div className="flex min-h-0 flex-1 flex-col kl-content-in">
       <div className="flex items-center gap-2.5 px-6 py-3.5">
-        <StatusChips />
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
@@ -175,6 +193,9 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
             <h1 className="m-0 mt-2 font-display text-[30px] font-semibold tracking-tight text-text">
               {greeting()}{name ? `, ${name}` : ''}
             </h1>
+            {greetingLine && (
+              <p className="mx-auto mt-1.5 max-w-[560px] text-[13.5px] text-t2">{greetingLine}</p>
+            )}
           </div>
           <div className="my-2"><Orb phase={phase} level={status?.micLevel ?? 0} size={220} /></div>
           <p className="m-0 mb-5 text-[13.5px] text-mut" role="status" aria-live="polite">{phaseLine(phase, status)}</p>

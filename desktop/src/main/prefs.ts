@@ -9,7 +9,7 @@ export interface TalkKey {
   label: string
 }
 
-export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'next', 'approvals', 'pc', 'mail'] as const
+export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc'] as const
 
 export interface Prefs {
   onboarded: boolean
@@ -29,7 +29,11 @@ export interface Prefs {
   inputDeviceId: string
   outputDeviceId: string
   wakeWordEnabled: boolean
+  keepMicWarm: boolean
+  screenGuidePointer: boolean
   theme: 'dark' | 'light'
+  lowEndMode: boolean
+  disableGpu: boolean
   crashReporting: boolean
 }
 
@@ -50,7 +54,11 @@ const DEFAULTS: Prefs = {
   inputDeviceId: '',
   outputDeviceId: '',
   wakeWordEnabled: false,
+  keepMicWarm: true,
+  screenGuidePointer: true,
   theme: 'dark',
+  lowEndMode: false,
+  disableGpu: false,
   crashReporting: false,
 }
 
@@ -72,7 +80,10 @@ function valid(value: unknown): Partial<Prefs> {
   if (Array.isArray(v.notchDeckTiles)) {
     const allowed = new Set<string>(DEFAULT_NOTCH_TILES)
     const clean = v.notchDeckTiles.filter((t): t is string => typeof t === 'string' && allowed.has(t))
-    if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean))
+    // Migrate older layouts that saved deprecated 'mail'/'approvals' tiles to the 6-tile clean Bento grid
+    if (clean.length > 0 && clean.includes('modes')) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 6)
+    else if (v.notchDeckTiles.some((t) => t === 'approvals' || t === 'mail')) out.notchDeckTiles = [...DEFAULT_NOTCH_TILES]
+    else if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 6)
   }
   if (typeof v.speechMuted === 'boolean') out.speechMuted = v.speechMuted
   if (typeof v.speechVolume === 'number' && Number.isFinite(v.speechVolume)) {
@@ -81,7 +92,11 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.inputDeviceId === 'string') out.inputDeviceId = v.inputDeviceId.slice(0, 128)
   if (typeof v.outputDeviceId === 'string') out.outputDeviceId = v.outputDeviceId.slice(0, 128)
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
+  if (typeof v.keepMicWarm === 'boolean') out.keepMicWarm = v.keepMicWarm
+  if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
   if (v.theme === 'dark' || v.theme === 'light') out.theme = v.theme
+  if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
+  if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
 
   const k = v.talkKey as Record<string, unknown> | null | undefined

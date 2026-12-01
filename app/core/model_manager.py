@@ -48,14 +48,31 @@ def set_role_model(role: str, model_name: str) -> None:
         ROLE_MODELS[role] = model_name
 
 
-def check_internet() -> bool:
-    """Ping a public DNS resolver to verify internet connectivity."""
+_NET_LOCK = threading.Lock()
+_NET_CACHE: Dict[str, Any] = {"ok": True, "ts": 0.0}
+_NET_TTL_SEC = 15.0
+
+
+def check_internet(force: bool = False) -> bool:
+    """Verify internet connectivity with a short 15s cache to avoid blocking turns."""
+    import time as _time
+    now = _time.monotonic()
+    with _NET_LOCK:
+        if not force and _NET_CACHE["ts"] > 0.0 and (now - _NET_CACHE["ts"]) < _NET_TTL_SEC:
+            return bool(_NET_CACHE["ok"])
     try:
-        # Check connection to google DNS
-        socket.create_connection(("8.8.8.8", 53), timeout=2)
-        return True
+        sock = socket.create_connection(("8.8.8.8", 53), timeout=1.2)
+        try:
+            sock.close()
+        except OSError:
+            pass
+        ok = True
     except OSError:
-        return False
+        ok = False
+    with _NET_LOCK:
+        _NET_CACHE["ok"] = ok
+        _NET_CACHE["ts"] = _time.monotonic()
+    return ok
 
 
 def check_service_health(url: str) -> bool:
