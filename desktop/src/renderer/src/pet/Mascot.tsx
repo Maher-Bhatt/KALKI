@@ -7,11 +7,11 @@ import type { CSSProperties } from 'react'
 
 export type Pose =
   | 'idle' | 'look-left' | 'look-right' | 'clean' | 'stretch' | 'sleep' | 'wake'
-  | 'wave' | 'listen' | 'think' | 'speak' | 'walk' | 'drag' | 'drop' | 'annoyed' | 'happy' | 'sad' | 'enter'
+  | 'wave' | 'listen' | 'think' | 'speak' | 'walk' | 'drag' | 'drop' | 'annoyed' | 'rage' | 'happy' | 'sad' | 'enter'
   | 'dance' | 'celebrate' | 'work' | 'dash' | 'point' | 'inspect' | 'nod' | 'smirk'
-  | 'sit-chair' | 'perch' | 'teleport-out' | 'teleport-in'
+  | 'sit-chair' | 'perch' | 'teleport-out' | 'teleport-in' | 'peek'
 
-type Face = 'open' | 'happy' | 'sleep' | 'blink' | 'listen' | 'think' | 'surprised' | 'annoyed' | 'sad' | 'squint' | 'smirk'
+type Face = 'open' | 'happy' | 'sleep' | 'blink' | 'listen' | 'think' | 'surprised' | 'annoyed' | 'rage' | 'sad' | 'squint' | 'smirk'
 
 const FACE: Record<Pose, Face> = {
   idle: 'open',
@@ -29,6 +29,7 @@ const FACE: Record<Pose, Face> = {
   drag: 'surprised',
   drop: 'blink',
   annoyed: 'annoyed',
+  rage: 'rage',
   happy: 'happy',
   sad: 'sad',
   enter: 'happy',
@@ -44,6 +45,7 @@ const FACE: Record<Pose, Face> = {
   perch: 'open',
   'teleport-out': 'surprised',
   'teleport-in': 'happy',
+  peek: 'smirk',
 }
 
 const AMBER = '#f7c873'
@@ -87,16 +89,17 @@ function CatEye({ face, side }: { face: Face; side: 'l' | 'r' }) {
       </g>
     )
   }
-  if (face === 'annoyed') {
+  if (face === 'annoyed' || face === 'rage') {
+    const glow = face === 'rage' ? '#ff4d4d' : '#f59e0b'
     return (
       <g>
         <path
           d={side === 'l'
-            ? `M ${cx - 7} ${cy - 3.5} L ${cx + 7} ${cy - 0.2} L ${cx + 6.5} ${cy + 4} Q ${cx} ${cy + 6} ${cx - 7} ${cy + 2.8} Z`
-            : `M ${cx + 7} ${cy - 3.5} L ${cx - 7} ${cy - 0.2} L ${cx - 6.5} ${cy + 4} Q ${cx} ${cy + 6} ${cx + 7} ${cy + 2.8} Z`}
-          fill="#221914"
+            ? `M ${cx - 7.5} ${cy - 4.2} L ${cx + 7.2} ${cy - 0.3} L ${cx + 6.5} ${cy + 4.4} Q ${cx} ${cy + 6.2} ${cx - 7.2} ${cy + 3.0} Z`
+            : `M ${cx + 7.5} ${cy - 4.2} L ${cx - 7.2} ${cy - 0.3} L ${cx - 6.5} ${cy + 4.4} Q ${cx} ${cy + 6.2} ${cx + 7.2} ${cy + 3.0} Z`}
+          fill="#1b1111"
         />
-        <ellipse cx={cx + (side === 'l' ? 1 : -1)} cy={cy + 2} rx="2" ry="3" fill="#f59e0b" />
+        <ellipse cx={cx + (side === 'l' ? 1 : -1)} cy={cy + 2} rx="2.1" ry="3.2" fill={glow} />
         <circle cx={cx + (side === 'l' ? 1 : -1)} cy={cy + 1.2} r="1" fill="#fff7e6" />
       </g>
     )
@@ -143,6 +146,15 @@ function CatMouth({ pose, mouth }: { pose: Pose; mouth: number }) {
   }
   if (pose === 'smirk') {
     return <path d="M 93 84.5 Q 100 87 108 82" fill="none" stroke="#2a1f1a" strokeWidth="2.1" strokeLinecap="round" />
+  }
+  if (pose === 'rage') {
+    return (
+      <g>
+        <path d="M 91 86.5 Q 100 80.5 109 86.5" fill="#471316" stroke="#2a1f1a" strokeWidth="2.1" strokeLinecap="round" />
+        <polygon points="94,85 96,87.5 98,84.5" fill="#fffaf0" />
+        <polygon points="102,84.5 104,87.5 106,85" fill="#fffaf0" />
+      </g>
+    )
   }
   if (pose === 'sad' || pose === 'annoyed') {
     return <path d="M 94 86.5 Q 100 83 106 86.5" fill="none" stroke="#2a1f1a" strokeWidth="2.0" strokeLinecap="round" />
@@ -389,6 +401,23 @@ export function Mascot({ pose, mouth = 0, tilt = 0, facing = 1, size = 120, head
         </g>
 
         {/* Subtle Non-Obstructive Poses Badges (no speech cloud!) */}
+        {(pose === 'annoyed' || pose === 'rage') && (
+          <g>
+            {/* Comic anger vein pop near temple */}
+            <path d="M 134 44 L 138 40 M 134 40 L 138 44" stroke="none" />
+            <path
+              className="mascot-anger-mark"
+              d="M 134 43 Q 137 46 141 43 M 134 51 Q 137 48 141 51 M 133 44 Q 136 47 133 50 M 142 44 Q 139 47 142 50"
+              fill="none" stroke={pose === 'rage' ? '#ef4444' : '#f97316'} strokeWidth="2.2" strokeLinecap="round"
+            />
+            {pose === 'rage' && (
+              <g className="mascot-steam" fill="#ef4444" opacity="0.85">
+                <circle cx="52" cy="36" r="4.5" />
+                <circle cx="148" cy="32" r="5" />
+              </g>
+            )}
+          </g>
+        )}
         {pose === 'think' && (
           <g fill={AMBER} opacity="0.9">
             <circle className="mascot-dot mascot-dot-1" cx="155" cy="24" r="3" />

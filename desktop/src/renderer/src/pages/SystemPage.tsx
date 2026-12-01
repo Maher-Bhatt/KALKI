@@ -53,7 +53,9 @@ function fmtUptime(sec?: number): string {
 }
 
 export function SystemPage() {
-  const ready = useStore((s) => s.sidecar.phase === 'ready')
+  const sidecar = useStore((s) => s.sidecar)
+  const ready = sidecar.phase === 'ready'
+  const [restarting, setRestarting] = useState(false)
   const [tab, setTab] = useState<'workbench' | 'security'>('workbench')
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null)
   const [cpuHist, setCpuHist] = useState<number[]>([])
@@ -127,10 +129,9 @@ export function SystemPage() {
   }
 
   const toggleSystemMute = async () => {
-    play('tick')
     const nextMute = !muted
     setMuted(nextMute)
-    await kalki().post('/api/system/volume', { mute: nextMute })
+    await kalki().post('/api/system/volume', { mute: nextMute, muted: nextMute })
   }
 
   const changeBrightness = async (nextB: number) => {
@@ -139,7 +140,6 @@ export function SystemPage() {
   }
 
   const runScan = async (endpoint: '/api/antivirus/scan/quick' | '/api/antivirus/scan/processes', label: string) => {
-    play('tick')
     setScanning(true)
     setScanResult(`Running ${label}…`)
     const r = await kalki().post<{ summary?: string; error?: string; ok?: boolean }>(endpoint, {})
@@ -150,6 +150,18 @@ export function SystemPage() {
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
       <div className="mx-auto w-full max-w-[920px] space-y-6">
+        {sidecar.phase === 'failed' && (
+          <div role="alert" className="flex items-center gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">
+            <span className="flex-1">{sidecar.detail || "KALKI's service isn't running — hardware telemetry paused."}</span>
+            {kalki().sidecarRestart && (
+              <button type="button" disabled={restarting}
+                onClick={async () => { setRestarting(true); await kalki().sidecarRestart?.(); setRestarting(false); void load() }}
+                className="rounded-lg bg-fil px-3 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-40">
+                {restarting ? 'Restarting…' : 'Restart Service'}
+              </button>
+            )}
+          </div>
+        )}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">System & Protection</h1>

@@ -9,7 +9,7 @@ export interface TalkKey {
   label: string
 }
 
-export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc', 'mail', 'approvals'] as const
+export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc'] as const
 
 export interface Prefs {
   onboarded: boolean
@@ -80,7 +80,10 @@ function valid(value: unknown): Partial<Prefs> {
   if (Array.isArray(v.notchDeckTiles)) {
     const allowed = new Set<string>(DEFAULT_NOTCH_TILES)
     const clean = v.notchDeckTiles.filter((t): t is string => typeof t === 'string' && allowed.has(t))
-    if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean))
+    // Migrate older layouts that saved deprecated 'mail'/'approvals' tiles to the 6-tile clean Bento grid
+    if (clean.length > 0 && clean.includes('modes')) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 6)
+    else if (v.notchDeckTiles.some((t) => t === 'approvals' || t === 'mail')) out.notchDeckTiles = [...DEFAULT_NOTCH_TILES]
+    else if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 6)
   }
   if (typeof v.speechMuted === 'boolean') out.speechMuted = v.speechMuted
   if (typeof v.speechVolume === 'number' && Number.isFinite(v.speechVolume)) {

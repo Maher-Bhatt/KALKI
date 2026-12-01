@@ -15,6 +15,7 @@ function subscribe<T>(channel: string, fn: Listener<T>): () => void {
 const kalki = {
   platform: process.platform,
   sidecar: () => ipcRenderer.invoke('kalki:sidecar'),
+  sidecarRestart: () => ipcRenderer.invoke('kalki:sidecar:restart'),
   onSidecar: (fn: Listener<unknown>) => subscribe('kalki:sidecar', fn),
   events: {
     on: (fn: Listener<unknown>) => subscribe('kalki:event', fn),
@@ -72,6 +73,8 @@ const kalki = {
   },
   pet: {
     moveTo: (x: number, y: number) => ipcRenderer.send('pet:moveTo', x, y),
+    startDrag: (offX: number, offY: number) => ipcRenderer.send('pet:startDrag', offX, offY),
+    setHideTemp: (hide: boolean) => ipcRenderer.send('pet:setHideTemp', hide),
     position: () => ipcRenderer.invoke('pet:position'),
     foregroundRect: () => ipcRenderer.invoke('pet:foregroundRect'),
     savePosition: () => ipcRenderer.send('pet:savePosition'),
@@ -113,6 +116,7 @@ const kalki = {
     start: (goal: string) => ipcRenderer.invoke('kalki:guide:start', goal),
     next: () => ipcRenderer.invoke('kalki:guide:next'),
     clickStep: () => ipcRenderer.invoke('kalki:guide:clickStep'),
+    setAutoRun: (enabled: boolean) => ipcRenderer.invoke('kalki:guide:autoRun', enabled),
     stop: () => ipcRenderer.invoke('kalki:guide:stop'),
     onState: (fn: Listener<unknown>) => subscribe('guide:state', fn),
   },

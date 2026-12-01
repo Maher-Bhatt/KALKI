@@ -27,10 +27,18 @@ function greeting(): string {
 
 function ServiceProblem() {
   const sidecar = useStore((s) => s.sidecar)
+  const [restarting, setRestarting] = useState(false)
   if (sidecar.phase !== 'failed') return null
   return (
     <div role="alert" className="mx-auto mt-4 flex max-w-[560px] items-center gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">
       <span className="flex-1">{sidecar.detail || "KALKI's service stopped."}</span>
+      {kalki().sidecarRestart && (
+        <button type="button" disabled={restarting}
+          onClick={async () => { setRestarting(true); await kalki().sidecarRestart?.(); setRestarting(false) }}
+          className="rounded-lg bg-fil px-3 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-40">
+          {restarting ? 'Restarting…' : 'Restart service'}
+        </button>
+      )}
       <button type="button" onClick={() => location.reload()} className="surface-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-text">
         <RotateCw size={13} aria-hidden="true" /> Reload
       </button>

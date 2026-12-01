@@ -31,6 +31,8 @@ class ScreenGuideManager:
         self._display_bounds: Optional[Dict[str, Any]] = None
         self._history: List[Dict[str, Any]] = []
         self._locate_fn: Optional[Callable[..., Dict[str, Any]]] = None
+        self._auto_run = False
+        self._max_auto_steps = 8
 
     def state(self) -> Dict[str, Any]:
         with self._lock:
@@ -42,6 +44,7 @@ class ScreenGuideManager:
                 "status": self._status,
                 "instruction": self._instruction,
                 "targetLabel": self._target_label,
+                "autoRun": self._auto_run,
                 "box": list(self._box) if self._box else None,
                 "displayBounds": dict(self._display_bounds) if self._display_bounds else None,
             }
@@ -104,6 +107,47 @@ class ScreenGuideManager:
                 self._target_label = target_label
                 self._box = None
         self._publish()
+        if status == "found" and box:
+            with self._lock:
+                should_auto = self._active and self._session_id == expected_sid and self._auto_run and step_num < self._max_auto_steps
+            if should_auto:
+                threading.Thread(
+                    target=self._auto_click_after_delay,
+                    args=(expected_sid, step_num),
+                    daemon=True,
+                    name=f"guide-auto-{expected_sid}-{step_num}",
+                ).start()
+
+    def _auto_click_after_delay(self, expected_sid: str, expected_step: int) -> None:
+        time.sleep(0.75)
+        with self._lock:
+            if not self._active or self._session_id != expected_sid or self._step_index != expected_step or not self._auto_run:
+                return
+            if self._status != "pointing" or not self._box:
+                return
+        self.click_current_step()
+
+    def set_auto_run(self, enabled: bool) -> Dict[str, Any]:
+        with self._lock:
+            self._auto_run = bool(enabled)
+            should_trigger = (
+                self._auto_run
+                and self._active
+                and self._status == "pointing"
+                and bool(self._box)
+                and self._step_index < self._max_auto_steps
+            )
+            sid = self._session_id
+            step_num = self._step_index
+        snap = self._publish()
+        if should_trigger:
+            threading.Thread(
+                target=self._auto_click_after_delay,
+                args=(sid, step_num),
+                daemon=True,
+                name=f"guide-auto-{sid}-{step_num}",
+            ).start()
+        return snap
 
     def _focus_target_app_for_goal(self, clean_goal: str) -> None:
         """If the user's goal mentions a desktop app (e.g. Discord), open/focus it and dash the companion there."""
@@ -118,8 +162,8 @@ class ScreenGuideManager:
             win = media_mod.find_app_window(mentioned)
             if not win:
                 app_launcher.launch(mentioned)
-                for _ in range(10):
-                    time.sleep(0.35)
+                for _ in range(16):
+                    time.sleep(0.4)
                     win = media_mod.find_app_window(mentioned)
                     if win:
                         break
@@ -154,6 +198,7 @@ class ScreenGuideManager:
         display_bounds: Optional[Dict[str, Any]] = None,
         locate_fn: Optional[Callable[..., Dict[str, Any]]] = None,
         blocking: bool = False,
+        auto_run: bool = False,
     ) -> Dict[str, Any]:
         clean_goal = str(goal or "").strip()
         if not clean_goal:
@@ -173,6 +218,7 @@ class ScreenGuideManager:
             self._display_bounds = dict(display_bounds) if isinstance(display_bounds, dict) else None
             self._history = []
             self._locate_fn = locate_fn
+            self._auto_run = bool(auto_run)
 
         snap = self._publish()
         if blocking:
@@ -253,6 +299,7 @@ class ScreenGuideManager:
     def stop(self, reason: str = "user") -> Dict[str, Any]:
         with self._lock:
             self._active = False
+            self._auto_run = False
             self._status = "completed" if reason == "done" else "stopped"
             self._box = None
             self._instruction = ""

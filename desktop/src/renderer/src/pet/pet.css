@@ -168,7 +168,16 @@
 
 .pose-sad .mascot-head { transform: rotate(-4deg) translateY(5px); transition: transform 350ms ease; }
 .pose-sad .mascot-ear { opacity: 0.65; }
-.pose-annoyed .mascot-actor { animation: mascot-shake 0.2s ease-in-out 4; }
+.pose-annoyed .mascot-actor { animation: mascot-shake 0.16s ease-in-out 4; }
+.pose-annoyed .mascot-ear-l { transform: rotate(-18deg) translateY(3px); }
+.pose-annoyed .mascot-ear-r { transform: rotate(18deg) translateY(3px); }
+
+.pose-rage { filter: drop-shadow(0 0 18px rgba(239, 68, 68, 0.52)); }
+.pose-rage .mascot-actor { animation: mascot-shake 0.11s ease-in-out infinite; }
+.pose-rage .mascot-ear-l { transform: rotate(-28deg) translateY(5px); }
+.pose-rage .mascot-ear-r { transform: rotate(28deg) translateY(5px); }
+.mascot-anger-mark { animation: mascot-sparkle 0.45s ease-in-out infinite; }
+.pose-peek .mascot-actor { animation: mascot-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
 
 .pose-drag .mascot-actor { transform: scaleX(var(--facing, 1)) rotate(var(--tilt, 0deg)) scaleY(1.06) scaleX(0.95); transition: transform 70ms linear; }
 .pose-drag .mascot-shadow { opacity: 0.22; transform: scale(0.72); }

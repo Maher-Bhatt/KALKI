@@ -149,6 +149,11 @@ def launch(name: str) -> Optional[str]:
     if found:
         display, target = found
         try:
+            if target == "com.squirrel.Discord.Discord":
+                upd = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Discord", "Update.exe")
+                if os.path.exists(upd):
+                    subprocess.Popen([upd, "--processStart", "Discord.exe"])
+                    return display
             if target.lower().endswith((".lnk", ".exe")) and os.path.exists(target):
                 os.startfile(target)  # type: ignore[attr-defined]
             else:

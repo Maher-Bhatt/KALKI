@@ -71,6 +71,7 @@ export interface GuideState {
   status?: 'locating' | 'pointing' | 'waiting_click' | 'completed' | 'stopped' | 'error'
   instruction?: string
   targetLabel?: string
+  autoRun?: boolean
   box?: number[] | null
   boxLocalDip?: { x: number; y: number; width: number; height: number } | null
   anchorLocalDip?: { x: number; y: number; side: 'right' | 'left' | 'bottom' | 'top' } | null
@@ -150,6 +151,7 @@ export interface SidecarEvent {
 interface KalkiBridge {
   platform: string
   sidecar(): Promise<SidecarState>
+  sidecarRestart?(): Promise<SidecarState>
   onSidecar(fn: (s: SidecarState) => void): () => void
   events: {
     on(fn: (ev: SidecarEvent) => void): () => void
@@ -197,6 +199,8 @@ interface KalkiBridge {
   }
   pet: {
     moveTo(x: number, y: number): void
+    startDrag?(offX: number, offY: number): void
+    setHideTemp?(hide: boolean): void
     position(): Promise<{ x: number; y: number; area: Rect } | null>
     foregroundRect?(): Promise<{ ok: boolean; title?: string; exe?: string; x: number; y: number; width: number; height: number; area: Rect } | null>
     savePosition(): void
@@ -238,6 +242,7 @@ interface KalkiBridge {
     start(goal: string): Promise<unknown>
     next(): Promise<unknown>
     clickStep?(): Promise<unknown>
+    setAutoRun?(enabled: boolean): Promise<unknown>
     stop(): Promise<unknown>
     onState(fn: (s: GuideState) => void): () => void
   }

@@ -179,6 +179,9 @@ export function Shell({
   children: ReactNode
 }) {
   const newConversation = useStore((s) => s.newConversation)
+  const loadThread = useStore((s) => s.loadThread)
+  const activeThreadId = useStore((s) => s.threadId)
+  const recentThreads = useStore((s) => s.recentThreads)
   const setStartupGreeting = useStore((s) => s.setStartupGreeting)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
@@ -265,6 +268,23 @@ export function Shell({
             collapsed={collapsed}
             onClick={() => { newConversation(); onPage('home') }}
           />
+          {!collapsed && recentThreads.length > 0 && (
+            <div className="mt-1 space-y-0.5 pl-2">
+              {recentThreads.slice(0, 4).map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  onClick={() => { void loadThread(th.id); onPage('home') }}
+                  title={th.title || 'Conversation'}
+                  className={`block w-full truncate rounded-md px-2 py-1 text-left text-[11.5px] transition-colors ${
+                    page === 'home' && activeThreadId === th.id ? 'bg-overlay text-text' : 'text-faint hover:bg-overlay/60 hover:text-t2'
+                  }`}
+                >
+                  {th.title || 'Conversation'}
+                </button>
+              ))}
+            </div>
+          )}
 
           <Section collapsed={collapsed}>Workspace</Section>
           {WORKSPACE_NAV.map(([p, label, icon]) => (
