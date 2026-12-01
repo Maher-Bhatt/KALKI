@@ -51,13 +51,14 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
   unported routes, and single-OS-thread streaming (`run_chat_turn` keeps `tool_policy` taint
   state and `_tool_cards` on one thread).
 - [x] `/ws/events` replaces the 1.5 s `/api/status` polling across desktop windows (`sidecar.ts`
-  WebSocket client → `kalki:event` IPC → `store.ts`); `/ws/voice` streams voice turns.
+  WebSocket client → `kalki:event` IPC → `store.ts`); `/ws/voice` streams voice turns end to end
+  in `voiceEngine.ts` with mid-turn `stop` cancellation.
 - [x] SQLite FTS5 search (`db.py` migration 6 + `app/search_fts.py`) across chats (`threads_fts`,
   `thread_messages_fts`) and notes (`notes_fts`), plus RAM-only decrypted search for `memories`
   (never indexed in plaintext).
-- [x] **Done when:** full pytest green (`613 passed`), desktop builds and runs without 1.5 s
-  polling (`npm --prefix desktop run typecheck` + `build`), live FTS5 `/api/search/all` &
-  `/ws/events` verified against the sandboxed FastAPI sidecar.
+- [x] **Done when:** full pytest green (`616 passed`), desktop builds and runs without 1.5 s
+  polling (`npm --prefix desktop run typecheck` + `build`), live Electron CDP `/ws/events` & FTS5
+  `/api/search/all` verified against the sandboxed FastAPI sidecar.
 
 ## M5 · Finish the desktop app (now — retire classic KALKI)
 - Port remaining screens into the new app: Today (briefing, tasks, reminders, calendar),

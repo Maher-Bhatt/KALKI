@@ -110,9 +110,11 @@ class TestFTS5Search(unittest.TestCase):
         self.assertIn("Friday roadmap syncs", res["memories"][0]["text"])
 
         # Updating a note updates the FTS index automatically via triggers.
-        notes.update_note(nid, "Completely renamed brainstorm #ideas")
+        notes.update_note(nid, "Completely renamed phase-1 brainstorm #ideas")
         self.assertEqual(search_fts.search_notes("roadmap"), [])
         self.assertEqual([n["id"] for n in search_fts.search_notes("brainstorm")], [nid])
+        # Hyphenated queries still use FTS5 tokenization rather than falling back unnecessarily.
+        self.assertEqual([n["id"] for n in search_fts.search_notes("phase-1")], [nid])
 
         # Special punctuation / unbalanced quotes must never break FTS5.
         for tricky in ('"unmatched', "foo-bar:baz()", "100%", "OR AND NOT", "   "):
@@ -217,6 +219,38 @@ class TestStreamingThreadIsolation(unittest.TestCase):
                 clean_text = "".join(clean_resp.iter_text())
             self.assertIn("clean-ok", clean_text)
 
+    def test_stream_cancellation_closes_generator_early(self):
+        closed = threading.Event()
+        consumed = []
+        cancel_event = threading.Event()
+
+        def slow_stream(messages):
+            try:
+                consumed.append("t1")
+                yield "one "
+                cancel_event.set()
+                consumed.append("t2")
+                yield "two "
+                consumed.append("t3")
+                yield "three"
+            finally:
+                closed.set()
+
+        emitted = []
+        with mock.patch.object(server, "ask_ai_stream", side_effect=slow_stream), \
+                mock.patch.object(server, "speak", return_value=True):
+            res = server.run_chat_turn(
+                {"messages": [{"role": "user", "content": "explain gravity"}], "stream": True, "clientSpeech": True},
+                emit=emitted.append,
+                cancel_event=cancel_event,
+            )
+
+        self.assertIsNone(res)
+        self.assertTrue(closed.is_set())
+        self.assertEqual(consumed, ["t1", "t2"])
+        self.assertEqual(emitted, [{"token": "one "}])
+        self.assertEqual(server._replies_in_progress, 0)
+
 
 class TestWebSockets(unittest.TestCase):
     def test_ws_events_auth_initial_status_and_live_push(self):
@@ -251,6 +285,66 @@ class TestWebSockets(unittest.TestCase):
             ev = ws.receive_json()
             self.assertEqual(ev["type"], "speaking")
             self.assertEqual(ev["data"], {"speaking": True})
+
+            server._focus_changed(True)
+            focus_ev = ws.receive_json()
+            self.assertEqual(focus_ev["type"], "focus")
+
+            server._focus_changed(False)
+            _ = ws.receive_json()
+
+    def test_ws_events_preserves_hidden_and_wake_flags(self):
+        client = make_client()
+        ws_base = f"ws://127.0.0.1:{PORT}"
+        with server._state_lock:
+            prev_hidden = server.STATE.get("frontend_hidden", False)
+            prev_wake = server.STATE.get("wake_pending", False)
+            server.STATE["frontend_hidden"] = True
+            server.STATE["wake_pending"] = True
+        try:
+            with client.websocket_connect(f"{ws_base}/ws/events?token={TOKEN}") as ws:
+                first = ws.receive_json()
+                self.assertTrue(first["data"]["wakeRequested"])
+                self.assertTrue(server.STATE["frontend_hidden"])
+                self.assertTrue(server.STATE["wake_pending"])
+                ws.send_json({"type": "ack_wake"})
+                ws.send_json({"type": "ping"})
+                pong = ws.receive_json()
+                self.assertEqual(pong["type"], "pong")
+                self.assertFalse(server.STATE["wake_pending"])
+        finally:
+            with server._state_lock:
+                server.STATE["frontend_hidden"] = prev_hidden
+                server.STATE["wake_pending"] = prev_wake
+
+    def test_ws_voice_mid_turn_stop_cancels_stream(self):
+        client = make_client()
+        ws_base = f"ws://127.0.0.1:{PORT}"
+        closed = threading.Event()
+        second_step = threading.Event()
+
+        def blocking_stream(messages):
+            try:
+                yield "First chunk "
+                second_step.wait(timeout=3.0)
+                yield "Should not arrive"
+            finally:
+                closed.set()
+
+        with mock.patch.object(server, "ask_ai_stream", side_effect=blocking_stream), \
+                mock.patch.object(server, "speak", return_value=True):
+            with client.websocket_connect(f"{ws_base}/ws/voice?token={TOKEN}") as ws:
+                ready = ws.receive_json()
+                self.assertEqual(ready["type"], "ready")
+                ws.send_json({"type": "turn", "text": "tell me a long story", "clientSpeech": True})
+                tok = ws.receive_json()
+                self.assertEqual(tok["type"], "token")
+                ws.send_json({"type": "stop"})
+                stopped = ws.receive_json()
+                self.assertEqual(stopped["type"], "stopped")
+                self.assertTrue(stopped["data"]["ok"])
+                second_step.set()
+        self.assertTrue(closed.wait(timeout=2.0))
 
     def test_ws_voice_turn_streaming_and_stop(self):
         client = make_client()

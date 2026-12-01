@@ -394,6 +394,30 @@ function registerIpc(): void {
     return true
   })
 
+  const voiceTurns = new Map<string, AbortController>()
+  ipcMain.handle('kalki:voice:ask', async (event, id: unknown, body: unknown) => {
+    if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || voiceTurns.has(id)) {
+      return { ok: false, reply: '', error: 'invalid voice turn' }
+    }
+    const controller = new AbortController()
+    voiceTurns.set(id, controller)
+    const sender = event.sender
+    try {
+      const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+      return await sidecar.voiceTurn(payload, (token) => {
+        if (!sender.isDestroyed()) sender.send('kalki:voice:token', { id, token })
+      }, controller.signal)
+    } finally {
+      voiceTurns.delete(id)
+    }
+  })
+  ipcMain.handle('kalki:voice:stop', async (_e, id: unknown) => {
+    if (typeof id === 'string') voiceTurns.get(id)?.abort()
+    else for (const controller of voiceTurns.values()) controller.abort()
+    await sidecar.request('POST', '/api/stop', {})
+    return true
+  })
+
   ipcMain.handle('kalki:openClassic', (_e, route: unknown) => {
     openClassic(typeof route === 'string' && /^[a-z-]{0,32}$/.test(route) ? route : '')
     return true

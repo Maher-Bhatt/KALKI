@@ -434,6 +434,8 @@ def _queue_confirmation(description, action, source="chat", always=False, ttl=No
     if not always and not getattr(config, "REQUIRE_DANGEROUS_CONFIRMATION", True):
         return action()
     approvals.queue(description, action, source=source, ttl=ttl)
+    events.publish("approvals", {"pending": approvals.count(), "description": description})
+    events.notify_status()
     return True, f"{description}. Say confirm within {ttl} seconds, or approve it in Activity."
 
 
@@ -3056,6 +3058,8 @@ def _focus_changed(running):
     elif STATE.get("workflow") == "focus":
         STATE["workflow"] = "idle"
         workflows.ACTIVE_STATE = None
+    events.publish("focus", _focus_payload())
+    events.notify_status()
 
 
 focus.configure(_focus_changed)
@@ -4619,17 +4623,19 @@ def open_browser_to_ui():
 # ─────────────────────────────────────────────────────────────
 # Shared status / chat / legacy-HTTP bridge helpers (FastAPI + ThreadingHTTPServer)
 # ─────────────────────────────────────────────────────────────
-def build_status_payload(hidden: bool = False, is_listener: bool = False) -> dict:
+def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: bool = True) -> dict:
     """Assemble the /api/status snapshot and register UI/listener heartbeats."""
     with _state_lock:
         if is_listener:
             STATE["listener_last_seen"] = time.time()
             wake_req = STATE.get("wake_pending", False)
         else:
-            STATE["frontend_hidden"] = hidden
+            if hidden is not None:
+                STATE["frontend_hidden"] = bool(hidden)
             STATE["ui_last_ping"] = time.time()
             wake_req = STATE.get("wake_pending", False)
-            STATE["wake_pending"] = False
+            if consume_wake:
+                STATE["wake_pending"] = False
 
     ollama_ok = cached_ollama_model() is not None
     now = datetime.now()
@@ -4712,10 +4718,10 @@ def build_status_payload(hidden: bool = False, is_listener: bool = False) -> dic
     }
 
 
-events.set_status_builder(build_status_payload)
+events.set_status_builder(lambda: build_status_payload(hidden=None, is_listener=False, consume_wake=False))
 
 
-def run_chat_turn(body: dict, emit=None):
+def run_chat_turn(body: dict, emit=None, cancel_event=None):
     """Execute a complete chat turn on a single OS thread so thread-local taint & tool cards hold."""
     tool_policy.reset()
     _take_tool_cards()
@@ -4770,49 +4776,62 @@ def run_chat_turn(body: dict, emit=None):
     if stream_req:
         start_time = time.time()
         generator = _counting_reply(_research_stream(user_text) if wants_research else ask_ai_stream(messages))
+        cancelled = False
         try:
-            first_token = next(generator)
-        except StopIteration:
-            first_token = ""
-        except Exception as e:
-            return {"ok": False, "error": str(e)}, 200
+            if cancel_event is not None and cancel_event.is_set():
+                return {"ok": False, "cancelled": True}, 499
+            try:
+                first_token = next(generator)
+            except StopIteration:
+                first_token = ""
+            except Exception as e:
+                return {"ok": False, "error": str(e)}, 200
 
-        full_reply = []
+            full_reply = []
 
-        def _flush_cards():
-            for card in _take_tool_cards():
-                emit({"tool": card})
+            def _flush_cards():
+                for card in _take_tool_cards():
+                    emit({"tool": card})
 
-        _flush_cards()
-        first_chunk = ""
-        preloaded_first = None
-
-        def _check_preload():
-            nonlocal first_chunk, preloaded_first
-            if preloaded_first is not None or client_speech or wants_research:
-                return
-            accum = "".join(full_reply)
-            clean_accum = clean_for_speech(accum)
-            if len(clean_accum) >= 20 and (re.search(r'(?<=[.!?])\s+', clean_accum) or '\n' in clean_accum or len(clean_accum) >= 120):
-                chunks = split_sentences_for_tts(clean_accum)
-                if chunks and len(chunks[0].split()) >= 3:
-                    first_chunk = chunks[0]
-                    try:
-                        preloaded_first = _tts_executor.submit(_build_tts_file, first_chunk)
-                    except Exception as err:
-                        _ = err
-
-        if first_token:
-            full_reply.append(first_token)
-            emit({"token": first_token})
-            _check_preload()
-        for token in generator:
             _flush_cards()
-            full_reply.append(token)
-            emit({"token": token})
-            if preloaded_first is None:
+            first_chunk = ""
+            preloaded_first = None
+
+            def _check_preload():
+                nonlocal first_chunk, preloaded_first
+                if preloaded_first is not None or client_speech or wants_research:
+                    return
+                accum = "".join(full_reply)
+                clean_accum = clean_for_speech(accum)
+                if len(clean_accum) >= 20 and (re.search(r'(?<=[.!?])\s+', clean_accum) or '\n' in clean_accum or len(clean_accum) >= 120):
+                    chunks = split_sentences_for_tts(clean_accum)
+                    if chunks and len(chunks[0].split()) >= 3:
+                        first_chunk = chunks[0]
+                        try:
+                            preloaded_first = _tts_executor.submit(_build_tts_file, first_chunk)
+                        except Exception as err:
+                            _ = err
+
+            if first_token:
+                full_reply.append(first_token)
+                emit({"token": first_token})
                 _check_preload()
-        _flush_cards()
+            for token in generator:
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    break
+                _flush_cards()
+                full_reply.append(token)
+                emit({"token": token})
+                if preloaded_first is None:
+                    _check_preload()
+            if cancelled or (cancel_event is not None and cancel_event.is_set()):
+                return None
+            _flush_cards()
+        finally:
+            close_fn = getattr(generator, "close", None)
+            if callable(close_fn):
+                close_fn()
 
         reply_str = "".join(full_reply)
         spoken_reply = _apply_reply_actions(reply_str)

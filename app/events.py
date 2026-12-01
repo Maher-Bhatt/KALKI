@@ -17,6 +17,7 @@ _status_dirty = threading.Event()
 _stop_event = threading.Event()
 _status_builder: Optional[Callable[[], Dict[str, Any]]] = None
 _loop_started = False
+_last_status_sig: Optional[str] = None
 
 
 def subscribe(loop: asyncio.AbstractEventLoop, maxsize: int = 128) -> Tuple[int, asyncio.Queue]:
@@ -73,8 +74,15 @@ def set_status_builder(builder: Callable[[], Dict[str, Any]]) -> None:
     _status_builder = builder
 
 
-def emit_status_now() -> None:
-    """Build and broadcast one status snapshot immediately when subscribers are connected."""
+def _status_signature(payload: Dict[str, Any]) -> str:
+    import json
+    volatile_free = {k: v for k, v in payload.items() if k not in ("uptimeSec", "timeFull")}
+    return json.dumps(volatile_free, sort_keys=True, default=str)
+
+
+def emit_status_now(force: bool = True) -> None:
+    """Build and broadcast one status snapshot when subscribers are connected."""
+    global _last_status_sig
     builder = _status_builder
     if builder is None or subscriber_count() == 0:
         return
@@ -83,6 +91,13 @@ def emit_status_now() -> None:
     except Exception as exc:
         _logger.debug("status snapshot failed: %s", exc)
         return
+    try:
+        sig = _status_signature(payload)
+    except Exception:
+        sig = None
+    if not force and sig is not None and sig == _last_status_sig:
+        return
+    _last_status_sig = sig
     publish("status", payload)
 
 
@@ -113,12 +128,12 @@ def start_status_loop(
                 time.sleep(0.05)
                 _status_dirty.clear()
                 if subscriber_count() > 0:
-                    emit_status_now()
+                    emit_status_now(force=True)
                     last_periodic = time.monotonic()
             elif now - last_periodic >= interval_sec:
                 last_periodic = now
                 if subscriber_count() > 0:
-                    emit_status_now()
+                    emit_status_now(force=False)
 
     threading.Thread(target=_run, daemon=True, name="ws-status-hub").start()
 

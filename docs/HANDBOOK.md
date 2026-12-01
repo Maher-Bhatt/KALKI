@@ -234,16 +234,19 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 - Round 8 (2026-12-01, M4): Phase 0 backend modernisation. FastAPI + Uvicorn sidecar
   (`app/api_app.py`, `uvicorn.Server` in `app/server.py`, `KALKI_LEGACY_HTTP=1` fallback)
   with Host/Origin/token security parity and in-memory legacy bridge (`dispatch_legacy_http`),
-  single-OS-thread streaming (`/api/chat` via `run_chat_turn` so `tool_policy` taint state and
-  `_tool_cards` never hop threads), thread-safe WebSocket pub/sub hub (`app/events.py`,
-  `/ws/events`, `/ws/voice`), SQLite FTS5 search (`app/db.py` migration 6: `notes_fts`,
-  `threads_fts`, `thread_messages_fts` + triggers; `app/search_fts.py` `/api/search/all` &
-  `/api/threads/search`; encrypted `memories` searched in RAM only), and desktop renderer switch
-  from 1.5 s `/api/status` polling to main-process `/ws/events` subscription (`sidecar.ts` →
-  `kalki:event` → `store.ts`) plus shared-PC filtering on `/api/search/all` and
-  `/api/threads/search`. Full `pytest` green (`613 passed`), desktop typecheck + build green,
-  web typecheck green, and live FTS5 + `/ws/events` verified against the sandboxed FastAPI sidecar.
-  Not yet verified: multi-monitor, 125/150 % DPI edge cases, real speech with a live mic, packaged build.
+  single-OS-thread streaming with client-disconnect generator cancellation (`/api/chat` and
+  `/ws/voice` via `run_chat_turn` so `tool_policy` taint state and `_tool_cards` never hop
+  threads), thread-safe WebSocket pub/sub hub (`app/events.py`, `/ws/events` with non-destructive
+  status snapshots, idle deduplication, and `focus`/`approvals`/`speaking`/`exchange`/`wake`
+  events, plus `/ws/voice` with mid-turn `stop` cancellation), SQLite FTS5 search (`app/db.py`
+  migration 6: `notes_fts`, `threads_fts`, `thread_messages_fts` + triggers; `app/search_fts.py`
+  `/api/search/all` & `/api/threads/search`; encrypted `memories` searched in RAM only), and
+  desktop integration replacing 1.5 s `/api/status` polling (`sidecar.ts` → `kalki:event` →
+  `store.ts`), wiring `/ws/voice` streaming into `voiceEngine.ts`, and filtering shared-PC
+  threads on `/api/search/all` and `/api/threads/search`. Full `pytest` green (`616 passed`),
+  desktop typecheck + build green, web typecheck green, and live Electron CDP + `/ws/events` +
+  FTS5 verified against the sandboxed FastAPI sidecar. Not yet verified: multi-monitor,
+  125/150 % DPI edge cases, real speech with a live mic, packaged build.
 
 ## 7. Next (in order, unless the owner says otherwise)
 

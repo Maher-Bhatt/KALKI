@@ -82,6 +82,9 @@ const kalki = {
   voice: {
     report: (state: unknown) => ipcRenderer.send('voice:report', state),
     toggle: () => ipcRenderer.send('voice:toggle'),
+    ask: (id: string, body: unknown) => ipcRenderer.invoke('kalki:voice:ask', id, body),
+    stop: (id?: string) => ipcRenderer.invoke('kalki:voice:stop', id),
+    onToken: (fn: Listener<{ id: string; token: string }>) => subscribe('kalki:voice:token', fn),
     onState: (fn: Listener<unknown>) => subscribe('voice:state', fn),
     onPttDown: (fn: Listener<void>) => subscribe('ptt:down', fn),
     onPttUp: (fn: Listener<void>) => subscribe('ptt:up', fn),
