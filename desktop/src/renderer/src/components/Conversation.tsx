@@ -32,7 +32,7 @@ function Row({ message, streaming }: { message: Message; streaming: boolean }) {
   if (message.role === 'user') {
     return (
       <div className="kl-content-in flex justify-end">
-        <div className="max-w-[75%] whitespace-pre-wrap rounded-2xl bg-white/8 px-4 py-2 text-[14px] leading-6 text-text shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
+        <div className="surface-pill max-w-[75%] whitespace-pre-wrap rounded-2xl px-4 py-2 text-[14px] leading-6 text-text">
           {message.content}
         </div>
       </div>
@@ -48,7 +48,7 @@ function Row({ message, streaming }: { message: Message; streaming: boolean }) {
         <div className="flex items-center gap-2 text-mut"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Thinking…</div>
       ) : null}
       {message.tools && message.tools.length > 0 && (
-        <div className="mt-2.5 space-y-1 border-l border-white/10 pl-3">{message.tools.map((t, i) => <ToolLine key={i} tool={t} />)}</div>
+        <div className="mt-2.5 space-y-1 border-l border-line pl-3">{message.tools.map((t, i) => <ToolLine key={i} tool={t} />)}</div>
       )}
       {message.error && (
         <div role="alert" className="mt-1 flex items-start gap-2 text-[13px] text-dng">
@@ -100,7 +100,7 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
 
   return (
     <div className="mx-auto w-full max-w-[820px] px-8 pb-6">
-      <div className="flex items-end gap-2 rounded-2xl bg-white/5 p-2 pl-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09),0_10px_30px_rgba(0,0,0,0.25)] focus-within:shadow-[inset_0_0_0_1px_rgba(255,227,184,0.35),0_10px_30px_rgba(0,0,0,0.25)]">
+      <div className="surface-soft flex items-end gap-2 rounded-2xl p-2 pl-4 shadow-[0_10px_30px_rgba(0,0,0,0.12)] focus-within:border-fil">
         <label htmlFor="composer" className="sr-only">Ask KALKI</label>
         <textarea
           id="composer"

@@ -115,7 +115,7 @@ export function IntegrationsPage() {
                       {c.name}
                     </span>
                     <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
-                      c.connected ? 'bg-ok/15 text-ok' : 'bg-white/6 text-mut'
+                      c.connected ? 'bg-ok/15 text-ok' : 'surface-pill text-mut'
                     }`}>
                       <span className={`size-1.5 rounded-full ${c.connected ? 'bg-ok' : 'bg-lst'}`} />
                       {c.connected ? 'Connected' : 'Off'}
@@ -125,7 +125,7 @@ export function IntegrationsPage() {
                 </div>
                 {c.action && (
                   <button type="button" onClick={c.action}
-                    className="kl-btn-press mt-4 w-full rounded-lg bg-white/7 py-1.5 text-[12px] text-t2 hover:bg-white/12">
+                    className="kl-btn-press surface-pill mt-4 w-full rounded-lg py-1.5 text-[12px] text-t2">
                     {c.actionLabel}
                   </button>
                 )}
@@ -139,7 +139,7 @@ export function IntegrationsPage() {
             <h2 className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-faint">
               <Cpu size={13} /> Assistant Skills
             </h2>
-            <div className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-white/[0.02]">
+            <div className="surface-soft divide-subtle rounded-2xl">
               {skills.map((s) => (
                 <div key={s.id ?? s.name} className="flex items-center gap-4 px-4 py-3">
                   <div className="min-w-0 flex-1">

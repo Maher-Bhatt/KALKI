@@ -115,7 +115,7 @@ export function RoutinesPage() {
             <input value={speakText} onChange={(e) => setSpeakText(e.target.value)} placeholder="Say out loud when activated (optional)"
               className="w-full rounded-xl border border-line bg-inset px-3.5 py-2 text-[13px] text-text outline-none focus:border-lst" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setCreating(false)} className="rounded-xl bg-white/8 px-3.5 py-1.5 text-[12.5px] text-t2">Cancel</button>
+              <button type="button" onClick={() => setCreating(false)} className="surface-pill rounded-xl px-3.5 py-1.5 text-[12.5px] text-t2">Cancel</button>
               <button type="submit" disabled={!name.trim()} className="rounded-xl bg-fil px-4 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-35">Save routine</button>
             </div>
           </form>
@@ -131,7 +131,7 @@ export function RoutinesPage() {
                     {rt.name}
                   </span>
                   <button type="button" onClick={() => void runRoutine(rt.name)}
-                    className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-white/8 px-3 py-1 text-[12px] text-text hover:bg-fil hover:text-on-fil">
+                    className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] text-text hover:bg-fil hover:text-on-fil">
                     <Play size={11} /> Run
                   </button>
                 </div>

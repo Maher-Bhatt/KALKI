@@ -73,7 +73,7 @@ export function NotificationsPopover() {
         aria-expanded={open}
         title="Notifications & approvals"
         className={`relative grid size-7 place-items-center rounded-lg transition-colors ${
-          open ? 'bg-white/12 text-text' : 'text-mut hover:bg-white/8 hover:text-t2'
+          open ? 'surface-pill-active text-text' : 'text-mut hover:bg-overlay hover:text-t2'
         }`}
       >
         <Bell size={15} />
@@ -86,7 +86,7 @@ export function NotificationsPopover() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="kl-popover-in fixed left-[56px] top-[50px] z-40 w-[330px] overflow-hidden rounded-2xl border border-white/10 bg-[#141416]/96 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          className="kl-popover-in surface-popover fixed left-[56px] top-[50px] z-40 w-[330px] overflow-hidden rounded-2xl"
         >
           <div className="rule-b flex items-center justify-between px-4 py-2.5">
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-t2">Notifications</span>
@@ -101,7 +101,7 @@ export function NotificationsPopover() {
             )}
           </div>
 
-          <div className="scroll-quiet max-h-[340px] divide-y divide-white/6 overflow-y-auto">
+          <div className="scroll-quiet divide-subtle max-h-[340px] overflow-y-auto">
             {approvals.map((a) => (
               <div key={a.id} className="p-3.5">
                 <div className="flex items-start gap-2">
@@ -122,7 +122,7 @@ export function NotificationsPopover() {
                         type="button"
                         disabled={busyId === a.id}
                         onClick={() => void decide(a.id, 'deny')}
-                        className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-white/8 px-2.5 py-1 text-[12px] text-t2 hover:bg-white/12 disabled:opacity-50"
+                        className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] text-t2 disabled:opacity-50"
                       >
                         <X size={12} /> Deny
                       </button>

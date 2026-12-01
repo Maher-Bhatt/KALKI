@@ -31,9 +31,9 @@ const SYSTEM_NAV: Array<[Page, string, typeof Home]> = [
 function Mark() {
   return (
     <svg viewBox="0 0 20 20" className="size-[18px] shrink-0" aria-hidden="true">
-      <circle cx="10" cy="10" r="8" fill="none" stroke="#3a3a3a" strokeWidth="1.6" />
-      <path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="#efe3cf" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="10" cy="10" r="2.4" fill="#efe3cf" />
+      <circle cx="10" cy="10" r="8" fill="none" stroke="var(--color-lst)" strokeWidth="1.6" />
+      <path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="var(--color-fil)" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="10" cy="10" r="2.4" fill="var(--color-fil)" />
     </svg>
   )
 }
@@ -72,7 +72,7 @@ function TitleBar({
           onClick={() => { play('tick'); onToggleSidebar() }}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-white/8 hover:text-t2"
+          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-t2"
         >
           <PanelLeft size={15} />
         </button>
@@ -82,7 +82,7 @@ function TitleBar({
           onClick={() => { play('tick'); onBack() }}
           aria-label="Back"
           title="Back (Alt+Left)"
-          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-white/8 hover:text-t2 disabled:opacity-25 disabled:hover:bg-transparent"
+          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-t2 disabled:opacity-25 disabled:hover:bg-transparent"
         >
           <ArrowLeft size={14} />
         </button>
@@ -92,7 +92,7 @@ function TitleBar({
           onClick={() => { play('tick'); onForward() }}
           aria-label="Forward"
           title="Forward (Alt+Right)"
-          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-white/8 hover:text-t2 disabled:opacity-25 disabled:hover:bg-transparent"
+          className="kl-btn-press grid size-7 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-t2 disabled:opacity-25 disabled:hover:bg-transparent"
         >
           <ArrowRight size={14} />
         </button>
@@ -106,11 +106,11 @@ function TitleBar({
       <button
         type="button"
         onClick={() => { play('tick'); onOpenSearch() }}
-        className="no-drag kl-btn-press ml-4 hidden h-7 items-center gap-2 rounded-lg bg-white/4 px-2.5 text-[12px] text-mut shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] hover:bg-white/7 hover:text-t2 sm:inline-flex"
+        className="no-drag kl-btn-press surface-pill ml-4 hidden h-7 items-center gap-2 rounded-lg px-2.5 text-[12px] text-mut hover:text-t2 sm:inline-flex"
       >
         <Search size={12} aria-hidden="true" />
         <span>Search</span>
-        <kbd className="ml-2 rounded bg-white/6 px-1.5 py-0.5 font-mono text-[10px] text-faint">Ctrl K</kbd>
+        <kbd className="ml-2 rounded bg-overlay px-1.5 py-0.5 font-mono text-[10px] text-faint">Ctrl K</kbd>
       </button>
 
       <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-mut" role="status">
@@ -143,7 +143,7 @@ function RailButton({
       className={`kl-btn-press group relative flex w-full items-center ${
         collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
       } rounded-lg text-left text-[13px] ${
-        active ? 'bg-white/8 text-text' : 'text-mut hover:bg-white/5 hover:text-t2'
+        active ? 'surface-pill-active text-text' : 'text-mut hover:bg-overlay hover:text-t2'
       }`}
     >
       {active && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-fil" aria-hidden="true" />}
@@ -154,7 +154,7 @@ function RailButton({
 }
 
 function Section({ children, collapsed }: { children: ReactNode; collapsed: boolean }) {
-  if (collapsed) return <div className="my-2.5 border-t border-white/6" aria-hidden="true" />
+  if (collapsed) return <div className="my-2.5 border-t border-subtle" aria-hidden="true" />
   return <div className="mt-5 mb-1.5 px-3 font-mono text-[10.5px] uppercase tracking-[0.16em] text-faint">{children}</div>
 }
 
@@ -233,7 +233,7 @@ export function Shell({
             type="button"
             onClick={() => { play('tick'); onPage('settings') }}
             title={collapsed ? (name || 'Profile & Settings') : undefined}
-            className={`kl-btn-press mt-auto flex items-center rounded-xl py-2 text-left hover:bg-white/5 ${
+            className={`kl-btn-press mt-auto flex items-center rounded-xl py-2 text-left hover:bg-overlay ${
               collapsed ? 'justify-center px-1' : 'gap-2.5 px-2.5'
             }`}
           >
@@ -251,7 +251,7 @@ export function Shell({
           </button>
         </nav>
 
-        <main className="glass-panel kl-bg-grid flex min-w-0 flex-1 flex-col rounded-tl-2xl bg-black/30">
+        <main className="glass-panel surface-main kl-bg-grid flex min-w-0 flex-1 flex-col rounded-tl-2xl">
           {children}
         </main>
       </div>

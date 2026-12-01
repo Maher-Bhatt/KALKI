@@ -81,7 +81,7 @@ function DotMatrix({ level }: { level: number }) {
                 <span
                   key={r}
                   className={`size-1.5 rounded-full transition-all duration-75 ${
-                    lit ? 'bg-[#efe3cf] shadow-[0_0_8px_rgba(239,227,207,0.45)]' : 'bg-white/10'
+                    lit ? 'bg-fil shadow-[0_0_8px_rgba(239,227,207,0.35)]' : 'bg-line'
                   }`}
                 />
               )
@@ -387,7 +387,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   ].filter(Boolean)
 
   return (
-    <div className="flex h-full flex-col bg-[#0a0a0b] text-[#ededed] select-none">
+    <div className="flex h-full flex-col bg-void text-text select-none">
       {/* Top frameless titlebar + setup progress */}
       <header className="drag flex h-12 shrink-0 items-center justify-between px-6 pr-[154px]">
         <div className="no-drag flex items-center gap-3">
@@ -396,12 +396,12 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
               <span
                 key={idx}
                 className={`h-1 rounded-full transition-all ${
-                  idx === phaseIndex ? 'w-7 bg-[#efe3cf]' : idx < phaseIndex ? 'w-3 bg-[#efe3cf]/45' : 'w-3 bg-white/15'
+                  idx === phaseIndex ? 'w-7 bg-fil' : idx < phaseIndex ? 'w-3 bg-fil/45' : 'w-3 bg-line'
                 }`}
               />
             ))}
           </div>
-          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#9b9b9b]">{stageMeta}</span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-mut">{stageMeta}</span>
         </div>
 
         <button
@@ -410,7 +410,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             playback.current?.stop()
             setMuted((m) => !m)
           }}
-          className="no-drag inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/4 px-2.5 py-1 text-[11.5px] text-[#bcbcbc] hover:bg-white/10 hover:text-white"
+          className="no-drag surface-pill inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] text-t2 hover:text-text"
         >
           {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
           {muted ? 'Voice muted' : 'Stop voice'}
@@ -420,10 +420,10 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
       {/* Main centered stage */}
       <main className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-8 pb-8">
         {breadcrumbs.length > 0 && (
-          <div className="mb-6 flex items-center gap-2 text-[12px] text-[#8d8d8d]">
+          <div className="mb-6 flex items-center gap-2 text-[12px] text-mut">
             {breadcrumbs.map((crumb, i) => (
               <span key={crumb} className="inline-flex items-center gap-2">
-                {i > 0 && <span className="text-white/25">·</span>}
+                {i > 0 && <span className="text-faint">·</span>}
                 <span>{crumb}</span>
               </span>
             ))}
@@ -433,11 +433,11 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         {/* 1.1 Name */}
         {stage === 'name' && (
           <div className="w-full max-w-[520px] text-center">
-            <h1 className="mb-6 text-[30px] font-semibold tracking-tight text-white">
+            <h1 className="mb-6 text-[30px] font-semibold tracking-tight text-text">
               Hi, I&apos;m KALKI. What should I call you?
             </h1>
             <form
-              className="mx-auto flex max-w-[400px] items-center rounded-xl border border-white/15 bg-white/[0.04] p-1.5 shadow-[0_0_35px_rgba(239,227,207,0.06)] focus-within:border-[#efe3cf]/60"
+              className="surface-soft mx-auto flex max-w-[400px] items-center rounded-xl p-1.5 shadow-[0_0_35px_rgba(239,227,207,0.06)] focus-within:border-fil/60"
               onSubmit={(e) => {
                 e.preventDefault()
                 if (!name.trim()) return
@@ -453,25 +453,25 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                 maxLength={60}
                 placeholder="Your first name"
                 onChange={(e) => setName(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[15px] text-white outline-none placeholder:text-white/30"
+                className="no-focus-ring min-w-0 flex-1 bg-transparent px-3 py-2 text-[15px] text-text outline-none shadow-none placeholder:text-faint"
               />
               <button
                 type="submit"
                 disabled={!name.trim() || saving}
                 aria-label="Continue"
-                className="grid size-9 place-items-center rounded-lg bg-[#efe3cf] text-[#141210] transition hover:bg-white disabled:opacity-40"
+                className="grid size-9 place-items-center rounded-lg bg-fil text-on-fil transition hover:opacity-90 disabled:opacity-40"
               >
                 <ArrowRight size={16} />
               </button>
             </form>
-            {error && <p role="alert" className="mt-3 text-[12.5px] text-[#f19a90]">{error}</p>}
+            {error && <p role="alert" className="mt-3 text-[12.5px] text-dng">{error}</p>}
           </div>
         )}
 
         {/* 1.2 Language */}
         {stage === 'lang' && (
           <div className="w-full max-w-[560px] text-center">
-            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-white">What language should I use?</h1>
+            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-text">What language should I use?</h1>
             <div className="grid grid-cols-3 gap-2.5">
               {LANGUAGES.map((l) => {
                 const selected = lang === l.code
@@ -486,8 +486,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     }}
                     className={`rounded-xl border px-4 py-3 text-[13.5px] font-medium transition ${
                       selected
-                        ? 'border-[#efe3cf]/70 bg-[#efe3cf]/10 text-white shadow-[0_0_24px_rgba(239,227,207,0.1)]'
-                        : 'border-white/10 bg-white/[0.03] text-[#d4d4d4] hover:border-white/20 hover:bg-white/[0.06]'
+                        ? 'border-fil/70 bg-fil/10 text-text shadow-[0_0_24px_rgba(239,227,207,0.1)]'
+                        : 'border-line bg-raised/60 text-t2 hover:border-lst hover:bg-overlay'
                     }`}
                   >
                     {l.label}
@@ -498,7 +498,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             <button
               type="button"
               onClick={() => setStage('name')}
-              className="mt-6 inline-flex items-center gap-1.5 text-[12.5px] text-[#8d8d8d] hover:text-white"
+              className="mt-6 inline-flex items-center gap-1.5 text-[12.5px] text-mut hover:text-text"
             >
               <ArrowLeft size={13} /> Back
             </button>
@@ -508,7 +508,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         {/* 1.3 Source */}
         {stage === 'source' && (
           <div className="w-full max-w-[600px] text-center">
-            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-white">How did you find KALKI?</h1>
+            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-text">How did you find KALKI?</h1>
             <div className="flex flex-wrap justify-center gap-2.5">
               {SOURCES.map((src) => {
                 const selected = foundVia === src
@@ -523,8 +523,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     }}
                     className={`rounded-xl border px-5 py-2.5 text-[13.5px] font-medium transition ${
                       selected
-                        ? 'border-[#efe3cf]/70 bg-[#efe3cf]/10 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-[#d4d4d4] hover:border-white/20 hover:bg-white/[0.06]'
+                        ? 'border-fil/70 bg-fil/10 text-text'
+                        : 'border-line bg-raised/60 text-t2 hover:border-lst hover:bg-overlay'
                     }`}
                   >
                     {src}
@@ -532,9 +532,9 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                 )
               })}
             </div>
-            <div className="mt-7 flex items-center justify-center gap-6 text-[12.5px] text-[#8d8d8d]">
-              <button type="button" onClick={() => setStage('lang')} className="hover:text-white">Back</button>
-              <button type="button" onClick={() => setStage('focus')} className="hover:text-white">Skip</button>
+            <div className="mt-7 flex items-center justify-center gap-6 text-[12.5px] text-mut">
+              <button type="button" onClick={() => setStage('lang')} className="hover:text-text">Back</button>
+              <button type="button" onClick={() => setStage('focus')} className="hover:text-text">Skip</button>
             </div>
           </div>
         )}
@@ -542,10 +542,10 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         {/* 1.4 Work context */}
         {stage === 'focus' && (
           <div className="w-full max-w-[620px]">
-            <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-white">
+            <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-text">
               Yo {firstName}, I&apos;m KALKI
             </h1>
-            <p className="mb-5 text-[14.5px] text-[#a5a5a5]">What do you mostly use your PC for?</p>
+            <p className="mb-5 text-[14.5px] text-mut">What do you mostly use your PC for?</p>
             <div className="flex flex-wrap gap-2.5">
               {WORK_MODES.map((m) => {
                 const selected = workMode === m.id
@@ -556,8 +556,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     onClick={() => { play('tick'); setWorkMode(m.id) }}
                     className={`rounded-xl border px-4 py-2.5 text-[13.5px] font-medium transition ${
                       selected
-                        ? 'border-[#efe3cf]/75 bg-[#efe3cf]/12 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-[#d4d4d4] hover:border-white/20 hover:bg-white/[0.06]'
+                        ? 'border-fil/75 bg-fil/12 text-text'
+                        : 'border-line bg-raised/60 text-t2 hover:border-lst hover:bg-overlay'
                     }`}
                   >
                     {m.label}
@@ -566,14 +566,14 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
               })}
             </div>
             <div className="mt-10 flex items-center justify-between">
-              <button type="button" onClick={() => setStage('source')} className="text-[13px] text-[#8d8d8d] hover:text-white">
+              <button type="button" onClick={() => setStage('source')} className="text-[13px] text-mut hover:text-text">
                 Back
               </button>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setStage('personality')}
-                  className="px-3 py-1.5 text-[13px] text-[#8d8d8d] hover:text-white"
+                  className="px-3 py-1.5 text-[13px] text-mut hover:text-text"
                 >
                   Skip
                 </button>
@@ -584,7 +584,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     play('pop')
                     void saveAboutSettings().then((ok) => { if (ok) setStage('personality') })
                   }}
-                  className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white disabled:opacity-40"
+                  className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90 disabled:opacity-40"
                 >
                   Continue
                 </button>
@@ -612,14 +612,14 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     onClick={() => setStage(t.key)}
                     className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[12px] transition ${
                       active
-                        ? 'border-[#efe3cf]/50 bg-[#efe3cf]/12 text-white'
+                        ? 'border-fil/50 bg-fil/12 text-text'
                         : done
-                          ? 'border-white/15 bg-white/[0.04] text-[#d4d4d4]'
-                          : 'border-white/8 text-[#787878] hover:text-[#bcbcbc]'
+                          ? 'border-line bg-raised/60 text-t2'
+                          : 'border-subtle text-mut hover:text-t2'
                     }`}
                   >
                     <span className={`grid size-4 place-items-center rounded-full text-[10px] font-semibold ${
-                      done ? 'bg-[#efe3cf] text-[#141210]' : active ? 'bg-[#efe3cf] text-[#141210]' : 'bg-white/10 text-[#9b9b9b]'
+                      done ? 'bg-fil text-on-fil' : active ? 'bg-fil text-on-fil' : 'bg-line text-mut'
                     }`}>
                       {done ? <Check size={10} /> : t.n}
                     </span>
@@ -631,7 +631,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
 
             {stage === 'personality' && (
               <>
-                <h1 className="mb-6 text-[26px] font-semibold tracking-tight text-white">Choose my personality</h1>
+                <h1 className="mb-6 text-[26px] font-semibold tracking-tight text-text">Choose my personality</h1>
                 <div className="grid grid-cols-3 gap-3.5">
                   {PERSONAS.map((p) => {
                     const Icon = p.icon
@@ -643,33 +643,33 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                         onClick={() => void choosePersona(p.id, p.cue)}
                         className={`relative flex flex-col items-center rounded-2xl border px-5 py-7 text-center transition ${
                           selected
-                            ? 'border-[#efe3cf]/70 bg-[#efe3cf]/[0.07] shadow-[0_0_30px_rgba(239,227,207,0.08)]'
-                            : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                            ? 'border-fil/70 bg-fil/[0.07] shadow-[0_0_30px_rgba(239,227,207,0.08)]'
+                            : 'border-line bg-raised/50 hover:border-lst hover:bg-overlay'
                         }`}
                       >
                         <span className={`absolute top-3.5 right-3.5 grid size-5 place-items-center rounded-full border ${
-                          selected ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]' : 'border-white/20'
+                          selected ? 'border-fil bg-fil text-on-fil' : 'border-lst'
                         }`}>
                           {selected && <Check size={12} />}
                         </span>
-                        <span className="mb-4 grid size-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-[#efe3cf]">
+                        <span className="surface-soft mb-4 grid size-11 place-items-center rounded-xl text-fil">
                           <Icon size={20} />
                         </span>
-                        <span className="text-[15px] font-semibold text-white">{p.label}</span>
-                        <span className="mt-1.5 text-[12.5px] leading-relaxed text-[#999]">{p.desc}</span>
+                        <span className="text-[15px] font-semibold text-text">{p.label}</span>
+                        <span className="mt-1.5 text-[12.5px] leading-relaxed text-mut">{p.desc}</span>
                       </button>
                     )
                   })}
                 </div>
                 <div className="mt-8 flex items-center justify-between">
-                  <div className="flex items-center gap-4 text-[12.5px] text-[#8d8d8d]">
-                    <button type="button" onClick={() => setStage('focus')} className="hover:text-white">Back</button>
+                  <div className="flex items-center gap-4 text-[12.5px] text-mut">
+                    <button type="button" onClick={() => setStage('focus')} className="hover:text-text">Back</button>
                     <span>You can change these later in Settings.</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => { play('pop'); setStage('talk') }}
-                    className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+                    className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90"
                   >
                     Continue
                   </button>
@@ -679,45 +679,45 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
 
             {stage === 'talk' && (
               <>
-                <h1 className="mb-1.5 text-[26px] font-semibold tracking-tight text-white">How you&apos;ll talk to me</h1>
-                <p className="mb-5 text-[13.5px] text-[#9b9b9b]">
+                <h1 className="mb-1.5 text-[26px] font-semibold tracking-tight text-text">How you&apos;ll talk to me</h1>
+                <p className="mb-5 text-[13.5px] text-mut">
                   Hold a button, say what you need, let go. Works from any app.
                 </p>
 
                 <div className="space-y-3.5">
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+                  <div className="surface-soft rounded-2xl p-5">
                     <DotMatrix level={micLevel} />
                     <div className="mt-3 flex items-center justify-between gap-4">
                       <div>
-                        <div className="text-[14px] font-medium text-white">Let me hear you</div>
-                        <div className="text-[12px] text-[#8d8d8d]">Speak naturally — KALKI responds fast without stealing focus.</div>
+                        <div className="text-[14px] font-medium text-text">Let me hear you</div>
+                        <div className="text-[12px] text-mut">Speak naturally — KALKI responds fast without stealing focus.</div>
                       </div>
                       {micReady === 'ok' ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#efe3cf]/12 px-3 py-1 text-[12px] font-medium text-[#efe3cf]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-fil/12 px-3 py-1 text-[12px] font-medium text-fil">
                           <Mic size={13} /> Microphone on. I can hear you.
                         </span>
                       ) : micReady === 'denied' ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e06a5f]/15 px-3 py-1 text-[12px] text-[#f6a59c]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-dng/15 px-3 py-1 text-[12px] text-dng">
                           <MicOff size={13} /> Mic access blocked in Windows
                         </span>
                       ) : (
-                        <span className="text-[12px] text-[#8d8d8d]">Checking microphone…</span>
+                        <span className="text-[12px] text-mut">Checking microphone…</span>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-4">
+                  <div className="surface-soft flex items-center justify-between rounded-2xl px-5 py-4">
                     <div className="flex items-center gap-3.5">
-                      <span className="grid size-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-[#efe3cf]">
+                      <span className="surface-soft grid size-11 place-items-center rounded-xl text-fil">
                         {talkKey?.kind === 'mouse' ? <Mouse size={20} /> : <Keyboard size={20} />}
                       </span>
                       <div>
-                        <div className="text-[14px] font-medium text-white">
+                        <div className="text-[14px] font-medium text-text">
                           {prefs.hotkeyAvailable === false
                             ? 'Talk hotkey unavailable on this PC'
                             : talkKey ? `Talk button: ${talkKey.label}` : 'Pick a hold-to-talk key or side mouse button'}
                         </div>
-                        <div className="text-[12px] text-[#8d8d8d]">
+                        <div className="text-[12px] text-mut">
                           {capturing
                             ? 'Press any key or Mouse 4 / Mouse 5 now…'
                             : error || 'Recommended: Mouse 5 or F9. You can also click the pet anytime.'}
@@ -729,7 +729,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                         type="button"
                         disabled={capturing}
                         onClick={() => void captureTalkKey()}
-                        className="rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-white/12 disabled:opacity-50"
+                        className="surface-pill rounded-lg px-3.5 py-2 text-[12.5px] font-medium text-text disabled:opacity-50"
                       >
                         {capturing ? 'Listening…' : talkKey ? 'Change button' : 'Capture button'}
                       </button>
@@ -738,13 +738,13 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                 </div>
 
                 <div className="mt-7 flex items-center justify-between">
-                  <button type="button" onClick={() => setStage('personality')} className="text-[12.5px] text-[#8d8d8d] hover:text-white">
+                  <button type="button" onClick={() => setStage('personality')} className="text-[12.5px] text-mut hover:text-text">
                     Back
                   </button>
                   <button
                     type="button"
                     onClick={() => { play('pop'); setStage('notch') }}
-                    className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+                    className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90"
                   >
                     Continue
                   </button>
@@ -754,7 +754,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
 
             {stage === 'notch' && (
               <>
-                <h1 className="mb-5 text-[26px] font-semibold tracking-tight text-white">
+                <h1 className="mb-5 text-[26px] font-semibold tracking-tight text-text">
                   Want quick controls at the top of your screen?
                 </h1>
                 <div className="grid grid-cols-3 gap-3">
@@ -771,26 +771,26 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                         onClick={() => void setNotchMode(m.id)}
                         className={`relative flex flex-col items-center justify-center rounded-2xl border px-4 py-5 text-center transition ${
                           selected
-                            ? 'border-[#efe3cf]/70 bg-[#efe3cf]/[0.08]'
-                            : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                            ? 'border-fil/70 bg-fil/[0.08]'
+                            : 'border-line bg-raised/50 hover:border-lst hover:bg-overlay'
                         }`}
                       >
                         <span className={`absolute top-3 right-3 grid size-4 place-items-center rounded-full border ${
-                          selected ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]' : 'border-white/20'
+                          selected ? 'border-fil bg-fil text-on-fil' : 'border-lst'
                         }`}>
                           {selected && <Check size={10} />}
                         </span>
-                        <span className="text-[14px] font-medium text-white">{m.label}</span>
-                        <span className="mt-1 text-[11.5px] text-[#8d8d8d]">{m.hint}</span>
+                        <span className="text-[14px] font-medium text-text">{m.label}</span>
+                        <span className="mt-1 text-[11.5px] text-mut">{m.hint}</span>
                       </button>
                     )
                   })}
                 </div>
 
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
+                <div className="surface-soft mt-4 rounded-2xl p-4">
                   <div className="mb-3 flex items-center justify-between">
-                    <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-white">
-                      <span className="size-2 rounded-full bg-[#efe3cf]" /> What the notch does
+                    <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-text">
+                      <span className="size-2 rounded-full bg-fil" /> What the notch does
                     </span>
                     <button
                       type="button"
@@ -798,7 +798,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                         play('tick')
                         kalki().notch.preview({ open: true, tab: 'grid' })
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#efe3cf]/35 bg-[#efe3cf]/10 px-3 py-1 text-[11.5px] font-medium text-[#efe3cf] hover:bg-[#efe3cf]/20"
+                      className="inline-flex items-center gap-1 rounded-full border border-fil/35 bg-fil/10 px-3 py-1 text-[11.5px] font-medium text-fil hover:bg-fil/20"
                     >
                       <ArrowUp size={12} /> Look up
                     </button>
@@ -823,11 +823,11 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                           }}
                           className={`flex flex-col items-center gap-2 rounded-xl border px-3 py-4 text-center text-[11.5px] transition ${
                             active
-                              ? 'border-[#efe3cf]/65 bg-[#efe3cf]/10 text-white'
-                              : 'border-white/8 bg-white/[0.02] text-[#bcbcbc] hover:border-white/20 hover:text-white'
+                              ? 'border-fil/65 bg-fil/10 text-text'
+                              : 'border-subtle bg-raised/40 text-t2 hover:border-lst hover:text-text'
                           }`}
                         >
-                          <Icon size={16} className="text-[#efe3cf]" />
+                          <Icon size={16} className="text-fil" />
                           <span className="leading-snug">{item.title}</span>
                         </button>
                       )
@@ -836,7 +836,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                 </div>
 
                 <div className="mt-7 flex items-center justify-between">
-                  <button type="button" onClick={() => setStage('talk')} className="text-[12.5px] text-[#8d8d8d] hover:text-white">
+                  <button type="button" onClick={() => setStage('talk')} className="text-[12.5px] text-mut hover:text-text">
                     Back
                   </button>
                   <button
@@ -846,7 +846,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                       kalki().notch.preview({ open: false })
                       setStage('try')
                     }}
-                    className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+                    className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90"
                   >
                     Continue
                   </button>
@@ -863,12 +863,12 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
               {[0.3, 0.7, 1, 0.5].map((scale, i) => (
                 <span
                   key={i}
-                  className="w-1 rounded-full bg-[#efe3cf] transition-all duration-100"
+                  className="w-1 rounded-full bg-fil transition-all duration-100"
                   style={{ height: 6 + Math.round(micLevel * 20 * scale) }}
                 />
               ))}
             </div>
-            <h1 className="mb-6 text-[28px] font-semibold leading-snug tracking-tight text-white">
+            <h1 className="mb-6 text-[28px] font-semibold leading-snug tracking-tight text-text">
               “What time is it and what&apos;s on my day?”
             </h1>
             <button
@@ -881,8 +881,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
               }}
               className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium transition ${
                 voice.phase === 'listening'
-                  ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]'
-                  : 'border-white/15 bg-white/[0.05] text-white hover:bg-white/10'
+                  ? 'border-fil bg-fil text-on-fil'
+                  : 'surface-pill border-line text-text'
               }`}
             >
               <Mic size={14} />
@@ -892,21 +892,21 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                   ? 'Thinking…'
                   : voice.phase === 'speaking'
                     ? 'Answering…'
-                    : <>Hold here or <kbd className="rounded bg-white/12 px-1.5 py-0.5 font-mono text-[11px]">{talkKey?.label ?? 'click'}</kbd> and say it</>}
+                    : <>Hold here or <kbd className="surface-soft rounded px-1.5 py-0.5 font-mono text-[11px]">{talkKey?.label ?? 'click'}</kbd> and say it</>}
             </button>
 
-            {voice.heard && <p className="mt-4 text-[13px] text-[#bcbcbc]">Heard: “{voice.heard}”</p>}
-            {voice.reply && <p className="mt-2 text-[13px] text-[#efe3cf]">{voice.reply}</p>}
-            {voice.phase === 'error' && voice.error && <p className="mt-3 text-[12.5px] text-[#f19a90]">{voice.error}</p>}
+            {voice.heard && <p className="mt-4 text-[13px] text-t2">Heard: “{voice.heard}”</p>}
+            {voice.reply && <p className="mt-2 text-[13px] text-fil">{voice.reply}</p>}
+            {voice.phase === 'error' && voice.error && <p className="mt-3 text-[12.5px] text-dng">{voice.error}</p>}
 
             <div className="mt-10 flex items-center justify-between">
-              <button type="button" onClick={() => setStage('notch')} className="text-[12.5px] text-[#8d8d8d] hover:text-white">
+              <button type="button" onClick={() => setStage('notch')} className="text-[12.5px] text-mut hover:text-text">
                 Back
               </button>
               <button
                 type="button"
                 onClick={finish}
-                className="rounded-lg bg-[#efe3cf] px-4 py-2 text-[13px] font-medium text-[#141210] hover:bg-white"
+                className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90"
               >
                 Finish setup
               </button>
@@ -922,8 +922,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
               onClick={() => void toggleVoiceAnswer()}
               className={`kl-btn-press inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-[12.5px] transition ${
                 voiceAnsPhase === 'listening'
-                  ? 'border-[#efe3cf] bg-[#efe3cf] text-[#141210]'
-                  : 'border-white/12 bg-white/[0.04] text-[#c9c9c9] hover:bg-white/10 hover:text-white'
+                  ? 'border-fil bg-fil text-on-fil'
+                  : 'surface-pill border-line text-t2 hover:text-text'
               }`}
             >
               <Mic size={13} className={voiceAnsPhase === 'listening' ? 'animate-pulse' : ''} />
@@ -933,11 +933,11 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                   ? 'Understanding your answer…'
                   : 'Or answer by voice'}
               {voiceAnsPhase === 'listening' && (
-                <span className="ml-1 inline-block h-2 rounded-full bg-[#141210]/70 transition-all" style={{ width: 8 + Math.round(voiceAnsLevel * 22) }} />
+                <span className="ml-1 inline-block h-2 rounded-full bg-on-fil/70 transition-all" style={{ width: 8 + Math.round(voiceAnsLevel * 22) }} />
               )}
             </button>
             {voiceAnsHeard && (
-              <span className="text-[12px] text-[#9b9b9b]">Heard: “{voiceAnsHeard}”</span>
+              <span className="text-[12px] text-mut">Heard: “{voiceAnsHeard}”</span>
             )}
           </div>
         )}

@@ -23,7 +23,7 @@ function GoogleMark() {
 
 function GitHubMark() {
   return (
-    <svg viewBox="0 0 24 24" className="size-[18px]" fill="#f5f5f5" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor" aria-hidden="true">
       <path d="M12 2C6.5 2 2 6.6 2 12.2c0 4.5 2.9 8.3 6.8 9.7.5.1.7-.2.7-.5v-1.8c-2.8.6-3.4-1.4-3.4-1.4-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 2.9.9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10.1 10.1 0 0 0 22 12.2C22 6.6 17.5 2 12 2z" />
     </svg>
   )
@@ -38,8 +38,17 @@ export function AuthWindow() {
   const [state, setState] = useState<AccountState>({ phase: 'checking' })
 
   useEffect(() => {
+    const applyTheme = (p: { theme?: string }) => {
+      document.documentElement.dataset.theme = p.theme === 'light' ? 'light' : 'dark'
+    }
+    void kalki().prefs.get().then(applyTheme)
+    const offPrefs = kalki().prefs.onChange(applyTheme)
     kalki().account.get().then(setState)
-    return kalki().account.onChange(setState)
+    const offAcct = kalki().account.onChange(setState)
+    return () => {
+      offPrefs()
+      offAcct()
+    }
   }, [])
 
   const signIn = (provider?: Provider) => {
@@ -51,21 +60,21 @@ export function AuthWindow() {
   const label = waiting && state.provider ? OPTIONS.find(([p]) => p === state.provider)?.[1] : undefined
 
   return (
-    <div className="auth-shell flex h-full flex-col select-none">
+    <div className="auth-shell flex h-full flex-col select-none text-text">
       <div className="drag flex h-10 shrink-0 items-center justify-end gap-1 px-2">
         <button type="button" aria-label="Minimise" onClick={() => kalki().authWindow.minimize()}
-          className="no-drag grid size-8 place-items-center rounded-lg text-white/45 hover:bg-white/8 hover:text-white"><Minus size={15} /></button>
+          className="no-drag grid size-8 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-text"><Minus size={15} /></button>
         <button type="button" aria-label="Close KALKI" onClick={() => kalki().authWindow.close()}
-          className="no-drag grid size-8 place-items-center rounded-lg text-white/45 hover:bg-[#e06a5f]/80 hover:text-white"><X size={15} /></button>
+          className="no-drag grid size-8 place-items-center rounded-lg text-mut hover:bg-[#e06a5f]/85 hover:text-white"><X size={15} /></button>
       </div>
 
       <div className="flex flex-1 flex-col px-8 pb-8">
         <div className="flex flex-col items-center text-center">
           <Mascot pose={waiting ? 'think' : 'wave'} size={96} />
-          <h1 className="m-0 mt-3 font-display text-[22px] font-semibold text-white">
+          <h1 className="m-0 mt-3 font-display text-[22px] font-semibold text-text">
             {waiting ? 'Finish in your browser' : 'Sign in to KALKI'}
           </h1>
-          <p className="m-0 mt-1.5 text-[13px] leading-5 text-white/55">
+          <p className="m-0 mt-1.5 text-[13px] leading-5 text-mut">
             {waiting
               ? `We opened ${label ?? 'the KALKI sign-in page'} in your browser. Come back here when you're done.`
               : 'Pick the account you want to sign in with.'}
@@ -73,16 +82,16 @@ export function AuthWindow() {
         </div>
 
         {state.phase === 'signedOut' && state.error && (
-          <p role="alert" className="m-0 mt-4 rounded-xl bg-[#e06a5f]/12 px-3.5 py-2.5 text-center text-[12.5px] text-[#f6a59c]">{state.error}</p>
+          <p role="alert" className="m-0 mt-4 rounded-xl bg-dng/12 px-3.5 py-2.5 text-center text-[12.5px] text-dng">{state.error}</p>
         )}
 
         {waiting ? (
           <div className="mt-6 flex flex-col gap-2.5">
             <button type="button" onClick={() => signIn(state.provider)} className="auth-option justify-center">Open it again</button>
-            <button type="button" onClick={() => void kalki().account.cancel()} className="rounded-xl py-2.5 text-[13px] text-white/55 hover:text-white">Cancel</button>
+            <button type="button" onClick={() => void kalki().account.cancel()} className="rounded-xl py-2.5 text-[13px] text-mut hover:text-text">Cancel</button>
           </div>
         ) : state.phase === 'checking' ? (
-          <p className="mt-8 text-center text-[13px] text-white/45">Checking your account…</p>
+          <p className="mt-8 text-center text-[13px] text-mut">Checking your account…</p>
         ) : (
           <div className="mt-6 flex flex-col gap-2.5">
             {OPTIONS.map(([provider, name, Mark]) => (
@@ -92,18 +101,18 @@ export function AuthWindow() {
                 <span className="w-6" />
               </button>
             ))}
-            <div className="my-1 flex items-center gap-3 text-[11px] uppercase tracking-[0.14em] text-white/30">
-              <span className="h-px flex-1 bg-white/8" />or<span className="h-px flex-1 bg-white/8" />
+            <div className="my-1 flex items-center gap-3 text-[11px] uppercase tracking-[0.14em] text-faint">
+              <span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" />
             </div>
             <button type="button" onClick={() => signIn()} className="auth-option">
-              <span className="grid w-6 place-items-center text-white/70"><Mail size={16} /></span>
+              <span className="grid w-6 place-items-center text-t2"><Mail size={16} /></span>
               <span className="flex-1 text-center">Continue with email</span>
               <span className="w-6" />
             </button>
           </div>
         )}
 
-        <p className="m-0 mt-auto pt-6 text-center text-[11.5px] leading-5 text-white/35">
+        <p className="m-0 mt-auto pt-6 text-center text-[11.5px] leading-5 text-faint">
           Sign-in happens in your browser. KALKI never sees your password.
         </p>
       </div>

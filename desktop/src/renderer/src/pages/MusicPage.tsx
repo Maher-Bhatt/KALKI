@@ -148,14 +148,14 @@ export function MusicPage() {
           </div>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Previous" onClick={() => { play('tick'); void kalki().post('/api/media/prev', {}) }}
-              className="kl-btn-press grid size-9 place-items-center rounded-full bg-white/8 text-t2 hover:bg-white/14"><SkipBack size={15} /></button>
+              className="kl-btn-press surface-pill grid size-9 place-items-center rounded-full text-t2"><SkipBack size={15} /></button>
             <button type="button" aria-label={media?.status === 'Playing' ? 'Pause' : 'Play'}
               onClick={() => { play('tick'); void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {}) }}
               className="kl-btn-press grid size-10 place-items-center rounded-full bg-fil text-on-fil">
               {media?.status === 'Playing' ? <Pause size={16} /> : <Play size={16} />}
             </button>
             <button type="button" aria-label="Next" onClick={() => { play('tick'); void kalki().post('/api/media/next', {}) }}
-              className="kl-btn-press grid size-9 place-items-center rounded-full bg-white/8 text-t2 hover:bg-white/14"><SkipForward size={15} /></button>
+              className="kl-btn-press surface-pill grid size-9 place-items-center rounded-full text-t2"><SkipForward size={15} /></button>
           </div>
         </div>
 
@@ -181,11 +181,11 @@ export function MusicPage() {
           <div className="mt-3 flex flex-wrap justify-center gap-2.5">
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={importScreenshot} />
             <button type="button" disabled={importing} onClick={() => fileRef.current?.click()}
-              className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-white/7 px-3.5 py-2 text-[12.5px] text-t2 hover:bg-white/12 disabled:opacity-40">
+              className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] text-t2 disabled:opacity-40">
               <ImageUp size={14} /> Import from screenshot
             </button>
             <button type="button" onClick={() => setCreatingEmpty((v) => !v)}
-              className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-white/7 px-3.5 py-2 text-[12.5px] text-t2 hover:bg-white/12">
+              className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] text-t2">
               <Plus size={14} /> Start an empty playlist
             </button>
           </div>
@@ -221,14 +221,14 @@ export function MusicPage() {
                   ) : pl.tracks.slice(0, 4).map((tr) => {
                     const activeNow = playing && media?.title === tr.title
                     return (
-                      <div key={tr.id} className="flex items-center justify-between gap-2 rounded-xl bg-white/4 px-3 py-2">
+                      <div key={tr.id} className="surface-soft flex items-center justify-between gap-2 rounded-xl px-3 py-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[12.5px] text-text">{tr.title}</div>
                           <div className="truncate text-[11px] text-mut">{tr.artist}</div>
                         </div>
                         <button type="button" onClick={() => void playTrack(tr)}
                           className={`kl-btn-press inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium ${
-                            activeNow ? 'bg-fil text-on-fil' : 'bg-white/8 text-t2 hover:bg-white/14'
+                            activeNow ? 'bg-fil text-on-fil' : 'surface-pill text-t2'
                           }`}>
                           <Play size={11} /> {activeNow ? 'Playing' : 'Play'}
                         </button>

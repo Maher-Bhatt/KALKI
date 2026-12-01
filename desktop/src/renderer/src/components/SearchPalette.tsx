@@ -164,7 +164,7 @@ export function SearchPalette({
       aria-label="Search and commands"
     >
       <div
-        className="kl-modal-rise w-full max-w-[580px] overflow-hidden rounded-2xl border border-white/10 bg-[#121214]/95 shadow-[0_24px_80px_rgba(0,0,0,0.7)]"
+        className="kl-modal-rise surface-popover w-full max-w-[580px] overflow-hidden rounded-2xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') { e.preventDefault(); onClose() }
@@ -183,7 +183,7 @@ export function SearchPalette({
             className="min-w-0 flex-1 bg-transparent text-[14px] text-text outline-none placeholder:text-faint"
           />
           {loading && <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Searching</span>}
-          <button type="button" onClick={onClose} aria-label="Close search" className="rounded-md p-1 text-mut hover:bg-white/8 hover:text-text">
+          <button type="button" onClick={onClose} aria-label="Close search" className="rounded-md p-1 text-mut hover:bg-overlay hover:text-text">
             <X size={14} />
           </button>
         </div>
@@ -202,11 +202,11 @@ export function SearchPalette({
                   onMouseEnter={() => setCursor(idx)}
                   onClick={() => run(it)}
                   className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                    selected ? 'bg-white/9 text-text' : 'text-t2 hover:bg-white/5'
+                    selected ? 'surface-pill-active text-text' : 'text-t2 hover:bg-overlay'
                   }`}
                 >
                   <span className={`grid size-7 shrink-0 place-items-center rounded-lg ${
-                    selected ? 'bg-fil/16 text-fil' : 'bg-white/5 text-mut'
+                    selected ? 'bg-fil text-on-fil' : 'surface-pill text-mut'
                   }`}>
                     <Icon size={14} aria-hidden="true" />
                   </span>
@@ -214,7 +214,7 @@ export function SearchPalette({
                     <span className="block truncate text-[13.5px]">{it.title}</span>
                     {it.subtitle && <span className="block truncate text-[11.5px] text-mut">{it.subtitle}</span>}
                   </span>
-                  <span className="shrink-0 rounded-md bg-white/5 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-faint">
+                  <span className="surface-pill shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-faint">
                     {it.kind}
                   </span>
                 </button>

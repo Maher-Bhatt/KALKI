@@ -116,7 +116,7 @@ export function MemoryPage() {
             <div className="py-12 text-center text-[13px] text-mut">No memories match.</div>
           ) : filtered.map((m) => (
             <div key={m.id} className="glass-card flex items-start gap-3 p-4">
-              <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-[#e2843a]/15 text-[#f3b47a]">
+              <span className="tone-amber mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg">
                 <Brain size={14} />
               </span>
               <div className="min-w-0 flex-1">
@@ -125,7 +125,7 @@ export function MemoryPage() {
                     <textarea rows={2} value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
                       className="w-full rounded-lg border border-line bg-inset p-2 text-[13.5px] text-text outline-none" />
                     <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setEditing(null)} className="rounded-lg bg-white/8 px-2.5 py-1 text-[12px]">Cancel</button>
+                      <button type="button" onClick={() => setEditing(null)} className="surface-pill rounded-lg px-2.5 py-1 text-[12px] text-t2">Cancel</button>
                       <button type="button" onClick={() => void saveEdit()} className="rounded-lg bg-fil px-2.5 py-1 text-[12px] font-medium text-on-fil">Save</button>
                     </div>
                   </div>
@@ -143,7 +143,7 @@ export function MemoryPage() {
               {editing?.id !== m.id && (
                 <div className="flex gap-1">
                   <button type="button" aria-label="Edit memory" onClick={() => setEditing({ id: m.id, text: m.text })}
-                    className="rounded-md p-1 text-mut hover:bg-white/8 hover:text-text"><Edit3 size={13} /></button>
+                    className="rounded-md p-1 text-mut hover:bg-overlay hover:text-text"><Edit3 size={13} /></button>
                   <button type="button" aria-label="Delete memory" onClick={() => void remove(m.id)}
                     className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={13} /></button>
                 </div>
