@@ -4,12 +4,13 @@
  * Alerts (Sound/Speak notification preferences), and Account & Cloud Sync.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Bell, Bot, ExternalLink, LogOut, RefreshCw, Sliders, UserCircle2, Volume2, VolumeX } from 'lucide-react'
+import { Bell, Bot, CheckCircle2, ExternalLink, KeyRound, LogOut, RefreshCw, Sliders, Trash2, UserCircle2, Volume2, VolumeX } from 'lucide-react'
 import { kalki, type AccountState, type Prefs, type SyncState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
+import { speak } from '@/audio/speech'
 
 type Values = Record<string, unknown>
-type SettingsTab = 'general' | 'companion' | 'alerts' | 'account'
+type SettingsTab = 'general' | 'ai' | 'companion' | 'alerts' | 'account'
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -80,9 +81,21 @@ const ALERT_ROWS: Array<[string, string, string]> = [
   ['SYSTEM', 'System health', 'High CPU, memory or low disk space alerts'],
 ]
 
+const SECRET_ROWS: Array<[string, string, string]> = [
+  ['GROQ_API_KEY', 'Groq API key', 'Fast LLM chat & Whisper voice transcription (gsk_...)'],
+  ['OPENAI_API_KEY', 'OpenAI API key', 'GPT models & Whisper fallback (sk-...)'],
+  ['GEMINI_API_KEY', 'Google Gemini key', 'Gemini models & vision understanding'],
+  ['ANTHROPIC_API_KEY', 'Anthropic API key', 'Claude models'],
+  ['ELEVENLABS_API_KEY', 'ElevenLabs API key', 'Optional neural speech synthesis'],
+]
+
 export function SettingsPage() {
   const [tab, setTab] = useState<SettingsTab>('general')
   const [values, setValues] = useState<Values | null>(null)
+  const [secretStatus, setSecretStatus] = useState<Record<string, boolean>>({})
+  const [cacheSize, setCacheSize] = useState('')
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
+  const [testingVoice, setTestingVoice] = useState(false)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [problem, setProblem] = useState('')
   const [saved, setSaved] = useState('')
@@ -114,10 +127,12 @@ export function SettingsPage() {
   }, [refreshDevices])
 
   useEffect(() => {
-    kalki().get<{ settings?: Values }>('/api/settings/get').then((r) => {
+    kalki().get<{ settings?: Values; secretStatus?: Record<string, boolean>; cacheSize?: string }>('/api/settings/get').then((r) => {
       if (!r.ok) { setProblem("KALKI's settings couldn't be loaded."); return }
       const v = r.data.settings ?? {}
       setValues(v)
+      setSecretStatus(r.data.secretStatus ?? {})
+      setCacheSize(r.data.cacheSize ?? '')
       setName(String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''))
       setNotes(String(v.BEHAVIOR_NOTES ?? ''))
     })
@@ -169,6 +184,7 @@ export function SettingsPage() {
 
   const TABS: Array<[SettingsTab, string, typeof Sliders]> = [
     ['general', 'General', Sliders],
+    ['ai', 'AI & Keys', KeyRound],
     ['companion', 'Companion', Bot],
     ['alerts', 'Alerts', Bell],
     ['account', 'Account', UserCircle2],
@@ -251,8 +267,23 @@ export function SettingsPage() {
                   </button>
                   <input type="range" min={0} max={100} value={prefs.speechMuted ? 0 : prefs.speechVolume}
                     onChange={(e) => void setPref({ speechVolume: Number(e.target.value), speechMuted: false })}
-                    className="w-36 accent-[#efe3cf]" />
+                    className="w-36 accent-[var(--color-fil)]" />
                   <span className="w-10 text-right font-mono text-[12px] text-t2">{prefs.speechMuted ? '0%' : `${prefs.speechVolume}%`}</span>
+                  <button
+                    type="button"
+                    disabled={testingVoice}
+                    onClick={() => {
+                      setTestingVoice(true)
+                      void speak('KALKI audio check — loud and clear.', () => undefined, {
+                        muted: prefs.speechMuted,
+                        volume: prefs.speechVolume,
+                        outputDeviceId: prefs.outputDeviceId,
+                      }).then((p) => (p ? p.done : Promise.resolve())).finally(() => setTestingVoice(false))
+                    }}
+                    className="rounded-lg bg-raised px-2.5 py-1 text-[12px] text-t2 hover:bg-overlay disabled:opacity-40"
+                  >
+                    {testingVoice ? 'Playing…' : 'Test voice'}
+                  </button>
                 </div>
               </Row>
             </Group>
@@ -296,6 +327,95 @@ export function SettingsPage() {
                   className="mt-2 w-full resize-none rounded-lg border border-line bg-inset px-3 py-2 text-[13px] leading-5 text-text outline-none focus:border-lst" />
                 <div className="text-right font-mono text-[11px] text-faint">{notes.length}/800</div>
               </div>
+            </Group>
+          </div>
+        )}
+
+        {tab === 'ai' && (
+          <div className="kl-content-in">
+            <Group title="Voice & Model Routing">
+              <Row title="Voice synthesis engine" hint="Edge neural TTS is free and built-in; Groq or ElevenLabs require an API key.">
+                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'edge')}
+                  options={[['edge', 'Edge (Free)'], ['groq', 'Groq Orpheus'], ['elevenlabs', 'ElevenLabs']]}
+                  onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
+              </Row>
+              <Row title="Chat model route" hint="Choose automatic smart routing or force a specific tier.">
+                <Segmented label="Chat model route" value={String(values.MODEL_CHAT || 'auto')}
+                  options={[['auto', 'Auto'], ['fast', 'Fast'], ['smart', 'Reasoning'], ['local', 'Local Ollama']]}
+                  onChange={(v) => void save({ MODEL_CHAT: v }, 'Model route saved')} />
+              </Row>
+            </Group>
+
+            <Group title="API Key Vault">
+              {SECRET_ROWS.map(([key, label, hint]) => {
+                const isSet = Boolean(secretStatus[key])
+                const draft = keyDrafts[key] ?? ''
+                return (
+                  <Row key={key} title={label} hint={hint}>
+                    <div className="flex items-center gap-2">
+                      {isSet && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-ok/15 px-2 py-0.5 font-mono text-[10.5px] text-ok">
+                          <CheckCircle2 size={11} /> Set
+                        </span>
+                      )}
+                      <input
+                        type="password"
+                        value={draft}
+                        onChange={(e) => setKeyDrafts((d) => ({ ...d, [key]: e.target.value }))}
+                        placeholder={isSet ? 'Enter new key to replace…' : 'Paste API key…'}
+                        aria-label={label}
+                        className="w-52 rounded-lg border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none placeholder:text-faint focus:border-lst"
+                      />
+                      <button
+                        type="button"
+                        disabled={!draft.trim()}
+                        onClick={() => {
+                          const val = draft.trim()
+                          if (!val) return
+                          void save({ [key]: val }, `${label} saved`).then(() => {
+                            setSecretStatus((s) => ({ ...s, [key]: true }))
+                            setKeyDrafts((d) => ({ ...d, [key]: '' }))
+                          })
+                        }}
+                        className="rounded-lg bg-fil px-3 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-35"
+                      >
+                        Save
+                      </button>
+                      {isSet && (
+                        <button
+                          type="button"
+                          title={`Clear ${label}`}
+                          aria-label={`Clear ${label}`}
+                          onClick={() => void save({ [key]: '' }, `${label} cleared`).then(() => setSecretStatus((s) => ({ ...s, [key]: false })))}
+                          className="rounded-lg bg-raised p-1.5 text-mut hover:bg-dng/15 hover:text-dng"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </Row>
+                )
+              })}
+            </Group>
+
+            <Group title="Maintenance">
+              <Row title="Clear temporary cache" hint={cacheSize ? `Current local cache usage: ${cacheSize}` : 'Remove stale TTS audio and search caches without affecting chats or keys.'}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    play('tick')
+                    void kalki().post<{ ok?: boolean }>('/api/settings/clear_cache', {}).then((r) => {
+                      if (r.ok) {
+                        setCacheSize('0.00 MB')
+                        flash('Cache cleared')
+                      }
+                    })
+                  }}
+                  className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay"
+                >
+                  Clear cache
+                </button>
+              </Row>
             </Group>
           </div>
         )}

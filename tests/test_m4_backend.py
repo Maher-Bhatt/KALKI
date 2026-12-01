@@ -555,6 +555,78 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         self.assertEqual(path, "fallback_sapi.wav")
         self.assertEqual(engine, "windows-sapi")
 
+    def test_music_queue_next_prev_add_track_and_playlist_extraction(self):
+        import orchestrator
+
+        client = make_client()
+        created = client.post(
+            "/api/music/playlists",
+            headers=AUTH_HEADERS,
+            json={
+                "action": "create",
+                "title": "Queue Test",
+                "tracks": [
+                    {"id": "t1", "title": "First Song", "artist": "Artist A", "videoId": "jfKfPfyJRdk"},
+                    {"id": "t2", "title": "Second Song", "artist": "Artist B", "videoId": "4xDzrJKXOOY"},
+                ],
+            },
+        )
+        self.assertEqual(created.status_code, 200)
+        pid = created.json()["playlist"]["id"]
+
+        added = client.post(
+            "/api/music/playlists",
+            headers=AUTH_HEADERS,
+            json={"action": "add_track", "id": pid, "query": "upbeat dance"},
+        )
+        self.assertTrue(added.json()["ok"])
+        self.assertEqual(len(added.json()["playlist"]["tracks"]), 3)
+
+        played = client.post("/api/music/play", headers=AUTH_HEADERS, json={"playlistId": pid})
+        self.assertTrue(played.json()["ok"])
+        self.assertEqual(played.json()["title"], "First Song")
+
+        nxt = client.post("/api/media/next", headers=AUTH_HEADERS, json={})
+        self.assertEqual(nxt.json()["title"], "Second Song")
+
+        prv = client.post("/api/media/prev", headers=AUTH_HEADERS, json={})
+        self.assertEqual(prv.json()["title"], "First Song")
+
+        client.post("/api/media/pause", headers=AUTH_HEADERS, json={})
+        client.post("/api/music/playlists", headers=AUTH_HEADERS, json={"action": "delete", "id": pid})
+
+        # Multi-track YouTube playlist extraction
+        sample_html = (
+            '"playlistVideoRenderer":{"videoId":"aaaaaaaaaaa","thumbnail":{},"title":{"runs":[{"text":"Track One"}]}}'
+            '"playlistVideoRenderer":{"videoId":"bbbbbbbbbbb","thumbnail":{},"title":{"runs":[{"text":"Track Two"}]}}'
+        )
+        with mock.patch.object(orchestrator, "_fetch_html", return_value=sample_html):
+            tracks = orchestrator._extract_youtube_playlist_tracks("PLtest123")
+        self.assertEqual([(t["videoId"], t["title"]) for t in tracks], [("aaaaaaaaaaa", "Track One"), ("bbbbbbbbbbb", "Track Two")])
+
+    def test_custom_routine_list_flag_and_delete(self):
+        client = make_client()
+        name = "test_tmp_routine_v2"
+        save_res = client.post(
+            "/api/workflow/custom",
+            headers=AUTH_HEADERS,
+            json={"name": name, "actions": [["speak", "Checking in"]], "aliases": ["tmp check"]},
+        )
+        self.assertEqual(save_res.status_code, 200)
+        self.assertTrue(save_res.json()["ok"])
+
+        listed = client.get("/api/workflow/list", headers=AUTH_HEADERS).json()["routines"]
+        match = next((r for r in listed if r["name"] == name), None)
+        self.assertIsNotNone(match)
+        self.assertTrue(match["custom"])
+
+        del_res = client.post("/api/workflow/custom/delete", headers=AUTH_HEADERS, json={"name": name})
+        self.assertEqual(del_res.status_code, 200)
+        self.assertTrue(del_res.json()["ok"])
+
+        listed_after = client.get("/api/workflow/list", headers=AUTH_HEADERS).json()["routines"]
+        self.assertFalse(any(r["name"] == name for r in listed_after))
+
 
 if __name__ == "__main__":
     unittest.main()

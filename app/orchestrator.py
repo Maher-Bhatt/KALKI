@@ -33,6 +33,8 @@ _active_builtin_track: Dict[str, Any] = {
     "thumbnail": None,
     "updated_at": 0.0,
 }
+_active_queue: List[Dict[str, str]] = []
+_active_index: int = 0
 
 # Built-in curated stations & upbeat/mood matching (real playable YouTube IDs).
 BUILTIN_STATIONS: List[Dict[str, str]] = [
@@ -145,34 +147,78 @@ def parse_music_link(url: str) -> Dict[str, Any]:
     return {"ok": True, "provider": "web", "kind": "link", "url": raw}
 
 
-def _fetch_title_from_url(url: str) -> str:
-    """Best-effort <title> fetch for imported playlist pages."""
+def _fetch_html(url: str) -> str:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KALKI"})
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36 KALKI"},
+        )
         with urllib.request.urlopen(req, timeout=6) as r:
-            html = r.read(65536).decode("utf-8", "ignore")
-        m = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
-        if m:
-            title = re.sub(r"\s+", " ", m.group(1)).strip()
-            for suffix in (" - YouTube", " | Spotify", " - Playlist", " on Apple Music"):
-                if title.endswith(suffix):
-                    title = title[:-len(suffix)].strip()
-            return title[:100]
+            return r.read(300_000).decode("utf-8", "ignore")
     except Exception as exc:
         _ = exc
-    return ""
+        return ""
+
+
+def _title_from_html(html: str) -> str:
+    m = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
+    if not m:
+        return ""
+    title = re.sub(r"\s+", " ", m.group(1)).strip()
+    for suffix in (" - YouTube", " | Spotify", " - Playlist", " on Apple Music"):
+        if title.endswith(suffix):
+            title = title[:-len(suffix)].strip()
+    return title[:100]
+
+
+def _fetch_title_from_url(url: str) -> str:
+    """Best-effort <title> fetch for imported playlist pages."""
+    return _title_from_html(_fetch_html(url))
+
+
+def _extract_youtube_playlist_tracks(list_id: str, limit: int = 8) -> List[Dict[str, str]]:
+    """Extract multiple (videoId, title) items from a public YouTube playlist page."""
+    if not list_id:
+        return []
+    html = _fetch_html(f"https://www.youtube.com/playlist?list={urllib.parse.quote(list_id)}")
+    if not html:
+        return []
+    seen = set()
+    tracks: List[Dict[str, str]] = []
+    # Match YouTube initialData playlistVideoRenderer blocks: videoId + title runs text.
+    pattern = re.compile(
+        r'"playlistVideoRenderer"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})".*?"title"\s*:\s*\{\s*"runs"\s*:\s*\[\{\s*"text"\s*:\s*"([^"]{2,120})"',
+        re.DOTALL,
+    )
+    for vid, raw_title in pattern.findall(html):
+        if vid in seen:
+            continue
+        seen.add(vid)
+        clean_title = raw_title.encode("utf-8").decode("unicode_escape", "ignore") if "\\" in raw_title else raw_title
+        tracks.append({
+            "id": f"yt-{vid}",
+            "title": clean_title.strip()[:90],
+            "artist": "YouTube",
+            "videoId": vid,
+        })
+        if len(tracks) >= limit:
+            break
+    if not tracks:
+        for vid in re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html):
+            if vid in seen:
+                continue
+            seen.add(vid)
+            tracks.append({"id": f"yt-{vid}", "title": f"Playlist track {len(tracks) + 1}", "artist": "YouTube", "videoId": vid})
+            if len(tracks) >= limit:
+                break
+    return tracks
 
 
 def _search_youtube_first(query: str) -> Optional[Dict[str, str]]:
     """Lightweight YouTube search page videoId extraction without API keys."""
     try:
         q = urllib.parse.quote_plus(query)
-        req = urllib.request.Request(
-            f"https://www.youtube.com/results?search_query={q}",
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36"},
-        )
-        with urllib.request.urlopen(req, timeout=6) as r:
-            html = r.read(250_000).decode("utf-8", "ignore")
+        html = _fetch_html(f"https://www.youtube.com/results?search_query={q}")
         ids = re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
         if ids:
             vid = ids[0]
@@ -191,16 +237,34 @@ def import_playlist_from_url(url: str, title: str = "") -> Dict[str, Any]:
     meta = parse_music_link(url)
     if not meta.get("ok"):
         return meta
-    resolved_title = title.strip() or _fetch_title_from_url(meta["url"]) or f"{meta['provider'].replace('_', ' ').title()} Mix"
+    html = _fetch_html(meta["url"])
+    resolved_title = title.strip() or _title_from_html(html) or f"{meta['provider'].replace('_', ' ').title()} Mix"
     tracks: List[Dict[str, str]] = []
-    if meta.get("videoId"):
+    if meta.get("listId"):
+        tracks = _extract_youtube_playlist_tracks(meta["listId"], limit=8)
+    if not tracks and meta.get("videoId"):
         tracks.append({
             "id": f"yt-{meta['videoId']}",
             "title": resolved_title,
             "artist": "YouTube",
             "videoId": meta["videoId"],
         })
-    else:
+    if not tracks and html:
+        # Look for multiple track names exposed in HTML metadata / JSON-LD (e.g. Spotify/Apple Music pages).
+        candidates: List[str] = []
+        for pat in (
+            r'<meta[^>]+name=["\']music:song:title["\'][^>]+content=["\']([^"\']{2,90})["\']',
+            r'"track"[^}]*?"name"\s*:\s*"([^"]{2,90})"',
+        ):
+            for hit_name in re.findall(pat, html, re.IGNORECASE):
+                clean = re.sub(r"\s+", " ", hit_name).strip()
+                if clean and clean not in candidates:
+                    candidates.append(clean)
+        for cand in candidates[:5]:
+            found = _search_youtube_first(cand)
+            if found:
+                tracks.append({"id": f"yt-{found['videoId']}", "title": cand, "artist": found["artist"], "videoId": found["videoId"]})
+    if not tracks:
         found = _search_youtube_first(resolved_title)
         if found:
             tracks.append({"id": f"yt-{found['videoId']}", "title": resolved_title, "artist": found["artist"], "videoId": found["videoId"]})
@@ -291,18 +355,103 @@ def resolve_builtin_track(query: str) -> Dict[str, str]:
     return {"title": query.strip() or st["title"], "artist": st["artist"], "videoId": st["videoId"], "thumbnail": f"https://i.ytimg.com/vi/{st['videoId']}/hqdefault.jpg"}
 
 
-def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: str = "") -> Dict[str, Any]:
-    if video_id:
-        track = {"videoId": video_id, "title": title or "Now playing", "artist": artist or "KALKI Music", "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"}
+def _station_queue() -> List[Dict[str, str]]:
+    return [
+        {
+            "videoId": st["videoId"],
+            "title": st["title"],
+            "artist": st["artist"],
+            "thumbnail": f"https://i.ytimg.com/vi/{st['videoId']}/hqdefault.jpg",
+        }
+        for st in BUILTIN_STATIONS
+    ]
+
+
+def _normalize_queue_item(item: Dict[str, Any]) -> Dict[str, str]:
+    vid = str(item.get("videoId") or "")
+    return {
+        "videoId": vid,
+        "title": str(item.get("title") or "Now playing"),
+        "artist": str(item.get("artist") or "KALKI Music"),
+        "thumbnail": item.get("thumbnail") or (f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else ""),
+    }
+
+
+def add_track_to_playlist(playlist_id: str, query: str = "", url: str = "") -> Dict[str, Any]:
+    """Resolve a track query or URL and append it to an existing playlist."""
+    playlists = load_playlists()
+    target = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if target is None:
+        return {"ok": False, "error": "Playlist not found"}
+    if url.strip():
+        meta = parse_music_link(url)
+        if not meta.get("ok"):
+            return meta
+        resolved_title = _fetch_title_from_url(meta["url"]) or query.strip() or "Added Track"
+        vid = meta.get("videoId") or ""
+        if not vid:
+            found = _search_youtube_first(resolved_title)
+            vid = found["videoId"] if found else BUILTIN_STATIONS[0]["videoId"]
+        tr = {"id": f"tr-{int(time.time() * 1000)}", "title": resolved_title, "artist": meta.get("provider", "KALKI").title(), "videoId": vid}
     else:
-        track = resolve_builtin_track(query)
+        resolved = resolve_builtin_track(query)
+        tr = {"id": f"tr-{int(time.time() * 1000)}", "title": resolved["title"], "artist": resolved.get("artist") or "KALKI Music", "videoId": resolved["videoId"]}
+    tracks = target.setdefault("tracks", [])
+    tracks.append(tr)
+    save_playlists(playlists)
+    return {"ok": True, "track": tr, "playlist": target, "playlists": playlists}
+
+
+def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: str = "", playlist_id: str = "") -> Dict[str, Any]:
+    global _active_queue, _active_index
+    queue: List[Dict[str, str]] = []
+    idx = 0
+    if playlist_id:
+        pl = next((p for p in load_playlists() if p.get("id") == playlist_id), None)
+        if pl and pl.get("tracks"):
+            queue = [_normalize_queue_item(t) for t in pl["tracks"] if t.get("videoId")]
+    if queue:
+        track = queue[0]
+    elif video_id:
+        track = _normalize_queue_item({"videoId": video_id, "title": title or "Now playing", "artist": artist or "KALKI Music"})
+        for pl in load_playlists():
+            pl_tracks = [_normalize_queue_item(t) for t in (pl.get("tracks") or []) if t.get("videoId")]
+            for i, item in enumerate(pl_tracks):
+                if item["videoId"] == video_id:
+                    queue = pl_tracks
+                    idx = i
+                    break
+            if queue:
+                break
+        if not queue:
+            stations = _station_queue()
+            match_idx = next((i for i, item in enumerate(stations) if item["videoId"] == video_id), -1)
+            if match_idx >= 0:
+                queue = stations
+                idx = match_idx
+            else:
+                queue = [track, *stations]
+                idx = 0
+    else:
+        track = _normalize_queue_item(resolve_builtin_track(query))
+        stations = _station_queue()
+        match_idx = next((i for i, item in enumerate(stations) if item["videoId"] == track["videoId"]), -1)
+        if match_idx >= 0:
+            queue = stations
+            idx = match_idx
+        else:
+            queue = [track, *stations]
+            idx = 0
+
     with _media_lock:
+        _active_queue = queue
+        _active_index = idx
         _active_builtin_track.update({
             "status": "Playing",
             "title": track["title"],
             "artist": track["artist"],
             "videoId": track["videoId"],
-            "thumbnail": track.get("thumbnail"),
+            "thumbnail": track.get("thumbnail") or None,
             "source": "KALKI Music",
             "updated_at": time.time(),
         })
@@ -311,9 +460,28 @@ def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: s
 
 
 def control_builtin(action: str) -> Optional[Dict[str, Any]]:
+    global _active_queue, _active_index
     with _media_lock:
         if _active_builtin_track["status"] == "NoMedia":
             return None
+        if action in ("next", "prev"):
+            if not _active_queue:
+                _active_queue = _station_queue()
+                _active_index = 0
+            step = 1 if action == "next" else -1
+            _active_index = (_active_index + step) % len(_active_queue)
+            nxt = _active_queue[_active_index]
+            _active_builtin_track.update({
+                "status": "Playing",
+                "title": nxt["title"],
+                "artist": nxt["artist"],
+                "videoId": nxt["videoId"],
+                "thumbnail": nxt.get("thumbnail") or None,
+                "source": "KALKI Music",
+                "updated_at": time.time(),
+            })
+            events.publish("music", {"action": "play", **nxt})
+            return dict(_active_builtin_track)
         if action in ("pause", "stop"):
             _active_builtin_track["status"] = "Paused"
         elif action == "play":

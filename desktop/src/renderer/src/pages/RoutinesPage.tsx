@@ -3,7 +3,7 @@
  * plus a builder for custom routines persisted in workflows.py (/api/workflow/*).
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Play, Plus, Sparkles, Workflow } from 'lucide-react'
+import { Play, Plus, Sparkles, Trash2, Workflow } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
@@ -12,6 +12,7 @@ interface RoutineItem {
   name: string
   actions: string[][]
   aliases: string[]
+  custom?: boolean
 }
 
 function describeAction(step: Array<string | number>): string {
@@ -130,10 +131,29 @@ export function RoutinesPage() {
                     <Workflow size={15} className="text-fil" />
                     {rt.name}
                   </span>
-                  <button type="button" onClick={() => void runRoutine(rt.name)}
-                    className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] text-text hover:bg-fil hover:text-on-fil">
-                    <Play size={11} /> Run
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {rt.custom && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${rt.name}`}
+                        title="Delete custom routine"
+                        onClick={() => {
+                          play('tick')
+                          void kalki().post('/api/workflow/custom/delete', { name: rt.name }).then(() => {
+                            flash(`Deleted "${rt.name}"`)
+                            void load()
+                          })
+                        }}
+                        className="rounded-md p-1.5 text-mut hover:bg-dng/15 hover:text-dng"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                    <button type="button" onClick={() => void runRoutine(rt.name)}
+                      className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] text-text hover:bg-fil hover:text-on-fil">
+                      <Play size={11} /> Run
+                    </button>
+                  </div>
                 </div>
                 {rt.aliases.length > 0 && (
                   <p className="mb-2.5 text-[12px] text-mut">Say “{rt.aliases[0]}”</p>
