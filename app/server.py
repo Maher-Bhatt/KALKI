@@ -57,6 +57,8 @@ except Exception:
     pass
 
 import config
+if os.environ.get("KALKI_PORT", "").strip().isdigit():
+    config.PORT = int(os.environ["KALKI_PORT"].strip())
 import oversight
 import notify
 from core import api_vault

@@ -75,21 +75,25 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
   agent orchestration (`music` + `companion` + `focus` + `screen`).
 - [x] Zero remaining `openClassic` links across the desktop UI.
 
-## M6 · Pet and notch polish
-- More reactions and idle habits, sound governor (quiet hours, per-minute cap, silent during
-  calls/fullscreen via notification state), screen pointer overlay that flies to a spot the
-  AI wants to show.
-- Multi-monitor and DPI testing, fullscreen-game safety (never steals focus).
+## M6 · Pet and notch polish (core implemented — awaiting owner multi-day soak)
+- [x] Sound governor (quiet hours schedule, per-minute alert/SFX rate cap, Windows
+  `SHQueryUserNotificationState` fullscreen/call DND detection).
+- [ ] More reactions and idle habits, screen pointer overlay that flies to a spot the AI wants to show.
+- [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI
+  125%/150% layout check passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates
-- electron-builder NSIS installer; lean PyInstaller `--onedir` Python sidecar bundled.
-- Installer registers `kalki://`, start-with-Windows option, clean uninstall.
-- Electron fuses locked (RunAsNode off, NODE_OPTIONS off, inspect off, ASAR integrity on,
+## M7 · Packaging and updates (Windows installers built; Sentry & signing pre-release)
+- [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
+  multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
+  `%APPDATA%\KALKI` runtime isolation.
+- [x] Installer registers `kalki://`, desktop/start-menu shortcuts, clean uninstall.
+- [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); no source maps shipped.
-- Auto-update via GitHub Releases (free) with `electron-updater`.
-- Crash reporting (Sentry free tier, opt-in, redacted).
-- Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
+- [x] Auto-update via GitHub Releases (`electron-updater` wired in `desktop/src/main/updater.ts`).
+- [ ] Live GitHub Releases update test against a published pre-release, plus crash reporting
+  (Sentry free tier, opt-in, redacted).
+- [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
   SmartScreen warnings for beta testers.
 - **Done when:** a fresh Windows PC installs, signs in, syncs, updates itself.
 
