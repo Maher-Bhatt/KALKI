@@ -120,7 +120,7 @@ function MainApp() {
         onForward={forward}
         onOpenSearch={() => setSearchOpen(true)}
       >
-        {page === 'home' && <Home />}
+        {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} />}
         {page === 'planner' && <PlannerPage initialTab={plannerTab} />}
         {page === 'memory' && <MemoryPage />}
         {page === 'integrations' && <IntegrationsPage />}

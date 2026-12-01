@@ -3,8 +3,8 @@
  * Companion (Floating companion style, Notch, Screen-share protection, Startup),
  * Alerts (Sound/Speak notification preferences), and Account & Cloud Sync.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Bell, Bot, CheckCircle2, ExternalLink, KeyRound, LogOut, RefreshCw, Sliders, Trash2, UserCircle2, Volume2, VolumeX } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { Bell, Bot, CheckCircle2, Download, KeyRound, LogOut, RefreshCw, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX } from 'lucide-react'
 import { kalki, type AccountState, type Prefs, type SyncState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
@@ -96,6 +96,9 @@ export function SettingsPage() {
   const [cacheSize, setCacheSize] = useState('')
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
   const [testingVoice, setTestingVoice] = useState(false)
+  const [connResult, setConnResult] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const backupRef = useRef<HTMLInputElement>(null)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [problem, setProblem] = useState('')
   const [saved, setSaved] = useState('')
@@ -126,19 +129,22 @@ export function SettingsPage() {
     return () => { offAccount(); offSync() }
   }, [refreshDevices])
 
+  const reloadSettings = useCallback(async () => {
+    const r = await kalki().get<{ settings?: Values; secretStatus?: Record<string, boolean>; cacheSize?: string }>('/api/settings/get')
+    if (!r.ok) { setProblem("KALKI's settings couldn't be loaded."); return }
+    const v = r.data.settings ?? {}
+    setValues(v)
+    setSecretStatus(r.data.secretStatus ?? {})
+    setCacheSize(r.data.cacheSize ?? '')
+    setName(String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''))
+    setNotes(String(v.BEHAVIOR_NOTES ?? ''))
+  }, [])
+
   useEffect(() => {
-    kalki().get<{ settings?: Values; secretStatus?: Record<string, boolean>; cacheSize?: string }>('/api/settings/get').then((r) => {
-      if (!r.ok) { setProblem("KALKI's settings couldn't be loaded."); return }
-      const v = r.data.settings ?? {}
-      setValues(v)
-      setSecretStatus(r.data.secretStatus ?? {})
-      setCacheSize(r.data.cacheSize ?? '')
-      setName(String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''))
-      setNotes(String(v.BEHAVIOR_NOTES ?? ''))
-    })
+    void reloadSettings()
     kalki().prefs.get().then(setPrefs)
     return kalki().prefs.onChange(setPrefs)
-  }, [])
+  }, [reloadSettings])
 
   const flash = (text: string) => {
     setSaved(text)
@@ -147,11 +153,51 @@ export function SettingsPage() {
 
   const save = async (patch: Values, message = 'Saved') => {
     setProblem('')
-    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/settings/save', patch)
+    const r = await kalki().post<{ ok?: boolean; error?: string; secretStatus?: Record<string, boolean> }>('/api/settings/save', patch)
     if (!r.ok || r.data?.ok === false) { setProblem(r.data?.error || "That couldn't be saved."); return }
     setValues((v) => ({ ...(v ?? {}), ...patch }))
+    if (r.data?.secretStatus) setSecretStatus(r.data.secretStatus)
     flash(message)
     void kalki().account.sync()
+  }
+
+  const clearSecretKey = async (key: string, label: string) => {
+    setProblem('')
+    const r = await kalki().post<{ ok?: boolean; error?: string; secretStatus?: Record<string, boolean> }>('/api/settings/save', { clearKeys: [key] })
+    if (!r.ok || r.data?.ok === false) { setProblem(r.data?.error || "Couldn't clear key."); return }
+    if (r.data?.secretStatus) setSecretStatus(r.data.secretStatus)
+    flash(`${label} cleared`)
+  }
+
+  const exportBackup = async () => {
+    play('tick')
+    const r = await kalki().get<Record<string, unknown>>('/api/settings/export')
+    const payload = r.ok && r.data && r.data.ok !== false ? r.data : (values ?? {})
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `kalki_backup_${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    flash('Backup exported (secrets excluded)')
+  }
+
+  const importBackup = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const parsed = JSON.parse(await file.text()) as unknown
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setProblem('Backup file must be a JSON object.')
+        return
+      }
+      await save(parsed as Values, 'Backup restored')
+      await reloadSettings()
+    } catch {
+      setProblem('Could not read that backup file.')
+    }
   }
 
   const setPref = async (patch: Partial<Prefs>, message = 'Saved') => {
@@ -386,7 +432,7 @@ export function SettingsPage() {
                           type="button"
                           title={`Clear ${label}`}
                           aria-label={`Clear ${label}`}
-                          onClick={() => void save({ [key]: '' }, `${label} cleared`).then(() => setSecretStatus((s) => ({ ...s, [key]: false })))}
+                          onClick={() => void clearSecretKey(key, label)}
                           className="rounded-lg bg-raised p-1.5 text-mut hover:bg-dng/15 hover:text-dng"
                         >
                           <Trash2 size={13} />
@@ -399,6 +445,23 @@ export function SettingsPage() {
             </Group>
 
             <Group title="Maintenance">
+              <Row title="Verify service connections" hint={connResult || 'Test Groq AI connectivity and inspect Google / Spotify configuration.'}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    play('tick')
+                    setConnResult('Checking…')
+                    void kalki().get<{ ok?: boolean; groq?: string; google?: string; spotify?: string; error?: string }>('/api/settings/test').then((r) => {
+                      if (!r.ok) { setConnResult('Connection test failed.'); return }
+                      if (r.data?.ok) setConnResult(`Groq: ${r.data.groq} · Google: ${r.data.google} · Spotify: ${r.data.spotify}`)
+                      else setConnResult(r.data?.error || 'Groq check failed')
+                    })
+                  }}
+                  className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay"
+                >
+                  Test connections
+                </button>
+              </Row>
               <Row title="Clear temporary cache" hint={cacheSize ? `Current local cache usage: ${cacheSize}` : 'Remove stale TTS audio and search caches without affecting chats or keys.'}>
                 <button
                   type="button"
@@ -515,11 +578,43 @@ export function SettingsPage() {
               )}
             </Group>
 
-            <Group title="Advanced">
-              <Row title="Advanced configuration" hint="API keys, model routing, privacy & backups in classic view.">
-                <button type="button" onClick={() => kalki().openClassic('settings')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
-                  Open classic settings <ExternalLink size={12} />
+            <Group title="Backups & Reset">
+              <input ref={backupRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => void importBackup(e)} />
+              <Row title="Settings backup" hint="Export a clean JSON backup (secrets excluded) or restore an earlier backup.">
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => void exportBackup()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
+                    <Download size={13} /> Export
+                  </button>
+                  <button type="button" onClick={() => backupRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
+                    <Upload size={13} /> Restore
+                  </button>
+                </div>
+              </Row>
+              <Row title="Reset settings" hint="Clears saved preferences and OAuth tokens on this PC (keeps local chats and memories).">
+                <button
+                  type="button"
+                  onClick={() => {
+                    play('tick')
+                    if (!confirmReset) {
+                      setConfirmReset(true)
+                      setTimeout(() => setConfirmReset(false), 3500)
+                      return
+                    }
+                    setConfirmReset(false)
+                    void kalki().post<{ ok?: boolean }>('/api/settings/reset', {}).then((r) => {
+                      if (r.ok && r.data?.ok) {
+                        flash('Settings reset to defaults')
+                        void reloadSettings()
+                      }
+                    })
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-[12.5px] transition ${
+                    confirmReset ? 'bg-dng text-white font-medium' : 'bg-raised text-t2 hover:bg-dng/15 hover:text-dng'
+                  }`}
+                >
+                  {confirmReset ? 'Click again to confirm reset' : 'Reset defaults'}
                 </button>
               </Row>
             </Group>

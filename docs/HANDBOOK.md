@@ -290,10 +290,12 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     background player (non-reloading YouTube IFrame volume ducking via `postMessage`), playlist queue
     `next`/`prev`, `"Play all"`, track append, multi-track YouTube/HTML URL + screenshot playlist import,
     and resting-notch live music pill.
-  - Native Settings AI/Vault & Page Safety (`Settings.tsx`, `SystemPage.tsx`, `RoutinesPage.tsx`,
-    `app/workflows.py`, `app/server.py`): native `"AI & Keys"` settings tab (TTS engine, `MODEL_CHAT`
-    routing, masked API key vault editor, cache clear) + `"Test voice"` check + theme-aware volume slider;
-    two-click kill confirmation on `SystemPage`; and custom routine delete (`/api/workflow/custom/delete`).
+  - Native Settings, Backups & Retired Classic Links (`Settings.tsx`, `IntegrationsPage.tsx`,
+    `Home.tsx`, `SystemPage.tsx`, `RoutinesPage.tsx`, `routes_settings.py`, `api_vault.py`,
+    `app/workflows.py`, `app/server.py`): zero remaining `openClassic` triggers across the desktop UI;
+    native `"AI & Keys"` tab + `"Test voice"` check + Settings backup export/import & two-click reset;
+    native credential panels for Google Calendar, Email (IMAP), Spotify, and GitHub with `clearKeys`
+    vault removal; two-click kill confirmation on `SystemPage`; and custom routine deletion.
   - Full Light & Dark Theme Token Parity & Verification (`styles.css`, `Shell.tsx`, `AuthWindow.tsx`,
     `OnboardingPage.tsx`, `SearchPalette.tsx`, `NotificationsPopover.tsx`, `StatusChips.tsx`,
     `Conversation.tsx`, `Orb.tsx`, `Home.tsx`, `PlannerPage.tsx`, `MemoryPage.tsx`,
@@ -304,9 +306,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M5 Remaining desktop items:** Settings backups & native integration credential panels
-   (Email/Spotify/GitHub), encrypted memory sync, local ONNX wake word / Silero VAD barge-in &
-   sentence-streamed TTS, plus multi-DPI (100/125/150 %) QA pass.
+1. **M5 Remaining desktop items:** Encrypted memory sync (`web/` Neon + `sync.ts`), sentence-streamed
+   TTS + local ONNX wake word / Silero VAD barge-in, and accessibility / multi-DPI (100/125/150 %) QA.
 2. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)

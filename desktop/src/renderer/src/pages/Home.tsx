@@ -56,7 +56,7 @@ function Card({ icon, tone, label, children, onClick }: {
     : <div className="glass-card flex min-h-[118px] flex-col p-4">{body}</div>
 }
 
-function Cards() {
+function Cards({ onConnectCalendar }: { onConnectCalendar: () => void }) {
   const status = useStore((s) => s.status)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const [media, setMedia] = useState<NowPlaying | null>(null)
@@ -103,7 +103,7 @@ function Cards() {
             ? <><p className="m-0 line-clamp-2 text-[13.5px] text-text">{next.summary}</p><span className="mt-auto pt-2 text-[12px] text-mut">{next.when}</span></>
             : <p className="m-0 text-[13px] text-mut">Nothing else today</p>
           : <><p className="m-0 text-[13px] text-mut">Calendar isn't connected</p>
-              <button type="button" onClick={() => kalki().openClassic('settings')} className="mt-auto w-fit pt-2 text-[12px] text-fil hover:underline">Connect</button></>}
+              <button type="button" onClick={onConnectCalendar} className="mt-auto w-fit pt-2 text-[12px] text-fil hover:underline">Connect</button></>}
       </Card>
       <Card icon={<Cpu size={14} />} tone="tone-teal" label="this pc">
         <div className="space-y-2">
@@ -119,7 +119,7 @@ function Cards() {
   )
 }
 
-export function Home() {
+export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrations?: () => void }) {
   const mode = useStore((s) => s.homeMode)
   const setMode = useStore((s) => s.setHomeMode)
   const send = useStore((s) => s.send)
@@ -187,7 +187,7 @@ export function Home() {
               </button>
             ))}
           </div>
-          <Cards />
+          <Cards onConnectCalendar={onOpenIntegrations} />
           {hasMessages && (
             <button type="button" onClick={() => setMode('chat')} className="mt-5 text-[12.5px] text-faint underline decoration-line underline-offset-4 hover:text-mut">
               Show the conversation
