@@ -283,25 +283,30 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
     screen-share exclusion (`setContentProtection`), expanded `760x420` notch bounds, customizable
     tile deck, inline approvals, and 6-second coalesced notification bursts.
   - Unified Agent Orchestration & Music (`app/orchestrator.py`, `app/tools.py`, `app/tool_policy.py`,
-    `PersistentMusicPlayer.tsx`, `MusicPage.tsx`): compound multi-intent orchestration (LLM tool loop +
-    offline multi-action fallback for requests like `"play upbeat music and dance"`), `companion_perform`,
-    `inspect_screen` (foreground window + Vision/OCR + `ALLOW_SCREEN_AWARENESS` toggle + live
-    `screen_watch` notch/pet indicator), `manage_focus`, `add_reminder`, persistent background player
-    (non-reloading YouTube IFrame volume ducking via `postMessage`), and URL
-    (`Spotify`/`Apple Music`/`YouTube`/`Deezer`) + screenshot playlist import.
+    `PersistentMusicPlayer.tsx`, `MusicPage.tsx`, `NotchWindow.tsx`): compound multi-intent orchestration
+    (LLM tool loop + offline multi-action fallback for requests like `"play upbeat music and dance"`),
+    `companion_perform`, `inspect_screen` (foreground window + Vision/OCR + `ALLOW_SCREEN_AWARENESS`
+    toggle + live `screen_watch` notch/pet indicator), `manage_focus`, `add_reminder`, persistent
+    background player (non-reloading YouTube IFrame volume ducking via `postMessage`), playlist queue
+    `next`/`prev`, `"Play all"`, track append, multi-track YouTube/HTML URL + screenshot playlist import,
+    and resting-notch live music pill.
+  - Native Settings AI/Vault & Page Safety (`Settings.tsx`, `SystemPage.tsx`, `RoutinesPage.tsx`,
+    `app/workflows.py`, `app/server.py`): native `"AI & Keys"` settings tab (TTS engine, `MODEL_CHAT`
+    routing, masked API key vault editor, cache clear) + `"Test voice"` check + theme-aware volume slider;
+    two-click kill confirmation on `SystemPage`; and custom routine delete (`/api/workflow/custom/delete`).
   - Full Light & Dark Theme Token Parity & Verification (`styles.css`, `Shell.tsx`, `AuthWindow.tsx`,
     `OnboardingPage.tsx`, `SearchPalette.tsx`, `NotificationsPopover.tsx`, `StatusChips.tsx`,
     `Conversation.tsx`, `Orb.tsx`, `Home.tsx`, `PlannerPage.tsx`, `MemoryPage.tsx`,
     `IntegrationsPage.tsx`, `RoutinesPage.tsx`, `MusicPage.tsx`, `SystemPage.tsx`): semantic surface,
     hairline, focus-ring, card icon tone, and dynamic Light/Dark `Orb` tokens verified live across
     Electron (`win=auth`) and Edge Chromium (`win=main`, all sidebar pages, and `OnboardingPage`),
-    alongside expanded unit tests in `tests/test_m4_backend.py` (`ask_groq` multi-tool orchestration,
-    `_run_tool_call`, Windows SAPI TTS fallback).
+    alongside expanded unit tests in `tests/test_m4_backend.py` (`624 passed, 1 skipped`).
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **M5 Remaining desktop items:** Full Settings (AI models & API key vault editor, backups),
-   encrypted memory sync, local ONNX wake word / Silero VAD barge-in, and multi-DPI (100/125/150 %) QA pass.
+1. **M5 Remaining desktop items:** Settings backups & native integration credential panels
+   (Email/Spotify/GitHub), encrypted memory sync, local ONNX wake word / Silero VAD barge-in &
+   sentence-streamed TTS, plus multi-DPI (100/125/150 %) QA pass.
 2. **M6–M9:** Pet/notch polish → NSIS packaging/updates/fuses → Razorpay + Lemon Squeezy → launch.
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)

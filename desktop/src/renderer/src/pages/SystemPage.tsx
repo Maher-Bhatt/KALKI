@@ -27,6 +27,7 @@ export function SystemPage() {
   const [avStatus, setAvStatus] = useState<Record<string, unknown> | null>(null)
   const [scanResult, setScanResult] = useState('')
   const [scanning, setScanning] = useState(false)
+  const [confirmKillPid, setConfirmKillPid] = useState<number | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
 
   const load = useCallback(async () => {
@@ -121,10 +122,25 @@ export function SystemPage() {
                     <span className="min-w-0 flex-1 truncate text-text">{p.name}</span>
                     <span className="font-mono text-[11px] text-faint">PID {p.pid}</span>
                     <span className="w-20 text-right font-mono text-[12px] text-mut">{p.mem_mb} MB</span>
-                    <button type="button" title="Terminate process"
-                      onClick={() => { play('tick'); void kalki().post('/api/system/process/kill', { pid: p.pid }).then(load) }}
-                      className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng">
+                    <button
+                      type="button"
+                      title={confirmKillPid === p.pid ? 'Click again to confirm process termination' : 'Terminate process'}
+                      onClick={() => {
+                        play('tick')
+                        if (confirmKillPid === p.pid) {
+                          setConfirmKillPid(null)
+                          void kalki().post('/api/system/process/kill', { pid: p.pid }).then(load)
+                        } else {
+                          setConfirmKillPid(p.pid)
+                          setTimeout(() => setConfirmKillPid((cur) => (cur === p.pid ? null : cur)), 3500)
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ${
+                        confirmKillPid === p.pid ? 'bg-dng text-white font-medium' : 'text-mut hover:bg-dng/15 hover:text-dng'
+                      }`}
+                    >
                       <Skull size={13} />
+                      {confirmKillPid === p.pid && <span>Confirm</span>}
                     </button>
                   </div>
                 ))}

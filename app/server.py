@@ -5608,6 +5608,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/workflow/list":
+            custom_map = workflows.get_custom_routines()
             self._json({
                 "ok": True,
                 "routines": [
@@ -5615,6 +5616,7 @@ class Handler(BaseHTTPRequestHandler):
                         "name": name,
                         "actions": [list(step) for step in steps],
                         "aliases": workflows.MODE_ALIASES.get(name, []),
+                        "custom": name in custom_map,
                     }
                     for name, steps in workflows.MODES.items()
                 ],
@@ -6444,9 +6446,13 @@ class Handler(BaseHTTPRequestHandler):
             res = orchestrator.control_builtin("pause")
             self._json(res or {"reply": media_mod.pause()}); return
         if path == "/api/media/next":
-            self._json({"reply": media_mod.next_track()}); return
+            import orchestrator
+            res = orchestrator.control_builtin("next")
+            self._json(res or {"reply": media_mod.next_track()}); return
         if path == "/api/media/prev":
-            self._json({"reply": media_mod.prev_track()}); return
+            import orchestrator
+            res = orchestrator.control_builtin("prev")
+            self._json(res or {"reply": media_mod.prev_track()}); return
         if path == "/api/media/now" or path == "/api/media/now_json":
             try:
                 import orchestrator
@@ -6471,6 +6477,7 @@ class Handler(BaseHTTPRequestHandler):
                 video_id=body.get("videoId") or "",
                 title=body.get("title") or "",
                 artist=body.get("artist") or "",
+                playlist_id=body.get("playlistId") or "",
             )); return
         if path == "/api/music/playlists":
             import orchestrator
@@ -6487,6 +6494,10 @@ class Handler(BaseHTTPRequestHandler):
                 pls.insert(0, item)
                 orchestrator.save_playlists(pls)
                 self._json({"ok": True, "playlist": item, "playlists": pls}); return
+            if action == "add_track":
+                pid = str(body.get("id") or "")
+                res = orchestrator.add_track_to_playlist(pid, query=str(body.get("query") or ""), url=str(body.get("url") or ""))
+                self._json(res, status=200 if res.get("ok") else 400); return
             if action == "delete":
                 pid = str(body.get("id") or "")
                 pls = [p for p in pls if p.get("id") != pid]
@@ -6539,6 +6550,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True, "message": f"Routine '{name}' saved successfully."})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, status=500)
+            return
+
+        if path == "/api/workflow/custom/delete":
+            name = (body.get("name") or "").strip()
+            if not name:
+                self._json({"ok": False, "error": "name required"}, status=400); return
+            removed = workflows.delete_custom_routine(name)
+            self._json({"ok": removed, "error": "" if removed else "Custom routine not found"}, status=200 if removed else 404)
             return
 
         # ── Cyber (extended) ───────────────────────────

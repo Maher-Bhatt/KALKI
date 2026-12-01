@@ -20,6 +20,9 @@ export function MusicPage() {
   const [importing, setImporting] = useState(false)
   const [creatingEmpty, setCreatingEmpty] = useState(false)
   const [emptyName, setEmptyName] = useState('')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [addingTo, setAddingTo] = useState<string | null>(null)
+  const [trackQuery, setTrackQuery] = useState('')
   const [notice, setNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -104,6 +107,17 @@ export function MusicPage() {
     flash('Playlist created')
   }
 
+  const refreshNow = useCallback(async () => {
+    const r = await kalki().get<NowPlaying>('/api/media/now_json')
+    if (r.ok) setMedia(r.data)
+  }, [])
+
+  const transport = async (endpoint: '/api/media/prev' | '/api/media/play' | '/api/media/pause' | '/api/media/next') => {
+    play('tick')
+    await kalki().post(endpoint, {})
+    await refreshNow()
+  }
+
   const playTrack = async (tr: TrackItem) => {
     play('tick')
     await kalki().post('/api/music/play', {
@@ -111,8 +125,35 @@ export function MusicPage() {
       title: tr.title,
       artist: tr.artist,
     })
-    const r = await kalki().get<NowPlaying>('/api/media/now_json')
-    if (r.ok) setMedia(r.data)
+    await refreshNow()
+  }
+
+  const playPlaylist = async (pl: Playlist) => {
+    if (!pl.tracks.length) return
+    play('tick')
+    await kalki().post('/api/music/play', { playlistId: pl.id })
+    await refreshNow()
+    flash(`Playing "${pl.title}"`)
+  }
+
+  const addTrack = async (playlistId: string) => {
+    const q = trackQuery.trim()
+    if (!q) return
+    play('tick')
+    const isUrl = /^https?:\/\//i.test(q)
+    const r = await kalki().post<{ ok?: boolean; playlists?: Playlist[]; error?: string }>('/api/music/playlists', {
+      action: 'add_track',
+      id: playlistId,
+      ...(isUrl ? { url: q } : { query: q }),
+    })
+    if (r.ok && Array.isArray(r.data?.playlists)) {
+      setPlaylists(r.data.playlists)
+      setTrackQuery('')
+      setAddingTo(null)
+      flash('Track added')
+    } else {
+      flash(r.data?.error || 'Could not add track')
+    }
   }
 
   const deletePlaylist = async (id: string) => {
@@ -147,14 +188,14 @@ export function MusicPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" aria-label="Previous" onClick={() => { play('tick'); void kalki().post('/api/media/prev', {}) }}
+            <button type="button" aria-label="Previous" onClick={() => void transport('/api/media/prev')}
               className="kl-btn-press surface-pill grid size-9 place-items-center rounded-full text-t2"><SkipBack size={15} /></button>
             <button type="button" aria-label={media?.status === 'Playing' ? 'Pause' : 'Play'}
-              onClick={() => { play('tick'); void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {}) }}
+              onClick={() => void transport(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play')}
               className="kl-btn-press grid size-10 place-items-center rounded-full bg-fil text-on-fil">
               {media?.status === 'Playing' ? <Pause size={16} /> : <Play size={16} />}
             </button>
-            <button type="button" aria-label="Next" onClick={() => { play('tick'); void kalki().post('/api/media/next', {}) }}
+            <button type="button" aria-label="Next" onClick={() => void transport('/api/media/next')}
               className="kl-btn-press surface-pill grid size-9 place-items-center rounded-full text-t2"><SkipForward size={15} /></button>
           </div>
         </div>
@@ -204,41 +245,70 @@ export function MusicPage() {
           <ListMusic size={13} /> Saved playlists ({playlists.length})
         </h2>
         <div className="grid gap-3 md:grid-cols-2">
-          {playlists.map((pl) => (
-            <div key={pl.id} className="glass-card flex flex-col justify-between p-4">
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[14.5px] font-medium text-text">{pl.title}</div>
-                    <div className="font-mono text-[10.5px] uppercase tracking-wider text-faint">{pl.provider} · {pl.tracks.length} track(s)</div>
-                  </div>
-                  <button type="button" aria-label="Delete playlist" onClick={() => void deletePlaylist(pl.id)}
-                    className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={13} /></button>
-                </div>
-                <div className="space-y-1.5">
-                  {pl.tracks.length === 0 ? (
-                    <div className="text-[12px] text-mut">Empty playlist — paste a link or ask KALKI to add tracks.</div>
-                  ) : pl.tracks.slice(0, 4).map((tr) => {
-                    const activeNow = playing && media?.title === tr.title
-                    return (
-                      <div key={tr.id} className="surface-soft flex items-center justify-between gap-2 rounded-xl px-3 py-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[12.5px] text-text">{tr.title}</div>
-                          <div className="truncate text-[11px] text-mut">{tr.artist}</div>
-                        </div>
-                        <button type="button" onClick={() => void playTrack(tr)}
-                          className={`kl-btn-press inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium ${
-                            activeNow ? 'bg-fil text-on-fil' : 'surface-pill text-t2'
-                          }`}>
-                          <Play size={11} /> {activeNow ? 'Playing' : 'Play'}
+          {playlists.map((pl) => {
+            const isExpanded = !!expanded[pl.id]
+            const shownTracks = isExpanded ? pl.tracks : pl.tracks.slice(0, 4)
+            return (
+              <div key={pl.id} className="glass-card flex flex-col justify-between p-4">
+                <div>
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-[14.5px] font-medium text-text">{pl.title}</div>
+                      <div className="font-mono text-[10.5px] uppercase tracking-wider text-faint">{pl.provider} · {pl.tracks.length} track(s)</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {pl.tracks.length > 0 && (
+                        <button type="button" onClick={() => void playPlaylist(pl)}
+                          className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-fil px-2.5 py-1 text-[11px] font-medium text-on-fil">
+                          <Play size={10} /> Play all
                         </button>
-                      </div>
-                    )
-                  })}
+                      )}
+                      <button type="button" aria-label="Add track" title="Add track to playlist"
+                        onClick={() => { setAddingTo((cur) => (cur === pl.id ? null : pl.id)); setTrackQuery('') }}
+                        className="surface-pill rounded-md p-1.5 text-t2 hover:text-text"><Plus size={12} /></button>
+                      <button type="button" aria-label="Delete playlist" onClick={() => void deletePlaylist(pl.id)}
+                        className="rounded-md p-1.5 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={13} /></button>
+                    </div>
+                  </div>
+                  {addingTo === pl.id && (
+                    <form onSubmit={(e) => { e.preventDefault(); void addTrack(pl.id) }} className="mb-2.5 flex gap-1.5">
+                      <input value={trackQuery} onChange={(e) => setTrackQuery(e.target.value)}
+                        placeholder="Song title or YouTube URL…"
+                        className="min-w-0 flex-1 rounded-lg border border-line bg-inset px-2.5 py-1 text-[12px] text-text outline-none focus:border-lst" />
+                      <button type="submit" disabled={!trackQuery.trim()} className="rounded-lg bg-fil px-2.5 py-1 text-[11.5px] font-medium text-on-fil disabled:opacity-35">Add</button>
+                    </form>
+                  )}
+                  <div className="space-y-1.5">
+                    {pl.tracks.length === 0 ? (
+                      <div className="text-[12px] text-mut">Empty playlist — click + above to add a song or link.</div>
+                    ) : shownTracks.map((tr) => {
+                      const activeNow = playing && media?.title === tr.title
+                      return (
+                        <div key={tr.id} className="surface-soft flex items-center justify-between gap-2 rounded-xl px-3 py-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[12.5px] text-text">{tr.title}</div>
+                            <div className="truncate text-[11px] text-mut">{tr.artist}</div>
+                          </div>
+                          <button type="button" onClick={() => void playTrack(tr)}
+                            className={`kl-btn-press inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium ${
+                              activeNow ? 'bg-fil text-on-fil' : 'surface-pill text-t2'
+                            }`}>
+                            <Play size={11} /> {activeNow ? 'Playing' : 'Play'}
+                          </button>
+                        </div>
+                      )
+                    })}
+                    {pl.tracks.length > 4 && (
+                      <button type="button" onClick={() => setExpanded((e) => ({ ...e, [pl.id]: !isExpanded }))}
+                        className="w-full pt-1 text-center font-mono text-[11px] text-mut hover:text-text">
+                        {isExpanded ? 'Show fewer tracks' : `Show all ${pl.tracks.length} tracks`}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>

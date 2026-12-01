@@ -126,6 +126,18 @@ export function NotchWindow() {
         setWatchingScreen(d.active ? (d.window || 'Screen') : null)
         return
       }
+      if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { action?: string; status?: string; title?: string; artist?: string; thumbnail?: string | null; source?: string }
+        const st = d.action === 'pause' || d.action === 'stop' ? 'Paused' : d.action === 'play' ? 'Playing' : (d.status || 'NoMedia')
+        setMedia((prev) => ({
+          status: st,
+          title: d.title || prev?.title || '',
+          artist: d.artist || prev?.artist || '',
+          thumbnail: d.thumbnail ?? prev?.thumbnail ?? null,
+          source: d.source || prev?.source || 'KALKI Music',
+        }))
+        return
+      }
       let msg = ''
       if (ev.type === 'approvals' && ev.data && typeof ev.data === 'object') {
         const cnt = Number((ev.data as { count?: unknown }).count ?? 0)
@@ -225,13 +237,16 @@ export function NotchWindow() {
     void ask(q)
   }
 
+  const isMusicPlaying = media?.status === 'Playing' && !!media.title
   const rest = live
     ? { width: 320, height: 32 }
     : burst
       ? { width: 300, height: 32 }
       : docked
         ? { width: 150, height: 36 }
-        : { width: 130, height: 28 }
+        : isMusicPlaying
+          ? { width: 236, height: 28 }
+          : { width: 130, height: 28 }
   const size = open ? PANEL : rest
   if (prefs?.notchMode === 'off') return null
 
@@ -260,12 +275,12 @@ export function NotchWindow() {
               </div>
             </div>
             <div className="relative flex items-center justify-center gap-1.5">
-              <IconButton label="Previous" onClick={() => void kalki().post('/api/media/prev', {})}><SkipBack size={12} /></IconButton>
+              <IconButton label="Previous" onClick={() => void kalki().post('/api/media/prev', {}).then(() => kalki().get<NowPlaying>('/api/media/now_json')).then((r) => { if (r.ok) setMedia(r.data) })}><SkipBack size={12} /></IconButton>
               <IconButton label={media?.status === 'Playing' ? 'Pause' : 'Play'} active
-                onClick={() => void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {})}>
+                onClick={() => void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {}).then(() => kalki().get<NowPlaying>('/api/media/now_json')).then((r) => { if (r.ok) setMedia(r.data) })}>
                 {media?.status === 'Playing' ? <Pause size={12} /> : <Play size={12} />}
               </IconButton>
-              <IconButton label="Next" onClick={() => void kalki().post('/api/media/next', {})}><SkipForward size={12} /></IconButton>
+              <IconButton label="Next" onClick={() => void kalki().post('/api/media/next', {}).then(() => kalki().get<NowPlaying>('/api/media/now_json')).then((r) => { if (r.ok) setMedia(r.data) })}><SkipForward size={12} /></IconButton>
             </div>
           </Tile>
         )
@@ -357,6 +372,11 @@ export function NotchWindow() {
               aria-label="Drag the pet out of the notch" className="absolute bottom-[-13px] left-1/2 -translate-x-1/2">
               <Mascot pose="sleep" size={48} headOnly />
             </button>
+          ) : isMusicPlaying ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="size-1.5 animate-pulse rounded-full bg-[#e2843a]" aria-hidden="true" />
+              <span className="truncate text-[11px] text-white/80">{media.title}</span>
+            </div>
           ) : (
             <span className={`size-1.5 rounded-full ${badge.dot} opacity-80`} aria-label={badge.text} />
           )}
