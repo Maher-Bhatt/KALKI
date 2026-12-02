@@ -21,7 +21,7 @@ interface ApprovalItem { id: string; description: string }
 
 const CLOSE_DELAY_MS = 280
 const POST_REPLY_HOLD_MS = 3400
-const PANEL = { width: 488, height: 214 }
+const PANEL = { width: 500, height: 218 }
 
 const TILE_META: Array<{ id: string; label: string }> = [
   { id: 'talk', label: 'Talk' },
@@ -259,7 +259,15 @@ export function NotchWindow() {
     }, CLOSE_DELAY_MS)
   }
 
-  const live = voice.phase !== 'idle'
+  const live = voice.phase !== 'idle' && voice.phase !== 'error'
+  useEffect(() => {
+    if (!replyRibbon || live) return
+    const failsafe = setTimeout(() => {
+      setReplyRibbon('')
+      if (!hoveringRef.current && document.activeElement?.tagName !== 'INPUT') setOpen(false)
+    }, 4500)
+    return () => clearTimeout(failsafe)
+  }, [replyRibbon, live])
   const ready = sidecar.phase === 'ready' && !!status
   const docked = !!prefs?.petDocked
   const hoverOnly = prefs?.notchMode === 'hover'
