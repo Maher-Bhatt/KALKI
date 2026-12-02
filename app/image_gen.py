@@ -17,15 +17,6 @@ _log = logging.getLogger("kalki.designs")
 
 TEMPLATES: List[Dict[str, Any]] = [
     {
-        "id": "stream_overlay",
-        "kind": "stream_overlay",
-        "name": "Stream Overlay Frame",
-        "width": 1920,
-        "height": 1080,
-        "description": "Clean 16:9 broadcast frame with subtle obsidian bevel and warm amber trim.",
-        "promptHint": "minimal dark futuristic HUD stream webcam overlay border with subtle warm gold rim light, transparent black background, crisp UI vector art",
-    },
-    {
         "id": "youtube_thumbnail",
         "kind": "youtube_thumbnail",
         "name": "YouTube Thumbnail",
@@ -35,12 +26,21 @@ TEMPLATES: List[Dict[str, Any]] = [
         "promptHint": "high-contrast dramatic dark studio tech thumbnail scene, moody amber rim lighting, uncluttered left side for headline text, photorealistic",
     },
     {
-        "id": "stream_banner",
-        "kind": "stream_banner",
-        "name": "Channel Banner",
+        "id": "presentation_cover",
+        "kind": "presentation_cover",
+        "name": "Presentation Cover",
+        "width": 1920,
+        "height": 1080,
+        "description": "Clean 16:9 hero backdrop for pitch decks, slides, notes, and docs.",
+        "promptHint": "sleek minimal dark architectural backdrop with warm ambient rim light, uncluttered copy safe zone, high craft editorial design",
+    },
+    {
+        "id": "wide_banner",
+        "kind": "wide_banner",
+        "name": "Wide Banner",
         "width": 1920,
         "height": 480,
-        "description": "Wide panoramic header graphic suited for Twitch, Kick, Discord, or YouTube headers.",
+        "description": "Wide panoramic header graphic suited for LinkedIn, GitHub profiles, Discord servers, or newsletters.",
         "promptHint": "ultrawide dark obsidian abstract geometric wave banner with warm amber gold light filaments, clean composition",
     },
     {
@@ -49,16 +49,16 @@ TEMPLATES: List[Dict[str, Any]] = [
         "name": "Social Post Square",
         "width": 1024,
         "height": 1024,
-        "description": "Crisp 1:1 editorial card visual for announcements, schedules, or giveaways.",
+        "description": "Crisp 1:1 editorial card visual for Instagram, updates, or project showcases.",
         "promptHint": "editorial dark studio product graphic, sleek obsidian and champagne gold accents, clean focal object, high craft",
     },
     {
         "id": "background",
         "kind": "background",
-        "name": "Desktop / Scene Backdrop",
+        "name": "Desktop Wallpaper",
         "width": 1920,
         "height": 1080,
-        "description": "Calm 16:9 dark atmospheric wallpaper for starting-soon or desktop scenes.",
+        "description": "Calm 16:9 dark atmospheric wallpaper built for clean Windows desktop focus.",
         "promptHint": "minimalist dark mountain twilight horizon with warm golden eclipse glow, atmospheric ambient scene, 4k wallpaper",
     },
 ]

@@ -1,13 +1,13 @@
 /**
  * Routines & Automation Pipelines:
- * - Visual step builder with Stream ("Going Live", "Quick Break", "Wrap Up") + Productivity templates
- * - Supports App Launch, URL, Music, Focus, Volume, Speech, Delay, OBS Scene, Discord/Telegram Post, and Condition
- * - Duplicate routine, recent execution logs, and 5-trigger Schedule Manager backed by SQLite
+ * - Visual step builder with Everyday Productivity templates ("Morning Kickoff", "Deep Sprint", "Quick Break", "Evening Wrap")
+ * - Supports App Launch, URL, Music, Focus, Volume, Speech, Delay, and Discord/Telegram Posts
+ * - Duplicate routine, recent execution logs, and Trigger Schedule Manager backed by SQLite
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
   AppWindow, ArrowDown, ArrowUp, Clock, Copy, Globe, Layers, Megaphone, MessageSquare,
-  Music2, Play, Plus, Radio, Sparkles, Timer, Trash2, Volume2,
+  Music2, Play, Plus, Sparkles, Timer, Trash2, Volume2,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
@@ -44,51 +44,50 @@ type StepKind =
   | 'play_music'
   | 'speak'
   | 'delay'
-  | 'obs_scene'
   | 'discord_post'
   | 'telegram_post'
 
 interface DraftStep { id: string; kind: StepKind; value: string }
 
 const STEP_META: Array<{ kind: StepKind; label: string; placeholder: string; defaultVal: string; icon: typeof AppWindow }> = [
-  { kind: 'open_app', label: 'Launch App', placeholder: 'e.g. code, obs64, discord', defaultVal: 'code', icon: AppWindow },
+  { kind: 'open_app', label: 'Launch App', placeholder: 'e.g. code, chrome, spotify', defaultVal: 'code', icon: AppWindow },
   { kind: 'open_url', label: 'Open URL', placeholder: 'https://github.com', defaultVal: 'https://', icon: Globe },
   { kind: 'play_music', label: 'Play Music', placeholder: 'lofi hip hop / focus beats', defaultVal: 'lofi hip hop beats', icon: Music2 },
   { kind: 'focus_start', label: 'Focus Timer', placeholder: 'Minutes (25)', defaultVal: '25', icon: Timer },
   { kind: 'set_volume', label: 'Set Volume', placeholder: '0-100', defaultVal: '45', icon: Volume2 },
   { kind: 'delay', label: 'Delay (sec)', placeholder: 'Seconds (e.g. 5)', defaultVal: '5', icon: Clock },
-  { kind: 'obs_scene', label: 'OBS Scene', placeholder: 'Scene name (e.g. Main)', defaultVal: 'Starting Soon', icon: Radio },
-  { kind: 'discord_post', label: 'Discord Msg', placeholder: 'Announcement text…', defaultVal: 'Going live now!', icon: Megaphone },
+  { kind: 'discord_post', label: 'Discord Msg', placeholder: 'Message text…', defaultVal: 'Checking in from KALKI!', icon: Megaphone },
   { kind: 'telegram_post', label: 'Telegram Msg', placeholder: 'Notification text…', defaultVal: 'Update from KALKI', icon: MessageSquare },
   { kind: 'speak', label: 'Say Phrase', placeholder: 'Ready to lock in.', defaultVal: 'Routine armed.', icon: MessageSquare },
 ]
 
 const STARTERS: Array<{ title: string; phrase: string; steps: Array<{ kind: StepKind; value: string }> }> = [
   {
-    title: 'going live',
-    phrase: 'go live setup',
+    title: 'morning kickoff',
+    phrase: 'morning kickoff',
     steps: [
-      { kind: 'open_app', value: 'obs64' },
-      { kind: 'obs_scene', value: 'Starting Soon' },
-      { kind: 'speak', value: 'Pre-stream checklist ready. Confirm when you want to go live.' },
+      { kind: 'open_app', value: 'chrome' },
+      { kind: 'play_music', value: 'chill morning jazz' },
+      { kind: 'focus_start', value: '25' },
+      { kind: 'speak', value: 'Good morning! Browser open and your first 25-minute block is active.' },
     ],
   },
   {
     title: 'quick break',
     phrase: 'take a break',
     steps: [
-      { kind: 'obs_scene', value: 'BRB' },
       { kind: 'play_music', value: 'chill jazz piano' },
-      { kind: 'speak', value: 'Break mode active.' },
+      { kind: 'focus_start', value: '5' },
+      { kind: 'speak', value: 'Taking a quick 5-minute stretch break.' },
     ],
   },
   {
-    title: 'wrap up',
-    phrase: 'wrap up stream',
+    title: 'evening wrap',
+    phrase: 'evening wrap up',
     steps: [
-      { kind: 'obs_scene', value: 'Ending' },
-      { kind: 'delay', value: '3' },
-      { kind: 'speak', value: 'Stream wrap up complete. Great session.' },
+      { kind: 'set_volume', value: '25' },
+      { kind: 'play_music', value: 'ambient evening' },
+      { kind: 'speak', value: 'Winding down for the evening. Great work today.' },
     ],
   },
   {
@@ -108,7 +107,6 @@ const TRIGGERS = [
   ['voice', 'Voice phrase'],
   ['schedule', 'Daily time (HH:MM)'],
   ['app_open', 'When app launches'],
-  ['stream_event', 'Stream event'],
 ] as const
 
 function describeAction(step: Array<string | number>): string {
@@ -120,7 +118,6 @@ function describeAction(step: Array<string | number>): string {
     case 'set_volume': return `Volume ${arg}%`
     case 'focus_start': return `${arg}m focus session`
     case 'delay': return `Wait ${arg}s`
-    case 'obs_scene': return `OBS Scene: ${arg}`
     case 'discord_post': return `Discord: ${String(arg).slice(0, 24)}`
     case 'telegram_post': return `Telegram: ${String(arg).slice(0, 24)}`
     case 'play_music': return `Play ${arg || 'music'}`
@@ -255,7 +252,7 @@ export function RoutinesPage() {
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Routines & Automations</h1>
-            <p className="m-0 mt-1 text-[13px] text-mut">Chain apps, OBS scenes, delays, Discord/Telegram posts & voice triggers into pipelines.</p>
+            <p className="m-0 mt-1 text-[13px] text-mut">Chain apps, music playlists, focus sessions, delays, Discord/Telegram updates & voice triggers.</p>
           </div>
           <div className="flex items-center gap-2">
             {notice && <span className="surface-pill kl-toast-in rounded-full px-3 py-1 text-[12px] text-text">{notice}</span>}

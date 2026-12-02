@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, BarChart3, Bell, Brain, CalendarDays, Command, CreditCard, FileText,
-  HelpCircle, Home, MessageSquare, Music2, Palette, Plug, Radio, Search, Settings,
+  HelpCircle, Home, MessageSquare, Music2, Palette, Plug, Search, Settings,
   Shield, Sparkles, SquarePen, Workflow, X,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
@@ -91,7 +91,6 @@ export function SearchPalette({
       { key: 'cmd-home', kind: 'command', title: 'Go to Home', subtitle: 'Voice & AI command hub', icon: Home, action: () => onNavigate('home') },
       { key: 'cmd-chat', kind: 'command', title: 'Open Chat', subtitle: 'Conversations & multi-step tasks', icon: MessageSquare, action: () => onNavigate('chat') },
       { key: 'cmd-new', kind: 'command', title: 'New conversation', subtitle: 'Start a fresh thread', icon: SquarePen, action: () => { onNewConversation(); onNavigate('chat') } },
-      { key: 'cmd-stream', kind: 'command', title: 'Open Stream Panel', subtitle: 'OBS Studio, Twitch, Kick & go-live cues', icon: Radio, action: () => onNavigate('stream') },
       { key: 'cmd-designs', kind: 'command', title: 'Open Designs', subtitle: 'AI image workspace & templates', icon: Palette, action: () => onNavigate('designs') },
       { key: 'cmd-activities', kind: 'command', title: 'Open Activities', subtitle: 'Executed tasks, logs & undo', icon: Activity, action: () => onNavigate('activities') },
       { key: 'cmd-analytics', kind: 'command', title: 'Open Analytics', subtitle: 'Usage stats & tool telemetry', icon: BarChart3, action: () => onNavigate('analytics') },
@@ -102,7 +101,7 @@ export function SearchPalette({
       { key: 'cmd-memory', kind: 'command', title: 'Open Memory', subtitle: 'Search & manage saved facts', icon: Brain, action: () => onNavigate('memory') },
       { key: 'cmd-music', kind: 'command', title: 'Open Music', subtitle: 'Built-in player & playlists', icon: Music2, action: () => onNavigate('music') },
       { key: 'cmd-routines', kind: 'command', title: 'Open Routines', subtitle: 'Visual workflows, triggers & schedules', icon: Workflow, action: () => onNavigate('routines') },
-      { key: 'cmd-integrations', kind: 'command', title: 'Open Integrations', subtitle: 'OBS, Discord, Telegram, Gmail, Twitch, Kick & more', icon: Plug, action: () => onNavigate('integrations') },
+      { key: 'cmd-integrations', kind: 'command', title: 'Open Integrations', subtitle: 'Discord, Telegram, Gmail, Calendar, Spotify & GitHub', icon: Plug, action: () => onNavigate('integrations') },
       { key: 'cmd-alerts', kind: 'command', title: 'Open Alerts', subtitle: 'Security & oversight feed', icon: Bell, action: () => onNavigate('alerts') },
       { key: 'cmd-system', kind: 'command', title: 'Open System & Security', subtitle: 'Telemetry, processes & scanner', icon: Shield, action: () => onNavigate('system') },
       { key: 'cmd-plan', kind: 'command', title: 'Plan & Billing', subtitle: 'Usage tier & upgrade', icon: CreditCard, action: () => onNavigate('plan') },

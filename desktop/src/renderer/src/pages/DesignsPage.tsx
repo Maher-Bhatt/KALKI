@@ -33,10 +33,10 @@ interface ProviderState {
 
 const TEMPLATES = [
   { id: 'youtube_thumbnail', label: 'YouTube Thumbnail', resolution: '1280x720', headline: 'BIGGEST UPDATE YET', subline: 'Full walkthrough & benchmarks', badge: 'NEW' },
-  { id: 'stream_overlay', label: 'Stream Overlay', resolution: '1920x1080', headline: 'STARTING SOON', subline: 'KALKI Stream Command Centre', badge: 'LIVE' },
+  { id: 'presentation_cover', label: 'Presentation Cover', resolution: '1920x1080', headline: 'PROJECT ROADMAP', subline: 'Clean 16:9 deck & slide backdrop', badge: 'DECK' },
   { id: 'social_graphic', label: 'Social Post', resolution: '1024x1024', headline: 'BUILT WITH KALKI', subline: 'Desktop AI Assistant Ecosystem', badge: 'v2.0' },
-  { id: 'stream_banner', label: 'Channel Banner', resolution: '1920x480', headline: 'CREATE WITHOUT LIMITS', subline: 'Voice · Automation · Vision', badge: 'PRO' },
-  { id: 'background', label: 'Scene Backdrop', resolution: '1920x1080', headline: 'KALKI DESKTOP', subline: 'Focused workspace companion', badge: '' },
+  { id: 'wide_banner', label: 'Wide Banner', resolution: '1920x480', headline: 'CREATE WITHOUT LIMITS', subline: 'Voice · Automation · Vision', badge: 'PRO' },
+  { id: 'background', label: 'Desktop Wallpaper', resolution: '1920x1080', headline: 'KALKI DESKTOP', subline: 'Focused workspace companion', badge: '' },
 ]
 
 const RESOLUTIONS = ['1280x720', '1920x1080', '1024x1024', '1792x1024', '1024x1792', '1920x480']

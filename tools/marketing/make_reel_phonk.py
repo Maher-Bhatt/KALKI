@@ -63,8 +63,12 @@ TYPE_LINES = [(0.0, 2.6, "my PC used to be boring"), (3.6, 5.8, "until I install
 DROPS = [8, 24, 32]
 VOCAL_AT = [6.25, 30]             # beats
 
-MARK = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">'
-        '<path d="M2.5 20 10 5.5 17.5 20"/><path d="M9.5 20 15.2 9.6 21.5 20" opacity=".55"/></svg>')
+MARK = ('<svg viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" stroke-width="1.2"/>'
+        '<path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" stroke-width="1.2" stroke-linecap="square"/>'
+        '<path d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9"/>'
+        '<path d="M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z" fill="#f7f7f9"/>'
+        '<g fill="#f97316"><rect x="23" y="6" width="2" height="2"/><rect x="21" y="8" width="2" height="2"/>'
+        '<rect x="25" y="8" width="2" height="2"/><rect x="23" y="10" width="2" height="2"/></g></svg>')
 
 PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 *{margin:0;padding:0;box-sizing:border-box}

@@ -81,7 +81,7 @@ export function PlanPage() {
               </div>
               <p className="m-0 text-[12.5px] text-mut">Full desktop ecosystem, BYO API keys, local Ollama models, Notch & Companion.</p>
               <ul className="m-0 space-y-2 p-0 list-none text-[13px] text-t2">
-                {['Andrew Neural HD Voice', 'All 11 customizable Notch tiles', 'Stream Panel (OBS/Twitch) & Designs Canvas', 'Unlimited local BYO API / Ollama inference'].map((item) => (
+                {['Andrew Neural HD Voice', 'All 12 customizable Notch tiles', 'Creative Designs Studio & Productivity Analytics', 'Unlimited local BYO API / Ollama inference'].map((item) => (
                   <li key={item} className="flex items-center gap-2"><Check size={14} className="text-ok" /> {item}</li>
                 ))}
               </ul>

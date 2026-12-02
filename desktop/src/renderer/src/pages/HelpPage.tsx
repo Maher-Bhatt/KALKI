@@ -14,16 +14,16 @@ const GUIDES = [
     body: 'Bind any keyboard or mouse side button under Settings -> General -> Talk button, or hold the Voice Assistant tile in the top Notch.',
   },
   {
-    title: 'Customizing the 11-Tile Notch',
-    body: 'Hover the top Notch pill and click the slider icon (Customize) to enable/disable or reorder AI Chat, Voice, OBS Control, Clipboard, Tasks, Shortcuts and more.',
+    title: 'Customizing the 12-Tile Notch',
+    body: 'Hover the top Notch pill and click the slider icon (Customize) to enable/disable or reorder AI Chat, Voice, Music, Focus, Clipboard, Tasks, Shortcuts and more.',
   },
   {
-    title: 'Stream Panel & Going Live Safety',
-    body: 'Enable OBS WebSocket v5 in OBS Studio (Tools -> WebSocket Server Settings on port 4455). KALKI always asks for explicit confirmation before starting/stopping a stream or posting announcements.',
+    title: 'Smart Planner, Briefings & Focus',
+    body: 'Manage daily tasks with due dates and priorities, pin quick notes, schedule repeating reminders, and track focus sprints from Planner or directly from the Notch.',
   },
   {
     title: 'Routines, Triggers & Schedules',
-    body: 'Chain app launches, OBS actions, focus sprints, delays, and announcements. Duplicate built-in templates like "Going Live" or schedule recurring triggers.',
+    body: 'Chain app launches, music playlists, focus timers, delays, and Discord/Telegram messages. Duplicate built-in templates like "Morning Routine" or schedule recurring triggers.',
   },
   {
     title: 'Privacy & Redacted Diagnostics',

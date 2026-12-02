@@ -136,8 +136,7 @@ SCHEMA: Dict[str, Spec] = {
         "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "ELEVENLABS_API_KEY",
         "EMAIL_APP_PASSWORD", "GITHUB_TOKEN", "SHODAN_API_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET",
         "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CLOUD_SYNC_PASSPHRASE", "TELEGRAM_BOT_TOKEN",
-        "DISCORD_BOT_TOKEN", "DISCORD_WEBHOOK_URL", "TWITCH_CLIENT_ID", "TWITCH_ACCESS_TOKEN",
-        "KICK_ACCESS_TOKEN", "OBS_WS_PASSWORD", "REPLICATE_API_TOKEN",
+        "DISCORD_BOT_TOKEN", "DISCORD_WEBHOOK_URL", "REPLICATE_API_TOKEN",
     )},
     # You.
     "OWNER_NAME": Spec(_text(100), "YourName"),
@@ -246,13 +245,10 @@ SCHEMA: Dict[str, Spec] = {
     "ICAL_FEED_URL": Spec(_optional_url("http", "https"), ""),
     "MUSIC_APP": Spec(_choice("auto", "spotify", "apple_music", "youtube"), "auto"),
     "SPOTIFY_REDIRECT_URI": Spec(_url("http", "https"), "http://127.0.0.1:8889/callback"),
-    "OBS_WS_URL": Spec(_url("ws", "wss"), "ws://127.0.0.1:4455"),
     "DISCORD_CLIENT_ID": Spec(_text(80), ""),
     "DISCORD_DEFAULT_GUILD_ID": Spec(_text(80), ""),
     "DISCORD_DEFAULT_CHANNEL_ID": Spec(_text(80), ""),
     "TELEGRAM_DEFAULT_CHAT_ID": Spec(_text(80), ""),
-    "TWITCH_CHANNEL": Spec(_text(80), ""),
-    "KICK_CHANNEL": Spec(_text(80), ""),
     "IMAGE_PROVIDER": Spec(_choice("auto", "openai", "gemini", "replicate", "comfyui"), "auto"),
     "LOCAL_IMAGE_URL": Spec(_url("http", "https"), "http://127.0.0.1:8188"),
     # Alerts.

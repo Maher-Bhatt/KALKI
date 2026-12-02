@@ -1,14 +1,14 @@
 /**
  * Integrations & Skills Hub:
  * - Preserves all classic cards (AI Engine, Voice Listener, Google/iCal Calendar, Email/Gmail, Spotify, GitHub)
- * - Adds Discord, Telegram, OBS Studio, Twitch, and Kick integrations with real connection tests,
+ * - Adds Discord, Telegram, and Gmail interactive tools with real connection tests,
  *   toggle enable/disable, disconnect, Discord guild/channel message dispatch, Telegram test send,
  *   and Gmail Inbox reader + confirmed send
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  CalendarDays, CheckCircle2, Cpu, ExternalLink, Gamepad2, GitBranch, Mail,
-  MessageCircle, Mic, Music2, Plug, Radio, Send, Sparkles, Trash2, Video, X,
+  CalendarDays, CheckCircle2, Cpu, ExternalLink, GitBranch, Mail,
+  MessageCircle, Mic, Music2, Plug, Send, Sparkles, Trash2, X,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
@@ -36,11 +36,8 @@ type ConfigTarget =
   | 'email'
   | 'spotify'
   | 'github'
-  | 'obs'
   | 'discord'
   | 'telegram'
-  | 'twitch'
-  | 'kick'
   | null
 
 export function IntegrationsPage() {
@@ -75,18 +72,11 @@ export function IntegrationsPage() {
     GOOGLE_CLIENT_ID: '',
     GOOGLE_CLIENT_SECRET: '',
     GOOGLE_PROJECT_ID: '',
-    OBS_WS_URL: 'ws://127.0.0.1:4455',
-    OBS_WS_PASSWORD: '',
     DISCORD_BOT_TOKEN: '',
     DISCORD_WEBHOOK_URL: '',
     DISCORD_DEFAULT_CHANNEL_ID: '',
     TELEGRAM_BOT_TOKEN: '',
     TELEGRAM_DEFAULT_CHAT_ID: '',
-    TWITCH_CLIENT_ID: '',
-    TWITCH_ACCESS_TOKEN: '',
-    TWITCH_CHANNEL: '',
-    KICK_CHANNEL: '',
-    KICK_ACCESS_TOKEN: '',
   })
 
   const flash = (m: string) => {
@@ -119,11 +109,8 @@ export function IntegrationsPage() {
         SPOTIFY_CLIENT_ID: String(v.SPOTIFY_CLIENT_ID ?? ''),
         GOOGLE_CLIENT_ID: String(v.GOOGLE_CLIENT_ID ?? ''),
         GOOGLE_PROJECT_ID: String(v.GOOGLE_PROJECT_ID ?? ''),
-        OBS_WS_URL: String(v.OBS_WS_URL || 'ws://127.0.0.1:4455'),
         DISCORD_DEFAULT_CHANNEL_ID: String(v.DISCORD_DEFAULT_CHANNEL_ID ?? ''),
         TELEGRAM_DEFAULT_CHAT_ID: String(v.TELEGRAM_DEFAULT_CHAT_ID ?? ''),
-        TWITCH_CHANNEL: String(v.TWITCH_CHANNEL ?? ''),
-        KICK_CHANNEL: String(v.KICK_CHANNEL ?? ''),
       }))
       if (v.ICAL_FEED_URL) setIcalFeed(String(v.ICAL_FEED_URL))
     }
@@ -155,13 +142,9 @@ export function IntegrationsPage() {
       SPOTIFY_CLIENT_SECRET: '',
       GITHUB_TOKEN: '',
       GOOGLE_CLIENT_SECRET: '',
-      OBS_WS_PASSWORD: '',
       DISCORD_BOT_TOKEN: '',
       DISCORD_WEBHOOK_URL: '',
       TELEGRAM_BOT_TOKEN: '',
-      TWITCH_CLIENT_ID: '',
-      TWITCH_ACCESS_TOKEN: '',
-      KICK_ACCESS_TOKEN: '',
     }))
     if (testRoute) {
       const t = await kalki().get<{ ok?: boolean; message?: string }>(testRoute)
@@ -318,22 +301,12 @@ export function IntegrationsPage() {
       actionLabel: '',
     },
     {
-      id: 'obs',
-      name: 'OBS Studio',
-      icon: Video,
-      connected: Boolean(hubStatus.obs?.configured),
-      enabled: hubStatus.obs?.enabled !== false,
-      detail: hubStatus.obs?.accountLabel || hubStatus.obs?.lastError || 'Connect OBS WebSocket v5 (port 4455) to control scenes, audio & live stream.',
-      action: () => { play('tick'); setEditing((cur) => (cur === 'obs' ? null : 'obs')) },
-      actionLabel: hubStatus.obs?.configured ? 'Configure' : 'Connect OBS',
-    },
-    {
       id: 'discord',
       name: 'Discord',
       icon: MessageCircle,
       connected: Boolean(hubStatus.discord?.configured || secretStatus.DISCORD_BOT_TOKEN || secretStatus.DISCORD_WEBHOOK_URL),
       enabled: hubStatus.discord?.enabled !== false,
-      detail: hubStatus.discord?.accountLabel || hubStatus.discord?.lastError || 'Connect Bot Token or Webhook URL for guild channels & stream announcements.',
+      detail: hubStatus.discord?.accountLabel || hubStatus.discord?.lastError || 'Connect Bot Token or Webhook URL for servers & channel messages.',
       action: () => { play('tick'); setEditing((cur) => (cur === 'discord' ? null : 'discord')) },
       actionLabel: hubStatus.discord?.configured ? 'Manage' : 'Connect Discord',
     },
@@ -343,29 +316,9 @@ export function IntegrationsPage() {
       icon: Send,
       connected: Boolean(hubStatus.telegram?.configured || secretStatus.TELEGRAM_BOT_TOKEN),
       enabled: hubStatus.telegram?.enabled !== false,
-      detail: hubStatus.telegram?.accountLabel || hubStatus.telegram?.lastError || 'Link Telegram Bot Token & Chat ID for remote alerts & notifications.',
+      detail: hubStatus.telegram?.accountLabel || hubStatus.telegram?.lastError || 'Link Telegram Bot Token & Chat ID for remote alerts & messages.',
       action: () => { play('tick'); setEditing((cur) => (cur === 'telegram' ? null : 'telegram')) },
       actionLabel: hubStatus.telegram?.configured ? 'Manage' : 'Connect Telegram',
-    },
-    {
-      id: 'twitch',
-      name: 'Twitch',
-      icon: Radio,
-      connected: Boolean(hubStatus.twitch?.configured || secretStatus.TWITCH_ACCESS_TOKEN),
-      enabled: hubStatus.twitch?.enabled !== false,
-      detail: hubStatus.twitch?.accountLabel || hubStatus.twitch?.lastError || 'Monitor live stream stats, post chat messages & run moderation.',
-      action: () => { play('tick'); setEditing((cur) => (cur === 'twitch' ? null : 'twitch')) },
-      actionLabel: hubStatus.twitch?.configured ? 'Configure' : 'Connect Twitch',
-    },
-    {
-      id: 'kick',
-      name: 'Kick',
-      icon: Gamepad2,
-      connected: Boolean(hubStatus.kick?.configured || form.KICK_CHANNEL),
-      enabled: hubStatus.kick?.enabled !== false,
-      detail: hubStatus.kick?.accountLabel || hubStatus.kick?.lastError || 'Track Kick channel status and stream integrations.',
-      action: () => { play('tick'); setEditing((cur) => (cur === 'kick' ? null : 'kick')) },
-      actionLabel: hubStatus.kick?.configured ? 'Configure' : 'Connect Kick',
     },
     {
       id: 'calendar',
@@ -422,7 +375,7 @@ export function IntegrationsPage() {
           <div>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Integrations & Skills</h1>
             <p className="m-0 mt-1 text-[13px] text-mut">
-              Connect OBS Studio, Discord, Telegram, Twitch, Kick, Calendar, Gmail, Spotify & GitHub with real testing and permission controls.
+              Connect Google Calendar, Gmail, Discord, Telegram, Spotify & GitHub with real connection tests and permission controls.
             </p>
           </div>
           {msg && <span className="surface-pill kl-toast-in rounded-full px-3 py-1 text-[12px] text-text">{msg}</span>}
@@ -442,7 +395,7 @@ export function IntegrationsPage() {
                 <Plug size={12} /> Configure {editing}
               </span>
               <div className="flex items-center gap-2">
-                {(['obs', 'discord', 'telegram', 'twitch', 'kick'].includes(editing)) && (
+                {(['discord', 'telegram'].includes(editing)) && (
                   <>
                     <button type="button" onClick={() => void testHubIntegration(editing)}
                       className="surface-pill rounded-lg px-2.5 py-1 text-[11.5px] text-text hover:bg-overlay">Test Connection</button>
@@ -455,22 +408,6 @@ export function IntegrationsPage() {
                 </button>
               </div>
             </div>
-
-            {editing === 'obs' && (
-              <form className="grid gap-3 md:grid-cols-3" onSubmit={(e) => {
-                e.preventDefault()
-                const patch: Record<string, string> = { OBS_WS_URL: form.OBS_WS_URL.trim() || 'ws://127.0.0.1:4455' }
-                if (form.OBS_WS_PASSWORD.trim()) patch.OBS_WS_PASSWORD = form.OBS_WS_PASSWORD.trim()
-                void saveIntegration(patch, 'OBS WebSocket')
-              }}>
-                <input value={form.OBS_WS_URL} onChange={(e) => setForm((f) => ({ ...f, OBS_WS_URL: e.target.value }))}
-                  placeholder="ws://127.0.0.1:4455" className="rounded-xl border border-line bg-inset px-3 py-2 font-mono text-[12px] text-text outline-none" />
-                <input type="password" value={form.OBS_WS_PASSWORD} onChange={(e) => setForm((f) => ({ ...f, OBS_WS_PASSWORD: e.target.value }))}
-                  placeholder={secretStatus.OBS_WS_PASSWORD ? 'Password saved — replace…' : 'OBS WebSocket password (optional)'}
-                  className="rounded-xl border border-line bg-inset px-3 py-2 font-mono text-[12px] text-text outline-none" />
-                <button type="submit" className="rounded-xl bg-fil px-4 py-2 text-[12.5px] font-semibold text-on-fil">Save OBS Settings</button>
-              </form>
-            )}
 
             {editing === 'discord' && (
               <div className="space-y-4">
@@ -537,42 +474,6 @@ export function IntegrationsPage() {
                   <button type="button" onClick={() => void sendTelegram()} className="rounded-xl bg-fil px-3.5 py-1.5 text-[12px] font-semibold text-on-fil">Send Test</button>
                 </div>
               </div>
-            )}
-
-            {editing === 'twitch' && (
-              <form className="grid gap-3 md:grid-cols-4" onSubmit={(e) => {
-                e.preventDefault()
-                const patch: Record<string, string> = { TWITCH_CHANNEL: form.TWITCH_CHANNEL.trim() }
-                if (form.TWITCH_CLIENT_ID.trim()) patch.TWITCH_CLIENT_ID = form.TWITCH_CLIENT_ID.trim()
-                if (form.TWITCH_ACCESS_TOKEN.trim()) patch.TWITCH_ACCESS_TOKEN = form.TWITCH_ACCESS_TOKEN.trim()
-                void saveIntegration(patch, 'Twitch')
-              }}>
-                <input value={form.TWITCH_CHANNEL} onChange={(e) => setForm((f) => ({ ...f, TWITCH_CHANNEL: e.target.value }))}
-                  placeholder="Channel username" className="rounded-xl border border-line bg-inset px-3 py-2 text-[12.5px] text-text outline-none" />
-                <input type="password" value={form.TWITCH_CLIENT_ID} onChange={(e) => setForm((f) => ({ ...f, TWITCH_CLIENT_ID: e.target.value }))}
-                  placeholder={secretStatus.TWITCH_CLIENT_ID ? 'Client ID set' : 'Twitch Client ID'}
-                  className="rounded-xl border border-line bg-inset px-3 py-2 font-mono text-[12px] text-text outline-none" />
-                <input type="password" value={form.TWITCH_ACCESS_TOKEN} onChange={(e) => setForm((f) => ({ ...f, TWITCH_ACCESS_TOKEN: e.target.value }))}
-                  placeholder={secretStatus.TWITCH_ACCESS_TOKEN ? 'Token set' : 'OAuth Access Token'}
-                  className="rounded-xl border border-line bg-inset px-3 py-2 font-mono text-[12px] text-text outline-none" />
-                <button type="submit" className="rounded-xl bg-fil px-4 py-2 text-[12.5px] font-semibold text-on-fil">Save Twitch</button>
-              </form>
-            )}
-
-            {editing === 'kick' && (
-              <form className="grid gap-3 md:grid-cols-3" onSubmit={(e) => {
-                e.preventDefault()
-                const patch: Record<string, string> = { KICK_CHANNEL: form.KICK_CHANNEL.trim() }
-                if (form.KICK_ACCESS_TOKEN.trim()) patch.KICK_ACCESS_TOKEN = form.KICK_ACCESS_TOKEN.trim()
-                void saveIntegration(patch, 'Kick channel')
-              }}>
-                <input value={form.KICK_CHANNEL} onChange={(e) => setForm((f) => ({ ...f, KICK_CHANNEL: e.target.value }))}
-                  placeholder="Kick channel slug" className="rounded-xl border border-line bg-inset px-3 py-2 text-[12.5px] text-text outline-none" />
-                <input type="password" value={form.KICK_ACCESS_TOKEN} onChange={(e) => setForm((f) => ({ ...f, KICK_ACCESS_TOKEN: e.target.value }))}
-                  placeholder={secretStatus.KICK_ACCESS_TOKEN ? 'Token set' : 'Kick token (optional)'}
-                  className="rounded-xl border border-line bg-inset px-3 py-2 font-mono text-[12px] text-text outline-none" />
-                <button type="submit" className="rounded-xl bg-fil px-4 py-2 text-[12.5px] font-semibold text-on-fil">Save Kick</button>
-              </form>
             )}
 
             {editing === 'calendar' && (
@@ -749,7 +650,7 @@ export function IntegrationsPage() {
         <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((c) => {
             const Icon = c.icon
-            const isHubItem = ['obs', 'discord', 'telegram', 'twitch', 'kick'].includes(c.id)
+            const isHubItem = ['discord', 'telegram'].includes(c.id)
             return (
               <div key={c.name} className="glass-card flex flex-col justify-between p-4">
                 <div>

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, BarChart3, Bell, Brain, CalendarDays, CreditCard,
-  HelpCircle, Home, MessageSquare, Music2, Palette, PanelLeft, Plug, Radio,
+  HelpCircle, Home, MessageSquare, Music2, Palette, PanelLeft, Plug,
   Search, Settings, Shield, Sparkles, SquarePen, Workflow,
 } from 'lucide-react'
 import { kalki, type AccountState, type Prefs, type UpdateState } from '@/lib/bridge'
@@ -18,7 +18,6 @@ import { NotificationsPopover } from './NotificationsPopover'
 
 export type Page =
   | 'home'
-  | 'stream'
   | 'designs'
   | 'chat'
   | 'activities'
@@ -41,10 +40,6 @@ interface NavItem {
   beta?: boolean
   badge?: number
 }
-
-const STREAM_NAV: NavItem[] = [
-  { page: 'stream', label: 'Stream Panel', icon: Radio, beta: true },
-]
 
 const CREATIVE_NAV: NavItem[] = [
   { page: 'designs', label: 'Designs', icon: Palette },
@@ -326,11 +321,6 @@ export function Shell({
 
           <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto pr-0.5">
             <RailButton label="Home" icon={Home} active={page === 'home'} collapsed={collapsed} onClick={() => onPage('home')} />
-
-            <Section collapsed={collapsed}>Stream</Section>
-            {STREAM_NAV.map((it) => (
-              <RailButton key={it.page} label={it.label} icon={it.icon} beta={it.beta} active={page === it.page} collapsed={collapsed} onClick={() => onPage(it.page)} />
-            ))}
 
             <Section collapsed={collapsed}>Creative</Section>
             {CREATIVE_NAV.map((it) => (

@@ -87,13 +87,10 @@ _CONFIG_DEFAULTS = {
     "PROACTIVE_INTERACTIONS": True,
     "CAMERA_ACCESS_ENABLED": False,
     "INTEGRATION_PERMISSIONS_STRICT": True,
-    "OBS_WS_URL": "ws://127.0.0.1:4455",
     "DISCORD_CLIENT_ID": "",
     "DISCORD_DEFAULT_GUILD_ID": "",
     "DISCORD_DEFAULT_CHANNEL_ID": "",
     "TELEGRAM_DEFAULT_CHAT_ID": "",
-    "TWITCH_CHANNEL": "",
-    "KICK_CHANNEL": "",
     "IMAGE_PROVIDER": "auto",
     "LOCAL_IMAGE_URL": "http://127.0.0.1:8188",
 }
@@ -4255,23 +4252,6 @@ def _run_tool_call(tool_name, args):
                 semantic_memory.memory.add_memory(fact, importance=importance, memory_type="fact")
                 return "Preference stored to persistent memory bank."
             return "Failed: empty fact."
-        elif tool_name == "obs_control":
-            act = str(args.get("action") or "status").lower()
-            tgt = str(args.get("target") or "")
-            if act == "status":
-                return json.dumps(integrations_hub.obs_snapshot())
-            if act == "set_scene":
-                r = integrations_hub.obs_call("SetCurrentProgramScene", {"sceneName": tgt})
-                return f"OBS switched scene to {tgt}." if r.get("ok") else f"Failed: {r.get('error')}"
-            if act == "toggle_mute":
-                r = integrations_hub.obs_call("ToggleInputMute", {"inputName": tgt})
-                return f"Toggled mute on {tgt}." if r.get("ok") else f"Failed: {r.get('error')}"
-            req_map = {"start_stream": "StartStream", "stop_stream": "StopStream", "start_record": "StartRecord", "stop_record": "StopRecord"}
-            obs_req = req_map.get(act)
-            if not obs_req:
-                return f"Failed: unknown OBS action {act}"
-            r = integrations_hub.obs_call(obs_req)
-            return f"OBS executed {act}." if r.get("ok") else f"Failed: {r.get('error')}"
         elif tool_name == "discord_action":
             act = str(args.get("action") or "status").lower()
             if act == "status":
@@ -4290,25 +4270,6 @@ def _run_tool_call(tool_name, args):
                 r = integrations_hub.telegram_send_message(str(args.get("message") or ""))
                 return "Telegram message sent." if r.get("ok") else f"Failed: {r.get('error')}"
             return f"Failed: unknown Telegram action {act}"
-        elif tool_name == "twitch_action":
-            act = str(args.get("action") or "status").lower()
-            if act == "status":
-                return json.dumps(integrations_hub.twitch_snapshot())
-            if act == "announce":
-                r = integrations_hub.twitch_announce(str(args.get("message") or ""))
-                return "Twitch announcement posted." if r.get("ok") else f"Failed: {r.get('error')}"
-            if act in ("timeout", "ban"):
-                r = integrations_hub.twitch_moderate(act, str(args.get("target") or ""), reason=str(args.get("message") or ""))
-                return f"Twitch {act} applied." if r.get("ok") else f"Failed: {r.get('error')}"
-            return f"Failed: unknown Twitch action {act}"
-        elif tool_name == "kick_action":
-            act = str(args.get("action") or "status").lower()
-            if act == "status":
-                return json.dumps(integrations_hub.kick_snapshot())
-            if act == "send_chat":
-                r = integrations_hub.kick_send_chat(str(args.get("message") or ""))
-                return "Kick chat sent." if r.get("ok") else f"Failed: {r.get('error')}"
-            return f"Failed: unknown Kick action {act}"
         elif tool_name == "generate_image":
             res = image_gen.generate_design(prompt=str(args.get("prompt") or ""), resolution=str(args.get("resolution") or "1280x720"))
             if res.get("ok"):

@@ -1,7 +1,7 @@
 /**
  * The Dynamic Island Notch & Quick Access Command Centre:
  * - Slim floating pill at rest with synced voice ribbon, music status & sleeping pet dock
- * - Expanded Bento command panel supporting 11 customizable tiles + Focus & Next Up
+ * - Expanded Bento command panel supporting 12 customizable tiles + Focus & Next Up
  * - Add/remove/reorder tiles, edit custom shortcuts, switch Notch vs Desktop mode & restore defaults
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -9,7 +9,7 @@ import {
   AppWindow, ArrowLeft, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
   Cpu, Eye, EyeOff, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
   Mic, MicOff, MonitorOff, MousePointerClick, MoveLeft, MoveRight, Pause, Play, Plus,
-  Radio, RotateCcw, RotateCw, ScanEye, SkipBack, SkipForward, SlidersHorizontal, Sparkles,
+  RotateCcw, RotateCw, ScanEye, SkipBack, SkipForward, SlidersHorizontal, Sparkles,
   Square, Sun, Timer, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type VoiceState } from '@/lib/bridge'
@@ -22,7 +22,6 @@ import './notch.css'
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
 interface ApprovalItem { id: string; description: string }
 interface TaskItem { id: string; text: string; done?: boolean }
-interface StreamStatus { obs?: { connected?: boolean; streaming?: boolean; recording?: boolean; currentScene?: string } }
 
 const CLOSE_DELAY_MS = 280
 const POST_REPLY_HOLD_MS = 3400
@@ -33,7 +32,6 @@ export const NOTCH_TILE_CATALOG: Array<{ id: string; label: string; desc: string
   { id: 'chat', label: 'AI Chat', desc: 'Quick chat & last reply' },
   { id: 'talk', label: 'Voice Assistant', desc: 'Hold/tap to speak' },
   { id: 'music', label: 'Music', desc: 'Playback & track info' },
-  { id: 'obs', label: 'OBS Control', desc: 'Stream & scene status' },
   { id: 'pc', label: 'System Performance', desc: 'CPU & RAM telemetry' },
   { id: 'screen', label: 'Screen Analysis', desc: 'Inspect active screen' },
   { id: 'clipboard', label: 'Clipboard', desc: 'Latest copied text' },
@@ -117,7 +115,6 @@ export function NotchWindow() {
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [tasks, setTasks] = useState<TaskItem[]>([])
-  const [streamStatus, setStreamStatus] = useState<StreamStatus | null>(null)
   const [clipText, setClipText] = useState('')
   const [unackedAlerts, setUnackedAlerts] = useState(0)
   const [question, setQuestion] = useState('')
@@ -252,17 +249,15 @@ export function NotchWindow() {
     if (sidecar.phase !== 'ready') return
     let stop = false
     const load = async () => {
-      const [mRes, aRes, tRes, sRes, alRes] = await Promise.all([
+      const [mRes, aRes, tRes, alRes] = await Promise.all([
         kalki().get<NowPlaying>('/api/media/now_json'),
         open ? kalki().post<{ pending?: ApprovalItem[] }>('/api/approvals/list', {}) : Promise.resolve({ ok: false, data: {} as { pending?: ApprovalItem[] } }),
         open ? kalki().post<{ tasks?: TaskItem[] }>('/api/tasks/list', {}) : Promise.resolve({ ok: false, data: {} as { tasks?: TaskItem[] } }),
-        open ? kalki().get<StreamStatus>('/api/stream/status') : Promise.resolve({ ok: false, data: null as StreamStatus | null }),
         open ? kalki().get<{ alerts?: Array<{ acknowledged?: boolean }> }>('/api/alerts/list') : Promise.resolve({ ok: false, data: null as { alerts?: Array<{ acknowledged?: boolean }> } | null }),
       ])
       if (!stop && mRes.ok) setMedia(mRes.data)
       if (!stop && aRes.ok && Array.isArray(aRes.data?.pending)) setApprovals(aRes.data.pending)
       if (!stop && tRes.ok && Array.isArray(tRes.data?.tasks)) setTasks(tRes.data.tasks.filter((t) => !t.done))
-      if (!stop && sRes.ok && sRes.data) setStreamStatus(sRes.data)
       if (!stop && alRes.ok && Array.isArray(alRes.data?.alerts)) setUnackedAlerts(alRes.data.alerts.filter((a) => !a.acknowledged).length)
     }
     void load()
@@ -468,21 +463,6 @@ export function NotchWindow() {
             </div>
           </Tile>
         )
-      case 'obs':
-        return (
-          <Tile key="obs" label="Open Stream Panel" onClick={() => kalki().showMain('stream')} className="col-span-4 justify-between">
-            <div className="flex items-center justify-between">
-              <Label>OBS Control</Label>
-              <Chip tone={streamStatus?.obs?.streaming ? 'bg-[#e06a5f]/25 text-[#f6a59c]' : 'bg-white/10 text-white/70'}><Radio size={10} /></Chip>
-            </div>
-            <p className="m-0 truncate text-[11px] font-medium text-white">
-              {streamStatus?.obs?.connected ? (streamStatus.obs.currentScene || 'OBS Ready') : 'Not connected'}
-            </p>
-            <span className="text-[9.5px] text-white/50">
-              {streamStatus?.obs?.streaming ? 'LIVE ON AIR' : streamStatus?.obs?.recording ? 'Recording' : 'Open Stream Panel →'}
-            </span>
-          </Tile>
-        )
       case 'focus':
         return (
           <Tile key="focus" className="col-span-3 justify-between">
@@ -495,7 +475,7 @@ export function NotchWindow() {
               {focus?.active ? formatSeconds(focus.remainingSec ?? 0) : '25:00'}
             </button>
             <div className="flex items-center gap-1">
-              {[15, 25, 45].map((m) => (
+              {(focus?.active ? [25, 45] : [15, 25, 45]).map((m) => (
                 <button key={m} type="button" onClick={() => void kalki().post('/api/focus/start', { minutes: m })}
                   className="rounded bg-white/8 px-1.5 py-0.5 text-[9px] font-medium text-white/75 hover:bg-white/16 hover:text-white">
                   {m}m
@@ -896,7 +876,7 @@ export function NotchWindow() {
                         placeholder="Label" className="w-24 rounded border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] text-white outline-none" />
                       <input value={newShortTarget} onChange={(e) => setNewShortTarget(e.target.value)}
                         onMouseDown={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
-                        placeholder="route:stream or https://..." className="min-w-0 flex-1 rounded border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] text-white outline-none" />
+                        placeholder="route:planner or https://..." className="min-w-0 flex-1 rounded border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] text-white outline-none" />
                       <button type="button" onClick={addShortcut} className="inline-flex items-center gap-0.5 rounded bg-white/15 px-2 py-0.5 text-[10px] text-white hover:bg-white/25">
                         <Plus size={9} /> Add
                       </button>
@@ -906,7 +886,7 @@ export function NotchWindow() {
               </div>
             ) : (
               <div className={`scroll-quiet grid max-h-[238px] ${visibleTiles.length > 6 ? 'auto-rows-[68px]' : 'auto-rows-[88px]'} grid-cols-12 gap-1.5 overflow-y-auto pr-0.5`}>
-                {visibleTiles.slice(0, 11).map((id) => renderTile(id))}
+                {visibleTiles.slice(0, 12).map((id) => renderTile(id))}
               </div>
             )
           ) : (
