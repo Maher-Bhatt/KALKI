@@ -79,6 +79,12 @@ HIDDEN_IMPORTS = [
     "PIL.Image",
     "PIL.ImageGrab",
     "sqlite3",
+    "action_registry",
+    "integrations_hub",
+    "analytics_mod",
+    "image_gen",
+    "scheduler_mod",
+    "routes_ecosystem",
 ]
 
 EXCLUDES = [

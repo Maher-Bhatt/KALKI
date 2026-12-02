@@ -64,6 +64,7 @@ function EqVisualizer({ active }: { active: boolean }) {
 
 export function MusicPage() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
+  const status = useStore((s) => s.status)
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [musicApp, setMusicApp] = useState<string>('auto')
@@ -309,6 +310,12 @@ export function MusicPage() {
             </div>
           </div>
         </header>
+
+        {musicApp === 'spotify' && !status?.spotifyConfigured && (
+          <div className="glass-card border border-warn/35 px-4 py-2.5 text-[12px] text-t2">
+            Spotify Web API is not linked yet — link your Spotify Client ID &amp; Secret under <strong>Assistant → Integrations</strong> for full Spotify playback, or use <strong>Built-in</strong> / <strong>Auto</strong> right now.
+          </div>
+        )}
 
         {/* Hero Player Card */}
         <section className="glass-card relative overflow-hidden p-5">

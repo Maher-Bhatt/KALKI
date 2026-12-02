@@ -4,8 +4,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Brain, CalendarDays, Command, FileText, Home, MessageSquare, Music2,
-  Plug, Search, Settings, Shield, Sparkles, SquarePen, Workflow, X,
+  Activity, BarChart3, Bell, Brain, CalendarDays, Command, CreditCard, FileText,
+  HelpCircle, Home, MessageSquare, Music2, Palette, Plug, Search, Settings,
+  Shield, Sparkles, SquarePen, Workflow, X,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
@@ -87,17 +88,24 @@ export function SearchPalette({
 
   const commands: PaletteItem[] = useMemo(() => {
     const all: PaletteItem[] = [
-      { key: 'cmd-home', kind: 'command', title: 'Go to Home', subtitle: 'Voice & chat assistant', icon: Home, action: () => onNavigate('home') },
-      { key: 'cmd-new', kind: 'command', title: 'New conversation', subtitle: 'Start a fresh thread', icon: SquarePen, action: () => { onNewConversation(); onNavigate('home') } },
+      { key: 'cmd-home', kind: 'command', title: 'Go to Home', subtitle: 'Voice & AI command hub', icon: Home, action: () => onNavigate('home') },
+      { key: 'cmd-chat', kind: 'command', title: 'Open Chat', subtitle: 'Conversations & multi-step tasks', icon: MessageSquare, action: () => onNavigate('chat') },
+      { key: 'cmd-new', kind: 'command', title: 'New conversation', subtitle: 'Start a fresh thread', icon: SquarePen, action: () => { onNewConversation(); onNavigate('chat') } },
+      { key: 'cmd-designs', kind: 'command', title: 'Open Designs', subtitle: 'AI image workspace & templates', icon: Palette, action: () => onNavigate('designs') },
+      { key: 'cmd-activities', kind: 'command', title: 'Open Activities', subtitle: 'Executed tasks, logs & undo', icon: Activity, action: () => onNavigate('activities') },
+      { key: 'cmd-analytics', kind: 'command', title: 'Open Analytics', subtitle: 'Usage stats & tool telemetry', icon: BarChart3, action: () => onNavigate('analytics') },
       { key: 'cmd-planner', kind: 'command', title: 'Open Planner', subtitle: 'Today, Notes, Tasks & Reminders', icon: CalendarDays, action: () => onNavigate('planner') },
       { key: 'cmd-notes', kind: 'command', title: 'Planner · Notes', subtitle: 'Markdown notes & search', icon: FileText, action: () => onNavigate('planner', 'notes') },
       { key: 'cmd-tasks', kind: 'command', title: 'Planner · Tasks', subtitle: 'Checklist & due items', icon: FileText, action: () => onNavigate('planner', 'tasks') },
       { key: 'cmd-reminders', kind: 'command', title: 'Planner · Reminders', subtitle: 'Quick presets & scheduled alerts', icon: FileText, action: () => onNavigate('planner', 'reminders') },
       { key: 'cmd-memory', kind: 'command', title: 'Open Memory', subtitle: 'Search & manage saved facts', icon: Brain, action: () => onNavigate('memory') },
       { key: 'cmd-music', kind: 'command', title: 'Open Music', subtitle: 'Built-in player & playlists', icon: Music2, action: () => onNavigate('music') },
-      { key: 'cmd-routines', kind: 'command', title: 'Open Routines', subtitle: 'Voice phrase automations', icon: Workflow, action: () => onNavigate('routines') },
-      { key: 'cmd-integrations', kind: 'command', title: 'Open Integrations', subtitle: 'Calendar, Mail, Spotify, GitHub & Voice', icon: Plug, action: () => onNavigate('integrations') },
+      { key: 'cmd-routines', kind: 'command', title: 'Open Routines', subtitle: 'Visual workflows, triggers & schedules', icon: Workflow, action: () => onNavigate('routines') },
+      { key: 'cmd-integrations', kind: 'command', title: 'Open Integrations', subtitle: 'Discord, Telegram, Gmail, Calendar, Spotify & GitHub', icon: Plug, action: () => onNavigate('integrations') },
+      { key: 'cmd-alerts', kind: 'command', title: 'Open Alerts', subtitle: 'Security & oversight feed', icon: Bell, action: () => onNavigate('alerts') },
       { key: 'cmd-system', kind: 'command', title: 'Open System & Security', subtitle: 'Telemetry, processes & scanner', icon: Shield, action: () => onNavigate('system') },
+      { key: 'cmd-plan', kind: 'command', title: 'Plan & Billing', subtitle: 'Usage tier & upgrade', icon: CreditCard, action: () => onNavigate('plan') },
+      { key: 'cmd-help', kind: 'command', title: 'Help Centre', subtitle: 'Shortcuts, guides & diagnostics export', icon: HelpCircle, action: () => onNavigate('help') },
       { key: 'cmd-settings', kind: 'command', title: 'Open Settings', subtitle: 'Audio, personality, companion & notch', icon: Settings, action: () => onNavigate('settings') },
     ]
     const q = query.trim().toLowerCase()

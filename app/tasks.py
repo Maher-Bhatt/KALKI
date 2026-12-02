@@ -45,17 +45,68 @@ def explain_no_match(id_or_text: Union[str, int], include_done: bool = True) -> 
 
 # ─── Tasks ──────────────────────────────────────────────
 def _task(row: Any) -> Dict[str, Any]:
+    keys = row.keys()
     task = {"id": row["id"], "text": row["text"], "added": row["added"], "done": bool(row["done"])}
     if row["completed"]:
         task["completed"] = row["completed"]
+    if "due_at" in keys and row["due_at"]:
+        task["dueAt"] = row["due_at"]
+    if "priority" in keys:
+        task["priority"] = row["priority"] or "medium"
+    if "category" in keys:
+        task["category"] = row["category"] or "general"
     return task
 
 
-def add_task(text: str) -> int:
+def add_task(text: str, due_at: Optional[str] = None, priority: str = "medium", category: str = "general") -> int:
     """Add a new uncompleted task and return its id."""
+    clean_prio = priority if priority in ("low", "medium", "high") else "medium"
+    clean_cat = str(category or "general").strip()[:40] or "general"
     with db.connect() as conn:
-        cursor = conn.execute("INSERT INTO tasks (text, added) VALUES (?, ?)", (text.strip(), _now()))
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
+        if {"due_at", "priority", "category"} <= cols:
+            cursor = conn.execute(
+                "INSERT INTO tasks (text, added, due_at, priority, category) VALUES (?, ?, ?, ?, ?)",
+                (text.strip(), _now(), str(due_at).strip() if due_at else None, clean_prio, clean_cat),
+            )
+        else:
+            cursor = conn.execute("INSERT INTO tasks (text, added) VALUES (?, ?)", (text.strip(), _now()))
         return int(cursor.lastrowid)
+
+
+def update_task(task_id: int, *, text: Optional[str] = None, due_at: Optional[str] = None,
+                priority: Optional[str] = None, category: Optional[str] = None,
+                done: Optional[bool] = None) -> Optional[Dict[str, Any]]:
+    """Edit an existing task's text, due date, priority, category, or completion status."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM tasks WHERE id = ?", (int(task_id),)).fetchone()
+        if not row:
+            return None
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
+        sets: List[str] = []
+        vals: List[Any] = []
+        if text is not None and text.strip():
+            sets.append("text = ?")
+            vals.append(text.strip())
+        if due_at is not None and "due_at" in cols:
+            sets.append("due_at = ?")
+            vals.append(str(due_at).strip() or None)
+        if priority is not None and priority in ("low", "medium", "high") and "priority" in cols:
+            sets.append("priority = ?")
+            vals.append(priority)
+        if category is not None and "category" in cols:
+            sets.append("category = ?")
+            vals.append(str(category or "general").strip()[:40] or "general")
+        if done is not None:
+            sets.append("done = ?")
+            vals.append(1 if done else 0)
+            sets.append("completed = ?")
+            vals.append(_now() if done else None)
+        if sets:
+            vals.append(int(task_id))
+            conn.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE id = ?", vals)
+        updated = conn.execute("SELECT * FROM tasks WHERE id = ?", (int(task_id),)).fetchone()
+        return _task(updated) if updated else None
 
 
 def list_tasks(include_done: bool = False) -> List[Dict[str, Any]]:

@@ -376,6 +376,7 @@ export function startVoiceEngine(): void {
   const v = k.voice
   v.onPttDown(() => { void startListening() })
   v.onPttUp(() => { void stopListening() })
+  v.onSay?.((text) => { if (text && text.trim()) void say(text.trim()) })
   v.onToggle(() => {
     if (state.phase === 'listening') void stopListening()
     else if (state.phase === 'thinking' || state.phase === 'speaking') { void interrupt().then(() => report({ ...IDLE_VOICE })) }

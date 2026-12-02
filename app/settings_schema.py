@@ -136,6 +136,7 @@ SCHEMA: Dict[str, Spec] = {
         "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "ELEVENLABS_API_KEY",
         "EMAIL_APP_PASSWORD", "GITHUB_TOKEN", "SHODAN_API_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET",
         "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "CLOUD_SYNC_PASSPHRASE", "TELEGRAM_BOT_TOKEN",
+        "DISCORD_BOT_TOKEN", "DISCORD_WEBHOOK_URL", "REPLICATE_API_TOKEN",
     )},
     # You.
     "OWNER_NAME": Spec(_text(100), "YourName"),
@@ -201,6 +202,8 @@ SCHEMA: Dict[str, Spec] = {
     "VISION_RECALL_ENABLED": Spec(_bool, False),
     "VISION_RETENTION_DAYS": Spec(_number(int, 1, 3650), 7),
     "ALLOW_SCREEN_AWARENESS": Spec(_bool, True),
+    "CAMERA_ACCESS_ENABLED": Spec(_bool, False),
+    "INTEGRATION_PERMISSIONS_STRICT": Spec(_bool, True),
     "CLOUD_SYNC_ENABLED": Spec(_bool, False),
     # Personality.
     "PERSONALITY_SPICE": Spec(_bool, False),
@@ -210,6 +213,8 @@ SCHEMA: Dict[str, Spec] = {
     "JOKE_MIN_INTERVAL_MINUTES": Spec(_number(int, 1, 100000), 45),
     "ROAST_MODE": Spec(_bool, False),
     "PERSONA": Spec(_choice("", "buddy", "savage", "calm"), ""),
+    "STYLE_PRESET": Spec(_choice("", "professional", "casual", "friendly", "playful", "technical", "minimal"), ""),
+    "PROACTIVE_INTERACTIONS": Spec(_bool, True),
     "HUMOR_LEVEL": Spec(_number(int, 0, 2), 1),
     "REPLY_LENGTH": Spec(_choice("short", "normal", "detailed"), "normal"),
     "BEHAVIOR_NOTES": Spec(_text(800), ""),
@@ -240,6 +245,12 @@ SCHEMA: Dict[str, Spec] = {
     "ICAL_FEED_URL": Spec(_optional_url("http", "https"), ""),
     "MUSIC_APP": Spec(_choice("auto", "spotify", "apple_music", "youtube"), "auto"),
     "SPOTIFY_REDIRECT_URI": Spec(_url("http", "https"), "http://127.0.0.1:8889/callback"),
+    "DISCORD_CLIENT_ID": Spec(_text(80), ""),
+    "DISCORD_DEFAULT_GUILD_ID": Spec(_text(80), ""),
+    "DISCORD_DEFAULT_CHANNEL_ID": Spec(_text(80), ""),
+    "TELEGRAM_DEFAULT_CHAT_ID": Spec(_text(80), ""),
+    "IMAGE_PROVIDER": Spec(_choice("auto", "openai", "gemini", "replicate", "comfyui"), "auto"),
+    "LOCAL_IMAGE_URL": Spec(_url("http", "https"), "http://127.0.0.1:8188"),
     # Alerts.
     "ALERTS_ENABLED": Spec(_bool, True),
     "CPU_ALERTS_ENABLED": Spec(_bool, False),

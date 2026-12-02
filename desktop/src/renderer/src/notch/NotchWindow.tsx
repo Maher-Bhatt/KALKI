@@ -1,13 +1,16 @@
 /**
- * The Dynamic Island Notch: ultra-slim 86x14 pill at rest, synced voice caption strip,
- * cozy sleeping-cat dock when the pet curls up here, and a clean 6-tile Bento command deck.
+ * The Dynamic Island Notch & Quick Access Command Centre:
+ * - Slim floating pill at rest with synced voice ribbon, music status & sleeping pet dock
+ * - Expanded Bento command panel supporting 12 customizable tiles + Focus & Next Up
+ * - Add/remove/reorder tiles, edit custom shortcuts, switch Notch vs Desktop mode & restore defaults
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AppWindow, ArrowLeft, AudioLines, Bell, CalendarDays, Check, Cpu, Eye, EyeOff,
-  Flame, Gamepad2, GraduationCap, LayoutGrid, MessageSquare, Mic, MicOff,
-  MonitorOff, MousePointerClick, Pause, Play, RotateCw, SkipBack, SkipForward,
-  SlidersHorizontal, Sparkles, Square, Sun, Timer, Volume2, VolumeX, X, Zap,
+  AppWindow, ArrowLeft, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
+  Cpu, Eye, EyeOff, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
+  Mic, MicOff, MonitorOff, MousePointerClick, MoveLeft, MoveRight, Pause, Play, Plus,
+  RotateCcw, RotateCw, ScanEye, SkipBack, SkipForward, SlidersHorizontal, Sparkles,
+  Square, Sun, Timer, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type VoiceState } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
@@ -18,18 +21,26 @@ import './notch.css'
 
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
 interface ApprovalItem { id: string; description: string }
+interface TaskItem { id: string; text: string; done?: boolean }
 
 const CLOSE_DELAY_MS = 280
 const POST_REPLY_HOLD_MS = 3400
-const PANEL = { width: 500, height: 218 }
+const PANEL = { width: 556, height: 296 }
+const DEFAULT_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc']
 
-const TILE_META: Array<{ id: string; label: string }> = [
-  { id: 'talk', label: 'Talk' },
-  { id: 'music', label: 'Now playing' },
-  { id: 'focus', label: 'Focus timer' },
-  { id: 'modes', label: 'Quick modes' },
-  { id: 'next', label: 'Next up' },
-  { id: 'pc', label: 'This PC' },
+export const NOTCH_TILE_CATALOG: Array<{ id: string; label: string; desc: string }> = [
+  { id: 'chat', label: 'AI Chat', desc: 'Quick chat & last reply' },
+  { id: 'talk', label: 'Voice Assistant', desc: 'Hold/tap to speak' },
+  { id: 'music', label: 'Music', desc: 'Playback & track info' },
+  { id: 'pc', label: 'System Performance', desc: 'CPU & RAM telemetry' },
+  { id: 'screen', label: 'Screen Analysis', desc: 'Inspect active screen' },
+  { id: 'clipboard', label: 'Clipboard', desc: 'Latest copied text' },
+  { id: 'notifications', label: 'Notifications', desc: 'Alerts & approvals' },
+  { id: 'tasks', label: 'Tasks', desc: 'Open planner items' },
+  { id: 'modes', label: 'Quick Actions', desc: 'Modes & routines' },
+  { id: 'shortcuts', label: 'Custom Shortcuts', desc: 'Pinned routes & links' },
+  { id: 'focus', label: 'Focus Timer', desc: '25m focus sprint' },
+  { id: 'next', label: 'Next Up', desc: 'Upcoming calendar event' },
 ]
 
 function Waveform({ level, bars = 10, live = true }: { level: number; bars?: number; live?: boolean }) {
@@ -103,7 +114,12 @@ export function NotchWindow() {
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
+  const [tasks, setTasks] = useState<TaskItem[]>([])
+  const [clipText, setClipText] = useState('')
+  const [unackedAlerts, setUnackedAlerts] = useState(0)
   const [question, setQuestion] = useState('')
+  const [newShortLabel, setNewShortLabel] = useState('')
+  const [newShortTarget, setNewShortTarget] = useState('')
   const [burst, setBurst] = useState<{ text: string; count: number } | null>(null)
   const [watchingScreen, setWatchingScreen] = useState<string | null>(null)
   const [guide, setGuide] = useState<GuideState>({ active: false })
@@ -205,6 +221,7 @@ export function NotchWindow() {
       } else if ((ev.type === 'alert' || ev.type === 'reminder') && ev.data && typeof ev.data === 'object') {
         const d = ev.data as { title?: unknown; text?: unknown; message?: unknown }
         msg = String(d.title || d.text || d.message || 'New notice')
+        if (ev.type === 'alert') setUnackedAlerts((c) => c + 1)
       }
       if (!msg) return
       const now = Date.now()
@@ -223,6 +240,7 @@ export function NotchWindow() {
       setCustomizing(false)
       return
     }
+    void kalki().clipboard?.read().then((txt) => setClipText(String(txt || '').trim())).catch(() => undefined)
     return kalki().notch.onCursorOut(() => leave())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -231,15 +249,19 @@ export function NotchWindow() {
     if (sidecar.phase !== 'ready') return
     let stop = false
     const load = async () => {
-      const [mRes, aRes] = await Promise.all([
+      const [mRes, aRes, tRes, alRes] = await Promise.all([
         kalki().get<NowPlaying>('/api/media/now_json'),
         open ? kalki().post<{ pending?: ApprovalItem[] }>('/api/approvals/list', {}) : Promise.resolve({ ok: false, data: {} as { pending?: ApprovalItem[] } }),
+        open ? kalki().post<{ tasks?: TaskItem[] }>('/api/tasks/list', {}) : Promise.resolve({ ok: false, data: {} as { tasks?: TaskItem[] } }),
+        open ? kalki().get<{ alerts?: Array<{ acknowledged?: boolean }> }>('/api/alerts/list') : Promise.resolve({ ok: false, data: null as { alerts?: Array<{ acknowledged?: boolean }> } | null }),
       ])
       if (!stop && mRes.ok) setMedia(mRes.data)
       if (!stop && aRes.ok && Array.isArray(aRes.data?.pending)) setApprovals(aRes.data.pending)
+      if (!stop && tRes.ok && Array.isArray(tRes.data?.tasks)) setTasks(tRes.data.tasks.filter((t) => !t.done))
+      if (!stop && alRes.ok && Array.isArray(alRes.data?.alerts)) setUnackedAlerts(alRes.data.alerts.filter((a) => !a.acknowledged).length)
     }
-      void load()
-    const id = setInterval(load, open ? 1800 : 2800)
+    void load()
+    const id = setInterval(load, open ? 2200 : 3200)
     return () => { stop = true; clearInterval(id) }
   }, [open, sidecar.phase, status?.pendingApprovals])
 
@@ -268,6 +290,7 @@ export function NotchWindow() {
     }, 4500)
     return () => clearTimeout(failsafe)
   }, [replyRibbon, live])
+
   const ready = sidecar.phase === 'ready' && !!status
   const docked = !!prefs?.petDocked
   const hoverOnly = prefs?.notchMode === 'hover'
@@ -284,16 +307,58 @@ export function NotchWindow() {
   const nextEvent = status?.todayEvents?.[0]
   const playing = media && media.status !== 'NoMedia' && !!media.title && media.title !== 'Nothing playing'
 
-  // Always enforce strictly deduplicated valid 6-tile IDs
-  const allowedSet = new Set(TILE_META.map((t) => t.id))
+  const allowedSet = new Set(NOTCH_TILE_CATALOG.map((t) => t.id))
   const savedTiles = Array.from(new Set((prefs?.notchDeckTiles ?? []).filter((id) => allowedSet.has(id))))
-  const visibleTiles = savedTiles.length ? savedTiles : TILE_META.map((t) => t.id)
+  const visibleTiles = savedTiles.length ? savedTiles : [...DEFAULT_TILES]
   const pendingCount = approvals.length || status?.pendingApprovals || 0
+  const customShortcuts = prefs?.notchCustomShortcuts ?? []
 
   const toggleDeckTile = (id: string) => {
-    const next = visibleTiles.includes(id) ? visibleTiles.filter((t) => t !== id) : [...visibleTiles, id]
+    const next = visibleTiles.includes(id) ? visibleTiles.filter((t) => t !== id) : [...visibleTiles, id].slice(0, 11)
     if (next.length === 0) return
     void kalki().prefs.set({ notchDeckTiles: next }).then(setPrefs)
+  }
+
+  const moveTile = (id: string, dir: -1 | 1) => {
+    const idx = visibleTiles.indexOf(id)
+    if (idx < 0) return
+    const nextIdx = idx + dir
+    if (nextIdx < 0 || nextIdx >= visibleTiles.length) return
+    const copy = [...visibleTiles]
+    ;[copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]]
+    void kalki().prefs.set({ notchDeckTiles: copy }).then(setPrefs)
+  }
+
+  const restoreDefaultLayout = () => {
+    play('tick')
+    void kalki().prefs.set({ notchDeckTiles: [...DEFAULT_TILES] }).then(setPrefs)
+  }
+
+  const addShortcut = () => {
+    const label = newShortLabel.trim()
+    const target = newShortTarget.trim()
+    if (!label || !target) return
+    const next = [...customShortcuts, { label, target }].slice(0, 8)
+    setNewShortLabel('')
+    setNewShortTarget('')
+    void kalki().prefs.set({ notchCustomShortcuts: next }).then(setPrefs)
+  }
+
+  const removeShortcut = (idx: number) => {
+    const next = customShortcuts.filter((_, i) => i !== idx)
+    void kalki().prefs.set({ notchCustomShortcuts: next }).then(setPrefs)
+  }
+
+  const triggerShortcut = (target: string) => {
+    play('tick')
+    if (target.startsWith('route:')) {
+      void kalki().showMain(target.slice('route:'.length))
+    } else if (/^https?:\/\//i.test(target)) {
+      void kalki().openExternal?.(target)
+    } else {
+      void ask(target)
+      setTab('chat')
+    }
   }
 
   const decideApproval = async (id: string, decision: 'approve' | 'deny') => {
@@ -339,7 +404,7 @@ export function NotchWindow() {
             : playing
               ? { width: 196, height: 22 }
               : { width: 86, height: 14 }
-  const openHeight = guide.active ? 248 : PANEL.height
+  const openHeight = guide.active ? 312 : (visibleTiles.length > 6 || customizing ? PANEL.height : 238)
   const size = open ? { width: PANEL.width, height: openHeight } : rest
   if (prefs?.notchMode === 'off') return null
 
@@ -351,6 +416,18 @@ export function NotchWindow() {
             {live && (voice.phase === 'listening' || voice.phase === 'speaking') ? <Waveform level={voice.level} bars={10} /> : <AudioLines size={16} />}
             <span className="text-[12px] font-semibold leading-tight">{live && voice.phase !== 'error' ? voiceWords(voice) : 'Talk'}</span>
             <span className="truncate text-[9.5px] opacity-75">{talkLabel}</span>
+          </Tile>
+        )
+      case 'chat':
+        return (
+          <Tile key="chat" label="Open AI Chat" onClick={() => setTab('chat')} className="col-span-3 justify-between">
+            <div className="flex items-center justify-between">
+              <Label>AI Chat</Label>
+              <Chip tone="bg-[#f59e0b]/20 text-[#f8d48b]"><MessageSquare size={10} /></Chip>
+            </div>
+            <p className="m-0 line-clamp-2 text-[10.5px] leading-3.5 text-white/80">
+              {voice.reply || replyRibbon || 'Ask a question or run an action…'}
+            </p>
           </Tile>
         )
       case 'music':
@@ -398,7 +475,7 @@ export function NotchWindow() {
               {focus?.active ? formatSeconds(focus.remainingSec ?? 0) : '25:00'}
             </button>
             <div className="flex items-center gap-1">
-              {[15, 25, 45].map((m) => (
+              {(focus?.active ? [25, 45] : [15, 25, 45]).map((m) => (
                 <button key={m} type="button" onClick={() => void kalki().post('/api/focus/start', { minutes: m })}
                   className="rounded bg-white/8 px-1.5 py-0.5 text-[9px] font-medium text-white/75 hover:bg-white/16 hover:text-white">
                   {m}m
@@ -417,7 +494,7 @@ export function NotchWindow() {
         return (
           <Tile key="modes" className="col-span-4 justify-between">
             <div className="flex items-center justify-between">
-              <Label>modes</Label>
+              <Label>Quick Actions</Label>
               <Chip tone="bg-[#f59e0b]/20 text-[#f8d48b]"><Zap size={10} /></Chip>
             </div>
             <div className="grid grid-cols-2 gap-1">
@@ -435,6 +512,77 @@ export function NotchWindow() {
                   <span className="truncate">{name}</span>
                 </button>
               ))}
+            </div>
+          </Tile>
+        )
+      case 'screen':
+        return (
+          <Tile key="screen" label="Analyze screen" onClick={() => { setTab('chat'); void ask("What's on my screen right now?") }} className="col-span-4 justify-between">
+            <div className="flex items-center justify-between">
+              <Label>Screen</Label>
+              <Chip tone="bg-[#5b8def]/20 text-[#9dbcf7]"><ScanEye size={10} /></Chip>
+            </div>
+            <p className="m-0 truncate text-[11px] font-medium text-white">{watchingScreen || 'Screen ready'}</p>
+            <span className="text-[9.5px] text-white/55">Tap to analyze active window</span>
+          </Tile>
+        )
+      case 'clipboard':
+        return (
+          <Tile key="clipboard" className="col-span-4 justify-between">
+            <div className="flex items-center justify-between">
+              <Label>Clipboard</Label>
+              <Chip tone="bg-white/12 text-white/80"><Clipboard size={10} /></Chip>
+            </div>
+            <p className="m-0 line-clamp-1 text-[10.5px] text-white/80">{clipText || 'Clipboard is empty'}</p>
+            <div className="flex items-center gap-1">
+              <button type="button" disabled={!clipText}
+                onClick={() => { setTab('chat'); void ask(`Summarize or help with this clipboard text:\n\n${clipText.slice(0, 600)}`) }}
+                className="rounded bg-white/10 px-1.5 py-0.5 text-[9.5px] text-white/85 hover:bg-white/18 disabled:opacity-40">
+                Ask KALKI
+              </button>
+            </div>
+          </Tile>
+        )
+      case 'notifications':
+        return (
+          <Tile key="notifications" label="Notifications" onClick={() => setTab('approvals')} className="col-span-4 justify-between">
+            <div className="flex items-center justify-between">
+              <Label>Notifications</Label>
+              <Chip tone={pendingCount + unackedAlerts > 0 ? 'bg-[#f59e0b]/25 text-[#ffe3b8]' : 'bg-white/10 text-white/60'}><Bell size={10} /></Chip>
+            </div>
+            <p className="m-0 text-[11px] font-medium text-white">
+              {pendingCount} approvals · {unackedAlerts} alerts
+            </p>
+            <span className="text-[9.5px] text-white/55">Tap to review queue</span>
+          </Tile>
+        )
+      case 'tasks':
+        return (
+          <Tile key="tasks" label="Open Tasks" onClick={() => kalki().showMain('planner')} className="col-span-4 justify-between">
+            <div className="flex items-center justify-between">
+              <Label>Tasks ({tasks.length})</Label>
+              <Chip tone="bg-[#5fd38a]/20 text-[#9be3b4]"><CheckSquare size={10} /></Chip>
+            </div>
+            <p className="m-0 line-clamp-2 text-[10.5px] leading-3.5 text-white/85">
+              {tasks[0]?.text || 'No open tasks'}
+            </p>
+          </Tile>
+        )
+      case 'shortcuts':
+        return (
+          <Tile key="shortcuts" className="col-span-4 justify-between">
+            <div className="flex items-center justify-between">
+              <Label>Shortcuts</Label>
+              <Chip tone="bg-white/12 text-white/80"><Link2 size={10} /></Chip>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {customShortcuts.slice(0, 3).map((s, idx) => (
+                <button key={`${s.label}-${idx}`} type="button" onClick={() => triggerShortcut(s.target)}
+                  className="max-w-[95px] truncate rounded bg-white/9 px-1.5 py-0.5 text-[9.5px] text-white/85 hover:bg-white/18">
+                  {s.label}
+                </button>
+              ))}
+              {customShortcuts.length === 0 && <span className="text-[9.5px] text-white/45">Add in Customize</span>}
             </div>
           </Tile>
         )
@@ -474,7 +622,7 @@ export function NotchWindow() {
   }
 
   return (
-    <div className="fixed inset-x-0 top-0 flex select-none justify-center">
+    <div className={`fixed top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'inset-x-0 justify-end pr-2' : 'inset-x-0 justify-center'}`}>
       <div data-hit onMouseEnter={enter} onMouseLeave={leave}
         className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${showRibbon ? 'is-speaking' : ''} ${isMusicPlaying && !open ? 'is-music' : ''} ${docked && !open ? 'is-docked' : ''} ${hoverOnly && !open && !showRibbon && !guide.active && !docked ? 'is-ghost' : ''}`}
         style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : (isMusicPlaying ? 14 : 10), borderBottomRightRadius: open ? 18 : (isMusicPlaying ? 14 : 10) }}>
@@ -507,10 +655,10 @@ export function NotchWindow() {
           ) : docked ? (
             <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
               title="Drag companion out"
-              aria-label="Drag the cat out of the notch"
+              aria-label="Drag companion out of the notch"
               className="notch-dock-pet flex items-center gap-1.5 px-2">
               <Mascot pose="sleep" size={24} headOnly />
-              <span className="font-mono text-[9.5px] tracking-wider text-[#ffe3b8]/85">Napping · drag</span>
+              <span className="font-mono text-[9.5px] tracking-wider text-[#ffe3b8]/85">Docked · drag</span>
             </button>
           ) : isMusicPlaying ? (
             <div className="flex w-full min-w-0 items-center gap-2 px-0.5">
@@ -586,10 +734,10 @@ export function NotchWindow() {
                   {micMuted ? <MicOff size={11} /> : <Mic size={11} />}
                 </IconButton>
               )}
-              <IconButton label={prefs?.petVisible ? 'Hide companion' : 'Show companion'} onClick={() => void kalki().prefs.set({ petVisible: !prefs?.petVisible })}>
+              <IconButton label={prefs?.petVisible ? 'Hide companion' : 'Show companion'} onClick={() => void kalki().prefs.set({ petVisible: !prefs?.petVisible, companionVisibility: prefs?.petVisible ? 'hidden' : 'always' })}>
                 {prefs?.petVisible ? <Eye size={11} /> : <EyeOff size={11} />}
               </IconButton>
-              <IconButton label="Approvals & Inbox" badge={pendingCount + (status?.unreadImportant ?? 0)} active={tab === 'approvals'}
+              <IconButton label="Approvals & Alerts" badge={pendingCount + unackedAlerts} active={tab === 'approvals'}
                 onClick={() => { setCustomizing(false); setTab((t) => (t === 'approvals' ? 'grid' : 'approvals')) }}>
                 <Bell size={11} />
               </IconButton>
@@ -628,18 +776,21 @@ export function NotchWindow() {
           )}
 
           {tab === 'approvals' ? (
-            <div className="notch-tile notch-tab-in flex h-[156px] flex-col rounded-[12px] p-2.5">
+            <div className="notch-tile notch-tab-in flex h-[212px] flex-col rounded-[12px] p-2.5">
               <div className="mb-1.5 flex items-center justify-between">
                 <button type="button" onClick={() => setTab('grid')} className="inline-flex items-center gap-1 text-[11px] text-white/75 hover:text-white">
                   <ArrowLeft size={12} /> Back
                 </button>
                 <span className="font-mono text-[10px] uppercase tracking-wider text-white/50">
-                  Approvals ({approvals.length}) · Mail ({status?.unreadImportant ?? 0})
+                  Approvals ({approvals.length}) · Alerts ({unackedAlerts})
                 </span>
+                <button type="button" onClick={() => void kalki().showMain('alerts')} className="text-[10px] text-[#ffe3b8] hover:underline">
+                  All alerts →
+                </button>
               </div>
               <div className="scroll-quiet flex-1 space-y-1.5 overflow-y-auto">
                 {approvals.length === 0 ? (
-                  <div className="grid h-full place-items-center text-[11.5px] text-white/45">No pending actions right now.</div>
+                  <div className="grid h-full place-items-center text-[11.5px] text-white/45">No pending approvals right now.</div>
                 ) : approvals.map((a) => (
                   <div key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/6 p-2">
                     <span className="min-w-0 flex-1 text-[11px] leading-4 text-white">{a.description}</span>
@@ -659,35 +810,87 @@ export function NotchWindow() {
             </div>
           ) : tab === 'grid' ? (
             customizing ? (
-              <div className="notch-tile notch-tab-in flex h-[156px] flex-col justify-between rounded-[12px] p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-white/70">Customize Deck</span>
-                  <button type="button" onClick={() => setCustomizing(false)}
-                    className="rounded-md bg-[#ffe3b8] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#1a140d]">Done</button>
+              <div className="notch-tile notch-tab-in flex h-[212px] flex-col gap-2 rounded-[12px] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-white/70">Customize Deck ({visibleTiles.length}/11)</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void kalki().prefs.set({ notchPositionMode: prefs?.notchPositionMode === 'desktop' ? 'notch' : 'desktop' }).then(setPrefs)}
+                      className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] text-white/80 hover:bg-white/16"
+                    >
+                      Mode: {prefs?.notchPositionMode === 'desktop' ? 'Desktop' : 'Notch'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={restoreDefaultLayout}
+                      className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-[10px] text-white/80 hover:bg-white/16"
+                    >
+                      <RotateCcw size={9} /> Reset
+                    </button>
+                    <button type="button" onClick={() => setCustomizing(false)}
+                      className="rounded-md bg-[#ffe3b8] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#1a140d]">Done</button>
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 py-1">
-                  {TILE_META.map((t) => {
-                    const active = visibleTiles.includes(t.id)
-                    return (
-                      <button key={t.id} type="button" onClick={() => toggleDeckTile(t.id)}
-                        className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] transition-colors ${
-                          active ? 'bg-white/14 text-white shadow-[inset_0_0_0_1px_rgba(255,227,184,0.45)]' : 'bg-white/5 text-white/45 hover:bg-white/8'
+                <div className="scroll-quiet flex-1 space-y-2 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-3 gap-1">
+                    {NOTCH_TILE_CATALOG.map((t) => {
+                      const idx = visibleTiles.indexOf(t.id)
+                      const active = idx >= 0
+                      return (
+                        <div key={t.id} className={`flex items-center justify-between rounded-lg px-2 py-1 text-[10px] transition-colors ${
+                          active ? 'bg-white/14 text-white shadow-[inset_0_0_0_1px_rgba(255,227,184,0.45)]' : 'bg-white/5 text-white/45'
                         }`}>
-                        <span>{t.label}</span>
-                        <span className={`size-1.5 rounded-full ${active ? 'bg-[#ffe3b8]' : 'bg-white/20'}`} />
+                          <button type="button" onClick={() => toggleDeckTile(t.id)} className="flex-1 truncate text-left">
+                            {t.label}
+                          </button>
+                          {active && (
+                            <div className="ml-1 flex items-center gap-0.5">
+                              <button type="button" aria-label={`Move ${t.label} earlier`} onClick={() => moveTile(t.id, -1)} className="rounded p-0.5 hover:bg-white/15">
+                                <MoveLeft size={9} />
+                              </button>
+                              <button type="button" aria-label={`Move ${t.label} later`} onClick={() => moveTile(t.id, 1)} className="rounded p-0.5 hover:bg-white/15">
+                                <MoveRight size={9} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="border-t border-white/10 pt-1.5">
+                    <div className="mb-1 flex items-center justify-between text-[9.5px] uppercase tracking-wider text-white/55">
+                      <span>Custom Shortcuts</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1 mb-1">
+                      {customShortcuts.map((s, i) => (
+                        <span key={`${s.label}-${i}`} className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[9.5px] text-white/80">
+                          {s.label}
+                          <button type="button" onClick={() => removeShortcut(i)} aria-label="Remove shortcut" className="text-white/50 hover:text-white"><Trash2 size={8} /></button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex gap-1">
+                      <input value={newShortLabel} onChange={(e) => setNewShortLabel(e.target.value)}
+                        onMouseDown={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+                        placeholder="Label" className="w-24 rounded border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] text-white outline-none" />
+                      <input value={newShortTarget} onChange={(e) => setNewShortTarget(e.target.value)}
+                        onMouseDown={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+                        placeholder="route:planner or https://..." className="min-w-0 flex-1 rounded border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] text-white outline-none" />
+                      <button type="button" onClick={addShortcut} className="inline-flex items-center gap-0.5 rounded bg-white/15 px-2 py-0.5 text-[10px] text-white hover:bg-white/25">
+                        <Plus size={9} /> Add
                       </button>
-                    )
-                  })}
+                    </div>
+                  </div>
                 </div>
-                <p className="m-0 text-[10px] text-white/45">Clean 6-tile Bento grid.</p>
               </div>
             ) : (
-              <div className="grid h-[156px] grid-cols-12 grid-rows-2 gap-1.5">
-                {visibleTiles.slice(0, 6).map((id) => renderTile(id))}
+              <div className={`scroll-quiet grid max-h-[238px] ${visibleTiles.length > 6 ? 'auto-rows-[68px]' : 'auto-rows-[88px]'} grid-cols-12 gap-1.5 overflow-y-auto pr-0.5`}>
+                {visibleTiles.slice(0, 12).map((id) => renderTile(id))}
               </div>
             )
           ) : (
-            <div className="notch-tile notch-tab-in flex h-[156px] flex-col rounded-[12px] p-2.5">
+            <div className="notch-tile notch-tab-in flex h-[212px] flex-col rounded-[12px] p-2.5">
               <div className="scroll-quiet flex-1 space-y-2 overflow-y-auto text-[11.5px] leading-4.5">
                 {voice.heard || voice.reply || replyRibbon ? (
                   <>

@@ -108,8 +108,12 @@ window.render = (t) => {
 };
 </script></body></html>"""
 
-MARK = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">'
-        '<path d="M2.5 20 10 5.5 17.5 20"/><path d="M9.5 20 15.2 9.6 21.5 20" opacity=".55"/></svg>')
+MARK = ('<svg viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" stroke-width="1.2"/>'
+        '<path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" stroke-width="1.2" stroke-linecap="square"/>'
+        '<path d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9"/>'
+        '<path d="M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z" fill="#f7f7f9"/>'
+        '<g fill="#f97316"><rect x="23" y="6" width="2" height="2"/><rect x="21" y="8" width="2" height="2"/>'
+        '<rect x="25" y="8" width="2" height="2"/><rect x="23" y="10" width="2" height="2"/></g></svg>')
 RIDGES = ('<svg class="ridges" viewBox="0 0 640 300" preserveAspectRatio="xMidYMax slice"><g fill="currentColor">'
           '<circle cx="470" cy="70" r="34" opacity=".1"/><path opacity=".3" d="M0 238 C50 230 85 218 120 210 C170 190 205 160 250 150 C290 140 310 112 345 92 C362 82 372 66 392 52 C404 44 414 46 424 58 C440 76 452 90 474 98 C500 108 520 128 548 132 C580 136 610 150 640 160 L640 300 L120 300 Z"/>'
           '<path opacity=".42" d="M0 264 C20 258 40 254 60 250 C120 236 170 214 220 206 C270 198 300 176 340 166 C380 156 400 142 432 138 C466 134 488 152 520 162 C556 174 600 178 640 190 L640 300 L60 300 Z"/>'

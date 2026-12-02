@@ -83,6 +83,16 @@ _CONFIG_DEFAULTS = {
     "TTS_PITCH": "+0Hz",
     "TTS_VOLUME": "+0%",
     "TTS_OUTPUT_DEVICE": "",
+    "STYLE_PRESET": "",
+    "PROACTIVE_INTERACTIONS": True,
+    "CAMERA_ACCESS_ENABLED": False,
+    "INTEGRATION_PERMISSIONS_STRICT": True,
+    "DISCORD_CLIENT_ID": "",
+    "DISCORD_DEFAULT_GUILD_ID": "",
+    "DISCORD_DEFAULT_CHANNEL_ID": "",
+    "TELEGRAM_DEFAULT_CHAT_ID": "",
+    "IMAGE_PROVIDER": "auto",
+    "LOCAL_IMAGE_URL": "http://127.0.0.1:8188",
 }
 for _cfg_key, _cfg_value in _CONFIG_DEFAULTS.items():
     if not hasattr(config, _cfg_key):
@@ -121,6 +131,10 @@ import threads
 import tool_policy
 import activity
 import approvals
+import action_registry
+import integrations_hub
+import image_gen
+import scheduler_mod
 import commands_assistant
 import commands_chat
 import commands_desktop
@@ -3862,11 +3876,18 @@ def _apply_reply_actions(reply):
 _tool_cards = threading.local()
 
 
-def _note_tool(tool_name, args, status):
+def _note_tool(tool_name, args, status, *, exec_id="", approval_id="", error=""):
     cards = getattr(_tool_cards, "pending", None)
     if cards is None:
         cards = _tool_cards.pending = []
-    cards.append(tool_policy.tool_card(tool_name, args, status))
+    card = tool_policy.tool_card(tool_name, args, status)
+    if exec_id:
+        card["id"] = exec_id
+    if approval_id:
+        card["approvalId"] = approval_id
+    if error:
+        card["error"] = str(error)[:240]
+    cards.append(card)
 
 
 def _take_tool_cards():
@@ -3884,33 +3905,57 @@ def _send_tool_cards(handler):
 
 def execute_tool_call(tool_name, tool_args):
     """Every tool the AI calls comes through here, past the same policy check."""
+    t0 = time.time()
     try:
         args = json.loads(tool_args)
         if not isinstance(args, dict):
             args = {}
     except (TypeError, ValueError):
         args = {}
+    risk = tool_policy.risk_for(tool_name, args)
     refused = tool_policy.refusal(tool_name, args)
     if refused:
-        _note_tool(tool_name, args, "refused")
+        exec_id = action_registry.start_execution(tool_name, description=refused, args=args, risk=risk, status="cancelled")
+        action_registry.finish_execution(exec_id, status="cancelled", error=refused, started_at=t0, tool_name=tool_name)
+        _note_tool(tool_name, args, "refused", exec_id=exec_id, error=refused)
         return refused
     if tool_policy.needs_approval(tool_name, args):
-        _note_tool(tool_name, args, "waiting")
         description = tool_policy.describe(tool_name, args)
+        exec_id = action_registry.start_execution(tool_name, description=description, args=args, risk=risk, status="waiting")
 
         def _approved():
             result = _run_tool_call(tool_name, args)
-            add_activity(f"{description.splitlines()[0][:120]}: {str(result)[:120]}", "ai", kind="ai_action")
+            failed = str(result).startswith(("Error", "Failed"))
+            action_registry.finish_execution(
+                exec_id,
+                status="failed" if failed else "completed",
+                result_summary=str(result)[:500],
+                error=str(result)[:500] if failed else "",
+                started_at=t0,
+                tool_name=tool_name,
+            )
+            add_activity(f"{description.splitlines()[0][:120]}: {str(result)[:120]}", "ai", kind="ai_action", status="failed" if failed else "completed")
             return True, str(result)
 
-        _queue_confirmation(description, _approved, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)
+        approval_id = _queue_confirmation(description, _approved, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)
+        _note_tool(tool_name, args, "waiting", exec_id=exec_id, approval_id=str(approval_id or ""))
         log(f"[tool approval] waiting: {tool_name}")
         return (f"Not done yet: this needs the user's approval. Waiting on: {description}\n"
                 f"Tell the user what you want to do and that they can say confirm, or approve it in "
                 f"Activity, within {AI_APPROVAL_SECONDS} seconds. Don't say it has been done.")
+    exec_id = action_registry.start_execution(tool_name, description=tool_policy.tool_card(tool_name, args, "done")["label"], args=args, risk=risk, status="running")
     result = _run_tool_call(tool_name, args)
     failed = str(result).startswith(("Error", "Failed"))
-    _note_tool(tool_name, args, "failed" if failed else "done")
+    action_registry.finish_execution(
+        exec_id,
+        status="failed" if failed else "completed",
+        result_summary=str(result)[:500],
+        error=str(result)[:500] if failed else "",
+        started_at=t0,
+        tool_name=tool_name,
+    )
+    add_activity(f"{tool_name}: {str(result)[:120]}", "ai", kind="ai_action", status="failed" if failed else "completed")
+    _note_tool(tool_name, args, "failed" if failed else "done", exec_id=exec_id, error=str(result)[:240] if failed else "")
     return tool_policy.label_output(tool_name, result)
 
 
@@ -4207,6 +4252,29 @@ def _run_tool_call(tool_name, args):
                 semantic_memory.memory.add_memory(fact, importance=importance, memory_type="fact")
                 return "Preference stored to persistent memory bank."
             return "Failed: empty fact."
+        elif tool_name == "discord_action":
+            act = str(args.get("action") or "status").lower()
+            if act == "status":
+                return json.dumps(integrations_hub.discord_test())
+            if act == "list_guilds":
+                return json.dumps(integrations_hub.discord_list_guilds())
+            if act == "send_message":
+                r = integrations_hub.discord_send_message(str(args.get("content") or ""), str(args.get("channel_id") or ""))
+                return "Discord message sent." if r.get("ok") else f"Failed: {r.get('error')}"
+            return f"Failed: unknown Discord action {act}"
+        elif tool_name == "telegram_action":
+            act = str(args.get("action") or "status").lower()
+            if act == "status":
+                return json.dumps(integrations_hub.telegram_test())
+            if act == "send_message":
+                r = integrations_hub.telegram_send_message(str(args.get("message") or ""))
+                return "Telegram message sent." if r.get("ok") else f"Failed: {r.get('error')}"
+            return f"Failed: unknown Telegram action {act}"
+        elif tool_name == "generate_image":
+            res = image_gen.generate_design(prompt=str(args.get("prompt") or ""), resolution=str(args.get("resolution") or "1280x720"))
+            if res.get("ok"):
+                return f"Design generated cleanly ({res['design']['title']}) and saved to Designs workspace."
+            return f"Failed: {res.get('error')}"
         elif tool_name in PLUGINS:
             return str(PLUGINS[tool_name].execute(args))
         else:
@@ -5473,6 +5541,19 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         STATE["listener_last_seen"] = time.time()
     pending_count = approvals.count()
     import orchestrator
+    os_label = "Windows 11" if sys.platform == "win32" else ("macOS" if sys.platform == "darwin" else "Linux")
+    if sys.platform == "win32":
+        try:
+            ver = sys.getwindowsversion()
+            os_label = "Windows 11" if ver.build >= 22000 else "Windows 10"
+        except Exception as exc:
+            _ = exc
+    ram_total_gb = 0
+    if psutil:
+        try:
+            ram_total_gb = int(round(psutil.virtual_memory().total / (1024 ** 3)))
+        except Exception as exc:
+            _ = exc
 
     return {
         "ok": True,
@@ -5496,6 +5577,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "date": now.strftime("%A, %B %d, %Y"),
         "uptimeSec": int(time.time() - STATE["started_at"]),
         "cpu": cpu, "ram": ram, "disk": disk,
+        "osLabel": os_label, "ramTotalGb": ram_total_gb,
         "batteryPct": batt_pct, "batteryPlugged": batt_plugged,
         "owner": config.OWNER_NAME, "title": config.OWNER_TITLE,
         "city": config.OWNER_CITY,
@@ -7122,7 +7204,8 @@ class Handler(BaseHTTPRequestHandler):
             if not img_b64:
                 self._json({"ok": False, "error": "image required"}, status=400); return
             result = vision.analyze_user_image(img_b64, question)
-            speak(result.get("reply", ""))
+            if not body.get("quiet"):
+                speak(result.get("reply", ""))
             self._json({"ok": True, **result}); return
 
         # ── Vision: screenshot ─────────────────────────
@@ -7572,6 +7655,7 @@ def main():
             threading.Thread(target=_greet, daemon=True, name="startup-greet").start()
 
     shield_monitors.start()
+    scheduler_mod.start_scheduler_loop(lambda name, trig: workflows.run_mode(name, speak_fn=speak, trigger_type=trig))
     app_launcher.warm()  # the list of installed apps, so "open spotify" finds Store apps too
 
     # Reminder firing loop
@@ -7598,7 +7682,7 @@ def main():
                         spoken = f"You missed a reminder from {was}: {text}"
                     else:
                         spoken = f"Reminder, {config.OWNER_TITLE}: {text}"
-                    if orchestrator.allow_proactive_sound():
+                    if getattr(config, "NOTIFY_REMINDER_SPEAK", True) and getattr(config, "NOTIFY_REMINDER_SOUND", True) and orchestrator.allow_proactive_sound():
                         speak(spoken)
                     oversight.record_alert("reminder", spoken, "info")
                     if not notify.notify_desktop("Reminder", spoken):
@@ -7854,7 +7938,13 @@ def main():
                         if -1 < delta_min <= 16:
                             title = e.get("summary", "an event")
                             mins = max(1, int(round(delta_min)))
-                            speak(f"Reminder, {config.OWNER_TITLE}. {title} starts in {mins} minute{'s' if mins != 1 else ''}.", is_notification=True); import oversight, notify; oversight.record_alert("calendar", f"Event '{title}' starts in {mins} min", "info"); notify.notify_desktop("Calendar", f"Event '{title}' starts in {mins} min") if STATE.get("frontend_hidden", False) else None
+                            cal_line = f"Reminder, {config.OWNER_TITLE}. {title} starts in {mins} minute{'s' if mins != 1 else ''}."
+                            if getattr(config, "NOTIFY_CALENDAR_SPEAK", True) and getattr(config, "NOTIFY_CALENDAR_SOUND", True):
+                                speak(cal_line, is_notification=True)
+                            import oversight, notify
+                            oversight.record_alert("calendar", f"Event '{title}' starts in {mins} min", "info")
+                            if STATE.get("frontend_hidden", False):
+                                notify.notify_desktop("Calendar", f"Event '{title}' starts in {mins} min")
                             log(f"calendar alert fired: {title} in {mins} min")
                             STATE["announced_events"].add(eid)
             except Exception as e:

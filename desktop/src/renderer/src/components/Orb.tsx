@@ -8,9 +8,9 @@
 import { useEffect, useRef } from 'react'
 import type { VoicePhase } from '@/lib/voicePhase'
 
-const AMBER = [245, 179, 76]
-const CHAMPAGNE = [255, 232, 186]
-const OBSIDIAN_CORE = '#08090e'
+const AMBER = [249, 115, 22]
+const CHAMPAGNE = [253, 186, 116]
+const OBSIDIAN_CORE = '#08090c'
 
 export function Orb({
   phase,

@@ -14,10 +14,14 @@ export interface ApiResult<T = Record<string, unknown>> {
 }
 
 export interface ToolCard {
+  id?: string
   tool: string
   label: string
-  status: 'done' | 'waiting' | 'refused' | 'failed'
+  status: 'pending' | 'running' | 'completed' | 'done' | 'waiting' | 'refused' | 'failed' | 'cancelled'
   detail: string
+  approvalId?: string
+  error?: string
+  durationMs?: number
 }
 
 export interface ChatFrame {
@@ -37,6 +41,11 @@ export interface TalkKey {
   label: string
 }
 
+export interface NotchShortcut {
+  label: string
+  target: string
+}
+
 export interface Prefs {
   onboarded: boolean
   talkKey: TalkKey | null
@@ -44,11 +53,20 @@ export interface Prefs {
   petDocked: boolean
   petPosition: { x: number; y: number } | null
   notchMode: 'always' | 'hover' | 'off'
+  notchPositionMode?: 'notch' | 'desktop'
   launchAtLogin: boolean
   sounds: boolean
   companionMode: 'pet' | 'orb' | 'interaction'
+  companionStyle?: 'orb' | 'pet' | 'futuristic' | 'custom'
+  companionVisibility?: 'always' | 'interaction' | 'hidden'
+  companionCorner?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'custom'
+  companionAutonomy?: 'off' | 'calm' | 'lively'
+  companionShortcut?: string
+  companionPrivacyHide?: boolean
+  companionAccentColor?: string
   notchContentProtected: boolean
   notchDeckTiles: string[]
+  notchCustomShortcuts?: NotchShortcut[]
   speechMuted: boolean
   speechVolume: number
   inputDeviceId: string
@@ -251,14 +269,20 @@ interface KalkiBridge {
   voice: {
     report(state: VoiceState): void
     toggle(): void
+    say?(text: string): void
     ask(id: string, body: unknown): Promise<{ ok: boolean; reply: string; error?: string }>
     stop(id?: string): Promise<boolean>
     speak?(text: string): Promise<Uint8Array | null>
     onToken(fn: (ev: { id: string; token: string }) => void): () => void
     onState(fn: (s: VoiceState) => void): () => void
+    onSay?(fn: (text: string) => void): () => void
     onPttDown(fn: () => void): () => void
     onPttUp(fn: () => void): () => void
     onToggle(fn: () => void): () => void
+  }
+  clipboard?: {
+    read(): Promise<string>
+    write(text: string): Promise<boolean>
   }
   updates?: {
     get(): Promise<UpdateState>

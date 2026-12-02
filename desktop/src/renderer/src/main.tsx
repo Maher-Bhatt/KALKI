@@ -8,6 +8,12 @@ import { Shell, type Page } from '@/components/Shell'
 import { SearchPalette } from '@/components/SearchPalette'
 import { PersistentMusicPlayer } from '@/components/PersistentMusicPlayer'
 import { Home } from '@/pages/Home'
+import { DesignsPage } from '@/pages/DesignsPage'
+import { ActivitiesPage } from '@/pages/ActivitiesPage'
+import { AnalyticsPage } from '@/pages/AnalyticsPage'
+import { AlertsPage } from '@/pages/AlertsPage'
+import { PlanPage } from '@/pages/PlanPage'
+import { HelpPage } from '@/pages/HelpPage'
 import { PlannerPage, type PlannerTab } from '@/pages/PlannerPage'
 import { MemoryPage } from '@/pages/MemoryPage'
 import { IntegrationsPage } from '@/pages/IntegrationsPage'
@@ -27,6 +33,13 @@ if (win === 'main' && params.get('glass') === '1') document.documentElement.clas
 
 const ROUTE_MAP: Record<string, { page: Page; sub?: PlannerTab }> = {
   home: { page: 'home' },
+  chat: { page: 'chat' },
+  designs: { page: 'designs' },
+  activities: { page: 'activities' },
+  analytics: { page: 'analytics' },
+  alerts: { page: 'alerts' },
+  plan: { page: 'plan' },
+  help: { page: 'help' },
   settings: { page: 'settings' },
   planner: { page: 'planner', sub: 'today' },
   today: { page: 'planner', sub: 'today' },
@@ -122,7 +135,14 @@ function MainApp() {
         onForward={forward}
         onOpenSearch={() => setSearchOpen(true)}
       >
-        {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} />}
+        {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={(p) => navigate(p)} />}
+        {page === 'chat' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={(p) => navigate(p)} forceChatView onExitChatView={() => navigate('home')} />}
+        {page === 'designs' && <DesignsPage onOpenSettings={() => navigate('settings')} />}
+        {page === 'activities' && <ActivitiesPage />}
+        {page === 'analytics' && <AnalyticsPage />}
+        {page === 'alerts' && <AlertsPage onOpenAlertSettings={() => navigate('settings')} />}
+        {page === 'plan' && <PlanPage />}
+        {page === 'help' && <HelpPage />}
         {page === 'planner' && <PlannerPage initialTab={plannerTab} />}
         {page === 'memory' && <MemoryPage />}
         {page === 'integrations' && <IntegrationsPage />}

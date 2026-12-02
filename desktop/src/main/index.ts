@@ -4,7 +4,7 @@
  * running in the background with the pet and notch; Quit is in the tray and pet menus.
  */
 import {
-  app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, protocol, screen, session, shell, Tray,
+  app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, protocol, screen, session, shell, Tray,
   type BrowserWindowConstructorOptions, type WebContents,
 } from 'electron'
 import { existsSync } from 'node:fs'
@@ -33,7 +33,7 @@ let lastHiddenAt = 0
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 560, height: 264 }
+const NOTCH = { width: 580, height: 320 }
 /** Room for the pet figurine and optional guide cue. */
 const PET = { width: 280, height: 300 }
 const PET_FIGURE = 148
@@ -204,7 +204,17 @@ function showMain(route?: string): void {
 // ── Notch ────────────────────────────────────────────────────────────────────
 
 function notchBounds(): Electron.Rectangle {
-  const { bounds } = screen.getPrimaryDisplay()
+  const display = screen.getPrimaryDisplay()
+  if (prefs().notchPositionMode === 'desktop') {
+    const area = display.workArea
+    return {
+      x: Math.round(area.x + area.width - NOTCH.width - 24),
+      y: Math.round(area.y + 12),
+      width: NOTCH.width,
+      height: NOTCH.height,
+    }
+  }
+  const { bounds } = display
   return { x: Math.round(bounds.x + (bounds.width - NOTCH.width) / 2), y: bounds.y, width: NOTCH.width, height: NOTCH.height }
 }
 
@@ -245,11 +255,28 @@ function placePet(pet: BrowserWindow, x: number, y: number): void {
   pet.setBounds({ x: Math.round(x), y: Math.round(y), width: PET.width, height: PET.height })
 }
 
-function petStart(): { x: number; y: number } {
-  const saved = prefs().petPosition
-  if (saved) return clampToDisplay(saved.x, saved.y)
+function cornerPosition(corner: Prefs['companionCorner']): { x: number; y: number } {
   const area = screen.getPrimaryDisplay().workArea
-  return { x: area.x + area.width - PET.width - 40, y: area.y + area.height - PET.height + 24 }
+  switch (corner) {
+    case 'top-left':
+      return { x: area.x + 24, y: area.y + 24 }
+    case 'top-right':
+      return { x: area.x + area.width - PET.width - 24, y: area.y + 24 }
+    case 'bottom-left':
+      return { x: area.x + 24, y: area.y + area.height - PET.height + 24 }
+    case 'bottom-right':
+    default:
+      return { x: area.x + area.width - PET.width - 40, y: area.y + area.height - PET.height + 24 }
+  }
+}
+
+function petStart(): { x: number; y: number } {
+  const p = prefs()
+  if (p.companionCorner && p.companionCorner !== 'custom') {
+    return cornerPosition(p.companionCorner)
+  }
+  if (p.petPosition) return clampToDisplay(p.petPosition.x, p.petPosition.y)
+  return cornerPosition('bottom-right')
 }
 
 function createPet(): BrowserWindow {
@@ -491,8 +518,33 @@ function createTray(): void {
 
 /** Only KALKI's own API, and only GET and POST. The page can't reach anything else. */
 function safePath(path: unknown): string | null {
-  if (typeof path !== 'string' || !/^\/api\/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&\-.]*)?$/.test(path)) return null
+  if (typeof path !== 'string' || !/^\/api\/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&\-.:%+,]*)?$/.test(path)) return null
   return path
+}
+
+let registeredCompanionShortcut = ''
+
+function refreshCompanionShortcut(shortcut: string): void {
+  if (registeredCompanionShortcut) {
+    try { globalShortcut.unregister(registeredCompanionShortcut) } catch { /* noop */ }
+    registeredCompanionShortcut = ''
+  }
+  const clean = shortcut.trim()
+  if (!clean || !app.isReady()) return
+  try {
+    const ok = globalShortcut.register(clean, () => {
+      const cur = prefs()
+      const nextVis = cur.petVisible && cur.companionVisibility !== 'hidden'
+      const next = updatePrefs({
+        petVisible: !nextVis,
+        companionVisibility: !nextVis ? 'always' : 'hidden',
+      })
+      applyPrefs(next)
+    })
+    if (ok) registeredCompanionShortcut = clean
+  } catch {
+    /* Invalid accelerator string: ignore cleanly without crashing. */
+  }
 }
 
 function applyPrefs(p: Prefs): void {
@@ -501,6 +553,7 @@ function applyPrefs(p: Prefs): void {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
   const notch = windows.notch
   if (notch && !notch.isDestroyed()) {
+    notch.setBounds(notchBounds())
     notch.setContentProtection(Boolean(p.notchContentProtected))
     if (p.notchMode === 'off') notch.hide()
     else if (!notch.isVisible()) notch.showInactive()
@@ -508,7 +561,13 @@ function applyPrefs(p: Prefs): void {
   const pet = windows.pet
   if (pet && !pet.isDestroyed()) {
     pet.setContentProtection(Boolean(p.notchContentProtected))
+    if ((p.petVisible && p.companionVisibility !== 'hidden' && !p.petDocked) || !p.onboarded) {
+      pet.showInactive()
+    } else {
+      pet.hide()
+    }
   }
+  refreshCompanionShortcut(p.companionShortcut || '')
   refreshTray()
   broadcast('kalki:prefs', p)
 }
@@ -616,14 +675,28 @@ function registerIpc(): void {
   // Preferences.
   ipcMain.handle('kalki:prefs', () => ({ ...prefs(), hotkeyAvailable: hotkeyAvailable() }))
   ipcMain.handle('kalki:prefs:set', (_e, patch: unknown) => {
-    const next = updatePrefs(patch)
+    const rawPatch = patch && typeof patch === 'object' ? (patch as Record<string, unknown>) : {}
+    const next = updatePrefs(rawPatch)
     const pet = windows.pet
     if (pet && !pet.isDestroyed()) {
-      if ((next.petVisible && !next.petDocked) || !next.onboarded) pet.showInactive()
-      else pet.hide()
+      if (typeof rawPatch.companionCorner === 'string' && rawPatch.companionCorner !== 'custom') {
+        const pos = cornerPosition(next.companionCorner)
+        placePet(pet, pos.x, pos.y)
+      }
+      if ((next.petVisible && next.companionVisibility !== 'hidden' && !next.petDocked) || !next.onboarded) {
+        pet.showInactive()
+      } else {
+        pet.hide()
+      }
     }
     applyPrefs(next)
     return next
+  })
+  ipcMain.handle('kalki:clipboard:read', () => clipboard.readText())
+  ipcMain.handle('kalki:clipboard:write', (_e, text: unknown) => {
+    if (typeof text !== 'string') return false
+    clipboard.writeText(text)
+    return true
   })
   ipcMain.handle('kalki:hotkey:capture', async () => captureNextKey())
   ipcMain.handle('kalki:hotkey:cancel', () => { cancelCapture(); return true })
@@ -699,7 +772,7 @@ function registerIpc(): void {
     const pet = windows.pet
     if (!pet) return
     const [x, y] = pet.getPosition()
-    updatePrefs({ petPosition: { x, y } })
+    updatePrefs({ petPosition: { x, y }, companionCorner: 'custom' })
   })
   ipcMain.on('pet:menu', () => {
     const pet = windows.pet
@@ -784,6 +857,9 @@ function registerIpc(): void {
   // Voice: the notch page runs the microphone and playback; everyone else hears about it.
   ipcMain.on('voice:report', (_e, state: unknown) => broadcast('voice:state', state))
   ipcMain.on('voice:toggle', () => send('notch', 'voice:toggle'))
+  ipcMain.on('voice:say', (_e, text: unknown) => {
+    if (typeof text === 'string' && text.trim()) send('notch', 'voice:say', text.trim())
+  })
   ipcMain.on('notch:preview', (_e, payload: unknown) => send('notch', 'notch:preview', payload))
   ipcMain.on('pet:cue', (_e, payload: unknown) => send('pet', 'pet:cue', payload))
 }
@@ -1035,6 +1111,7 @@ async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null>
 
 app.on('before-quit', () => {
   quitting = true
+  try { globalShortcut.unregisterAll() } catch { /* noop */ }
   for (const controller of chats.values()) controller.abort()
   stopSync()
   stopHotkey()

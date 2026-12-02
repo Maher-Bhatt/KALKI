@@ -393,6 +393,52 @@ TOOLS_SCHEMA = [
                 "required": ["fact"]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "discord_action",
+            "description": "Reads Discord servers/channels or posts a message via configured Discord Bot or Webhook (sending messages requires user confirmation).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "description": "'status', 'list_guilds', 'send_message'."},
+                    "channel_id": {"type": "string", "description": "Discord channel ID (optional if default channel configured)."},
+                    "content": {"type": "string", "description": "Message text to post."}
+                },
+                "required": ["action"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "telegram_action",
+            "description": "Checks Telegram bot status or posts a message to the configured Telegram chat (sending requires confirmation).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "description": "'status' or 'send_message'."},
+                    "message": {"type": "string", "description": "Text message to send."}
+                },
+                "required": ["action"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_image",
+            "description": "Generates an AI design graphic, thumbnail, banner, presentation cover, or wallpaper in KALKI Designs workspace using a configured provider.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "Detailed visual prompt to generate."},
+                    "resolution": {"type": "string", "description": "Optional WxH such as '1280x720', '1024x1024', or '1920x1080'."}
+                },
+                "required": ["prompt"]
+            }
+        }
     }
 ]
 

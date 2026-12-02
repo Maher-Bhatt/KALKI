@@ -3,23 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KALKI docs</title>
-  <meta name="description" content="How to set up and use KALKI: voice, commands, AI keys, connected apps, privacy and troubleshooting.">
-  <meta name="theme-color" content="#f7f4ef">
+  <title>KALKI v2.0 Documentation</title>
+  <meta name="description" content="Complete user and developer documentation for KALKI v2.0: Voice Mode, 12-Tile Notch, Floating Companion, Integrations, Privacy & Source Setup.">
+  <meta name="theme-color" content="#090a0d">
   <link rel="icon" href="assets/kalki_icon.ico">
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 24 24"><path d="M2.5 20 10 5.5 17.5 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/><path d="M9.5 20 15.2 9.6 21.5 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" opacity=".55"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 32 32">
+    <rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" stroke-width="1.2"/>
+    <path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" stroke-width="1.2" stroke-linecap="square"/>
+    <path d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9"/>
+    <path d="M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z" fill="#f7f7f9"/>
+    <g fill="#f97316">
+      <rect x="23" y="6" width="2" height="2"/>
+      <rect x="21" y="8" width="2" height="2"/>
+      <rect x="25" y="8" width="2" height="2"/>
+      <rect x="23" y="10" width="2" height="2"/>
+    </g>
+  </symbol>
+</svg>
 
 <header class="nav">
   <div class="wrap">
-    <a class="brand" href="index.html"><svg><use href="#mark"/></svg>KALKI</a>
+    <a class="brand" href="index.html"><svg><use href="#mark"/></svg>KALKI <span class="ver-badge">v2.0</span></a>
     <nav class="nav-links" aria-label="Main">
       <a href="index.html#features">Features</a>
       <a href="docs.html" aria-current="page">Docs</a>
+      <a href="pets.html">Companion</a>
       <a href="security.html">Security</a>
-      <a href="pets.html">Pets</a>
     </nav>
     <a class="btn pri sm" href="download.html">Download</a>
   </div>
@@ -28,107 +41,62 @@
 <main class="wrap doc">
   <nav class="doc-nav" aria-label="On this page">
     <a href="#start">Getting started</a>
-    <a href="#voice">Voice</a>
-    <a href="#say">Things to say</a>
-    <a href="#ai">AI services and keys</a>
-    <a href="#apps">Connected apps</a>
-    <a href="#day">Your day</a>
-    <a href="#security">Security check-up</a>
-    <a href="#privacy">Privacy and your data</a>
-    <a href="#trouble">Troubleshooting</a>
-    <a href="#source">Run or build from source</a>
+    <a href="#notch">12-Tile Notch &amp; Shortcuts</a>
+    <a href="#voice">Voice &amp; Hold-to-Talk</a>
+    <a href="#ai">AI engines &amp; API keys</a>
+    <a href="#apps">Integrations &amp; Routines</a>
+    <a href="#security">System &amp; Defender</a>
+    <a href="#privacy">Privacy &amp; encryption</a>
+    <a href="#source">Develop &amp; build</a>
   </nav>
 
   <article>
     <h2 id="start">Getting started</h2>
-    <p>Install KALKI from the <a href="download.html">download page</a> and open it. A setup guide opens the first time and takes about three minutes:</p>
-    <ol>
-      <li><strong>About you:</strong> your name, how KALKI addresses you, and whether to use this PC's location for the weather.</li>
-      <li><strong>AI brain:</strong> pick a service. Each has numbered steps, a button to the right page, and a real test.</li>
-      <li><strong>Voice:</strong> hear the voices and choose how KALKI listens.</li>
-      <li><strong>Connect apps:</strong> optional Google Calendar, Spotify, Gmail, Telegram and GitHub.</li>
-      <li><strong>Your day:</strong> start with Windows, a morning briefing, screen time and a desktop companion.</li>
-    </ol>
-    <p>Every step can be skipped and changed later in Settings.</p>
+    <p>Install KALKI v2.0 from the <a href="download.html">download page</a> and launch it. Onboarding guides you cleanly through profile preferences, AI provider setup (KALKI Cloud, BYO API key, or Ollama), Neural HD voice selection, Hold-to-Talk keybinding, and optional app integrations.</p>
 
-    <h2 id="voice">Voice</h2>
-    <p>Open voice mode with the microphone in the top bar or <code>Ctrl+Shift+V</code>, and just talk. KALKI notices when you stop, answers out loud and listens again. Start talking while it speaks and it stops to listen. The conversation is saved with your chats.</p>
+    <h2 id="notch">12-Tile Notch &amp; Global Shortcuts</h2>
+    <p>Move your cursor to the top center of your primary display to reveal the Dynamic Island Notch. Click the <strong>Customize</strong> icon inside the expanded panel to enable, disable, or reorder any of the 12 everyday tiles:</p>
     <ul>
-      <li>Speech to text uses Groq Whisper when you have a Groq key (best for Hindi and Hinglish), otherwise OpenAI Whisper or Google's free recognition.</li>
-      <li>The first time, Windows asks whether KALKI may use the microphone. Allow it.</li>
-      <li>Hands-free: say "Hey KALKI, open Spotify" from across the room, with the screen off. Choose "Hands-free" under Settings, Voice, Listening. A Groq key makes it more accurate: doubtful matches are double-checked, and your command is written down word for word.</li>
-      <li>Savage mode (Settings, Profile) makes KALKI blunt and free to swear, and it roasts insults back in your language.</li>
+      <li><strong>AI Chat &amp; Voice Assistant</strong> — trigger instant voice queries or quick replies from any fullscreen workflow.</li>
+      <li><strong>Music, Focus &amp; Next Up</strong> — view playing tracks, control playback, start 15/25/45m focus sprints, and preview upcoming calendar events.</li>
+      <li><strong>This PC, Screen Analysis, Clipboard &amp; Notifications</strong> — live CPU/RAM metrics, 1-tap screen inspection, clipboard AI actions, and inline approval cards.</li>
+      <li><strong>Tasks, Quick Actions &amp; Custom Shortcuts</strong> — check off planner tasks, launch routines, and pin custom routes or URLs.</li>
     </ul>
 
-    <h2 id="say">Things to say</h2>
-    <table class="facts">
-      <tr><th>Your day</th><td>"Brief me", "plan my day", "what needs my attention"</td></tr>
-      <tr><th>Reminders</th><td>"Remind me to call mom tomorrow at 9pm", "every weekday at 10am stand up", "snooze 10 minutes"</td></tr>
-      <tr><th>Tasks and notes</th><td>"Add task finish the report", "note that the spare key is in the blue box", "search notes for dentist"</td></tr>
-      <tr><th>Focus</th><td>"Focus on the essay for 45 minutes", "how much time is left", "stop focus"</td></tr>
-      <tr><th>Music</th><td>"Play some music", "play arijit singh", "pause", "next song"</td></tr>
-      <tr><th>Apps and PC</th><td>"Open WhatsApp", "open Spotify", "volume 40", "how is my PC doing"</td></tr>
-    </table>
+    <h2 id="voice">Voice &amp; Hold-to-Talk</h2>
+    <p>Bind any mouse side button (such as Mouse 4/5) or keyboard chord under <strong>Settings &rarr; General &rarr; Talk button</strong>, or toggle <strong>Voice Console</strong> directly inside Home. KALKI supports continuous conversation, instant barge-in interruption, and English/Hindi/Hinglish recognition.</p>
 
-    <h2 id="ai">AI services and keys</h2>
-    <p>KALKI needs one AI service to answer questions. Keys are encrypted with Windows' own protection (DPAPI) and stored only on your PC.</p>
-    <h3>Google Gemini (free)</h3>
-    <p>Open <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, sign in, press "Create API key" and copy the key starting with <code>AIza</code>.</p>
-    <h3>Groq (free, fastest)</h3>
-    <p>Open <a href="https://console.groq.com/keys">console.groq.com/keys</a>, press "Create API Key", and copy the key starting with <code>gsk_</code> straight away; it's only shown once. A Groq key also gives voice mode its best speech recognition.</p>
-    <h3>OpenAI and Anthropic (paid)</h3>
-    <p>Create a key at <a href="https://platform.openai.com/api-keys">platform.openai.com/api-keys</a> (starts <code>sk-</code>) or <a href="https://console.anthropic.com/settings/keys">console.anthropic.com</a> (starts <code>sk-ant-</code>). Both need credit on the account.</p>
-    <h3>Ollama (offline)</h3>
-    <p>Install <a href="https://ollama.com/download">Ollama</a>, run <code>ollama pull llama3.2</code> in a terminal, and KALKI finds it automatically. Nothing leaves your PC.</p>
-
-    <h2 id="apps">Connected apps</h2>
-    <h3>Gmail</h3>
-    <p>Turn on 2-Step Verification for your Google account, open <a href="https://myaccount.google.com/apppasswords">App passwords</a>, create one named KALKI, and paste the 16 letters with your address. For other mail services, set the IMAP server in Settings, Integrations.</p>
-    <h3>Telegram</h3>
-    <p>Message <a href="https://t.me/BotFather">@BotFather</a>, send <code>/newbot</code>, and copy the token. Get your numeric ID from @userinfobot so only you can use the bot.</p>
-    <h3>GitHub</h3>
-    <p>Create a classic token at <a href="https://github.com/settings/tokens">github.com/settings/tokens</a> with only the <code>notifications</code> scope.</p>
-    <h3>Google Calendar and Spotify</h3>
-    <p>Settings, Integrations, then Connect. A guided window opens for each.</p>
-    <h3>Music without Spotify</h3>
-    <p>Apple Music and YouTube Music work without setup. Apple Music starts playing once something has been played in it before; otherwise it opens and asks you to press play.</p>
-
-    <h2 id="day">Your day</h2>
+    <h2 id="ai">AI engines &amp; API keys</h2>
+    <p>All keys are encrypted locally using Windows DPAPI. Pick any combination for Chat, Vision, Coding, and Voice:</p>
     <ul>
-      <li><strong>Morning briefing:</strong> the first time KALKI starts or your PC wakes each day, once you're at the keyboard, it reads your calendar, reminders, tasks and weather. Choose the sections in Settings, Briefing.</li>
-      <li><strong>Weather:</strong> turn on "Use this PC's location". Windows finds the PC with GPS or Wi-Fi; your IP address is never used.</li>
-      <li><strong>Focus sessions:</strong> 1 to 240 minutes, kept through restarts, with daily and weekly totals. Non-urgent spoken alerts wait until it ends.</li>
-      <li><strong>Screen time:</strong> off until you turn it on. App names and minutes only, a retention limit, and one-click delete.</li>
+      <li><strong>KALKI Cloud:</strong> Managed Groq/Gemini proxy included when signed in with your KALKI account.</li>
+      <li><strong>Google Gemini / Groq:</strong> Free developer tiers with instant verification in Settings &rarr; AI &amp; Keys.</li>
+      <li><strong>OpenAI / Anthropic:</strong> Bring your own keys for frontier models.</li>
+      <li><strong>Ollama:</strong> Run local models (such as <code>llama3.2</code>) completely offline.</li>
     </ul>
 
-    <h2 id="security">Security check-up</h2>
-    <p>KALKI isn't an antivirus. It works with Windows Defender: it shows Defender's real status, checks files with it, and judges results by Defender's own exit codes. Its own checks explain why something looks suspicious, such as a file named <code>invoice.pdf.exe</code>. A file another program is using shows "couldn't scan", never "clean". Quarantined files are encrypted and can be restored exactly.</p>
-    <p>See <a href="security.html">Security</a> for the defensive tools.</p>
+    <h2 id="apps">Integrations &amp; Routines</h2>
+    <p>Link Google Calendar (via OAuth or zero-key <code>.ics</code> links), Gmail (IMAP/OAuth), Discord, Telegram, Spotify, and GitHub under <strong>Integrations</strong>. Chain app launches, URLs, music playlists, focus timers, delays, and messages in the visual <strong>Routines</strong> builder.</p>
 
-    <h2 id="privacy">Privacy and your data</h2>
+    <h2 id="security">System Telemetry &amp; Defender Check-up</h2>
+    <p>Under <strong>System &amp; Security</strong>, monitor live CPU/RAM/disk/battery telemetry, adjust master Windows volume &amp; display brightness, review suspicious files via Windows Defender exit codes, audit Wi-Fi/link safety, and manage action approvals.</p>
+
+    <h2 id="privacy">Privacy &amp; encryption</h2>
     <ul>
-      <li>Your data lives in <code>%APPDATA%\KALKI</code>: the database, settings, and the encrypted vault.</li>
-      <li>Your questions go to the AI service you chose. Nothing else is sent unless you connect an app.</li>
-      <li>Consequential actions (sending, deleting, running commands) always wait for your approval.</li>
-      <li>Backups: Settings, Backup. A copy of the current data is kept before any restore.</li>
+      <li>Local SQLite data, secrets, and preferences reside inside <code>%APPDATA%\KALKI</code>.</li>
+      <li>Diagnostic bundles generated in <strong>Help Centre</strong> automatically strip API keys, passwords, and tokens.</li>
+      <li>Optional cross-PC sync encrypts threads &amp; memories with per-account AES-256-GCM keys via <code>getkalki.xyz</code>.</li>
     </ul>
 
-    <h2 id="trouble">Troubleshooting</h2>
-    <h3>KALKI doesn't speak</h3>
-    <p>Open the Windows Volume mixer and make sure <code>KALKI_Server</code> isn't at 0 or muted. Windows remembers this per app, even after reinstalling. KALKI now turns its own volume back up by itself; switch that off in Settings, Voice. If the natural voice service fails, KALKI uses the Windows voice instead.</p>
-    <h3>Voice mode says the microphone is blocked</h3>
-    <p>Windows Settings, Privacy &amp; security, Microphone: turn on microphone access and "Let desktop apps access your microphone".</p>
-    <h3>Weather says "not set up"</h3>
-    <p>Turn on "Use this PC's location" and allow location in Windows Settings, Privacy &amp; security, Location.</p>
-    <h3>Windows says the app is from an unknown publisher</h3>
-    <p>KALKI isn't code-signed yet. Choose "More info", then "Run anyway". You can check the file against the checksum on the release page first.</p>
-
-    <h2 id="source">Run or build from source</h2>
+    <h2 id="source">Develop &amp; build from source</h2>
     <pre><code>git clone https://github.com/Maher-Bhatt/KALKI.git
-cd KALKI\app
-python -m pip install -r requirements.txt
-python main_app.py</code></pre>
-    <p>Run the tests from the repository folder with <code>python -m pytest tests</code>. To build the Windows installer, install Inno Setup and run <code>python app\build_tools\build_installer.py</code>.</p>
+cd KALKI
+python -m pip install -r app/requirements.txt
+npm --prefix desktop install
+npm --prefix desktop run dev</code></pre>
+    <p>Run the full test &amp; build checks before committing:</p>
+    <pre><code>python -m pytest -rs --tb=short
+npm --prefix desktop run typecheck &amp;&amp; npm --prefix desktop run build</code></pre>
   </article>
 </main>
 
@@ -137,11 +105,12 @@ python main_app.py</code></pre>
     <a class="brand" href="index.html"><svg><use href="#mark"/></svg>KALKI</a>
     <nav aria-label="Footer">
       <a href="download.html">Download</a>
+      <a href="pets.html">Companion</a>
       <a href="security.html">Security</a>
-      <a href="https://github.com/Maher-Bhatt/KALKI/blob/main/PRIVACY.md">Privacy</a>
-      <a href="https://github.com/Maher-Bhatt/KALKI">GitHub</a>
+      <a href="https://www.getkalki.xyz" target="_blank" rel="noopener">Account Portal</a>
+      <a href="https://github.com/Maher-Bhatt/KALKI" target="_blank" rel="noopener">GitHub</a>
     </nav>
-    <span>MIT licensed.</span>
+    <span>MIT Licensed &middot; Copyright &copy; 2026 Maher Bhatt</span>
   </div>
 </footer>
 </body>
