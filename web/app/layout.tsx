@@ -54,7 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Link>
             <div className="ml-auto flex items-center gap-3 text-sm">
               <a
-                href="https://github.com/Maher-Bhatt/KALKI/releases/latest"
+                href="https://github.com/Maher-Bhatt/KALKI/releases"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:text-white sm:inline-block"
