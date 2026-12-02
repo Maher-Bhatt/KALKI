@@ -217,7 +217,7 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         res = await anyio.to_thread.run_sync(
             lambda: mailmod.send_email(str(body.get("to") or ""), str(body.get("subject") or ""), str(body.get("body") or ""))
         )
-        ok = not str(res).startswith(("Error", "Failed"))
+        ok = str(res).startswith("Email sent")
         return JSONResponse({"ok": ok, "message": str(res)})
 
     # ── Creative Designs Workspace ───────────────────────────────────────────
@@ -393,6 +393,10 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
                     usage = json.load(f)
         except Exception as exc:
             _log.debug("plan usage read error: %s", exc)
+        if not isinstance(usage, dict):
+            usage = {}
+        today_calls = int(((usage.get("daily") or {}).get(datetime.now().strftime("%Y-%m-%d")) or {}).get("calls", 0) or 0)
+        usage = {**usage, "messagesToday": today_calls}
         return JSONResponse({
             "ok": True,
             "plan": plan,

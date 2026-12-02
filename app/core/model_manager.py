@@ -30,8 +30,19 @@ MODEL_PRICING = {
     "lm_studio": (0.0, 0.0)
 }
 
+def _default_usage_path() -> str:
+    sandbox = str(os.environ.get("KALKI_SANDBOX_DATA_DIR") or "").strip()
+    if sandbox:
+        return os.path.join(os.path.abspath(sandbox), "ai_usage.json")
+    try:
+        import runtime_paths
+        return os.path.join(runtime_paths.prepare_runtime().user_data_dir, "data", "ai_usage.json")
+    except Exception:
+        return os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "KALKI", "data", "ai_usage.json")
+
+
 # Track token usage, cost, and latency locally
-USAGE_LOG_PATH = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "KALKI", "ai_usage.json")
+USAGE_LOG_PATH = _default_usage_path()
 _metrics_lock = socket.getaddrinfo # just generic token lock, we can use threading.Lock()
 import threading
 _metrics_lock = threading.Lock()

@@ -53,6 +53,13 @@ export interface Prefs {
   lowEndMode: boolean
   disableGpu: boolean
   crashReporting: boolean
+  rageLockEnabled: boolean
+  rageLockConsentAt: number | null
+  rageLockConsentVersion: number
+  rageLockThreshold: number
+  rageLockSound: boolean
+  voiceTexture: 'natural' | 'electronic'
+  cinemaQuietEnabled: boolean
 }
 
 const DEFAULTS: Prefs = {
@@ -91,6 +98,13 @@ const DEFAULTS: Prefs = {
   lowEndMode: false,
   disableGpu: false,
   crashReporting: false,
+  rageLockEnabled: false,
+  rageLockConsentAt: null,
+  rageLockConsentVersion: 1,
+  rageLockThreshold: 6,
+  rageLockSound: true,
+  voiceTexture: 'natural',
+  cinemaQuietEnabled: true,
 }
 
 let cached: Prefs | null = null
@@ -132,7 +146,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (Array.isArray(v.notchDeckTiles)) {
     const allowed = new Set<string>(ALL_NOTCH_TILES)
     const clean = v.notchDeckTiles.filter((t): t is string => typeof t === 'string' && allowed.has(t))
-    if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 11)
+    if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 12)
   }
   if (Array.isArray(v.notchCustomShortcuts)) {
     out.notchCustomShortcuts = v.notchCustomShortcuts
@@ -154,6 +168,20 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
   if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
+  if (typeof v.rageLockEnabled === 'boolean') out.rageLockEnabled = v.rageLockEnabled
+  if (v.rageLockConsentAt === null) out.rageLockConsentAt = null
+  else if (typeof v.rageLockConsentAt === 'number' && Number.isFinite(v.rageLockConsentAt)) {
+    out.rageLockConsentAt = Math.round(v.rageLockConsentAt)
+  }
+  if (typeof v.rageLockConsentVersion === 'number' && Number.isFinite(v.rageLockConsentVersion)) {
+    out.rageLockConsentVersion = Math.max(1, Math.round(v.rageLockConsentVersion))
+  }
+  if (typeof v.rageLockThreshold === 'number' && Number.isFinite(v.rageLockThreshold)) {
+    out.rageLockThreshold = Math.max(5, Math.min(10, Math.round(v.rageLockThreshold)))
+  }
+  if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
+  if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
+  if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled
 
   const k = v.talkKey as Record<string, unknown> | null | undefined
   if (k === null) out.talkKey = null

@@ -152,12 +152,20 @@ def _call_openai_vision(
     question: str,
     img_b64: str,
     *,
+    mime_type: str = "image/jpeg",
     system: str = "",
     json_mode: bool = False,
     max_tokens: int = 900,
     disable_thinking: bool = False,
 ) -> str:
     sys_msg = system or f"{SYSTEM_VISION} Address the user warmly (call them '{persona.owner_title()}' only when natural)."
+    clean_b64 = str(img_b64 or "").strip()
+    if clean_b64.startswith("data:") and "," in clean_b64:
+        header, clean_b64 = clean_b64.split(",", 1)
+        m = re.match(r"data:([^;]+);", header)
+        if m:
+            mime_type = m.group(1)
+    safe_mime = mime_type if str(mime_type).startswith("image/") else "image/jpeg"
     payload: Dict[str, Any] = {
         "model": model,
         "messages": [
@@ -166,7 +174,7 @@ def _call_openai_vision(
                 "role": "user",
                 "content": [
                     {"type": "text", "text": question or "What is on my screen?"},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
+                    {"type": "image_url", "image_url": {"url": f"data:{safe_mime};base64,{clean_b64}"}},
                 ],
             },
         ],
@@ -198,6 +206,7 @@ def ask_vision(
     question: str,
     img_b64: str,
     *,
+    mime_type: str = "image/jpeg",
     json_mode: bool = False,
     system: str = "",
     max_tokens: int = 900,
@@ -212,6 +221,7 @@ def ask_vision(
                 "gemini-2.5-flash",
                 question,
                 img_b64,
+                mime_type=mime_type,
                 system=system,
                 json_mode=json_mode,
                 max_tokens=max_tokens,
@@ -232,6 +242,7 @@ def ask_vision(
                     model,
                     question,
                     img_b64,
+                    mime_type=mime_type,
                     system=system,
                     json_mode=json_mode,
                     max_tokens=max_tokens,
@@ -359,8 +370,7 @@ def analyze_user_image(img_b64: str, question: str = "", mime_type: str = "image
     """Analyze an uploaded image."""
     if not img_b64:
         return {"reply": "No image received.", "mode": "error"}
-    _ = mime_type
-    answer = ask_vision(question or "What is this image showing? Explain clearly.", img_b64)
+    answer = ask_vision(question or "What is this image showing? Explain clearly.", img_b64, mime_type=mime_type)
     if answer:
         return {"reply": answer, "mode": "vision"}
     return {"reply": "Vision API didn't respond. Try again or configure a Gemini/Groq key.", "mode": "error"}

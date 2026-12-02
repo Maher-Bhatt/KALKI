@@ -353,7 +353,7 @@ export function DesignsPage({ onOpenSettings }: { onOpenSettings: () => void }) 
             <h2 className="m-0 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
               <ImageIcon size={13} /> Saved Assets ({designs.length})
             </h2>
-            <button type="button" onClick={() => { setActiveId(null); setBgImage(null); applyTemplate('thumbnail') }}
+            <button type="button" onClick={() => { setActiveId(null); setBgImage(null); applyTemplate('youtube_thumbnail') }}
               className="inline-flex items-center gap-1 text-[12px] text-fil hover:underline">
               <Plus size={12} /> New Canvas
             </button>

@@ -28,8 +28,11 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch {
-    // The user was deleted, or Clerk can't be reached.
-    return Response.json({ error: "Account not found." }, { status: 404 });
+  } catch (err: unknown) {
+    const status = (err as { status?: number })?.status;
+    if (status === 404) {
+      return Response.json({ error: "Account not found." }, { status: 404 });
+    }
+    return Response.json({ error: "Account lookup temporarily unavailable." }, { status: 503 });
   }
 }

@@ -105,46 +105,106 @@ def _press_key(key):
         return False
 
 
-def _clean_source(aumid: str, title: str = "", artist: str = "") -> str:
-    if not aumid:
+def _browser_window_title_hint() -> str:
+    """Privacy-safe local foreground window title check (never touches browser history, DB, or cookies)."""
+    import os
+    if os.name != "nt":
         return ""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0 or length > 512:
+            return ""
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        return buf.value.strip()
+    except Exception:
+        return ""
+
+
+def _classify_media_context(aumid: str, title: str = "", artist: str = "", duration: float = 0.0) -> dict:
+    """Classify GSMTC media source, media kind, and confidence without scraping browser history."""
+    if not aumid:
+        return {"source": "", "appId": "", "mediaKind": "unknown", "confidence": "low"}
     low = aumid.lower()
     t_low = f"{title} {artist}".lower()
 
-    if "spotify" in low:
-        return "Spotify"
-    if "itunes" in low:
-        return "iTunes"
-    if "applemusic" in low or "apple music" in low or "apple" in low:
-        return "Apple Music"
-    if any(k in low for k in ["zunemusic", "wmplayer", "windowsmediaplayer", "media player"]):
-        return "Windows Media Player"
-    if "tidal" in low:
-        return "TIDAL"
-    if "deezer" in low:
-        return "Deezer"
-    if "amazon" in low:
-        return "Amazon Music"
-    if "vlc" in low:
-        return "VLC"
-    if "foobar" in low:
-        return "foobar2000"
+    native_audio = [
+        ("spotify", "Spotify", "spotify"),
+        ("itunes", "iTunes", "itunes"),
+        ("applemusic", "Apple Music", "apple_music"),
+        ("apple", "Apple Music", "apple_music"),
+        ("zunemusic", "Windows Media Player", "windows_media"),
+        ("wmplayer", "Windows Media Player", "windows_media"),
+        ("windowsmediaplayer", "Windows Media Player", "windows_media"),
+        ("media player", "Windows Media Player", "windows_media"),
+        ("tidal", "TIDAL", "tidal"),
+        ("deezer", "Deezer", "deezer"),
+        ("amazon", "Amazon Music", "amazon_music"),
+        ("foobar", "foobar2000", "foobar2000"),
+    ]
+    for needle, label, app_id in native_audio:
+        if needle in low:
+            return {"source": label, "appId": app_id, "mediaKind": "audio", "confidence": "high"}
+
+    native_cinema = [
+        ("netflix", "Netflix", "netflix"),
+        ("primevideo", "Prime Video", "prime_video"),
+        ("disney", "Disney+", "disney_plus"),
+        ("vlc", "VLC", "vlc"),
+        ("mpv", "mpv", "mpv"),
+        ("plex", "Plex", "plex"),
+    ]
+    for needle, label, app_id in native_cinema:
+        if needle in low:
+            return {"source": label, "appId": app_id, "mediaKind": "cinema", "confidence": "high"}
 
     browsers = ["chrome", "msedge", "edge", "firefox", "brave", "opera", "vivaldi", "arc"]
     if any(b in low for b in browsers):
-        if "music.youtube" in low or "youtube music" in t_low:
-            return "YouTube Music"
-        return "YouTube in browser"
+        hint = f"{t_low} {_browser_window_title_hint().lower()}"
+        if "youtube music" in hint or "music.youtube" in low:
+            return {"source": "YouTube Music", "appId": "youtube_music", "mediaKind": "audio", "confidence": "medium"}
+        if "spotify" in hint:
+            return {"source": "Spotify Web", "appId": "spotify", "mediaKind": "audio", "confidence": "medium"}
+        if "apple music" in hint:
+            return {"source": "Apple Music", "appId": "apple_music", "mediaKind": "audio", "confidence": "medium"}
+        if "netflix" in hint:
+            return {"source": "Netflix", "appId": "netflix", "mediaKind": "cinema", "confidence": "medium"}
+        if "prime video" in hint or "amazon prime" in hint:
+            return {"source": "Prime Video", "appId": "prime_video", "mediaKind": "cinema", "confidence": "medium"}
+        if "disney" in hint or "hotstar" in hint or "jiohotstar" in hint:
+            return {"source": "Disney+ / Hotstar", "appId": "disney_plus", "mediaKind": "cinema", "confidence": "medium"}
+        if "youtube" in hint:
+            kind = "cinema" if duration >= 1200 else "video"
+            return {"source": "YouTube", "appId": "youtube", "mediaKind": kind, "confidence": "medium"}
+        return {
+            "source": "Browser media",
+            "appId": "browser",
+            "mediaKind": "cinema" if duration >= 1200 else "video",
+            "confidence": "low",
+        }
 
     if "youtube" in low or "youtube" in t_low:
-        return "YouTube"
+        kind = "cinema" if duration >= 1200 else "video"
+        return {"source": "YouTube", "appId": "youtube", "mediaKind": kind, "confidence": "medium"}
 
     try:
         part = aumid.split("!")[0].split("\\")[-1].split("/")[-1].split(".exe")[0]
         name = part.split(".")[-1] if "." in part else part
-        return name if name and len(name) > 1 else "Media"
+        clean = name if name and len(name) > 1 else "Media"
+        return {"source": clean, "appId": clean.lower(), "mediaKind": "audio", "confidence": "medium"}
     except Exception:
-        return "Media"
+        return {"source": "Media", "appId": "media", "mediaKind": "unknown", "confidence": "low"}
+
+
+def _clean_source(aumid: str, title: str = "", artist: str = "") -> str:
+    return str(_classify_media_context(aumid, title, artist)["source"])
 
 
 def _fetch_online_artwork(title: str, artist: str = "") -> str:
@@ -639,6 +699,13 @@ def prev_track():
     return "Skipped to previous track."
 
 
+_LAST_MEDIA_CACHE: dict = {}
+
+
+def last_cached_media() -> dict:
+    return dict(_LAST_MEDIA_CACHE)
+
+
 def now_playing_json():
     empty_res = {
         "ok": True,
@@ -647,26 +714,24 @@ def now_playing_json():
         "artist": "",
         "thumbnail": None,
         "source": "",
+        "appId": "",
+        "mediaKind": "unknown",
+        "confidence": "low",
         "position": 0.0,
         "duration": 0.0,
         "reply": "Nothing playing",
     }
     if not _winrt_available:
+        _LAST_MEDIA_CACHE.clear()
         return empty_res
     try:
         _, session, props, thumbnail = _run_coro(_async_get_all_info())
         if not session:
+            _LAST_MEDIA_CACHE.clear()
             return empty_res
 
         title = props.title if props and props.title else "Unknown"
         artist = props.artist if props and props.artist else ""
-
-        aumid = getattr(session, "source_app_user_model_id", "") or ""
-        source = _clean_source(aumid, title, artist)
-
-        # Fallback to online artwork if WinRT had no thumbnail or failed to read
-        if not thumbnail and title and title.strip().lower() not in ("unknown", "nothing playing", "no media"):
-            thumbnail = _fetch_online_artwork(title, artist)
 
         position = 0.0
         duration = 0.0
@@ -689,22 +754,37 @@ def now_playing_json():
         except Exception:
             pass
 
+        aumid = getattr(session, "source_app_user_model_id", "") or ""
+        meta = _classify_media_context(aumid, title, artist, duration=duration)
+        source = meta["source"]
+
+        # Fallback to online artwork only for music/audio when confidence isn't low browser video
+        if not thumbnail and title and title.strip().lower() not in ("unknown", "nothing playing", "no media"):
+            if meta["mediaKind"] == "audio":
+                thumbnail = _fetch_online_artwork(title, artist)
+
         info = session.get_playback_info()
         status_num = info.playback_status if info else 0
         status = "Playing" if status_num == 4 else "Paused" if status_num == 5 else "Stopped"
 
         reply = f"{title} by {artist} ({status})" if artist else f"{title} ({status})"
 
-        return {
+        out = {
             "ok": True,
             "status": status,
             "title": title,
             "artist": artist,
             "thumbnail": thumbnail,
             "source": source,
+            "appId": meta["appId"],
+            "mediaKind": meta["mediaKind"],
+            "confidence": meta["confidence"],
             "position": position,
             "duration": duration,
             "reply": reply,
         }
+        _LAST_MEDIA_CACHE.clear()
+        _LAST_MEDIA_CACHE.update(out)
+        return out
     except Exception:
         return empty_res

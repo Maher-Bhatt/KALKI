@@ -67,6 +67,8 @@ export function SystemPage() {
   const [avStatus, setAvStatus] = useState<Record<string, unknown> | null>(null)
   const [scanResult, setScanResult] = useState('')
   const [scanning, setScanning] = useState(false)
+  const [confirmKillPid, setConfirmKillPid] = useState<number | null>(null)
+  const [killMsg, setKillMsg] = useState('')
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [wifiInfo, setWifiInfo] = useState<{ ssid?: string; auth?: string; security?: string; error?: string } | null>(null)
   const [linkInput, setLinkInput] = useState('')
@@ -84,8 +86,14 @@ export function SystemPage() {
       kalki().get<Telemetry>('/api/system/telemetry'),
       kalki().get<{ processes?: Proc[] }>('/api/system/processes'),
       kalki().get<Record<string, unknown>>('/api/antivirus/status'),
-      kalki().post<{ pending?: ApprovalItem[] }>('/api/approvals/list', {}),
-      kalki().get<{ current?: { ssid?: string; authentication?: string; cipher?: string }; summary?: { overall?: string }; error?: string }>('/api/wifi/overview'),
+      kalki().post<{ pending?: ApprovalItem[]; approvals?: ApprovalItem[] }>('/api/approvals/list', {}),
+      kalki().get<{
+        connection?: { ssid?: string; authentication?: string; cipher?: string }
+        current?: { ssid?: string; authentication?: string; cipher?: string }
+        summary?: { overall?: string }
+        counts?: { risk?: number }
+        error?: string
+      }>('/api/wifi/overview'),
     ])
     if (telRes.ok && telRes.data) {
       setTelemetry(telRes.data)
@@ -105,12 +113,15 @@ export function SystemPage() {
     }
     if (procRes.ok && Array.isArray(procRes.data?.processes)) setProcs(procRes.data.processes)
     if (avRes.ok) setAvStatus(avRes.data)
-    if (apRes.ok && Array.isArray(apRes.data?.pending)) setApprovals(apRes.data.pending)
+    const appList = apRes.data?.pending ?? apRes.data?.approvals
+    if (apRes.ok && Array.isArray(appList)) setApprovals(appList)
     if (wfRes.ok) {
+      const conn = wfRes.data?.connection ?? wfRes.data?.current
+      const riskN = wfRes.data?.counts?.risk ?? 0
       setWifiInfo({
-        ssid: wfRes.data?.current?.ssid,
-        auth: [wfRes.data?.current?.authentication, wfRes.data?.current?.cipher].filter(Boolean).join(' · '),
-        security: wfRes.data?.summary?.overall,
+        ssid: conn?.ssid,
+        auth: [conn?.authentication, conn?.cipher].filter(Boolean).join(' · '),
+        security: wfRes.data?.summary?.overall || (conn?.ssid ? (riskN > 0 ? `${riskN} saved profile note(s)` : 'Encrypted connection') : undefined),
         error: wfRes.data?.error,
       })
     }
@@ -144,7 +155,11 @@ export function SystemPage() {
     setScanResult(`Running ${label}…`)
     const r = await kalki().post<{ summary?: string; error?: string; ok?: boolean }>(endpoint, {})
     setScanning(false)
-    setScanResult(r.ok ? (r.data?.summary || `${label} complete.`) : (r.data?.error || 'Scan failed.'))
+    if (!r.ok || r.data?.ok === false) {
+      setScanResult(`Could not scan (${r.data?.error || 'Microsoft Defender unavailable'}).`)
+      return
+    }
+    setScanResult(r.data?.summary || `${label} complete.`)
   }
 
   return (
@@ -213,9 +228,9 @@ export function SystemPage() {
                   <span className="font-mono text-[26px] font-semibold text-text">
                     {telemetry?.memory ? `${Math.round(telemetry.memory.percent)}%` : '–'}
                   </span>
-                  {telemetry?.memory && (
+                  {Number.isFinite(telemetry?.memory?.used_mb) && Number.isFinite(telemetry?.memory?.total_mb) && (
                     <span className="font-mono text-[11px] text-mut">
-                      {(telemetry.memory.used_mb / 1024).toFixed(1)} / {(telemetry.memory.total_mb / 1024).toFixed(0)} GB
+                      {(telemetry!.memory!.used_mb / 1024).toFixed(1)} / {(telemetry!.memory!.total_mb / 1024).toFixed(0)} GB
                     </span>
                   )}
                 </div>
@@ -229,7 +244,9 @@ export function SystemPage() {
                     <HardDrive size={13} className="text-[#34d399]" />
                   </div>
                   <div className="mt-2 font-mono text-[22px] font-semibold text-text">
-                    {telemetry?.disk ? `${telemetry.disk.used_gb} / ${telemetry.disk.total_gb} GB` : '–'}
+                    {Number.isFinite(telemetry?.disk?.used_gb) && Number.isFinite(telemetry?.disk?.total_gb)
+                      ? `${telemetry!.disk!.used_gb} / ${telemetry!.disk!.total_gb} GB`
+                      : '–'}
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-mono text-mut">
@@ -320,16 +337,31 @@ export function SystemPage() {
                       <span className="min-w-0 flex-1 truncate font-medium text-text">{p.name}</span>
                       <span className="w-16 text-right font-mono text-[11.5px] text-mut">{p.cpu.toFixed(1)}%</span>
                       <span className="w-20 text-right font-mono text-[11.5px] text-mut">{Math.round(p.mem_mb)} MB</span>
-                      <button type="button" aria-label={`End ${p.name}`}
-                        onClick={() => {
-                          play('tick')
-                          void kalki().post('/api/system/process/kill', { pid: p.pid }).then(load)
-                        }}
-                        className="rounded-md p-1 text-faint hover:bg-dng/15 hover:text-dng" title="End process">
-                        <Trash2 size={12} />
-                      </button>
+                      {confirmKillPid === p.pid ? (
+                        <div className="flex items-center gap-1">
+                          <button type="button"
+                            onClick={async () => {
+                              play('tick')
+                              setConfirmKillPid(null)
+                              const res = await kalki().post<{ ok?: boolean; error?: string; message?: string }>('/api/system/process/kill', { pid: p.pid, confirmed: true })
+                              setKillMsg(res.ok ? (res.data?.message || `Ended ${p.name}`) : (res.data?.error || 'Could not terminate process'))
+                              setTimeout(() => setKillMsg(''), 3000)
+                              void load()
+                            }}
+                            className="rounded-md bg-dng px-2 py-0.5 text-[11px] font-medium text-white">End</button>
+                          <button type="button" onClick={() => setConfirmKillPid(null)}
+                            className="rounded-md px-1.5 py-0.5 text-[11px] text-mut hover:text-text">Cancel</button>
+                        </div>
+                      ) : (
+                        <button type="button" aria-label={`End ${p.name}`}
+                          onClick={() => { play('tick'); setConfirmKillPid(p.pid) }}
+                          className="rounded-md p-1 text-faint hover:bg-dng/15 hover:text-dng" title="End process">
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                     </div>
                   ))}
+                  {killMsg && <p className="pt-2 text-[11.5px] text-t2">{killMsg}</p>}
                 </div>
               )}
             </section>
@@ -340,11 +372,13 @@ export function SystemPage() {
               <section className="glass-card p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck size={16} className="text-ok" />
-                    <span className="text-[14px] font-medium text-text">Windows Defender & Processes</span>
+                    <ShieldCheck size={16} className={avStatus?.system_protected === false ? 'text-warn' : 'text-ok'} />
+                    <span className="text-[14px] font-medium text-text">Microsoft Defender & Processes</span>
                   </div>
-                  <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-[11px] font-medium text-ok">
-                    {avStatus ? String(avStatus.state || 'Active') : 'Checking…'}
+                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    avStatus?.system_protected === false ? 'bg-warn/15 text-warn' : 'bg-ok/15 text-ok'
+                  }`}>
+                    {avStatus ? (avStatus.system_protected === false ? 'Check Defender' : 'Protected') : 'Checking…'}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">

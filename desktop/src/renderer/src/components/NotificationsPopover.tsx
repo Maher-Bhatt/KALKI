@@ -36,10 +36,11 @@ export function NotificationsPopover() {
   const refresh = async () => {
     if (!ready) return
     const [appRes, ovRes] = await Promise.all([
-      kalki().post<{ ok?: boolean; pending?: ApprovalItem[] }>('/api/approvals/list', {}),
+      kalki().post<{ ok?: boolean; pending?: ApprovalItem[]; approvals?: ApprovalItem[] }>('/api/approvals/list', {}),
       kalki().get<{ ok?: boolean; alerts?: OversightAlert[] }>('/api/oversight/status'),
     ])
-    if (appRes.ok && Array.isArray(appRes.data?.pending)) setApprovals(appRes.data.pending)
+    const list = appRes.data?.pending ?? appRes.data?.approvals
+    if (appRes.ok && Array.isArray(list)) setApprovals(list)
     if (ovRes.ok && Array.isArray(ovRes.data?.alerts)) setAlerts(ovRes.data.alerts)
   }
 
@@ -59,6 +60,21 @@ export function NotificationsPopover() {
     await kalki().post('/api/approvals/decide', { id, decision })
     setBusyId(null)
     await refresh()
+  }
+
+  const dismissAllAlerts = async () => {
+    play('tick')
+    const current = [...alerts]
+    setAlerts([])
+    setDismissedCount(0)
+    await Promise.all(
+      current
+        .filter((al) => al.id)
+        .map((al) => kalki().post('/api/alerts/dismiss', { id: al.id }).catch(() => undefined)),
+    )
+    if (current.length > 0 && current.every((al) => !al.id)) {
+      await kalki().post('/api/alerts/clear', {}).catch(() => undefined)
+    }
   }
 
   const visibleAlerts = alerts.slice(dismissedCount)
@@ -93,7 +109,7 @@ export function NotificationsPopover() {
             {(visibleAlerts.length > 0) && (
               <button
                 type="button"
-                onClick={() => { play('tick'); setDismissedCount(alerts.length) }}
+                onClick={() => void dismissAllAlerts()}
                 className="text-[11.5px] text-mut hover:text-text"
               >
                 Dismiss alerts

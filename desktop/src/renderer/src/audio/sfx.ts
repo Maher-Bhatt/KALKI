@@ -11,6 +11,8 @@ const PET_ONLY = new Set([
   'poke',
   'angry',
   'rage',
+  'rageWarn',
+  'glitchBeat',
   'purr',
 ])
 
@@ -70,7 +72,10 @@ const SOUNDS = {
   // Pet-only sound effects
   poke: () => { tone(560, 0, 0.07, 0.08, 'triangle', 320); noise(0, 0.05, 0.04, 1400, 600) },
   angry: () => { tone(210, 0, 0.16, 0.09, 'sawtooth', 145); tone(285, 0.06, 0.14, 0.06, 'sawtooth', 170) },
-  rage: () => { noise(0, 0.28, 0.06, 2600, 700); tone(320, 0, 0.24, 0.1, 'sawtooth', 110); tone(950, 0.14, 0.28, 0.05, 'sine', 240) },
+  rage: () => { noise(0, 0.28, 0.06, 1400, 520); tone(320, 0, 0.24, 0.1, 'sawtooth', 110); tone(820, 0.14, 0.26, 0.05, 'sine', 240) },
+  // Safe peak-capped <= 0.14 warning/countdown tones (<= 1400 Hz bandpass).
+  rageWarn: () => { tone(260, 0, 0.14, 0.09, 'triangle', 170); tone(390, 0.08, 0.12, 0.07, 'sine', 220) },
+  glitchBeat: () => { noise(0, 0.12, 0.05, 1300, 480); tone(190, 0, 0.14, 0.11, 'triangle', 95) },
   purr: () => { tone(420, 0, 0.12, 0.05, 'sine', 640); tone(580, 0.08, 0.14, 0.045, 'sine', 780) },
   petPop: () => tone(520, 0, 0.08, 0.055, 'sine', 880),
   thud: () => { tone(120, 0, 0.16, 0.11, 'sine', 60); noise(0, 0.08, 0.03, 400, 200) },

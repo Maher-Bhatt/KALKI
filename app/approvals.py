@@ -95,7 +95,8 @@ def answer_spoken(command: str) -> Optional[Tuple[bool, str]]:
 
 
 def list_route(body: Dict[str, Any]) -> Result:
-    return {"ok": True, "approvals": waiting()}, 200
+    items = waiting()
+    return {"ok": True, "approvals": items, "pending": items}, 200
 
 
 def decide_route(body: Dict[str, Any]) -> Result:

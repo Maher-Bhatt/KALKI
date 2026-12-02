@@ -657,7 +657,8 @@ def check_link_safety(url: str) -> Dict[str, Any]:
         findings.append(_finding("MEDIUM", "Deep subdomain chain", f"Hostname has {host.count('.') + 1} labels — often used to disguise the real root domain.", "Check the rightmost domain before trusting."))
 
     tls_findings = check_tls(host, port=parsed.port or 443)
-    hdr_findings = check_headers(normalized) if parsed.scheme == "https" else []
+    hdr_res = check_headers(normalized) if parsed.scheme == "https" else ([], None, None)
+    hdr_findings = hdr_res[0] if isinstance(hdr_res, tuple) else hdr_res
     findings.extend(tls_findings)
     findings.extend(hdr_findings)
 

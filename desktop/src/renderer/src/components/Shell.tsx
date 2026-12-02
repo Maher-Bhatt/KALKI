@@ -215,8 +215,12 @@ export function Shell({
 
   const togglePetVisibility = () => {
     play('tick')
-    const nextVisible = !(prefs?.petVisible ?? true)
-    void kalki().prefs.set({ petVisible: nextVisible }).then(setPrefs)
+    const nextVisible = !(prefs?.petVisible !== false && prefs?.companionVisibility !== 'hidden')
+    void kalki().prefs.set({
+      petVisible: nextVisible,
+      companionVisibility: nextVisible ? 'always' : 'hidden',
+      ...(nextVisible ? { petDocked: false } : {}),
+    }).then(setPrefs)
   }
 
   return (

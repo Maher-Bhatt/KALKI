@@ -166,6 +166,10 @@ def summary(period: str = "7d", start_date: str = "", end_date: str = "") -> Dic
 
     # Read AI token usage metrics if recorded
     ai_usage = safe_json.read_json(os.path.join(_data_dir(), "ai_usage.json"), {})
+    if not isinstance(ai_usage, dict):
+        ai_usage = {}
+    today_calls = int(((ai_usage.get("daily") or {}).get(time.strftime("%Y-%m-%d")) or {}).get("calls", 0) or 0)
+    ai_usage = {**ai_usage, "messagesToday": today_calls}
     return {
         "ok": True,
         "period": clean_period,
@@ -173,6 +177,6 @@ def summary(period: str = "7d", start_date: str = "", end_date: str = "") -> Dic
         "automation": automation_stats,
         "integrations": integration_stats,
         "productivity": {"focusMinutes": focus_minutes},
-        "tokenUsage": ai_usage if isinstance(ai_usage, dict) else {},
+        "tokenUsage": ai_usage,
         "dailySeries": daily_series,
     }

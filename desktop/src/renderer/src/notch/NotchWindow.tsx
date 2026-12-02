@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AppWindow, ArrowLeft, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
-  Cpu, Eye, EyeOff, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
+  Cpu, Eye, EyeOff, Film, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
   Mic, MicOff, MonitorOff, MousePointerClick, MoveLeft, MoveRight, Pause, Play, Plus,
   RotateCcw, RotateCw, ScanEye, SkipBack, SkipForward, SlidersHorizontal, Sparkles,
   Square, Sun, Timer, Trash2, Volume2, VolumeX, X, Zap,
@@ -19,14 +19,47 @@ import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
 import { Mascot } from '@/pet/Mascot'
 import './notch.css'
 
-interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
+interface NowPlaying {
+  status: string
+  title: string
+  artist: string
+  thumbnail: string | null
+  source: string
+  appId?: string
+  mediaKind?: 'audio' | 'video' | 'cinema' | 'unknown'
+  confidence?: 'high' | 'medium' | 'low'
+}
 interface ApprovalItem { id: string; description: string }
 interface TaskItem { id: string; text: string; done?: boolean }
 
 const CLOSE_DELAY_MS = 280
 const POST_REPLY_HOLD_MS = 3400
-const PANEL = { width: 556, height: 296 }
+const PANEL = { width: 556, height: 424 }
 const DEFAULT_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc']
+
+const TILE_SPANS: Record<string, number> = {
+  music: 6,
+  shortcuts: 6,
+  modes: 4,
+  screen: 4,
+  clipboard: 4,
+  pc: 4,
+}
+
+function computeDeckHeight(tiles: string[]): number {
+  let rows = 1
+  let usedCols = 0
+  for (const id of tiles) {
+    const span = TILE_SPANS[id] ?? 3
+    if (usedCols + span > 12) {
+      rows++
+      usedCols = span
+    } else {
+      usedCols += span
+    }
+  }
+  return Math.min(PANEL.height, Math.max(228, 58 + rows * 78))
+}
 
 export const NOTCH_TILE_CATALOG: Array<{ id: string; label: string; desc: string }> = [
   { id: 'chat', label: 'AI Chat', desc: 'Quick chat & last reply' },
@@ -126,12 +159,14 @@ export function NotchWindow() {
   const [replyRibbon, setReplyRibbon] = useState('')
   const [activeMode, setActiveMode] = useState<string | null>(null)
   const [restarting, setRestarting] = useState(false)
+  const [focusSec, setFocusSec] = useState(0)
   const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastBurstAt = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const normalizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceWasActive = useRef(false)
   const hoveringRef = useRef(false)
+  const cinemaQuietRef = useRef(false)
   const status = useStore((s) => s.status)
   const sidecar = useStore((s) => s.sidecar)
 
@@ -169,9 +204,26 @@ export function NotchWindow() {
     if (normalizeTimer.current) clearTimeout(normalizeTimer.current)
   }, [])
 
+  const cinemaQuiet = Boolean(
+    prefs?.cinemaQuietEnabled !== false &&
+      (status?.quietActive ||
+        (media?.status === 'Playing' && media?.mediaKind === 'cinema' && media?.confidence !== 'low')),
+  )
+  cinemaQuietRef.current = cinemaQuiet
+
   useEffect(() => {
-    setQuietMode(Boolean(status?.quietActive))
-  }, [status?.quietActive])
+    setQuietMode(cinemaQuiet || Boolean(status?.quietActive))
+  }, [cinemaQuiet, status?.quietActive])
+
+  useEffect(() => {
+    const active = Boolean(status?.focus?.active)
+    setFocusSec(Math.max(0, Math.round(status?.focus?.remainingSec ?? 0)))
+    if (!active) return
+    const id = setInterval(() => {
+      setFocusSec((prev) => Math.max(0, prev - 1))
+    }, 1000)
+    return () => clearInterval(id)
+  }, [status?.focus?.active, status?.focus?.remainingSec])
 
   useEffect(() => {
     document.documentElement.classList.add('overlay')
@@ -223,7 +275,7 @@ export function NotchWindow() {
         msg = String(d.title || d.text || d.message || 'New notice')
         if (ev.type === 'alert') setUnackedAlerts((c) => c + 1)
       }
-      if (!msg) return
+      if (!msg || cinemaQuietRef.current) return
       const now = Date.now()
       const within6s = now - lastBurstAt.current < 6000
       lastBurstAt.current = now
@@ -314,7 +366,7 @@ export function NotchWindow() {
   const customShortcuts = prefs?.notchCustomShortcuts ?? []
 
   const toggleDeckTile = (id: string) => {
-    const next = visibleTiles.includes(id) ? visibleTiles.filter((t) => t !== id) : [...visibleTiles, id].slice(0, 11)
+    const next = visibleTiles.includes(id) ? visibleTiles.filter((t) => t !== id) : [...visibleTiles, id].slice(0, 12)
     if (next.length === 0) return
     void kalki().prefs.set({ notchDeckTiles: next }).then(setPrefs)
   }
@@ -391,6 +443,7 @@ export function NotchWindow() {
 
   const isMusicPlaying = media?.status === 'Playing' && !!media.title && media.title !== 'Nothing playing'
   const showRibbon = live || !!replyRibbon
+  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !docked
   const rest = showRibbon
     ? { width: 312, height: 26 }
     : guide.active
@@ -399,12 +452,14 @@ export function NotchWindow() {
         ? { width: 248, height: 24 }
         : docked
           ? { width: 156, height: 24 }
-          : isMusicPlaying
-            ? { width: 256, height: 30 }
-            : playing
-              ? { width: 196, height: 22 }
-              : { width: 86, height: 14 }
-  const openHeight = guide.active ? 312 : (visibleTiles.length > 6 || customizing ? PANEL.height : 238)
+          : isHoverGhost
+            ? { width: 112, height: 6 }
+            : isMusicPlaying
+              ? { width: 252, height: 28 }
+              : playing
+                ? { width: 192, height: 22 }
+                : { width: 84, height: 12 }
+  const openHeight = guide.active ? 316 : customizing ? 316 : computeDeckHeight(visibleTiles)
   const size = open ? { width: PANEL.width, height: openHeight } : rest
   if (prefs?.notchMode === 'off') return null
 
@@ -472,7 +527,7 @@ export function NotchWindow() {
             </div>
             <button type="button" onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}
               className="text-left font-mono text-[15px] font-semibold leading-none tabular-nums text-white hover:text-[#ffe3b8]">
-              {focus?.active ? formatSeconds(focus.remainingSec ?? 0) : '25:00'}
+              {focus?.active ? formatSeconds(focusSec) : '25:00'}
             </button>
             <div className="flex items-center gap-1">
               {(focus?.active ? [25, 45] : [15, 25, 45]).map((m) => (
@@ -663,23 +718,35 @@ export function NotchWindow() {
           ) : isMusicPlaying ? (
             <div className="flex w-full min-w-0 items-center gap-2 px-0.5">
               {media?.thumbnail
-                ? <img src={media.thumbnail} alt="" className="notch-art-spin size-5 shrink-0 rounded-full object-cover ring-1 ring-white/20" />
-                : <span className={`notch-art-spin grid size-5 shrink-0 place-items-center rounded-full text-white ${
-                    (media?.source || '').toLowerCase().includes('apple') ? 'bg-gradient-to-br from-[#fb4d6a] to-[#a92140]'
-                      : (media?.source || '').toLowerCase().includes('spotify') ? 'bg-gradient-to-br from-[#27d66b] to-[#12793a]'
-                        : 'bg-gradient-to-br from-[#f59e0b] to-[#9a5514]'
-                  }`} aria-hidden="true"><Play size={8} fill="currentColor" /></span>}
+                ? <img src={media.thumbnail} alt="" className="size-4.5 shrink-0 rounded-full object-cover ring-1 ring-white/15" />
+                : <span className={`grid size-4.5 shrink-0 place-items-center rounded-full text-white ${
+                    media?.mediaKind === 'cinema'
+                      ? 'bg-[#26262d] text-[#f97316]'
+                      : (media?.source || '').toLowerCase().includes('apple')
+                        ? 'bg-[#e11d48]/85'
+                        : (media?.source || '').toLowerCase().includes('spotify')
+                          ? 'bg-[#16a34a]/85'
+                          : 'bg-[#f97316]/85 text-[#09090b]'
+                  }`} aria-hidden="true">
+                    {media?.mediaKind === 'cinema' ? <Film size={9} /> : <Play size={8} fill="currentColor" />}
+                  </span>}
               <div className="min-w-0 flex-1 leading-tight">
-                <p className="m-0 truncate text-[10.5px] font-semibold text-white">{media.title}</p>
-                {media.artist && <p className="m-0 truncate text-[8.5px] text-white/55">{media.artist}</p>}
+                <p className="m-0 truncate text-[10.5px] font-medium text-[#f4f0e8]">{media.title}</p>
+                <p className="m-0 truncate text-[8.5px] text-[#a6a4a0]">
+                  {cinemaQuiet && media?.mediaKind === 'cinema'
+                    ? `${media?.source || 'Cinema'} · Quiet`
+                    : media.artist || media.source || 'Media'}
+                </p>
               </div>
-              <span className={`notch-eq-5 ${(media?.source || '').toLowerCase().includes('apple') ? 'is-apple' : (media?.source || '').toLowerCase().includes('spotify') ? 'is-spotify' : ''}`} aria-hidden="true">
-                <span className="notch-eq-bar" />
-                <span className="notch-eq-bar" />
-                <span className="notch-eq-bar" />
-                <span className="notch-eq-bar" />
-                <span className="notch-eq-bar" />
-              </span>
+              {media?.mediaKind !== 'cinema' && (
+                <span className={`notch-eq-5 ${(media?.source || '').toLowerCase().includes('apple') ? 'is-apple' : (media?.source || '').toLowerCase().includes('spotify') ? 'is-spotify' : ''}`} aria-hidden="true">
+                  <span className="notch-eq-bar" />
+                  <span className="notch-eq-bar" />
+                  <span className="notch-eq-bar" />
+                  <span className="notch-eq-bar" />
+                  <span className="notch-eq-bar" />
+                </span>
+              )}
             </div>
           ) : playing ? (
             <div className="flex w-full min-w-0 items-center justify-center gap-1.5 px-1">
@@ -717,7 +784,7 @@ export function NotchWindow() {
             )}
             <div className="ml-auto flex items-center gap-1">
               {(voice.phase === 'speaking' || status?.speaking) && (
-                <IconButton label="Stop talking" onClick={() => void kalki().post('/api/stop', {})}><Square size={9} fill="currentColor" /></IconButton>
+                <IconButton label="Stop talking" onClick={() => void kalki().voice.stop()}><Square size={9} fill="currentColor" /></IconButton>
               )}
               <IconButton label={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'} active={!!prefs?.speechMuted}
                 onClick={() => void kalki().prefs.set({ speechMuted: !prefs?.speechMuted }).then(setPrefs)}>
@@ -812,7 +879,7 @@ export function NotchWindow() {
             customizing ? (
               <div className="notch-tile notch-tab-in flex h-[212px] flex-col gap-2 rounded-[12px] p-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-white/70">Customize Deck ({visibleTiles.length}/11)</span>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-white/70">Customize Deck ({visibleTiles.length}/12)</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -885,7 +952,7 @@ export function NotchWindow() {
                 </div>
               </div>
             ) : (
-              <div className={`scroll-quiet grid max-h-[238px] ${visibleTiles.length > 6 ? 'auto-rows-[68px]' : 'auto-rows-[88px]'} grid-cols-12 gap-1.5 overflow-y-auto pr-0.5`}>
+              <div className={`scroll-quiet grid max-h-[366px] ${visibleTiles.length > 6 ? 'auto-rows-[70px]' : 'auto-rows-[88px]'} grid-cols-12 gap-1.5 overflow-y-auto pr-0.5`}>
                 {visibleTiles.slice(0, 12).map((id) => renderTile(id))}
               </div>
             )

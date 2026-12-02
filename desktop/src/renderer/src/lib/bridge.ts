@@ -78,7 +78,38 @@ export interface Prefs {
   lowEndMode?: boolean
   disableGpu?: boolean
   crashReporting: boolean
+  rageLockEnabled?: boolean
+  rageLockConsentAt?: number | null
+  rageLockConsentVersion?: number
+  rageLockThreshold?: number
+  rageLockSound?: boolean
+  voiceTexture?: 'natural' | 'electronic'
+  cinemaQuietEnabled?: boolean
   hotkeyAvailable?: boolean
+  shortcutWarning?: string
+}
+
+export type RagePhase = 'idle' | 'countdown' | 'locking' | 'locked' | 'unconfirmed' | 'cancelled' | 'error'
+
+export interface RageState {
+  phase: RagePhase
+  remainingSec: number
+  preview: boolean
+  cooldownUntil: number
+  lastOutcome: string
+  lastErrorCode: number | null
+  reason: string
+  lockRequestedAt: number | null
+  lockObservedAt: number | null
+}
+
+export interface RageTapResult {
+  stage: 'ignored' | 'notice' | 'annoyed' | 'warning' | 'rage'
+  count: number
+  threshold: number
+  remainingToLock: number
+  blocked?: string
+  state: RageState
 }
 
 export interface GuideState {
@@ -265,6 +296,12 @@ interface KalkiBridge {
     onCarry(fn: (c: { carrying: boolean; vx: number }) => void): () => void
     onUndocked(fn: () => void): () => void
     onCue(fn: (payload: { pose?: string; text?: string; targetDip?: Rect }) => void): () => void
+    rageTap?(): Promise<RageTapResult>
+    rageStartPreview?(): Promise<{ started: boolean; block?: string; state: RageState }>
+    rageCancel?(reason?: string): Promise<{ cancelled: boolean; state: RageState }>
+    rageStatus?(): Promise<RageState>
+    rageResetCooldown?(): Promise<RageState>
+    onRageState?(fn: (state: RageState) => void): () => void
   }
   voice: {
     report(state: VoiceState): void
@@ -279,6 +316,11 @@ interface KalkiBridge {
     onPttDown(fn: () => void): () => void
     onPttUp(fn: () => void): () => void
     onToggle(fn: () => void): () => void
+  }
+  activeThread?: {
+    get(): Promise<string>
+    set(id: string): void
+    onChange(fn: (id: string) => void): () => void
   }
   clipboard?: {
     read(): Promise<string>

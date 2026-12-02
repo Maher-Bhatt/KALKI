@@ -2,7 +2,43 @@
  * A small Markdown renderer for answers: paragraphs, headings, lists, code blocks,
  * inline code, bold, italics and links. Builds React elements, never HTML strings.
  */
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { Check, Copy } from 'lucide-react'
+import { kalki } from '@/lib/bridge'
+
+function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  const [copied, setCopied] = useState(false)
+
+  const copyCode = async () => {
+    try {
+      const ok = await kalki().clipboard?.write(code)
+      if (!ok) await navigator.clipboard?.writeText(code)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      /* Clipboard permission unavailable */
+    }
+  }
+
+  return (
+    <div className="my-3 overflow-hidden rounded-lg border border-line bg-inset">
+      <div className="flex items-center justify-between border-b border-ls bg-panel px-3 py-1.5">
+        <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">{lang || 'code'}</span>
+        <button
+          type="button"
+          onClick={() => void copyCode()}
+          aria-label="Copy code block"
+          className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10.5px] text-mut transition hover:bg-raised hover:text-text"
+        >
+          {copied ? <><Check size={11} className="text-ok" /> Copied</> : <><Copy size={11} /> Copy</>}
+        </button>
+      </div>
+      <pre className="scroll-quiet m-0 overflow-x-auto p-3 font-mono text-[12.5px] leading-5 text-t2">
+        <code>{code}</code>
+      </pre>
+    </div>
+  )
+}
 
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -41,12 +77,7 @@ export function Markdown({ text }: { text: string }) {
       i++
       while (i < lines.length && !lines[i].startsWith('```')) code.push(lines[i++])
       i++
-      blocks.push(
-        <pre key={key} className="scroll-quiet my-3 overflow-x-auto rounded-lg border border-ls bg-inset p-3 font-mono text-[12.5px] leading-5 text-t2">
-          {lang && <div className="mb-2 text-[11px] uppercase tracking-wide text-faint">{lang}</div>}
-          <code>{code.join('\n')}</code>
-        </pre>,
-      )
+      blocks.push(<CodeBlock key={key} lang={lang} code={code.join('\n')} />)
       continue
     }
     const heading = line.match(/^(#{1,3})\s+(.*)$/)

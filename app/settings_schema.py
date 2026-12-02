@@ -140,7 +140,7 @@ SCHEMA: Dict[str, Spec] = {
     )},
     # You.
     "OWNER_NAME": Spec(_text(100), "YourName"),
-    "OWNER_TITLE": Spec(_text(50), "Sir"),
+    "OWNER_TITLE": Spec(_text(50), ""),
     "OWNER_CITY": Spec(_text(100), "YourCity"),
     "OWNER_STATE": Spec(_text(100), "YourState"),
     "OWNER_COUNTRY": Spec(_text(100), "YourCountry"),
@@ -272,6 +272,7 @@ SCHEMA: Dict[str, Spec] = {
     "QUIET_HOURS_START": Spec(_text(5), "22:30"),
     "QUIET_HOURS_END": Spec(_text(5), "07:30"),
     "QUIET_ON_FULLSCREEN": Spec(_bool, True),
+    "CINEMA_QUIET_ENABLED": Spec(_bool, True),
 }
 
 

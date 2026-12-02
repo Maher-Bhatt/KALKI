@@ -690,6 +690,18 @@ def is_quiet_now() -> bool:
         return True
     if getattr(config, "QUIET_ON_FULLSCREEN", True) and is_windows_fullscreen_busy():
         return True
+    if getattr(config, "CINEMA_QUIET_ENABLED", True):
+        try:
+            import media_mod
+            cached = media_mod.last_cached_media()
+            if (
+                cached.get("status") == "Playing"
+                and cached.get("mediaKind") == "cinema"
+                and cached.get("confidence") in ("high", "medium")
+            ):
+                return True
+        except Exception:
+            pass
     return False
 
 

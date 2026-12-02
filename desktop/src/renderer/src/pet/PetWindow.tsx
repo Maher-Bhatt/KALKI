@@ -8,8 +8,9 @@
  *   stretching, walking, dancing with headphones when music plays, and dashing to target apps.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type Rect, type VoiceState } from '@/lib/bridge'
-import { play, setSoundsEnabled } from '@/audio/sfx'
+import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type RageState, type Rect, type VoiceState } from '@/lib/bridge'
+import { startStore, useStore } from '@/state/store'
+import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { FuturisticCompanion, Mascot, type Pose } from './Mascot'
@@ -30,6 +31,7 @@ const HABITS: Habit[] = [
   { kind: 'look-right', ms: 2200, weight: 3.0, cooldownMs: 0 },
   { kind: 'work', ms: 5800, weight: 3.0, cooldownMs: 65_000 },
   { kind: 'inspect', ms: 2600, weight: 2.2, cooldownMs: 60_000 },
+  { kind: 'clean', ms: 2600, weight: 2.0, cooldownMs: 70_000 },
   { kind: 'stretch', ms: 2600, weight: 1.8, cooldownMs: 85_000 },
   { kind: 'sit-chair', ms: 6500, weight: 2.8, cooldownMs: 90_000 },
   { kind: 'perch', ms: 6200, weight: 2.2, cooldownMs: 110_000 },
@@ -57,13 +59,29 @@ export function PetWindow() {
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const petAudioRef = useRef<HTMLAudioElement | null>(null)
   const lastHabit = useRef(new Map<HabitKind, number>())
-  const clicks = useRef<number[]>([])
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastRagePhase = useRef<RageState['phase']>('idle')
+  const [osLocked, setOsLocked] = useState(false)
+  const pausedRef = useRef(false)
+  const status = useStore((s) => s.status)
   const voiceActive = voice.phase !== 'idle' && voice.phase !== 'error'
   const onboarding = prefs !== null && !prefs.onboarded
+  const compStyle = prefs?.companionStyle ?? (prefs?.companionMode === 'orb' ? 'orb' : 'pet')
+  const compVis = prefs?.companionVisibility ?? (prefs?.companionMode === 'interaction' ? 'interaction' : 'always')
+  const interactionOnly = compVis === 'interaction'
+  const visibleNow = compVis !== 'hidden' && (!interactionOnly || voiceActive || !!tipNote || dragging.current) && !guideHandoff
+  const cinemaQuiet = Boolean(prefs?.cinemaQuietEnabled !== false && status?.quietActive)
+  const paused = !visibleNow || Boolean(prefs?.petDocked) || osLocked || cinemaQuiet
+  pausedRef.current = paused
+
+  useEffect(() => {
+    setQuietMode(paused)
+  }, [paused])
 
   useEffect(() => () => {
     if (hideTimer.current) clearTimeout(hideTimer.current)
+    if (tapTimer.current) clearTimeout(tapTimer.current)
     if (tipTimer.current) clearTimeout(tipTimer.current)
     if (petAudioRef.current) {
       petAudioRef.current.pause()
@@ -172,6 +190,7 @@ export function PetWindow() {
   // ── Wiring ────────────────────────────────────────────────────────────────
   useEffect(() => {
     document.documentElement.classList.add('overlay')
+    startStore()
     const k = kalki()
     const applyLowEnd = (p: Prefs) => {
       document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
@@ -208,7 +227,7 @@ export function PetWindow() {
       }
     })
     const offEvents = k.events.on((ev) => {
-      if (dragging.current || onboarding) return
+      if (dragging.current || onboarding || pausedRef.current) return
       if (ev.type === 'greeting' && ev.data && typeof ev.data === 'object') {
         const g = ev.data as { mood?: string }
         void act(g.mood === 'savage' ? 'smirk' : 'wave', 3400)
@@ -274,7 +293,7 @@ export function PetWindow() {
 
   // ── Naps ──────────────────────────────────────────────────────────────────
   useEffect(() => kalki().onIdle((seconds) => {
-    if (onboarding || voiceActive || dragging.current) return
+    if (onboarding || voiceActive || dragging.current || paused) return
     if (seconds >= SLEEP_AFTER_S && !asleep.current && !busy.current) {
       asleep.current = true
       setPose('sleep')
@@ -386,14 +405,14 @@ export function PetWindow() {
   const autonomy = prefs?.companionAutonomy ?? 'calm'
 
   useEffect(() => {
-    if (autonomy === 'off') return
+    if (autonomy === 'off' || paused) return
     let stop = false
     const minGap = autonomy === 'lively' ? 5500 : 12_000
     const maxGap = autonomy === 'lively' ? 11_000 : 24_000
     const loop = async () => {
       while (!stop) {
         await sleep(rand(minGap, maxGap))
-        if (stop || busy.current || asleep.current || dragging.current || hidingRef.current || voiceActive || onboarding) continue
+        if (stop || paused || busy.current || asleep.current || dragging.current || hidingRef.current || voiceActive || onboarding) continue
         const now = Date.now()
         const options = HABITS.filter((h) => now - (lastHabit.current.get(h.kind) ?? 0) >= h.cooldownMs)
         const total = options.reduce((n, h) => n + h.weight, 0)
@@ -414,7 +433,7 @@ export function PetWindow() {
     }
     void loop()
     return () => { stop = true }
-  }, [autonomy, voiceActive, onboarding, walk, teleportOpposite, perchOnActiveWindow, act])
+  }, [autonomy, paused, voiceActive, onboarding, walk, teleportOpposite, perchOnActiveWindow, act])
 
   // ── Click, poke, drag ─────────────────────────────────────────────────────
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -448,6 +467,10 @@ export function PetWindow() {
       if (!moved && Math.hypot(ev.screenX - start.x, ev.screenY - start.y) < DRAG_PX) return
       if (!moved) {
         moved = true
+        if (tapTimer.current) {
+          clearTimeout(tapTimer.current)
+          tapTimer.current = null
+        }
         dragging.current = true
         asleep.current = false
         setTipNote('')
@@ -521,64 +544,89 @@ export function PetWindow() {
     el.addEventListener('lostpointercapture', cancelDrag)
   }
 
+  useEffect(() => {
+    const offRage = kalki().pet.onRageState?.((rs) => {
+      const prev = lastRagePhase.current
+      lastRagePhase.current = rs.phase
+      setOsLocked(rs.phase === 'locked')
+      if (rs.phase === 'countdown' && prev !== 'countdown') {
+        setPose('rage')
+        if (prefs?.rageLockSound !== false) play('glitchBeat')
+      } else if (rs.phase === 'locking') {
+        setPose('rage')
+      } else if (rs.phase === 'cancelled' && prev !== 'cancelled') {
+        void act('smirk', 1100)
+        setTipNote('Standing down.')
+        if (tipTimer.current) clearTimeout(tipTimer.current)
+        tipTimer.current = setTimeout(() => setTipNote(''), 1600)
+      } else if ((rs.phase === 'error' || rs.phase === 'unconfirmed') && prev !== rs.phase) {
+        void act('annoyed', 1800)
+        if (rs.lastOutcome) {
+          setTipNote(rs.lastOutcome)
+          if (tipTimer.current) clearTimeout(tipTimer.current)
+          tipTimer.current = setTimeout(() => setTipNote(''), 3000)
+        }
+      } else if (rs.phase === 'idle' && (prev === 'countdown' || prev === 'locking' || prev === 'locked')) {
+        setPose((p) => (p === 'rage' ? 'idle' : p))
+      }
+    })
+    return () => { offRage?.() }
+  }, [act, prefs?.rageLockSound])
+
   const handleHit = async () => {
     if (onboarding || hidingRef.current) return
     if (asleep.current) {
       asleep.current = false
       void act('wake', 900)
     }
-    const now = Date.now()
-    clicks.current = [...clicks.current.filter((t) => now - t < HIT_WINDOW_MS), now]
-    const hitCount = clicks.current.length
+    const armed = Boolean(prefs?.rageLockEnabled && prefs?.rageLockConsentAt)
+    const res = await kalki().pet.rageTap?.()
+    if (!res) {
+      play('poke')
+      void act('annoyed', 1200)
+      return
+    }
+    if (res.stage === 'ignored') return
 
-    if (hitCount >= 4) {
-      clicks.current = []
-      hidingRef.current = true
+    const apiAction = res.stage === 'rage' && !res.blocked ? 'rage' : 'hit'
+    if (res.stage === 'rage' && !res.blocked) {
       play('rage')
       setPose('rage')
-      const res = await kalki().post<{ text?: string }>('/api/pet/react', { hits: hitCount, action: 'hide' })
-      const line = res.ok && res.data?.text ? res.data.text : "That's it! Enjoy an empty desktop for a minute."
-      void speakPetLine(line)
-      await sleep(750)
-      setPose('teleport-out')
-      await sleep(340)
-      kalki().pet.setHideTemp?.(true)
-      if (hideTimer.current) clearTimeout(hideTimer.current)
-      hideTimer.current = setTimeout(async () => {
-        hidingRef.current = false
-        kalki().pet.setHideTemp?.(false)
-        play('purr')
-        void act('peek', 2600)
-        const backRes = await kalki().post<{ text?: string }>('/api/pet/react', { hits: 1, action: 'return' })
-        if (backRes.ok && backRes.data?.text) void speakPetLine(backRes.data.text)
-      }, ANGRY_HIDE_MS)
-      return
-    }
-
-    if (hitCount === 3) {
+    } else if (res.stage === 'warning') {
+      play(prefs?.rageLockSound !== false ? 'rageWarn' : 'angry')
+      void act('rage', 2000)
+    } else if (res.stage === 'annoyed') {
       play('angry')
-      void act('rage', 2400)
-      const res = await kalki().post<{ text?: string }>('/api/pet/react', { hits: 3, action: 'hit' })
-      const line = res.ok && res.data?.text ? res.data.text : 'One more poke and I am hiding for a minute!'
-      void speakPetLine(line)
-      return
+      void act('annoyed', 1500)
+    } else {
+      play('poke')
+      void act('annoyed', 1100)
     }
 
-    play('poke')
-    void act('annoyed', 1400)
-    const res = await kalki().post<{ text?: string }>('/api/pet/react', { hits: hitCount, action: 'hit' })
-    const line = res.ok && res.data?.text ? res.data.text : 'Hey! Watch the visor!'
-    void speakPetLine(line)
+    const reply = await kalki().post<{ text?: string }>('/api/pet/react', {
+      hits: res.count,
+      threshold: res.threshold,
+      armed,
+      action: apiAction,
+    })
+    const fallbackLine =
+      res.stage === 'rage' && !res.blocked
+        ? 'That is it. Locking Windows in three seconds.'
+        : res.stage === 'warning'
+          ? (armed ? 'Two more pokes and I lock your desktop.' : 'Seriously, watch the visor.')
+          : 'Hey! Watch the visor!'
+    void speakPetLine(reply.ok && reply.data?.text ? reply.data.text : fallbackLine)
   }
 
   const onClick = () => {
-    void handleHit()
+    if (tapTimer.current) clearTimeout(tapTimer.current)
+    // Delay single-tap counting by 220ms so double-clicking to talk never increments rage taps.
+    tapTimer.current = setTimeout(() => {
+      tapTimer.current = null
+      void handleHit()
+    }, 220)
   }
 
-  const compStyle = prefs?.companionStyle ?? (prefs?.companionMode === 'orb' ? 'orb' : 'pet')
-  const compVis = prefs?.companionVisibility ?? (prefs?.companionMode === 'interaction' ? 'interaction' : 'always')
-  const interactionOnly = compVis === 'interaction'
-  const visibleNow = compVis !== 'hidden' && (!interactionOnly || voiceActive || !!tipNote || dragging.current) && !guideHandoff
   const orbPhase: VoicePhase = voice.phase === 'listening'
     ? 'listening'
     : voice.phase === 'speaking'
@@ -595,14 +643,14 @@ export function PetWindow() {
         </div>
       )}
       {visibleNow && (
-        <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
+        <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null } if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
           className="cursor-grab p-1 active:cursor-grabbing" aria-label="KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu." role="button" tabIndex={-1}>
           {compStyle === 'orb'
-            ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} size={116} /></div>
+            ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} tilt={tilt} facing={facing} size={116} /></div>
             : compStyle === 'futuristic'
-              ? <FuturisticCompanion pose={pose} mouth={mouth} size={136} accentColor={prefs?.companionAccentColor || '#38bdf8'} />
+              ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#38bdf8'} />
               : compStyle === 'custom'
-                ? <FuturisticCompanion pose={pose} mouth={mouth} size={136} accentColor={prefs?.companionAccentColor || '#f59e0b'} />
+                ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#f59e0b'} />
                 : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} />}
         </div>
       )}

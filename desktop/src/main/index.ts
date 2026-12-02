@@ -12,7 +12,7 @@ import os from 'node:os'
 import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
-import { cancelCapture, captureNextKey, hotkeyAvailable, onceLeftMouseUp, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
+import { cancelCapture, captureNextKey, hotkeyAvailable, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
 import {
   accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
@@ -22,18 +22,23 @@ import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, st
 import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
 import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
 import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
+import { LockController } from './lockController'
+import type { GuardReason, RageState } from './rageLockLogic'
 
-type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer'
+type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
 
 const sidecar = new Sidecar()
 const windows: Partial<Record<Win, BrowserWindow>> = {}
 let tray: Tray | null = null
 let quitting = false
 let lastHiddenAt = 0
+let draggingPet = false
+let voicePhase = 'idle'
+let activeThreadId = ''
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 580, height: 320 }
+const NOTCH = { width: 580, height: 440 }
 /** Room for the pet figurine and optional guide cue. */
 const PET = { width: 280, height: 300 }
 const PET_FIGURE = 148
@@ -158,7 +163,7 @@ function createMain(): BrowserWindow {
     webPreferences: { ...securePrefs, spellcheck: true },
   })
   win.once('ready-to-show', () => {
-    if (!startedHidden || prefs().onboarded) {
+    if (!startedHidden || !prefs().onboarded) {
       win.show()
       broadcast('kalki:appOpened', { reason: 'boot', hiddenDurationSec: 0 })
     }
@@ -322,6 +327,118 @@ function createPointer(): BrowserWindow {
   return win
 }
 
+// ── Companion Privacy-First Glitch Overlay ──────────────────────────────────
+
+function glitchDisplayBounds(): Electron.Rectangle {
+  const pet = windows.pet
+  if (pet && !pet.isDestroyed()) {
+    const [x, y] = pet.getPosition()
+    return screen.getDisplayNearestPoint({ x: x + PET.width / 2, y: y + PET.height / 2 }).bounds
+  }
+  return screen.getPrimaryDisplay().bounds
+}
+
+function createGlitch(): BrowserWindow {
+  const bounds = glitchDisplayBounds()
+  const win = new BrowserWindow({
+    ...bounds, frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
+    skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
+    backgroundColor: '#00000000',
+    webPreferences: { ...securePrefs, backgroundThrottling: false },
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  win.setIgnoreMouseEvents(true, { forward: true })
+  lockDown(win)
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.showInactive()
+      win.moveTop()
+      win.webContents.send('pet:rageState', lastRageState)
+    }
+  })
+  win.on('closed', () => {
+    hitState.glitch.rects = []
+    hitState.glitch.locked = false
+    hitState.glitch.catching = false
+    delete windows.glitch
+  })
+  load(win, 'glitch')
+  return win
+}
+
+function openGlitchOverlay(): void {
+  if (!windows.glitch || windows.glitch.isDestroyed()) {
+    windows.glitch = createGlitch()
+    return
+  }
+  const gw = windows.glitch
+  gw.setBounds(glitchDisplayBounds())
+  if (!gw.isVisible()) gw.showInactive()
+  gw.moveTop()
+  gw.webContents.send('pet:rageState', lastRageState)
+}
+
+function closeGlitchOverlay(): void {
+  hitState.glitch.rects = []
+  hitState.glitch.locked = false
+  hitState.glitch.catching = false
+  const gw = windows.glitch
+  if (gw && !gw.isDestroyed()) {
+    try { gw.destroy() } catch { /* noop */ }
+  }
+  delete windows.glitch
+}
+
+let lastRageState: RageState = {
+  phase: 'idle',
+  remainingSec: 0,
+  preview: false,
+  cooldownUntil: 0,
+  lastOutcome: '',
+  lastErrorCode: null,
+  reason: '',
+  lockRequestedAt: null,
+  lockObservedAt: null,
+}
+
+const lockController = new LockController({
+  getPrefs: prefs,
+  isSystemLocked: () => {
+    try { return powerMonitor.getSystemIdleState(1) === 'locked' } catch { return false }
+  },
+  getGuard: (): GuardReason | null => {
+    if (!prefs().onboarded) return 'onboarding'
+    if (draggingPet) return 'drag'
+    if (voicePhase !== 'idle') return 'voice'
+    return null
+  },
+  requestNativeLock: async () => {
+    const res = await sidecar.request('POST', '/api/system/lock_workstation', {
+      source: 'companion_rage',
+      confirmed: true,
+    })
+    const data = (res.data && typeof res.data === 'object' ? res.data : {}) as Record<string, unknown>
+    return {
+      ok: Boolean(res.ok && data.ok),
+      initiated: Boolean(data.initiated),
+      winError: typeof data.winError === 'number' ? data.winError : undefined,
+      error: typeof data.error === 'string' ? data.error : undefined,
+    }
+  },
+  openOverlay: openGlitchOverlay,
+  closeOverlay: closeGlitchOverlay,
+  setEscapeHandler: setRageCancelEscape,
+  onStateChange: (next) => {
+    lastRageState = next
+    broadcast('pet:rageState', next)
+  },
+  onDiagLog: (code, detail) => console.info(`[kalki] ${code}: ${detail}`),
+  onUnlockedFromRage: () => {
+    send('pet', 'pet:cue', { pose: 'smirk', text: 'Next time think twice before poking me.' })
+  },
+})
+
 function handleGuideEvent(raw: Record<string, unknown>): void {
   if (pointerHideTimer) {
     clearTimeout(pointerHideTimer)
@@ -393,6 +510,7 @@ function handleGuideEvent(raw: Record<string, unknown>): void {
 }
 
 function setPetVisible(visible: boolean): void {
+  if (!visible) lockController.cancel('Companion hidden')
   updatePrefs({ petVisible: visible })
   const pet = windows.pet
   if (!pet || pet.isDestroyed()) return
@@ -419,6 +537,8 @@ function petMenu(): Menu {
 let dragLockUntil = 0
 
 function dockPet(): void {
+  lockController.cancel('Companion docked')
+  lockController.recordNonTap()
   dragLockUntil = 0
   hitState.pet.locked = false
   hitState.pet.catching = false
@@ -432,6 +552,7 @@ function dockPet(): void {
 }
 
 function undockPet(): void {
+  lockController.recordNonTap()
   const pet = windows.pet
   dragLockUntil = 0
   hitState.pet.locked = false
@@ -447,6 +568,9 @@ function undockPet(): void {
 function trackCursorPetDrag(offX: number, offY: number): void {
   const pet = windows.pet
   if (!pet || pet.isDestroyed() || !hotkeyAvailable()) return
+  draggingPet = true
+  lockController.recordNonTap()
+  lockController.cancel('Cancelled by drag')
   hitState.pet.locked = true
   dragLockUntil = Date.now() + 12_000
   const move = () => {
@@ -470,6 +594,7 @@ function trackCursorPetDrag(offX: number, offY: number): void {
   }, 16)
   onceLeftMouseUp(() => {
     clearInterval(timer)
+    draggingPet = false
     dragLockUntil = 0
     hitState.pet.locked = false
     if (!pet || pet.isDestroyed()) return
@@ -518,13 +643,15 @@ function createTray(): void {
 
 /** Only KALKI's own API, and only GET and POST. The page can't reach anything else. */
 function safePath(path: unknown): string | null {
-  if (typeof path !== 'string' || !/^\/api\/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&\-.:%+,]*)?$/.test(path)) return null
+  if (typeof path !== 'string' || !/^\/api\/[A-Za-z0-9_\-/]+(\?[A-Za-z0-9_=&\-.:%+,()*!'~]*)?$/.test(path)) return null
   return path
 }
 
 let registeredCompanionShortcut = ''
+let shortcutWarning = ''
 
 function refreshCompanionShortcut(shortcut: string): void {
+  shortcutWarning = ''
   if (registeredCompanionShortcut) {
     try { globalShortcut.unregister(registeredCompanionShortcut) } catch { /* noop */ }
     registeredCompanionShortcut = ''
@@ -542,12 +669,22 @@ function refreshCompanionShortcut(shortcut: string): void {
       applyPrefs(next)
     })
     if (ok) registeredCompanionShortcut = clean
+    else shortcutWarning = `Shortcut "${clean}" is already in use by another app.`
   } catch {
-    /* Invalid accelerator string: ignore cleanly without crashing. */
+    shortcutWarning = `Shortcut "${clean}" isn't a valid shortcut.`
   }
 }
 
 function applyPrefs(p: Prefs): void {
+  if (!p.rageLockEnabled || !p.rageLockConsentAt) {
+    const cur = lockController.state()
+    if (!cur.preview && (cur.phase === 'countdown' || cur.phase === 'locking')) {
+      lockController.cancel('Rage lock disabled')
+    }
+  }
+  if (!p.petVisible || p.companionVisibility === 'hidden' || p.petDocked) {
+    lockController.cancel('Companion hidden')
+  }
   setTalkKey(p.talkKey)
   sidecar.setWakeListener(Boolean(p.wakeWordEnabled))
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
@@ -584,6 +721,10 @@ function registerIpc(): void {
       if (pathOnly === '/api/threads/save') {
         if (isForeignThread(payload.thread?.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
         noteLocalThreadOwner(payload.thread?.id)
+        if (typeof payload.thread?.id === 'string' && payload.thread.id.trim()) {
+          activeThreadId = payload.thread.id.trim().slice(0, 64)
+          broadcast('kalki:activeThread', activeThreadId)
+        }
       } else if (pathOnly === '/api/threads/delete' || pathOnly === '/api/threads/truncate') {
         if (isForeignThread(payload.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
       }
@@ -610,8 +751,23 @@ function registerIpc(): void {
     return res
   })
 
+  ipcMain.handle('kalki:thread:getActive', () => activeThreadId)
+  ipcMain.on('kalki:thread:setActive', (_e, tid: unknown) => {
+    if (typeof tid === 'string' && tid.trim()) {
+      activeThreadId = tid.trim().slice(0, 64)
+      broadcast('kalki:activeThread', activeThreadId)
+    }
+  })
+
   ipcMain.handle('kalki:chat:start', (event, id: unknown, body: unknown) => {
     if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || chats.has(id)) return false
+    if (body && typeof body === 'object' && typeof (body as { threadId?: unknown }).threadId === 'string') {
+      const tid = ((body as { threadId: string }).threadId).trim().slice(0, 64)
+      if (tid) {
+        activeThreadId = tid
+        broadcast('kalki:activeThread', activeThreadId)
+      }
+    }
     const controller = new AbortController()
     chats.set(id, controller)
     const sender = event.sender
@@ -642,7 +798,8 @@ function registerIpc(): void {
     voiceTurns.set(id, controller)
     const sender = event.sender
     try {
-      const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+      const payload = (body && typeof body === 'object' ? { ...(body as Record<string, unknown>) } : {}) as Record<string, unknown>
+      if (!payload.threadId && activeThreadId) payload.threadId = activeThreadId
       return await sidecar.voiceTurn(payload, (token) => {
         if (!sender.isDestroyed()) sender.send('kalki:voice:token', { id, token })
       }, controller.signal)
@@ -673,7 +830,7 @@ function registerIpc(): void {
   })
 
   // Preferences.
-  ipcMain.handle('kalki:prefs', () => ({ ...prefs(), hotkeyAvailable: hotkeyAvailable() }))
+  ipcMain.handle('kalki:prefs', () => ({ ...prefs(), hotkeyAvailable: hotkeyAvailable(), ...(shortcutWarning ? { shortcutWarning } : {}) }))
   ipcMain.handle('kalki:prefs:set', (_e, patch: unknown) => {
     const rawPatch = patch && typeof patch === 'object' ? (patch as Record<string, unknown>) : {}
     const next = updatePrefs(rawPatch)
@@ -690,7 +847,14 @@ function registerIpc(): void {
       }
     }
     applyPrefs(next)
-    return next
+    if (sidecar.state.phase === 'ready' && ('inputDeviceId' in rawPatch || 'outputDeviceId' in rawPatch || 'cinemaQuietEnabled' in rawPatch)) {
+      void sidecar.request('POST', '/api/settings/save', {
+        ...(typeof rawPatch.inputDeviceId === 'string' ? { STT_INPUT_DEVICE: rawPatch.inputDeviceId } : {}),
+        ...(typeof rawPatch.outputDeviceId === 'string' ? { TTS_OUTPUT_DEVICE: rawPatch.outputDeviceId } : {}),
+        ...(typeof rawPatch.cinemaQuietEnabled === 'boolean' ? { CINEMA_QUIET_ENABLED: rawPatch.cinemaQuietEnabled } : {}),
+      })
+    }
+    return { ...next, hotkeyAvailable: hotkeyAvailable(), ...(shortcutWarning ? { shortcutWarning } : {}) }
   })
   ipcMain.handle('kalki:clipboard:read', () => clipboard.readText())
   ipcMain.handle('kalki:clipboard:write', (_e, text: unknown) => {
@@ -704,7 +868,7 @@ function registerIpc(): void {
   // Overlays: click-through everywhere except the shapes the page reports.
   ipcMain.on('overlay:rects', (event, rects: unknown) => {
     const kind = windowOf(event.sender)
-    if (kind !== 'notch' && kind !== 'pet' || !Array.isArray(rects)) return
+    if ((kind !== 'notch' && kind !== 'pet' && kind !== 'glitch') || !Array.isArray(rects)) return
     hitState[kind].rects = rects
       .filter((r): r is number[] => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))
       .slice(0, 16)
@@ -712,7 +876,7 @@ function registerIpc(): void {
   })
   ipcMain.on('overlay:lock', (event, on: unknown) => {
     const kind = windowOf(event.sender)
-    if (kind === 'notch' || kind === 'pet') hitState[kind].locked = !!on
+    if (kind === 'notch' || kind === 'pet' || kind === 'glitch') hitState[kind].locked = !!on
   })
   // Typing in an overlay needs focus; it's handed back as soon as the field loses it.
   ipcMain.on('overlay:focus', (event, want: unknown) => {
@@ -775,9 +939,18 @@ function registerIpc(): void {
     updatePrefs({ petPosition: { x, y }, companionCorner: 'custom' })
   })
   ipcMain.on('pet:menu', () => {
+    lockController.recordNonTap()
     const pet = windows.pet
     if (pet) petMenu().popup({ window: pet })
   })
+  ipcMain.handle('pet:rageTap', () => lockController.tap())
+  ipcMain.handle('pet:ragePreview', () => lockController.startPreview())
+  ipcMain.handle('pet:rageCancel', (_e, reason: unknown) => {
+    const msg = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 80) : 'Cancelled by user'
+    return lockController.cancel(msg)
+  })
+  ipcMain.handle('pet:rageStatus', () => lockController.state())
+  ipcMain.handle('pet:rageResetCooldown', () => lockController.resetCooldown())
   // Dropped into the notch: the pet curls up there until it's pulled back out.
   ipcMain.on('pet:dock', () => dockPet())
   ipcMain.on('pet:undock', () => undockPet())
@@ -855,7 +1028,15 @@ function registerIpc(): void {
   ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
 
   // Voice: the notch page runs the microphone and playback; everyone else hears about it.
-  ipcMain.on('voice:report', (_e, state: unknown) => broadcast('voice:state', state))
+  ipcMain.on('voice:report', (_e, state: unknown) => {
+    if (state && typeof state === 'object' && typeof (state as { phase?: unknown }).phase === 'string') {
+      voicePhase = String((state as { phase: string }).phase)
+      if (voicePhase !== 'idle' && lockController.isActive()) {
+        lockController.cancel('Cancelled during voice session')
+      }
+    }
+    broadcast('voice:state', state)
+  })
   ipcMain.on('voice:toggle', () => send('notch', 'voice:toggle'))
   ipcMain.on('voice:say', (_e, text: unknown) => {
     if (typeof text === 'string' && text.trim()) send('notch', 'voice:say', text.trim())
@@ -875,12 +1056,13 @@ function allowMicrophone(): void {
   })
 }
 
-const hitState: Record<'notch' | 'pet', { rects: Electron.Rectangle[]; locked: boolean; catching: boolean }> = {
+const hitState: Record<'notch' | 'pet' | 'glitch', { rects: Electron.Rectangle[]; locked: boolean; catching: boolean }> = {
   notch: { rects: [], locked: false, catching: false },
   pet: { rects: [], locked: false, catching: false },
+  glitch: { rects: [], locked: false, catching: false },
 }
 
-/** 25 times a second: does the cursor sit on the pet or notch? Only then take the mouse. */
+/** 25 times a second: does the cursor sit on an interactive overlay region? Only then take the mouse. */
 function watchOverlayHits(): void {
   let lastPoll = 0
   setInterval(() => {
@@ -893,7 +1075,7 @@ function watchOverlayHits(): void {
       hitState.pet.locked = false
       dragLockUntil = 0
     }
-    for (const kind of ['notch', 'pet'] as const) {
+    for (const kind of ['notch', 'pet', 'glitch'] as const) {
       const win = windows[kind]
       if (!win || win.isDestroyed()) continue
       const state = hitState[kind]
@@ -969,15 +1151,33 @@ async function boot(): Promise<void> {
   initSync(sidecar, (s) => broadcast('kalki:sync', s))
   onAccountChange(onAccount)
   void sidecar.start()
-  await initAccount()
+  void initAccount()
   const coldLink = deepLinkIn(process.argv)
   if (coldLink) void handleDeepLink(coldLink)
   startHotkey({ down: () => send('notch', 'ptt:down'), up: () => send('notch', 'ptt:up') })
   applyPrefs(prefs())
   watchIdle()
   watchOverlayHits()
-  screen.on('display-metrics-changed', () => windows.notch?.setBounds(notchBounds()))
-  initUpdater((next) => broadcast('kalki:updates', next))
+  const clampOverlaysToDisplays = (): void => {
+    windows.notch?.setBounds(notchBounds())
+    const pet = windows.pet
+    if (pet && !pet.isDestroyed()) {
+      const [x, y] = pet.getPosition()
+      const p = clampToDisplay(x, y)
+      placePet(pet, p.x, p.y)
+    }
+    if (windows.glitch && !windows.glitch.isDestroyed()) {
+      windows.glitch.setBounds(glitchDisplayBounds())
+    }
+  }
+  screen.on('display-metrics-changed', clampOverlaysToDisplays)
+  screen.on('display-removed', clampOverlaysToDisplays)
+  powerMonitor.on('lock-screen', () => lockController.notifyOsLocked())
+  powerMonitor.on('unlock-screen', () => lockController.notifyOsUnlocked())
+  initUpdater(
+    (next) => broadcast('kalki:updates', next),
+    () => { quitting = true; sidecar.stop() },
+  )
 }
 
 // ── Account gate ─────────────────────────────────────────────────────────────
@@ -1010,11 +1210,12 @@ function showForAccount(): void {
 
 function leaveApp(): void {
   inApp = false
+  lockController.dispose()
   for (const controller of chats.values()) controller.abort()
   chats.clear()
   stopSync()
   void pushCloudSession()
-  for (const kind of ['main', 'notch', 'pet', 'pointer'] as const) {
+  for (const kind of ['main', 'notch', 'pet', 'pointer', 'glitch'] as const) {
     const win = windows[kind]
     if (win && !win.isDestroyed()) {
       win.removeAllListeners('close')
@@ -1111,6 +1312,7 @@ async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null>
 
 app.on('before-quit', () => {
   quitting = true
+  lockController.dispose()
   try { globalShortcut.unregisterAll() } catch { /* noop */ }
   for (const controller of chats.values()) controller.abort()
   stopSync()

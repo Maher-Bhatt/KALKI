@@ -353,111 +353,259 @@ class SemanticMemory:
         return applied
 
     def _tokenize(self, text):
-        return re.findall(r'\w+', text.lower())
+        return re.findall(r'\w+', str(text or '').lower())
 
-    def search(self, query, top_k=5, memory_type=None, allow_network=True):
-        """Semantic search with type filtering and importance weighting."""
+    @staticmethod
+    def _trigram_vec(text: str) -> Counter:
+        s = re.sub(r'\s+', ' ', str(text or '').lower().strip())
+        if len(s) < 3:
+            return Counter([s]) if s else Counter()
+        return Counter(s[i : i + 3] for i in range(len(s) - 2))
+
+    @staticmethod
+    def _counter_cos(a: Counter, b: Counter) -> float:
+        if not a or not b:
+            return 0.0
+        common = set(a.keys()) & set(b.keys())
+        if not common:
+            return 0.0
+        dot = sum(a[k] * b[k] for k in common)
+        ma = math.sqrt(sum(v * v for v in a.values()))
+        mb = math.sqrt(sum(v * v for v in b.values()))
+        return (dot / (ma * mb)) if ma and mb else 0.0
+
+    @staticmethod
+    def _recency_boost(doc: dict, now_ts: float) -> float:
+        """Bounded recency multiplier in [0.85, 1.0]: recent memories get tiny lift without erasing timeless facts."""
+        if doc.get("type") == "pinned":
+            return 1.0
+        stamp = doc.get("last_accessed") or doc.get("created_at") or ""
+        ts = 0.0
+        if stamp:
+            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+                try:
+                    ts = datetime.strptime(str(stamp)[:19], fmt).timestamp()
+                    break
+                except ValueError:
+                    continue
+        if ts <= 0:
+            upd_ms = (doc.get("metadata") or {}).get("updated_at")
+            if isinstance(upd_ms, (int, float)) and upd_ms > 0:
+                ts = float(upd_ms) / 1000.0
+        if ts <= 0:
+            return 0.92
+        age_days = max(0.0, (now_ts - ts) / 86400.0)
+        decay = max(0.0, min(0.15, (age_days / 180.0) * 0.15))
+        return 1.0 - decay
+
+    def _legacy_search(self, docs, pinned, query, top_k, q_vec, now_str):
+        """Legacy baseline ranking kept for comparative offline benchmark."""
+        scores = []
+        if q_vec:
+            for doc in docs:
+                d_vec = doc.get("vector")
+                if d_vec:
+                    sim = cosine_similarity(q_vec, d_vec)
+                    imp_w = 1.0 + (doc.get("importance", 5) - 5) * 0.05
+                    scores.append((sim * imp_w, doc))
+            scores.sort(key=lambda x: x[0], reverse=True)
+            results = []
+            for score, doc in scores[:top_k]:
+                if score > 0.4:
+                    doc["last_accessed"] = now_str
+                    results.append(doc)
+            merged = {d["id"]: d for d in pinned + results}.values()
+            return list(merged)
+
+        query_tokens = self._tokenize(query)
+        if not query_tokens:
+            return pinned
+        N = len(docs)
+        df = Counter()
+        for doc in docs:
+            for t in set(self._tokenize(doc["text"])):
+                df[t] += 1
+        idf = {t: math.log((N - df[t] + 0.5) / (df[t] + 0.5) + 1) for t in query_tokens}
+        avgdl = sum(len(self._tokenize(d["text"])) for d in docs) / N if N else 1
+        k1, b = 1.5, 0.75
+        for doc in docs:
+            tokens = self._tokenize(doc["text"])
+            dl = len(tokens)
+            tf = Counter(tokens)
+            score = sum(
+                idf[t] * ((tf[t] * (k1 + 1)) / (tf[t] + k1 * (1 - b + b * dl / avgdl)))
+                for t in query_tokens if t in tf
+            )
+            score *= 1.0 + (doc.get("importance", 5) - 5) * 0.05
+            scores.append((score, doc))
+        scores.sort(key=lambda x: x[0], reverse=True)
+        results = [doc for score, doc in scores[:top_k] if score > 0]
+        merged = {d["id"]: d for d in pinned + results}.values()
+        return list(merged)
+
+    def migrate_simple_memories(self, backup_dir=None):
+        """Safely consolidate any rows in plaintext simple_memories into encrypted memories table."""
+        with _lock:
+            self.documents
+            with db.connect() as conn:
+                rows = conn.execute("SELECT id, fact, date FROM simple_memories ORDER BY id").fetchall()
+                existing_texts = {str(d.get("text") or "").strip().lower() for d in self.documents}
+                records = [{"id": r["id"], "fact": r["fact"], "date": r["date"]} for r in rows]
+
+            if not records:
+                with db.connect() as conn:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO legacy_imports (name, imported_at, imported, skipped) VALUES (?, ?, ?, ?)",
+                        ("simple_memories_consolidated", datetime.now().isoformat(timespec="seconds"), 0, 0),
+                    )
+                return 0
+
+            # Write clean local backup before mutating legacy rows
+            bdir = backup_dir or os.path.dirname(self.path)
+            os.makedirs(bdir, exist_ok=True)
+            bpath = os.path.join(bdir, f"simple_memories_backup_{int(time.time())}.json")
+            with open(bpath, "w", encoding="utf-8") as fh:
+                json.dump(records, fh, indent=2, ensure_ascii=False)
+
+            imported = 0
+            skipped = 0
+            for item in records:
+                fact = str(item.get("fact") or "").strip()
+                if not fact or fact.lower() in existing_texts:
+                    skipped += 1
+                    continue
+                existing_texts.add(fact.lower())
+                self.add_memory(
+                    fact,
+                    tags=["Migrated"],
+                    importance=5,
+                    memory_type="fact",
+                    topic="General",
+                    metadata={"legacy_date": item.get("date") or ""},
+                )
+                imported += 1
+
+            with db.connect() as conn:
+                conn.execute("DELETE FROM simple_memories")
+                conn.execute(
+                    "INSERT OR REPLACE INTO legacy_imports (name, imported_at, imported, skipped) VALUES (?, ?, ?, ?)",
+                    ("simple_memories_consolidated", datetime.now().isoformat(timespec="seconds"), imported, skipped),
+                )
+            return imported
+
+    def search(self, query, top_k=5, memory_type=None, allow_network=True, hybrid=True):
+        """Hybrid RRF (BM25 + vector/trigram cosine) + bounded recency decay + MMR diversity selection."""
         with _lock:
             has_vectors = any(bool(d.get("vector")) for d in self.documents)
-        q_vec = get_embedding(query) if (allow_network and has_vectors) else None  # avoid blocking HTTP when no vectors exist
+        q_vec = get_embedding(query) if (allow_network and has_vectors) else None
         with _lock:
             docs = self.documents
             if memory_type:
                 docs = [d for d in docs if d.get("type") == memory_type]
-            
-            # Pinned memories are always included first, bypassing score check
+
             pinned = [d for d in docs if d.get("type") == "pinned"]
-            
             if not docs:
                 return pinned
 
-            # Update last accessed for matches
+            now_ts = time.time()
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            if not hybrid:
+                return self._legacy_search(docs, pinned, query, top_k, q_vec, now_str)
 
-            scores = []
-            
-            if q_vec:
-                # Vector Search
-                for doc in docs:
-                    d_vec = doc.get("vector")
-                    if d_vec:
-                        sim = cosine_similarity(q_vec, d_vec)
-                        # Scale score by importance: higher importance gives higher weight
-                        importance_weight = 1.0 + (doc.get("importance", 5) - 5) * 0.05
-                        score = sim * importance_weight
-                        scores.append((score, doc))
-                
-                scores.sort(key=lambda x: x[0], reverse=True)
-                results = []
-                for score, doc in scores[:top_k]:
-                    if score > 0.4:
-                        doc["last_accessed"] = now_str
-                        results.append(doc)
-                
-                # Merge pinned, semantic results, and high-importance anchor facts when thin
-                if len(results) < max(2, min(top_k, 3)):
-                    anchors = sorted(
-                        [d for d in docs if int(d.get("importance", 5)) >= 7],
-                        key=lambda x: (int(x.get("importance", 5)), str(x.get("last_accessed", ""))),
-                        reverse=True,
-                    )[:2]
-                    merged = {d["id"]: d for d in pinned + results + anchors}.values()
-                else:
-                    merged = {d["id"]: d for d in pinned + results}.values()
-                return list(merged)
-
-            # BM25 text fallback
             query_tokens = self._tokenize(query)
-            if not query_tokens:
+            if not query_tokens and not q_vec:
                 return pinned
 
+            # 1) BM25 lexical scoring
             N = len(docs)
             df = Counter()
+            tokenized_docs = []
             for doc in docs:
-                tokens = set(self._tokenize(doc["text"]))
-                for t in tokens:
+                toks = self._tokenize(doc.get("text", ""))
+                tokenized_docs.append(toks)
+                for t in set(toks):
                     df[t] += 1
-            
-            idf = {}
-            for t in query_tokens:
-                idf[t] = math.log((N - df[t] + 0.5) / (df[t] + 0.5) + 1)
-            
-            avgdl = sum(len(self._tokenize(d["text"])) for d in docs) / N if N else 1
-            k1 = 1.5
-            b = 0.75
+            idf = {t: math.log((N - df[t] + 0.5) / (df[t] + 0.5) + 1) for t in query_tokens}
+            avgdl = (sum(len(t) for t in tokenized_docs) / N) if N else 1.0
+            k1, b = 1.5, 0.75
 
-            for doc in docs:
-                tokens = self._tokenize(doc["text"])
-                dl = len(tokens)
-                tf = Counter(tokens)
-                score = 0
-                for t in query_tokens:
-                    if t in tf:
-                        term_freq = tf[t]
-                        numerator = term_freq * (k1 + 1)
-                        denominator = term_freq + k1 * (1 - b + b * dl / avgdl)
-                        score += idf[t] * (numerator / denominator)
-                
-                importance_weight = 1.0 + (doc.get("importance", 5) - 5) * 0.05
-                score *= importance_weight
-                scores.append((score, doc))
+            bm25_ranked = []
+            for doc, toks in zip(docs, tokenized_docs):
+                dl = len(toks)
+                tf = Counter(toks)
+                bm25 = sum(
+                    idf[t] * ((tf[t] * (k1 + 1)) / (tf[t] + k1 * (1 - b + b * dl / avgdl)))
+                    for t in query_tokens if t in tf
+                )
+                if bm25 > 0:
+                    bm25_ranked.append((doc["id"], bm25))
+            bm25_ranked.sort(key=lambda x: x[1], reverse=True)
+            bm25_rank = {doc_id: rank + 1 for rank, (doc_id, _) in enumerate(bm25_ranked)}
 
-            scores.sort(key=lambda x: x[0], reverse=True)
-            results = [doc for score, doc in scores[:top_k] if score > 0]
-            if len(results) < 2:
-                anchors = sorted(
-                    [d for d in docs if int(d.get("importance", 5)) >= 7],
-                    key=lambda x: (int(x.get("importance", 5)), str(x.get("last_accessed", ""))),
-                    reverse=True,
-                )[:2]
-                results.extend(anchors)
-            
-            for r in results:
-                r["last_accessed"] = now_str
+            # 2) Dense cosine (when vectors exist) fused with local character-trigram + token jaccard cosine (zero network!)
+            q_tri = self._trigram_vec(query)
+            q_tok_set = set(query_tokens)
+            sem_ranked = []
+            doc_vecs_local = {}
+            for doc, toks in zip(docs, tokenized_docs):
+                d_id = doc["id"]
+                tri = self._trigram_vec(doc.get("text", ""))
+                doc_vecs_local[d_id] = tri
+                tri_sim = self._counter_cos(q_tri, tri)
+                tok_set = set(toks)
+                jacc = (len(q_tok_set & tok_set) / max(1, len(q_tok_set | tok_set))) if q_tok_set else 0.0
+                vec_sim = cosine_similarity(q_vec, doc.get("vector")) if (q_vec and doc.get("vector")) else 0.0
+                comb_sim = max(vec_sim, 0.55 * tri_sim + 0.45 * jacc)
+                if comb_sim > 0.05:
+                    sem_ranked.append((d_id, comb_sim))
+            sem_ranked.sort(key=lambda x: x[1], reverse=True)
+            sem_rank = {doc_id: rank + 1 for rank, (doc_id, _) in enumerate(sem_ranked)}
+
+            # 3) RRF + importance + bounded recency decay
+            K_RRF = 60.0
+            fused = []
+            by_id = {d["id"]: d for d in docs}
+            candidate_ids = set(bm25_rank.keys()) | set(sem_rank.keys())
+            for d_id in candidate_ids:
+                doc = by_id[d_id]
+                rrf = 0.0
+                if d_id in bm25_rank:
+                    rrf += 1.0 / (K_RRF + bm25_rank[d_id])
+                if d_id in sem_rank:
+                    rrf += 1.0 / (K_RRF + sem_rank[d_id])
+                imp_w = 1.0 + (doc.get("importance", 5) - 5) * 0.04
+                rec_w = self._recency_boost(doc, now_ts)
+                fused.append((rrf * imp_w * rec_w, doc))
+            fused.sort(key=lambda x: x[0], reverse=True)
+
+            # 4) Maximal Marginal Relevance (MMR, lambda=0.78) to prevent duplicate near-identical facts
+            max_score = fused[0][0] if fused else 1.0
+            candidates = [(sc / max_score, doc) for sc, doc in fused[: max(top_k * 3, 15)]]
+            selected = []
+            lam = 0.78
+            while candidates and len(selected) < top_k:
+                best_idx = 0
+                best_mmr = -1e9
+                for idx, (rel, doc) in enumerate(candidates):
+                    d_vec = doc_vecs_local.get(doc["id"]) or self._trigram_vec(doc.get("text", ""))
+                    if not selected:
+                        mmr_val = rel
+                    else:
+                        max_dup = max(
+                            self._counter_cos(d_vec, doc_vecs_local.get(s["id"]) or self._trigram_vec(s.get("text", "")))
+                            for s in selected
+                        )
+                        mmr_val = lam * rel - (1.0 - lam) * max_dup
+                    if mmr_val > best_mmr:
+                        best_mmr = mmr_val
+                        best_idx = idx
+                _, pick = candidates.pop(best_idx)
+                pick["last_accessed"] = now_str
                 if allow_network:
-                    self._persist(r)
-            
-            merged = {d["id"]: d for d in pinned + results}.values()
+                    self._persist(pick)
+                selected.append(pick)
+
+            merged = {d["id"]: d for d in pinned[:2] + selected}.values()
             return list(merged)
 
 

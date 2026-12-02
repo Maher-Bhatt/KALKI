@@ -92,9 +92,18 @@ def connect_ical(body: Dict[str, Any]) -> Result:
 
 
 def today(body: Dict[str, Any]) -> Result:
+    source = "google" if gcal.has_google_token() else ("ical" if gcal._ical_feed_url() else None)
     raw = gcal.today_events()
-    return {"ok": True, "connected": gcal.is_configured(), "events": format_events(raw),
-            "summary": gcal.events_summary(raw)}, 200
+    err = raw.get("error") if isinstance(raw, dict) else ""
+    return {
+        "ok": True,
+        "connected": gcal.is_configured(),
+        "source": source,
+        "icalUrl": gcal._ical_feed_url(),
+        "error": err,
+        "events": format_events(raw),
+        "summary": gcal.events_summary(raw),
+    }, 200
 
 
 def upcoming(body: Dict[str, Any]) -> Result:
@@ -144,7 +153,7 @@ def connect(body: Dict[str, Any]) -> Result:
     def sign_in():
         try:
             log("[Calendar] Starting Google sign-in...")
-            creds = flow.run_local_server(port=oauth_port, open_browser=True)
+            creds = flow.run_local_server(port=oauth_port, open_browser=False)
             gcal._atomic_pickle_dump(creds, gcal.TOKEN_PATH)
             log("[Calendar] Google sign-in finished.")
         except Exception as exc:
@@ -155,7 +164,7 @@ def connect(body: Dict[str, Any]) -> Result:
         "ok": True,
         "authUrl": auth_url,
         "port": oauth_port,
-        "message": "Finish Google sign-in in the browser window that just opened.",
+        "message": "Finish Google sign-in in your browser window.",
     }, 200
 
 

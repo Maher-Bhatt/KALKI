@@ -137,7 +137,9 @@ export const useStore = create<State>((set, get) => ({
 
   newConversation: () => {
     if (get().streamingId) return
-    set({ threadId: uid('t_'), messages: [], homeMode: 'voice' })
+    const nextTid = uid('t_')
+    set({ threadId: nextTid, messages: [], homeMode: 'voice' })
+    kalki().activeThread?.set(nextTid)
   },
 
   refreshThreads: async () => {
@@ -160,6 +162,7 @@ export const useStore = create<State>((set, get) => ({
         recentThreads: sorted.slice(0, 12),
         homeMode: 'chat',
       })
+      kalki().activeThread?.set(hit.id)
     }
   },
 
@@ -290,6 +293,7 @@ async function restoreRecentConversations(): Promise<void> {
         threadId: newest.id,
         messages: dedupeMessages(newest.messages),
       })
+      kalki().activeThread?.set(newest.id)
     }
     return
   }
@@ -391,6 +395,12 @@ export function startStore(): void {
   k.account.onChange((acc) => {
     if (acc.phase === 'signedOut') {
       useStore.setState({ threadId: uid('t_'), messages: [], streamingId: null, homeMode: 'voice' })
+    }
+  })
+  k.activeThread?.onChange((tid) => {
+    if (!tid || useStore.getState().streamingId) return
+    if (useStore.getState().threadId !== tid) {
+      useStore.setState({ threadId: tid })
     }
   })
   k.chat.onFrame(onFrame)

@@ -66,6 +66,7 @@ export class Sidecar {
   private wsStopped = false
   private wakeListenerWanted = false
   private autoRetried = false
+  private intentionalRestart = false
   state: SidecarState = { phase: 'starting', port: this.port, owned: false, detail: '' }
 
   get baseUrl(): string {
@@ -201,14 +202,15 @@ export class Sidecar {
       stdio: 'ignore',
       env: { ...process.env, KALKI_ELECTRON_HOST: '1' },
     })
+    this.intentionalRestart = false
     this.child.once('exit', (code) => {
       this.child = null
-      if (this.state.phase === 'stopped') return
+      if (this.intentionalRestart || this.state.phase === 'stopped') return
       if (!this.autoRetried) {
         this.autoRetried = true
         this.set({ phase: 'starting', owned: false, detail: 'Restarting KALKI service…' })
         setTimeout(() => {
-          if (this.state.phase !== 'stopped') void this.start()
+          if (!this.intentionalRestart && this.state.phase !== 'stopped') void this.start()
         }, 1200)
         return
       }
@@ -218,6 +220,7 @@ export class Sidecar {
   }
 
   async restart(): Promise<SidecarState> {
+    this.intentionalRestart = true
     this.autoRetried = true
     if (this.child?.pid) {
       const p = this.child
@@ -226,6 +229,7 @@ export class Sidecar {
       else p.kill()
       await sleep(500)
     }
+    this.intentionalRestart = false
     await this.start()
     return this.state
   }
@@ -310,6 +314,7 @@ export class Sidecar {
       const upstream = await fetch(`${this.baseUrl}/api/music/stream?videoId=${encodeURIComponent(videoId)}`, {
         method: 'GET',
         headers: hdrs,
+        signal: AbortSignal.timeout(20_000),
       })
       const outHeaders = new Headers()
       for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {

@@ -160,7 +160,7 @@ MODES = {
         ("speak", "Break timer started for 5 minutes. Step back and stretch."),
     ],
     "evening wrap": [
-        ("volume", 25),
+        ("set_volume", 25),
         ("play_music", "chill"),
         ("speak", "Winding down for the evening. Volume lowered cleanly."),
     ],
@@ -362,7 +362,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 log.append(detail)
                 step_entry["detail"] = detail
 
-            elif action == "set_volume":
+            elif action in ("set_volume", "volume"):
                 if set_volume_fn:
                     set_volume_fn(args[0])
                 detail = f"volume {args[0]}"
@@ -379,8 +379,9 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
             elif action == "lock_pc":
                 if lock_fn:
                     lock_fn()
-                else:
-                    subprocess.Popen(["rundll32.exe", "user32.dll,LockWorkStation"])
+                elif os.name == "nt":
+                    import ctypes
+                    ctypes.windll.user32.LockWorkStation()
                 log.append("locked PC")
                 step_entry["detail"] = "locked PC"
 
@@ -398,7 +399,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 log.append(detail)
                 step_entry["detail"] = detail
 
-            elif action == "wait_seconds":
+            elif action in ("wait_seconds", "delay"):
                 secs = max(1, min(30, int(args[0]) if args else 2))
                 _time.sleep(secs)
                 detail = f"waited {secs}s"
@@ -411,7 +412,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 log.append(detail)
                 step_entry["detail"] = detail
 
-            elif action == "announce_discord":
+            elif action in ("announce_discord", "discord_post"):
                 import integrations_hub
                 res = integrations_hub.discord_send_message(str(args[0] or ""))
                 if not res.get("ok"):
@@ -419,7 +420,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 log.append("announced on Discord")
                 step_entry["detail"] = "announced on Discord"
 
-            elif action == "announce_telegram":
+            elif action in ("announce_telegram", "telegram_post"):
                 import integrations_hub
                 res = integrations_hub.telegram_send_message(str(args[0] or ""))
                 if not res.get("ok"):
@@ -436,6 +437,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 if not enabled:
                     detail = "blocked raw command: host execution is disabled"
                     step_entry["status"] = "failed"
+                    run_status = "failed"
                 else:
                     subprocess.Popen(args[0], shell=True)
                     detail = f"ran command {args[0][:20]}"
@@ -445,6 +447,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
             else:
                 detail = f"unknown action {action}"
                 step_entry["status"] = "failed"
+                run_status = "failed"
                 log.append(detail)
                 step_entry["detail"] = detail
         except Exception as e:

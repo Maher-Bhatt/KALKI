@@ -9,6 +9,7 @@
  * Every step reports its real state to all windows, so the pet and notch show the truth.
  */
 import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
+import { useStore } from '@/state/store'
 import { play } from './sfx'
 import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './speech'
 
@@ -18,12 +19,14 @@ const MAX_MS = 60_000
 const MIN_STREAM_SENTENCE_CHARS = 8
 const CLAUSE_SPLIT_MIN_CHARS = 24
 const MIC_STANDBY_MS = 45_000
+const SPEECH_RMS_MIN = 0.006
 
 let state: VoiceState = { ...IDLE_VOICE }
 let mic: MediaStream | null = null
 let micCtx: AudioContext | null = null
 let micDeviceId = ''
 let capturing = false
+let wantListening = false
 let chunks: Float32Array[] = []
 let startedAt = 0
 let maxTimer: ReturnType<typeof setTimeout> | null = null
@@ -77,6 +80,7 @@ function stopPlayback(): void {
 }
 
 async function interrupt(): Promise<void> {
+  wantListening = false
   turn++
   stopPlayback()
   if (activeVoiceId) {
@@ -128,21 +132,32 @@ export async function startMicCapture(onRms?: (level: number) => void): Promise<
       report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
       return false
     }
-    micCtx = new AudioContext({ sampleRate: RATE })
-    await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
-    const source = micCtx.createMediaStreamSource(mic)
-    const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
-    tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
-      if (!capturing) return
-      chunks.push(e.data.samples)
-      const lvl = Math.min(1, e.data.rms * 6)
-      reportLevel(lvl)
-      activeRmsCb?.(lvl)
+    try {
+      micCtx = new AudioContext({ sampleRate: RATE })
+      await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
+      const source = micCtx.createMediaStreamSource(mic)
+      const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
+      tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+        if (!capturing) return
+        chunks.push(e.data.samples)
+        const lvl = Math.min(1, e.data.rms * 6)
+        reportLevel(lvl)
+        activeRmsCb?.(lvl)
+      }
+      source.connect(tap)
+      micDeviceId = wantDevice
+    } catch (error) {
+      closeMicHardware()
+      play('error')
+      report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+      return false
     }
-    source.connect(tap)
-    micDeviceId = wantDevice
   } else if (micCtx?.state === 'suspended') {
     await micCtx.resume().catch(() => undefined)
+  }
+  if (!wantListening) {
+    releaseMic()
+    return false
   }
   chunks = []
   activeRmsCb = onRms
@@ -154,9 +169,12 @@ export async function startMicCapture(onRms?: (level: number) => void): Promise<
 }
 
 export async function startListening(): Promise<void> {
+  wantListening = true
   const ok = await startMicCapture()
-  if (ok) {
+  if (ok && wantListening) {
     maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
+  } else {
+    wantListening = false
   }
 }
 
@@ -204,31 +222,51 @@ function wav(samples: Float32Array[]): string {
   return btoa(binary)
 }
 
+function recordingRms(samples: Float32Array[]): number {
+  let sumSq = 0
+  let count = 0
+  for (const chunk of samples) {
+    for (let i = 0; i < chunk.length; i++) {
+      const s = chunk[i]
+      sumSq += s * s
+      count++
+    }
+  }
+  return count > 0 ? Math.sqrt(sumSq / count) : 0
+}
+
 export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text: string; error?: string }> {
+  wantListening = false
   if (state.phase !== 'listening') return { ok: false, text: '', error: 'Not listening' }
   const heldMs = performance.now() - startedAt
   const recorded = chunks
   chunks = []
   releaseMic()
   play('listenStop')
-  if (heldMs < MIN_MS) {
-    const err = 'Hold the mic button a moment longer while speaking.'
+  const failTurn = (err: string) => {
+    const mine = turn
     report({ ...IDLE_VOICE, phase: 'error', error: err })
+    scheduleErrorReset(mine)
     return { ok: false, text: '', error: err }
+  }
+  if (heldMs < MIN_MS) {
+    return failTurn('Hold the mic button a moment longer while speaking.')
+  }
+  if (recordingRms(recorded) < SPEECH_RMS_MIN) {
+    return failTurn("Didn't catch speech — speak close to the mic and try again.")
   }
   report({ phase: 'transcribing', level: 0 })
   const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded) })
   const text = heard.data?.text?.trim() ?? ''
   if (!heard.ok || !heard.data?.ok || !text) {
-    const err = heard.data?.error || "I didn't catch that. Try again or type below."
-    report({ ...IDLE_VOICE, phase: 'error', error: err })
-    return { ok: false, text: '', error: err }
+    return failTurn(heard.data?.error || "I didn't catch that. Try again or type below.")
   }
   report({ ...IDLE_VOICE, phase: 'idle', heard: text })
   return { ok: true, text }
 }
 
 export async function stopListening(): Promise<void> {
+  wantListening = false
   if (state.phase !== 'listening') return
   const mine = ++turn
   const res = await stopMicCaptureAndTranscribe()
@@ -272,6 +310,7 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
         muted: p?.speechMuted,
         volume: p?.speechVolume ?? 100,
         outputDeviceId: p?.outputDeviceId || '',
+        texture: p?.voiceTexture ?? 'natural',
       },
       () => {
         if (mine === turn) report({ phase: 'speaking' })
@@ -299,7 +338,9 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
   })
   let answer: { ok: boolean; reply: string; error?: string }
   try {
+    const activeTid = (await kalki().activeThread?.get().catch(() => '')) || useStore.getState().threadId
     answer = await kalki().voice.ask(voiceId, {
+      ...(activeTid ? { threadId: activeTid } : {}),
       messages: [{ role: 'user', content: text }],
       source: 'voice-mode',
       voiceMode: true,
@@ -352,6 +393,7 @@ export async function say(text: string, mine?: number): Promise<void> {
     muted: p?.speechMuted,
     volume: p?.speechVolume ?? 100,
     outputDeviceId: p?.outputDeviceId || '',
+    texture: p?.voiceTexture ?? 'natural',
   })
   if (!playback) {
     if (myTurn === turn) report({ phase: 'idle', level: 0 })
@@ -372,6 +414,12 @@ export function startVoiceEngine(): void {
   const k = kalki()
   k.prefs.onChange((p) => {
     if (p.speechMuted) stopPlayback()
+    if ((p.inputDeviceId || '') !== micDeviceId && !capturing) {
+      closeMicHardware()
+    }
+  })
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+    if (!capturing) closeMicHardware()
   })
   const v = k.voice
   v.onPttDown(() => { void startListening() })

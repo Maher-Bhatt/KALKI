@@ -872,10 +872,21 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             </h1>
             <button
               type="button"
-              onMouseDown={() => {
+              onPointerDown={(e) => {
+                if (e.button !== 0) return
+                try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* optional */ }
                 if (voice.phase === 'idle' || voice.phase === 'error') kalki().voice.toggle()
               }}
-              onMouseUp={() => {
+              onPointerUp={(e) => {
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+                } catch { /* ignore */ }
+                if (voice.phase === 'listening') kalki().voice.toggle()
+              }}
+              onPointerCancel={() => {
+                if (voice.phase === 'listening') kalki().voice.toggle()
+              }}
+              onBlur={() => {
                 if (voice.phase === 'listening') kalki().voice.toggle()
               }}
               className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium transition ${
@@ -897,6 +908,10 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             {voice.heard && <p className="mt-4 text-[13px] text-t2">Heard: “{voice.heard}”</p>}
             {voice.reply && <p className="mt-2 text-[13px] text-fil">{voice.reply}</p>}
             {voice.phase === 'error' && voice.error && <p className="mt-3 text-[12.5px] text-dng">{voice.error}</p>}
+
+            <div className="mx-auto mt-6 max-w-[460px] rounded-xl border border-line bg-inset/80 px-4 py-3 text-left text-[12px] leading-5 text-mut">
+              <strong className="text-text">Closed Beta defaults:</strong> KALKI Cloud handles chat &amp; voice out of the box within daily beta quota (or add BYO keys / offline Ollama anytime in Settings). Screen awareness only reads pixels when you explicitly ask, and all memories stay encrypted locally.
+            </div>
 
             <div className="mt-10 flex items-center justify-between">
               <button type="button" onClick={() => setStage('notch')} className="text-[12.5px] text-mut hover:text-text">

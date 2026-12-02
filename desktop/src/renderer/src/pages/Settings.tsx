@@ -4,10 +4,11 @@
  * Alerts (Sound/Speak notification preferences), and Account & Cloud Sync.
  */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { Bell, Bot, CheckCircle2, Download, KeyRound, Lock, LogOut, RefreshCw, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX } from 'lucide-react'
-import { kalki, type AccountState, type DiagnosticsState, type Prefs, type SyncState, type UpdateState } from '@/lib/bridge'
+import { Bell, Bot, CheckCircle2, Download, KeyRound, Lock, LogOut, RefreshCw, ShieldAlert, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX } from 'lucide-react'
+import { kalki, type AccountState, type DiagnosticsState, type Prefs, type RageState, type SyncState, type UpdateState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
+import { Companion3DPreview } from '@/components/Companion3DPreview'
 import { useStore } from '@/state/store'
 
 type Values = Record<string, unknown>
@@ -152,6 +153,9 @@ export function SettingsPage() {
   const [diagnostics, setDiagnostics] = useState<DiagnosticsState | null>(null)
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([])
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([])
+  const [rageState, setRageState] = useState<RageState | null>(null)
+  const [rageConsentOpen, setRageConsentOpen] = useState(false)
+  const [showKeyVault, setShowKeyVault] = useState(false)
 
   const refreshDevices = useCallback(async () => {
     try {
@@ -172,8 +176,10 @@ export function SettingsPage() {
     void k.updates?.get().then(setUpdates).catch(() => undefined)
     const offUpdates = k.updates?.onChange(setUpdates) ?? (() => {})
     void k.diagnostics?.get().then(setDiagnostics).catch(() => undefined)
+    void k.pet.rageStatus?.().then(setRageState).catch(() => undefined)
+    const offRage = k.pet.onRageState?.(setRageState) ?? (() => {})
     void refreshDevices()
-    return () => { offAccount(); offSync(); offUpdates() }
+    return () => { offAccount(); offSync(); offUpdates(); offRage() }
   }, [refreshDevices])
 
   const reloadSettings = useCallback(async () => {
@@ -609,6 +615,14 @@ export function SettingsPage() {
                 <Toggle label="Emotional voice expression" on={values.TTS_EMOTIONS !== false}
                   onChange={(v) => void save({ TTS_EMOTIONS: v }, 'Voice emotion setting saved')} />
               </Row>
+              <Row title="Voice output texture" hint="Choose natural warm vocal playback or subtle volume-normalized electronic character resonance.">
+                <Segmented
+                  label="Voice output texture"
+                  value={prefs.voiceTexture || 'natural'}
+                  options={[['natural', 'Natural Studio Warm'], ['electronic', 'Electronic DSP']]}
+                  onChange={(v) => void setPref({ voiceTexture: v }, `Voice texture: ${v}`)}
+                />
+              </Row>
               {(String(values.TTS_PROVIDER || 'edge') === 'sapi' || String(values.TTS_PROVIDER || '') === 'hybrid') && (
                 <Row title="Offline Windows voice" hint="Instant local fallback when offline.">
                   <Segmented label="Offline Windows voice" value={String(values.TTS_SAPI_VOICE || 'david').toLowerCase().includes('zira') ? 'zira' : 'david'}
@@ -638,8 +652,21 @@ export function SettingsPage() {
               )}
             </Group>
 
-            <Group title="API Key Vault">
-              {SECRET_ROWS.map(([key, label, hint]) => {
+            <Group title="Advanced Provider Keys">
+              <Row
+                title="Bring your own provider API keys"
+                hint={`${SECRET_ROWS.filter(([k]) => Boolean(secretStatus[k])).length} local key(s) configured. Optional for power users — KALKI Cloud AI works without manual keys.`}
+              >
+                <button
+                  type="button"
+                  aria-expanded={showKeyVault}
+                  onClick={() => { play('tick'); setShowKeyVault((v) => !v) }}
+                  className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] font-medium text-t2 hover:bg-overlay"
+                >
+                  {showKeyVault ? 'Hide provider keys' : 'Configure API keys'}
+                </button>
+              </Row>
+              {showKeyVault && SECRET_ROWS.map(([key, label, hint]) => {
                 const isSet = Boolean(secretStatus[key])
                 const draft = keyDrafts[key] ?? ''
                 return (
@@ -732,6 +759,7 @@ export function SettingsPage() {
         {tab === 'companion' && (
           <div className="kl-content-in">
             <Group title="Floating Companion">
+              <Companion3DPreview accentColor={prefs.companionAccentColor || '#f97316'} />
               <Row title="Appearance style" hint="Choose animated pet, luminous orb, futuristic prism sentinel, or custom-accented companion.">
                 <Segmented
                   label="Companion style"
@@ -808,6 +836,88 @@ export function SettingsPage() {
               </Row>
             </Group>
 
+            <Group title="Companion Rage Lock">
+              <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-warn/30 bg-warn/10 px-3.5 py-2.5 text-[12.5px] leading-5 text-t2">
+                <ShieldAlert size={15} className="mt-0.5 shrink-0 text-warn" />
+                <div>
+                  <span className="font-medium text-text">Optional fun mode (off by default):</span> rapid repeated clicks on the floating companion trigger a 3-second glitch countdown and lock Windows via native LockWorkStation. You will need your Windows PIN or password to resume.
+                </div>
+              </div>
+              <Row
+                title="Lock Windows after repeated pokes"
+                hint={prefs.rageLockConsentAt ? 'Explicitly consented. Cancels automatically on drag, voice activity, or Escape.' : 'Requires explicit confirmation the first time you arm it.'}
+              >
+                <Toggle
+                  label="Lock Windows after repeated pokes"
+                  on={Boolean(prefs.rageLockEnabled && prefs.rageLockConsentAt)}
+                  onChange={(nextOn) => {
+                    if (nextOn) {
+                      setRageConsentOpen(true)
+                    } else {
+                      void setPref({ rageLockEnabled: false }, 'Rage lock disarmed')
+                    }
+                  }}
+                />
+              </Row>
+              <Row title="Poke threshold" hint="Number of deliberate single clicks within 12 seconds required to trigger.">
+                <select
+                  aria-label="Poke threshold"
+                  value={prefs.rageLockThreshold ?? 6}
+                  onChange={(e) => void setPref({ rageLockThreshold: Number(e.target.value) }, 'Threshold updated')}
+                  className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                >
+                  {[5, 6, 7, 8, 9, 10].map((n) => (
+                    <option key={n} value={n}>{n} pokes</option>
+                  ))}
+                </select>
+              </Row>
+              <Row title="Countdown & safety guards" hint="Drag, active voice turns, Escape key, or the Cancel Lock button abort immediately.">
+                <span className="font-mono text-[12px] text-mut">Fixed 3s · Esc to abort</span>
+              </Row>
+              <Row title="Warning & glitch sound" hint="Play volume-capped feedback tones during escalation (respects global Sound toggle).">
+                <Toggle
+                  label="Rage warning & glitch sound"
+                  on={prefs.rageLockSound !== false}
+                  onChange={(v) => void setPref({ rageLockSound: v }, 'Rage audio updated')}
+                />
+              </Row>
+              <Row
+                title="Safe preview & cooldown"
+                hint={
+                  rageState?.lastOutcome
+                    ? `Last status: ${rageState.lastOutcome}`
+                    : 'Run the full visual glitch and Escape countdown without actually locking Windows.'
+                }
+              >
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {rageState && rageState.cooldownUntil > Date.now() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        play('tick')
+                        void kalki().pet.rageResetCooldown?.().then(setRageState)
+                      }}
+                      className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12px] text-mut hover:text-text"
+                    >
+                      Reset cooldown
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      play('tick')
+                      void kalki().pet.rageStartPreview?.().then((res) => {
+                        if (res && !res.started && res.block) flash(`Preview skipped (${res.block})`)
+                      })
+                    }}
+                    className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] font-medium text-text hover:bg-overlay"
+                  >
+                    Preview reaction (will NOT lock PC)
+                  </button>
+                </div>
+              </Row>
+            </Group>
+
             <Group title="Dynamic Notch & Privacy">
               <Row title="Notch visibility" hint="The pill at the top of your screen. Expands on hover.">
                 <Segmented label="Notch visibility" value={prefs.notchMode} options={[['always', 'Always'], ['hover', 'Reveal at top edge'], ['off', 'Off']]}
@@ -840,6 +950,10 @@ export function SettingsPage() {
               <Row title="Visual screen guide pointer" hint="Fly the companion pointer over highlighted UI buttons during step-by-step walkthroughs.">
                 <Toggle label="Visual screen guide pointer" on={prefs.screenGuidePointer !== false}
                   onChange={(v) => void setPref({ screenGuidePointer: v })} />
+              </Row>
+              <Row title="Cinema Quiet Guard" hint="Pause unsolicited alerts, companion motion, and popups when watching movies or fullscreen video.">
+                <Toggle label="Cinema Quiet Guard" on={prefs.cinemaQuietEnabled !== false}
+                  onChange={(v) => void setPref({ cinemaQuietEnabled: v }, v ? 'Cinema Quiet Guard enabled' : 'Cinema Quiet Guard disabled')} />
               </Row>
             </Group>
 
@@ -1039,6 +1153,51 @@ export function SettingsPage() {
           </div>
         )}
       </div>
+      {rageConsentOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rage-consent-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+        >
+          <div className="w-full max-w-[440px] space-y-4 rounded-2xl border border-warn/40 bg-panel p-6 shadow-2xl">
+            <div className="flex items-center gap-2.5 text-warn">
+              <ShieldAlert size={18} />
+              <h3 id="rage-consent-title" className="m-0 text-[16px] font-semibold text-text">
+                Enable Companion PC Lock?
+              </h3>
+            </div>
+            <p className="m-0 text-[13px] leading-5 text-t2">
+              When armed, poking KALKI rapidly {prefs.rageLockThreshold ?? 6} times within 12 seconds shows a 3-second glitch countdown and then <strong className="text-text">locks your Windows session</strong> (requiring your Windows PIN or password to sign back in).
+            </p>
+            <p className="m-0 text-[12px] leading-5 text-mut">
+              Safety rules always active: drags, double-clicks to talk, voice sessions, Escape key, and the on-screen Cancel Lock button abort before locking. No screenshots or files are captured.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setRageConsentOpen(false)}
+                className="min-h-[40px] rounded-xl border border-line bg-raised px-4 py-2 text-[13px] text-t2 hover:bg-overlay"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRageConsentOpen(false)
+                  void setPref(
+                    { rageLockEnabled: true, rageLockConsentAt: Date.now(), rageLockConsentVersion: 1 },
+                    'Companion rage lock armed',
+                  )
+                }}
+                className="min-h-[40px] rounded-xl bg-warn px-4 py-2 text-[13px] font-semibold text-[#09090b] hover:opacity-90"
+              >
+                I understand — Enable
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

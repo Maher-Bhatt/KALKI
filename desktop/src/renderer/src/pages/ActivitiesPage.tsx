@@ -113,7 +113,7 @@ export function ActivitiesPage() {
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status filter"
             className="surface-pill rounded-xl bg-raised px-3 py-2 text-[12.5px] text-t2 outline-none">
             <option value="">All statuses</option>
-            <option value="ok">Completed / OK</option>
+            <option value="completed">Completed / OK</option>
             <option value="failed">Failed</option>
             <option value="waiting">Waiting approval</option>
           </select>

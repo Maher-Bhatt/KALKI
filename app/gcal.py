@@ -260,6 +260,10 @@ def upcoming_events(n=5):
         for ev in feed:
             if ev["_dt"] >= cutoff:
                 combined.append(_strip_private(ev))
+    def _sort_key(ev):
+        s = (ev.get("start") or {}).get("dateTime") or (ev.get("start") or {}).get("date") or ""
+        return str(s)
+    combined.sort(key=_sort_key)
     return combined[:n]
 
 
@@ -292,18 +296,13 @@ def create_calendar_event(summary, start_time_iso, duration_mins=60):
     try:
         svc = _service("calendar", "v3")
         start = datetime.datetime.fromisoformat(start_time_iso.replace('Z', '+00:00'))
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=datetime.datetime.now().astimezone().tzinfo)
         end = start + datetime.timedelta(minutes=duration_mins)
-        
         event = {
             'summary': summary,
-            'start': {
-                'dateTime': start.isoformat(),
-                'timeZone': 'UTC',
-            },
-            'end': {
-                'dateTime': end.isoformat(),
-                'timeZone': 'UTC',
-            },
+            'start': {'dateTime': start.isoformat()},
+            'end': {'dateTime': end.isoformat()},
         }
         event = svc.events().insert(calendarId='primary', body=event).execute()
         return f"Event created: {event.get('htmlLink')}"
@@ -321,18 +320,25 @@ def delete_calendar_event(event_id):
 def events_in_window(minutes_ahead=16):
     """Events starting in the next N minutes (for reminder alerts).
     Uses local tz-aware times so calculations match the user's clock."""
-    try:
-        svc = _service("calendar", "v3")
-        now = datetime.datetime.now().astimezone()
-        end = now + datetime.timedelta(minutes=minutes_ahead)
-        r = svc.events().list(
-            calendarId="primary",
-            timeMin=now.isoformat(), timeMax=end.isoformat(),
-            singleEvents=True, orderBy="startTime", maxResults=10,
-        ).execute()
-        return r.get("items", [])
-    except Exception:
-        return []
+    now = datetime.datetime.now().astimezone()
+    end = now + datetime.timedelta(minutes=minutes_ahead)
+    out = []
+    if has_google_token():
+        try:
+            svc = _service("calendar", "v3")
+            r = svc.events().list(
+                calendarId="primary",
+                timeMin=now.isoformat(), timeMax=end.isoformat(),
+                singleEvents=True, orderBy="startTime", maxResults=10,
+            ).execute()
+            out.extend(r.get("items", []))
+        except Exception:
+            pass
+    for ev in ical_events() or []:
+        dt = ev.get("_dt")
+        if dt and now <= dt <= end:
+            out.append(_strip_private(ev))
+    return out
 
 
 def _format_when(ev):
@@ -503,12 +509,12 @@ def gmail_important_unread(limit=10):
     return gmail_unread(limit=limit)
 
 
-def gmail_summary():
-    r = gmail_unread(limit=5)
+def gmail_summary(limit: int = 5):
+    r = gmail_unread(limit=max(1, int(limit or 5)))
     if "error" in r:
         return f"Gmail error: {r['error']}"
     if not r["emails"]:
-        return "No important unread mail, Sir. Promotions and notifications skipped."
+        return "No important unread mail right now. Promotions and notifications skipped."
     parts = []
     for e in r["emails"][:4]:
         sender = e["from"].split("<")[0].strip().strip('"')[:30] or e["from"][:30]
