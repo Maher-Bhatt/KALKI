@@ -1,7 +1,7 @@
 .mascot {
   display: block;
   overflow: visible;
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.42));
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.28));
 }
 
 .mascot.head-only {
@@ -161,6 +161,10 @@
 
 .pose-work .mascot-head { animation: mascot-inspect-tilt 2.2s ease-in-out infinite; }
 .pose-work .mascot-gaze { animation: mascot-scan-eye 1.6s ease-in-out infinite; }
+.pose-work .mascot-arm-l { animation: mascot-type-l 0.34s ease-in-out infinite alternate; }
+.pose-work .mascot-arm-r { animation: mascot-type-r 0.34s ease-in-out 0.17s infinite alternate; }
+@keyframes mascot-type-l { from { transform: rotate(8deg) translateY(2px); } to { transform: rotate(-10deg) translateY(-2px); } }
+@keyframes mascot-type-r { from { transform: rotate(-8deg) translateY(2px); } to { transform: rotate(10deg) translateY(-2px); } }
 
 .pose-point .mascot-head { transform: rotate(6deg); }
 .pose-point .mascot-arm-r { transform: rotate(-102deg); transition: transform 220ms ease; }
@@ -172,7 +176,7 @@
 .pose-annoyed .mascot-ear-l { transform: rotate(-18deg) translateY(3px); }
 .pose-annoyed .mascot-ear-r { transform: rotate(18deg) translateY(3px); }
 
-.pose-rage { filter: drop-shadow(0 0 18px rgba(239, 68, 68, 0.52)); }
+.pose-rage { filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.46)); }
 .pose-rage .mascot-actor { animation: mascot-shake 0.11s ease-in-out infinite; }
 .pose-rage .mascot-ear-l { transform: rotate(-28deg) translateY(5px); }
 .pose-rage .mascot-ear-r { transform: rotate(28deg) translateY(5px); }

@@ -76,7 +76,7 @@ export function MessageList() {
   )
 }
 
-export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
+export function Composer({ autoFocus = false, compact = false }: { autoFocus?: boolean; compact?: boolean }) {
   const [text, setText] = useState('')
   const send = useStore((s) => s.send)
   const stop = useStore((s) => s.stop)
@@ -99,8 +99,8 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[820px] px-8 pb-6">
-      <div className="surface-soft flex items-end gap-2 rounded-2xl p-2 pl-4 shadow-[0_10px_30px_rgba(0,0,0,0.12)] focus-within:border-fil">
+    <div className={compact ? 'mx-auto w-full max-w-[660px]' : 'mx-auto w-full max-w-[820px] px-8 pb-6'}>
+      <div className="surface-soft flex items-end gap-2 rounded-2xl border border-[#f7c873]/18 p-2 pl-4 shadow-[0_8px_24px_rgba(0,0,0,0.22)] transition-colors focus-within:border-[#f7c873]/55">
         <label htmlFor="composer" className="sr-only">Ask KALKI</label>
         <textarea
           id="composer"

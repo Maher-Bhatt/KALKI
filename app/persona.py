@@ -7,8 +7,21 @@ Older installs only had Savage mode (ROAST_MODE). With no PERSONA saved, ROAST_M
 still means Savage, so nobody's KALKI changes character after an update.
 """
 
+import collections
+import logging
+import random
 import re
-from typing import Any, Dict
+from datetime import datetime
+from typing import Any, Callable, Dict, Optional
+
+_log = logging.getLogger("kalki.persona")
+
+_RECENT_GREETINGS: "collections.deque[str]" = collections.deque(maxlen=16)
+
+
+def _str_attr(cfg: Any, name: str, default: str = "") -> str:
+    val = getattr(cfg, name, None)
+    return val.strip() if isinstance(val, str) else default
 
 PERSONAS: Dict[str, Dict[str, str]] = {
     "buddy": {
@@ -103,69 +116,164 @@ def options() -> Dict[str, Any]:
     }
 
 
-def startup_greeting(cfg: Any, reason: str = "boot", hidden_sec: float = 0.0) -> Dict[str, str]:
-    """Return a natural, mood-matched greeting for cold launch or re-open."""
-    import random
-    from datetime import datetime
-
+def startup_greeting(
+    cfg: Any,
+    reason: str = "boot",
+    hidden_sec: float = 0.0,
+    *,
+    context_hint: str = "",
+    ai_fn: Optional[Callable[[str], Optional[str]]] = None,
+) -> Dict[str, str]:
+    """Return a unique, mood-matched, personalized greeting for cold launch or re-open."""
     mood = current(cfg)
-    if getattr(cfg, "ROAST_MODE", False):
+    if getattr(cfg, "ROAST_MODE", False) is True:
         mood = "savage"
-    title = str(getattr(cfg, "OWNER_TITLE", "") or "").strip()
-    name_part = f", {title}" if title else ""
-    hr = datetime.now().hour
+    owner = _str_attr(cfg, "OWNER_NAME")
+    if not owner or owner == "YourName":
+        owner = ""
+    first = owner.split()[0] if owner else ""
+    title = _str_attr(cfg, "OWNER_TITLE")
+    who = first or title
+    call = f", {who}" if who else ""
+
+    now = datetime.now()
+    hr = now.hour
+    weekday = now.strftime("%A")
+    clock = now.strftime("%I:%M %p").lstrip("0")
     part = (
         "Good morning" if 5 <= hr < 12
         else "Good afternoon" if 12 <= hr < 17
         else "Good evening" if 17 <= hr < 22
         else "Up late"
     )
+    focus = _str_attr(cfg, "ONBOARDING_FOCUS")
     reopened = str(reason or "boot").lower().strip() == "reopen"
 
+    if ai_fn is not None:
+        try:
+            recent_avoid = "; ".join(list(_RECENT_GREETINGS)[-4:])
+            ctx_line = f"\nUser context: {context_hint[:380]}" if context_hint else ""
+            away_note = f" (returned after closing for ~{int(hidden_sec)}s)" if reopened else " (fresh boot)"
+            ai_prompt = (
+                f"Generate ONE short, natural, spoken desktop launch greeting (1 to 2 sentences max, under 32 words) "
+                f"for {who or 'the user'} on {weekday} at {clock}{away_note}.\n"
+                f"Persona: {mood} — {PERSONAS[mood]['prompt']}\n"
+                + (f"User focus: {focus}." if focus else "")
+                + ctx_line
+                + (f"\nDo NOT repeat or closely echo these recent lines: {recent_avoid}" if recent_avoid else "")
+                + "\nBe spontaneous, personal, and genuinely human — no markdown, no emojis, no canned phrases like 'How can I assist you today?'."
+            )
+            generated = (ai_fn(ai_prompt) or "").strip().strip('"').strip("'")
+            if 10 <= len(generated) <= 260 and generated not in _RECENT_GREETINGS:
+                _RECENT_GREETINGS.append(generated)
+                return {"mood": mood, "text": generated, "reason": "reopen" if reopened else "boot"}
+        except Exception as exc:
+            _log.debug("ai greeting fallback: %s", exc)
+
+    topic = ""
+    if context_hint:
+        for chunk in context_hint.split("|"):
+            if "recent:" in chunk.lower():
+                topic = chunk.split(":", 1)[-1].strip()[:50]
+                break
+
+    topic_tail = (
+        f" Jumping back into {topic}?" if topic and mood != "calm"
+        else f" Picking up {topic} whenever you're ready." if topic
+        else ""
+    )
+
     if mood == "savage":
-        if reopened:
-            if float(hidden_sec or 0) < 120:
-                lines = [
-                    f"Hey, you dickhead{name_part} — why'd you close me just to crawl right back in two minutes?",
-                    f"Oh shit, look who closed the window on my face and came running back{name_part}. What did you break now?",
-                    f"Couldn't even survive two damn minutes without me{name_part}? Alright, spill it — what happened?",
-                ]
-            else:
-                lines = [
-                    f"Look who finally remembered I exist{name_part}. What the hell did you break while I was gone?",
-                    f"Oh good, the prodigal dumbass returns{name_part}. Let's clean up whatever chaos you started.",
-                    f"Back again{name_part}? Try keeping me open this time instead of vanishing like an amateur.",
-                ]
+        if reopened and float(hidden_sec or 0) < 120:
+            openers = [
+                f"Back in under two minutes{call}?",
+                f"Oh, closed me just to sprint right back{call}?",
+                f"Missed my voice already{call}?",
+                f"Look who realized closing the window didn't fix their problem{call}.",
+            ]
+            closers = [
+                "Spill it — what broke now?",
+                "Alright, what chaos are we fixing?",
+                "Go on, tell me what went sideways.",
+                "Let's sort it before you break something else.",
+            ]
+        elif reopened:
+            openers = [
+                f"Well look who finally clocked back in{call}.",
+                f"Back from the shadows{call} on a {weekday}?",
+                f"Oh good, {who or 'boss'} remembered I exist at {clock}.",
+                f"Survived out there without me{call}?",
+            ]
+            closers = [
+                topic_tail.strip() or "What disaster are we cleaning up now?",
+                "Try not to vanish right when it gets good.",
+                "Alright, throw me the messy stuff.",
+            ]
         else:
-            lines = [
-                f"{part}{name_part}. Try not to break anything stupid before I finish waking the hell up.",
-                f"{part}{name_part}. Don't waste my CPU unless you actually have a plan today.",
-                "Awake, caffeinated, and already judging your thirty open browser tabs. What do we need?",
+            openers = [
+                f"{part}{call} — it's {clock} on a {weekday}.",
+                f"Awake and sharp{call}. {weekday} at {clock}, let's move.",
+                f"Systems hot{call}. Happy {weekday}, sort of.",
+                f"{part}{call}. Thirty browser tabs deep already or starting fresh?",
+            ]
+            closers = [
+                topic_tail.strip() or "Tell me we actually have a plan today.",
+                "Don't waste my CPU on boring stuff.",
+                "Give me something good to work on.",
+                "Try not to break production before coffee.",
             ]
     elif mood == "calm":
         if reopened:
-            lines = [
-                f"Welcome back{name_part}. Steady and ready when you are.",
-                "Back online. Take your time — what would you like to tackle?",
+            openers = [
+                f"Welcome back{call}.",
+                f"Right here{call}.",
+                f"Good to have you back{call} at {clock}.",
+            ]
+            closers = [
+                topic_tail.strip() or "Steady whenever you want to start.",
+                "Take a breath — what should we focus on?",
+                "One clean step at a time.",
             ]
         else:
-            lines = [
-                f"{part}{name_part}. Everything is quiet and ready.",
-                f"{part}{name_part}. Let's take things one clear step at a time.",
+            openers = [
+                f"{part}{call}. It's {clock}, {weekday}.",
+                f"Quiet {weekday} so far{call}.",
+                f"{part}{call}.",
+            ]
+            closers = [
+                topic_tail.strip() or "Everything's settled and ready when you are.",
+                "Let me know what matters most first.",
+                "Take your time — I'm listening.",
             ]
     else:  # buddy
         if reopened:
-            lines = [
-                f"Welcome back{name_part}! Ready to pick up right where we left off.",
-                f"Hey{name_part}, glad you're back — what are we working on next?",
-                "Good to see you again! What can I jump on for you?",
+            openers = [
+                f"Hey{call}, welcome back!",
+                f"Back at it{call}!",
+                f"Good timing{call} — {clock} check-in.",
+            ]
+            closers = [
+                topic_tail.strip() or "Ready to jump straight back in?",
+                "What's the next move?",
+                "Tell me what we're tackling now.",
             ]
         else:
-            lines = [
-                f"{part}{name_part}! Everything's warmed up and ready for you.",
-                f"{part}{name_part}. Good to see you — what's first on the list?",
+            openers = [
+                f"{part}{call}! Happy {weekday}.",
+                f"Morning boost ready{call} — it's {clock}." if hr < 12 else f"{part}{call} — {weekday} at {clock}.",
+                f"Good to see you{call}!",
             ]
-    return {"mood": mood, "text": random.choice(lines), "reason": "reopen" if reopened else "boot"}
+            closers = [
+                topic_tail.strip() or "What are we building or knocking out first?",
+                "What's on your mind right now?",
+                "Line up the first task and let's roll.",
+            ]
+
+    candidates = [f"{o} {c}".strip() for o in openers for c in closers]
+    fresh = [line for line in candidates if line not in _RECENT_GREETINGS] or candidates
+    chosen = random.choice(fresh)
+    _RECENT_GREETINGS.append(chosen)
+    return {"mood": mood, "text": chosen, "reason": "reopen" if reopened else "boot"}
 
 
 def pet_poke_reply(cfg: Any, hits: int = 1, action: str = "hit") -> Dict[str, Any]:

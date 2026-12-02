@@ -23,14 +23,15 @@ const PET_W = 280
 const PET_H = 300
 const DOCK_ZONE = { top: 48, halfWidth: 140 }
 
-type HabitKind = 'look-left' | 'look-right' | 'clean' | 'stretch' | 'walk' | 'sit-chair' | 'teleport' | 'perch'
+type HabitKind = 'look-left' | 'look-right' | 'work' | 'inspect' | 'clean' | 'stretch' | 'walk' | 'sit-chair' | 'teleport' | 'perch'
 type Habit = { kind: HabitKind; ms: number; weight: number; cooldownMs: number }
 const HABITS: Habit[] = [
-  { kind: 'look-left', ms: 2200, weight: 3.5, cooldownMs: 0 },
-  { kind: 'look-right', ms: 2200, weight: 3.5, cooldownMs: 0 },
-  { kind: 'clean', ms: 3400, weight: 2.5, cooldownMs: 75_000 },
-  { kind: 'stretch', ms: 2600, weight: 1.8, cooldownMs: 90_000 },
-  { kind: 'sit-chair', ms: 6500, weight: 2.8, cooldownMs: 95_000 },
+  { kind: 'look-left', ms: 2200, weight: 3.0, cooldownMs: 0 },
+  { kind: 'look-right', ms: 2200, weight: 3.0, cooldownMs: 0 },
+  { kind: 'work', ms: 5800, weight: 3.0, cooldownMs: 65_000 },
+  { kind: 'inspect', ms: 2600, weight: 2.2, cooldownMs: 60_000 },
+  { kind: 'stretch', ms: 2600, weight: 1.8, cooldownMs: 85_000 },
+  { kind: 'sit-chair', ms: 6500, weight: 2.8, cooldownMs: 90_000 },
   { kind: 'perch', ms: 6200, weight: 2.2, cooldownMs: 110_000 },
   { kind: 'teleport', ms: 0, weight: 2.4, cooldownMs: 85_000 },
   { kind: 'walk', ms: 0, weight: 2.5, cooldownMs: 55_000 },
@@ -553,7 +554,7 @@ export function PetWindow() {
     play('poke')
     void act('annoyed', 1400)
     const res = await kalki().post<{ text?: string }>('/api/pet/react', { hits: hitCount, action: 'hit' })
-    const line = res.ok && res.data?.text ? res.data.text : 'Hey! Watch the goggles!'
+    const line = res.ok && res.data?.text ? res.data.text : 'Hey! Watch the visor!'
     void speakPetLine(line)
   }
 

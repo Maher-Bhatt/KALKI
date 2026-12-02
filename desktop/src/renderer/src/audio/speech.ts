@@ -266,6 +266,8 @@ export function createSpeechQueue(
   }
 }
 
+let soloPlayback: Playback | null = null
+
 /** null when muted or when KALKI's voice isn't available; the caller just shows text. */
 export async function speak(
   text: string,
@@ -275,8 +277,15 @@ export async function speak(
   if (opts.muted || (opts.volume ?? 100) <= 0) return null
   const clean = speakable(text)
   if (!clean) return null
+  soloPlayback?.stop()
+  soloPlayback = null
   const ctx = await getSharedSpeechContext(opts)
   const buffer = await fetchDecodedSpeech(ctx, clean)
   if (!buffer) return null
-  return playBufferOnContext(ctx, buffer, onLevel, opts, false)
+  const pb = playBufferOnContext(ctx, buffer, onLevel, opts, false)
+  soloPlayback = pb
+  void pb.done.finally(() => {
+    if (soloPlayback === pb) soloPlayback = null
+  })
+  return pb
 }

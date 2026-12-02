@@ -1,179 +1,216 @@
 /**
- * KALKI's desktop companion — original Kuro-Ember Streetwear Cyber-Cat wearing
- * an oversized charcoal hoodie, amber tech goggles raised over the hood, sleek wire
- * glasses, animated cat ears & tail, and sneakers. Pure SVG + CSS keyframes.
+ * KALKI's Pearl-White & Obsidian Chibi Sentinel Robot companion:
+ * - Matte pearl-ceramic chassis & rounded sentinel helmet
+ * - Glossy obsidian OLED visor with expressive glowing warm-amber eyes & audio EQ
+ * - Signature glowing amber ear-cup headphones & top signal antenna
+ * - Miniature illuminated laptop during `work` / `think`, lounge chair during `sit-chair`
+ * - Zero wide blur filters so transparent desktop bounds stay crystal-clear on light windows
  */
 import type { CSSProperties } from 'react'
+import './pet.css'
 
 export type Pose =
-  | 'idle' | 'look-left' | 'look-right' | 'clean' | 'stretch' | 'sleep' | 'wake'
-  | 'wave' | 'listen' | 'think' | 'speak' | 'walk' | 'drag' | 'drop' | 'annoyed' | 'rage' | 'happy' | 'sad' | 'enter'
-  | 'dance' | 'celebrate' | 'work' | 'dash' | 'point' | 'inspect' | 'nod' | 'smirk'
-  | 'sit-chair' | 'perch' | 'teleport-out' | 'teleport-in' | 'peek'
+  | 'idle'
+  | 'look-left'
+  | 'look-right'
+  | 'clean'
+  | 'stretch'
+  | 'sleep'
+  | 'wake'
+  | 'wave'
+  | 'listen'
+  | 'think'
+  | 'speak'
+  | 'walk'
+  | 'drag'
+  | 'drop'
+  | 'annoyed'
+  | 'rage'
+  | 'happy'
+  | 'sad'
+  | 'enter'
+  | 'dance'
+  | 'celebrate'
+  | 'work'
+  | 'dash'
+  | 'point'
+  | 'inspect'
+  | 'nod'
+  | 'smirk'
+  | 'sit-chair'
+  | 'perch'
+  | 'teleport-out'
+  | 'teleport-in'
+  | 'peek'
 
-type Face = 'open' | 'happy' | 'sleep' | 'blink' | 'listen' | 'think' | 'surprised' | 'annoyed' | 'rage' | 'sad' | 'squint' | 'smirk'
+const AMBER = '#f59e0b'
+const AMBER_BRIGHT = '#fbe0a6'
+const AMBER_HOT = '#fff1cc'
+const PEARL_LIGHT = '#ffffff'
+const PEARL_MID = '#ece8df'
+const PEARL_SHADE = '#cfc8ba'
+const OBSIDIAN = '#0a0c12'
+const VISOR_DARK = '#06080e'
+const JOINT_DARK = '#181c28'
 
-const FACE: Record<Pose, Face> = {
-  idle: 'open',
-  'look-left': 'open',
-  'look-right': 'open',
-  clean: 'squint',
-  stretch: 'happy',
-  sleep: 'sleep',
-  wake: 'blink',
-  wave: 'happy',
-  listen: 'listen',
-  think: 'think',
-  speak: 'open',
-  walk: 'open',
-  drag: 'surprised',
-  drop: 'blink',
-  annoyed: 'annoyed',
-  rage: 'rage',
-  happy: 'happy',
-  sad: 'sad',
-  enter: 'happy',
-  dance: 'happy',
-  celebrate: 'happy',
-  work: 'think',
-  dash: 'surprised',
-  point: 'happy',
-  inspect: 'think',
-  nod: 'happy',
-  smirk: 'smirk',
-  'sit-chair': 'happy',
-  perch: 'open',
-  'teleport-out': 'surprised',
-  'teleport-in': 'happy',
-  peek: 'smirk',
-}
+function VisorEyes({
+  pose,
+  mouth,
+}: {
+  pose: Pose
+  mouth: number
+}) {
+  const active = Math.max(0, Math.min(1, mouth))
+  const happySet =
+    pose === 'happy' || pose === 'celebrate' || pose === 'wave' || pose === 'dance' || pose === 'wake'
 
-const AMBER = '#f7c873'
-const AMBER_BRIGHT = '#fff2d2'
-const CORAL = '#e98052'
-const FUR_CREAM = '#f3e7d7'
-const FUR_SHADE = '#d9cab6'
-
-function CatEye({ face, side }: { face: Face; side: 'l' | 'r' }) {
-  const cx = side === 'l' ? 84 : 116
-  const cy = 67
-  if (face === 'sleep') {
-    return <path d={`M ${cx - 7} ${cy + 2} Q ${cx} ${cy + 6.5} ${cx + 7} ${cy + 2}`} fill="none" stroke="#241b17" strokeWidth="2.6" strokeLinecap="round" />
-  }
-  if (face === 'blink') {
-    return <line x1={cx - 7} y1={cy + 1.5} x2={cx + 7} y2={cy + 1.5} stroke="#241b17" strokeWidth="2.8" strokeLinecap="round" />
-  }
-  if (face === 'happy') {
-    return <path d={`M ${cx - 6.8} ${cy + 3} Q ${cx} ${cy - 5} ${cx + 6.8} ${cy + 3}`} fill="none" stroke="#261b14" strokeWidth="2.8" strokeLinecap="round" />
-  }
-  if (face === 'squint') {
+  if (pose === 'sleep') {
     return (
-      <path
-        d={side === 'l'
-          ? `M ${cx - 6.5} ${cy} L ${cx + 5.5} ${cy + 2.4} L ${cx - 6.5} ${cy + 4.4}`
-          : `M ${cx + 6.5} ${cy} L ${cx - 5.5} ${cy + 2.4} L ${cx + 6.5} ${cy + 4.4}`}
-        fill="none" stroke="#261b14" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"
-      />
-    )
-  }
-  if (face === 'sad') {
-    return (
-      <g>
+      <g className="mascot-visor-eyes">
         <path
-          d={side === 'l'
-            ? `M ${cx - 6.5} ${cy + 2.5} Q ${cx} ${cy - 1.5} ${cx + 6} ${cy - 0.5}`
-            : `M ${cx - 6} ${cy - 0.5} Q ${cx} ${cy - 1.5} ${cx + 6.5} ${cy + 2.5}`}
-          fill="none" stroke="#241b17" strokeWidth="2.4" strokeLinecap="round"
+          d="M 70 77 Q 79 84 88 77"
+          fill="none"
+          stroke={AMBER}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          opacity="0.72"
         />
-        <ellipse cx={cx} cy={cy + 3.5} rx={4.2} ry={3.2} fill="#1f1814" />
-      </g>
-    )
-  }
-  if (face === 'annoyed' || face === 'rage') {
-    const glow = face === 'rage' ? '#ff4d4d' : '#f59e0b'
-    return (
-      <g>
         <path
-          d={side === 'l'
-            ? `M ${cx - 7.5} ${cy - 4.2} L ${cx + 7.2} ${cy - 0.3} L ${cx + 6.5} ${cy + 4.4} Q ${cx} ${cy + 6.2} ${cx - 7.2} ${cy + 3.0} Z`
-            : `M ${cx + 7.5} ${cy - 4.2} L ${cx - 7.2} ${cy - 0.3} L ${cx - 6.5} ${cy + 4.4} Q ${cx} ${cy + 6.2} ${cx + 7.2} ${cy + 3.0} Z`}
-          fill="#1b1111"
+          d="M 112 77 Q 121 84 130 77"
+          fill="none"
+          stroke={AMBER}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          opacity="0.72"
         />
-        <ellipse cx={cx + (side === 'l' ? 1 : -1)} cy={cy + 2} rx="2.1" ry="3.2" fill={glow} />
-        <circle cx={cx + (side === 'l' ? 1 : -1)} cy={cy + 1.2} r="1" fill="#fff7e6" />
-      </g>
-    )
-  }
-  if (face === 'smirk') {
-    return side === 'r' ? (
-      <g>
-        <ellipse className="mascot-eye" cx={cx} cy={cy - 1} rx="6" ry="7.2" fill="#1b1512" />
-        <ellipse cx={cx} cy={cy + 0.5} rx="3.4" ry="4.8" fill="url(#kCatIris)" />
-        <circle cx={cx - 1.6} cy={cy - 2.6} r="1.9" fill="#ffffff" />
-      </g>
-    ) : (
-      <g>
-        <path d={`M ${cx - 7} ${cy - 1.8} L ${cx + 6.8} ${cy - 0.2} L ${cx + 6.2} ${cy + 3.8} Q ${cx} ${cy + 5} ${cx - 6.4} ${cy + 2.8} Z`} fill="#1b1512" />
-        <circle cx={cx + 0.8} cy={cy + 1} r="1.6" fill={AMBER} />
+        <line x1="94" y1="90" x2="106" y2="90" stroke={AMBER} strokeWidth="1.8" strokeLinecap="round" opacity="0.4" />
       </g>
     )
   }
 
-  const dy = face === 'think' && side === 'l' ? -1.4 : 0
-  const rx = face === 'surprised' ? 6.6 : 6.0
-  const ry = face === 'surprised' ? 7.8 : face === 'think' && side === 'r' ? 5.2 : 7.0
+  if (pose === 'rage' || pose === 'annoyed') {
+    const color = pose === 'rage' ? '#ef4444' : '#f97316'
+    return (
+      <g className="mascot-visor-eyes">
+        <path d="M 69 70 L 89 77 L 75 83" fill="none" stroke={color} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M 131 70 L 111 77 L 125 83" fill="none" stroke={color} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M 88 92 L 94 89 L 100 92 L 106 89 L 112 92" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    )
+  }
+
+  if (pose === 'sad') {
+    return (
+      <g className="mascot-visor-eyes">
+        <path d="M 70 79 Q 79 72 88 78" fill="none" stroke={AMBER} strokeWidth="3.2" strokeLinecap="round" opacity="0.82" />
+        <path d="M 112 78 Q 121 72 130 79" fill="none" stroke={AMBER} strokeWidth="3.2" strokeLinecap="round" opacity="0.82" />
+        <path d="M 91 92 Q 100 86 109 92" fill="none" stroke={AMBER} strokeWidth="2.2" strokeLinecap="round" opacity="0.7" />
+      </g>
+    )
+  }
+
+  if (happySet) {
+    return (
+      <g className="mascot-visor-eyes">
+        <path
+          d="M 69 79 Q 79 67 89 79"
+          fill="none"
+          stroke={AMBER_HOT}
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 111 79 Q 121 67 131 79"
+          fill="none"
+          stroke={AMBER_HOT}
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 92 89 Q 100 96 108 89"
+          fill="none"
+          stroke={AMBER_BRIGHT}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+      </g>
+    )
+  }
+
+  if (pose === 'smirk') {
+    return (
+      <g className="mascot-visor-eyes">
+        <rect x="73" y="68" width="11" height="16" rx="5.5" fill={AMBER_HOT} />
+        <path d="M 112 76 Q 121 69 130 76" fill="none" stroke={AMBER_HOT} strokeWidth="3.6" strokeLinecap="round" />
+        <path d="M 93 90 Q 103 95 111 87" fill="none" stroke={AMBER_BRIGHT} strokeWidth="2.4" strokeLinecap="round" />
+      </g>
+    )
+  }
+
+  if (pose === 'speak') {
+    const heights = [4, 7, 11, 14, 11, 7, 4]
+    return (
+      <g className="mascot-visor-eyes">
+        <rect x="74" y="64" width="9.5" height="13" rx="4.75" fill={AMBER_HOT} />
+        <rect x="116.5" y="64" width="9.5" height="13" rx="4.75" fill={AMBER_HOT} />
+        {/* Audio-reactive visor EQ bars */}
+        <g transform="translate(81, 88)">
+          {heights.map((h, i) => {
+            const barH = Math.max(2.5, h * (0.28 + active * 0.72))
+            return (
+              <rect
+                key={i}
+                x={i * 6}
+                y={6 - barH / 2}
+                width="3"
+                height={barH}
+                rx="1.5"
+                fill={AMBER_BRIGHT}
+              />
+            )
+          })}
+        </g>
+      </g>
+    )
+  }
+
+  // Focused, listening, looking, work, or calm default OLED eyes.
+  const lookShift = pose === 'look-left' ? -5 : pose === 'look-right' ? 5 : 0
+  const eyeH = pose === 'work' || pose === 'think' ? 11.5 : pose === 'listen' ? 17.5 : 15
+  const eyeY = pose === 'work' || pose === 'think' ? 70 : 67
+
   return (
-    <g>
-      <ellipse className="mascot-eye" cx={cx} cy={cy + dy} rx={rx} ry={ry} fill="#1b1512" />
-      <ellipse cx={cx} cy={cy + dy + 0.6} rx={rx * 0.62} ry={ry * 0.72} fill="url(#kCatIris)" />
-      <ellipse cx={cx} cy={cy + dy + 0.7} rx={face === 'surprised' ? 1.7 : 1.4} ry={ry * 0.56} fill="#140f0c" />
-      <circle cx={cx - 1.8} cy={cy + dy - 2.3} r="2.0" fill="#ffffff" opacity="0.95" />
-      <circle cx={cx + 1.8} cy={cy + dy + 2.0} r="1.0" fill="#ffffff" opacity="0.6" />
+    <g className="mascot-visor-eyes mascot-blink" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+      <g className="mascot-gaze" transform={`translate(${lookShift}, 0)`}>
+        <rect x="73" y={eyeY} width="11" height={eyeH} rx="5.5" fill={AMBER_HOT} />
+        <rect x="116" y={eyeY} width="11" height={eyeH} rx="5.5" fill={AMBER_HOT} />
+        <circle cx="76.5" cy={eyeY + 3.5} r="1.6" fill="#ffffff" opacity="0.85" />
+        <circle cx="119.5" cy={eyeY + 3.5} r="1.6" fill="#ffffff" opacity="0.85" />
+      </g>
+      {pose === 'listen' ? (
+        <circle cx="100" cy="91" r="2.6" fill={AMBER_BRIGHT} />
+      ) : (
+        <path
+          d="M 94 90 Q 100 94 106 90"
+          fill="none"
+          stroke={AMBER}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          opacity="0.85"
+        />
+      )}
     </g>
   )
 }
 
-function CatMouth({ pose, mouth }: { pose: Pose; mouth: number }) {
-  if (pose === 'speak') {
-    const k = Math.max(0.18, Math.min(1, mouth))
-    const openH = 2.5 + k * 7.5
-    return (
-      <g>
-        <ellipse cx="100" cy={84 + openH * 0.35} rx={4.6 + k * 1.4} ry={openH} fill="#36181c" stroke="#241b17" strokeWidth="1.5" />
-        <ellipse cx="100" cy={84 + openH * 0.65} rx="3.1" ry={Math.max(1.2, openH * 0.42)} fill="#f28482" />
-      </g>
-    )
-  }
-  if (pose === 'smirk') {
-    return <path d="M 93 84.5 Q 100 87 108 82" fill="none" stroke="#2a1f1a" strokeWidth="2.1" strokeLinecap="round" />
-  }
-  if (pose === 'rage') {
-    return (
-      <g>
-        <path d="M 91 86.5 Q 100 80.5 109 86.5" fill="#471316" stroke="#2a1f1a" strokeWidth="2.1" strokeLinecap="round" />
-        <polygon points="94,85 96,87.5 98,84.5" fill="#fffaf0" />
-        <polygon points="102,84.5 104,87.5 106,85" fill="#fffaf0" />
-      </g>
-    )
-  }
-  if (pose === 'sad' || pose === 'annoyed') {
-    return <path d="M 94 86.5 Q 100 83 106 86.5" fill="none" stroke="#2a1f1a" strokeWidth="2.0" strokeLinecap="round" />
-  }
-  if (pose === 'listen') {
-    return <circle cx="100" cy="84.5" r="2.3" fill="#2a1f1a" />
-  }
-  // Classic cute cat ":3" mouth
-  return (
-    <path
-      d={pose === 'happy' || pose === 'dance' || pose === 'celebrate' || pose === 'sit-chair'
-        ? 'M 92 83 Q 96 87 100 83 Q 104 87 108 83'
-        : 'M 93.5 83.2 Q 96.8 85.8 100 83.2 Q 103.2 85.8 106.5 83.2'}
-      fill="none" stroke="#2a1f1a" strokeWidth="2.0" strokeLinecap="round" strokeLinejoin="round"
-    />
-  )
-}
-
-export function Mascot({ pose, mouth = 0, tilt = 0, facing = 1, size = 120, headOnly = false }: {
+export function Mascot({
+  pose,
+  mouth = 0,
+  tilt = 0,
+  facing = 1,
+  size = 120,
+  headOnly = false,
+}: {
   pose: Pose
   mouth?: number
   tilt?: number
@@ -181,265 +218,234 @@ export function Mascot({ pose, mouth = 0, tilt = 0, facing = 1, size = 120, head
   size?: number
   headOnly?: boolean
 }) {
-  const face = FACE[pose] ?? 'open'
-  const style = {
-    '--tilt': `${tilt}deg`,
-    '--facing': facing,
-    width: size,
-    height: headOnly ? size * (112 / 148) : size * 1.15,
-  } as CSSProperties
-  const level = pose === 'speak' ? Math.min(1, Math.max(0, mouth)) : 0
-  const showPhones = pose === 'dance' || pose === 'celebrate'
-  const showPortal = pose === 'teleport-out' || pose === 'teleport-in'
+  const showLaptop = pose === 'work' || pose === 'think'
   const showChair = pose === 'sit-chair'
+  const showPortal = pose === 'teleport-out' || pose === 'teleport-in' || pose === 'enter'
+  const isAngry = pose === 'rage' || pose === 'annoyed'
+  const isDancing = pose === 'dance' || pose === 'listen' || pose === 'speak'
+
+  const style: CSSProperties = {
+    width: size,
+    height: headOnly ? size * 0.76 : size * 1.15,
+    ['--tilt' as string]: `${tilt}deg`,
+    ['--facing' as string]: facing,
+  }
 
   return (
-    <svg viewBox={headOnly ? '26 4 148 112' : '0 0 200 230'} className={`mascot pose-${pose}${headOnly ? ' head-only' : ''}`} style={style} aria-hidden="true">
+    <svg
+      viewBox={headOnly ? '24 2 152 114' : '0 0 200 230'}
+      className={`mascot pose-${pose}${headOnly ? ' head-only' : ''}`}
+      style={style}
+      aria-hidden="true"
+    >
       <defs>
-        <linearGradient id="kHoodGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#2e3548" />
-          <stop offset="55%" stopColor="#1d2231" />
-          <stop offset="100%" stopColor="#12151f" />
-        </linearGradient>
-        <linearGradient id="kHoodInner" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#141824" />
-          <stop offset="100%" stopColor="#232838" />
-        </linearGradient>
-        <linearGradient id="kPantsGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#24293d" />
-          <stop offset="100%" stopColor="#151824" />
-        </linearGradient>
-        <linearGradient id="kGoggleLens" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#ffe7a8" />
-          <stop offset="50%" stopColor="#f59e0b" />
-          <stop offset="100%" stopColor="#d97706" />
-        </linearGradient>
-        <linearGradient id="kCatIris" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#fff0b8" />
-          <stop offset="55%" stopColor="#f59e0b" />
-          <stop offset="100%" stopColor="#b45309" />
-        </linearGradient>
-        <radialGradient id="kPortalGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#ffe3a3" stopOpacity="0.95" />
-          <stop offset="55%" stopColor="#8b5cf6" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
+        <radialGradient id="mk-bot-pearl" cx="38%" cy="30%" r="72%">
+          <stop offset="0%" stopColor={PEARL_LIGHT} />
+          <stop offset="68%" stopColor={PEARL_MID} />
+          <stop offset="100%" stopColor={PEARL_SHADE} />
         </radialGradient>
+        <linearGradient id="mk-bot-visor" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#121622" />
+          <stop offset="45%" stopColor={VISOR_DARK} />
+          <stop offset="100%" stopColor="#05060a" />
+        </linearGradient>
+        <radialGradient id="mk-bot-amber" cx="50%" cy="45%" r="55%">
+          <stop offset="0%" stopColor={AMBER_HOT} />
+          <stop offset="55%" stopColor={AMBER_BRIGHT} />
+          <stop offset="100%" stopColor={AMBER} />
+        </radialGradient>
+        <linearGradient id="mk-bot-laptop" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#f5f2eb" />
+          <stop offset="100%" stopColor="#d4cdc0" />
+        </linearGradient>
+        <linearGradient id="mk-bot-screen" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#1b2234" />
+          <stop offset="100%" stopColor="#090c14" />
+        </linearGradient>
       </defs>
 
-      {/* Ground contact shadow & portal ring */}
       {!headOnly && (
         <>
-          <ellipse className="mascot-shadow" cx="100" cy="212" rx="44" ry="8" fill="rgba(0,0,0,0.34)" />
+          <ellipse className="mascot-shadow" cx="100" cy="203" rx="30" ry="4.5" fill="rgba(0,0,0,0.26)" />
           {showPortal && (
             <g className="mascot-portal">
-              <ellipse cx="100" cy="204" rx="52" ry="13" fill="url(#kPortalGrad)" />
-              <ellipse cx="100" cy="204" rx="48" ry="11" fill="none" stroke={AMBER_BRIGHT} strokeWidth="2.4" strokeDasharray="10 6" />
-              <ellipse cx="100" cy="204" rx="34" ry="7.5" fill="none" stroke="#c4b5fd" strokeWidth="1.6" />
+              <ellipse cx="100" cy="206" rx="42" ry="9" fill="none" stroke={AMBER} strokeWidth="2.2" opacity="0.85" />
+              <ellipse cx="100" cy="206" rx="28" ry="5.5" fill="none" stroke={AMBER_BRIGHT} strokeWidth="1.6" strokeDasharray="6 4" />
             </g>
           )}
         </>
       )}
 
       <g className="mascot-actor">
-        {/* Cyber lounge chair behind character when lounging */}
         {!headOnly && showChair && (
           <g className="mascot-chair">
-            <rect x="64" y="100" width="72" height="62" rx="18" fill="#181c28" stroke="rgba(255,255,255,0.16)" strokeWidth="1.4" />
-            <rect x="70" y="106" width="60" height="44" rx="12" fill="#232838" />
-            <rect x="56" y="156" width="88" height="16" rx="8" fill="#1a1f2c" stroke="rgba(247,200,115,0.35)" strokeWidth="1.2" />
-            <line x1="100" y1="172" x2="100" y2="202" stroke="#64748b" strokeWidth="6" strokeLinecap="round" />
-            <path d="M 72 204 L 128 204" stroke="#94a3b8" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="72" cy="206" r="4" fill="#475569" />
-            <circle cx="128" cy="206" r="4" fill="#475569" />
+            <rect x="60" y="132" width="80" height="58" rx="16" fill={JOINT_DARK} stroke={AMBER} strokeWidth="1.2" opacity="0.92" />
+            <rect x="52" y="160" width="12" height="28" rx="6" fill={JOINT_DARK} stroke={AMBER} strokeWidth="1" />
+            <rect x="136" y="160" width="12" height="28" rx="6" fill={JOINT_DARK} stroke={AMBER} strokeWidth="1" />
+            <line x1="100" y1="190" x2="100" y2="206" stroke="#30374a" strokeWidth="5" />
+            <ellipse cx="100" cy="208" rx="24" ry="4" fill="#232938" />
           </g>
         )}
 
-        {/* Articulated Cat Tail */}
-        {!headOnly && (
-          <g className="mascot-tail">
-            <path
-              d="M 67 166 C 42 162 28 142 36 122 C 41 109 53 113 49 124 C 45 134 52 148 70 153"
-              fill="none" stroke="#2b2625" strokeWidth="10" strokeLinecap="round"
-            />
-            <path
-              d="M 36 122 C 39 114 47 113 49 121"
-              fill="none" stroke={AMBER} strokeWidth="9.5" strokeLinecap="round"
-            />
-          </g>
-        )}
-
-        {/* Torso, Hoodie, Sleeves & Sneakers */}
         {!headOnly && (
           <g className="mascot-body">
-            {/* Feet / Sneakers */}
+            {/* Dark articulated neck & lower waist core */}
+            <rect x="82" y="109" width="36" height="14" rx="7" fill={JOINT_DARK} />
+
+            {/* Left & Right boots behind/under torso */}
             <g className="mascot-feet">
-              <g className="mascot-foot-l">
-                <rect x="73" y="168" width="20" height="24" rx="8" fill="url(#kPantsGrad)" />
-                <path d="M 67 192 Q 70 185 95 186 L 95 198 Q 81 200 67 197 Z" fill="#1b1f2d" stroke="rgba(255,255,255,0.18)" strokeWidth="1.1" />
-                <path d="M 68 196 L 94 196" stroke={AMBER} strokeWidth="2.4" strokeLinecap="round" />
+              <g className="mascot-foot-l" style={{ transformOrigin: '83px 186px' }}>
+                <ellipse cx="81" cy="193" rx="14" ry="10.5" fill="url(#mk-bot-pearl)" stroke={PEARL_SHADE} strokeWidth="1" />
+                <path d="M 69 197 Q 81 203 93 197" fill={JOINT_DARK} />
               </g>
-              <g className="mascot-foot-r">
-                <rect x="107" y="168" width="20" height="24" rx="8" fill="url(#kPantsGrad)" />
-                <path d="M 105 186 Q 130 185 133 192 L 133 197 Q 119 200 105 198 Z" fill="#1b1f2d" stroke="rgba(255,255,255,0.18)" strokeWidth="1.1" />
-                <path d="M 106 196 L 132 196" stroke={AMBER} strokeWidth="2.4" strokeLinecap="round" />
+              <g className="mascot-foot-r" style={{ transformOrigin: '117px 186px' }}>
+                <ellipse cx="119" cy="193" rx="14" ry="10.5" fill="url(#mk-bot-pearl)" stroke={PEARL_SHADE} strokeWidth="1" />
+                <path d="M 107 197 Q 119 203 131 197" fill={JOINT_DARK} />
               </g>
             </g>
 
-            {/* Left Hoodie Sleeve + Paw */}
-            <g className="mascot-arm mascot-arm-l">
-              <path d="M 65 112 Q 44 126 44 152 Q 44 162 56 162 Q 66 161 68 134 Z" fill="url(#kHoodGrad)" stroke="rgba(255,255,255,0.14)" strokeWidth="1.2" />
-              <ellipse cx="52" cy="161" rx="7.5" ry="6.5" fill={FUR_CREAM} stroke="#2a1f1a" strokeWidth="1.2" />
-            </g>
+            {/* Plump pearl-ceramic torso shell */}
+            <path
+              d="M 71 120 C 64 134, 65 170, 77 180 Q 100 188, 123 180 C 135 170, 136 134, 129 120 Q 100 115, 71 120 Z"
+              fill="url(#mk-bot-pearl)"
+              stroke={PEARL_SHADE}
+              strokeWidth="1.2"
+            />
+            {/* Minimalist seam & eclipse chest core */}
+            <path d="M 74 132 Q 100 137 126 132" fill="none" stroke="#dbd4c7" strokeWidth="1" />
+            <circle cx="100" cy="152" r="8" fill={OBSIDIAN} stroke={isAngry ? '#ef4444' : AMBER_BRIGHT} strokeWidth="1.8" />
+            <circle cx="100" cy="152" r="3.6" fill={isAngry ? '#ef4444' : AMBER} />
 
-            {/* Right Hoodie Sleeve + Paw (plus coffee mug in sit-chair / glint in clean!) */}
-            <g className="mascot-arm mascot-arm-r">
-              <path d="M 135 112 Q 156 126 156 152 Q 156 162 144 162 Q 134 161 132 134 Z" fill="url(#kHoodGrad)" stroke="rgba(255,255,255,0.14)" strokeWidth="1.2" />
-              <ellipse cx="148" cy="161" rx="7.5" ry="6.5" fill={FUR_CREAM} stroke="#2a1f1a" strokeWidth="1.2" />
+            {/* Plump articulated arms */}
+            <g className="mascot-arm mascot-arm-l" style={{ transformOrigin: '67px 134px' }}>
+              <circle cx="67" cy="134" r="6" fill={JOINT_DARK} />
+              <path
+                d="M 65 134 C 50 138, 46 156, 56 164 C 62 168, 70 162, 68 152 Z"
+                fill="url(#mk-bot-pearl)"
+                stroke={PEARL_SHADE}
+                strokeWidth="1"
+              />
+            </g>
+            <g className="mascot-arm mascot-arm-r" style={{ transformOrigin: '133px 134px' }}>
+              <circle cx="133" cy="134" r="6" fill={JOINT_DARK} />
+              <path
+                d="M 135 134 C 150 138, 154 156, 144 164 C 138 168, 130 162, 132 152 Z"
+                fill="url(#mk-bot-pearl)"
+                stroke={PEARL_SHADE}
+                strokeWidth="1"
+              />
               {showChair && (
-                <g transform="translate(142, 138)">
-                  <rect x="0" y="6" width="16" height="16" rx="3.5" fill="#f8fafc" stroke="#334155" strokeWidth="1.4" />
-                  <path d="M 16 10 Q 21 10 21 14 Q 21 18 16 18" fill="none" stroke="#f8fafc" strokeWidth="2.2" />
-                  <path className="mascot-steam" d="M 5 3 Q 3 -2 6 -5 M 11 3 Q 13 -2 10 -5" fill="none" stroke={AMBER_BRIGHT} strokeWidth="1.6" strokeLinecap="round" />
+                <g transform="translate(138, 147)">
+                  <rect x="0" y="3" width="14" height="14" rx="3" fill="#2a241f" stroke={AMBER_BRIGHT} strokeWidth="1.1" />
+                  <path className="mascot-steam" d="M 5 1 Q 3 -4 6 -7 M 10 1 Q 12 -4 9 -7" fill="none" stroke={AMBER_BRIGHT} strokeWidth="1.5" strokeLinecap="round" />
                 </g>
               )}
             </g>
 
-            {/* Streetwear Hoodie Torso */}
-            <path d="M 63 114 Q 63 102 100 102 Q 137 102 137 114 L 140 166 Q 139 175 100 175 Q 61 175 60 166 Z" fill="url(#kHoodGrad)" stroke="rgba(255,255,255,0.16)" strokeWidth="1.3" />
-            {/* Kangaroo pocket */}
-            <path d="M 74 146 L 126 146 L 130 165 Q 100 168 70 165 Z" fill="#171b27" stroke="rgba(255,255,255,0.09)" strokeWidth="1.1" />
-            {/* Ember K emblem */}
-            <path d="M 96 125 L 96 136 M 104 125 L 97 130.5 L 105 136" fill="none" stroke={AMBER} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            {/* Hoodie drawstrings */}
-            <path d="M 88 106 L 86 129" stroke={CORAL} strokeWidth="2.8" strokeLinecap="round" />
-            <path d="M 112 106 L 114 129" stroke={CORAL} strokeWidth="2.8" strokeLinecap="round" />
-            <circle cx="86" cy="130" r="2.2" fill={AMBER_BRIGHT} />
-            <circle cx="114" cy="130" r="2.2" fill={AMBER_BRIGHT} />
-          </g>
-        )}
-
-        {/* Sculpted Hooded Cat Head + Ears + Tech Goggles + Glasses */}
-        <g className="mascot-head">
-          {/* Outer Hoodie Back Collar */}
-          <ellipse cx="100" cy="64" rx="56" ry="50" fill="url(#kHoodGrad)" stroke="rgba(255,255,255,0.16)" strokeWidth="1.4" />
-
-          {/* Pointed Cat Ears poking through Hoodie */}
-          <g className="mascot-ear mascot-ear-l">
-            <path d="M 55 34 L 44 6 L 78 22 Z" fill="#2c2522" stroke="rgba(255,255,255,0.18)" strokeWidth="1.3" strokeLinejoin="round" />
-            <path d="M 57 30 L 50 13 L 71 23 Z" fill="#f3a683" opacity="0.88" />
-          </g>
-          <g className="mascot-ear mascot-ear-r">
-            <path d="M 145 34 L 156 6 L 122 22 Z" fill="#2c2522" stroke="rgba(255,255,255,0.18)" strokeWidth="1.3" strokeLinejoin="round" />
-            <path d="M 143 30 L 150 13 L 129 23 Z" fill="#f3a683" opacity="0.88" />
-          </g>
-
-          {/* Dark Hood Opening Ring + Face Fur Cushion */}
-          <ellipse cx="100" cy="68" rx="46" ry="40" fill="url(#kHoodInner)" stroke="rgba(247,200,115,0.22)" strokeWidth="1.4" />
-          <ellipse cx="100" cy="70" rx="40" ry="34" fill={FUR_CREAM} stroke={FUR_SHADE} strokeWidth="1.5" />
-
-          {/* Cheek Fur Tufts */}
-          <path d="M 60 66 L 54 71 L 61 75" fill={FUR_CREAM} />
-          <path d="M 140 66 L 146 71 L 139 75" fill={FUR_CREAM} />
-
-          {/* Soft Cheek Blush */}
-          <ellipse cx="70" cy="78" rx="5.2" ry="2.6" fill={CORAL} opacity={face === 'happy' || pose === 'dance' || pose === 'sit-chair' ? 0.42 : 0.2} />
-          <ellipse cx="130" cy="78" rx="5.2" ry="2.6" fill={CORAL} opacity={face === 'happy' || pose === 'dance' || pose === 'sit-chair' ? 0.42 : 0.2} />
-
-          {/* Whiskers */}
-          <g stroke="#8c7a6b" strokeWidth="1.5" strokeLinecap="round" opacity="0.72">
-            <line x1="56" y1="73" x2="69" y2="75" />
-            <line x1="55" y1="80" x2="69" y2="79" />
-            <line x1="144" y1="73" x2="131" y2="75" />
-            <line x1="145" y1="80" x2="131" y2="79" />
-          </g>
-
-          {/* Gaze Group: Cat Eyes + Tiny Pink Nose + Mouth + Round Wire Glasses */}
-          <g className="mascot-gaze">
-            <CatEye face={face} side="l" />
-            <CatEye face={face} side="r" />
-
-            {/* Sleek Titanium Wire-Frame Round Glasses */}
-            <g className="mascot-glasses">
-              <circle cx="84" cy="67" r="11.5" fill="rgba(255,248,230,0.09)" stroke="#384152" strokeWidth="2.1" />
-              <circle cx="116" cy="67" r="11.5" fill="rgba(255,248,230,0.09)" stroke="#384152" strokeWidth="2.1" />
-              <path d="M 95.5 66 Q 100 63.5 104.5 66" fill="none" stroke="#384152" strokeWidth="2.1" strokeLinecap="round" />
-              <line x1="65" y1="65" x2="72.5" y2="66.5" stroke="#384152" strokeWidth="2" strokeLinecap="round" />
-              <line x1="135" y1="65" x2="127.5" y2="66.5" stroke="#384152" strokeWidth="2" strokeLinecap="round" />
-              {/* Specular reflection streaks */}
-              <path d="M 78 60 L 82 58" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" opacity="0.65" />
-              <path d="M 110 60 L 114 58" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" opacity="0.65" />
-            </g>
-
-            {/* Cute Feline Triangle Nose & Animated Mouth */}
-            <path d="M 97.2 76.5 L 102.8 76.5 L 100 79.8 Z" fill="#e07a5f" />
-            <CatMouth pose={pose} mouth={level} />
-          </g>
-
-          {/* Signature Forehead Cyberpunk Tech Goggles on Hood Brim */}
-          <g className="mascot-goggles">
-            {/* Elastic side strap */}
-            <path d="M 48 44 Q 100 32 152 44" fill="none" stroke="#0f172a" strokeWidth="5.5" strokeLinecap="round" />
-            {/* Left & Right Dual Goggle Housings */}
-            <rect x="65" y="29" width="31" height="19" rx="9.5" fill="#181b26" stroke="#64748b" strokeWidth="1.8" />
-            <rect x="104" y="29" width="31" height="19" rx="9.5" fill="#181b26" stroke="#64748b" strokeWidth="1.8" />
-            <rect x="94" y="36" width="12" height="5" rx="2.5" fill="#475569" />
-            {/* Amber Glow Lenses */}
-            <rect x="69" y="32.5" width="23" height="12" rx="6" fill="url(#kGoggleLens)" />
-            <rect x="108" y="32.5" width="23" height="12" rx="6" fill="url(#kGoggleLens)" />
-            <path d="M 73 36 L 83 36" stroke="#fff9e6" strokeWidth="1.8" strokeLinecap="round" opacity="0.85" />
-            <path d="M 112 36 L 122 36" stroke="#fff9e6" strokeWidth="1.8" strokeLinecap="round" opacity="0.85" />
-          </g>
-
-          {/* Music Headphones when vibing/dancing */}
-          {showPhones && (
-            <g className="mascot-headphones">
-              <path d="M 43 66 C 43 16 157 16 157 66" fill="none" stroke="#c4b5fd" strokeWidth="4.2" strokeLinecap="round" />
-              <rect x="36" y="54" width="12" height="28" rx="6" fill="#7c3aed" stroke="#ede9fe" strokeWidth="1.3" />
-              <rect x="152" y="54" width="12" height="28" rx="6" fill="#7c3aed" stroke="#ede9fe" strokeWidth="1.3" />
-            </g>
-          )}
-        </g>
-
-        {/* Subtle Non-Obstructive Poses Badges (no speech cloud!) */}
-        {(pose === 'annoyed' || pose === 'rage') && (
-          <g>
-            {/* Comic anger vein pop near temple */}
-            <path d="M 134 44 L 138 40 M 134 40 L 138 44" stroke="none" />
-            <path
-              className="mascot-anger-mark"
-              d="M 134 43 Q 137 46 141 43 M 134 51 Q 137 48 141 51 M 133 44 Q 136 47 133 50 M 142 44 Q 139 47 142 50"
-              fill="none" stroke={pose === 'rage' ? '#ef4444' : '#f97316'} strokeWidth="2.2" strokeLinecap="round"
-            />
-            {pose === 'rage' && (
-              <g className="mascot-steam" fill="#ef4444" opacity="0.85">
-                <circle cx="52" cy="36" r="4.5" />
-                <circle cx="148" cy="32" r="5" />
+            {/* Miniature glowing laptop overlay when in coding/focus/thinking pose */}
+            {showLaptop && (
+              <g className="mascot-laptop">
+                {/* Base keyboard deck */}
+                <polygon points="62,175 138,175 144,185 56,185" fill="url(#mk-bot-laptop)" stroke="#b8b0a2" strokeWidth="1" />
+                <line x1="88" y1="180" x2="112" y2="180" stroke={AMBER} strokeWidth="1.4" opacity="0.7" />
+                {/* Hinged screen lid angled slightly open */}
+                <rect x="66" y="138" width="68" height="39" rx="5" fill="url(#mk-bot-laptop)" stroke="#bfb7a9" strokeWidth="1" />
+                <rect x="70" y="142" width="60" height="31" rx="3" fill="url(#mk-bot-screen)" />
+                {/* Glowing mini eclipse code lines on laptop screen */}
+                <circle cx="80" cy="151" r="3" fill="none" stroke={AMBER_BRIGHT} strokeWidth="1.3" />
+                <line x1="87" y1="150" x2="118" y2="150" stroke={AMBER_BRIGHT} strokeWidth="1.6" strokeLinecap="round" opacity="0.9" />
+                <line x1="76" y1="158" x2="110" y2="158" stroke="#6ee7b7" strokeWidth="1.5" strokeLinecap="round" opacity="0.85" />
+                <line x1="76" y1="164" x2="101" y2="164" stroke={AMBER} strokeWidth="1.5" strokeLinecap="round" opacity="0.8" />
+                <rect className="mascot-sparkle" x="106" y="162.5" width="7" height="3" rx="1" fill={AMBER_HOT} />
               </g>
             )}
           </g>
         )}
-        {pose === 'think' && (
-          <g fill={AMBER} opacity="0.9">
-            <circle className="mascot-dot mascot-dot-1" cx="155" cy="24" r="3" />
-            <circle className="mascot-dot mascot-dot-2" cx="166" cy="14" r="4" />
-            <circle className="mascot-dot mascot-dot-3" cx="179" cy="6" r="5" fill="#8b5cf6" />
+
+        {/* Chibi Sentinel Head + Glowing Headphones + Antenna */}
+        <g className="mascot-head" style={{ transformOrigin: '100px 78px' }}>
+          {/* Curved top titanium antenna & warm amber beacon tip */}
+          <path d="M 99 28 Q 98 18 103 13" fill="none" stroke={JOINT_DARK} strokeWidth="3.2" strokeLinecap="round" />
+          <circle
+            className={isDancing || pose === 'think' || pose === 'work' ? 'mascot-sparkle' : ''}
+            cx="103"
+            cy="12"
+            r="5.5"
+            fill={isAngry ? '#ef4444' : 'url(#mk-bot-amber)'}
+            stroke={PEARL_LIGHT}
+            strokeWidth="1"
+          />
+
+          {/* Matte headphone headband curving subtly over top helmet */}
+          <path
+            d="M 44 68 C 44 31, 156 31, 156 68"
+            fill="none"
+            stroke={JOINT_DARK}
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+
+          {/* Left & Right Glowing Amber Ear-Cup Headphones */}
+          <g className="mascot-ear mascot-ear-l" style={{ transformOrigin: '45px 72px' }}>
+            <rect x="34" y="57" width="16" height="30" rx="8" fill={JOINT_DARK} />
+            <circle cx="41" cy="72" r="9" fill="none" stroke={isAngry ? '#ef4444' : AMBER_BRIGHT} strokeWidth="2.8" />
+            <circle cx="41" cy="72" r="4.2" fill={isAngry ? '#ef4444' : AMBER} />
           </g>
-        )}
-        {pose === 'sleep' && (
-          <g fill={AMBER} fontSize="14" fontWeight="700" fontFamily="system-ui, sans-serif">
-            <text className="mascot-z mascot-z-1" x="150" y="34">z</text>
-            <text className="mascot-z mascot-z-2" x="163" y="21">Z</text>
+          <g className="mascot-ear mascot-ear-r" style={{ transformOrigin: '155px 72px' }}>
+            <rect x="150" y="57" width="16" height="30" rx="8" fill={JOINT_DARK} />
+            <circle cx="159" cy="72" r="9" fill="none" stroke={isAngry ? '#ef4444' : AMBER_BRIGHT} strokeWidth="2.8" />
+            <circle cx="159" cy="72" r="4.2" fill={isAngry ? '#ef4444' : AMBER} />
           </g>
-        )}
-        {pose === 'clean' && (
-          <g>
-            <path className="mascot-sparkle" d="M 134 50 L 136 55 L 141 57 L 136 59 L 134 64 L 132 59 L 127 57 L 132 55 Z" fill={AMBER_BRIGHT} />
-            <path className="mascot-sparkle" d="M 68 54 L 69.5 58 L 73 59.5 L 69.5 61 L 68 65 L 66.5 61 L 63 59.5 L 66.5 58 Z" fill={AMBER_BRIGHT} />
-          </g>
-        )}
-        {(pose === 'point' || pose === 'dash') && (
-          <path d="M 158 76 L 178 76 M 170 68 L 178 76 L 170 84" fill="none" stroke={AMBER_BRIGHT} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-        )}
+
+          {/* Rounded Pearl-White Sentinel Helmet */}
+          <ellipse cx="100" cy="72" rx="53" ry="43" fill="url(#mk-bot-pearl)" stroke={PEARL_SHADE} strokeWidth="1.4" />
+          {/* Glossy ceramic forehead highlight */}
+          <ellipse cx="86" cy="40" rx="22" ry="6.5" fill="#ffffff" opacity="0.68" />
+
+          {/* Obsidian OLED Glass Visor Frame */}
+          <path
+            d="M 55 57 Q 100 49 145 57 C 150 72, 146 93, 136 100 Q 100 108, 64 100 C 54 93, 50 72, 55 57 Z"
+            fill="url(#mk-bot-visor)"
+            stroke="#32384b"
+            strokeWidth="2"
+          />
+          {/* Subtle diagonal glass sheen across top-left of visor */}
+          <path
+            d="M 62 61 Q 84 55 112 58 L 96 67 Q 74 64 60 69 Z"
+            fill="#ffffff"
+            opacity="0.065"
+          />
+
+          {/* Live Dynamic Eyes & Mouth inside OLED Visor */}
+          <VisorEyes pose={pose} mouth={mouth} />
+
+          {/* Cheeky/Angry/Sleepy Overlays */}
+          {pose === 'rage' && (
+            <g className="mascot-anger-mark" stroke="#ef4444" strokeWidth="2.4" fill="none" strokeLinecap="round">
+              <path d="M 140 34 L 146 40 L 142 46" />
+              <path d="M 152 38 L 148 43 L 154 48" />
+            </g>
+          )}
+          {pose === 'think' && (
+            <g fill={AMBER_BRIGHT}>
+              <circle className="mascot-dot mascot-dot-1" cx="152" cy="30" r="2.8" />
+              <circle className="mascot-dot mascot-dot-2" cx="163" cy="20" r="3.6" />
+              <circle className="mascot-dot mascot-dot-3" cx="176" cy="11" r="4.4" />
+            </g>
+          )}
+          {pose === 'sleep' && (
+            <g fill={AMBER_BRIGHT} fontFamily="monospace" fontWeight="700" fontSize="14">
+              <text className="mascot-z mascot-z-1" x="148" y="34">z</text>
+              <text className="mascot-z mascot-z-2" x="161" y="21">Z</text>
+            </g>
+          )}
+          {(pose === 'happy' || pose === 'celebrate' || pose === 'clean') && (
+            <g>
+              <path className="mascot-sparkle" d="M 146 34 L 148 39 L 153 41 L 148 43 L 146 48 L 144 43 L 139 41 L 144 39 Z" fill={AMBER_BRIGHT} />
+              <path className="mascot-sparkle" d="M 52 38 L 53.5 42 L 57 43.5 L 53.5 45 L 52 49 L 50.5 45 L 47 43.5 L 50.5 42 Z" fill={AMBER_BRIGHT} />
+            </g>
+          )}
+        </g>
       </g>
     </svg>
   )
