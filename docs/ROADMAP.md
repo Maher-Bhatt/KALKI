@@ -91,10 +91,11 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and published `v2.0.0-beta.7` pre-release) + full KALKI Ecosystem Overhaul (12-tile Notch,
-  Designs Studio, Activities/Analytics, Discord/Telegram/Gmail/Calendar/Spotify/GitHub, 4-mode
-  Companion, Plan & Billing, Help Centre & redacted diagnostics, new pixel-squircle KALKI logo
-  across Desktop/Web/Marketing/Store assets, and Dependabot alert #1 remediation).
+  and published `v2.0.0-beta.7` pre-release) + full KALKI v2.0 Obsidian & Ember Ecosystem Overhaul
+  (12-tile Notch, Bento Home w/ live PC telemetry, quieter image attachments, Designs Studio,
+  Activities/Analytics, Discord/Telegram/Gmail/Calendar/Spotify/GitHub, 4-mode Companion w/ K+
+  sparkle robot, Plan & Billing, Help Centre & redacted diagnostics, pixel-squircle KALKI logo
+  across Desktop/Web/Marketing/Store/README assets, and Dependabot alert #1 remediation).
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

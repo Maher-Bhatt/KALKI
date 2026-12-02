@@ -5541,6 +5541,19 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         STATE["listener_last_seen"] = time.time()
     pending_count = approvals.count()
     import orchestrator
+    os_label = "Windows 11" if sys.platform == "win32" else ("macOS" if sys.platform == "darwin" else "Linux")
+    if sys.platform == "win32":
+        try:
+            ver = sys.getwindowsversion()
+            os_label = "Windows 11" if ver.build >= 22000 else "Windows 10"
+        except Exception as exc:
+            _ = exc
+    ram_total_gb = 0
+    if psutil:
+        try:
+            ram_total_gb = int(round(psutil.virtual_memory().total / (1024 ** 3)))
+        except Exception as exc:
+            _ = exc
 
     return {
         "ok": True,
@@ -5564,6 +5577,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "date": now.strftime("%A, %B %d, %Y"),
         "uptimeSec": int(time.time() - STATE["started_at"]),
         "cpu": cpu, "ram": ram, "disk": disk,
+        "osLabel": os_label, "ramTotalGb": ram_total_gb,
         "batteryPct": batt_pct, "batteryPlugged": batt_plugged,
         "owner": config.OWNER_NAME, "title": config.OWNER_TITLE,
         "city": config.OWNER_CITY,
@@ -7190,7 +7204,8 @@ class Handler(BaseHTTPRequestHandler):
             if not img_b64:
                 self._json({"ok": False, "error": "image required"}, status=400); return
             result = vision.analyze_user_image(img_b64, question)
-            speak(result.get("reply", ""))
+            if not body.get("quiet"):
+                speak(result.get("reply", ""))
             self._json({"ok": True, **result}); return
 
         # ── Vision: screenshot ─────────────────────────

@@ -13,26 +13,26 @@
        Cold Machined Graphite Surfaces • Warm Ivory Filament Light
        ========================================================================== */
     :root {
-      --void: #070809;
-      --inset: #0a0c0e;
-      --base: #0d0f12;
-      --raised: #191d22;
-      --overlay: #262c33;
-      --float: #323941;
-      --ls: #232930;
-      --line: #333b44;
-      --lst: #59636f;
-      --text: #e6ebef;
-      --t2: #b3bcc6;
-      --mut: #8a95a1;
-      --faint: #7e8894;
-      --fil: #fff4e2;
-      --fil-glow: rgba(255, 244, 226, 0.25);
-      --fil-dim: rgba(255, 244, 226, 0.08);
-      --ok: #4cc061;
-      --ok-glow: rgba(76, 192, 97, 0.2);
-      --warn: #e08c33;
-      --dng: #f0565b;
+      --void: #090a0d;
+      --inset: #0b0c10;
+      --base: #111318;
+      --raised: #14161e;
+      --overlay: #1b1e28;
+      --float: #242938;
+      --ls: #1c202b;
+      --line: rgba(255, 255, 255, 0.085);
+      --lst: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f6;
+      --t2: #c5c9d3;
+      --mut: #8e95a3;
+      --faint: #676e7c;
+      --fil: #f97316;
+      --fil-glow: rgba(249, 115, 22, 0.28);
+      --fil-dim: rgba(249, 115, 22, 0.12);
+      --ok: #22c55e;
+      --ok-glow: rgba(34, 197, 94, 0.22);
+      --warn: #f59e0b;
+      --dng: #ef4444;
       --font-sans: "Instrument Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
       --font-mono: "JetBrains Mono", Consolas, Monaco, monospace;
       --radius-sm: 8px;
@@ -75,7 +75,7 @@
       top: 0;
       width: 100%;
       z-index: 1000;
-      background: rgba(7, 8, 9, 0.92);
+      background: rgba(9, 10, 13, 0.90);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       border-bottom: 1px solid var(--line);
@@ -100,7 +100,7 @@
       width: 32px;
       height: 32px;
       border-radius: 50%;
-      background: radial-gradient(circle, var(--fil) 0%, rgba(255, 244, 226, 0.3) 50%, transparent 80%);
+      background: radial-gradient(circle, var(--fil) 0%, rgba(249, 115, 22, 0.3) 50%, transparent 80%);
       box-shadow: 0 0 16px var(--fil-glow);
       display: flex;
       align-items: center;
@@ -131,7 +131,7 @@
       font-family: var(--font-mono);
       color: var(--fil);
       background: var(--fil-dim);
-      border: 1px solid rgba(255, 244, 226, 0.2);
+      border: 1px solid rgba(249, 115, 22, 0.24);
       padding: 2px 7px;
       border-radius: 6px;
     }
@@ -187,7 +187,7 @@
 
     .btn-primary {
       background: var(--fil);
-      color: #070809;
+      color: #090a0d;
       font-weight: 700;
       padding: 8px 18px;
       border-radius: var(--radius-sm);
@@ -196,7 +196,7 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      box-shadow: 0 0 16px var(--fil-glow);
+      box-shadow: 0 0 18px var(--fil-glow);
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       border: none;
       cursor: pointer;
@@ -204,7 +204,8 @@
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 0 24px rgba(255, 244, 226, 0.4);
+      background: #fb923c;
+      box-shadow: 0 0 24px rgba(249, 115, 22, 0.42);
     }
 
     .btn-ghost {
@@ -809,18 +810,19 @@
   <style>
     .pets-wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 96px; }
     .pets-states { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 20px; }
-    .pets-states button { font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 1px solid #333b44; background: #15181c; color: #b3bcc6; cursor: pointer; }
-    .pets-states button[aria-pressed="true"] { border-color: #fff4e2; color: #e6ebef; background: #262c33; }
-    .pets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
-    .pet-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px 18px; border: 1px solid #232930; border-radius: 16px; background: #111418; text-align: center; }
+    .pets-states button { font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.09); background: #111318; color: var(--t2); cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+    .pets-states button:hover { border-color: rgba(249,115,22,0.35); color: var(--text); }
+    .pets-states button[aria-pressed="true"] { border-color: #f97316; color: #f97316; background: rgba(249, 115, 22, 0.14); }
+    .pets-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+    .pet-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px 18px; border: 1px solid rgba(255,255,255,0.085); border-radius: 16px; background: #111318; text-align: center; }
     .pet-tile canvas { width: 128px; height: 128px; image-rendering: pixelated; }
-    .pet-tile strong { font-size: 15px; color: #e6ebef; }
-    .pet-tile span { font-size: 13px; color: #9aa5b1; }
+    .pet-tile strong { font-size: 15px; color: var(--text); }
+    .pet-tile span { font-size: 13px; color: var(--mut); }
     .pets-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 48px; }
-    .pets-facts div { padding: 18px 20px; border: 1px solid #232930; border-radius: 14px; background: #111418; }
-    .pets-facts h3 { font-size: 15px; margin: 0 0 6px; color: #e6ebef; }
-    .pets-facts p { margin: 0; font-size: 14px; line-height: 1.55; color: #b3bcc6; }
-    .pets-note { margin-top: 32px; font-size: 13px; color: #8a95a1; }
+    .pets-facts div { padding: 18px 20px; border: 1px solid rgba(255,255,255,0.085); border-radius: 14px; background: #111318; }
+    .pets-facts h3 { font-size: 15px; margin: 0 0 6px; color: var(--text); }
+    .pets-facts p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--t2); }
+    .pets-note { margin-top: 32px; font-size: 13px; color: var(--mut); }
   </style>
 
   <section class="page-hero">
@@ -851,15 +853,15 @@
       <div><h3>Click or drag</h3><p>Click to ask something or open KALKI. Drag it anywhere on your screen.</p></div>
       <div><h3>Quiet by default</h3><p>Off until you turn it on, no sound unless you choose it, and still images if your system asks for less motion.</p></div>
     </div>
-    <p class="pets-note">The idea is inspired by Codex pets. The six characters and their art are KALKI's own.</p>
+    <p class="pets-note">Built natively for KALKI's translucent Electron companion overlay. Six characters with stateful desktop expressions and animations.</p>
   </main>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <span style="font-weight: 700; color: var(--text);">KALKI</span> &bull; Sovereign AI Desktop Operating Workspace
+        <span style="font-weight: 700; color: var(--text);">KALKI v2.0</span> &bull; Local-First AI Desktop Companion
         <div style="font-size: 0.78rem; color: var(--mut); margin-top: 4px;">
-          Cold Machined Graphite Surfaces &bull; Warm Ivory Filament Light &bull; 100% Local-First
+          Obsidian Workstation Surfaces &bull; Ember Orange Identity &bull; 100% Local-First
         </div>
       </div>
 

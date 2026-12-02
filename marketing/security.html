@@ -13,26 +13,26 @@
        Cold Machined Graphite Surfaces • Warm Ivory Filament Light
        ========================================================================== */
     :root {
-      --void: #070809;
-      --inset: #0a0c0e;
-      --base: #0d0f12;
-      --raised: #191d22;
-      --overlay: #262c33;
-      --float: #323941;
-      --ls: #232930;
-      --line: #333b44;
-      --lst: #59636f;
-      --text: #e6ebef;
-      --t2: #b3bcc6;
-      --mut: #8a95a1;
-      --faint: #7e8894;
-      --fil: #fff4e2;
-      --fil-glow: rgba(255, 244, 226, 0.25);
-      --fil-dim: rgba(255, 244, 226, 0.08);
-      --ok: #4cc061;
-      --ok-glow: rgba(76, 192, 97, 0.2);
-      --warn: #e08c33;
-      --dng: #f0565b;
+      --void: #090a0d;
+      --inset: #0b0c10;
+      --base: #111318;
+      --raised: #14161e;
+      --overlay: #1b1e28;
+      --float: #242938;
+      --ls: #1c202b;
+      --line: rgba(255, 255, 255, 0.085);
+      --lst: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f6;
+      --t2: #c5c9d3;
+      --mut: #8e95a3;
+      --faint: #676e7c;
+      --fil: #f97316;
+      --fil-glow: rgba(249, 115, 22, 0.28);
+      --fil-dim: rgba(249, 115, 22, 0.12);
+      --ok: #22c55e;
+      --ok-glow: rgba(34, 197, 94, 0.22);
+      --warn: #f59e0b;
+      --dng: #ef4444;
       --font-sans: "Instrument Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
       --font-mono: "JetBrains Mono", Consolas, Monaco, monospace;
       --radius-sm: 8px;
@@ -74,7 +74,7 @@
       top: 0;
       width: 100%;
       z-index: 1000;
-      background: rgba(7, 8, 9, 0.92);
+      background: rgba(9, 10, 13, 0.90);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       border-bottom: 1px solid var(--line);
@@ -99,7 +99,7 @@
       width: 32px;
       height: 32px;
       border-radius: 50%;
-      background: radial-gradient(circle, var(--fil) 0%, rgba(255, 244, 226, 0.3) 50%, transparent 80%);
+      background: radial-gradient(circle, var(--fil) 0%, rgba(249, 115, 22, 0.3) 50%, transparent 80%);
       box-shadow: 0 0 16px var(--fil-glow);
       display: flex;
       align-items: center;
@@ -130,7 +130,7 @@
       font-family: var(--font-mono);
       color: var(--fil);
       background: var(--fil-dim);
-      border: 1px solid rgba(255, 244, 226, 0.2);
+      border: 1px solid rgba(249, 115, 22, 0.24);
       padding: 2px 7px;
       border-radius: 6px;
     }
@@ -186,7 +186,7 @@
 
     .btn-primary {
       background: var(--fil);
-      color: #070809;
+      color: #090a0d;
       font-weight: 700;
       padding: 8px 18px;
       border-radius: var(--radius-sm);
@@ -195,7 +195,7 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      box-shadow: 0 0 16px var(--fil-glow);
+      box-shadow: 0 0 18px var(--fil-glow);
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       border: none;
       cursor: pointer;
@@ -203,7 +203,8 @@
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 0 24px rgba(255, 244, 226, 0.4);
+      background: #fb923c;
+      box-shadow: 0 0 24px rgba(249, 115, 22, 0.42);
     }
 
     .btn-ghost {
@@ -982,9 +983,9 @@ Click "Execute" to run Port Scanner on 127.0.0.1...
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <span style="font-weight: 700; color: var(--text);">KALKI</span> &bull; Sovereign AI Desktop Operating Workspace
+        <span style="font-weight: 700; color: var(--text);">KALKI v2.0</span> &bull; Local-First AI Desktop Companion
         <div style="font-size: 0.78rem; color: var(--mut); margin-top: 4px;">
-          Cold Machined Graphite Surfaces &bull; Warm Ivory Filament Light &bull; 100% Local-First
+          Obsidian Workstation Surfaces &bull; Ember Orange Identity &bull; 100% Local-First
         </div>
       </div>
 
@@ -1069,15 +1070,15 @@ Click "Execute" to run Port Scanner on 127.0.0.1...
       const cy = 160;
       const maxRadius = 145;
 
-      // Dark machined radar base
-      rCtx.fillStyle = '#0a0c0e';
+      // Dark obsidian radar base
+      rCtx.fillStyle = '#090a0d';
       rCtx.beginPath();
       rCtx.arc(cx, cy, maxRadius, 0, Math.PI * 2);
       rCtx.fill();
 
-      // Concentric circles (Status Green & Titanium Line)
+      // Concentric circles (Status Green & Subtle Hairline)
       [35, 70, 105, 140].forEach((r, idx) => {
-        rCtx.strokeStyle = idx === 3 ? '#333b44' : 'rgba(76, 192, 97, 0.18)';
+        rCtx.strokeStyle = idx === 3 ? 'rgba(255, 255, 255, 0.14)' : 'rgba(34, 197, 94, 0.2)';
         rCtx.lineWidth = idx === 3 ? 2 : 1;
         rCtx.beginPath();
         rCtx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -1085,7 +1086,7 @@ Click "Execute" to run Port Scanner on 127.0.0.1...
       });
 
       // Crosshairs
-      rCtx.strokeStyle = 'rgba(76, 192, 97, 0.18)';
+      rCtx.strokeStyle = 'rgba(34, 197, 94, 0.18)';
       rCtx.beginPath();
       rCtx.moveTo(cx, cy - maxRadius);
       rCtx.lineTo(cx, cy + maxRadius);
@@ -1103,8 +1104,8 @@ Click "Execute" to run Port Scanner on 127.0.0.1...
 
       // Conic beam fade gradient
       const beamGrad = rCtx.createRadialGradient(0, 0, 0, 0, 0, maxRadius);
-      beamGrad.addColorStop(0, 'rgba(76, 192, 97, 0.35)');
-      beamGrad.addColorStop(1, 'rgba(76, 192, 97, 0.0)');
+      beamGrad.addColorStop(0, 'rgba(34, 197, 94, 0.35)');
+      beamGrad.addColorStop(1, 'rgba(34, 197, 94, 0.0)');
 
       rCtx.fillStyle = beamGrad;
       rCtx.beginPath();
@@ -1114,7 +1115,7 @@ Click "Execute" to run Port Scanner on 127.0.0.1...
       rCtx.fill();
 
       // Leading green line
-      rCtx.strokeStyle = '#4cc061';
+      rCtx.strokeStyle = '#22c55e';
       rCtx.lineWidth = 2;
       rCtx.beginPath();
       rCtx.moveTo(0, 0);
@@ -1125,22 +1126,22 @@ Click "Execute" to run Port Scanner on 127.0.0.1...
       // Target Blips
       scanPings.forEach(p => {
         rCtx.save();
-        rCtx.fillStyle = '#4cc061';
-        rCtx.shadowColor = '#4cc061';
+        rCtx.fillStyle = '#22c55e';
+        rCtx.shadowColor = '#22c55e';
         rCtx.shadowBlur = 8;
         rCtx.beginPath();
         rCtx.arc(p.x, p.y, 4, 0, Math.PI * 2);
         rCtx.fill();
 
-        rCtx.fillStyle = '#fff4e2';
+        rCtx.fillStyle = '#f97316';
         rCtx.font = "9px 'JetBrains Mono', monospace";
         rCtx.fillText(p.label, p.x + 8, p.y + 3);
         rCtx.restore();
       });
 
       // Radar Center Pivot
-      rCtx.fillStyle = '#fff4e2';
-      rCtx.shadowColor = '#fff4e2';
+      rCtx.fillStyle = '#f97316';
+      rCtx.shadowColor = '#f97316';
       rCtx.shadowBlur = 10;
       rCtx.beginPath();
       rCtx.arc(cx, cy, 4, 0, Math.PI * 2);
@@ -1554,7 +1555,7 @@ New sanitized file size: 1.84 MB (-38 KB metadata removed). Zero-trust clean!`;
 
     function drawAmbient() {
       bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
-      bgCtx.fillStyle = '#fff4e2';
+      bgCtx.fillStyle = '#f97316';
 
       for (let m of motes) {
         m.x += m.vx;

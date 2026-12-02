@@ -1,146 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 340" width="100%" height="100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 340" width="1120" height="340" role="img" aria-label="KALKI v2.0 Obsidian and Ember Workspace">
   <defs>
-    <!-- Background Gradient: Cold Machined Graphite -->
-    <radialGradient id="bgRadial" cx="50%" cy="35%" r="75%">
-      <stop offset="0%" stop-color="#191d22"/>
-      <stop offset="50%" stop-color="#0d0f12"/>
-      <stop offset="100%" stop-color="#070809"/>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090a0d"/>
+      <stop offset="55%" stop-color="#0d0f15"/>
+      <stop offset="100%" stop-color="#090a0d"/>
+    </linearGradient>
+    <radialGradient id="emberAmbient" cx="0.78" cy="0.35" r="0.52">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.22"/>
+      <stop offset="45%" stop-color="#f97316" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
     </radialGradient>
-
-    <!-- Center Warm Filament Ambient Glow -->
-    <radialGradient id="centerAura" cx="35%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="rgba(255, 244, 226, 0.16)"/>
-      <stop offset="50%" stop-color="rgba(255, 244, 226, 0.04)"/>
-      <stop offset="100%" stop-color="rgba(0, 0, 0, 0)"/>
+    <radialGradient id="emberGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
     </radialGradient>
-
-    <!-- Border Machined Titanium Gradient -->
-    <linearGradient id="borderGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fff4e2"/>
-      <stop offset="30%" stop-color="#59636f"/>
-      <stop offset="70%" stop-color="#333b44"/>
-      <stop offset="100%" stop-color="#232930"/>
+    <linearGradient id="pillActive" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0.06"/>
     </linearGradient>
-
-    <!-- Warm Filament Text Gradient -->
-    <linearGradient id="kalkiGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="45%" stop-color="#fff4e2"/>
-      <stop offset="85%" stop-color="#e6ebef"/>
-      <stop offset="100%" stop-color="#b3bcc6"/>
-    </linearGradient>
-
-    <!-- Equalizer Filament Gradient -->
-    <linearGradient id="eqGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-      <stop offset="0%" stop-color="#59636f"/>
-      <stop offset="40%" stop-color="#e08c33"/>
-      <stop offset="100%" stop-color="#fff4e2"/>
-    </linearGradient>
-
-    <!-- Core Filters -->
-    <filter id="filamentBlur" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="6" result="blur1"/>
-      <feGaussianBlur stdDeviation="14" result="blur2"/>
-      <feMerge>
-        <feMergeNode in="blur2"/>
-        <feMergeNode in="blur1"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-
-    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="4" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-
-    <style>
-      .mono { font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace; }
-      .sans { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-      
-      @keyframes scanMotion {
-        0% { transform: translateY(-340px); }
-        100% { transform: translateY(340px); }
-      }
-
-      @keyframes ringPulse {
-        0%, 100% { transform: scale(1); opacity: 0.75; }
-        50% { transform: scale(1.06); opacity: 1; }
-      }
-
-      .scanline {
-        animation: scanMotion 8s linear infinite;
-      }
-
-      .pulse-ring {
-        transform-origin: 100px 170px;
-        animation: ringPulse 3.5s infinite ease-in-out;
-      }
-    </style>
   </defs>
 
-  <!-- Base Machined Canvas -->
-  <rect x="2" y="2" width="956" height="336" rx="20" fill="url(#bgRadial)"/>
+  <!-- Outer Obsidian Canvas -->
+  <rect x="2" y="2" width="1116" height="336" rx="18" fill="url(#bgGrad)" stroke="#1f2330" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1116" height="336" rx="18" fill="url(#emberAmbient)"/>
 
-  <!-- Warm Filament Ambient Glow Behind Core -->
-  <circle cx="280" cy="170" r="220" fill="url(#centerAura)"/>
-
-  <!-- Machined Grid Lines (Graphite Substrate) -->
-  <g opacity="0.08" stroke="#fff4e2" stroke-width="1">
-    <line x1="0" y1="56" x2="960" y2="56"/>
-    <line x1="0" y1="112" x2="960" y2="112"/>
-    <line x1="0" y1="170" x2="960" y2="170"/>
-    <line x1="0" y1="228" x2="960" y2="228"/>
-    <line x1="0" y1="284" x2="960" y2="284"/>
-    <line x1="160" y1="0" x2="160" y2="340"/>
-    <line x1="320" y1="0" x2="320" y2="340"/>
-    <line x1="480" y1="0" x2="480" y2="340"/>
-    <line x1="640" y1="0" x2="640" y2="340"/>
-    <line x1="800" y1="0" x2="800" y2="340"/>
+  <!-- Subtle Grid Lines -->
+  <g stroke="#ffffff" stroke-opacity="0.025" stroke-width="1">
+    <line x1="0" y1="68" x2="1120" y2="68"/>
+    <line x1="0" y1="136" x2="1120" y2="136"/>
+    <line x1="0" y1="204" x2="1120" y2="204"/>
+    <line x1="0" y1="272" x2="1120" y2="272"/>
+    <line x1="650" y1="0" x2="650" y2="340"/>
   </g>
 
-  <!-- Animated Scanline Glass Layer -->
-  <g class="scanline" opacity="0.06">
-    <rect x="2" y="0" width="956" height="120" fill="url(#borderGlow)"/>
-  </g>
-
-  <!-- Outer Titanium Frame -->
-  <rect x="2" y="2" width="956" height="336" rx="20" fill="none" stroke="url(#borderGlow)" stroke-width="1.6" opacity="0.8"/>
-  <rect x="6" y="6" width="948" height="328" rx="17" fill="none" stroke="rgba(255, 244, 226, 0.04)" stroke-width="1"/>
-
-  <!-- Top Status Bar -->
-  <g transform="translate(40, 32)">
-    <!-- Version Chip -->
-    <rect x="0" y="0" width="180" height="28" rx="14" fill="rgba(255, 244, 226, 0.06)" stroke="rgba(255, 244, 226, 0.25)" stroke-width="1"/>
-    <circle cx="16" cy="14" r="4.5" fill="#fff4e2">
-      <animate attributeName="opacity" values="1;0.4;1" dur="2.5s" repeatCount="indefinite"/>
+  <!-- Left Hero Column -->
+  <!-- Status Pill -->
+  <g transform="translate(48, 36)">
+    <rect width="262" height="26" rx="13" fill="#111318" stroke="#252a38" stroke-width="1"/>
+    <circle cx="15" cy="13" r="4" fill="#22c55e">
+      <animate attributeName="opacity" values="1;0.45;1" dur="2.2s" repeatCount="indefinite"/>
     </circle>
-    <text x="30" y="18" fill="#fff4e2" class="mono" font-size="11" font-weight="700" letter-spacing="1">SYSTEM // v2.0</text>
-
-    <!-- Defender Status Chip -->
-    <g transform="translate(195, 0)">
-      <rect x="0" y="0" width="190" height="28" rx="14" fill="rgba(76, 192, 97, 0.08)" stroke="rgba(76, 192, 97, 0.3)" stroke-width="1"/>
-      <circle cx="16" cy="14" r="4.5" fill="#4cc061">
-        <animate attributeName="opacity" values="1;0.4;1" dur="1.8s" repeatCount="indefinite"/>
-      </circle>
-      <text x="30" y="18" fill="#4cc061" class="mono" font-size="11" font-weight="700" letter-spacing="1">DEFENDER: ACTIVE</text>
-    </g>
-
-    <!-- Model Auto-Router Chip -->
-    <g transform="translate(700, 0)">
-      <rect x="0" y="0" width="180" height="28" rx="14" fill="rgba(255, 244, 226, 0.05)" stroke="rgba(255, 244, 226, 0.2)" stroke-width="1"/>
-      <circle cx="16" cy="14" r="4.5" fill="#fff4e2">
-        <animate attributeName="opacity" values="1;0.3;1" dur="2.2s" repeatCount="indefinite"/>
-      </circle>
-      <text x="30" y="18" fill="#fff4e2" class="mono" font-size="11" font-weight="700" letter-spacing="1">VOICE + DESKTOP AI</text>
-    </g>
+    <text x="27" y="17" fill="#c5c9d3" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="0.6">KALKI WORKSTATION // v2.0</text>
   </g>
 
-  <!-- Central Official KALKI Brand Mark & Typography Hub -->
-  <g transform="translate(50, 95)">
-    <g transform="scale(3.4)" filter="url(#softGlow)">
+  <!-- Brand Lockup -->
+  <g transform="translate(48, 86)">
+    <!-- K+ Pixel Squircle Logo -->
+    <g transform="scale(1.85)">
       <rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" stroke-width="1.2"/>
       <path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" stroke-width="1.2" stroke-linecap="square"/>
       <path d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9"/>
@@ -153,111 +59,103 @@
       </g>
     </g>
 
-    <!-- Main Title: KALKI -->
-    <g transform="translate(130, 0)">
-      <text x="0" y="72" fill="url(#kalkiGrad)" class="sans" font-size="68" font-weight="900" letter-spacing="-1.5" filter="url(#softGlow)">
-        KALKI
-      </text>
-      
-      <!-- Titanium Badge -->
-      <rect x="250" y="24" width="180" height="34" rx="10" fill="rgba(255, 244, 226, 0.06)" stroke="rgba(255, 244, 226, 0.2)"/>
-      <text x="264" y="47" fill="#fff4e2" class="sans" font-size="17" font-weight="800" letter-spacing="1">DESKTOP AI</text>
-
-      <!-- Subtitle -->
-      <text x="2" y="104" fill="#8a95a1" class="mono" font-size="13" font-weight="600" letter-spacing="2">
-        AI ASSISTANT • VOICE COMPANION • NOTCH COMMAND • LOCAL MEMORY
-      </text>
-    </g>
+    <text x="78" y="42" fill="#f3f4f6" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="48" font-weight="800" letter-spacing="-1.6">KALKI</text>
+    <rect x="238" y="12" width="52" height="24" rx="7" fill="#f97316" fill-opacity="0.16" stroke="#f97316" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="264" y="28" text-anchor="middle" fill="#f97316" font-family="ui-monospace, monospace" font-size="12" font-weight="700">v2.0</text>
   </g>
 
-  <!-- Bottom Capabilities & Animated Equalizer Waves -->
-  <g transform="translate(50, 248)">
-    <!-- Pill 1: Local-First -->
-    <rect x="0" y="0" width="150" height="36" rx="10" fill="rgba(25, 29, 34, 0.9)" stroke="rgba(255, 244, 226, 0.2)" stroke-width="1.2"/>
-    <text x="18" y="23" fill="#e6ebef" class="mono" font-size="11.5" font-weight="600">● LOCAL-FIRST</text>
+  <text x="48" y="180" fill="#9ea6b8" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16" font-weight="500">
+    Local-first AI desktop companion for voice, automation, music, focus, and security.
+  </text>
 
-    <!-- Pill 2: Voice Mode -->
-    <g transform="translate(162, 0)">
-      <rect x="0" y="0" width="155" height="36" rx="10" fill="rgba(25, 29, 34, 0.9)" stroke="rgba(255, 244, 226, 0.2)" stroke-width="1.2"/>
-      <text x="18" y="23" fill="#e6ebef" class="mono" font-size="11.5" font-weight="600">● NATURAL VOICE</text>
+  <!-- Feature Pills -->
+  <g transform="translate(48, 206)" font-family="Inter, Segoe UI, sans-serif" font-size="11.5" font-weight="600">
+    <rect x="0" y="0" width="104" height="28" rx="9" fill="url(#pillActive)" stroke="#f97316" stroke-opacity="0.4"/>
+    <text x="52" y="18" text-anchor="middle" fill="#fb923c">Neural Voice</text>
+
+    <rect x="114" y="0" width="108" height="28" rx="9" fill="#111318" stroke="#252a38"/>
+    <text x="168" y="18" text-anchor="middle" fill="#d4d8e2">12-Tile Notch</text>
+
+    <rect x="232" y="0" width="114" height="28" rx="9" fill="#111318" stroke="#252a38"/>
+    <text x="289" y="18" text-anchor="middle" fill="#d4d8e2">K+ Companion</text>
+
+    <rect x="356" y="0" width="122" height="28" rx="9" fill="#111318" stroke="#252a38"/>
+    <text x="417" y="18" text-anchor="middle" fill="#d4d8e2">Local-First SQLite</text>
+
+    <rect x="488" y="0" width="98" height="28" rx="9" fill="#111318" stroke="#252a38"/>
+    <text x="537" y="18" text-anchor="middle" fill="#d4d8e2">Windows 10/11</text>
+  </g>
+
+  <!-- Animated Equalizer Strip -->
+  <g transform="translate(48, 264)">
+    <text x="0" y="22" fill="#6d7586" font-family="ui-monospace, monospace" font-size="10.5" letter-spacing="0.8">EDGE NEURAL VOICE // READY</text>
+    <g transform="translate(0, 32)" fill="#f97316">
+      <rect x="0" y="4" width="4" height="10" rx="2" opacity="0.55"><animate attributeName="height" values="6;16;6" dur="1.1s" repeatCount="indefinite"/><animate attributeName="y" values="7;2;7" dur="1.1s" repeatCount="indefinite"/></rect>
+      <rect x="8" y="2" width="4" height="14" rx="2" opacity="0.8"><animate attributeName="height" values="14;6;14" dur="0.9s" repeatCount="indefinite"/><animate attributeName="y" values="2;6;2" dur="0.9s" repeatCount="indefinite"/></rect>
+      <rect x="16" y="0" width="4" height="18" rx="2"><animate attributeName="height" values="8;18;8" dur="1.2s" repeatCount="indefinite"/><animate attributeName="y" values="5;0;5" dur="1.2s" repeatCount="indefinite"/></rect>
+      <rect x="24" y="3" width="4" height="12" rx="2" opacity="0.85"><animate attributeName="height" values="16;7;16" dur="0.95s" repeatCount="indefinite"/><animate attributeName="y" values="1;6;1" dur="0.95s" repeatCount="indefinite"/></rect>
+      <rect x="32" y="1" width="4" height="16" rx="2"><animate attributeName="height" values="7;17;7" dur="1.3s" repeatCount="indefinite"/><animate attributeName="y" values="6;1;6" dur="1.3s" repeatCount="indefinite"/></rect>
+      <rect x="40" y="4" width="4" height="10" rx="2" opacity="0.7"><animate attributeName="height" values="12;5;12" dur="1.0s" repeatCount="indefinite"/><animate attributeName="y" values="3;7;3" dur="1.0s" repeatCount="indefinite"/></rect>
+      <rect x="48" y="2" width="4" height="14" rx="2" opacity="0.9"><animate attributeName="height" values="5;15;5" dur="1.15s" repeatCount="indefinite"/><animate attributeName="y" values="7;2;7" dur="1.15s" repeatCount="indefinite"/></rect>
+      <rect x="56" y="5" width="4" height="8" rx="2" opacity="0.5"><animate attributeName="height" values="10;4;10" dur="0.85s" repeatCount="indefinite"/><animate attributeName="y" values="4;7;4" dur="0.85s" repeatCount="indefinite"/></rect>
+    </g>
+    <text x="74" y="45" fill="#9ea6b8" font-family="ui-monospace, monospace" font-size="11">Hold F9 or Mouse5 · Instant Dynamic Island Notch</text>
+  </g>
+
+  <!-- Right Workstation Card -->
+  <g transform="translate(682, 34)">
+    <rect width="390" height="272" rx="14" fill="#0e1015" stroke="#232836" stroke-width="1.2"/>
+
+    <!-- Mini Header -->
+    <rect x="12" y="12" width="366" height="32" rx="8" fill="#13161e" stroke="#222633"/>
+    <circle cx="28" cy="28" r="4" fill="#22c55e"/>
+    <text x="40" y="32" fill="#e5e7eb" font-family="Inter, Segoe UI, sans-serif" font-size="11.5" font-weight="600">KALKI Cloud Online</text>
+    <rect x="298" y="19" width="70" height="18" rx="6" fill="#f97316" fill-opacity="0.16" stroke="#f97316" stroke-opacity="0.35"/>
+    <text x="333" y="31.5" text-anchor="middle" fill="#fb923c" font-family="ui-monospace, monospace" font-size="10" font-weight="600">READY</text>
+
+    <!-- Composer Bar -->
+    <rect x="12" y="56" width="366" height="52" rx="11" fill="#111318" stroke="#262b38"/>
+    <circle cx="32" cy="82" r="9" fill="#f97316" fill-opacity="0.18"/>
+    <path d="M 32 76 L 33.5 80.5 L 38 82 L 33.5 83.5 L 32 88 L 30.5 83.5 L 26 82 L 30.5 80.5 Z" fill="#f97316"/>
+    <text x="50" y="86" fill="#7f8798" font-family="Inter, Segoe UI, sans-serif" font-size="12.5">Ask KALKI anything…</text>
+    <rect x="338" y="69" width="28" height="26" rx="7" fill="#f97316"/>
+    <path d="M 347 82 L 357 82 M 353 78 L 357 82 L 353 86" fill="none" stroke="#090a0d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Bento Metric Pair -->
+    <g transform="translate(12, 120)">
+      <rect width="176" height="72" rx="10" fill="#111318" stroke="#222633"/>
+      <text x="12" y="20" fill="#8d95a5" font-family="Inter, Segoe UI, sans-serif" font-size="10.5" font-weight="600">Focus Timer</text>
+      <text x="12" y="45" fill="#f3f4f6" font-family="ui-monospace, monospace" font-size="22" font-weight="700">25:00</text>
+      <circle cx="152" cy="40" r="12" fill="#f97316" fill-opacity="0.18" stroke="#f97316" stroke-opacity="0.45"/>
+      <polygon points="149,35 149,45 157,40" fill="#f97316"/>
+      <text x="12" y="62" fill="#707889" font-family="Inter, Segoe UI, sans-serif" font-size="10">Deep work session</text>
+
+      <rect x="188" y="0" width="178" height="72" rx="10" fill="#111318" stroke="#222633"/>
+      <text x="200" y="20" fill="#8d95a5" font-family="Inter, Segoe UI, sans-serif" font-size="10.5" font-weight="600">This PC</text>
+      <text x="200" y="36" fill="#9ca3af" font-family="ui-monospace, monospace" font-size="9.5">CPU</text>
+      <text x="352" y="36" text-anchor="end" fill="#f3f4f6" font-family="ui-monospace, monospace" font-size="9.5" font-weight="600">12%</text>
+      <rect x="200" y="40" width="152" height="4" rx="2" fill="#1d222e"/>
+      <rect x="200" y="40" width="28" height="4" rx="2" fill="#38bdf8"/>
+      <text x="200" y="54" fill="#9ca3af" font-family="ui-monospace, monospace" font-size="9.5">RAM</text>
+      <text x="352" y="54" text-anchor="end" fill="#f3f4f6" font-family="ui-monospace, monospace" font-size="9.5" font-weight="600">42%</text>
+      <rect x="200" y="58" width="152" height="4" rx="2" fill="#1d222e"/>
+      <rect x="200" y="58" width="68" height="4" rx="2" fill="#38bdf8"/>
     </g>
 
-    <!-- Pill 3: Defender Check-up -->
-    <g transform="translate(329, 0)">
-      <rect x="0" y="0" width="155" height="36" rx="10" fill="rgba(25, 29, 34, 0.9)" stroke="rgba(76, 192, 97, 0.3)" stroke-width="1.2"/>
-      <text x="18" y="23" fill="#4cc061" class="mono" font-size="11.5" font-weight="600">● DEFENDER CHECK</text>
-    </g>
-
-    <!-- Pill 4: Floating Pet -->
-    <g transform="translate(496, 0)">
-      <rect x="0" y="0" width="165" height="36" rx="10" fill="rgba(25, 29, 34, 0.9)" stroke="rgba(255, 244, 226, 0.3)" stroke-width="1.2"/>
-      <text x="18" y="23" fill="#fff4e2" class="mono" font-size="11.5" font-weight="600">● DESKTOP COMPANION</text>
-    </g>
-
-    <!-- Warm Filament Equalizer Engine -->
-    <g transform="translate(685, -15)">
-      <text x="0" y="14" fill="#8a95a1" class="mono" font-size="10" font-weight="700" letter-spacing="1">AUDIO ENGINE // 60FPS</text>
-      
-      <!-- Bars with SVG <animate> tags for universal browser & GitHub compatibility -->
-      <!-- Bar 1 -->
-      <rect x="0" y="32" width="6" height="18" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="10;32;14;28;10" dur="0.9s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="40;18;36;22;40" dur="0.9s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 2 -->
-      <rect x="11" y="26" width="6" height="24" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="24;12;36;18;24" dur="0.75s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="26;38;14;32;26" dur="0.75s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 3 -->
-      <rect x="22" y="20" width="6" height="30" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="30;14;38;20;30" dur="1.1s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="20;36;12;30;20" dur="1.1s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 4 -->
-      <rect x="33" y="28" width="6" height="22" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="16;38;22;30;16" dur="0.8s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="34;12;28;20;34" dur="0.8s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 5 -->
-      <rect x="44" y="22" width="6" height="28" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="28;16;34;12;28" dur="1.0s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="22;34;16;38;22" dur="1.0s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 6 -->
-      <rect x="55" y="16" width="6" height="34" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="34;20;14;38;34" dur="0.85s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="16;30;36;12;16" dur="0.85s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 7 -->
-      <rect x="66" y="30" width="6" height="20" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="20;36;16;32;20" dur="0.95s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="30;14;34;18;30" dur="0.95s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 8 -->
-      <rect x="77" y="24" width="6" height="26" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="26;12;34;18;26" dur="0.7s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="24;38;16;32;24" dur="0.7s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 9 -->
-      <rect x="88" y="18" width="6" height="32" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="32;18;38;14;32" dur="1.05s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="18;32;12;36;18" dur="1.05s" repeatCount="indefinite"/>
-      </rect>
-
-      <!-- Bar 10 -->
-      <rect x="99" y="32" width="6" height="18" rx="3" fill="url(#eqGrad)">
-        <animate attributeName="height" values="14;28;10;34;14" dur="0.88s" repeatCount="indefinite"/>
-        <animate attributeName="y" values="36;22;40;16;36" dur="0.88s" repeatCount="indefinite"/>
-      </rect>
+    <!-- K+ Companion Strip -->
+    <g transform="translate(12, 204)">
+      <rect width="366" height="56" rx="10" fill="#111318" stroke="#222633"/>
+      <circle cx="32" cy="28" r="20" fill="url(#emberGlow)"/>
+      <!-- Mini Sentinel Robot -->
+      <rect x="19" y="16" width="26" height="22" rx="7" fill="#d4d7de"/>
+      <rect x="22" y="20" width="20" height="12" rx="4" fill="#0d0f14"/>
+      <path d="M 26 27 Q 28.5 24 30.5 27 M 33.5 27 Q 36 24 38.5 27" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+      <g fill="#f97316">
+        <rect x="31" y="9" width="2" height="5"/>
+        <rect x="29" y="11" width="6" height="2"/>
+      </g>
+      <text x="64" y="25" fill="#f3f4f6" font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="600">K+ Desktop Companion</text>
+      <text x="64" y="42" fill="#8d95a5" font-family="Inter, Segoe UI, sans-serif" font-size="11">"I'm here when you need me."</text>
     </g>
   </g>
 </svg>

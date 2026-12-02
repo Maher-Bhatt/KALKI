@@ -30,10 +30,10 @@ export function BetaRewardsCard() {
   const { totalPoints, reportsCount, tier, nextTier, nextTierAt } = data.account;
 
   return (
-    <div className="w-full max-w-md rounded-2xl border border-amber-500/20 bg-white/[0.03] px-5 py-4 text-left shadow-lg">
+    <div className="obsidian-card w-full max-w-md rounded-2xl border border-orange-500/25 px-5 py-4 text-left">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-amber-300/80">Closed Beta Rewards</span>
-        <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-orange-400">Closed Beta Rewards</span>
+        <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-orange-300">
           {tier}
         </span>
       </div>

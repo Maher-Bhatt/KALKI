@@ -93,15 +93,15 @@ export function FuturisticCompanion({
   )
 }
 
-const AMBER = '#f59e0b'
-const AMBER_BRIGHT = '#fbe0a6'
-const AMBER_HOT = '#fff1cc'
-const PEARL_LIGHT = '#ffffff'
-const PEARL_MID = '#ece8df'
-const PEARL_SHADE = '#cfc8ba'
-const OBSIDIAN = '#0a0c12'
-const VISOR_DARK = '#06080e'
-const JOINT_DARK = '#181c28'
+const AMBER = '#f97316'
+const AMBER_BRIGHT = '#fb923c'
+const AMBER_HOT = '#fff7ed'
+const PEARL_LIGHT = '#f4f5f7'
+const PEARL_MID = '#d6dae3'
+const PEARL_SHADE = '#9aa1b0'
+const OBSIDIAN = '#090a0d'
+const VISOR_DARK = '#050608'
+const JOINT_DARK = '#161922'
 
 function VisorEyes({
   pose,
@@ -163,24 +163,26 @@ function VisorEyes({
     return (
       <g className="mascot-visor-eyes">
         <path
-          d="M 69 79 Q 79 67 89 79"
+          d="M 70 80 L 79 68 L 88 80"
           fill="none"
           stroke={AMBER_HOT}
-          strokeWidth="4"
+          strokeWidth="3.8"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
         <path
-          d="M 111 79 Q 121 67 131 79"
+          d="M 112 80 L 121 68 L 130 80"
           fill="none"
           stroke={AMBER_HOT}
-          strokeWidth="4"
+          strokeWidth="3.8"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
         <path
-          d="M 92 89 Q 100 96 108 89"
+          d="M 93 90 Q 100 96 107 90"
           fill="none"
           stroke={AMBER_BRIGHT}
-          strokeWidth="2.4"
+          strokeWidth="2.3"
           strokeLinecap="round"
         />
       </g>
@@ -412,19 +414,15 @@ export function Mascot({
           </g>
         )}
 
-        {/* Chibi Sentinel Head + Glowing Headphones + Antenna */}
+        {/* Chibi Sentinel Head + Glowing Headphones + K+ Orange Sparkle Antenna */}
         <g className="mascot-head" style={{ transformOrigin: '100px 78px' }}>
-          {/* Curved top titanium antenna & warm amber beacon tip */}
-          <path d="M 99 28 Q 98 18 103 13" fill="none" stroke={JOINT_DARK} strokeWidth="3.2" strokeLinecap="round" />
-          <circle
-            className={isDancing || pose === 'think' || pose === 'work' ? 'mascot-sparkle' : ''}
-            cx="103"
-            cy="12"
-            r="5.5"
-            fill={isAngry ? '#ef4444' : 'url(#mk-bot-amber)'}
-            stroke={PEARL_LIGHT}
-            strokeWidth="1"
-          />
+          {/* Titanium antenna stem + signature glowing KALKI orange + sparkle */}
+          <path d="M 100 30 L 100 19" fill="none" stroke={JOINT_DARK} strokeWidth="3.4" strokeLinecap="round" />
+          <g className={isDancing || pose === 'think' || pose === 'work' ? 'mascot-sparkle' : ''} transform="translate(100, 12)">
+            <rect x="-2.2" y="-7.5" width="4.4" height="15" rx="1.6" fill={isAngry ? '#ef4444' : AMBER} />
+            <rect x="-7.5" y="-2.2" width="15" height="4.4" rx="1.6" fill={isAngry ? '#ef4444' : AMBER} />
+            <rect x="-2" y="-2" width="4" height="4" rx="1" fill={AMBER_HOT} opacity="0.92" />
+          </g>
 
           {/* Matte headphone headband curving subtly over top helmet */}
           <path
