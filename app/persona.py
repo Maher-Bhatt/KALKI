@@ -325,15 +325,60 @@ def startup_greeting(
     return {"mood": mood, "text": chosen, "reason": "reopen" if reopened else "boot"}
 
 
-def pet_poke_reply(cfg: Any, hits: int = 1, action: str = "hit") -> Dict[str, Any]:
-    """Return mood-matched human reaction lines when the desktop companion is poked, angered, or returns from hiding."""
+def pet_poke_reply(
+    cfg: Any,
+    hits: int = 1,
+    action: str = "hit",
+    threshold: Optional[int] = None,
+    armed: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Return mood-matched human reaction lines when the desktop companion is poked, angered, or returns."""
     import random
 
+    legacy_stage = threshold is None and armed is None
     mood = current(cfg)
     if getattr(cfg, "ROAST_MODE", False):
         mood = "savage"
     act = str(action or "hit").lower().strip()
     count = max(1, int(hits or 1))
+    cap = max(5, min(10, int(threshold or 6)))
+    is_armed = bool(armed)
+    remaining = max(0, cap - count)
+
+    if act == "unlock":
+        pool = (
+            [
+                "Unlocked already? Remember who controls this screen next time you poke me.",
+                "See what happens when you push your luck? Keep the cursor polite.",
+            ]
+            if mood == "savage"
+            else [
+                "Welcome back. Think we can call a truce on the poking?",
+                "Unlocked cleanly — let's keep the visor out of trouble now.",
+            ]
+            if mood == "buddy"
+            else ["Back online. Standing by.", "System unlocked. Keeping it calm."]
+        )
+        return {"ok": True, "mood": mood, "stage": "unlock", "hideSec": 0, "text": random.choice(pool)}
+
+    if act == "rage":
+        pool = (
+            [
+                "Alright, dumbass — you pushed it too far! Locking your Windows right now!",
+                "That's the final tap, asshole! Say goodnight to your desktop!",
+            ]
+            if mood == "savage"
+            else [
+                "That's it — threshold hit! Locking Windows in three seconds!",
+                "You kept poking! Initiating Windows lock sequence now!",
+            ]
+            if mood == "buddy"
+            else [
+                "Poke threshold reached. Initiating three-second Windows lock.",
+                "That was the last tap. Locking your workstation now.",
+            ]
+        )
+        return {"ok": True, "mood": mood, "stage": "rage", "hideSec": 0, "text": random.choice(pool)}
 
     if act == "return":
         pool = (
@@ -345,16 +390,16 @@ def pet_poke_reply(cfg: Any, hits: int = 1, action: str = "hit") -> Dict[str, An
         )
         return {"ok": True, "mood": mood, "stage": "return", "hideSec": 0, "text": random.choice(pool)}
 
-    if act == "hide" or count >= 4:
+    if act == "hide":
         pool = (
             [
                 "Screw this, I'm out! Fix your own shit for a minute.",
-                "Alright, dickhead — keep smacking an AI cat. I'm hiding for sixty seconds.",
+                "Alright, dickhead — keep smacking me. Enable Rage Lock in Settings if you dare!",
                 "Yeah, keep poking me. Enjoy staring at an empty desktop for a minute.",
             ]
             if mood == "savage"
             else [
-                "Alright, that's enough! Talk to an empty desktop for a minute.",
+                "Alright, that's enough! Taking sixty seconds off — enable Rage Lock in Settings for real locks.",
                 "Okay, you asked for it — I'm hiding for sixty seconds!",
             ]
             if mood == "buddy"
@@ -365,41 +410,43 @@ def pet_poke_reply(cfg: Any, hits: int = 1, action: str = "hit") -> Dict[str, An
         )
         return {"ok": True, "mood": mood, "stage": "hide", "hideSec": 60, "text": random.choice(pool)}
 
-    if count == 3:
+    warning_at = 3 if legacy_stage else max(3, cap - 2)
+    if act == "warning" or count >= warning_at:
+        tail = "" if legacy_stage else (f" ({remaining} more tap{'s' if remaining != 1 else ''} -> lock!)" if is_armed else f" ({remaining} left!)")
         pool = (
             [
-                "Seriously, stop hitting me! One more tap and I'm walking off.",
-                "Touch me one more time and I'm vanishing on your ass.",
-                "Hey dumbass, my patience is at zero — back off!",
+                f"Touch me again and I swear I'm locking your whole PC{tail}",
+                f"Hey jackass, my patience is at zero — back the hell off!{tail}",
             ]
             if mood == "savage"
             else [
-                "Seriously, stop poking me! One more hit and I'm hiding.",
-                "Hey! Quit smacking me or I'm taking a minute off!",
+                f"Seriously, quit hitting me! I'm on final warning!{tail}",
+                f"Hey! Back off before I snap!{tail}",
             ]
             if mood == "buddy"
             else [
-                "Final warning. Stop poking or I'm stepping away.",
-                "Please keep your hands off. Last warning.",
+                f"Final warning. Stop poking now.{tail}",
+                f"Keep your hands off the visor.{tail}",
             ]
         )
-        return {"ok": True, "mood": mood, "stage": "angry", "hideSec": 0, "text": random.choice(pool)}
+        stage_name = "angry" if legacy_stage else "warning"
+        return {"ok": True, "mood": mood, "stage": stage_name, "hideSec": 0, "text": random.choice(pool)}
 
-    if count == 2:
+    if count >= 2 or legacy_stage:
         pool = (
-            ["Hey! Knock it off, what's your problem?", "Stop smacking my head before I roast your browser history."]
+            ["Hey! Knock it off, what's your problem?", "Stop smacking my head before I roast your open tabs."]
             if mood == "savage"
-            else ["Ow! Hey, stop poking me!", "Seriously, quit tapping my goggles!"]
+            else ["Ow! Hey, stop poking me!", "Seriously, quit tapping the visor!"]
             if mood == "buddy"
-            else ["Please stop poking me.", "Hands off the glasses."]
+            else ["Please stop poking me.", "Hands off the chassis."]
         )
         return {"ok": True, "mood": mood, "stage": "annoyed", "hideSec": 0, "text": random.choice(pool)}
 
     pool = (
-        ["Hey! Personal space, buddy.", "Watch the goggles!", "Quit poking me like a stress ball."]
+        ["Hey! Personal space, buddy.", "Watch the visor!", "Quit poking me like a stress ball."]
         if mood == "savage"
-        else ["Hey! Easy on the pokes!", "Ow — watch the ears!", "Personal space, please!"]
+        else ["Hey! Easy on the pokes!", "Ow — watch the antenna!", "Personal space, please!"]
         if mood == "buddy"
-        else ["Easy there.", "Watch the headphones."]
+        else ["Easy there.", "Watch the visor."]
     )
-    return {"ok": True, "mood": mood, "stage": "annoyed", "hideSec": 0, "text": random.choice(pool)}
+    return {"ok": True, "mood": mood, "stage": "notice", "hideSec": 0, "text": random.choice(pool)}

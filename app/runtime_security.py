@@ -7,10 +7,21 @@ import subprocess
 import sys
 
 
+def _resolve_data_dir() -> str:
+    sandbox = str(os.environ.get("KALKI_SANDBOX_DATA_DIR") or "").strip()
+    if sandbox:
+        return os.path.abspath(sandbox)
+    try:
+        import runtime_paths
+        return os.path.join(runtime_paths.prepare_runtime().user_data_dir, "data")
+    except Exception:
+        return os.path.join(BASE_DIR, "data")
+
+
 BASE_DIR = os.path.dirname(os.path.abspath(
     sys.executable if getattr(sys, "frozen", False) else __file__
 ))
-TOKEN_PATH = os.path.join(BASE_DIR, "data", "api_token.txt")
+TOKEN_PATH = os.path.join(_resolve_data_dir(), "api_token.txt")
 TOKEN_HEADER = "X-KALKI-Token"
 TOKEN_COOKIE = "kalki_session"
 
@@ -40,6 +51,7 @@ def _restrict_file(path):
             capture_output=True,
             timeout=10,
             check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         return result.returncode == 0
     except (OSError, subprocess.SubprocessError):

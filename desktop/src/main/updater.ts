@@ -22,6 +22,8 @@ export interface UpdateState {
 
 let started = false
 let notify: ((state: UpdateState) => void) | null = null
+let beforeQuitHook: (() => void) | null = null
+let checkInterval: ReturnType<typeof setInterval> | null = null
 let state: UpdateState = {
   phase: app.isPackaged ? 'idle' : 'unavailable',
   currentVersion: app.getVersion(),
@@ -40,8 +42,9 @@ export function updateState(): UpdateState {
   return { ...state, currentVersion: app.getVersion() }
 }
 
-export function initUpdater(onChange?: (next: UpdateState) => void): void {
+export function initUpdater(onChange?: (next: UpdateState) => void, beforeQuit?: () => void): void {
   if (onChange) notify = onChange
+  if (beforeQuit) beforeQuitHook = beforeQuit
   if (!app.isPackaged || started) return
   started = true
   try {
@@ -89,6 +92,12 @@ export function initUpdater(onChange?: (next: UpdateState) => void): void {
     setTimeout(() => {
       void checkForUpdatesNow()
     }, 15_000)
+    if (!checkInterval) {
+      checkInterval = setInterval(() => {
+        void checkForUpdatesNow()
+      }, 6 * 60 * 60 * 1000)
+      checkInterval.unref()
+    }
   } catch (err) {
     const msg = (err as Error)?.message || String(err)
     console.info('[updater] unavailable:', msg)
@@ -111,6 +120,13 @@ export async function checkForUpdatesNow(): Promise<UpdateState> {
 
 export function installDownloadedUpdate(): boolean {
   if (!app.isPackaged || state.phase !== 'downloaded') return false
-  autoUpdater.quitAndInstall(false, true)
+  try {
+    beforeQuitHook?.()
+  } catch {
+    /* Never block update installation on cleanup hook errors. */
+  }
+  setTimeout(() => {
+    autoUpdater.quitAndInstall(false, true)
+  }, 250)
   return true
 }

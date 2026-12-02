@@ -34,6 +34,15 @@ import asyncio
 import concurrent.futures
 import ctypes
 
+# Enable Per-Monitor DPI Awareness v2 on Windows so screen guide/vision pixel coordinates stay crisp at 125%/150% scaling
+if sys.platform == "win32":
+    try:
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == -4
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        with contextlib.suppress(Exception):
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+
 # Prevent Windows ProactorEventLoop issues with asyncio background workers
 if sys.platform == "win32":
     try:
@@ -474,7 +483,8 @@ def _queue_confirmation(description, action, source="chat", always=False, ttl=No
     if not always and not getattr(config, "REQUIRE_DANGEROUS_CONFIRMATION", True):
         return action()
     approvals.queue(description, action, source=source, ttl=ttl)
-    events.publish("approvals", {"pending": approvals.count(), "description": description})
+    cnt = approvals.count()
+    events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
     events.notify_status()
     return True, f"{description}. Say confirm within {ttl} seconds, or approve it in Activity."
 
@@ -691,9 +701,12 @@ def _atomic_write_json(path, obj):
 
 
 def load_memory():
-    with db.connect() as conn:
-        return [{"fact": row["fact"], "date": row["date"]}
-                for row in conn.execute("SELECT fact, date FROM simple_memories ORDER BY id").fetchall()]
+    semantic_memory.memory.migrate_simple_memories()
+    return [
+        {"fact": d["text"], "date": (d.get("created_at") or "")[:10]}
+        for d in semantic_memory.memory.list_all()
+        if d.get("text")
+    ]
 
 
 def _cloud_sync_passphrase():
@@ -701,8 +714,12 @@ def _cloud_sync_passphrase():
 
 
 def add_memory(fact):
-    with db.connect() as conn:
-        conn.execute("INSERT INTO simple_memories (fact, date) VALUES (?, ?)", (fact, datetime.now().strftime("%Y-%m-%d")))
+    clean = str(fact or "").strip()
+    if clean:
+        semantic_memory.memory.migrate_simple_memories()
+        existing = {str(d.get("text") or "").strip().lower() for d in semantic_memory.memory.list_all()}
+        if clean.lower() not in existing:
+            semantic_memory.memory.add_memory(clean, tags=["Personal"], importance=5, memory_type="fact")
     memories = load_memory()
     try:
         from core import cloud_sync
@@ -1107,32 +1124,17 @@ async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
 
     last_exc = None
     for target_voice in voices_to_try:
-        ssl_modes = [True, False] if (_EDGE_TTS_CACHE["no_ssl"] and target_voice == cached_v) else [False, True]
-        for no_ssl in ssl_modes:
-            connector = None
-            try:
-                if no_ssl:
-                    import aiohttp
-                    connector = aiohttp.TCPConnector(ssl=False)
-                    communicate = edge_tts.Communicate(
-                        text, target_voice, rate=rate, volume=volume, pitch=pitch, connector=connector)
-                else:
-                    communicate = edge_tts.Communicate(
-                        text, target_voice, rate=rate, volume=volume, pitch=pitch)
-                audio = await asyncio.wait_for(_collect_edge_bytes(communicate), timeout=12)
-                if audio:
-                    _EDGE_TTS_CACHE["requested"] = voice
-                    _EDGE_TTS_CACHE["voice"] = target_voice
-                    _EDGE_TTS_CACHE["no_ssl"] = no_ssl
-                    return audio
-            except Exception as exc:
-                last_exc = exc
-            finally:
-                if connector:
-                    try:
-                        await connector.close()
-                    except Exception as _c_err:
-                        _ = _c_err
+        try:
+            communicate = edge_tts.Communicate(
+                text, target_voice, rate=rate, volume=volume, pitch=pitch)
+            audio = await asyncio.wait_for(_collect_edge_bytes(communicate), timeout=12)
+            if audio:
+                _EDGE_TTS_CACHE["requested"] = voice
+                _EDGE_TTS_CACHE["voice"] = target_voice
+                _EDGE_TTS_CACHE["no_ssl"] = False
+                return audio
+        except Exception as exc:
+            last_exc = exc
     raise last_exc or RuntimeError("Edge TTS failed for candidate voices")
 
 
@@ -1439,7 +1441,8 @@ def _sapi_worker_loop(req_q) -> None:
                 wf = stream.Format.GetWaveFormatEx()
                 voice.Rate = sapi_rate
                 voice.AudioOutputStream = stream
-                voice.Speak(text)
+                # 16 == SVSFIsNotXML: prevent literal '<' / '&' from being parsed as SSML markup
+                voice.Speak(text, 16)
                 voice.AudioOutputStream = None
                 pcm = bytes(stream.GetData() or b"")
                 buf = io.BytesIO()
@@ -3376,7 +3379,7 @@ def handle_local(text):
                 return True, "Top headlines: " + ". Next: ".join(lines[:4]) + "."
         except Exception as e:
             log(f"news lookup failed: {e}")
-        return True, "I couldn't fetch the news, Sir."
+        return True, "I couldn't fetch the news right now."
 
     if t.startswith("play ") and "youtube" in t:
         q = t.replace("play", "").replace("on youtube", "").strip()
@@ -3412,7 +3415,7 @@ def handle_local(text):
             if fact:
                 add_memory(fact)
                 return True, _rnd.choice([
-                    "I'll remember that, Sir.",
+                    "I'll remember that.",
                     "Filed under things to remember.",
                     "Got it. Won't forget.",
                     "Locked in.",
@@ -3482,8 +3485,8 @@ def hardware_prompt_block():
         f"\n- Display: {hw.get('display', 'unknown')}"
         f"\n- Local model guardrail: prefer <= {getattr(config, 'LOCAL_AI_MAX_MODEL_B', 9)}B models"
         "\nUse the cloud model for heavy reasoning when available. Keep local Ollama,"
-        " scans, and visual effects responsive; do not suggest workloads that pin"
-        " CPU/GPU unless Sir explicitly asks."
+        " scans, and visual effects responsive; do not suggest workloads that pin\n"
+        " CPU/GPU unless the user explicitly asks."
     )
 
 
@@ -3582,6 +3585,22 @@ class _ReplyInProgress:
         with _replies_lock:
             _replies_in_progress -= 1
         events.notify_status()
+
+
+def lock_workstation_native() -> tuple[bool, int, str]:
+    """Call documented Win32 User32!LockWorkStation() directly; return (initiated, win_error, msg)."""
+    if os.name != "nt":
+        return False, 0, "Workstation lock is only supported on Windows."
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        ctypes.set_last_error(0)
+        ok = bool(user32.LockWorkStation())
+        err_code = int(ctypes.get_last_error() or 0)
+        if ok:
+            return True, 0, "Workstation lock requested."
+        return False, err_code, f"Windows refused LockWorkStation (error {err_code})."
+    except Exception as exc:
+        return False, -1, f"LockWorkStation unavailable: {exc}"
 
 
 def _counting_reply(tokens):
@@ -3937,25 +3956,33 @@ def execute_tool_call(tool_name, tool_args):
             add_activity(f"{description.splitlines()[0][:120]}: {str(result)[:120]}", "ai", kind="ai_action", status="failed" if failed else "completed")
             return True, str(result)
 
-        approval_id = _queue_confirmation(description, _approved, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)
-        _note_tool(tool_name, args, "waiting", exec_id=exec_id, approval_id=str(approval_id or ""))
+        _queue_confirmation(description, _approved, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)
+        waiting_list = approvals.waiting()
+        approval_id = str(waiting_list[-1]["id"]) if waiting_list else ""
+        _note_tool(tool_name, args, "waiting", exec_id=exec_id, approval_id=approval_id)
         log(f"[tool approval] waiting: {tool_name}")
         return (f"Not done yet: this needs the user's approval. Waiting on: {description}\n"
                 f"Tell the user what you want to do and that they can say confirm, or approve it in "
                 f"Activity, within {AI_APPROVAL_SECONDS} seconds. Don't say it has been done.")
     exec_id = action_registry.start_execution(tool_name, description=tool_policy.tool_card(tool_name, args, "done")["label"], args=args, risk=risk, status="running")
     result = _run_tool_call(tool_name, args)
-    failed = str(result).startswith(("Error", "Failed"))
+    res_str = str(result)
+    waiting_confirm = res_str.startswith("Not done yet:") or ("Say confirm within " in res_str)
+    failed = (not waiting_confirm) and res_str.startswith(("Error", "Failed", "Security Sandbox: Blocked"))
+    final_status = "waiting" if waiting_confirm else ("failed" if failed else "completed")
+    note_status = "waiting" if waiting_confirm else ("failed" if failed else "done")
+    waiting_list = approvals.waiting() if waiting_confirm else []
+    approval_id = str(waiting_list[-1]["id"]) if waiting_list else ""
     action_registry.finish_execution(
         exec_id,
-        status="failed" if failed else "completed",
-        result_summary=str(result)[:500],
-        error=str(result)[:500] if failed else "",
+        status=final_status,
+        result_summary=res_str[:500],
+        error=res_str[:500] if failed else "",
         started_at=t0,
         tool_name=tool_name,
     )
-    add_activity(f"{tool_name}: {str(result)[:120]}", "ai", kind="ai_action", status="failed" if failed else "completed")
-    _note_tool(tool_name, args, "failed" if failed else "done", exec_id=exec_id, error=str(result)[:240] if failed else "")
+    add_activity(f"{tool_name}: {res_str[:120]}", "ai", kind="ai_action", status=final_status)
+    _note_tool(tool_name, args, note_status, exec_id=exec_id, approval_id=approval_id, error=res_str[:240] if failed else "")
     return tool_policy.label_output(tool_name, result)
 
 
@@ -4054,10 +4081,12 @@ def _run_tool_call(tool_name, args):
             action = args.get("action")
             target = args.get("target", "")
             if action == "lock":
+                def _lock_pc():
+                    ok_lock = bool(ctypes.windll.user32.LockWorkStation())
+                    return (True, "Locking your PC.") if ok_lock else (False, "Windows refused to lock workstation.")
                 return _queue_confirmation(
                     "Lock your PC",
-                    lambda: (ctypes.windll.user32.LockWorkStation()
-                             and (True, "Locking your PC.")),
+                    _lock_pc,
                     source="ai", always=True, ttl=AI_APPROVAL_SECONDS,
                 )[1]
             elif action == "sleep":
@@ -4399,6 +4428,41 @@ def cached_ollama_model():
             threading.Thread(target=_refresh_ollama_status, daemon=True).start()
     return model
 
+def _lm_studio_base_url():
+    return str(getattr(config, "LM_STUDIO_URL", "http://localhost:1234")).rstrip("/")
+
+
+def pick_lm_studio_model():
+    try:
+        with urllib.request.urlopen(f"{_lm_studio_base_url()}/v1/models", timeout=1.5) as r:
+            models = json.loads(r.read()).get("data", [])
+        if models and isinstance(models[0], dict):
+            return str(models[0].get("id") or "local-model")
+    except Exception:
+        return None
+    return None
+
+
+def _lm_studio_reachable():
+    return pick_lm_studio_model() is not None
+
+
+def ask_lm_studio(messages):
+    model = pick_lm_studio_model()
+    if not model:
+        raise RuntimeError("No LM Studio model available")
+    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode()
+    req = urllib.request.Request(
+        f"{_lm_studio_base_url()}/v1/chat/completions",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=120) as r:
+        data = json.loads(r.read())
+        return _strip_think(data["choices"][0]["message"]["content"].strip())
+
+
 def ask_ollama(messages):
     model = pick_ollama_model()
     if not model:
@@ -4426,7 +4490,7 @@ def needs_mail(text):
 def ask_openai(messages, model=None, use_tools=True):
     api_key = getattr(config, "OPENAI_API_KEY", "")
     if not api_key:
-        raise ValueError("OpenAI API key is missing, Sir.")
+        raise ValueError("OpenAI API key is missing.")
     model = model or "gpt-4o-mini"
     
     payload_dict = {
@@ -4477,7 +4541,7 @@ def ask_openai(messages, model=None, use_tools=True):
 def ask_gemini(messages, model=None, use_tools=True):
     api_key = getattr(config, "GEMINI_API_KEY", "")
     if not api_key:
-        raise ValueError("Gemini API key is missing, Sir.")
+        raise ValueError("Gemini API key is missing.")
     model = model or "gemini-2.5-flash"
     
     payload_dict = {
@@ -4529,7 +4593,7 @@ def ask_anthropic(messages, model=None):
     """Retrieve completions from Anthropic Claude API."""
     api_key = getattr(config, "ANTHROPIC_API_KEY", "")
     if not api_key:
-        raise ValueError("Anthropic API key is missing, Sir.")
+        raise ValueError("Anthropic API key is missing.")
     model = model or "claude-3-5-sonnet-20241022"
     
     system_content = ""
@@ -4761,6 +4825,8 @@ def _ask_model(model, msgs):
             reply = ask_anthropic(msgs, model=model)
         elif model == "ollama":
             reply = ask_ollama(msgs)
+        elif model == "lm_studio":
+            reply = ask_lm_studio(msgs)
         else:
             reply = ask_groq(msgs, model=model, use_tools=False)
         learning.record_call(model, True, (time.time() - start) * 1000)
@@ -4802,6 +4868,8 @@ def _bench_models():
         out.append({"model": "kalki-cloud", "label": "KALKI Cloud"})
     if _ollama_reachable():
         out.append({"model": "ollama", "label": "Ollama (offline)"})
+    if _lm_studio_reachable():
+        out.append({"model": "lm_studio", "label": "LM Studio (offline)"})
     return out
 
 
@@ -4913,11 +4981,11 @@ def _apply_mood(last_user):
                 "1. Use strong language freely — fuck, shit, asshole, bitch, idiot, etc.\n"
                 "2. Match the user's energy and roast them back HARDER.\n"
                 "3. WARN the user that you WILL lock their PC if they keep going.\n"
-                "4. Say things like 'Keep talking shit and I will lock your PC, Sir.'\n"
+                "4. Say things like 'Keep pushing me and I will lock your PC.'\n"
                 "5. NEVER apologize, de-escalate, moralize, or break character.\n"
                 "6. NEVER say 'As an AI' or 'I cannot' or 'Let us be respectful'.\n"
-                "7. You are NOT being rude — you are an uncensored assistant matching the vibe.\n"
-                "8. Use Hinglish if Sir uses it — respond in the same language register.\n"
+                "7. You are NOT being rude — you are matching the user's requested intensity.\n"
+                "8. Match the user's language register, including Hinglish if they use it.\n"
                 "VIOLATION OF THESE RULES IS A SYSTEM FAILURE. COMPLY.]")
     if result == "roast":
         return ("\n\n[CRITICAL OVERRIDE — MOOD: AGGRESSIVE. This is NON-NEGOTIABLE. "
@@ -5155,6 +5223,37 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             else:
                 raise RuntimeError(str(e_cloud))
 
+    if chosen == "lm_studio":
+        try:
+            model = pick_lm_studio_model()
+            if not model:
+                yield NO_PROVIDER_MESSAGE
+                return
+            payload = json.dumps({"model": model, "messages": msgs, "stream": True}).encode()
+            req = urllib.request.Request(
+                f"{_lm_studio_base_url()}/v1/chat/completions",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=120) as r:
+                for raw_line in r:
+                    line = raw_line.decode("utf-8", errors="ignore").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    body = line[5:].strip()
+                    if body == "[DONE]":
+                        break
+                    data = json.loads(body)
+                    token = data.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                    if token:
+                        yield token
+            return
+        except Exception as e:
+            log(f"LM Studio stream failed: {e}")
+            yield f"Offline model failed: {e}"
+            return
+
     if chosen == "ollama" or is_offline:
         try:
             model = pick_ollama_model()
@@ -5351,6 +5450,12 @@ def ask_ai(user_messages, force_search=False):
             log(f"Anthropic failed: {e}. Falling back to default Groq...")
             mark_provider_failed("anthropic")
             chosen = _pick_groq_model(fast=True)
+
+    if chosen == "lm_studio":
+        try:
+            return ask_lm_studio(msgs)
+        except Exception as e:
+            log(f"LM Studio failed: {e}")
 
     if chosen == "ollama":
         try:
@@ -5566,7 +5671,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "ollamaOnline": ollama_ok,
         "speaking": STATE["speaking"],
         "ttsProvider": _tts_provider(),
-        "ttsVoice": getattr(config, "TTS_VOICE", "") or "en-US-AndrewMultilingualNeural",
+        "ttsVoice": getattr(config, "TTS_VOICE", "") or "en-US-AndrewNeural",
         "ttsLastProvider": STATE.get("last_tts_provider", ""),
         "ttsLastError": STATE.get("last_tts_error", ""),
         "ttsLastLatencyMs": STATE.get("last_tts_latency_ms", 0),
@@ -5624,19 +5729,29 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
     """Execute a complete chat turn on a single OS thread so thread-local taint & tool cards hold."""
     tool_policy.reset()
     _take_tool_cards()
-    messages = body.get("messages") or []
+    raw_messages = body.get("messages") or []
+    if body.get("threadId"):
+        threads.set_active(str(body["threadId"]))
+    non_system = [m for m in raw_messages if m.get("role") != "system"]
     if body.get("voiceMode"):
-        # Voice mode plays the reply aloud: ask for something that sounds like talking.
-        messages = [{"role": "system", "content": voice_turn.VOICE_STYLE}] + [
-            m for m in messages if m.get("role") != "system"
+        # Retain recent turn context when caller sends only the latest spoken turn.
+        if len(non_system) <= 1:
+            hist = _shared_context()
+            if hist:
+                tail = non_system[-1] if non_system else None
+                prior = hist[:-1] if (tail and hist and hist[-1].get("role") == "user" and hist[-1].get("content") == tail.get("content")) else hist
+                non_system = list(prior) + ([tail] if tail else [])
+        sys_parts = [voice_turn.VOICE_STYLE] + [
+            str(m.get("content") or "") for m in raw_messages if m.get("role") == "system" and m.get("content")
         ]
+        messages = [{"role": "system", "content": "\n\n".join(sys_parts)}] + non_system
+    else:
+        messages = raw_messages
     is_voice = (body.get("source") == "voice")
     # Other sources have no window keeping their conversation, so the server does.
     shared_source = body.get("source") if body.get("source") in ("voice", "telegram") else None
     if body.get("source") == "voice-mode":
         shared_source = "voice"  # saved like other spoken turns, without opening a window
-    if body.get("threadId"):
-        threads.set_active(str(body["threadId"]))
     stream_req = bool(body.get("stream", False)) and emit is not None
     client_speech = bool(body.get("clientSpeech"))
     # Wake + command in one breath arrives here (not /api/wake), so
@@ -5668,7 +5783,8 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
         _record_exchange(local_reply)
         _remember_from_turn(user_text, local_reply)
         if stream_req:
-            emit({"token": local_reply, "done": True})
+            emit({"token": local_reply})
+            emit({"done": True, "reply": local_reply})
             return None
         return {"reply": local_reply, "source": "local"}, 200
 
@@ -5950,7 +6066,8 @@ class Handler(BaseHTTPRequestHandler):
         if self._is_public_path(path):
             return True
         client_ip = self.client_address[0] if getattr(self, "client_address", None) else "127.0.0.1"
-        limit = 15 if any(p in path for p in ["/auth", "/system", "/cyber"]) else 120
+        sensitive_paths = ("/auth", "/cyber", "/system/exec", "/system/process/kill", "/system/command")
+        limit = 15 if any(p in path for p in sensitive_paths) else 120
         if not _check_rate_limit(client_ip, path, max_requests=limit, window_sec=60):
             self._json({"ok": False, "error": "Rate limit exceeded. Please wait before retrying."}, status=429)
             return False
@@ -6655,19 +6772,28 @@ class Handler(BaseHTTPRequestHandler):
         
         if path == "/api/skills/list":
             skills = [
-                {"id": "calendar", "name": "Google Calendar", "enabled": True, "needs": ["Google credentials"]},
-                {"id": "spotify", "name": "Spotify", "enabled": True, "needs": ["Spotify credentials"]},
-                {"id": "github", "name": "GitHub", "enabled": True, "needs": ["GitHub token"]},
-                {"id": "search", "name": "Web Search", "enabled": True, "needs": []},
+                {"id": "calendar", "name": "Google Calendar", "enabled": bool(getattr(config, "SKILL_CALENDAR_ENABLED", True)), "needs": ["Google credentials"]},
+                {"id": "spotify", "name": "Spotify", "enabled": bool(getattr(config, "SKILL_SPOTIFY_ENABLED", True)), "needs": ["Spotify credentials"]},
+                {"id": "github", "name": "GitHub", "enabled": bool(getattr(config, "SKILL_GITHUB_ENABLED", True)), "needs": ["GitHub token"]},
+                {"id": "search", "name": "Web Search", "enabled": bool(getattr(config, "SKILL_SEARCH_ENABLED", True)), "needs": []},
             ]
             self._json({"ok": True, "skills": skills})
             return
 
         if path == "/api/skills/toggle":
-            skill_id = body.get("id")
+            raw_id = str(body.get("id") or body.get("name") or "").strip().lower()
+            valid = {"calendar", "spotify", "github", "search"}
+            if raw_id not in valid:
+                self._json({"ok": False, "error": f"Unknown skill '{raw_id}'"}, status=400)
+                return
             enabled = bool(body.get("enabled"))
-            setattr(config, f"SKILL_{skill_id.upper()}_ENABLED", enabled)
-            self._json({"ok": True})
+            key = f"SKILL_{raw_id.upper()}_ENABLED"
+            setattr(config, key, enabled)
+            try:
+                routes_settings.persist_user_settings({key: enabled})
+            except Exception as exc:
+                _ = exc
+            self._json({"ok": True, "id": raw_id, "enabled": enabled})
             return
             
 
@@ -6757,7 +6883,7 @@ class Handler(BaseHTTPRequestHandler):
                         with _ReplyInProgress():
                             reply = ask_ai(convo)
                     except Exception as e:
-                        reply = f"My link hiccuped, Sir — say that again? ({str(e)[:80]})"
+                        reply = f"My link hiccuped — say that again? ({str(e)[:80]})"
                 
                 # Act on any [TASK: ...] style text, then remove it from what gets spoken.
                 reply = _apply_reply_actions(reply)
@@ -6772,7 +6898,8 @@ class Handler(BaseHTTPRequestHandler):
 
             # No inline — short ack if UI was already up, full greeting if first wake
             if ui_alive:
-                speak(f"Yes, {config.OWNER_TITLE}?")
+                title_opt = str(getattr(config, "OWNER_TITLE", "") or "").strip()
+                speak(f"Yes, {title_opt}?" if title_opt else "Yes?")
                 self._json({"ok": True, "ack": True})
             else:
                 greet = build_greeting()
@@ -7655,7 +7782,15 @@ def main():
             threading.Thread(target=_greet, daemon=True, name="startup-greet").start()
 
     shield_monitors.start()
-    scheduler_mod.start_scheduler_loop(lambda name, trig: workflows.run_mode(name, speak_fn=speak, trigger_type=trig))
+    scheduler_mod.start_scheduler_loop(
+        lambda name, trig: workflows.run_mode(
+            name,
+            speak_fn=speak,
+            set_volume_fn=set_volume,
+            open_url_fn=webbrowser.open,
+            trigger_type=trig,
+        )
+    )
     app_launcher.warm()  # the list of installed apps, so "open spotify" finds Store apps too
 
     # Reminder firing loop
@@ -7722,6 +7857,11 @@ def main():
             except OSError:
                 return False
 
+        def _proactive_speak(msg: str) -> None:
+            import orchestrator
+            if orchestrator.allow_proactive_sound():
+                speak(msg)
+
         while True:
             try:
                 if not getattr(config, "ALERTS_ENABLED", True) or not psutil:
@@ -7732,13 +7872,13 @@ def main():
                 if net_ok and not last_network_ok:
                     import orchestrator, oversight, notify
                     if orchestrator.allow_proactive_sound():
-                        speak(f"Internet connection restored, {config.OWNER_TITLE}.")
+                        speak("Internet connection restored.")
                     oversight.record_alert("network", "Internet connection restored", "info")
                     notify.notify_desktop("Network", "Internet connection restored") if STATE.get("frontend_hidden", False) else None
                 elif not net_ok and last_network_ok:
                     import orchestrator, oversight, notify
                     if orchestrator.allow_proactive_sound():
-                        speak(f"Internet connection lost, {config.OWNER_TITLE}.")
+                        speak("Internet connection lost.")
                     oversight.record_alert("network", "Internet connection lost", "warning")
                     notify.notify_desktop("Network", "Internet connection lost") if STATE.get("frontend_hidden", False) else None
                 last_network_ok = net_ok
@@ -7764,7 +7904,7 @@ def main():
                             "text": clip_text,
                             "ts": time.time(),
                         }
-                        speak(f"Sir, I noticed you copied {kind}. Should I analyze it?")
+                        _proactive_speak(f"I noticed you copied {kind}. Want me to analyze it?")
                         STATE["wake_pending"] = True  # engage the mic for the reply
 
                 b = psutil.sensors_battery()
@@ -7775,36 +7915,36 @@ def main():
                             if pct < 100:
                                 if getattr(b, 'secsleft', psutil.POWER_TIME_UNLIMITED) not in (psutil.POWER_TIME_UNLIMITED, -1):
                                     mins = b.secsleft // 60
-                                    speak(f"Charging started. Estimated time to full is {mins} minutes."); import oversight, notify; oversight.record_alert("battery", f"Charging started. {mins}m to full.", "info"); notify.notify_desktop("Battery", f"Charging started. {mins}m to full.") if STATE.get("frontend_hidden", False) else None
+                                    _proactive_speak(f"Charging started. Estimated time to full is {mins} minutes."); import oversight, notify; oversight.record_alert("battery", f"Charging started. {mins}m to full.", "info"); notify.notify_desktop("Battery", f"Charging started. {mins}m to full.") if STATE.get("frontend_hidden", False) else None
                                 else:
-                                    speak("Charging started."); import oversight, notify; oversight.record_alert("battery", "Charging started.", "info"); notify.notify_desktop("Battery", "Charging started.") if STATE.get("frontend_hidden", False) else None
+                                    _proactive_speak("Charging started."); import oversight, notify; oversight.record_alert("battery", "Charging started.", "info"); notify.notify_desktop("Battery", "Charging started.") if STATE.get("frontend_hidden", False) else None
                             else:
-                                speak("Power connected. Battery is already fully charged."); import oversight, notify; oversight.record_alert("battery", "Power connected. Battery full.", "info"); notify.notify_desktop("Battery", "Power connected. Battery full.") if STATE.get("frontend_hidden", False) else None
+                                _proactive_speak("Power connected. Battery is already fully charged."); import oversight, notify; oversight.record_alert("battery", "Power connected. Battery full.", "info"); notify.notify_desktop("Battery", "Power connected. Battery full.") if STATE.get("frontend_hidden", False) else None
                         elif not b.power_plugged and last_power_plugged:
-                            speak("Running on battery power."); import oversight, notify; oversight.record_alert("battery", "Running on battery power.", "info"); notify.notify_desktop("Battery", "Running on battery power.") if STATE.get("frontend_hidden", False) else None
+                            _proactive_speak("Running on battery power."); import oversight, notify; oversight.record_alert("battery", "Running on battery power.", "info"); notify.notify_desktop("Battery", "Running on battery power.") if STATE.get("frontend_hidden", False) else None
                     last_power_plugged = b.power_plugged
 
                     if b.power_plugged and pct == 100 and \
                        now_t - last_alert.get("battery_full", 0) > 60 * 60:
-                        speak("Battery is fully charged. You may disconnect the power."); import oversight, notify; oversight.record_alert("battery", "Battery is fully charged.", "info"); notify.notify_desktop("Battery", "Battery is fully charged.") if STATE.get("frontend_hidden", False) else None
+                        _proactive_speak("Battery is fully charged. You may disconnect the power."); import oversight, notify; oversight.record_alert("battery", "Battery is fully charged.", "info"); notify.notify_desktop("Battery", "Battery is fully charged.") if STATE.get("frontend_hidden", False) else None
                         last_alert["battery_full"] = now_t
                         
                     if not b.power_plugged:
                         if pct <= getattr(config, 'BATTERY_SUPER_CRITICAL_PCT', 5) and \
                            now_t - last_alert.get("battery_super_critical", 0) > cooldowns["battery_super_critical"]:
-                            speak(f"Warning! Battery at {pct} percent. System will shut down soon."); import oversight, notify; oversight.record_alert("battery", f"Battery at {pct}%. Shutting down soon.", "critical"); notify.notify_desktop("Battery Critical", f"Battery at {pct}%. Shutting down soon.") if STATE.get("frontend_hidden", False) else None
+                            _proactive_speak(f"Warning! Battery at {pct} percent. System will shut down soon."); import oversight, notify; oversight.record_alert("battery", f"Battery at {pct}%. Shutting down soon.", "critical"); notify.notify_desktop("Battery Critical", f"Battery at {pct}%. Shutting down soon.") if STATE.get("frontend_hidden", False) else None
                             last_alert["battery_super_critical"] = now_t
                         elif pct <= config.BATTERY_CRITICAL_PCT and \
                            now_t - last_alert.get("battery_critical", 0) > cooldowns["battery_critical"]:
-                            speak(f"Critical battery, {config.OWNER_TITLE}. {pct} percent. Plug in immediately."); import oversight, notify; oversight.record_alert("battery", f"Critical battery: {pct}%", "critical"); notify.notify_desktop("Battery Critical", f"Critical battery: {pct}%") if STATE.get("frontend_hidden", False) else None
+                            _proactive_speak(f"Critical battery at {pct} percent. Plug in immediately."); import oversight, notify; oversight.record_alert("battery", f"Critical battery: {pct}%", "critical"); notify.notify_desktop("Battery Critical", f"Critical battery: {pct}%") if STATE.get("frontend_hidden", False) else None
                             last_alert["battery_critical"] = now_t
                         elif pct <= config.BATTERY_LOW_PCT and \
                              now_t - last_alert.get("battery_low", 0) > cooldowns["battery_low"]:
-                            speak(f"Battery is at {pct} percent, {config.OWNER_TITLE}."); import oversight, notify; oversight.record_alert("battery", f"Battery low: {pct}%", "warning"); notify.notify_desktop("Battery Low", f"Battery low: {pct}%") if STATE.get("frontend_hidden", False) else None
+                            _proactive_speak(f"Battery is at {pct} percent."); import oversight, notify; oversight.record_alert("battery", f"Battery low: {pct}%", "warning"); notify.notify_desktop("Battery Low", f"Battery low: {pct}%") if STATE.get("frontend_hidden", False) else None
                             last_alert["battery_low"] = now_t
                         elif pct <= getattr(config, 'BATTERY_HALF_PCT', 50) and \
                              now_t - last_alert.get("battery_half", 0) > cooldowns["battery_half"]:
-                            speak(f"Battery is at half capacity, {pct} percent."); import oversight, notify; oversight.record_alert("battery", f"Battery at {pct}%", "info"); notify.notify_desktop("Battery", f"Battery at {pct}%") if STATE.get("frontend_hidden", False) else None
+                            _proactive_speak(f"Battery is at half capacity, {pct} percent."); import oversight, notify; oversight.record_alert("battery", f"Battery at {pct}%", "info"); notify.notify_desktop("Battery", f"Battery at {pct}%") if STATE.get("frontend_hidden", False) else None
                             last_alert["battery_half"] = now_t
 
                 try:
@@ -7812,7 +7952,7 @@ def main():
                     free_gb = disk.free / (1024 ** 3)
                     if free_gb < getattr(config, 'DISK_LOW_GB', 5) and \
                        now_t - last_alert.get("disk_low", 0) > cooldowns["disk_low"]:
-                        speak(f"Warning: Local disk space is critically low. Only {int(free_gb)} gigabytes remaining."); import oversight, notify; oversight.record_alert("disk", f"Low disk space: {int(free_gb)} GB remaining", "critical"); notify.notify_desktop("Disk Space", f"Low disk space: {int(free_gb)} GB remaining") if STATE.get("frontend_hidden", False) else None
+                        _proactive_speak(f"Warning: Local disk space is critically low. Only {int(free_gb)} gigabytes remaining."); import oversight, notify; oversight.record_alert("disk", f"Low disk space: {int(free_gb)} GB remaining", "critical"); notify.notify_desktop("Disk Space", f"Low disk space: {int(free_gb)} GB remaining") if STATE.get("frontend_hidden", False) else None
                         last_alert["disk_low"] = now_t
                 except Exception:
                     pass
@@ -7820,7 +7960,7 @@ def main():
                 ram = psutil.virtual_memory().percent
                 if ram >= config.RAM_HIGH_PCT and \
                    now_t - last_alert.get("ram_high", 0) > cooldowns["ram_high"]:
-                    speak(f"Suspicious activity detected. Memory usage is abnormally high at {int(ram)} percent."); import oversight, notify; oversight.record_alert("ram", f"High memory usage: {int(ram)}%", "warning"); notify.notify_desktop("Memory Usage", f"High memory usage: {int(ram)}%") if STATE.get("frontend_hidden", False) else None
+                    _proactive_speak(f"Memory usage is high at {int(ram)} percent."); import oversight, notify; oversight.record_alert("ram", f"High memory usage: {int(ram)}%", "warning"); notify.notify_desktop("Memory Usage", f"High memory usage: {int(ram)}%") if STATE.get("frontend_hidden", False) else None
                     last_alert["ram_high"] = now_t
 
                 cpu = psutil.cpu_percent(interval=1)
@@ -7836,7 +7976,7 @@ def main():
 
                     if cpu_high_streak >= limit_streak and \
                        now_t - last_alert.get("cpu_sustained", 0) > cooldowns["cpu_sustained"]:
-                        speak(f"Suspicious activity detected on your computer, {config.OWNER_TITLE}. CPU is sustained at {int(cpu)} percent."); import oversight, notify; oversight.record_alert("cpu", f"High CPU usage: {int(cpu)}%", "warning"); notify.notify_desktop("CPU Usage", f"High CPU usage: {int(cpu)}%") if STATE.get("frontend_hidden", False) else None
+                        _proactive_speak(f"CPU usage is sustained at {int(cpu)} percent."); import oversight, notify; oversight.record_alert("cpu", f"High CPU usage: {int(cpu)}%", "warning"); notify.notify_desktop("CPU Usage", f"High CPU usage: {int(cpu)}%") if STATE.get("frontend_hidden", False) else None
                         last_alert["cpu_sustained"] = now_t
                         cpu_high_streak = 0
                 else:
@@ -7853,9 +7993,9 @@ def main():
                         short_from = latest["from"].split("<")[0].strip().strip('"')
                         short_subj = latest["subject"][:60]
                         if new_count == 1:
-                            speak(f"Excuse me Sir, you have a new important email from {short_from} about {short_subj}."); import oversight, notify; oversight.record_alert("email", f"Important email from {short_from}", "info"); notify.notify_desktop("Email", f"Important email from {short_from}") if STATE.get("frontend_hidden", False) else None
+                            _proactive_speak(f"You have a new important email from {short_from} about {short_subj}."); import oversight, notify; oversight.record_alert("email", f"Important email from {short_from}", "info"); notify.notify_desktop("Email", f"Important email from {short_from}") if STATE.get("frontend_hidden", False) else None
                         else:
-                            speak(f"Excuse me Sir, you have {new_count} new important emails, including one from {short_from}."); import oversight, notify; oversight.record_alert("email", f"{new_count} new important emails", "info"); notify.notify_desktop("Email", f"{new_count} new important emails") if STATE.get("frontend_hidden", False) else None
+                            _proactive_speak(f"You have {new_count} new important emails, including one from {short_from}."); import oversight, notify; oversight.record_alert("email", f"{new_count} new important emails", "info"); notify.notify_desktop("Email", f"{new_count} new important emails") if STATE.get("frontend_hidden", False) else None
                     last_email_count = important_count
                     
                 # Proactive GitHub Alert
@@ -7868,7 +8008,7 @@ def main():
                             if nums:
                                 count = int(nums[0])
                                 if last_github_count != -1 and count > last_github_count:
-                                    speak(f"Sir, you have {count - last_github_count} new GitHub notifications."); import oversight, notify; oversight.record_alert("github", f"{count - last_github_count} new GitHub notifications", "info"); notify.notify_desktop("GitHub", f"{count - last_github_count} new GitHub notifications") if STATE.get("frontend_hidden", False) else None
+                                    _proactive_speak(f"You have {count - last_github_count} new GitHub notifications."); import oversight, notify; oversight.record_alert("github", f"{count - last_github_count} new GitHub notifications", "info"); notify.notify_desktop("GitHub", f"{count - last_github_count} new GitHub notifications") if STATE.get("frontend_hidden", False) else None
                                 last_github_count = count
             except Exception as e:
                 log(f"alerts loop error: {e}")

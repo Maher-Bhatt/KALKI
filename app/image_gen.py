@@ -108,11 +108,17 @@ def provider_status() -> Dict[str, Any]:
     ) if ok]
     return {
         "configured": bool(configured),
+        "openai": openai_ok,
+        "gemini": gemini_ok,
+        "replicate": rep_ok,
+        "comfyui": local_ok,
+        "local": local_ok,
         "providers": {
             "openai": openai_ok,
             "gemini": gemini_ok,
             "replicate": rep_ok,
             "comfyui": local_ok,
+            "local": local_ok,
         },
         "activeProvider": configured[0] if configured else None,
         "localUrl": local_url,
@@ -282,11 +288,12 @@ def save_exported_canvas(
         f.write(raw_bytes)
     now = time.time()
     if db.current_path():
+        stored_preview = image_data_url if len(image_data_url) <= 600000 else ""
         with db.connect() as conn:
             conn.execute(
                 """INSERT INTO designs (id, kind, template_id, title, prompt, provider, width, height, file_path, preview_data, meta_json, created_at)
                    VALUES (?, ?, ?, ?, '', 'canvas_export', ?, ?, ?, ?, '{}', ?)""",
-                (design_id, kind, template_id, title or "Exported Design", width, height, file_path, image_data_url[:600000], now),
+                (design_id, kind, template_id, title or "Exported Design", width, height, file_path, stored_preview, now),
             )
     return {"ok": True, "id": design_id, "filePath": file_path}
 

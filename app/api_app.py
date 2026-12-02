@@ -266,9 +266,22 @@ def create_app() -> FastAPI:
             body = json.loads(raw.decode("utf-8")) if raw else {}
         except Exception:
             body = {}
-        hits = int(body.get("hits", 1) or 1) if isinstance(body, dict) else 1
-        action = str(body.get("action") or "hit") if isinstance(body, dict) else "hit"
-        res = persona.pet_poke_reply(legacy_server.config, hits=hits, action=action)
+        is_obj = isinstance(body, dict)
+        try:
+            hits = int(body.get("hits", 1) or 1) if is_obj else 1
+        except Exception:
+            hits = 1
+        action = str(body.get("action") or "hit") if is_obj else "hit"
+        threshold = None
+        if is_obj and "threshold" in body:
+            try:
+                threshold = max(5, min(10, int(body.get("threshold") or 6)))
+            except Exception:
+                threshold = 6
+        armed = bool(body.get("armed")) if (is_obj and "armed" in body) else None
+        res = persona.pet_poke_reply(
+            legacy_server.config, hits=hits, action=action, threshold=threshold, armed=armed
+        )
         return JSONResponse(res)
 
     @app.post("/api/security/check_link")
@@ -417,6 +430,23 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": "level must be 0..100"}, status_code=400)
         ok, msg = await anyio.to_thread.run_sync(legacy_server.set_brightness, level)
         return JSONResponse({"ok": ok, "level": level, "message": msg}, status_code=200 if ok else 400)
+
+    @app.post("/api/system/lock_workstation")
+    async def system_lock_workstation(request: Request) -> Response:
+        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+            return JSONResponse({"ok": False, "initiated": False, "error": "unauthorized"}, status_code=401)
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict) or body.get("confirmed") is not True or body.get("source") != "companion_rage":
+            return JSONResponse({"ok": False, "initiated": False, "error": "Explicit confirmed companion_rage source required."}, status_code=400)
+        initiated, win_error, message = await anyio.to_thread.run_sync(legacy_server.lock_workstation_native)
+        return JSONResponse(
+            {"ok": initiated, "initiated": initiated, "winError": win_error, "error": "" if initiated else message},
+            status_code=200 if initiated else 500,
+        )
 
     @app.post("/api/greeting/startup")
     async def api_greeting_startup(request: Request) -> JSONResponse:
@@ -579,6 +609,10 @@ def create_app() -> FastAPI:
                     kind, val = await q.get()
                     if kind == "eof":
                         break
+                    if kind == "early":
+                        payload, _ = val
+                        yield f"data: {json.dumps(payload)}\n\n".encode("utf-8")
+                        break
                     if kind == "chunk":
                         yield val
             finally:
@@ -728,33 +762,36 @@ def create_app() -> FastAPI:
                         loop.call_soon_threadsafe(q.put_nowait, ("eof", None))
 
                 threading.Thread(target=_voice_worker, daemon=True, name="ws-voice-turn").start()
-                while True:
-                    q_task = asyncio.create_task(q.get())
-                    r_task = asyncio.create_task(websocket.receive_text())
-                    done, pending = await asyncio.wait(
-                        [q_task, r_task],
-                        return_when=asyncio.FIRST_COMPLETED,
-                    )
-                    if q_task in done:
-                        r_task.cancel()
-                        kind, val = q_task.result()
-                        if kind == "eof":
-                            break
-                        await websocket.send_json(val)
-                    else:
-                        q_task.cancel()
-                        ctrl_raw = r_task.result()
-                        try:
-                            ctrl = json.loads(ctrl_raw)
-                        except Exception:
-                            ctrl = {}
-                        if isinstance(ctrl, dict) and ctrl.get("type") == "stop":
-                            cancel_event.set()
-                            stopped = await anyio.to_thread.run_sync(legacy_server.stop_speaking)
-                            await websocket.send_json({"type": "stopped", "data": {"ok": stopped}})
-                            break
-                        elif isinstance(ctrl, dict) and ctrl.get("type") == "ping":
-                            await websocket.send_json({"type": "pong", "ts": time.time()})
+                r_task = asyncio.create_task(websocket.receive_text())
+                try:
+                    while True:
+                        q_task = asyncio.create_task(q.get())
+                        done, _ = await asyncio.wait(
+                            [q_task, r_task],
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        if q_task in done:
+                            kind, val = q_task.result()
+                            if kind == "eof":
+                                break
+                            await websocket.send_json(val)
+                        else:
+                            q_task.cancel()
+                            ctrl_raw = r_task.result()
+                            r_task = asyncio.create_task(websocket.receive_text())
+                            try:
+                                ctrl = json.loads(ctrl_raw)
+                            except Exception:
+                                ctrl = {}
+                            if isinstance(ctrl, dict) and ctrl.get("type") == "stop":
+                                cancel_event.set()
+                                stopped = await anyio.to_thread.run_sync(legacy_server.stop_speaking)
+                                await websocket.send_json({"type": "stopped", "data": {"ok": stopped}})
+                                break
+                            elif isinstance(ctrl, dict) and ctrl.get("type") == "ping":
+                                await websocket.send_json({"type": "pong", "ts": time.time()})
+                finally:
+                    r_task.cancel()
                 active_cancel = None
         except WebSocketDisconnect:
             if active_cancel is not None:

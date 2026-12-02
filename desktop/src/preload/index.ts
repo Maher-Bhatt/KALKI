@@ -87,6 +87,12 @@ const kalki = {
     onCarry: (fn: Listener<{ carrying: boolean; vx: number }>) => subscribe('pet:carry', fn),
     onUndocked: (fn: Listener<void>) => subscribe('pet:undocked', fn),
     onCue: (fn: Listener<{ pose?: string; text?: string; targetDip?: unknown }>) => subscribe('pet:cue', fn),
+    rageTap: () => ipcRenderer.invoke('pet:rageTap'),
+    rageStartPreview: () => ipcRenderer.invoke('pet:ragePreview'),
+    rageCancel: (reason?: string) => ipcRenderer.invoke('pet:rageCancel', reason),
+    rageStatus: () => ipcRenderer.invoke('pet:rageStatus'),
+    rageResetCooldown: () => ipcRenderer.invoke('pet:rageResetCooldown'),
+    onRageState: (fn: Listener<unknown>) => subscribe('pet:rageState', fn),
   },
   voice: {
     report: (state: unknown) => ipcRenderer.send('voice:report', state),
@@ -101,6 +107,11 @@ const kalki = {
     onPttDown: (fn: Listener<void>) => subscribe('ptt:down', fn),
     onPttUp: (fn: Listener<void>) => subscribe('ptt:up', fn),
     onToggle: (fn: Listener<void>) => subscribe('voice:toggle', fn),
+  },
+  activeThread: {
+    get: () => ipcRenderer.invoke('kalki:thread:getActive'),
+    set: (id: string) => ipcRenderer.send('kalki:thread:setActive', id),
+    onChange: (fn: Listener<string>) => subscribe('kalki:activeThread', fn),
   },
   clipboard: {
     read: () => ipcRenderer.invoke('kalki:clipboard:read'),

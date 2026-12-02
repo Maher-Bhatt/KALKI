@@ -463,7 +463,9 @@ async function runPass(): Promise<SyncState> {
       syncData.cursor = res.data.cursor
     }
     writeAtomic(syncFile(userId), syncData)
-    writeAtomic(ownersFile(), owners)
+    const freshOwners = loadOwners()
+    Object.assign(freshOwners, owners)
+    writeAtomic(ownersFile(), freshOwners)
     more = res.data.more === true
   }
 
@@ -547,7 +549,14 @@ async function runPass(): Promise<SyncState> {
       }
     }
     writeAtomic(syncFile(userId), syncData)
-    writeAtomic(ownersFile(), owners)
+    const freshOwners = loadOwners()
+    for (const [k, v] of Object.entries(owners)) {
+      freshOwners[k] = v
+    }
+    for (const k of Object.keys(freshOwners)) {
+      if (freshOwners[k] === userId && !(k in owners)) delete freshOwners[k]
+    }
+    writeAtomic(ownersFile(), freshOwners)
   }
 
   if (!stillSignedIn(userId, session)) return state

@@ -1,5 +1,5 @@
-/** One bundle, three windows: ?win=main (default), ?win=notch, ?win=pet. */
-import { StrictMode, useCallback, useEffect, useState } from 'react'
+/** One bundle, multiple windows: ?win=main (default), ?win=notch, ?win=pet, ?win=pointer. */
+import { Component, StrictMode, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 import { kalki, type Prefs } from '@/lib/bridge'
@@ -25,6 +25,7 @@ import { OnboardingPage } from '@/pages/OnboardingPage'
 import { NotchWindow } from '@/notch/NotchWindow'
 import { PetWindow } from '@/pet/PetWindow'
 import { PointerOverlay } from '@/pointer/PointerOverlay'
+import { GlitchOverlay } from '@/glitch/GlitchOverlay'
 import { AuthWindow } from '@/pages/AuthWindow'
 
 const params = new URLSearchParams(location.search)
@@ -163,16 +164,68 @@ function MainApp() {
   )
 }
 
+class RootErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string; diagId: string }
+> {
+  state = { hasError: false, message: '', diagId: '' }
+
+  static getDerivedStateFromError(error: Error) {
+    const cleanMsg = String(error?.message || 'Unexpected render error')
+      .replace(/[A-Za-z]:\\Users\\[^\\/\s"']+/gi, 'C:\\Users\\<user>')
+      .slice(0, 180)
+    const diagId = `ERR-${Date.now().toString(36).toUpperCase()}`
+    return { hasError: true, message: cleanMsg, diagId }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('[kalki] UI boundary caught error:', error, info.componentStack)
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#09090b] p-6 text-[#f4f0e8]">
+        <div className="w-full max-w-[440px] space-y-4 rounded-2xl border border-white/10 bg-[#101014] p-6">
+          <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#f97316]">
+            KALKI Recovery · {this.state.diagId}
+          </div>
+          <h1 className="m-0 text-[18px] font-semibold">Something hit a snag</h1>
+          <p className="m-0 text-[13px] leading-5 text-[#a6a4a0]">{this.state.message}</p>
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => location.reload()}
+              className="rounded-xl bg-[#f97316] px-4 py-2 text-[13px] font-semibold text-[#09090b]"
+            >
+              Reload view
+            </button>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '', diagId: '' })}
+              className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-[13px] text-[#f4f0e8]"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+}
+
 const root = createRoot(document.getElementById('root')!)
 if (win === 'auth') {
-  root.render(<StrictMode><AuthWindow /></StrictMode>)
+  root.render(<StrictMode><RootErrorBoundary><AuthWindow /></RootErrorBoundary></StrictMode>)
 } else if (win === 'notch') {
-  root.render(<StrictMode><NotchWindow /></StrictMode>)
+  root.render(<StrictMode><RootErrorBoundary><NotchWindow /></RootErrorBoundary></StrictMode>)
 } else if (win === 'pet') {
-  root.render(<StrictMode><PetWindow /></StrictMode>)
+  root.render(<StrictMode><RootErrorBoundary><PetWindow /></RootErrorBoundary></StrictMode>)
 } else if (win === 'pointer') {
-  root.render(<StrictMode><PointerOverlay /></StrictMode>)
+  root.render(<StrictMode><RootErrorBoundary><PointerOverlay /></RootErrorBoundary></StrictMode>)
+} else if (win === 'glitch') {
+  root.render(<StrictMode><RootErrorBoundary><GlitchOverlay /></RootErrorBoundary></StrictMode>)
 } else {
   startStore()
-  root.render(<StrictMode><MainApp /></StrictMode>)
+  root.render(<StrictMode><RootErrorBoundary><MainApp /></RootErrorBoundary></StrictMode>)
 }

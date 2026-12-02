@@ -192,7 +192,12 @@ def start_scheduler_loop(run_fn: Callable[[str, str], Any]) -> None:
                         if db.current_path():
                             with db.connect() as conn:
                                 conn.execute("UPDATE routine_schedules SET last_run_at = ? WHERE id = ?", (time.time(), sch["id"]))
-                        run_fn(sch["routineName"], "schedule")
+                        routine_name = sch["routineName"]
+                        threading.Thread(
+                            target=lambda r=routine_name: run_fn(r, "schedule"),
+                            daemon=True,
+                            name=f"sched-{routine_name[:20]}",
+                        ).start()
             except Exception as exc:
                 _log.debug("scheduler poll tick error: %s", exc)
             time.sleep(20)

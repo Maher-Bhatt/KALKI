@@ -19,12 +19,12 @@ _log = logging.getLogger("kalki.integrations")
 
 def _secret(key: str) -> str:
     val = str(getattr(config, key, "") or "").strip()
-    if val and not val.startswith(("PASTE_", "your_")):
+    if val and not val.lower().startswith(("paste_", "your_")):
         return val
     try:
         from core import api_vault
         v = str(api_vault.get_secret(key) or "").strip()
-        if v and not v.startswith(("PASTE_", "your_")):
+        if v and not v.lower().startswith(("paste_", "your_")):
             return v
     except Exception as exc:
         _log.debug("secret read %s: %s", key, exc)
@@ -333,10 +333,23 @@ def test_integration(provider_id: str) -> Dict[str, Any]:
     import routes_settings
     if pid == "calendar":
         r, _ = routes_settings.test_google({})
-        return r
+        return {**r, "detail": r.get("detail") or r.get("message") or ("Calendar connected" if r.get("ok") else "")}
     if pid == "spotify":
         r, _ = routes_settings.test_spotify({})
-        return r
+        return {**r, "detail": r.get("detail") or r.get("message") or ("Spotify configured" if r.get("ok") else "")}
+    if pid == "github":
+        tok = _secret("GITHUB_TOKEN")
+        if not tok:
+            return {"ok": False, "connected": False, "error": "Set GITHUB_TOKEN in Settings -> GitHub first."}
+        res = _http_json("https://api.github.com/user", headers={"Authorization": f"Bearer {tok}"})
+        ok = bool(res.get("ok"))
+        login = ((res.get("data") or {}) if isinstance(res.get("data"), dict) else {}).get("login") or ""
+        save_state("github", connected=ok, status="connected" if ok else "error",
+                   account_label=f"@{login}" if login else "", last_tested_at=time.time(),
+                   last_error="" if ok else (res.get("error") or "GitHub auth failed"))
+        return {"ok": ok, "connected": ok, "accountLabel": f"@{login}" if login else "",
+                "detail": f"Connected as @{login}" if ok and login else (res.get("error") or "GitHub check finished"),
+                "error": "" if ok else (res.get("error") or "GitHub auth failed")}
     return {"ok": False, "error": f"Unknown integration '{provider_id}'"}
 
 
@@ -351,11 +364,21 @@ def disconnect_integration(provider_id: str) -> Dict[str, Any]:
     key_map = {
         "discord": ["DISCORD_BOT_TOKEN", "DISCORD_WEBHOOK_URL"],
         "telegram": ["TELEGRAM_BOT_TOKEN"],
-        "gmail": ["EMAIL_APP_PASSWORD"],
+        "gmail": ["EMAIL_ADDRESS", "EMAIL_APP_PASSWORD"],
+        "github": ["GITHUB_TOKEN"],
+        "spotify": ["SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"],
+        "calendar": ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ICAL_FEED_URL"],
     }
     keys = key_map.get(pid, [])
     if keys:
         import routes_settings
         routes_settings.save_settings({"clearKeys": keys})
+    if pid in ("calendar", "gmail"):
+        try:
+            import gcal
+            if pid == "calendar" and gcal.TOKEN_PATH and __import__("os").path.exists(gcal.TOKEN_PATH):
+                __import__("os").remove(gcal.TOKEN_PATH)
+        except Exception as exc:
+            _log.debug("disconnect token cleanup: %s", exc)
     save_state(pid, connected=False, status="disconnected", account_label="", last_error="")
     return {"ok": True, "id": pid}

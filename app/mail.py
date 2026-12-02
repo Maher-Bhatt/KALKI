@@ -47,7 +47,7 @@ def _connect():
     if not (getattr(config, "EMAIL_ADDRESS", "") and getattr(config, "EMAIL_APP_PASSWORD", "")):
         raise RuntimeError("Email not configured. Set EMAIL_ADDRESS and "
                            "EMAIL_APP_PASSWORD in config.py.")
-    M = imaplib.IMAP4_SSL(config.IMAP_SERVER, config.IMAP_PORT)
+    M = imaplib.IMAP4_SSL(config.IMAP_SERVER, config.IMAP_PORT, timeout=15)
     M.login(config.EMAIL_ADDRESS, config.EMAIL_APP_PASSWORD)
     return M
 
@@ -138,12 +138,12 @@ def mark_all_read():
         
         id_list = ids[0].split()
         if not id_list:
-            return "There are no unread emails to mark, Sir."
+            return "There are no unread emails to mark."
             
         for eid in id_list:
             M.store(eid, '+FLAGS', '\\Seen')
             
-        return f"Successfully marked {len(id_list)} emails as read, Sir."
+        return f"Successfully marked {len(id_list)} emails as read."
     finally:
         try: M.logout()
         except Exception: pass
@@ -162,12 +162,14 @@ def send_email(to_address, subject, body):
     msg['From'] = config.EMAIL_ADDRESS
     msg['To'] = to_address
     
-    # Try to derive SMTP server from IMAP server (e.g. imap.gmail.com -> smtp.gmail.com)
-    smtp_server = getattr(config, "SMTP_SERVER", config.IMAP_SERVER.replace("imap", "smtp"))
+    imap_host = str(getattr(config, "IMAP_SERVER", "") or "")
+    smtp_server = str(getattr(config, "SMTP_SERVER", "") or "").strip() or (
+        imap_host.replace("imap", "smtp", 1) if "imap" in imap_host.lower() else imap_host
+    )
     smtp_port = getattr(config, "SMTP_PORT", 587)
     
     try:
-        with smtplib.SMTP(smtp_server, smtp_port) as server:
+        with smtplib.SMTP(smtp_server, smtp_port, timeout=15) as server:
             server.starttls()
             server.login(config.EMAIL_ADDRESS, config.EMAIL_APP_PASSWORD)
             server.send_message(msg)

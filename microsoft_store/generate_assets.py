@@ -1,4 +1,4 @@
-"""
+r"""
 Generate all required MSIX Store visual assets from kalki_logo.png.
 
 Usage:

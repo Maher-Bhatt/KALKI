@@ -80,10 +80,10 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
   `SHQueryUserNotificationState` fullscreen/call DND detection).
 - [x] Low-latency voice turnaround (compound greeting fast-path, binary `/api/voice/speak_raw`, warm mic standby, streamed tool calls).
 - [x] Interactive Screen Guide & multi-monitor pointer overlay (`?win=pointer`, `[ymin, xmin, ymax, xmax]` UI grounding, `uiohook` click-to-advance) plus expanded pet reactions (`dash`/`point`/`inspect`/`nod`).
-- [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check passed headless).
+- [ ] Full multi-monitor soak, physical `LockWorkStation()` screen-lock unlock verification, and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check, Cinema Quiet guard, and Playwright Notch/Glitch captures passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (`v2.0.0-beta.8` pre-release; commercial signing deferred to M9)
+## M7 · Packaging and updates (`v2.0.0-beta.9` pre-release; commercial signing deferred to M9)
 - [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
@@ -91,11 +91,12 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and published `v2.0.0-beta.8` pre-release) + full KALKI v2.0 Obsidian & Ember Ecosystem Overhaul
-  (12-tile Notch, Bento Home w/ live PC telemetry, quieter image attachments, Designs Studio,
-  Activities/Analytics, Discord/Telegram/Gmail/Calendar/Spotify/GitHub, 4-mode Companion w/ K+
-  sparkle robot, Plan & Billing, Help Centre & redacted diagnostics, pixel-squircle KALKI logo
-  across Desktop/Web/Marketing/Store/README assets, and Dependabot alert #1 remediation).
+  and `v2.0.0-beta.9` pre-release), KALKI v2.0 Obsidian & Ember Ecosystem, and Beta 9 upgrades
+  (symbol-only `32×32` squircle icon across Desktop/Web/Marketing/Store, glTF 2.0 3D Sentinel & 8-pose
+  animation atlas, opt-in Companion Rage Lock with privacy-first canvas glitch & `LockWorkStation()`,
+  confidence-scored 12-tile Notch & Cinema Quiet, offline hybrid RRF memory + encrypted
+  `simple_memories` migration, `Electronic DSP` studio voice chain, synced thread continuity,
+  Closed-Beta disclosures, and Redacted Diagnostics preview).
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

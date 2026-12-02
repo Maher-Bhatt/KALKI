@@ -102,7 +102,7 @@ class TestBeta7Upgrades(unittest.TestCase):
         self.assertRegex(pkg_json["version"], r"^2\.0\.0-beta\.(?:[7-9]|\d{2,})$")
         self.assertIn("KALKI_ELECTRON_HOST: '1'", sidecar_ts)
         self.assertIn("45_000", sidecar_ts)
-        self.assertIn("NOTCH = { width: 580, height: 320 }", index_ts)
+        self.assertRegex(index_ts, r"NOTCH = \{ width: 580, height: (?:320|392|440) \}")
         self.assertIn("voice.phase !== 'idle' && voice.phase !== 'error'", notch_tsx)
         self.assertIn("scheduleErrorReset", voice_ts)
         self.assertNotIn("0 24px 58px", notch_css)

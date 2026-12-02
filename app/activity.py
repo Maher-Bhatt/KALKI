@@ -91,8 +91,10 @@ def list_route(body: Dict[str, Any]) -> Result:
             continue
         if kind_filter and str(row["kind"]).lower() != kind_filter:
             continue
-        if status_filter and st.lower() != status_filter:
-            continue
+        if status_filter:
+            norm_st = "completed" if status_filter == "ok" else status_filter
+            if st.lower() not in (status_filter, norm_st):
+                continue
         if since is not None and float(row["time"]) < since:
             continue
         if until is not None and float(row["time"]) > until:
@@ -107,20 +109,28 @@ def list_route(body: Dict[str, Any]) -> Result:
             except Exception as exc:
                 log(f"activity meta parse error: {exc}")
         item = live.get(str(row["id"]))
+        undoable = bool(item and item["reversible"] and not row["undone"])
+        try:
+            ts_str = time.strftime("%Y-%m-%d %H:%M", time.localtime(float(row["time"])))
+        except Exception:
+            ts_str = str(row["time"])
         shown.append({
             "id": str(row["id"]),
             "action": row["action"],
+            "summary": row["action"],
             "source": row["source"],
             "kind": row["kind"],
             "status": st,
             "detail": det,
             "meta": meta_obj,
             "time": row["time"],
+            "ts": ts_str,
             "undone": bool(row["undone"]),
             # Undo only exists while the app that did it is still running.
-            "reversible": bool(item and item["reversible"] and not row["undone"]),
+            "reversible": undoable,
+            "undoable": undoable,
         })
-    return {"ok": True, "activities": shown}, 200
+    return {"ok": True, "activities": shown, "items": shown}, 200
 
 
 def undo_route(body: Dict[str, Any]) -> Result:

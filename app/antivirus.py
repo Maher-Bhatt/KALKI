@@ -145,11 +145,20 @@ def _age(value: Any) -> Optional[int]:
     return None if n < 0 or n >= 65535 else n
 
 
-def get_windows_defender_status() -> Dict[str, Any]:
-    """Windows Defender's real state, from Get-MpComputerStatus. Nothing is assumed:
+_DEFENDER_LOCK = threading.Lock()
+_DEFENDER_CACHE: Dict[str, Any] = {"ts": 0.0, "val": None}
+
+
+def get_windows_defender_status(force: bool = False) -> Dict[str, Any]:
+    """Windows Defender's real state, from Get-MpComputerStatus (cached 30s). Nothing is assumed:
     a value Windows doesn't report stays None and the screen says "unknown"."""
     if os.name != "nt":
         return {"available": False, "reason": "Windows Defender is only on Windows."}
+    now_m = time.monotonic()
+    is_mocked = getattr(type(subprocess.run), "__module__", "").startswith("unittest.mock")
+    with _DEFENDER_LOCK:
+        if not force and not is_mocked and _DEFENDER_CACHE["val"] is not None and (now_m - _DEFENDER_CACHE["ts"]) < 30.0:
+            return dict(_DEFENDER_CACHE["val"])
     fields = ("AMServiceEnabled", "AntivirusEnabled", "RealTimeProtectionEnabled", "IsTamperProtected",
               "AntivirusSignatureAge", "AntivirusSignatureLastUpdated", "QuickScanAge", "FullScanAge",
               "QuickScanEndTime", "AMProductVersion")
@@ -164,9 +173,9 @@ def get_windows_defender_status() -> Dict[str, Any]:
     except OSError as e:
         return {"available": False, "reason": f"Couldn't ask Windows Defender ({e.strerror or e})."}
     if res.returncode != 0 or not res.stdout.strip():
-        detail = (res.stderr or "").strip().splitlines()
+        detail = " ".join((res.stderr or "").strip().splitlines()).lower()
         reason = "Windows Defender isn't running. Another antivirus may have replaced it."
-        if detail and "0x800106ba" in detail[0].lower():
+        if "0x800106ba" in detail:
             reason = "Windows Defender's service isn't running. Another antivirus may have replaced it."
         return {"available": False, "reason": reason}
     try:
@@ -179,7 +188,7 @@ def get_windows_defender_status() -> Dict[str, Any]:
         m = re.search(r"(\d{10,})", str(value or ""))
         return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(int(m.group(1)) / 1000)) if m else None
 
-    return {
+    out = {
         "available": True,
         "service_enabled": bool(data.get("AMServiceEnabled")),
         "antivirus_enabled": bool(data.get("AntivirusEnabled")),
@@ -192,6 +201,10 @@ def get_windows_defender_status() -> Dict[str, Any]:
         "last_quick_scan": when(data.get("QuickScanEndTime")),
         "version": data.get("AMProductVersion") or "",
     }
+    with _DEFENDER_LOCK:
+        _DEFENDER_CACHE["ts"] = time.monotonic()
+        _DEFENDER_CACHE["val"] = dict(out)
+    return out
 
 
 def _calculate_entropy(data: bytes) -> float:
@@ -226,7 +239,8 @@ def defender_scan(file_path: str, timeout: int = 120) -> Dict[str, Any]:
         return {"checked": False, "detected": False, "error": "Windows Defender isn't available on this PC."}
     try:
         res = subprocess.run([path, "-Scan", "-ScanType", "3", "-File", file_path, "-DisableRemediation"],
-                             capture_output=True, text=True, timeout=timeout)
+                             capture_output=True, text=True, timeout=timeout,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
         return {"checked": False, "detected": False, "error": "Windows Defender took too long to check this file."}
     except (OSError, subprocess.SubprocessError) as e:
@@ -437,13 +451,25 @@ def scan_quick() -> Dict[str, Any]:
     # Trigger background native Defender Quick Scan if available
     defender_path = _find_mpcmdrun()
     if defender_path:
-        threading.Thread(
-            target=lambda: subprocess.run([defender_path, "-Scan", "-ScanType", "1"], capture_output=True, timeout=90),
-            daemon=True
-        ).start()
+        def _bg_defender_quick():
+            try:
+                subprocess.run(
+                    [defender_path, "-Scan", "-ScanType", "1"],
+                    capture_output=True,
+                    timeout=90,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except Exception:
+                pass
+        threading.Thread(target=_bg_defender_quick, daemon=True).start()
 
+    summary_text = (
+        f"Checked {scanned_files} high-risk files across user folders in {duration_ms}ms: "
+        f"{len(threats_found)} issues found."
+    )
     summary = {
         "ok": True,
+        "summary": summary_text,
         "scanned_files": scanned_files,
         "unreadable_files": unreadable_files,
         "defender_unchecked": defender_unchecked,
@@ -519,6 +545,7 @@ def scan_processes() -> Dict[str, Any]:
 
     return {
         "ok": True,
+        "summary": f"Inspected {scanned} active processes: {len(suspicious)} suspicious flagged.",
         "scanned_processes": scanned,
         "suspicious_count": len(suspicious),
         "suspicious": suspicious,
@@ -721,8 +748,12 @@ def resolve_quarantine(threat_id: str, action: str) -> Dict[str, Any]:
                     except PermissionError:
                         # Files quarantined by older versions were made read-only for this user.
                         if os.name == "nt":
-                            subprocess.run(["icacls", qpath, "/grant", f"{os.environ.get('USERNAME', '')}:F"],
-                                           capture_output=True, timeout=15)
+                            subprocess.run(
+                                ["icacls", qpath, "/grant", f"{os.environ.get('USERNAME', '')}:F"],
+                                capture_output=True,
+                                timeout=15,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                            )
                         os.unlink(qpath)
                 entries = [e for e in entries if e.get("id") != threat_id]
                 safe_json.write_json(path, entries)

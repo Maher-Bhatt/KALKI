@@ -8,10 +8,10 @@
     <style>
       /* The splash paints before any script runs and sits outside #root, so React's first
          render can't wipe it. It fades once the app has drawn its first real screen. */
-      html, body { margin: 0; height: 100%; background: #08090d; }
+      html, body { margin: 0; height: 100%; background: #09090b; }
       #boot {
         position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
-        background: #08090d; transition: opacity 260ms ease;
+        background: #09090b; transition: opacity 260ms ease;
       }
       #boot.gone { opacity: 0; pointer-events: none; }
       #boot-drag { position: fixed; top: 0; left: 0; right: 140px; height: 36px; -webkit-app-region: drag; }

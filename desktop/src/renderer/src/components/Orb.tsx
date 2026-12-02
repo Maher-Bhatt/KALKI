@@ -17,11 +17,15 @@ export function Orb({
   level,
   size = 240,
   wide = false,
+  tilt = 0,
+  facing = 1,
 }: {
   phase: VoicePhase
   level: number
   size?: number
   wide?: boolean
+  tilt?: number
+  facing?: 1 | -1
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const live = useRef({ phase, level })
@@ -49,6 +53,7 @@ export function Orb({
 
     let frame = 0
     let smooth = 0
+    let lastDraw = 0
     const start = performance.now()
 
     const rgba = (rgb: number[], a: number) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.max(0, Math.min(1, a))})`
@@ -91,6 +96,13 @@ export function Orb({
     }
 
     const draw = (now: number) => {
+      // Cap frame redraw rate cleanly (<=30fps idle/lowEnd) to keep GPU/CPU footprint minimal.
+      const minStepMs = lowEnd ? 40 : 32
+      if (now - lastDraw < minStepMs) {
+        frame = requestAnimationFrame(draw)
+        return
+      }
+      lastDraw = now
       const time = (now - start) / 1000
       const { phase: p, level: lvl } = live.current
       smooth += (lvl - smooth) * 0.24
@@ -203,7 +215,12 @@ export function Orb({
     <canvas
       ref={canvas}
       className={wide ? 'block max-w-full' : 'block'}
-      style={{ width: wide ? 'min(100%, 560px)' : size, height: size }}
+      style={{
+        width: wide ? 'min(100%, 560px)' : size,
+        height: size,
+        transform: tilt || facing !== 1 ? `rotate(${(tilt * 0.45).toFixed(1)}deg) scaleX(${facing})` : undefined,
+        transition: 'transform 110ms ease-out',
+      }}
       aria-hidden="true"
     />
   )

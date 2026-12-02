@@ -152,8 +152,9 @@ class ScreenGuideManager:
     def _focus_target_app_for_goal(self, clean_goal: str) -> None:
         """If the user's goal mentions a desktop app (e.g. Discord), open/focus it and dash the companion there."""
         low = clean_goal.lower()
-        known_apps = ("discord", "spotify", "chrome", "code", "vscode", "obs", "steam", "terminal", "notion", "slack", "figma")
-        mentioned = next((app_name for app_name in known_apps if app_name in low), None)
+        import re as _re
+        known_apps = ("discord", "spotify", "chrome", "vscode", "code", "obs", "steam", "terminal", "notion", "slack", "figma")
+        mentioned = next((app_name for app_name in known_apps if _re.search(rf"\b{_re.escape(app_name)}\b", low)), None)
         if not mentioned:
             return
         try:

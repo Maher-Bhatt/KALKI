@@ -46,11 +46,15 @@ export type Pose =
 export function FuturisticCompanion({
   pose,
   mouth = 0,
+  tilt = 0,
+  facing = 1,
   size = 132,
   accentColor = '#38bdf8',
 }: {
   pose: Pose
   mouth?: number
+  tilt?: number
+  facing?: 1 | -1
   size?: number
   accentColor?: string
 }) {
@@ -65,30 +69,38 @@ export function FuturisticCompanion({
           <stop offset="100%" stopColor="#090d16" stopOpacity="0.98" />
         </radialGradient>
       </defs>
-      {/* Outer telemetry orbital ring */}
-      <circle cx="80" cy="80" r="62" fill="none" stroke={alertColor} strokeWidth="1.4" strokeDasharray="10 8" opacity="0.55" />
-      <circle cx="80" cy="80" r="48" fill="none" stroke="#e4e4e7" strokeWidth="1.2" strokeDasharray="24 12" opacity="0.32" />
-      {/* Faceted obsidian prism chassis */}
-      <polygon points="80,22 128,54 114,126 46,126 32,54" fill="#0b0e17" stroke={alertColor} strokeWidth="2" />
-      <polygon points="80,34 116,58 106,114 54,114 44,58" fill="#111726" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="1" />
-      {/* Reactive energy core */}
-      <circle cx="80" cy="78" r={16 + active * 7} fill="url(#fut-core)" />
-      {/* EQ telemetry bars below core */}
-      {[0, 1, 2, 3, 4].map((idx) => {
-        const barH = 4 + Math.round((active * 12 + (pose === 'think' ? 6 : 2)) * (idx === 2 ? 1 : idx === 1 || idx === 3 ? 0.75 : 0.5))
-        return (
-          <rect
-            key={idx}
-            x={60 + idx * 9}
-            y={108 - barH}
-            width="4.5"
-            height={barH}
-            rx="2"
-            fill={alertColor}
-            opacity="0.9"
-          />
-        )
-      })}
+      <g
+        style={{
+          transform: `rotate(${(tilt * 0.5).toFixed(1)}deg) scaleX(${facing})`,
+          transformOrigin: '80px 80px',
+          transition: 'transform 110ms ease-out',
+        }}
+      >
+        {/* Outer telemetry orbital ring */}
+        <circle cx="80" cy="80" r="62" fill="none" stroke={alertColor} strokeWidth="1.4" strokeDasharray="10 8" opacity="0.55" />
+        <circle cx="80" cy="80" r="48" fill="none" stroke="#e4e4e7" strokeWidth="1.2" strokeDasharray="24 12" opacity="0.32" />
+        {/* Faceted obsidian prism chassis */}
+        <polygon points="80,22 128,54 114,126 46,126 32,54" fill="#0b0e17" stroke={alertColor} strokeWidth="2" />
+        <polygon points="80,34 116,58 106,114 54,114 44,58" fill="#111726" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="1" />
+        {/* Reactive energy core */}
+        <circle cx="80" cy="78" r={16 + active * 7} fill="url(#fut-core)" />
+        {/* EQ telemetry bars below core */}
+        {[0, 1, 2, 3, 4].map((idx) => {
+          const barH = 4 + Math.round((active * 12 + (pose === 'think' ? 6 : 2)) * (idx === 2 ? 1 : idx === 1 || idx === 3 ? 0.75 : 0.5))
+          return (
+            <rect
+              key={idx}
+              x={60 + idx * 9}
+              y={108 - barH}
+              width="4.5"
+              height={barH}
+              rx="2"
+              fill={alertColor}
+              opacity="0.9"
+            />
+          )
+        })}
+      </g>
     </svg>
   )
 }

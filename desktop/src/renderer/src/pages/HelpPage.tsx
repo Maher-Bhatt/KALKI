@@ -4,7 +4,7 @@
  * - Redacted diagnostics bundle export (all API keys & tokens stripped server-side)
  */
 import { useEffect, useState } from 'react'
-import { Download, FolderOpen, HelpCircle, Keyboard, Search, ShieldCheck } from 'lucide-react'
+import { Download, Eye, FolderOpen, HelpCircle, Keyboard, Search, ShieldCheck, Trash2 } from 'lucide-react'
 import { kalki, type DiagnosticsState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 
@@ -18,17 +18,22 @@ const GUIDES = [
     body: 'Hover the top Notch pill and click the slider icon (Customize) to enable/disable or reorder AI Chat, Voice, Music, Focus, Clipboard, Tasks, Shortcuts and more.',
   },
   {
-    title: 'Smart Planner, Briefings & Focus',
-    body: 'Manage daily tasks with due dates and priorities, pin quick notes, schedule repeating reminders, and track focus sprints from Planner or directly from the Notch.',
+    title: 'Companion Rage Lock (Opt-in)',
+    body: 'Disabled by default. Arm it in Settings -> Companion with explicit consent, customize 5–10 pokes, test safely via Preview, and press Escape anytime during the 3s glitch countdown to cancel.',
   },
   {
-    title: 'Routines, Triggers & Schedules',
-    body: 'Chain app launches, music playlists, focus timers, delays, and Discord/Telegram messages. Duplicate built-in templates like "Morning Routine" or schedule recurring triggers.',
+    title: 'Cinema Quiet & Media Detection',
+    body: 'Native Spotify, Apple Music, VLC, and streaming sites adapt the Notch pill. Cinema Quiet Guard pauses alerts and floating animations while watching fullscreen or streaming cinema.',
   },
   {
-    title: 'Privacy & Redacted Diagnostics',
-    body: 'API keys and OAuth tokens are encrypted locally via DPAPI/Keychain. Exporting diagnostics automatically redacts all secrets.',
+    title: 'Privacy, Quota & Redacted Diagnostics',
+    body: 'API keys and memories stay encrypted locally. Free Cloud quota keeps chats effortless; optional BYO keys or local Ollama/LM Studio work cleanly too.',
   },
+]
+
+const RELEASE_NOTES = [
+  'Track A/B/C/D/E/F/H Beta 9 polish: clean K+ symbol icon set, 3D Sentinel model + sprite atlas, opt-in Windows LockWorkStation escalation, 12/12 Notch tiles, normalized Natural/Electronic voice output, unified encrypted memory search (RRF + MMR), and Cinema Quiet Guard.',
+  'Known limitation: Physical hardware soak tests (7-day idle telemetry) and Windows Session Lock end-to-end UAC verification require manual smoke checks on your target Windows machine.',
 ]
 
 const SHORTCUTS = [
@@ -43,10 +48,23 @@ export function HelpPage() {
   const [query, setQuery] = useState('')
   const [diag, setDiag] = useState<DiagnosticsState | null>(null)
   const [notice, setNotice] = useState('')
+  const [previewJson, setPreviewJson] = useState('')
 
   useEffect(() => {
     void kalki().diagnostics?.get().then(setDiag).catch(() => undefined)
   }, [])
+
+  const togglePreviewDiagnostics = async () => {
+    play('tick')
+    if (previewJson) {
+      setPreviewJson('')
+      return
+    }
+    const r = await kalki().get<{ bundle?: Record<string, unknown> }>('/api/diagnostics/export')
+    if (r.ok && r.data) {
+      setPreviewJson(JSON.stringify(r.data.bundle ?? r.data, null, 2))
+    }
+  }
 
   const exportDiagnostics = async () => {
     play('tick')
@@ -85,12 +103,26 @@ export function HelpPage() {
                 <FolderOpen size={13} /> Crash Logs ({diag.localCount})
               </button>
             )}
+            <button type="button" onClick={() => void togglePreviewDiagnostics()}
+              className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">
+              <Eye size={13} /> {previewJson ? 'Hide Preview' : 'Preview Redacted Payload'}
+            </button>
             <button type="button" onClick={() => void exportDiagnostics()}
               className="kl-btn-press inline-flex items-center gap-1.5 rounded-full bg-fil px-4 py-1.5 text-[12.5px] font-semibold text-on-fil">
               <Download size={13} /> Export Diagnostics
             </button>
           </div>
         </header>
+
+        {previewJson && (
+          <section className="glass-card p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-fil">Redacted Diagnostics Preview (Secrets Stripped)</span>
+              <button type="button" onClick={() => setPreviewJson('')} className="text-[11.5px] text-mut hover:text-text">Close</button>
+            </div>
+            <pre className="scroll-quiet max-h-56 overflow-auto rounded-lg border border-line bg-inset p-3 font-mono text-[11.5px] text-t2">{previewJson}</pre>
+          </section>
+        )}
 
         <div className="surface-pill flex items-center gap-2 rounded-xl px-3.5 py-2 text-[13px]">
           <Search size={14} className="text-faint" />
@@ -126,6 +158,23 @@ export function HelpPage() {
             All diagnostic exports strip API keys, passwords, and OAuth tokens before saving.
           </div>
         </section>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <section className="glass-card p-5 space-y-2.5">
+            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Closed-Beta v2.0.0-beta.9 Notes</h2>
+            <ul className="m-0 list-disc space-y-1.5 pl-4 text-[12.5px] leading-5 text-t2">
+              {RELEASE_NOTES.map((note, idx) => <li key={idx}>{note}</li>)}
+            </ul>
+          </section>
+          <section className="glass-card p-5 space-y-2.5">
+            <h2 className="m-0 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+              <Trash2 size={12} className="text-dng" /> Uninstall & Clean Data Removal
+            </h2>
+            <p className="m-0 text-[12.5px] leading-5 text-mut">
+              Standard Windows uninstall removes the app binaries while preserving your local profile. To wipe all local chats, encrypted memories, API vault keys, and crash logs permanently, delete <code className="rounded bg-inset px-1 py-0.5 font-mono text-[11px] text-t2">%APPDATA%\KALKI</code> and <code className="rounded bg-inset px-1 py-0.5 font-mono text-[11px] text-t2">%APPDATA%\kalki-desktop</code> after closing KALKI.
+            </p>
+          </section>
+        </div>
       </div>
     </div>
   )

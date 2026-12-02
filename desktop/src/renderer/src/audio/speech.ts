@@ -13,6 +13,7 @@ export interface SpeechOptions {
   muted?: boolean
   volume?: number
   outputDeviceId?: string
+  texture?: 'natural' | 'electronic'
 }
 
 /** Text that reads well aloud: no Markdown symbols or code. */
@@ -82,6 +83,9 @@ async function getSharedSpeechContext(opts: SpeechOptions): Promise<AudioContext
   if (sharedCtx && sharedCtx.state !== 'closed' && sharedDeviceId === wantId) {
     if (sharedCtx.state === 'suspended') {
       await sharedCtx.resume().catch(() => undefined)
+      if (sharedCtx.state === 'suspended') {
+        throw new Error('Audio playback requires clicking or pressing a key first.')
+      }
     }
     return sharedCtx
   }
@@ -98,6 +102,10 @@ async function getSharedSpeechContext(opts: SpeechOptions): Promise<AudioContext
   }
   if (ctx.state === 'suspended') {
     await ctx.resume().catch(() => undefined)
+    if (ctx.state === 'suspended') {
+      void ctx.close().catch(() => undefined)
+      throw new Error('Audio playback requires clicking or pressing a key first.')
+    }
   }
   sharedCtx = ctx
   sharedDeviceId = wantId
@@ -132,16 +140,50 @@ function playBufferOnContext(
   const analyser = ctx.createAnalyser()
   analyser.fftSize = 512
 
-  source
-    .connect(normGain)
-    .connect(compressor)
-    .connect(masterGain)
-    .connect(analyser)
-    .connect(ctx.destination)
+  if (opts.texture === 'electronic') {
+    // Normalized warm studio formant/presence contour (never hard-clips or pierces ears).
+    const hp = ctx.createBiquadFilter()
+    hp.type = 'highpass'
+    hp.frequency.value = 125
+
+    const presence = ctx.createBiquadFilter()
+    presence.type = 'peaking'
+    presence.frequency.value = 2150
+    presence.Q.value = 1.4
+    presence.gain.value = 2.4
+
+    const delay = ctx.createDelay(0.05)
+    delay.delayTime.value = 0.0085
+    const wetGain = ctx.createGain()
+    wetGain.gain.value = 0.14
+    const dryGain = ctx.createGain()
+    dryGain.gain.value = 0.86
+
+    source.connect(normGain)
+    normGain.connect(hp)
+    hp.connect(presence)
+    presence.connect(dryGain)
+    presence.connect(delay)
+    delay.connect(wetGain)
+    dryGain.connect(compressor)
+    wetGain.connect(compressor)
+    compressor.connect(masterGain)
+    masterGain.connect(analyser)
+    analyser.connect(ctx.destination)
+  } else {
+    source
+      .connect(normGain)
+      .connect(compressor)
+      .connect(masterGain)
+      .connect(analyser)
+      .connect(ctx.destination)
+  }
 
   const data = new Float32Array(analyser.fftSize)
   let raf = 0
   let stopped = false
+  let finished = false
+  let watchdog: ReturnType<typeof setTimeout> | null = null
   const meter = () => {
     analyser.getFloatTimeDomainData(data)
     let sum = 0
@@ -151,21 +193,42 @@ function playBufferOnContext(
   }
 
   const done = new Promise<void>((resolve) => {
-    source.onended = () => {
+    const complete = () => {
+      if (finished) return
+      finished = true
+      if (watchdog) {
+        clearTimeout(watchdog)
+        watchdog = null
+      }
       cancelAnimationFrame(raf)
       onLevel(0)
       if (closeCtxOnEnd && !stopped) void ctx.close().catch(() => undefined)
       resolve()
     }
+    source.onended = complete
+    const guardMs = Math.max(4500, Math.ceil((buffer.duration || 3) * 1000) + 3000)
+    watchdog = setTimeout(complete, guardMs)
   })
 
-  source.start()
+  try {
+    source.start()
+  } catch {
+    finished = true
+    if (watchdog) clearTimeout(watchdog)
+    onLevel(0)
+    return { done: Promise.resolve(), stop: () => {} }
+  }
   meter()
   return {
     done,
     stop: () => {
       if (stopped) return
       stopped = true
+      finished = true
+      if (watchdog) {
+        clearTimeout(watchdog)
+        watchdog = null
+      }
       cancelAnimationFrame(raf)
       onLevel(0)
       try { source.stop() } catch { /* ended */ }
@@ -279,7 +342,8 @@ export async function speak(
   if (!clean) return null
   soloPlayback?.stop()
   soloPlayback = null
-  const ctx = await getSharedSpeechContext(opts)
+  const ctx = await getSharedSpeechContext(opts).catch(() => null)
+  if (!ctx) return null
   const buffer = await fetchDecodedSpeech(ctx, clean)
   if (!buffer) return null
   const pb = playBufferOnContext(ctx, buffer, onLevel, opts, false)

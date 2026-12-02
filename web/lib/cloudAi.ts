@@ -291,7 +291,7 @@ export async function startCloudChatStream(
           upstreamDone = true;
           break;
         }
-        buffer += decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
         let cut: number;
         while ((cut = buffer.indexOf("\n\n")) !== -1) {
           const ev = buffer.slice(0, cut);
@@ -323,7 +323,7 @@ export async function startCloudChatStream(
               for (;;) {
                 const { value, done } = await activeReader.read();
                 if (done) break;
-                buffer += decoder.decode(value, { stream: true });
+                buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
                 let cut: number;
                 while ((cut = buffer.indexOf("\n\n")) !== -1) {
                   const ev = buffer.slice(0, cut);

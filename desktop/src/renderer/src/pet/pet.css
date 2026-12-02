@@ -44,7 +44,7 @@
   transform-origin: 28% 18%;
 }
 
-.mascot-eye {
+.mascot-blink {
   transform-box: fill-box;
   transform-origin: 50% 50%;
   animation: mascot-blink 4.8s ease-in-out infinite;
