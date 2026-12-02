@@ -1,29 +1,29 @@
 @import "tailwindcss";
 
-/* KALKI v2: plain near-black surfaces, hairline rules, one warm-platinum accent (filament).
-   Neutral greys keep it calm; the accent is used sparingly for what matters now. */
+/* KALKI v2: deep obsidian workstation surfaces, hairline borders, and warm ember orange (#f97316).
+   Crafted around the official pixel-squircle K + mark with high contrast and calm hierarchy. */
 @theme {
-  --color-void: #08090e;
-  --color-inset: #0b0d14;
-  --color-base: #0f121b;
-  --color-raised: #141824;
-  --color-overlay: #1a1f2e;
-  --color-float: #21273a;
-  --color-panel: #111520;
-  --color-panel-2: #171d2c;
-  --color-ls: #1e2436;
-  --color-line: #272e44;
-  --color-lst: #3b4462;
-  --color-text: #f3f5f8;
-  --color-t2: #cbd2df;
-  --color-mut: #8b95a7;
-  --color-faint: #646e82;
-  --color-accent: #f59e0b;
-  --color-fil: #f59e0b;
-  --color-on-fil: #0c0e14;
-  --color-ok: #34d399;
-  --color-warn: #fbbf24;
-  --color-dng: #f87171;
+  --color-void: #07080a;
+  --color-inset: #090a0d;
+  --color-base: #0b0c10;
+  --color-raised: #111318;
+  --color-overlay: #171a21;
+  --color-float: #1e222b;
+  --color-panel: #101217;
+  --color-panel-2: #151820;
+  --color-ls: rgba(255, 255, 255, 0.065);
+  --color-line: rgba(255, 255, 255, 0.085);
+  --color-lst: rgba(255, 255, 255, 0.16);
+  --color-text: #f4f5f7;
+  --color-t2: #cfd3dc;
+  --color-mut: #8b919f;
+  --color-faint: #626877;
+  --color-accent: #f97316;
+  --color-fil: #f97316;
+  --color-on-fil: #090a0d;
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-dng: #ef4444;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
@@ -38,37 +38,37 @@
 }
 
 html, body, #root { height: 100%; margin: 0; }
-/* Soft colour in the dark: a saffron bloom top-left, a teal one bottom-right. */
+/* Subtle ember glow anchored cleanly in pure obsidian darkness. */
 body {
   overflow: hidden;
   background:
-    radial-gradient(920px 520px at 8% -12%, rgba(245, 158, 11, 0.11), transparent 60%),
-    radial-gradient(840px 600px at 108% 112%, rgba(139, 92, 246, 0.14), transparent 62%),
-    var(--color-void);
+    radial-gradient(760px 440px at 78% -8%, rgba(249, 115, 22, 0.065), transparent 62%),
+    radial-gradient(620px 420px at 12% 108%, rgba(56, 189, 248, 0.035), transparent 60%),
+    var(--color-inset);
 }
 /* With acrylic behind the window, the base goes translucent so the glass shows. */
 :root.glass { background: transparent; }
 :root.glass body {
   background:
-    radial-gradient(920px 520px at 8% -12%, rgba(245, 158, 11, 0.13), transparent 60%),
-    radial-gradient(840px 600px at 108% 112%, rgba(139, 92, 246, 0.16), transparent 62%),
-    rgba(8, 9, 14, 0.80);
+    radial-gradient(760px 440px at 78% -8%, rgba(249, 115, 22, 0.075), transparent 62%),
+    radial-gradient(620px 420px at 12% 108%, rgba(56, 189, 248, 0.04), transparent 60%),
+    rgba(9, 10, 13, 0.88);
 }
 
-/* Glass surfaces used across the app. */
+/* Crisp obsidian workstation cards & panes. */
 .glass-panel {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.02));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: var(--color-base);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.055);
 }
 .glass-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(14, 16, 23, 0.58));
-  box-shadow: inset 0 0 0 1px rgba(247, 200, 115, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.24);
-  border-radius: 18px;
+  background: #111318;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  border-radius: 14px;
 }
-.glass-card-press { transition: background 160ms ease, box-shadow 180ms ease, transform 120ms ease; }
+.glass-card-press { transition: background 150ms ease, box-shadow 160ms ease, transform 110ms ease; }
 .glass-card-press:hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(20, 22, 32, 0.72));
-  box-shadow: inset 0 0 0 1px rgba(247, 200, 115, 0.24), inset 0 1px 0 rgba(255, 240, 212, 0.14), 0 10px 26px rgba(0, 0, 0, 0.30);
+  background: #151820;
+  box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .glass-card-press:active { transform: scale(0.985); }
 
@@ -184,21 +184,21 @@ body {
 .kl-card-grid > :nth-child(4) { animation-delay: 155ms; }
 .kl-bg-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 56px 56px;
+    linear-gradient(to right, rgba(255, 255, 255, 0.014) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.014) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
-/* Theme-aware surface & hairline tokens (Midnight Obsidian Dark default, Studio Porcelain Light). */
+/* Theme-aware surface & hairline tokens (Obsidian + Ember Dark default, Studio Porcelain Light). */
 :root {
-  --surface-pill: rgba(255, 255, 255, 0.055);
-  --surface-pill-hover: rgba(255, 255, 255, 0.105);
-  --surface-pill-active: rgba(245, 158, 11, 0.14);
-  --surface-soft: rgba(20, 24, 36, 0.65);
-  --surface-popover: rgba(15, 18, 27, 0.96);
-  --surface-main: rgba(10, 12, 18, 0.36);
-  --border-subtle: rgba(255, 255, 255, 0.085);
-  --rule-subtle: rgba(255, 255, 255, 0.065);
+  --surface-pill: rgba(255, 255, 255, 0.045);
+  --surface-pill-hover: rgba(255, 255, 255, 0.09);
+  --surface-pill-active: linear-gradient(90deg, rgba(249, 115, 22, 0.18) 0%, rgba(249, 115, 22, 0.04) 100%);
+  --surface-soft: #111318;
+  --surface-popover: rgba(13, 15, 20, 0.97);
+  --surface-main: #0b0c10;
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --rule-subtle: rgba(255, 255, 255, 0.06);
 }
 .rule-b { box-shadow: inset 0 -1px 0 var(--rule-subtle); }
 .rule-t { box-shadow: inset 0 1px 0 var(--rule-subtle); }
@@ -208,12 +208,12 @@ body {
   transition: background 140ms ease, box-shadow 140ms ease;
 }
 .surface-pill:hover { background: var(--surface-pill-hover); }
-.surface-pill-active { background: var(--surface-pill-active); box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.28); }
+.surface-pill-active { background: var(--surface-pill-active); box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.42); }
 .surface-soft { background: var(--surface-soft); border: 1px solid var(--border-subtle); }
 .surface-popover {
   background: var(--surface-popover);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(18px);
 }
 .surface-main { background: var(--surface-main); }
@@ -238,20 +238,20 @@ body {
   --color-t2: #334155;
   --color-mut: #64748b;
   --color-faint: #94a3b8;
-  --color-accent: #d97706;
-  --color-fil: #d97706;
+  --color-accent: #ea580c;
+  --color-fil: #ea580c;
   --color-on-fil: #ffffff;
   --color-ok: #059669;
   --color-warn: #d97706;
   --color-dng: #dc2626;
-  --surface-pill: rgba(15, 23, 42, 0.05);
-  --surface-pill-hover: rgba(15, 23, 42, 0.09);
-  --surface-pill-active: rgba(217, 119, 6, 0.14);
-  --surface-soft: rgba(255, 255, 255, 0.85);
-  --surface-popover: rgba(255, 255, 255, 0.97);
-  --surface-main: rgba(255, 255, 255, 0.68);
-  --border-subtle: rgba(15, 23, 42, 0.10);
-  --rule-subtle: rgba(15, 23, 42, 0.08);
+  --surface-pill: rgba(15, 23, 42, 0.045);
+  --surface-pill-hover: rgba(15, 23, 42, 0.085);
+  --surface-pill-active: linear-gradient(90deg, rgba(234, 88, 12, 0.14) 0%, rgba(234, 88, 12, 0.03) 100%);
+  --surface-soft: rgba(255, 255, 255, 0.92);
+  --surface-popover: rgba(255, 255, 255, 0.98);
+  --surface-main: #ffffff;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --rule-subtle: rgba(15, 23, 42, 0.075);
 }
 :root[data-theme="light"] body {
   background:
@@ -287,11 +287,11 @@ body {
     radial-gradient(380px 300px at 50% 110%, rgba(124, 58, 237, 0.08), transparent 70%),
     var(--color-void);
 }
-.tone-amber { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
-.tone-violet { background: rgba(139, 92, 246, 0.18); color: #c4b5fd; }
-.tone-blue { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
-.tone-teal { background: rgba(20, 184, 166, 0.18); color: #5eead4; }
-:root[data-theme="light"] .tone-amber { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.tone-amber { background: rgba(249, 115, 22, 0.16); color: #fb923c; }
+.tone-violet { background: rgba(139, 92, 246, 0.16); color: #c4b5fd; }
+.tone-blue { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+.tone-teal { background: rgba(20, 184, 166, 0.16); color: #5eead4; }
+:root[data-theme="light"] .tone-amber { background: rgba(234, 88, 12, 0.14); color: #c2410c; }
 :root[data-theme="light"] .tone-violet { background: rgba(124, 58, 237, 0.13); color: #6d28d9; }
 :root[data-theme="light"] .tone-blue { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
 :root[data-theme="light"] .tone-teal { background: rgba(13, 148, 136, 0.13); color: #0f766e; }

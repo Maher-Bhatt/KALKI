@@ -7,7 +7,7 @@ Usage:
 Output:
     microsoft_store/assets/  (all required .png files)
 """
-from PIL import Image
+from PIL import Image, ImageDraw
 import os
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,17 +43,25 @@ ASSETS = {
     "BadgeLogo.png":  (24, 24),
 }
 
-BACKGROUND_COLOR = (26, 26, 46, 255)  # #1a1a2e
+BACKGROUND_COLOR = (0, 0, 0, 255)  # Pure black to blend seamlessly with logo backdrop
+
+
+def _inset_mask(size: int) -> Image.Image:
+    """Trim 3% perimeter edge so wide banners have no hairline seam."""
+    m = Image.new("L", (size, size), 0)
+    pad = max(2, int(size * 0.04))
+    ImageDraw.Draw(m).rounded_rectangle([pad, pad, size - pad, size - pad], radius=int(size * 0.16), fill=255)
+    return m
+
 
 for name, (w, h) in ASSETS.items():
     if w != h:
-        # Non-square: center logo on colored canvas
         scale = min(w, h)
         logo_resized = img.resize((scale, scale), Image.LANCZOS)
         canvas = Image.new("RGBA", (w, h), BACKGROUND_COLOR)
         x_offset = (w - scale) // 2
         y_offset = (h - scale) // 2
-        canvas.paste(logo_resized, (x_offset, y_offset), logo_resized)
+        canvas.paste(logo_resized, (x_offset, y_offset), _inset_mask(scale))
         canvas.save(os.path.join(ASSETS_DIR, name), "PNG")
     else:
         resized = img.resize((w, h), Image.LANCZOS)

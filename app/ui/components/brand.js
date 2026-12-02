@@ -12,11 +12,17 @@ function svg(tag, attrs, ...children) {
   return el;
 }
 
-/** Two peaks: the K of KALKI read as a mountain. */
+/** Pixel-squircle K + orange sparkle mark matching the official KALKI brand icon. */
 export function brandMark(size = 22) {
-  return svg('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', 'aria-hidden': 'true', class: 'brand-mark' },
-    svg('path', { d: 'M2.5 20 10 5.5 17.5 20', stroke: 'currentColor', 'stroke-width': 2.1, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
-    svg('path', { d: 'M9.5 20 15.2 9.6 21.5 20', stroke: 'currentColor', 'stroke-width': 2.1, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: 0.55 }),
+  return svg('svg', { viewBox: '0 0 32 32', width: size, height: size, fill: 'none', 'aria-hidden': 'true', class: 'brand-mark' },
+    svg('rect', { x: 1, y: 1, width: 30, height: 30, rx: 7, fill: '#0c0d12', stroke: '#353844', 'stroke-width': 1.2 }),
+    svg('path', { d: 'M 4.5 10 V 7 H 6.5 V 5 H 10', fill: 'none', stroke: '#d5d7de', 'stroke-width': 1.2, 'stroke-linecap': 'square' }),
+    svg('path', { d: 'M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z', fill: '#f7f7f9' }),
+    svg('path', { d: 'M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z', fill: '#f7f7f9' }),
+    svg('rect', { x: 23, y: 6, width: 2, height: 2, fill: '#f97316' }),
+    svg('rect', { x: 21, y: 8, width: 2, height: 2, fill: '#f97316' }),
+    svg('rect', { x: 25, y: 8, width: 2, height: 2, fill: '#f97316' }),
+    svg('rect', { x: 23, y: 10, width: 2, height: 2, fill: '#f97316' }),
   );
 }
 

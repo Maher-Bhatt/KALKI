@@ -12,7 +12,7 @@ import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type R
 import { play, setSoundsEnabled } from '@/audio/sfx'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
-import { Mascot, type Pose } from './Mascot'
+import { FuturisticCompanion, Mascot, type Pose } from './Mascot'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -222,6 +222,8 @@ export function PetWindow() {
         if (d.action === 'play' && !busy.current) {
           void act('dance', 3800)
         }
+      } else if (ev.type === 'alert') {
+        void act('annoyed', 2200)
       }
     })
     let lean = 0
@@ -381,11 +383,16 @@ export function PetWindow() {
     busy.current = false
   }, [act])
 
+  const autonomy = prefs?.companionAutonomy ?? 'calm'
+
   useEffect(() => {
+    if (autonomy === 'off') return
     let stop = false
+    const minGap = autonomy === 'lively' ? 5500 : 12_000
+    const maxGap = autonomy === 'lively' ? 11_000 : 24_000
     const loop = async () => {
       while (!stop) {
-        await sleep(rand(6500, 14000))
+        await sleep(rand(minGap, maxGap))
         if (stop || busy.current || asleep.current || dragging.current || hidingRef.current || voiceActive || onboarding) continue
         const now = Date.now()
         const options = HABITS.filter((h) => now - (lastHabit.current.get(h.kind) ?? 0) >= h.cooldownMs)
@@ -394,14 +401,20 @@ export function PetWindow() {
         const habit = options.find((h) => (pick -= h.weight) <= 0) ?? options[0]
         lastHabit.current.set(habit.kind, now)
         if (habit.kind === 'walk') await walk()
-        else if (habit.kind === 'teleport') await teleportOpposite()
-        else if (habit.kind === 'perch') await perchOnActiveWindow(habit.ms)
+        else if (habit.kind === 'teleport') {
+          if (autonomy === 'lively') await teleportOpposite()
+          else await act('look-left', 2200)
+        }
+        else if (habit.kind === 'perch') {
+          if (autonomy === 'lively') await perchOnActiveWindow(habit.ms)
+          else await act('sit-chair', 5000)
+        }
         else await act(habit.kind, habit.ms)
       }
     }
     void loop()
     return () => { stop = true }
-  }, [voiceActive, onboarding, walk, teleportOpposite, perchOnActiveWindow, act])
+  }, [autonomy, voiceActive, onboarding, walk, teleportOpposite, perchOnActiveWindow, act])
 
   // ── Click, poke, drag ─────────────────────────────────────────────────────
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -562,9 +575,10 @@ export function PetWindow() {
     void handleHit()
   }
 
-  const compMode = prefs?.companionMode ?? 'pet'
-  const interactionOnly = compMode === 'interaction'
-  const visibleNow = (!interactionOnly || voiceActive || !!tipNote || dragging.current) && !guideHandoff
+  const compStyle = prefs?.companionStyle ?? (prefs?.companionMode === 'orb' ? 'orb' : 'pet')
+  const compVis = prefs?.companionVisibility ?? (prefs?.companionMode === 'interaction' ? 'interaction' : 'always')
+  const interactionOnly = compVis === 'interaction'
+  const visibleNow = compVis !== 'hidden' && (!interactionOnly || voiceActive || !!tipNote || dragging.current) && !guideHandoff
   const orbPhase: VoicePhase = voice.phase === 'listening'
     ? 'listening'
     : voice.phase === 'speaking'
@@ -583,9 +597,13 @@ export function PetWindow() {
       {visibleNow && (
         <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
           className="cursor-grab p-1 active:cursor-grabbing" aria-label="KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu." role="button" tabIndex={-1}>
-          {compMode === 'orb'
+          {compStyle === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} size={116} /></div>
-            : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} />}
+            : compStyle === 'futuristic'
+              ? <FuturisticCompanion pose={pose} mouth={mouth} size={136} accentColor={prefs?.companionAccentColor || '#38bdf8'} />
+              : compStyle === 'custom'
+                ? <FuturisticCompanion pose={pose} mouth={mouth} size={136} accentColor={prefs?.companionAccentColor || '#f59e0b'} />
+                : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} />}
         </div>
       )}
     </div>

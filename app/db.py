@@ -167,6 +167,112 @@ MIGRATIONS: List[Tuple[int, str]] = [
     END;
     INSERT INTO thread_messages_fts(thread_messages_fts) VALUES('rebuild');
     """),
+    (7, """
+    CREATE TABLE action_executions (
+        id TEXT PRIMARY KEY,
+        thread_id TEXT NOT NULL DEFAULT '',
+        turn_id TEXT NOT NULL DEFAULT '',
+        tool_name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        args_json TEXT NOT NULL DEFAULT '{}',
+        risk TEXT NOT NULL DEFAULT 'read',
+        status TEXT NOT NULL DEFAULT 'pending',
+        approval_id TEXT NOT NULL DEFAULT '',
+        result_summary TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT 'chat',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL,
+        finished_at REAL
+    );
+    CREATE INDEX action_executions_recent ON action_executions (created_at DESC);
+
+    CREATE TABLE alerts (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'info',
+        title TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'system',
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        acknowledged INTEGER NOT NULL DEFAULT 0,
+        dismissed INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX alerts_recent ON alerts (created_at DESC);
+
+    CREATE TABLE designs (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL DEFAULT 'graphic',
+        template_id TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        prompt TEXT NOT NULL DEFAULT '',
+        provider TEXT NOT NULL DEFAULT '',
+        width INTEGER NOT NULL DEFAULT 1280,
+        height INTEGER NOT NULL DEFAULT 720,
+        file_path TEXT NOT NULL DEFAULT '',
+        preview_data TEXT NOT NULL DEFAULT '',
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX designs_recent ON designs (created_at DESC);
+
+    CREATE TABLE integrations_state (
+        id TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        connected INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'disconnected',
+        account_label TEXT NOT NULL DEFAULT '',
+        config_json TEXT NOT NULL DEFAULT '{}',
+        permissions_json TEXT NOT NULL DEFAULT '[]',
+        last_tested_at REAL,
+        last_error TEXT NOT NULL DEFAULT '',
+        updated_at REAL NOT NULL
+    );
+
+    CREATE TABLE routine_runs (
+        id TEXT PRIMARY KEY,
+        routine_name TEXT NOT NULL,
+        trigger_type TEXT NOT NULL DEFAULT 'manual',
+        status TEXT NOT NULL DEFAULT 'running',
+        steps_json TEXT NOT NULL DEFAULT '[]',
+        error TEXT NOT NULL DEFAULT '',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        started_at REAL NOT NULL,
+        finished_at REAL
+    );
+    CREATE INDEX routine_runs_recent ON routine_runs (started_at DESC);
+
+    CREATE TABLE routine_schedules (
+        id TEXT PRIMARY KEY,
+        routine_name TEXT NOT NULL,
+        trigger_type TEXT NOT NULL DEFAULT 'schedule',
+        schedule_spec TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        last_run_at REAL,
+        created_at REAL NOT NULL
+    );
+
+    CREATE TABLE analytics_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ok',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        value REAL NOT NULL DEFAULT 0,
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX analytics_events_recent ON analytics_events (created_at DESC, category);
+
+    ALTER TABLE tasks ADD COLUMN due_at TEXT;
+    ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium';
+    ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT 'general';
+
+    ALTER TABLE activity ADD COLUMN status TEXT NOT NULL DEFAULT 'completed';
+    ALTER TABLE activity ADD COLUMN detail TEXT NOT NULL DEFAULT '';
+    ALTER TABLE activity ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}';
+    """),
 ]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 

@@ -10,6 +10,15 @@ export interface TalkKey {
 }
 
 export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc'] as const
+export const ALL_NOTCH_TILES = [
+  'chat', 'talk', 'music', 'pc', 'screen', 'clipboard', 'notifications', 'tasks', 'modes', 'shortcuts',
+  'focus', 'next',
+] as const
+
+export interface NotchShortcut {
+  label: string
+  target: string
+}
 
 export interface Prefs {
   onboarded: boolean
@@ -19,11 +28,20 @@ export interface Prefs {
   petDocked: boolean
   petPosition: { x: number; y: number } | null
   notchMode: 'always' | 'hover' | 'off'
+  notchPositionMode: 'notch' | 'desktop'
   launchAtLogin: boolean
   sounds: boolean
   companionMode: 'pet' | 'orb' | 'interaction'
+  companionStyle: 'orb' | 'pet' | 'futuristic' | 'custom'
+  companionVisibility: 'always' | 'interaction' | 'hidden'
+  companionCorner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'custom'
+  companionAutonomy: 'off' | 'calm' | 'lively'
+  companionShortcut: string
+  companionPrivacyHide: boolean
+  companionAccentColor: string
   notchContentProtected: boolean
   notchDeckTiles: string[]
+  notchCustomShortcuts: NotchShortcut[]
   speechMuted: boolean
   speechVolume: number
   inputDeviceId: string
@@ -44,11 +62,24 @@ const DEFAULTS: Prefs = {
   petDocked: false,
   petPosition: null,
   notchMode: 'always',
+  notchPositionMode: 'notch',
   launchAtLogin: true,
   sounds: true,
   companionMode: 'pet',
+  companionStyle: 'pet',
+  companionVisibility: 'always',
+  companionCorner: 'bottom-right',
+  companionAutonomy: 'calm',
+  companionShortcut: 'Alt+Shift+K',
+  companionPrivacyHide: true,
+  companionAccentColor: '#f59e0b',
   notchContentProtected: false,
   notchDeckTiles: [...DEFAULT_NOTCH_TILES],
+  notchCustomShortcuts: [
+    { label: 'Planner', target: 'route:planner' },
+    { label: 'New Chat', target: 'route:chat' },
+    { label: 'Designs', target: 'route:designs' },
+  ],
   speechMuted: false,
   speechVolume: 100,
   inputDeviceId: '',
@@ -75,15 +106,40 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.launchAtLogin === 'boolean') out.launchAtLogin = v.launchAtLogin
   if (typeof v.sounds === 'boolean') out.sounds = v.sounds
   if (v.notchMode === 'always' || v.notchMode === 'hover' || v.notchMode === 'off') out.notchMode = v.notchMode
+  if (v.notchPositionMode === 'notch' || v.notchPositionMode === 'desktop') out.notchPositionMode = v.notchPositionMode
   if (v.companionMode === 'pet' || v.companionMode === 'orb' || v.companionMode === 'interaction') out.companionMode = v.companionMode
+  if (v.companionStyle === 'orb' || v.companionStyle === 'pet' || v.companionStyle === 'futuristic' || v.companionStyle === 'custom') {
+    out.companionStyle = v.companionStyle
+  }
+  if (v.companionVisibility === 'always' || v.companionVisibility === 'interaction' || v.companionVisibility === 'hidden') {
+    out.companionVisibility = v.companionVisibility
+  }
+  if (
+    v.companionCorner === 'top-left' || v.companionCorner === 'top-right' ||
+    v.companionCorner === 'bottom-left' || v.companionCorner === 'bottom-right' || v.companionCorner === 'custom'
+  ) {
+    out.companionCorner = v.companionCorner
+  }
+  if (v.companionAutonomy === 'off' || v.companionAutonomy === 'calm' || v.companionAutonomy === 'lively') {
+    out.companionAutonomy = v.companionAutonomy
+  }
+  if (typeof v.companionShortcut === 'string') out.companionShortcut = v.companionShortcut.slice(0, 64)
+  if (typeof v.companionPrivacyHide === 'boolean') out.companionPrivacyHide = v.companionPrivacyHide
+  if (typeof v.companionAccentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.companionAccentColor)) {
+    out.companionAccentColor = v.companionAccentColor
+  }
   if (typeof v.notchContentProtected === 'boolean') out.notchContentProtected = v.notchContentProtected
   if (Array.isArray(v.notchDeckTiles)) {
-    const allowed = new Set<string>(DEFAULT_NOTCH_TILES)
+    const allowed = new Set<string>(ALL_NOTCH_TILES)
     const clean = v.notchDeckTiles.filter((t): t is string => typeof t === 'string' && allowed.has(t))
-    // Migrate older layouts that saved deprecated 'mail'/'approvals' tiles to the 6-tile clean Bento grid
-    if (clean.length > 0 && clean.includes('modes')) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 6)
-    else if (v.notchDeckTiles.some((t) => t === 'approvals' || t === 'mail')) out.notchDeckTiles = [...DEFAULT_NOTCH_TILES]
-    else if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 6)
+    if (clean.length > 0) out.notchDeckTiles = Array.from(new Set(clean)).slice(0, 11)
+  }
+  if (Array.isArray(v.notchCustomShortcuts)) {
+    out.notchCustomShortcuts = v.notchCustomShortcuts
+      .filter((s): s is Record<string, unknown> => Boolean(s) && typeof s === 'object')
+      .map((s) => ({ label: String(s.label ?? '').trim().slice(0, 32), target: String(s.target ?? '').trim().slice(0, 160) }))
+      .filter((s) => s.label && s.target)
+      .slice(0, 8)
   }
   if (typeof v.speechMuted === 'boolean') out.speechMuted = v.speechMuted
   if (typeof v.speechVolume === 'number' && Number.isFinite(v.speechVolume)) {
