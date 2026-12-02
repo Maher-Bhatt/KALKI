@@ -91,9 +91,10 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and published `v2.0.0-beta.7` pre-release superseding `v2.0.0-beta.6` with clean unclipped overlay
-  shadows, single-voice boot discipline, Notch error recovery, Obsidian Solar-Eclipse Home UI,
-  Pearl-White Chibi Sentinel Robot companion, and non-repeating personalized greetings & replies).
+  and published `v2.0.0-beta.7` pre-release) + full KALKI Ecosystem Overhaul (11-tile Notch, Stream
+  Panel, Designs Studio, Activities/Analytics, Discord/Telegram/Twitch/Kick/OBS/Gmail, 4-mode
+  Companion, Plan & Billing, Help Centre & redacted diagnostics, new pixel-squircle KALKI logo,
+  and Dependabot alert #1 remediation).
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

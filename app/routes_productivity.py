@@ -34,7 +34,31 @@ def add_task(body: Dict[str, Any]) -> Result:
     text = _text(body)
     if not text:
         return _bad("text required")
-    return {"ok": True, "id": tasks.add_task(text)}, 200
+    tid = tasks.add_task(
+        text,
+        due_at=body.get("dueAt") or body.get("due_at"),
+        priority=str(body.get("priority") or "medium"),
+        category=str(body.get("category") or "general"),
+    )
+    return {"ok": True, "id": tid}, 200
+
+
+def update_task(body: Dict[str, Any]) -> Result:
+    try:
+        tid = int(body.get("id"))
+    except (TypeError, ValueError):
+        return _bad("numeric id required")
+    updated = tasks.update_task(
+        tid,
+        text=body.get("text"),
+        due_at=body.get("dueAt") if "dueAt" in body else body.get("due_at"),
+        priority=body.get("priority"),
+        category=body.get("category"),
+        done=body.get("done") if "done" in body else None,
+    )
+    if not updated:
+        return {"ok": False, "error": "Task not found."}, 404
+    return {"ok": True, "task": updated}, 200
 
 
 def complete_task(body: Dict[str, Any]) -> Result:
@@ -151,6 +175,7 @@ def export_notes(body: Dict[str, Any]) -> Result:
 POST_ROUTES: Dict[str, Callable[[Dict[str, Any]], Result]] = {
     "/api/tasks/list": list_tasks,
     "/api/tasks/add": add_task,
+    "/api/tasks/update": update_task,
     "/api/tasks/complete": complete_task,
     "/api/tasks/delete": delete_task,
     "/api/reminders/list": list_reminders,

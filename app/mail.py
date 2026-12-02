@@ -39,6 +39,10 @@ def _decode(s):
     return out.strip()
 
 
+def is_configured() -> bool:
+    return bool(getattr(config, "EMAIL_ADDRESS", "") and getattr(config, "EMAIL_APP_PASSWORD", ""))
+
+
 def _connect():
     if not (getattr(config, "EMAIL_ADDRESS", "") and getattr(config, "EMAIL_APP_PASSWORD", "")):
         raise RuntimeError("Email not configured. Set EMAIL_ADDRESS and "

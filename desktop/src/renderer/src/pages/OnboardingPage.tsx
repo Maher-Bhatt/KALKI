@@ -7,7 +7,8 @@ import {
   ArrowLeft, ArrowRight, ArrowUp, Check, Coffee, Flame, HeartHandshake,
   Keyboard, LayoutGrid, MessageSquare, Mic, MicOff, Mouse, Sparkles, Volume2, VolumeX,
 } from 'lucide-react'
-import { IDLE_VOICE, kalki, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
+import { kalki, IDLE_VOICE, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
+import { BrandMark } from '@/components/BrandMark'
 import { speak, type Playback } from '@/audio/speech'
 import { startMicCapture, stopMicCaptureAndTranscribe } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
@@ -388,6 +389,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
       {/* Top frameless titlebar + setup progress */}
       <header className="drag flex h-12 shrink-0 items-center justify-between px-6 pr-[154px]">
         <div className="no-drag flex items-center gap-3">
+          <BrandMark size={20} />
           <div className="flex items-center gap-1.5" aria-hidden="true">
             {[0, 1, 2].map((idx) => (
               <span

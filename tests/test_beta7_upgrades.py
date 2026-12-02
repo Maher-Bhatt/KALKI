@@ -102,7 +102,7 @@ class TestBeta7Upgrades(unittest.TestCase):
         self.assertEqual(pkg_json["version"], "2.0.0-beta.7")
         self.assertIn("KALKI_ELECTRON_HOST: '1'", sidecar_ts)
         self.assertIn("45_000", sidecar_ts)
-        self.assertIn("NOTCH = { width: 560, height: 264 }", index_ts)
+        self.assertIn("NOTCH = { width: 580, height: 320 }", index_ts)
         self.assertIn("voice.phase !== 'idle' && voice.phase !== 'error'", notch_tsx)
         self.assertIn("scheduleErrorReset", voice_ts)
         self.assertNotIn("0 24px 58px", notch_css)

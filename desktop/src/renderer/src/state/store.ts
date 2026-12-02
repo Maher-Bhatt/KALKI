@@ -68,9 +68,12 @@ interface State {
   recentThreads: ThreadSummary[]
   streamingId: string | null
   startupGreeting: string
+  unreadAlertsCount: number
+  setUnreadAlertsCount(count: number): void
   setStartupGreeting(text: string): void
   setHomeMode(mode: 'voice' | 'chat'): void
   send(text: string): Promise<void>
+  retry(assistantMsgId: string): Promise<void>
   stop(): Promise<void>
   newConversation(): void
   loadThread(threadId: string): Promise<void>
@@ -123,7 +126,9 @@ export const useStore = create<State>((set, get) => ({
   recentThreads: [],
   streamingId: null,
   startupGreeting: '',
+  unreadAlertsCount: 0,
 
+  setUnreadAlertsCount: (count) => set({ unreadAlertsCount: Math.max(0, count) }),
   setStartupGreeting: (text) => set({ startupGreeting: text }),
   setHomeMode: (mode) => set({ homeMode: mode }),
 
@@ -170,6 +175,30 @@ export const useStore = create<State>((set, get) => ({
     if (!started) finish(reply.id, { id: reply.id, error: "Couldn't start the request." })
   },
 
+  retry: async (assistantMsgId) => {
+    if (get().streamingId) return
+    const msgs = get().messages
+    const idx = msgs.findIndex((m) => m.id === assistantMsgId && m.role === 'assistant')
+    if (idx < 0) return
+    let promptText = ''
+    for (let i = idx - 1; i >= 0; i--) {
+      if (msgs[i].role === 'user' && msgs[i].content.trim()) {
+        promptText = msgs[i].content.trim()
+        break
+      }
+    }
+    if (!promptText) return
+    const priorHistory = msgs.slice(0, idx)
+    const reply: Message = { id: uid('m_'), role: 'assistant', content: '', ts: Date.now(), tools: [] }
+    set({ messages: [...priorHistory, reply], streamingId: reply.id, homeMode: 'chat' })
+    const started = await kalki().chat.start(reply.id, {
+      messages: priorHistory.filter((m) => !m.failed).map(({ role, content }) => ({ role, content })),
+      stream: true,
+      threadId: get().threadId,
+    })
+    if (!started) finish(reply.id, { id: reply.id, error: "Couldn't restart the request." })
+  },
+
   stop: async () => {
     const id = get().streamingId
     if (id) await kalki().chat.stop(id)
@@ -201,8 +230,14 @@ async function saveThread(): Promise<void> {
       id: threadId,
       title: first.content.slice(0, 60),
       updatedAt: Date.now(),
-      messages: messages.filter((m) => m.content).map((m) => ({
-        id: m.id, role: m.role, content: m.content, ts: m.ts, done: m.done, ...(m.model ? { model: m.model } : {}),
+      messages: messages.filter((m) => m.content || (m.tools && m.tools.length > 0)).map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        ts: m.ts,
+        done: m.done,
+        ...(m.model ? { model: m.model } : {}),
+        ...(m.tools && m.tools.length > 0 ? { tools: m.tools } : {}),
       })),
     },
   })
@@ -215,7 +250,18 @@ async function saveThread(): Promise<void> {
 function onFrame({ id, payload }: ChatFrame): void {
   if (payload.tool) {
     const tool = payload.tool
-    patchMessage(id, (m) => ({ tools: [...(m.tools ?? []), tool] }))
+    patchMessage(id, (m) => {
+      const existing = m.tools ?? []
+      if (tool.id) {
+        const idx = existing.findIndex((t) => t.id === tool.id)
+        if (idx >= 0) {
+          const copy = [...existing]
+          copy[idx] = { ...copy[idx], ...tool }
+          return { tools: copy }
+        }
+      }
+      return { tools: [...existing, tool] }
+    })
   }
   if (typeof payload.token === 'string' && payload.token) {
     const token = payload.token
@@ -288,7 +334,9 @@ export function startStore(): void {
     if (s.phase === 'ready' && prev !== 'ready') void fetchStatusOnce()
   })
   k.events.on((ev) => {
-    if (ev.type === 'status' && ev.data && typeof ev.data === 'object') {
+    if (ev.type === 'alert') {
+      useStore.setState((s) => ({ unreadAlertsCount: s.unreadAlertsCount + 1 }))
+    } else if (ev.type === 'status' && ev.data && typeof ev.data === 'object') {
       useStore.setState({ status: ev.data as Status, statusError: '' })
     } else if (ev.type === 'speaking' && ev.data && typeof ev.data === 'object') {
       const cur = useStore.getState().status

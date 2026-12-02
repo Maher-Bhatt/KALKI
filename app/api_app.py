@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 
 import events
+import routes_ecosystem
 import runtime_security
 import search_fts
 import server as legacy_server
@@ -759,6 +760,8 @@ def create_app() -> FastAPI:
             if active_cancel is not None:
                 active_cancel.set()
             return
+
+    routes_ecosystem.register_routes(app, legacy_server)
 
     @app.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "DELETE", "HEAD"])
     async def legacy_bridge(full_path: str, request: Request) -> Response:

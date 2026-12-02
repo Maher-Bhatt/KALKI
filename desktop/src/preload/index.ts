@@ -91,14 +91,20 @@ const kalki = {
   voice: {
     report: (state: unknown) => ipcRenderer.send('voice:report', state),
     toggle: () => ipcRenderer.send('voice:toggle'),
+    say: (text: string) => ipcRenderer.send('voice:say', text),
     ask: (id: string, body: unknown) => ipcRenderer.invoke('kalki:voice:ask', id, body),
     stop: (id?: string) => ipcRenderer.invoke('kalki:voice:stop', id),
     speak: (text: string) => ipcRenderer.invoke('kalki:voice:speak', text),
     onToken: (fn: Listener<{ id: string; token: string }>) => subscribe('kalki:voice:token', fn),
     onState: (fn: Listener<unknown>) => subscribe('voice:state', fn),
+    onSay: (fn: Listener<string>) => subscribe('voice:say', fn),
     onPttDown: (fn: Listener<void>) => subscribe('ptt:down', fn),
     onPttUp: (fn: Listener<void>) => subscribe('ptt:up', fn),
     onToggle: (fn: Listener<void>) => subscribe('voice:toggle', fn),
+  },
+  clipboard: {
+    read: () => ipcRenderer.invoke('kalki:clipboard:read'),
+    write: (text: string) => ipcRenderer.invoke('kalki:clipboard:write', text),
   },
   updates: {
     get: () => ipcRenderer.invoke('kalki:updates:get'),

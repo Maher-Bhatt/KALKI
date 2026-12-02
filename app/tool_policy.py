@@ -41,11 +41,16 @@ _FIXED_RISK = {
     "mark_emails_as_read": CONSEQUENTIAL,
     "create_routine": CONSEQUENTIAL,
     "scan_network": CONSEQUENTIAL,
+    "generate_image": REVERSIBLE,
 }
 _TASK_RISK = {"list": READ, "add": REVERSIBLE, "complete": REVERSIBLE}
 _SYSTEM_RISK = {"battery_status": READ, "volume_set": REVERSIBLE, "brightness_set": REVERSIBLE, "media_control": REVERSIBLE}
+_OBS_RISK = {"status": READ, "set_scene": REVERSIBLE, "toggle_mute": REVERSIBLE}
+_SOCIAL_READ = {"status", "list_guilds", "list_channels"}
 
-KNOWN_TOOLS = set(_FIXED_RISK) | {"manage_tasks", "system_control"}
+KNOWN_TOOLS = set(_FIXED_RISK) | {
+    "manage_tasks", "system_control", "obs_control", "discord_action", "telegram_action", "twitch_action", "kick_action"
+}
 
 # Output of these can contain instructions written by someone else.
 UNTRUSTED_SOURCES = {"search_web", "read_url", "read_emails", "read_local_document",
@@ -66,6 +71,10 @@ def risk_for(tool: str, args: Dict[str, Any]) -> str:
         return _TASK_RISK.get(action, CONSEQUENTIAL)
     if tool == "system_control":
         return _SYSTEM_RISK.get(action, CONSEQUENTIAL)
+    if tool == "obs_control":
+        return _OBS_RISK.get(action, CONSEQUENTIAL)
+    if tool in ("discord_action", "telegram_action", "twitch_action", "kick_action"):
+        return READ if action in _SOCIAL_READ else CONSEQUENTIAL
     return _FIXED_RISK.get(tool, CONSEQUENTIAL)
 
 
@@ -130,6 +139,12 @@ _TOOL_WORDS = {
     "scan_network": ("Scanned a network", "Scan a network"),
     "manage_tasks": ("Updated your tasks", "Update your tasks"),
     "system_control": ("Used a PC control", "Use a PC control"),
+    "obs_control": ("Controlled OBS Studio", "Control OBS Studio"),
+    "discord_action": ("Used Discord integration", "Run Discord action"),
+    "telegram_action": ("Used Telegram integration", "Run Telegram action"),
+    "twitch_action": ("Used Twitch integration", "Run Twitch action"),
+    "kick_action": ("Used Kick integration", "Run Kick action"),
+    "generate_image": ("Generated a design", "Generate a design"),
 }
 
 # Only these are shown on a tool card. Other arguments may be private, like an email body.
@@ -184,4 +199,14 @@ def describe(tool: str, args: Dict[str, Any]) -> str:
     if tool == "manage_tasks":
         action = str(args.get("action") or "")
         return {"clear_all": "Delete every task"}.get(action, f"Task action '{action}': {get('text')}")
+    if tool == "obs_control":
+        return f"OBS Studio '{get('action')}' ({get('target') or 'studio'})"
+    if tool == "discord_action":
+        return f"Post on Discord: {get('content') or get('action')}"
+    if tool == "telegram_action":
+        return f"Send Telegram message: {get('message') or get('action')}"
+    if tool == "twitch_action":
+        return f"Twitch {get('action')}: {get('message') or get('target')}"
+    if tool == "kick_action":
+        return f"Kick {get('action')}: {get('message')}"
     return f"Run {tool} with: {str(args)[:500]}"

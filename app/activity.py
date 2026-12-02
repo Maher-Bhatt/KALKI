@@ -23,14 +23,25 @@ log: Callable[[str], None] = print
 
 
 def record(action: str, source: str, reversible: bool = False, undo_fn: Optional[Callable[[], Any]] = None,
-           kind: str = "info") -> str:
+           kind: str = "info", status: str = "completed", detail: str = "", meta: Optional[Dict[str, Any]] = None) -> str:
     """Record something KALKI did. Returns its id. Recording never stops the action."""
     global _unsaved
+    import json
     now = time.time()
+    meta_json = json.dumps(meta or {}, default=str)[:4000]
+    clean_status = str(status or "completed")[:24]
+    clean_detail = str(detail or "")[:1000]
     try:
         with db.connect() as conn:
-            cursor = conn.execute("INSERT INTO activity (action, source, kind, time) VALUES (?, ?, ?, ?)",
-                                  (action, source, kind, now))
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(activity)").fetchall()}
+            if {"status", "detail", "meta_json"} <= cols:
+                cursor = conn.execute(
+                    "INSERT INTO activity (action, source, kind, time, status, detail, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (action, source, kind, now, clean_status, clean_detail, meta_json),
+                )
+            else:
+                cursor = conn.execute("INSERT INTO activity (action, source, kind, time) VALUES (?, ?, ?, ?)",
+                                      (action, source, kind, now))
             activity_id = str(cursor.lastrowid)
             conn.execute(f"DELETE FROM activity WHERE id NOT IN (SELECT id FROM activity ORDER BY id DESC LIMIT {KEEP_IN_DATABASE})")
     except Exception as exc:
@@ -41,6 +52,7 @@ def record(action: str, source: str, reversible: bool = False, undo_fn: Optional
     with lock:
         items.append({
             "id": activity_id, "action": action, "source": source, "kind": kind, "time": now,
+            "status": clean_status, "detail": clean_detail, "meta": meta or {},
             "reversible": bool(reversible and undo_fn), "undone": False, "undo_fn": undo_fn,
         })
         del items[:-KEEP_IN_MEMORY]
@@ -48,19 +60,62 @@ def record(action: str, source: str, reversible: bool = False, undo_fn: Optional
 
 
 def public(item: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: item[k] for k in ("id", "action", "source", "kind", "time", "reversible", "undone")}
+    return {k: item.get(k) for k in ("id", "action", "source", "kind", "status", "detail", "time", "reversible", "undone")}
 
 
 def list_route(body: Dict[str, Any]) -> Result:
+    import json
+    body = body or {}
+    source_filter = str(body.get("source") or "").strip().lower()
+    kind_filter = str(body.get("kind") or "").strip().lower()
+    status_filter = str(body.get("status") or "").strip().lower()
+    query = str(body.get("q") or "").strip().lower()
+    try:
+        since = float(body["since"]) if body.get("since") not in (None, "") else None
+    except (TypeError, ValueError):
+        since = None
+    try:
+        until = float(body["until"]) if body.get("until") not in (None, "") else None
+    except (TypeError, ValueError):
+        until = None
+
     with lock:
         live = {a["id"]: a for a in items}
     with db.connect() as conn:
         rows = conn.execute("SELECT * FROM activity ORDER BY id DESC LIMIT 500").fetchall()
     shown = []
     for row in reversed(rows):
+        keys = row.keys()
+        st = (row["status"] if "status" in keys and row["status"] else "completed")
+        if source_filter and str(row["source"]).lower() != source_filter:
+            continue
+        if kind_filter and str(row["kind"]).lower() != kind_filter:
+            continue
+        if status_filter and st.lower() != status_filter:
+            continue
+        if since is not None and float(row["time"]) < since:
+            continue
+        if until is not None and float(row["time"]) > until:
+            continue
+        det = row["detail"] if "detail" in keys and row["detail"] else ""
+        if query and query not in str(row["action"]).lower() and query not in str(det).lower() and query not in str(row["source"]).lower():
+            continue
+        meta_obj = {}
+        if "meta_json" in keys and row["meta_json"]:
+            try:
+                meta_obj = json.loads(row["meta_json"])
+            except Exception as exc:
+                log(f"activity meta parse error: {exc}")
         item = live.get(str(row["id"]))
         shown.append({
-            "id": str(row["id"]), "action": row["action"], "source": row["source"], "time": row["time"],
+            "id": str(row["id"]),
+            "action": row["action"],
+            "source": row["source"],
+            "kind": row["kind"],
+            "status": st,
+            "detail": det,
+            "meta": meta_obj,
+            "time": row["time"],
             "undone": bool(row["undone"]),
             # Undo only exists while the app that did it is still running.
             "reversible": bool(item and item["reversible"] and not row["undone"]),

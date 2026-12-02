@@ -5,38 +5,74 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowLeft, ArrowRight, Brain, CalendarDays, Home, Music2, PanelLeft, Plug,
-  Search, Settings, Shield, SquarePen, Workflow,
+  Activity, ArrowLeft, ArrowRight, BarChart3, Bell, Brain, CalendarDays, CreditCard,
+  HelpCircle, Home, MessageSquare, Music2, Palette, PanelLeft, Plug, Radio,
+  Search, Settings, Shield, Sparkles, SquarePen, Workflow,
 } from 'lucide-react'
 import { kalki, type AccountState, type Prefs, type UpdateState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
 import { say } from '@/audio/voiceEngine'
+import { BrandMark } from './BrandMark'
 import { NotificationsPopover } from './NotificationsPopover'
 
-export type Page = 'home' | 'planner' | 'memory' | 'integrations' | 'routines' | 'music' | 'system' | 'settings'
+export type Page =
+  | 'home'
+  | 'stream'
+  | 'designs'
+  | 'chat'
+  | 'activities'
+  | 'analytics'
+  | 'integrations'
+  | 'routines'
+  | 'planner'
+  | 'music'
+  | 'memory'
+  | 'alerts'
+  | 'system'
+  | 'plan'
+  | 'help'
+  | 'settings'
 
-const WORKSPACE_NAV: Array<[Page, string, typeof Home]> = [
-  ['planner', 'Planner', CalendarDays],
-  ['memory', 'Memory', Brain],
-  ['integrations', 'Integrations', Plug],
-  ['routines', 'Routines', Workflow],
-  ['music', 'Music', Music2],
+interface NavItem {
+  page: Page
+  label: string
+  icon: typeof Home
+  beta?: boolean
+  badge?: number
+}
+
+const STREAM_NAV: NavItem[] = [
+  { page: 'stream', label: 'Stream Panel', icon: Radio, beta: true },
 ]
 
-const SYSTEM_NAV: Array<[Page, string, typeof Home]> = [
-  ['system', 'System & Security', Shield],
-  ['settings', 'Settings', Settings],
+const CREATIVE_NAV: NavItem[] = [
+  { page: 'designs', label: 'Designs', icon: Palette },
+]
+
+const PRODUCTIVITY_NAV: NavItem[] = [
+  { page: 'chat', label: 'Chat', icon: MessageSquare },
+  { page: 'activities', label: 'Activities', icon: Activity },
+  { page: 'analytics', label: 'Analytics', icon: BarChart3 },
+]
+
+const ASSISTANT_NAV: NavItem[] = [
+  { page: 'integrations', label: 'Integrations', icon: Plug },
+  { page: 'routines', label: 'Routines', icon: Workflow },
+  { page: 'planner', label: 'Planner', icon: CalendarDays },
+  { page: 'music', label: 'Music', icon: Music2 },
+]
+
+const SYSTEM_NAV: NavItem[] = [
+  { page: 'memory', label: 'Memory', icon: Brain },
+  { page: 'alerts', label: 'Alerts', icon: Bell },
+  { page: 'system', label: 'System & Security', icon: Shield },
+  { page: 'help', label: 'Help Centre', icon: HelpCircle },
+  { page: 'settings', label: 'Settings', icon: Settings },
 ]
 
 function Mark() {
-  return (
-    <svg viewBox="0 0 20 20" className="size-[18px] shrink-0" aria-hidden="true">
-      <circle cx="10" cy="10" r="8" fill="none" stroke="var(--color-lst)" strokeWidth="1.6" />
-      <path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="var(--color-fil)" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="10" cy="10" r="2.4" fill="var(--color-fil)" />
-    </svg>
-  )
+  return <BrandMark size={20} />
 }
 
 function TitleBar({
@@ -127,12 +163,16 @@ function RailButton({
   icon: Icon,
   active,
   collapsed,
+  beta,
+  badge,
   onClick,
 }: {
   label: string
   icon: typeof Home
   active?: boolean
   collapsed?: boolean
+  beta?: boolean
+  badge?: number
   onClick: () => void
 }) {
   return (
@@ -142,21 +182,32 @@ function RailButton({
       aria-current={active ? 'page' : undefined}
       title={collapsed ? label : undefined}
       className={`kl-btn-press group relative flex w-full items-center ${
-        collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
-      } rounded-lg text-left text-[13px] ${
+        collapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-1.5'
+      } rounded-lg text-left text-[12.5px] transition-colors ${
         active ? 'surface-pill-active text-text' : 'text-mut hover:bg-overlay hover:text-t2'
       }`}
     >
-      {active && <span className="kl-nav-indicator absolute inset-y-2 left-0 w-[2.5px] rounded-full bg-fil" aria-hidden="true" />}
-      <Icon size={16} strokeWidth={1.8} className="shrink-0 transition-transform duration-150 group-hover:translate-x-[1.5px]" aria-hidden="true" />
+      {active && <span className="kl-nav-indicator absolute inset-y-1.5 left-0 w-[2.5px] rounded-full bg-fil" aria-hidden="true" />}
+      <Icon size={15} strokeWidth={1.8} className="shrink-0 transition-transform duration-150 group-hover:translate-x-[1.5px]" aria-hidden="true" />
       {!collapsed && <span className="flex-1 truncate">{label}</span>}
+      {!collapsed && beta && (
+        <span className="rounded bg-fil/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-fil">Beta</span>
+      )}
+      {!collapsed && typeof badge === 'number' && badge > 0 && (
+        <span className="rounded-full bg-warn px-1.5 py-0.5 font-mono text-[9.5px] font-bold leading-none text-[#140f08]">
+          {badge > 99 ? '99+' : badge}
+        </span>
+      )}
+      {collapsed && typeof badge === 'number' && badge > 0 && (
+        <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-warn" aria-hidden="true" />
+      )}
     </button>
   )
 }
 
 function Section({ children, collapsed }: { children: ReactNode; collapsed: boolean }) {
-  if (collapsed) return <div className="my-2.5 border-t border-subtle" aria-hidden="true" />
-  return <div className="mt-5 mb-1.5 px-3 font-mono text-[10.5px] uppercase tracking-[0.16em] text-faint">{children}</div>
+  if (collapsed) return <div className="my-2 border-t border-subtle" aria-hidden="true" />
+  return <div className="mt-3.5 mb-1 px-3 font-mono text-[10px] uppercase tracking-[0.16em] text-faint">{children}</div>
 }
 
 export function Shell({
@@ -183,6 +234,8 @@ export function Shell({
   const activeThreadId = useStore((s) => s.threadId)
   const recentThreads = useStore((s) => s.recentThreads)
   const setStartupGreeting = useStore((s) => s.setStartupGreeting)
+  const unreadAlertsCount = useStore((s) => s.unreadAlertsCount)
+  const setUnreadAlertsCount = useStore((s) => s.setUnreadAlertsCount)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
@@ -202,6 +255,15 @@ export function Shell({
     const offUpdates = k.updates?.onChange(setUpdate) ?? (() => {})
     return () => { offAccount(); offPrefs(); offUpdates() }
   }, [])
+
+  useEffect(() => {
+    if (!ready) return
+    void kalki().get<{ alerts?: Array<{ acknowledged?: boolean }> }>('/api/alerts/list').then((r) => {
+      if (r.ok && Array.isArray(r.data?.alerts)) {
+        setUnreadAlertsCount(r.data.alerts.filter((a) => !a.acknowledged).length)
+      }
+    }).catch(() => undefined)
+  }, [ready, setUnreadAlertsCount])
 
   const triggerGreeting = async (reason: 'boot' | 'reopen', hiddenDurationSec = 0) => {
     const latestPrefs = await kalki().prefs.get().catch(() => prefs)
@@ -255,54 +317,81 @@ export function Shell({
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label="Main"
-          className={`kl-sidebar-motion flex shrink-0 flex-col px-2.5 pb-3 ${collapsed ? 'w-[60px]' : 'w-[216px]'}`}
+          className={`kl-sidebar-motion flex shrink-0 flex-col px-2.5 pb-3 ${collapsed ? 'w-[60px]' : 'w-[224px]'}`}
         >
-          <div className={`mb-2 flex items-center ${collapsed ? 'justify-center' : 'justify-between px-1.5'}`}>
-            {!collapsed && <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-faint">Assistant</span>}
+          <div className={`mb-1.5 flex shrink-0 items-center ${collapsed ? 'justify-center' : 'justify-between px-1.5'}`}>
+            {!collapsed && <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-faint">Command Deck</span>}
             <NotificationsPopover />
           </div>
 
-          <RailButton label="Home" icon={Home} active={page === 'home'} collapsed={collapsed} onClick={() => onPage('home')} />
-          <RailButton
-            label="New conversation"
-            icon={SquarePen}
-            collapsed={collapsed}
-            onClick={() => { newConversation(); onPage('home') }}
-          />
-          {!collapsed && recentThreads.length > 0 && (
-            <div className="mt-1 space-y-0.5 pl-2">
-              {recentThreads.slice(0, 4).map((th) => (
+          <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto pr-0.5">
+            <RailButton label="Home" icon={Home} active={page === 'home'} collapsed={collapsed} onClick={() => onPage('home')} />
+
+            <Section collapsed={collapsed}>Stream</Section>
+            {STREAM_NAV.map((it) => (
+              <RailButton key={it.page} label={it.label} icon={it.icon} beta={it.beta} active={page === it.page} collapsed={collapsed} onClick={() => onPage(it.page)} />
+            ))}
+
+            <Section collapsed={collapsed}>Creative</Section>
+            {CREATIVE_NAV.map((it) => (
+              <RailButton key={it.page} label={it.label} icon={it.icon} active={page === it.page} collapsed={collapsed} onClick={() => onPage(it.page)} />
+            ))}
+
+            <Section collapsed={collapsed}>Productivity</Section>
+            {PRODUCTIVITY_NAV.map((it) => (
+              <RailButton key={it.page} label={it.label} icon={it.icon} active={page === it.page} collapsed={collapsed} onClick={() => onPage(it.page)} />
+            ))}
+            {!collapsed && (
+              <div className="mt-1 space-y-0.5 pl-2">
                 <button
-                  key={th.id}
                   type="button"
-                  onClick={() => { void loadThread(th.id); onPage('home') }}
-                  title={th.title || 'Conversation'}
-                  className={`block w-full truncate rounded-md px-2 py-1 text-left text-[11.5px] transition-colors ${
-                    page === 'home' && activeThreadId === th.id ? 'bg-overlay text-text' : 'text-faint hover:bg-overlay/60 hover:text-t2'
-                  }`}
+                  onClick={() => { play('tick'); newConversation(); onPage('chat') }}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[11.5px] text-mut transition-colors hover:bg-overlay/70 hover:text-t2"
                 >
-                  {th.title || 'Conversation'}
+                  <SquarePen size={12} className="shrink-0 text-fil" />
+                  <span>New conversation</span>
                 </button>
-              ))}
-            </div>
-          )}
+                {recentThreads.slice(0, 4).map((th) => (
+                  <button
+                    key={th.id}
+                    type="button"
+                    onClick={() => { void loadThread(th.id); onPage('chat') }}
+                    title={th.title || 'Conversation'}
+                    className={`block w-full truncate rounded-md px-2 py-1 text-left text-[11.5px] transition-colors ${
+                      (page === 'home' || page === 'chat') && activeThreadId === th.id ? 'bg-overlay text-text' : 'text-faint hover:bg-overlay/60 hover:text-t2'
+                    }`}
+                  >
+                    {th.title || 'Conversation'}
+                  </button>
+                ))}
+              </div>
+            )}
 
-          <Section collapsed={collapsed}>Workspace</Section>
-          {WORKSPACE_NAV.map(([p, label, icon]) => (
-            <RailButton key={p} label={label} icon={icon} active={page === p} collapsed={collapsed} onClick={() => onPage(p)} />
-          ))}
+            <Section collapsed={collapsed}>Assistant</Section>
+            {ASSISTANT_NAV.map((it) => (
+              <RailButton key={it.page} label={it.label} icon={it.icon} active={page === it.page} collapsed={collapsed} onClick={() => onPage(it.page)} />
+            ))}
 
-          <Section collapsed={collapsed}>System</Section>
-          {SYSTEM_NAV.map(([p, label, icon]) => (
-            <RailButton key={p} label={label} icon={icon} active={page === p} collapsed={collapsed} onClick={() => onPage(p)} />
-          ))}
+            <Section collapsed={collapsed}>System</Section>
+            {SYSTEM_NAV.map((it) => (
+              <RailButton
+                key={it.page}
+                label={it.label}
+                icon={it.icon}
+                badge={it.page === 'alerts' ? unreadAlertsCount + (status?.pendingApprovals ?? 0) : undefined}
+                active={page === it.page}
+                collapsed={collapsed}
+                onClick={() => onPage(it.page)}
+              />
+            ))}
+          </div>
 
           {update?.phase === 'downloaded' && (
             <button
               type="button"
               onClick={() => { play('tick'); void kalki().updates?.install() }}
               title={`Restart to install v${update.availableVersion ?? ''}`}
-              className={`kl-btn-press surface-card mt-auto mb-2 flex items-center rounded-xl text-left text-[12px] hover:bg-overlay ${
+              className={`kl-btn-press surface-card mt-2 flex shrink-0 items-center rounded-xl text-left text-[12px] hover:bg-overlay ${
                 collapsed ? 'justify-center px-1 py-2' : 'justify-between gap-2 px-3 py-2'
               }`}
             >
@@ -317,26 +406,58 @@ export function Shell({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => { play('tick'); onPage('settings') }}
-            title={collapsed ? (name || 'Profile & Settings') : undefined}
-            className={`kl-btn-press ${update?.phase === 'downloaded' ? '' : 'mt-auto '}flex items-center rounded-xl py-2 text-left hover:bg-overlay ${
-              collapsed ? 'justify-center px-1' : 'gap-2.5 px-2.5'
-            }`}
-          >
-            {user?.imageUrl
-              ? <img src={user.imageUrl} alt="" className="size-8 shrink-0 rounded-full" />
-              : <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f3c98f] to-[#e2843a] font-mono text-[12px] font-semibold text-[#1a140d]">{(name || 'K').slice(0, 1).toUpperCase()}</span>}
+          <div className="mt-2 shrink-0 space-y-1.5 border-t border-subtle pt-2">
             {!collapsed && (
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] text-t2">{name || 'Set your name'}</span>
-                <span className="block truncate font-mono text-[10.5px] uppercase tracking-wider text-faint">
-                  {user ? (account.phase === 'signedIn' && account.offline ? 'Offline' : 'Signed in') : 'Local profile'}
+              <button
+                type="button"
+                onClick={() => { play('tick'); onPage('plan') }}
+                className={`kl-btn-press flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[11.5px] transition-colors ${
+                  page === 'plan'
+                    ? 'bg-fil text-on-fil font-semibold'
+                    : 'border border-fil/25 bg-fil/10 text-t2 hover:bg-fil/18'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles size={12} className={page === 'plan' ? 'text-on-fil' : 'text-fil'} />
+                  <span>{(user?.profile?.plan ?? 'free') === 'pro' ? 'KALKI Pro' : 'Free Plan'}</span>
                 </span>
-              </span>
+                <span className="font-mono text-[10px] uppercase tracking-wider">
+                  {(user?.profile?.plan ?? 'free') === 'pro' ? 'Manage' : 'Upgrade'}
+                </span>
+              </button>
             )}
-          </button>
+            {collapsed && (
+              <button
+                type="button"
+                onClick={() => { play('tick'); onPage('plan') }}
+                title="Plan & Billing"
+                className="kl-btn-press mx-auto grid size-8 place-items-center rounded-xl border border-fil/25 bg-fil/10 text-fil hover:bg-fil/20"
+              >
+                <CreditCard size={14} />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => { play('tick'); onPage('settings') }}
+              title={collapsed ? (name || 'Profile & Settings') : undefined}
+              className={`kl-btn-press flex w-full items-center rounded-xl py-1.5 text-left hover:bg-overlay ${
+                collapsed ? 'justify-center px-1' : 'gap-2.5 px-2'
+              }`}
+            >
+              {user?.imageUrl
+                ? <img src={user.imageUrl} alt="" className="size-8 shrink-0 rounded-full" />
+                : <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f3c98f] to-[#e2843a] font-mono text-[12px] font-semibold text-[#1a140d]">{(name || 'K').slice(0, 1).toUpperCase()}</span>}
+              {!collapsed && (
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] font-medium text-t2">{name || 'Set your name'}</span>
+                  <span className="block truncate font-mono text-[10px] uppercase tracking-wider text-faint">
+                    {user ? (account.phase === 'signedIn' && account.offline ? 'Offline · Settings' : 'Account · Settings') : 'Local profile'}
+                  </span>
+                </span>
+              )}
+            </button>
+          </div>
         </nav>
 
         <main className="glass-panel surface-main kl-bg-grid flex min-w-0 flex-1 flex-col rounded-tl-2xl">

@@ -103,11 +103,25 @@ const ALERT_ROWS: Array<[string, string, string]> = [
 
 const SECRET_ROWS: Array<[string, string, string]> = [
   ['GROQ_API_KEY', 'Groq API key', 'Fast LLM chat & Whisper voice transcription (gsk_...)'],
-  ['OPENAI_API_KEY', 'OpenAI API key', 'GPT models & Whisper fallback (sk-...)'],
-  ['GEMINI_API_KEY', 'Google Gemini key', 'Gemini models & vision understanding'],
+  ['OPENAI_API_KEY', 'OpenAI API key', 'GPT models, Whisper & DALL-E image generation (sk-...)'],
+  ['GEMINI_API_KEY', 'Google Gemini key', 'Gemini models, vision & Imagen generation'],
   ['ANTHROPIC_API_KEY', 'Anthropic API key', 'Claude models'],
+  ['REPLICATE_API_TOKEN', 'Replicate API token', 'Cloud Flux / SDXL image generation'],
   ['ELEVENLABS_API_KEY', 'ElevenLabs API key', 'Optional neural speech synthesis'],
 ]
+
+const LANGUAGES = [
+  ['en-IN', 'English (India)'],
+  ['en-US', 'English (US)'],
+  ['en-GB', 'English (UK)'],
+  ['hi-IN', 'Hindi'],
+  ['es-ES', 'Spanish'],
+  ['fr-FR', 'French'],
+  ['de-DE', 'German'],
+  ['ja-JP', 'Japanese'],
+]
+
+const STYLE_PRESETS = ['professional', 'casual', 'friendly', 'playful', 'technical', 'minimal'] as const
 
 export function SettingsPage() {
   const sidecar = useStore((s) => s.sidecar)
@@ -129,6 +143,9 @@ export function SettingsPage() {
   const [capturing, setCapturing] = useState(false)
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
+  const [previewSample, setPreviewSample] = useState('')
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [shortcutDraft, setShortcutDraft] = useState('Alt+Shift+K')
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
   const [sync, setSync] = useState<SyncState>({ phase: 'idle', lastSyncedAt: null })
   const [updates, setUpdates] = useState<UpdateState | null>(null)
@@ -183,7 +200,10 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (sidecar.phase === 'ready') void reloadSettings()
-    kalki().prefs.get().then(setPrefs)
+    kalki().prefs.get().then((p) => {
+      setPrefs(p)
+      if (p.companionShortcut) setShortcutDraft(p.companionShortcut)
+    })
     return kalki().prefs.onChange(setPrefs)
   }, [reloadSettings, sidecar.phase])
 
@@ -334,6 +354,16 @@ export function SettingsPage() {
                 <Segmented label="Appearance theme" value={prefs.theme} options={[['dark', 'Dark'], ['light', 'Light']]}
                   onChange={(v) => void setPref({ theme: v }, `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)} />
               </Row>
+              <Row title="Language & voice locale" hint="Used for speech recognition and response localization.">
+                <select
+                  aria-label="Language and locale"
+                  value={String(values.STT_LANGUAGE || 'en-IN')}
+                  onChange={(e) => void save({ STT_LANGUAGE: e.target.value }, 'Language updated')}
+                  className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                >
+                  {LANGUAGES.map(([code, lbl]) => <option key={code} value={code}>{lbl}</option>)}
+                </select>
+              </Row>
             </Group>
 
             <Group title="Audio">
@@ -418,26 +448,99 @@ export function SettingsPage() {
               </Row>
             </Group>
 
-            <Group title="Personality">
+            <Group title="Personality & Behaviour">
               <Row title="Persona" hint={persona === 'savage' ? 'Blunt, witty and sharp.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
                 <Segmented label="Persona" value={persona} options={[['buddy', 'Buddy'], ['savage', 'Savage'], ['calm', 'Calm']]}
                   onChange={(v) => void save({ PERSONA: v, ROAST_MODE: v === 'savage' }, 'Persona saved')} />
               </Row>
-              <Row title="Humour" hint="How playful KALKI is.">
-                <Segmented label="Humour" value={humor} options={[[0, 'None'], [1, 'Light'], [2, 'High']]}
-                  onChange={(v) => void save({ HUMOR_LEVEL: v }, 'Humour saved')} />
+              <Row title="Style preset" hint="Fine-tunes tone & formatting across workspaces.">
+                <select
+                  aria-label="Style preset"
+                  value={String(values.STYLE_PRESET || 'friendly')}
+                  onChange={(e) => void save({ STYLE_PRESET: e.target.value }, 'Style preset saved')}
+                  className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] capitalize text-text outline-none"
+                >
+                  {STYLE_PRESETS.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
+                </select>
+              </Row>
+              <Row title="Humour" hint="Slide between strictly serious (0), balanced wit (1), and expressive playfulness (2).">
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={0}
+                    max={2}
+                    step={1}
+                    aria-label="Humour slider"
+                    value={humor}
+                    onChange={(e) => void save({ HUMOR_LEVEL: Number(e.target.value) }, 'Humour saved')}
+                    className="w-32 accent-[var(--color-fil)]"
+                  />
+                  <span className="w-14 text-right font-mono text-[11.5px] text-t2">
+                    {humor === 0 ? 'None' : humor === 1 ? 'Light' : 'High'}
+                  </span>
+                </div>
               </Row>
               <Row title="Reply length" hint="How much KALKI says when it answers.">
                 <Segmented label="Reply length" value={length} options={[['short', 'Short'], ['normal', 'Normal'], ['detailed', 'Detailed']]}
                   onChange={(v) => void save({ REPLY_LENGTH: v }, 'Reply length saved')} />
               </Row>
-              <div className="rule-b py-3.5">
-                <label htmlFor="notes" className="text-[13.5px] text-text">Your notes for KALKI</label>
-                <div className="mt-0.5 text-[12px] text-mut">Anything it should know, like topics to avoid. Up to 800 characters.</div>
+              <Row title="Proactive interactions" hint="Allow KALKI to offer contextual check-ins when a focus timer or milestone finishes.">
+                <Toggle label="Proactive interactions" on={values.PROACTIVE_INTERACTIONS !== false}
+                  onChange={(v) => void save({ PROACTIVE_INTERACTIONS: v })} />
+              </Row>
+              <div className="rule-b py-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label htmlFor="notes" className="text-[13.5px] text-text">Your notes & custom instructions</label>
+                    <div className="mt-0.5 text-[12px] text-mut">Anything KALKI should follow or avoid. Up to 800 characters.</div>
+                  </div>
+                  <span className="font-mono text-[11px] text-faint">{notes.length}/800</span>
+                </div>
                 <textarea id="notes" rows={3} maxLength={800} value={notes} onChange={(e) => setNotes(e.target.value)}
-                  onBlur={() => { if (notes !== String(values.BEHAVIOR_NOTES ?? '')) void save({ BEHAVIOR_NOTES: notes }, 'Notes saved') }}
-                  className="mt-2 w-full resize-none rounded-lg border border-line bg-inset px-3 py-2 text-[13px] leading-5 text-text outline-none focus:border-lst" />
-                <div className="text-right font-mono text-[11px] text-faint">{notes.length}/800</div>
+                  className="w-full resize-none rounded-lg border border-line bg-inset px-3 py-2 text-[13px] leading-5 text-text outline-none focus:border-lst" />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={previewBusy}
+                    onClick={() => {
+                      play('tick')
+                      setPreviewBusy(true)
+                      void kalki().post<{ ok?: boolean; preview?: string }>('/api/personality/preview', {
+                        persona,
+                        humor,
+                        replyLength: length,
+                        stylePreset: String(values.STYLE_PRESET || 'friendly'),
+                        notes,
+                      }).then((r) => {
+                        setPreviewBusy(false)
+                        if (r.ok && r.data?.preview) setPreviewSample(r.data.preview)
+                      })
+                    }}
+                    className="surface-pill rounded-lg px-3 py-1 text-[12px] text-t2 hover:text-text"
+                  >
+                    {previewBusy ? 'Generating…' : 'Preview voice & tone'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNotes(String(values.BEHAVIOR_NOTES ?? ''))}
+                    className="surface-pill rounded-lg px-3 py-1 text-[12px] text-mut hover:text-text"
+                  >
+                    Revert
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void save({ BEHAVIOR_NOTES: notes }, 'Notes saved')}
+                    className="rounded-lg bg-fil px-3.5 py-1 text-[12px] font-semibold text-on-fil"
+                  >
+                    Save Notes
+                  </button>
+                </div>
+                {previewSample && (
+                  <div className="rounded-xl border border-fil/30 bg-fil/8 px-3.5 py-2.5 text-[12.5px] text-text">
+                    <span className="mr-1.5 font-mono text-[10px] uppercase tracking-wider text-fil">Sample reply:</span>
+                    {previewSample}
+                  </div>
+                )}
               </div>
             </Group>
           </div>
@@ -518,6 +621,21 @@ export function SettingsPage() {
                   options={[['auto', 'Auto'], ['fast', 'Fast'], ['smart', 'Reasoning'], ['local', 'Local Ollama']]}
                   onChange={(v) => void save({ MODEL_CHAT: v }, 'Model route saved')} />
               </Row>
+              <Row title="Image generation provider" hint="Used in Creative -> Designs. Canvas Studio works even when unconfigured.">
+                <Segmented label="Image generation provider" value={String(values.IMAGE_PROVIDER || 'auto')}
+                  options={[['auto', 'Auto'], ['openai', 'OpenAI'], ['gemini', 'Gemini'], ['local', 'Local SD']]}
+                  onChange={(v) => void save({ IMAGE_PROVIDER: v }, 'Image provider saved')} />
+              </Row>
+              {String(values.IMAGE_PROVIDER || 'auto') === 'local' && (
+                <Row title="Local image generator URL" hint="Automatic1111 / ComfyUI endpoint (default http://127.0.0.1:7860).">
+                  <input
+                    value={String(values.LOCAL_IMAGE_URL || 'http://127.0.0.1:7860')}
+                    onChange={(e) => setValues((v) => ({ ...(v ?? {}), LOCAL_IMAGE_URL: e.target.value }))}
+                    onBlur={(e) => void save({ LOCAL_IMAGE_URL: e.target.value.trim() }, 'Local image URL saved')}
+                    className="w-60 rounded-lg border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
+                  />
+                </Row>
+              )}
             </Group>
 
             <Group title="API Key Vault">
@@ -614,32 +732,110 @@ export function SettingsPage() {
         {tab === 'companion' && (
           <div className="kl-content-in">
             <Group title="Floating Companion">
-              <Row title="Appearance" hint="Choose your animated companion character, a sleek ambient orb, or show only while talking.">
-                <Segmented label="Appearance" value={prefs.companionMode}
-                  options={[['pet', 'Pet'], ['orb', 'Orb'], ['interaction', 'Only when talking']]}
-                  onChange={(v) => void setPref({ companionMode: v })} />
+              <Row title="Appearance style" hint="Choose animated pet, luminous orb, futuristic prism sentinel, or custom-accented companion.">
+                <Segmented
+                  label="Companion style"
+                  value={prefs.companionStyle ?? (prefs.companionMode === 'orb' ? 'orb' : 'pet')}
+                  options={[['pet', 'Animated Pet'], ['orb', 'Orb'], ['futuristic', 'Futuristic'], ['custom', 'Custom']]}
+                  onChange={(v) => void setPref({ companionStyle: v, companionMode: v === 'orb' ? 'orb' : 'pet' }, 'Appearance updated')}
+                />
               </Row>
-              <Row title="Show companion" hint={prefs.petDocked ? "It's tucked into the notch. Click it there to pull it out." : 'Drag it anywhere. Drop it into the notch to dock.'}>
-                <Toggle label="Show companion" on={prefs.petVisible} onChange={(v) => void setPref({ petVisible: v })} />
+              {(prefs.companionStyle === 'futuristic' || prefs.companionStyle === 'custom') && (
+                <Row title="Companion accent colour" hint="Used for the prism shield, orbital telemetry & core aura.">
+                  <input
+                    type="color"
+                    aria-label="Companion accent colour"
+                    value={prefs.companionAccentColor || '#38bdf8'}
+                    onChange={(e) => void setPref({ companionAccentColor: e.target.value })}
+                    className="size-8 cursor-pointer rounded-lg border border-line bg-transparent p-0.5"
+                  />
+                </Row>
+              )}
+              <Row title="Visibility mode" hint="Keep companion visible, show only while speaking/acting, or hide completely.">
+                <Segmented
+                  label="Visibility mode"
+                  value={prefs.companionVisibility ?? (prefs.companionMode === 'interaction' ? 'interaction' : prefs.petVisible ? 'always' : 'hidden')}
+                  options={[['always', 'Always'], ['interaction', 'Interactions only'], ['hidden', 'Hidden']]}
+                  onChange={(v) => void setPref({
+                    companionVisibility: v,
+                    petVisible: v !== 'hidden',
+                    companionMode: v === 'interaction' ? 'interaction' : (prefs.companionStyle === 'orb' ? 'orb' : 'pet'),
+                  }, 'Visibility updated')}
+                />
+              </Row>
+              <Row title="Screen corner placement" hint="Snap the companion to a corner or drag freely for Custom placement.">
+                <select
+                  aria-label="Corner placement"
+                  value={prefs.companionCorner || 'bottom-right'}
+                  onChange={(e) => void setPref({ companionCorner: e.target.value as Prefs['companionCorner'] }, 'Corner updated')}
+                  className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                >
+                  <option value="bottom-right">Bottom Right</option>
+                  <option value="bottom-left">Bottom Left</option>
+                  <option value="top-right">Top Right</option>
+                  <option value="top-left">Top Left</option>
+                  <option value="custom">Custom (free drag)</option>
+                </select>
+              </Row>
+              <Row title="Autonomy behaviour" hint="Controls how often the companion wanders, perches on windows, or lounges on its own.">
+                <Segmented
+                  label="Autonomy level"
+                  value={prefs.companionAutonomy || 'calm'}
+                  options={[['off', 'Off'], ['calm', 'Calm'], ['lively', 'Lively']]}
+                  onChange={(v) => void setPref({ companionAutonomy: v }, 'Autonomy updated')}
+                />
+              </Row>
+              <Row title="Show / Hide shortcut" hint="Global keyboard shortcut to show or hide the companion anywhere.">
+                <div className="flex items-center gap-2">
+                  <input
+                    value={shortcutDraft}
+                    onChange={(e) => setShortcutDraft(e.target.value)}
+                    placeholder="Alt+Shift+K"
+                    className="w-36 rounded-lg border border-line bg-inset px-2.5 py-1 font-mono text-[12px] text-text outline-none focus:border-lst"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void setPref({ companionShortcut: shortcutDraft.trim() }, 'Companion shortcut saved')}
+                    className="rounded-lg bg-raised px-3 py-1 text-[12px] text-t2 hover:bg-overlay"
+                  >
+                    Apply
+                  </button>
+                </div>
               </Row>
               <Row title="Replay onboarding" hint="Replays the welcome introduction and hardware setup.">
-                <button type="button" onClick={() => void setPref({ onboarded: false, petVisible: true, petDocked: false }, 'Starting setup…')}
+                <button type="button" onClick={() => void setPref({ onboarded: false, petVisible: true, petDocked: false, companionVisibility: 'always' }, 'Starting setup…')}
                   className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">Replay</button>
               </Row>
             </Group>
 
-            <Group title="Dynamic Notch">
+            <Group title="Dynamic Notch & Privacy">
               <Row title="Notch visibility" hint="The pill at the top of your screen. Expands on hover.">
                 <Segmented label="Notch visibility" value={prefs.notchMode} options={[['always', 'Always'], ['hover', 'Reveal at top edge'], ['off', 'Off']]}
                   onChange={(v) => void setPref({ notchMode: v })} />
+              </Row>
+              <Row title="Display positioning" hint="Centre at the top notch or float cleanly in Desktop corner.">
+                <Segmented
+                  label="Notch position mode"
+                  value={prefs.notchPositionMode || 'notch'}
+                  options={[['notch', 'Top Notch'], ['desktop', 'Desktop Mode']]}
+                  onChange={(v) => void setPref({ notchPositionMode: v }, 'Notch position updated')}
+                />
               </Row>
               <Row title="Hide overlays from screen share" hint="Hides the notch and floating companion from OBS, Discord and screen capture apps.">
                 <Toggle label="Hide overlays from screen share" on={prefs.notchContentProtected}
                   onChange={(v) => void setPref({ notchContentProtected: v })} />
               </Row>
-              <Row title="Screen awareness" hint="Allow KALKI to inspect your active window and screen when you ask what is on screen.">
+              <Row title="Screen awareness permission" hint="Allow KALKI to inspect your active window and screen when asked.">
                 <Toggle label="Screen awareness" on={values.ALLOW_SCREEN_AWARENESS !== false}
                   onChange={(v) => void save({ ALLOW_SCREEN_AWARENESS: v })} />
+              </Row>
+              <Row title="Camera access permission" hint="Optional permission for future camera workflows (disabled by default).">
+                <Toggle label="Camera access" on={Boolean(values.CAMERA_ACCESS_ENABLED)}
+                  onChange={(v) => void save({ CAMERA_ACCESS_ENABLED: v })} />
+              </Row>
+              <Row title="Strict integration confirmation" hint="Require explicit confirmation before consequential external actions (go-live, email send, moderation).">
+                <Toggle label="Strict integration confirmation" on={values.INTEGRATION_PERMISSIONS_STRICT !== false}
+                  onChange={(v) => void save({ INTEGRATION_PERMISSIONS_STRICT: v })} />
               </Row>
               <Row title="Visual screen guide pointer" hint="Fly the companion pointer over highlighted UI buttons during step-by-step walkthroughs.">
                 <Toggle label="Visual screen guide pointer" on={prefs.screenGuidePointer !== false}
