@@ -63,13 +63,16 @@ class TestEcosystemBackend(unittest.TestCase):
 
     def test_action_registry_execution_lifecycle(self):
         self.assertEqual(set(t["id"] for t in action_registry.ACTION_CATALOG) - tool_policy.KNOWN_TOOLS, set())
-        exec_id = action_registry.start_execution("obs_control", description="Test scene switch", risk="consequential")
-        action_registry.finish_execution(exec_id, status="completed", result_summary="Switched to Main")
-        items = action_registry.list_executions(limit=20, tool_name="obs_control")
+        self.assertNotIn("obs_control", tool_policy.KNOWN_TOOLS)
+        self.assertNotIn("twitch_action", tool_policy.KNOWN_TOOLS)
+        self.assertNotIn("kick_action", tool_policy.KNOWN_TOOLS)
+        exec_id = action_registry.start_execution("discord_action", description="Test channel check", risk="read")
+        action_registry.finish_execution(exec_id, status="completed", result_summary="Listed 2 servers")
+        items = action_registry.list_executions(limit=20, tool_name="discord_action")
         hit = next((x for x in items if x["id"] == exec_id), None)
         self.assertIsNotNone(hit)
         self.assertEqual(hit["status"], "completed")
-        self.assertEqual(hit["resultSummary"], "Switched to Main")
+        self.assertEqual(hit["resultSummary"], "Listed 2 servers")
 
     def test_oversight_alerts_db_lifecycle(self):
         oversight.clear_alerts()
@@ -127,11 +130,12 @@ class TestEcosystemBackend(unittest.TestCase):
         self.assertTrue(image_gen.delete_design(did))
         self.assertFalse(os.path.isfile(saved["filePath"]))
 
-    def test_routines_stream_templates_and_scheduler(self):
+    def test_routines_templates_and_scheduler(self):
         names = set(workflows.list_modes())
-        self.assertTrue({"going live", "quick break", "wrap up"}.issubset(names))
+        self.assertTrue({"morning routine", "deep sprint", "quick break", "evening wrap"}.issubset(names))
+        self.assertNotIn("going live", names)
 
-        add_res = scheduler_mod.add_schedule("going live", "manual", "09:00")
+        add_res = scheduler_mod.add_schedule("morning routine", "manual", "09:00")
         self.assertTrue(add_res["ok"])
         sid = add_res["schedule"]["id"]
         self.assertTrue(scheduler_mod.toggle_schedule(sid, False))
@@ -161,23 +165,19 @@ class TestEcosystemBackend(unittest.TestCase):
         self.assertEqual(pl.status_code, 200)
         self.assertIn("limits", pl.json())
 
-        # Confirmation enforcement for consequential stream & mail actions
-        self.assertEqual(
-            c.post("/api/stream/obs/action", json={"action": "start_stream"}, headers=HEADERS).status_code,
-            400,
-        )
-        self.assertEqual(
-            c.post("/api/stream/announce", json={"platform": "discord", "message": "hi"}, headers=HEADERS).status_code,
-            400,
-        )
-        self.assertEqual(
-            c.post("/api/stream/twitch/moderate", json={"action": "timeout", "user": "abc"}, headers=HEADERS).status_code,
-            400,
-        )
+        # Streamer-specific routes should no longer exist; confirmation enforced on Gmail send
+        self.assertEqual(c.get("/api/stream/status", headers=HEADERS).status_code, 404)
         self.assertEqual(
             c.post("/api/gmail/send", json={"to": "a@b.com", "subject": "hi", "body": "test"}, headers=HEADERS).status_code,
             400,
         )
+
+        # Integrations status only lists everyday-user platforms (no OBS/Twitch/Kick)
+        integ = c.get("/api/integrations/status", headers=HEADERS)
+        self.assertEqual(integ.status_code, 200)
+        ids = {it["id"] for it in integ.json().get("integrations", [])}
+        self.assertTrue({"discord", "telegram", "gmail", "calendar", "spotify", "github"}.issubset(ids))
+        self.assertFalse(ids & {"obs", "twitch", "kick"})
 
         # Redacted diagnostics export
         diag = c.get("/api/diagnostics/export", headers=HEADERS)

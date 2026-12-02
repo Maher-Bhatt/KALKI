@@ -33,8 +33,12 @@ B = 60 / BPM            # 0.5 s per beat
 TOTAL = 20.0
 SR = 44100
 
-MARK = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">'
-        '<path class="m1" d="M2.5 20 10 5.5 17.5 20"/><path class="m2" d="M9.5 20 15.2 9.6 21.5 20" opacity=".55"/></svg>')
+MARK = ('<svg viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" stroke-width="1.2"/>'
+        '<path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" stroke-width="1.2" stroke-linecap="square"/>'
+        '<path class="m1" d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9"/>'
+        '<path class="m2" d="M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z" fill="#f7f7f9"/>'
+        '<g fill="#f97316"><rect x="23" y="6" width="2" height="2"/><rect x="21" y="8" width="2" height="2"/>'
+        '<rect x="25" y="8" width="2" height="2"/><rect x="23" y="10" width="2" height="2"/></g></svg>')
 ICON = {
     "mic": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',

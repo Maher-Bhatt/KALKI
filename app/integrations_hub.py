@@ -1,4 +1,4 @@
-"""Unified Integrations Hub: OBS Studio (WS v5), Discord, Telegram, Gmail, Twitch, and Kick."""
+"""Unified Integrations Hub: Discord, Telegram, Gmail, Calendar, Spotify, and GitHub."""
 
 import base64
 import hashlib
@@ -150,103 +150,6 @@ def _get_saved_map() -> Dict[str, Dict[str, Any]]:
         return {}
 
 
-# ── OBS Studio (WebSocket v5) ──────────────────────────────────────────────────
-
-def obs_call(request_type: str, request_data: Optional[Dict[str, Any]] = None, *, timeout: float = 4.0) -> Dict[str, Any]:
-    url = str(getattr(config, "OBS_WS_URL", "") or "ws://127.0.0.1:4455").strip()
-    password = _secret("OBS_WS_PASSWORD")
-    if not url.startswith(("ws://", "wss://")):
-        return {"ok": False, "error": "OBS WebSocket URL must start with ws:// or wss://"}
-    try:
-        from websockets.sync.client import connect as ws_connect
-    except Exception as exc:
-        return {"ok": False, "error": f"WebSocket client unavailable: {exc}"}
-
-    try:
-        with ws_connect(url, open_timeout=timeout, close_timeout=2.0) as ws:
-            hello = json.loads(ws.recv(timeout=timeout))
-            if hello.get("op") != 0:
-                return {"ok": False, "error": "Unexpected OBS WebSocket handshake."}
-            hello_d = hello.get("d") or {}
-            ident_d: Dict[str, Any] = {"rpcVersion": int(hello_d.get("rpcVersion") or 1)}
-            auth_info = hello_d.get("authentication")
-            if auth_info:
-                if not password:
-                    return {"ok": False, "needsConfig": True, "error": "OBS WebSocket requires a password."}
-                secret_hash = base64.b64encode(
-                    hashlib.sha256((password + str(auth_info.get("salt") or "")).encode("utf-8")).digest()
-                ).decode("ascii")
-                ident_d["authentication"] = base64.b64encode(
-                    hashlib.sha256((secret_hash + str(auth_info.get("challenge") or "")).encode("utf-8")).digest()
-                ).decode("ascii")
-            ws.send(json.dumps({"op": 1, "d": ident_d}))
-            ident_resp = json.loads(ws.recv(timeout=timeout))
-            if ident_resp.get("op") != 2:
-                return {"ok": False, "error": "OBS rejected WebSocket identification/password."}
-            req_id = uuid.uuid4().hex[:10]
-            ws.send(json.dumps({
-                "op": 6,
-                "d": {"requestType": request_type, "requestId": req_id, "requestData": request_data or {}},
-            }))
-            while True:
-                msg = json.loads(ws.recv(timeout=timeout))
-                if msg.get("op") == 7 and (msg.get("d") or {}).get("requestId") == req_id:
-                    d = msg["d"]
-                    st = d.get("requestStatus") or {}
-                    if not st.get("result"):
-                        return {"ok": False, "error": st.get("comment") or f"OBS error code {st.get('code')}"}
-                    return {"ok": True, "data": d.get("responseData") or {}}
-    except Exception as exc:
-        return {"ok": False, "error": f"OBS unreachable at {url}: {exc}"}
-
-
-def obs_snapshot() -> Dict[str, Any]:
-    scenes_res = obs_call("GetSceneList")
-    if not scenes_res.get("ok"):
-        save_state("obs", connected=False, status="disconnected", last_tested_at=time.time(), last_error=scenes_res.get("error", ""))
-        return {"ok": False, "connected": False, "error": scenes_res.get("error"), "scenes": [], "currentScene": "", "streaming": False, "recording": False}
-    stream_res = obs_call("GetStreamStatus")
-    rec_res = obs_call("GetRecordStatus")
-    inputs_res = obs_call("GetInputList")
-    cur_scene = scenes_res["data"].get("currentProgramSceneName") or ""
-    scenes = [s.get("sceneName") for s in (scenes_res["data"].get("scenes") or []) if isinstance(s, dict) and s.get("sceneName")]
-    sources: List[Dict[str, Any]] = []
-    if cur_scene:
-        items_res = obs_call("GetSceneItemList", {"sceneName": cur_scene})
-        if items_res.get("ok"):
-            sources = [
-                {
-                    "id": it.get("sceneItemId"),
-                    "name": it.get("sourceName"),
-                    "enabled": bool(it.get("sceneItemEnabled")),
-                }
-                for it in (items_res["data"].get("sceneItems") or [])
-                if isinstance(it, dict)
-            ]
-    streaming = bool((stream_res.get("data") or {}).get("outputActive")) if stream_res.get("ok") else False
-    recording = bool((rec_res.get("data") or {}).get("outputActive")) if rec_res.get("ok") else False
-    save_state(
-        "obs",
-        connected=True,
-        status="connected",
-        account_label=str(getattr(config, "OBS_WS_URL", "ws://127.0.0.1:4455")),
-        permissions=["scenes", "sources", "audio", "stream_control", "record_control"],
-        last_tested_at=time.time(),
-        last_error="",
-    )
-    return {
-        "ok": True,
-        "connected": True,
-        "currentScene": cur_scene,
-        "scenes": list(reversed(scenes)),
-        "sources": sources,
-        "inputs": (inputs_res.get("data") or {}).get("inputs", []) if inputs_res.get("ok") else [],
-        "streaming": streaming,
-        "recording": recording,
-        "streamTimecode": (stream_res.get("data") or {}).get("outputTimecode", "") if stream_res.get("ok") else "",
-    }
-
-
 # ── Discord ────────────────────────────────────────────────────────────────────
 
 def discord_oauth_url() -> str:
@@ -359,118 +262,6 @@ def telegram_send_message(text: str, chat_id: str = "") -> Dict[str, Any]:
     return {"ok": ok, "error": "" if ok else (res.get("error") or "Telegram send failed")}
 
 
-# ── Twitch & Kick ──────────────────────────────────────────────────────────────
-
-def twitch_snapshot() -> Dict[str, Any]:
-    cid = _secret("TWITCH_CLIENT_ID")
-    tok = _secret("TWITCH_ACCESS_TOKEN")
-    channel = str(getattr(config, "TWITCH_CHANNEL", "") or "").strip().lstrip("@")
-    if not cid or not tok:
-        return {"ok": False, "connected": False, "needsConfig": True, "error": "Add Twitch Client ID & Access Token to connect."}
-    hdrs = {"Client-Id": cid, "Authorization": f"Bearer {tok}"}
-    ures = _http_json("https://api.twitch.tv/helix/users" + (f"?login={urllib.parse.quote(channel)}" if channel else ""), headers=hdrs)
-    if not ures.get("ok"):
-        save_state("twitch", connected=False, status="error", last_tested_at=time.time(), last_error=ures.get("error", ""))
-        return {"ok": False, "connected": False, "error": ures.get("error")}
-    users = (ures.get("data") or {}).get("data") or []
-    user = users[0] if users else {}
-    uid = user.get("id", "")
-    login = user.get("login") or channel
-    stream_info: Dict[str, Any] = {"live": False, "title": "", "viewers": 0, "game": ""}
-    if uid:
-        sres = _http_json(f"https://api.twitch.tv/helix/streams?user_id={urllib.parse.quote(str(uid))}", headers=hdrs)
-        slist = (sres.get("data") or {}).get("data") or [] if sres.get("ok") else []
-        if slist:
-            s = slist[0]
-            stream_info = {
-                "live": True,
-                "title": s.get("title", ""),
-                "viewers": int(s.get("viewer_count") or 0),
-                "game": s.get("game_name", ""),
-                "startedAt": s.get("started_at", ""),
-            }
-    save_state("twitch", connected=True, status="connected", account_label=f"twitch.tv/{login}", permissions=["stream_info", "chat_announce", "moderation"], last_tested_at=time.time(), last_error="")
-    return {"ok": True, "connected": True, "channel": login, "broadcasterId": uid, **stream_info}
-
-
-def twitch_announce(message: str, broadcaster_id: str = "") -> Dict[str, Any]:
-    snap = twitch_snapshot()
-    if not snap.get("ok"):
-        return snap
-    cid, tok = _secret("TWITCH_CLIENT_ID"), _secret("TWITCH_ACCESS_TOKEN")
-    bid = str(broadcaster_id or snap.get("broadcasterId") or "")
-    if not bid:
-        return {"ok": False, "error": "Missing Twitch broadcaster ID."}
-    res = _http_json(
-        f"https://api.twitch.tv/helix/chat/announcements?broadcaster_id={urllib.parse.quote(bid)}&moderator_id={urllib.parse.quote(bid)}",
-        method="POST",
-        headers={"Client-Id": cid, "Authorization": f"Bearer {tok}"},
-        body={"message": str(message or "")[:500], "color": "primary"},
-    )
-    return {"ok": res.get("ok", False), "error": res.get("error", "")}
-
-
-def twitch_moderate(action: str, target_user: str, duration: int = 300, reason: str = "") -> Dict[str, Any]:
-    snap = twitch_snapshot()
-    if not snap.get("ok"):
-        return snap
-    cid, tok = _secret("TWITCH_CLIENT_ID"), _secret("TWITCH_ACCESS_TOKEN")
-    bid = str(snap.get("broadcasterId") or "")
-    ures = _http_json(f"https://api.twitch.tv/helix/users?login={urllib.parse.quote(target_user.lstrip('@'))}", headers={"Client-Id": cid, "Authorization": f"Bearer {tok}"})
-    ulist = (ures.get("data") or {}).get("data") or [] if ures.get("ok") else []
-    if not ulist:
-        return {"ok": False, "error": f"Twitch user '{target_user}' not found."}
-    tid = ulist[0]["id"]
-    payload: Dict[str, Any] = {"data": {"user_id": tid, "reason": reason or "Moderated via KALKI"}}
-    if action == "timeout":
-        payload["data"]["duration"] = max(1, min(1209600, int(duration)))
-    res = _http_json(
-        f"https://api.twitch.tv/helix/moderation/bans?broadcaster_id={urllib.parse.quote(bid)}&moderator_id={urllib.parse.quote(bid)}",
-        method="POST",
-        headers={"Client-Id": cid, "Authorization": f"Bearer {tok}"},
-        body=payload,
-    )
-    return {"ok": res.get("ok", False), "error": res.get("error", "")}
-
-
-def kick_snapshot() -> Dict[str, Any]:
-    channel = str(getattr(config, "KICK_CHANNEL", "") or "").strip().lstrip("@")
-    tok = _secret("KICK_ACCESS_TOKEN")
-    if not channel:
-        return {"ok": False, "connected": False, "needsConfig": True, "error": "Enter your Kick channel slug first."}
-    hdrs = {"Authorization": f"Bearer {tok}"} if tok else {}
-    res = _http_json(f"https://kick.com/api/v2/channels/{urllib.parse.quote(channel)}", headers=hdrs, timeout=6.0)
-    if not res.get("ok"):
-        save_state("kick", connected=False, status="error", account_label=channel, last_tested_at=time.time(), last_error=res.get("error", ""))
-        return {"ok": False, "connected": False, "channel": channel, "error": res.get("error")}
-    d = res.get("data") or {}
-    ls = d.get("livestream") or {}
-    save_state("kick", connected=True, status="connected", account_label=f"kick.com/{channel}", permissions=["channel_stats"] + (["chat_write"] if tok else []), last_tested_at=time.time(), last_error="")
-    return {
-        "ok": True,
-        "connected": True,
-        "channel": channel,
-        "live": bool(ls),
-        "title": ls.get("session_title", "") if isinstance(ls, dict) else "",
-        "viewers": int(ls.get("viewer_count") or 0) if isinstance(ls, dict) else 0,
-        "followers": int(d.get("followers_count") or 0),
-    }
-
-
-def kick_send_chat(message: str) -> Dict[str, Any]:
-    channel = str(getattr(config, "KICK_CHANNEL", "") or "").strip().lstrip("@")
-    tok = _secret("KICK_ACCESS_TOKEN")
-    if not channel or not tok:
-        return {"ok": False, "needsConfig": True, "error": "Kick channel and OAuth access token required to post chat messages."}
-    res = _http_json(
-        "https://api.kick.com/public/v1/chat",
-        method="POST",
-        headers={"Authorization": f"Bearer {tok}"},
-        body={"content": str(message or "")[:500], "type": "user"},
-    )
-    return {"ok": res.get("ok", False), "error": res.get("error", "")}
-
-
 # ── Gmail Helper ───────────────────────────────────────────────────────────────
 
 def gmail_summary_payload() -> Dict[str, Any]:
@@ -496,12 +287,9 @@ def all_integrations_status() -> Dict[str, Any]:
     import github_mod
 
     saved = _get_saved_map()
-    obs_url = str(getattr(config, "OBS_WS_URL", "") or "ws://127.0.0.1:4455")
     discord_cfg = bool(_secret("DISCORD_BOT_TOKEN") or _secret("DISCORD_WEBHOOK_URL"))
     tg_cfg = bool(_secret("TELEGRAM_BOT_TOKEN"))
     gmail_cfg = bool(mailmod.is_configured() or gcal.has_google_token())
-    twitch_cfg = bool(_secret("TWITCH_CLIENT_ID") and _secret("TWITCH_ACCESS_TOKEN"))
-    kick_cfg = bool(getattr(config, "KICK_CHANNEL", ""))
 
     def _entry(pid: str, name: str, category: str, configured: bool, acct: str, perms: List[str], oauth_url: str = "") -> Dict[str, Any]:
         st = saved.get(pid, {})
@@ -512,7 +300,7 @@ def all_integrations_status() -> Dict[str, Any]:
             "category": category,
             "enabled": st.get("enabled", True),
             "configured": configured,
-            "connected": connected if configured or pid == "obs" else False,
+            "connected": connected if configured else False,
             "status": st.get("status") or ("configured" if configured else "disconnected"),
             "accountLabel": st.get("accountLabel") or acct,
             "permissions": perms,
@@ -522,12 +310,9 @@ def all_integrations_status() -> Dict[str, Any]:
         }
 
     items = [
-        _entry("discord", "Discord", "social", discord_cfg, str(getattr(config, "DISCORD_DEFAULT_GUILD_ID", "")), ["guilds", "channels", "announcements (approval)"], discord_oauth_url()),
-        _entry("telegram", "Telegram", "social", tg_cfg, str(getattr(config, "TELEGRAM_USER_ID", "") or getattr(config, "TELEGRAM_DEFAULT_CHAT_ID", "")), ["bot_polling", "announcements (approval)"]),
+        _entry("discord", "Discord", "social", discord_cfg, str(getattr(config, "DISCORD_DEFAULT_GUILD_ID", "")), ["guilds", "channels", "messages (approval)"], discord_oauth_url()),
+        _entry("telegram", "Telegram", "social", tg_cfg, str(getattr(config, "TELEGRAM_USER_ID", "") or getattr(config, "TELEGRAM_DEFAULT_CHAT_ID", "")), ["bot_polling", "messages (approval)"]),
         _entry("gmail", "Gmail", "productivity", gmail_cfg, str(getattr(config, "EMAIL_ADDRESS", "")), ["read_inbox", "search", "draft_reply", "send_email (approval)"]),
-        _entry("twitch", "Twitch", "streaming", twitch_cfg, str(getattr(config, "TWITCH_CHANNEL", "")), ["stream_metrics", "chat_announce (approval)", "moderation (approval)"]),
-        _entry("kick", "Kick", "streaming", kick_cfg, str(getattr(config, "KICK_CHANNEL", "")), ["channel_stats", "chat_write (approval)"]),
-        _entry("obs", "OBS Studio", "streaming", bool(obs_url), obs_url, ["scenes", "sources", "audio", "go_live (approval)"]),
         _entry("calendar", "Google / iCal Calendar", "productivity", gcal.is_configured(), "OAuth / iCal", ["read_events", "create_event (approval)"]),
         _entry("spotify", "Spotify", "media", spotify_mod.is_configured(), "Spotify OAuth", ["playback_control"]),
         _entry("github", "GitHub", "developer", bool(_secret("GITHUB_TOKEN")), "PAT", ["repos", "issues"]),
@@ -537,16 +322,10 @@ def all_integrations_status() -> Dict[str, Any]:
 
 def test_integration(provider_id: str) -> Dict[str, Any]:
     pid = str(provider_id or "").lower().strip()
-    if pid == "obs":
-        return obs_snapshot()
     if pid == "discord":
         return discord_test()
     if pid == "telegram":
         return telegram_test()
-    if pid == "twitch":
-        return twitch_snapshot()
-    if pid == "kick":
-        return kick_snapshot()
     if pid == "gmail":
         res = gmail_summary_payload()
         save_state("gmail", connected=bool(res.get("connected")), status="connected" if res.get("connected") else "error", last_tested_at=time.time(), last_error=res.get("error", ""))
@@ -572,9 +351,6 @@ def disconnect_integration(provider_id: str) -> Dict[str, Any]:
     key_map = {
         "discord": ["DISCORD_BOT_TOKEN", "DISCORD_WEBHOOK_URL"],
         "telegram": ["TELEGRAM_BOT_TOKEN"],
-        "twitch": ["TWITCH_CLIENT_ID", "TWITCH_ACCESS_TOKEN"],
-        "kick": ["KICK_ACCESS_TOKEN"],
-        "obs": ["OBS_WS_PASSWORD"],
         "gmail": ["EMAIL_APP_PASSWORD"],
     }
     keys = key_map.get(pid, [])

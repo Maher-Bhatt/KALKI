@@ -32,11 +32,8 @@ ACTION_CATALOG: List[Dict[str, Any]] = [
     {"id": "system_control", "name": "Windows System Control", "category": "system", "risk": "consequential", "permissions": ["os_control"]},
     {"id": "read_local_document", "name": "Read Local Document", "category": "files", "risk": "read", "permissions": ["filesystem"]},
     {"id": "store_user_memory", "name": "Save Memory", "category": "memory", "risk": "reversible", "permissions": ["storage"]},
-    {"id": "obs_control", "name": "OBS Studio Control", "category": "streaming", "risk": "consequential", "permissions": ["obs_ws"]},
     {"id": "discord_action", "name": "Discord Action", "category": "integrations", "risk": "consequential", "permissions": ["discord"]},
     {"id": "telegram_action", "name": "Telegram Action", "category": "integrations", "risk": "consequential", "permissions": ["telegram"]},
-    {"id": "twitch_action", "name": "Twitch Stream Action", "category": "streaming", "risk": "consequential", "permissions": ["twitch"]},
-    {"id": "kick_action", "name": "Kick Stream Action", "category": "streaming", "risk": "consequential", "permissions": ["kick"]},
     {"id": "generate_image", "name": "AI Image Design", "category": "creative", "risk": "reversible", "permissions": ["image_gen"]},
 ]
 

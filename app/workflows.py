@@ -148,26 +148,21 @@ MODES = {
         ("focus_start", 50),
         ("speak", "Developer mode active. IDE, terminal, and a 50-minute coding block running."),
     ],
-    "going live": [
-        ("set_state", "stream"),
-        ("condition", "obs_connected"),
-        ("obs_scene", "Starting Soon"),
-        ("announce_discord", "Going live now! Tune in on stream."),
-        ("obs_stream_start",),
-        ("speak", "Stream checks done and broadcast is live."),
+    "deep sprint": [
+        ("set_state", "focus"),
+        ("focus_start", 45),
+        ("play_music", "lofi"),
+        ("speak", "Deep sprint started. A 45-minute focus timer is running."),
     ],
     "quick break": [
-        ("obs_scene", "BRB / Break"),
-        ("announce_twitch", "Taking a quick 5-minute break — be right back!"),
-        ("wait_seconds", 5),
+        ("pause_music",),
         ("focus_start", 5),
-        ("speak", "Break scene armed with a 5-minute timer."),
+        ("speak", "Break timer started for 5 minutes. Step back and stretch."),
     ],
-    "wrap up": [
-        ("obs_scene", "Ending Soon"),
-        ("announce_discord", "Thanks for hanging out on stream tonight! VOD will be up soon."),
-        ("obs_stream_stop",),
-        ("speak", "Closing stream cleanly and logging session summary."),
+    "evening wrap": [
+        ("volume", 25),
+        ("play_music", "chill"),
+        ("speak", "Winding down for the evening. Volume lowered cleanly."),
     ],
 }
 
@@ -202,9 +197,9 @@ MODE_ALIASES = {
                          "set up mode", "ceftc mode", "ceeteeef",
                          "ctf time", "ctf session"],
     "developer mode":   ["developer mode", "dev mode", "coding mode"],
-    "going live":       ["going live", "prepare my stream", "start my stream", "stream setup"],
-    "quick break":      ["quick break", "brb mode", "stream break"],
-    "wrap up":          ["wrap up", "end stream", "finish stream"],
+    "deep sprint":      ["deep sprint", "sprint mode", "deep focus", "pomodoro sprint"],
+    "quick break":      ["quick break", "stretch break", "take a break"],
+    "evening wrap":     ["evening wrap", "chill mode", "end of day", "wrap up"],
 }
 
 def load_custom_routines():
@@ -284,7 +279,7 @@ def find_mode(text):
 
 def requires_confirmation(mode_name):
     return any(
-        step[0] in {"kill_app", "lock_pc", "obs_stream_start", "obs_stream_stop", "announce_discord", "announce_telegram", "announce_twitch"}
+        step[0] in {"kill_app", "lock_pc", "announce_discord", "announce_telegram", "run_cmd"}
         for step in MODES.get(mode_name, ())
     )
 
@@ -412,41 +407,9 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
 
             elif action == "condition":
                 cond = str(args[0] if args else "")
-                if cond == "obs_connected":
-                    import integrations_hub
-                    snap = integrations_hub.obs_snapshot()
-                    if not snap.get("connected"):
-                        raise RuntimeError(snap.get("error") or "OBS is not connected")
-                    detail = f"OBS ready (scene: {snap.get('currentScene') or 'active'})"
-                else:
-                    detail = f"condition checked: {cond}"
+                detail = f"condition checked: {cond}"
                 log.append(detail)
                 step_entry["detail"] = detail
-
-            elif action == "obs_scene":
-                import integrations_hub
-                res = integrations_hub.obs_call("SetCurrentProgramScene", {"sceneName": str(args[0] or "")})
-                if not res.get("ok"):
-                    raise RuntimeError(res.get("error") or "Failed to switch OBS scene")
-                detail = f"OBS scene -> {args[0]}"
-                log.append(detail)
-                step_entry["detail"] = detail
-
-            elif action == "obs_stream_start":
-                import integrations_hub
-                res = integrations_hub.obs_call("StartStream")
-                if not res.get("ok"):
-                    raise RuntimeError(res.get("error") or "Failed to start OBS stream")
-                log.append("started OBS stream")
-                step_entry["detail"] = "started OBS stream"
-
-            elif action == "obs_stream_stop":
-                import integrations_hub
-                res = integrations_hub.obs_call("StopStream")
-                if not res.get("ok"):
-                    raise RuntimeError(res.get("error") or "Failed to stop OBS stream")
-                log.append("stopped OBS stream")
-                step_entry["detail"] = "stopped OBS stream"
 
             elif action == "announce_discord":
                 import integrations_hub
@@ -463,14 +426,6 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                     raise RuntimeError(res.get("error") or "Telegram announcement failed")
                 log.append("announced on Telegram")
                 step_entry["detail"] = "announced on Telegram"
-
-            elif action == "announce_twitch":
-                import integrations_hub
-                res = integrations_hub.twitch_announce(str(args[0] or ""))
-                if not res.get("ok"):
-                    raise RuntimeError(res.get("error") or "Twitch announcement failed")
-                log.append("announced on Twitch")
-                step_entry["detail"] = "announced on Twitch"
 
             elif action == "run_cmd":
                 try:

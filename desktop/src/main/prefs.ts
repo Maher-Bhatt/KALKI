@@ -11,7 +11,7 @@ export interface TalkKey {
 
 export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc'] as const
 export const ALL_NOTCH_TILES = [
-  'chat', 'talk', 'music', 'obs', 'pc', 'screen', 'clipboard', 'notifications', 'tasks', 'modes', 'shortcuts',
+  'chat', 'talk', 'music', 'pc', 'screen', 'clipboard', 'notifications', 'tasks', 'modes', 'shortcuts',
   'focus', 'next',
 ] as const
 
@@ -76,9 +76,9 @@ const DEFAULTS: Prefs = {
   notchContentProtected: false,
   notchDeckTiles: [...DEFAULT_NOTCH_TILES],
   notchCustomShortcuts: [
-    { label: 'Stream Panel', target: 'route:stream' },
+    { label: 'Planner', target: 'route:planner' },
     { label: 'New Chat', target: 'route:chat' },
-    { label: 'Integrations', target: 'route:integrations' },
+    { label: 'Designs', target: 'route:designs' },
   ],
   speechMuted: false,
   speechVolume: 100,

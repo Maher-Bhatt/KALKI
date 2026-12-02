@@ -8,7 +8,6 @@ import { Shell, type Page } from '@/components/Shell'
 import { SearchPalette } from '@/components/SearchPalette'
 import { PersistentMusicPlayer } from '@/components/PersistentMusicPlayer'
 import { Home } from '@/pages/Home'
-import { StreamPage } from '@/pages/StreamPage'
 import { DesignsPage } from '@/pages/DesignsPage'
 import { ActivitiesPage } from '@/pages/ActivitiesPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
@@ -35,7 +34,6 @@ if (win === 'main' && params.get('glass') === '1') document.documentElement.clas
 const ROUTE_MAP: Record<string, { page: Page; sub?: PlannerTab }> = {
   home: { page: 'home' },
   chat: { page: 'chat' },
-  stream: { page: 'stream' },
   designs: { page: 'designs' },
   activities: { page: 'activities' },
   analytics: { page: 'analytics' },
@@ -139,7 +137,6 @@ function MainApp() {
       >
         {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} />}
         {page === 'chat' && <Home onOpenIntegrations={() => navigate('integrations')} forceChatView onExitChatView={() => navigate('home')} />}
-        {page === 'stream' && <StreamPage onOpenIntegrations={() => navigate('integrations')} />}
         {page === 'designs' && <DesignsPage onOpenSettings={() => navigate('settings')} />}
         {page === 'activities' && <ActivitiesPage />}
         {page === 'analytics' && <AnalyticsPage />}
