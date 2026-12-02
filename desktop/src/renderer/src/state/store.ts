@@ -31,6 +31,9 @@ export interface Status {
   storeError: string
   cpu?: number
   ram?: number
+  disk?: number
+  osLabel?: string
+  ramTotalGb?: number
   unreadImportant?: number
   todayEvents?: Array<{ summary: string; when: string; id: string }>
   focus?: { active?: boolean; remainingSec?: number; minutes?: number; label?: string } | null

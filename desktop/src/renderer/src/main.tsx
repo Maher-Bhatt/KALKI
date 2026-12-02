@@ -135,8 +135,8 @@ function MainApp() {
         onForward={forward}
         onOpenSearch={() => setSearchOpen(true)}
       >
-        {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} />}
-        {page === 'chat' && <Home onOpenIntegrations={() => navigate('integrations')} forceChatView onExitChatView={() => navigate('home')} />}
+        {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={(p) => navigate(p)} />}
+        {page === 'chat' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={(p) => navigate(p)} forceChatView onExitChatView={() => navigate('home')} />}
         {page === 'designs' && <DesignsPage onOpenSettings={() => navigate('settings')} />}
         {page === 'activities' && <ActivitiesPage />}
         {page === 'analytics' && <AnalyticsPage />}

@@ -1,114 +1,143 @@
 <div align="center">
 
-# KALKI
+<a href="https://github.com/Maher-Bhatt/KALKI">
+  <img src="marketing/assets/kalki_hero_live.svg" alt="KALKI v2.0 — Local-First AI Desktop Companion" width="100%" />
+</a>
 
-**A personal AI assistant that lives on your Windows PC, and talks back.**
+<br />
+<br />
 
-It plans your day, plays your music, opens your apps, remembers what matters and keeps your PC safe, and it always asks before anything important.
+[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0--beta.7-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
+[![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
+[![License](https://img.shields.io/badge/License-KALKI%20EULA-22c55e?style=for-the-badge&labelColor=090a0d)](LICENSE)
 
-[![Release](https://img.shields.io/github/v/release/Maher-Bhatt/KALKI?style=flat-square&label=release&color=2a2520)](https://github.com/Maher-Bhatt/KALKI/releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2a2520?style=flat-square)](https://github.com/Maher-Bhatt/KALKI/releases/latest)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-2a2520?style=flat-square)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-2a2520?style=flat-square)](LICENSE)
+<h3>Your local-first AI desktop companion for Windows.</h3>
+<p>
+  Hold-to-talk neural voice, a 12-tile Dynamic Island notch, a click-through <strong>K+</strong> desktop robot,<br />
+  plan-before-act automation, local memory, and Windows Defender diagnostics — in one workspace.
+</p>
 
-[**Download**](https://github.com/Maher-Bhatt/KALKI/releases/latest) · [Website](https://kalki-marketing.vercel.app/) · [Docs](https://kalki-marketing.vercel.app/docs.html) · [Privacy](PRIVACY.md) · [Changelog](CHANGES.md)
+<p>
+  <a href="https://apps.microsoft.com/detail/9P6HJPQZBGFQ">Microsoft Store</a>
+  &nbsp;&middot;&nbsp;
+  <a href="marketing/index.html">Website</a>
+  &nbsp;&middot;&nbsp;
+  <a href="marketing/download.html">Downloads</a>
+  &nbsp;&middot;&nbsp;
+  <a href="marketing/pets.html">K+ Companion</a>
+  &nbsp;&middot;&nbsp;
+  <a href="marketing/security.html">Security</a>
+  &nbsp;&middot;&nbsp;
+  <a href="docs/HANDBOOK.md">Architecture Handbook</a>
+</p>
 
 </div>
 
 ---
 
-## What KALKI does
+## Overview
 
-| | |
-|---|---|
-| **Talk naturally** | A real voice conversation: it notices when you stop, answers out loud, and stops the moment you interrupt. English, Hindi and Hinglish. |
-| **Your day, briefed** | The first time your PC starts each day, KALKI reads your calendar, reminders, tasks and the weather for where you are. |
-| **Music and apps** | "Play some music" uses Spotify, Apple Music or YouTube Music. "Open WhatsApp" opens any installed app, Microsoft Store apps included. |
-| **Tasks, reminders, notes** | Repeating reminders with snooze, focus sessions that survive a restart, searchable tagged notes with Markdown export. |
-| **Remembers you** | Facts and preferences you share are kept encrypted on your PC and used to fit answers to you. |
-| **Security check-up** | Works with Windows Defender: real status, file checks judged by Defender's own exit codes, plain reasons when something looks suspicious, and encrypted quarantine. |
-| **A desktop companion** | A see-through pixel-art pet that floats over your windows and shows when KALKI is working or needs you. |
-| **Deep research with sources** | Say *"research rooftop solar in India"*: KALKI plans several searches, reads the best pages from different sites and your own notes, and writes an answer where every claim cites its source, with the links listed underneath. |
-| **Skills** | Teach KALKI how you like certain jobs done (trip plans, emails, study help). Skills use the open Agent Skills format (a `SKILL.md`), so you can add them from GitHub; three come built in. KALKI shows you the whole skill and anything risky before installing, never runs a skill's scripts, and a skill can never skip an approval. |
-| **Learns from you** | Thumbs up or down on any reply. KALKI turns your ratings into short lessons it follows from then on, which you can read, edit or delete. A built-in benchmark tests every AI you've set up on everyday KALKI tasks, and Auto uses the results to pick the best one. |
-| **Savage mode** | Optional. Blunt, witty and free to swear; insults get roasted back in your language. |
+**KALKI v2.0** pairs an **Electron + React** workstation shell with a **local FastAPI sidecar** on loopback (`127.0.0.1`). Your conversations, routines, clipboard history, and secrets stay encrypted on your own Windows machine by default, with optional end-to-end encrypted account sync when you choose to sign in.
 
-## Get started
+| Surface | What it does |
+| :--- | :--- |
+| **Workstation Home & Chat** | Obsidian-and-ember workspace with live focus timer, PC CPU/RAM telemetry, Spotify controller, upcoming calendar event, natural markdown chat, file & vision attachments, and stateful action approval cards (`Pending`, `Running`, `Completed`, `Failed`, `Cancelled`, `Waiting`). |
+| **Neural Voice & Eclipse Orb** | Hold-to-talk push-to-talk (`F9` or `Mouse 5`, configurable), single-instance Edge Neural HD TTS playback, live microphone input selection, voice console toggle, and natural speech interruption. |
+| **Dynamic Island Notch** | Always-accessible top-screen quick command center with **12 customizable tiles** (AI Chat, Voice, Music, System Performance, Screen Analysis, Clipboard, Notifications, Tasks, Quick Actions, Custom Shortcuts, Focus, Modes). |
+| **K+ Desktop Companion** | Click-through transparent overlay robot (plus six interactive companion characters) that reflects live state (`Ready`, `Listening`, `Working`, `Needs approval`, `Music`, `Resting`) and drags cleanly onto any monitor. |
+| **Planner, Routines & Memory** | Multi-step automated routines, daily planner, local-first semantic memory (`SQLite`), and an Obsidian-styled Design canvas workspace. |
+| **System & Security Check-up** | Real Windows Defender integration judged by actual Defender exit codes, clipboard address-swap warnings, and 12 local diagnostic utilities — protected by Windows DPAPI secret sealing. |
 
-1. **Download** the installer from the [latest release](https://github.com/Maher-Bhatt/KALKI/releases/latest) and run it.
-2. **Open KALKI.** A three-minute setup guide walks you through your name, an AI service (each key has numbered steps, a link to the right page and a real test), voice, and optional apps: Google Calendar, Gmail, Spotify, Telegram and GitHub.
-3. **Talk to it.** Say "Hey KALKI", or open voice mode and try *"brief me"*, *"play some music"* or *"remind me to stretch in 30 minutes"*.
+---
 
-You need one AI service for questions and chat. **Google Gemini** and **Groq** have free tiers; **OpenAI** and **Anthropic** are paid; **Ollama** runs fully offline on your PC. Tasks, notes, reminders, focus, music and app control work without any of them.
+## Companion & Local Defense
 
-## Privacy and safety
+<p align="center">
+  <img src="marketing/assets/kalki_pet_live.svg" alt="KALKI K+ Sentinel Companion" width="49%" />
+  &nbsp;
+  <img src="marketing/assets/kalki_radar_live.svg" alt="KALKI Local Security &amp; Defender Telemetry" width="49%" />
+</p>
 
-- **Your data stays on your PC**, in `%APPDATA%\KALKI`. Memories and keys are encrypted with Windows' own protection (DPAPI).
-- **Your questions go only to the AI service you choose**, or nowhere if you use Ollama.
-- **Anything consequential waits for your approval**: sending messages, deleting things, running commands. Reading untrusted web content blocks automatic actions for that request.
-- **Location and screen time are off until you turn them on.** Location comes from Windows (GPS or Wi-Fi), never your IP address, and isn't saved. Screen time stores app names and minutes only, never window titles.
-- **Skills and lessons can't loosen KALKI's rules.** A skill is only ever used as written instructions (its scripts are never run), skills that try to override KALKI are refused, and lessons about approvals, secrets or safety are thrown away.
-- **Research reads web pages as evidence only.** Page text is quoted to the AI with an instruction never to follow anything written inside it, and only public addresses are opened.
-- **KALKI isn't an antivirus.** It works with Windows Defender and says plainly when something couldn't be checked.
+---
 
-Read the full [privacy notice](PRIVACY.md).
+## Architecture
 
-## How it's built
-
-```
-KALKI.exe (main_app.py)         Desktop window: pywebview on WebView2, auto-start
- └─ KALKI_Server (server.py)    Local API on 127.0.0.1:8888, token-protected
-     ├─ ui/                     The app: plain ES modules, no build step
-     ├─ db.py                   SQLite store with versioned migrations
-     ├─ vault.py, secure_store  DPAPI-encrypted secrets
-     ├─ tool_policy, approvals  Risk levels and the approval queue for AI actions
-     ├─ voice_turn.py           Voice mode: Whisper speech-to-text, Edge neural voice
-     ├─ research.py             Deep research: plan, search, read, cite
-     ├─ skills.py               Installable Agent Skills (instructions only, reviewed before install)
-     ├─ learning.py             Feedback → lessons, benchmarks, smarter Auto routing
-     ├─ briefing, focus, tasks, notes, core/productivity   Your day
-     └─ antivirus, shield_monitors, cybertools, wifi_security   Security
- ├─ KALKI_Listener (listener.py) Background "Hey KALKI" wake word
- └─ KALKI_Pet (desktop_pet.py)   Layered, click-through desktop companion
+```text
+KALKI/
+├── desktop/                # Electron 45 + React 19 + Vite 8 + Tailwind CSS 4 + Zustand shell
+│   └── src/
+│       ├── main/           # Main process, single-instance lock, Notch & Pet windows, auto-updater
+│       ├── preload/        # Context-isolated IPC bridge
+│       └── renderer/       # Obsidian + Ember workstation UI, Eclipse Orb, K+ Mascot, Notch
+├── app/                    # Local Python / FastAPI loopback backend (127.0.0.1)
+│   ├── server.py           # HTTP + SSE API, tool orchestrator, vision, status telemetry
+│   ├── listener.py         # Single-instance neural voice + wake/PTT capture pipeline
+│   ├── tts.py              # Microsoft Edge Neural HD synthesis & single-stream queue
+│   ├── vault.py            # Windows DPAPI secret storage & AES-256-GCM encryption
+│   └── ...                 # Memory store, calendar, Spotify, Windows Defender tools
+├── web/                    # Next.js 16 + Clerk + Neon Postgres account & device-sync portal
+├── marketing/              # Static showcase website (Overview, Companion, Security, Docs, Downloads)
+├── tests/                  # Automated unit, contract, tool-policy & security test suite
+└── docs/                   # Single-source-of-truth HANDBOOK.md & ROADMAP.md
 ```
 
-Route modules (`routes_*.py`, `focus.py`, `briefing.py`) take a request body and return `(payload, status)`, with no dependence on the web server, so they're easy to test and ready for a move to FastAPI. The plan for that move, and everything else in progress, is in the [master plan](docs/KALKI_MASTER_PLAN.md).
+---
 
-## Develop
+## Quick Start (Development)
+
+### Prerequisites
+- **Windows 10 / 11 (x64)**
+- **Python 3.11+**
+- **Node.js 20+** and **npm**
+
+### 1. Set up the Python backend
 
 ```powershell
-git clone https://github.com/Maher-Bhatt/KALKI.git
-cd KALKI\app
-python -m pip install -r requirements.txt
-python main_app.py
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r app\requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
-Run the tests from the repository folder (552 tests; each runs on a throwaway profile, never your real data):
+### 2. Install and launch the Electron desktop workspace
 
 ```powershell
-python -m pytest tests
+npm --prefix desktop install
+npm --prefix desktop run dev
 ```
 
-Build the Windows installer (needs [Inno Setup](https://jrsoftware.org/isinfo.php)):
+For a production desktop bundle (`dist/`):
 
 ```powershell
-python app\build_tools\build_installer.py
+npm --prefix desktop run typecheck
+npm --prefix desktop run build
 ```
 
-Linux and macOS run from source with Windows-only features (Defender, app launching, location) switched off; see the [install guide](INSTALLATION_GUIDE.md).
+---
 
-## Documentation
+## Testing & Quality Checks
 
-- [Website docs](https://kalki-marketing.vercel.app/docs.html): setup, voice, things to say, keys, apps, troubleshooting
-- [Install guide](INSTALLATION_GUIDE.md)
-- [Master plan and progress](docs/KALKI_MASTER_PLAN.md)
-- [Changelog](CHANGES.md)
-- [Privacy](PRIVACY.md) · [Terms](TERMS.md)
+```powershell
+# Python unit, integration & security suite
+.\.venv\Scripts\python.exe -m pytest -rs --tb=short
 
-## Responsible use
+# Desktop TypeScript check & Vite bundle
+npm --prefix desktop run typecheck
+npm --prefix desktop run build
 
-The security tools are for your own devices and for systems you're authorised to test. KALKI doesn't build attack payloads.
+# Python lint & static security scan
+.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m bandit -r app -ll -q
+```
 
-## License
+---
 
-[MIT](LICENSE) © KALKI contributors.
+## Privacy & Security
+
+- **Local-First by Default:** Chats, memories, tasks, and preferences are stored locally in `%APPDATA%\KALKI\` rather than harvested on third-party servers.
+- **OS-Backed Key Protection:** API keys and tokens are encrypted with **Windows DPAPI** and **AES-256-GCM** before touching disk.
+- **Explicit Approval Gate:** Destructive or external system actions wait for confirmation in the interactive **ActionCard** or **K+ Companion** before executing.
+- **Loopback Boundary:** The Electron shell communicates exclusively over local loopback (`127.0.0.1`) with an ephemeral per-session token.
+
+See [PRIVACY.md](PRIVACY.md), [TERMS.md](TERMS.md), [LICENSE](LICENSE), and [docs/HANDBOOK.md](docs/HANDBOOK.md) for full details.

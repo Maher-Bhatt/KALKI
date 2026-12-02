@@ -3,23 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Download KALKI</title>
-  <meta name="description" content="Download KALKI, the personal AI assistant for Windows. Free and open source.">
-  <meta name="theme-color" content="#f7f4ef">
+  <title>Download KALKI v2.0</title>
+  <meta name="description" content="Download KALKI v2.0, the local-first AI desktop workstation for Windows.">
+  <meta name="theme-color" content="#090a0d">
   <link rel="icon" href="assets/kalki_icon.ico">
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" stroke-width="1.2"/><path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" stroke-width="1.2" stroke-linecap="square"/><path d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9"/><path d="M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z" fill="#f7f7f9"/><g fill="#f97316"><rect x="23" y="6" width="2" height="2"/><rect x="21" y="8" width="2" height="2"/><rect x="25" y="8" width="2" height="2"/><rect x="23" y="10" width="2" height="2"/></g></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 32 32">
+    <rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" stroke-width="1.2"/>
+    <path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" stroke-width="1.2" stroke-linecap="square"/>
+    <path d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9"/>
+    <path d="M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z" fill="#f7f7f9"/>
+    <g fill="#f97316">
+      <rect x="23" y="6" width="2" height="2"/>
+      <rect x="21" y="8" width="2" height="2"/>
+      <rect x="25" y="8" width="2" height="2"/>
+      <rect x="23" y="10" width="2" height="2"/>
+    </g>
+  </symbol>
+</svg>
 
 <header class="nav">
   <div class="wrap">
-    <a class="brand" href="index.html"><svg><use href="#mark"/></svg>KALKI</a>
+    <a class="brand" href="index.html"><svg><use href="#mark"/></svg>KALKI <span class="ver-badge">v2.0</span></a>
     <nav class="nav-links" aria-label="Main">
       <a href="index.html#features">Features</a>
       <a href="docs.html">Docs</a>
+      <a href="pets.html">Companion</a>
       <a href="security.html">Security</a>
-      <a href="pets.html">Pets</a>
     </nav>
     <a class="btn pri sm" href="download.html" aria-current="page">Download</a>
   </div>
@@ -28,31 +41,31 @@
 <main>
   <section class="tight">
     <div class="wrap">
-      <span class="eyebrow">Download</span>
-      <h1 class="display">Get KALKI</h1>
-      <p class="lead">Free and open source. Pick the installer, then the setup guide walks you through everything else.</p>
+      <span class="eyebrow"><span class="eyebrow-dot"></span>Download</span>
+      <h1 class="display">Get KALKI v2.0</h1>
+      <p class="lead">Free to start and local-first. Download the Windows installer and get running in three minutes with guided onboarding.</p>
 
       <div class="dl">
         <article class="card">
           <span class="tag">Recommended</span>
-          <h3>Windows installer</h3>
-          <p>For Windows 10 and 11 (64-bit). Installs for your account only, adds a Start menu entry, and can start with Windows.</p>
-          <a class="btn pri" href="https://github.com/Maher-Bhatt/KALKI/releases/latest">Download for Windows</a>
+          <h3>Windows x64 Installer</h3>
+          <p>Electron + Python FastAPI bundle for Windows 10 &amp; 11 (<code>.exe</code> / <code>.msi</code>). Supports Start Menu launch, auto-updater, and <code>kalki://</code> deep links.</p>
+          <a class="btn pri" href="https://github.com/Maher-Bhatt/KALKI/releases/latest" target="_blank" rel="noopener">Download Release</a>
         </article>
         <article class="card">
-          <span class="tag">For developers</span>
-          <h3>Build it yourself</h3>
-          <p>Run KALKI from the source code with Python 3.11 or newer, or build your own installer with the included build script.</p>
-          <a class="btn" href="docs.html#source">How to build</a>
+          <span class="tag">For Developers</span>
+          <h3>Run from Source</h3>
+          <p>Clone the repository, activate the Python <code>.venv</code> sidecar, and launch the Vite/Electron desktop workspace locally.</p>
+          <a class="btn" href="docs.html#source">Setup Commands</a>
         </article>
         <article class="card">
-          <span class="tag">Experimental</span>
-          <h3>Linux and macOS</h3>
-          <p>Chat, tasks, notes and voice work. Windows-only parts (Defender, app launching, location) are switched off.</p>
-          <a class="btn" href="docs.html#source">Run from source</a>
+          <span class="tag">Account Portal</span>
+          <h3>KALKI Web &amp; Sync</h3>
+          <p>Manage your KALKI account, encrypted conversation sync, and Closed Beta rewards directly on the web.</p>
+          <a class="btn" href="https://www.getkalki.xyz" target="_blank" rel="noopener">Open getkalki.xyz</a>
         </article>
       </div>
-      <p class="hero-note">Every release lists its SHA-256 checksums. The in-app updater only installs files from this GitHub repository and checks them first.</p>
+      <p class="hero-note">Every release publishes verified GitHub checksums. The in-app updater downloads signed manifests exclusively from this repository.</p>
     </div>
   </section>
 
@@ -60,22 +73,22 @@
     <div class="wrap">
       <h2 class="h2">After you install</h2>
       <div class="steps">
-        <div class="step"><h3>Open KALKI</h3><p>The setup guide opens by itself the first time.</p></div>
-        <div class="step"><h3>Pick an AI</h3><p>Google Gemini and Groq are free. The guide shows exactly where to get a key and tests it.</p></div>
-        <div class="step"><h3>Allow the microphone</h3><p>For voice mode, allow it when Windows asks. You can always type instead.</p></div>
-        <div class="step"><h3>Say "Hey KALKI"</h3><p>Or try "brief me", "play some music" or "remind me to stretch in 30 minutes".</p></div>
+        <div class="step"><h3>Sign In</h3><p>Connect your account on <code>getkalki.xyz</code> or continue with local keys.</p></div>
+        <div class="step"><h3>Choose AI Engine</h3><p>Use built-in KALKI Cloud, add Gemini/Groq/OpenAI/Anthropic keys, or pick Ollama.</p></div>
+        <div class="step"><h3>Bind Voice &amp; Mic</h3><p>Test Andrew Neural HD voice and assign your global Hold-to-Talk shortcut.</p></div>
+        <div class="step"><h3>Explore Command Deck</h3><p>Open Planner, Routines, Music Studio, Designs, or hover the top Notch anytime.</p></div>
       </div>
     </div>
   </section>
 
   <section>
     <div class="wrap">
-      <h2 class="h2">What you need</h2>
+      <h2 class="h2">System Requirements</h2>
       <table class="facts">
-        <tr><th>System</th><td>Windows 10 or 11, 64-bit. 4 GB of RAM; 8 GB or more for offline AI with Ollama.</td></tr>
-        <tr><th>Disk</th><td>About 900 MB.</td></tr>
-        <tr><th>Internet</th><td>For AI answers (unless you use Ollama), the natural voice, weather and connected apps.</td></tr>
-        <tr><th>Windows SmartScreen</th><td>KALKI isn't code-signed yet, so Windows may say it's from an unknown publisher. Choose "More info", then "Run anyway". You can check the file against the checksum on the release page first.</td></tr>
+        <tr><th>Operating System</th><td>Windows 10 or Windows 11 (64-bit).</td></tr>
+        <tr><th>Memory</th><td>4 GB RAM minimum (8 GB+ recommended if running local Ollama models).</td></tr>
+        <tr><th>Storage</th><td>~900 MB free disk space for sidecar runtime &amp; local SQLite store.</td></tr>
+        <tr><th>Windows SmartScreen</th><td>Pre-release builds are not EV code-signed yet; choose <strong>More info &rarr; Run anyway</strong> after verifying the GitHub Release checksum.</td></tr>
       </table>
     </div>
   </section>
@@ -86,11 +99,12 @@
     <a class="brand" href="index.html"><svg><use href="#mark"/></svg>KALKI</a>
     <nav aria-label="Footer">
       <a href="docs.html">Docs</a>
+      <a href="pets.html">Companion</a>
       <a href="security.html">Security</a>
-      <a href="https://github.com/Maher-Bhatt/KALKI/blob/main/PRIVACY.md">Privacy</a>
-      <a href="https://github.com/Maher-Bhatt/KALKI">GitHub</a>
+      <a href="https://www.getkalki.xyz" target="_blank" rel="noopener">Account Portal</a>
+      <a href="https://github.com/Maher-Bhatt/KALKI" target="_blank" rel="noopener">GitHub</a>
     </nav>
-    <span>MIT licensed.</span>
+    <span>MIT Licensed &middot; Copyright &copy; 2026 Maher Bhatt</span>
   </div>
 </footer>
 </body>
