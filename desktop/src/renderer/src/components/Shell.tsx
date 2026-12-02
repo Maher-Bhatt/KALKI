@@ -204,6 +204,8 @@ export function Shell({
   }, [])
 
   const triggerGreeting = async (reason: 'boot' | 'reopen', hiddenDurationSec = 0) => {
+    const latestPrefs = await kalki().prefs.get().catch(() => prefs)
+    if (latestPrefs && !latestPrefs.onboarded) return
     const nowTs = Date.now()
     if (nowTs - lastGreetAtRef.current < 10_000) return
     lastGreetAtRef.current = nowTs
@@ -214,7 +216,6 @@ export function Shell({
     if (!r.ok || !r.data?.enabled || !r.data.text) return
     setStartupGreeting(r.data.text)
     kalki().pet.cue({ pose: r.data.mood === 'savage' ? 'smirk' : reason === 'reopen' ? 'wave' : 'happy' })
-    const latestPrefs = await kalki().prefs.get().catch(() => prefs)
     if (r.data.shouldSpeak && !latestPrefs?.speechMuted) {
       void say(r.data.text)
     }

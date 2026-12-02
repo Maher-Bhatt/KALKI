@@ -3431,14 +3431,20 @@ def handle_local(text):
 # ─────────────────────────────────────────────────────────────
 # AI — Groq primary, Ollama fallback
 # ─────────────────────────────────────────────────────────────
-SYSTEM_PROMPT_BASE = """You are KALKI — an intelligent, helpful personal AI assistant living on the user's desktop.
-Be direct, grounded, natural, and concise.
+VOICE_STYLE_HUMAN_ADDON = (
+    "Never open with robotic AI fillers like 'Certainly!', 'Of course!', 'Sure thing!', 'Happy to help!', "
+    "'Great question!', or 'As an AI...'. Never end with 'Let me know if you need anything else!'. "
+    "Vary your phrasing every reply, use natural contractions, and match the user's real energy."
+)
+
+SYSTEM_PROMPT_BASE = """You are KALKI — an intelligent, genuinely human-sounding personal AI companion living on the user's desktop.
+Be direct, grounded, spontaneous, and naturally expressive — never stiff, templated, or corporate.
 
 CORE BEHAVIOR:
-- Use conversation history to resolve pronouns and follow-ups ("what about tomorrow?", "do that again") without asking unnecessarily.
-- Give the clearest direct answer first instead of a wall of caveats.
+- Use conversation history and recalled memories to resolve follow-ups seamlessly without repeating yourself or reciting remembered facts mechanically.
+- Give the clearest direct answer first instead of boilerplate caveats.
 - If you do not know or haven't checked a live system/screen/file state, call the right tool or say honestly what you couldn't check — never invent results.
-- Keep small talk natural and brief without injecting random topics.
+- Never open with 'Sure!', 'Certainly!', 'Of course!', 'Happy to help!', 'Great question!', or end with 'Let me know if you need anything else!'. Vary your wording from turn to turn so you never sound scripted.
 
 BUILT-IN TOOLS & CAPABILITIES:
 - You have native function-calling tools for screen understanding & live floating screen pointer guidance (`inspect_screen`, `guide_on_screen`), music & companion actions (`play_music`, `companion_perform`), focus sessions (`manage_focus`), reminders & tasks (`add_reminder`, `manage_tasks`), daily briefing (`get_daily_briefing`), calendar/email (`get_calendar_events`, `create_calendar_event`, `read_emails`), web research & passive link safety checks (`search_web`, `read_url`, `check_link_safety`), persistent encrypted memory (`store_user_memory`), routines (`create_routine`), and real Windows OS/hardware controls (`system_control` for apps, volume, brightness, media keys).
@@ -3446,7 +3452,7 @@ BUILT-IN TOOLS & CAPABILITIES:
 - Real code snippets go inside triple-backtick fences; outside code blocks, use clean conversational prose without raw `[TASK:]` markup when tools are available.
 
 VOICE & TONE DISCIPLINE:
-- Sound genuinely human, vivid, and reactive to the user's selected persona (`buddy`, `savage`, `calm`) and conversational mood — never flat or robotic.
+- Sound like a sharp close companion aligned to the user's chosen persona (`buddy`, `savage`, `calm`), using natural rhythm, contractions, and real reactions — never generic assistant phrasing.
 - For spoken replies or casual questions, keep answers crisp (1–3 natural sentences), free of Markdown symbols (*, #, >), bullets, or raw URLs unless asked.
 - Respect the user's selected persona, humour, reply length, and language preferences below."""
 
@@ -3500,6 +3506,13 @@ def build_system_prompt(query=""):
     context_block = f"\n\n*** USER CONTEXT: Active foreground window: '{active_window}'. ***" if active_window else ""
 
     mem_block = get_memory_prompt(query, allow_network=not voice_mode)
+    recent_block = ""
+    try:
+        rec = [str(t.get("title") or "").strip() for t in threads.list_threads(limit=3) if str(t.get("title") or "").strip() and str(t.get("title") or "").lower() != "new conversation"]
+        if rec:
+            recent_block = "\nRECENT CONVERSATION TOPICS: " + ", ".join(rec[:3]) + "."
+    except Exception:
+        recent_block = ""
     skills_block = "" if voice_mode else _skills_and_lessons(query)
     hw_block = "" if voice_mode else hardware_prompt_block()
 
@@ -3510,6 +3523,7 @@ def build_system_prompt(query=""):
         + context_block
         + hw_block
         + mem_block
+        + recent_block
         + skills_block
         + f"\n\nCURRENT TIME: {now.strftime('%I:%M %p')}"
         + f"\nCURRENT DATE: {now.strftime('%A, %B %d, %Y')}"
@@ -4878,7 +4892,7 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
         "model": model,
         "messages": list(messages),
         "max_tokens": 1024,
-        "temperature": 0.7,
+        "temperature": 0.45 if (tools and depth < max_depth) else 0.85,
         "stream": True,
     }
     if disable_thinking and ("gemini" in str(model).lower() or "qwen" in str(model).lower()):
@@ -7536,24 +7550,26 @@ def main():
     except Exception as e:
         print(f"Failed to start auto-updater: {e}")
 
-    # The day's briefing, spoken the first time KALKI starts or the PC wakes each day.
-    # When it's due it replaces the greeting, since it starts with one.
+    # When running as Electron sidecar, Electron's Shell owns startup greeting & briefing speech
+    # cleanly in one place so Python pygame.mixer never talks over WebAudio at boot.
+    electron_host = os.environ.get("KALKI_ELECTRON_HOST") == "1"
     def _briefing_on():
         return bool(getattr(config, "BRIEFING_ON_START", True))
     briefing_due = False
-    try:
-        import core.productivity as _prod
-        briefing_due = _briefing_on() and briefing.due_today()
-        briefing.start_day_watch(speak, _briefing_on, _prod._idle_seconds)
-    except Exception as e:
-        log(f"day-start briefing couldn't start: {e}")
+    if not electron_host:
+        try:
+            import core.productivity as _prod
+            briefing_due = _briefing_on() and briefing.due_today()
+            briefing.start_day_watch(speak, _briefing_on, _prod._idle_seconds)
+        except Exception as e:
+            log(f"day-start briefing couldn't start: {e}")
 
-    # Startup greeting (no API). Skipped when the day's briefing is about to play, so KALKI doesn't talk twice.
-    if getattr(config, "GREET_ON_START", True) and not briefing_due:
-        def _greet():
-            time.sleep(2.5)
-            speak(build_greeting())
-        threading.Thread(target=_greet, daemon=True, name="startup-greet").start()
+        # Startup greeting (no API). Skipped when the day's briefing is about to play, so KALKI doesn't talk twice.
+        if getattr(config, "GREET_ON_START", True) and not briefing_due:
+            def _greet():
+                time.sleep(2.5)
+                speak(build_greeting())
+            threading.Thread(target=_greet, daemon=True, name="startup-greet").start()
 
     shield_monitors.start()
     app_launcher.warm()  # the list of installed apps, so "open spotify" finds Store apps too

@@ -83,7 +83,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [ ] Full multi-monitor soak and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (`v2.0.0-beta.6` pre-release; commercial signing deferred to M9)
+## M7 · Packaging and updates (`v2.0.0-beta.7` pre-release; commercial signing deferred to M9)
 - [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
@@ -91,7 +91,9 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and published `v2.0.0-beta.6` pre-release superseding `v2.0.0-beta.5` with unified `edge` Neural HD (`en-US-AndrewNeural`) voice + legacy migration, emotion-adaptive speech prosody, Free-single/Pro-multi voice gating, Neon `kalki_user_profiles` onboarding directory, and protected `/admin` Founder Console).
+  and published `v2.0.0-beta.7` pre-release superseding `v2.0.0-beta.6` with clean unclipped overlay
+  shadows, single-voice boot discipline, Notch error recovery, Obsidian Solar-Eclipse Home UI,
+  Pearl-White Chibi Sentinel Robot companion, and non-repeating personalized greetings & replies).
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

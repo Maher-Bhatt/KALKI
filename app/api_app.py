@@ -2,9 +2,12 @@
 
 import asyncio
 import json
+import logging
 import threading
 import time
 from typing import Any, Dict, List
+
+_log = logging.getLogger("kalki.api")
 
 import anyio
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -431,8 +434,73 @@ def create_app() -> FastAPI:
         except Exception:
             hidden_sec = 0.0
         import persona as _persona
+        import threads as _threads
+        import cloud_ai as _cloud
+
+        def _greeting_context() -> str:
+            parts = []
+            try:
+                recent = _threads.list_threads(limit=2)
+                titles = [str(t.get("title") or "").strip() for t in recent if str(t.get("title") or "").strip() and str(t.get("title") or "").lower() != "new conversation"]
+                if titles:
+                    parts.append("Recent: " + titles[0][:60])
+            except Exception as exc:
+                _log.debug("greeting context threads: %s", exc)
+            try:
+                import briefing as _briefing
+                if reason == "boot" and getattr(legacy_server.config, "BRIEFING_ON_START", True) and _briefing.due_today():
+                    _briefing.mark_spoken()
+                    parts.append("First launch today")
+            except Exception as exc:
+                _log.debug("greeting context briefing: %s", exc)
+            try:
+                mem = legacy_server.get_memory_prompt("preferences projects goals", allow_network=False)
+                if mem:
+                    parts.append(mem.replace("\n", " ")[:180])
+            except Exception as exc:
+                _log.debug("greeting context memory: %s", exc)
+            return " | ".join(parts)
+
+        def _fast_ai_greeting(prompt_txt: str) -> str | None:
+            msgs = [{"role": "user", "content": prompt_txt}]
+            gkey = str(getattr(legacy_server.config, "GROQ_API_KEY", "") or "").strip()
+            if gkey and not gkey.startswith(("PASTE_", "YOUR_")):
+                try:
+                    import urllib.request
+                    mdl = legacy_server._pick_groq_model(fast=True)
+                    payload = json.dumps({"model": mdl, "messages": msgs, "max_tokens": 85, "temperature": 0.95}).encode("utf-8")
+                    req = urllib.request.Request(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        data=payload,
+                        headers={"Authorization": f"Bearer {gkey}", "Content-Type": "application/json", "User-Agent": "KALKI/2.0"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=2.8) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                        txt = str(data["choices"][0]["message"].get("content") or "").strip()
+                        if txt:
+                            return txt
+                except Exception as exc:
+                    _log.debug("groq ai greeting skipped: %s", exc)
+            if _cloud.configured():
+                try:
+                    res = _cloud.chat_completion(msgs, fast=True, max_tokens=85, timeout=2.8)
+                    txt = str(res.get("reply") or "").strip()
+                    if txt:
+                        return txt
+                except Exception as exc:
+                    _log.debug("cloud ai greeting skipped: %s", exc)
+            return None
+
+        ctx_hint = await anyio.to_thread.run_sync(_greeting_context)
         g = await anyio.to_thread.run_sync(
-            _persona.startup_greeting, legacy_server.config, reason, hidden_sec
+            lambda: _persona.startup_greeting(
+                legacy_server.config,
+                reason,
+                hidden_sec,
+                context_hint=ctx_hint,
+                ai_fn=_fast_ai_greeting,
+            )
         )
         enabled = bool(getattr(legacy_server.config, "GREET_ON_START", True))
         quiet = bool(getattr(legacy_server.config, "QUIET_HOURS_ENABLED", False))
