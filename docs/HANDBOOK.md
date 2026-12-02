@@ -425,7 +425,7 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-1. **Merge PR `#21` & Configure Admin/Multi-Key Env Vars on Vercel (Next):** Merge PR `#21` → `main` so `https://www.getkalki.xyz` deploys `/admin`, `kalki_user_profiles`, `/api/desktop/bugs`, `/api/beta/summary`, and the multi-provider failover pool; set `KALKI_ADMIN_EMAILS` (or `KALKI_ADMIN_USER_IDS`) in Vercel Project Settings to unlock `https://www.getkalki.xyz/admin`, optionally set comma-separated `GROQ_API_KEYS` / `CEREBRAS_API_KEYS` / `GEMINI_API_KEYS` / `OPENROUTER_API_KEYS`, and verify `v2.0.0-beta.7` across fresh laptop + main PC.
+1. **Merge PR `#22` & Configure Admin/Multi-Key Env Vars on Vercel (Next):** Merge PR `#22` → `main` so `https://www.getkalki.xyz` deploys any latest updates, set `KALKI_ADMIN_EMAILS` (or `KALKI_ADMIN_USER_IDS`) in Vercel Project Settings to unlock `https://www.getkalki.xyz/admin`, optionally set comma-separated `GROQ_API_KEYS` / `CEREBRAS_API_KEYS` / `GEMINI_API_KEYS` / `OPENROUTER_API_KEYS`, and verify `v2.0.0-beta.7` across fresh laptop + main PC.
 2. **M8 · Plans & Payments:** Set Free vs Pro tiers & pricing with the owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and Settings → Plan & billing unlocking multi-voice selection.
 3. **M9 · Pre-Launch & Commercial Signing:** Set `KALKI_SENTRY_DSN` for live Sentry telemetry when desired, enable Azure Trusted Signing when selling, and run closed beta → public launch.
 
