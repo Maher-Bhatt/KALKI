@@ -83,6 +83,19 @@ _CONFIG_DEFAULTS = {
     "TTS_PITCH": "+0Hz",
     "TTS_VOLUME": "+0%",
     "TTS_OUTPUT_DEVICE": "",
+    "STYLE_PRESET": "",
+    "PROACTIVE_INTERACTIONS": True,
+    "CAMERA_ACCESS_ENABLED": False,
+    "INTEGRATION_PERMISSIONS_STRICT": True,
+    "OBS_WS_URL": "ws://127.0.0.1:4455",
+    "DISCORD_CLIENT_ID": "",
+    "DISCORD_DEFAULT_GUILD_ID": "",
+    "DISCORD_DEFAULT_CHANNEL_ID": "",
+    "TELEGRAM_DEFAULT_CHAT_ID": "",
+    "TWITCH_CHANNEL": "",
+    "KICK_CHANNEL": "",
+    "IMAGE_PROVIDER": "auto",
+    "LOCAL_IMAGE_URL": "http://127.0.0.1:8188",
 }
 for _cfg_key, _cfg_value in _CONFIG_DEFAULTS.items():
     if not hasattr(config, _cfg_key):
@@ -121,6 +134,10 @@ import threads
 import tool_policy
 import activity
 import approvals
+import action_registry
+import integrations_hub
+import image_gen
+import scheduler_mod
 import commands_assistant
 import commands_chat
 import commands_desktop
@@ -3862,11 +3879,18 @@ def _apply_reply_actions(reply):
 _tool_cards = threading.local()
 
 
-def _note_tool(tool_name, args, status):
+def _note_tool(tool_name, args, status, *, exec_id="", approval_id="", error=""):
     cards = getattr(_tool_cards, "pending", None)
     if cards is None:
         cards = _tool_cards.pending = []
-    cards.append(tool_policy.tool_card(tool_name, args, status))
+    card = tool_policy.tool_card(tool_name, args, status)
+    if exec_id:
+        card["id"] = exec_id
+    if approval_id:
+        card["approvalId"] = approval_id
+    if error:
+        card["error"] = str(error)[:240]
+    cards.append(card)
 
 
 def _take_tool_cards():
@@ -3884,33 +3908,57 @@ def _send_tool_cards(handler):
 
 def execute_tool_call(tool_name, tool_args):
     """Every tool the AI calls comes through here, past the same policy check."""
+    t0 = time.time()
     try:
         args = json.loads(tool_args)
         if not isinstance(args, dict):
             args = {}
     except (TypeError, ValueError):
         args = {}
+    risk = tool_policy.risk_for(tool_name, args)
     refused = tool_policy.refusal(tool_name, args)
     if refused:
-        _note_tool(tool_name, args, "refused")
+        exec_id = action_registry.start_execution(tool_name, description=refused, args=args, risk=risk, status="cancelled")
+        action_registry.finish_execution(exec_id, status="cancelled", error=refused, started_at=t0, tool_name=tool_name)
+        _note_tool(tool_name, args, "refused", exec_id=exec_id, error=refused)
         return refused
     if tool_policy.needs_approval(tool_name, args):
-        _note_tool(tool_name, args, "waiting")
         description = tool_policy.describe(tool_name, args)
+        exec_id = action_registry.start_execution(tool_name, description=description, args=args, risk=risk, status="waiting")
 
         def _approved():
             result = _run_tool_call(tool_name, args)
-            add_activity(f"{description.splitlines()[0][:120]}: {str(result)[:120]}", "ai", kind="ai_action")
+            failed = str(result).startswith(("Error", "Failed"))
+            action_registry.finish_execution(
+                exec_id,
+                status="failed" if failed else "completed",
+                result_summary=str(result)[:500],
+                error=str(result)[:500] if failed else "",
+                started_at=t0,
+                tool_name=tool_name,
+            )
+            add_activity(f"{description.splitlines()[0][:120]}: {str(result)[:120]}", "ai", kind="ai_action", status="failed" if failed else "completed")
             return True, str(result)
 
-        _queue_confirmation(description, _approved, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)
+        approval_id = _queue_confirmation(description, _approved, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)
+        _note_tool(tool_name, args, "waiting", exec_id=exec_id, approval_id=str(approval_id or ""))
         log(f"[tool approval] waiting: {tool_name}")
         return (f"Not done yet: this needs the user's approval. Waiting on: {description}\n"
                 f"Tell the user what you want to do and that they can say confirm, or approve it in "
                 f"Activity, within {AI_APPROVAL_SECONDS} seconds. Don't say it has been done.")
+    exec_id = action_registry.start_execution(tool_name, description=tool_policy.tool_card(tool_name, args, "done")["label"], args=args, risk=risk, status="running")
     result = _run_tool_call(tool_name, args)
     failed = str(result).startswith(("Error", "Failed"))
-    _note_tool(tool_name, args, "failed" if failed else "done")
+    action_registry.finish_execution(
+        exec_id,
+        status="failed" if failed else "completed",
+        result_summary=str(result)[:500],
+        error=str(result)[:500] if failed else "",
+        started_at=t0,
+        tool_name=tool_name,
+    )
+    add_activity(f"{tool_name}: {str(result)[:120]}", "ai", kind="ai_action", status="failed" if failed else "completed")
+    _note_tool(tool_name, args, "failed" if failed else "done", exec_id=exec_id, error=str(result)[:240] if failed else "")
     return tool_policy.label_output(tool_name, result)
 
 
@@ -4207,6 +4255,65 @@ def _run_tool_call(tool_name, args):
                 semantic_memory.memory.add_memory(fact, importance=importance, memory_type="fact")
                 return "Preference stored to persistent memory bank."
             return "Failed: empty fact."
+        elif tool_name == "obs_control":
+            act = str(args.get("action") or "status").lower()
+            tgt = str(args.get("target") or "")
+            if act == "status":
+                return json.dumps(integrations_hub.obs_snapshot())
+            if act == "set_scene":
+                r = integrations_hub.obs_call("SetCurrentProgramScene", {"sceneName": tgt})
+                return f"OBS switched scene to {tgt}." if r.get("ok") else f"Failed: {r.get('error')}"
+            if act == "toggle_mute":
+                r = integrations_hub.obs_call("ToggleInputMute", {"inputName": tgt})
+                return f"Toggled mute on {tgt}." if r.get("ok") else f"Failed: {r.get('error')}"
+            req_map = {"start_stream": "StartStream", "stop_stream": "StopStream", "start_record": "StartRecord", "stop_record": "StopRecord"}
+            obs_req = req_map.get(act)
+            if not obs_req:
+                return f"Failed: unknown OBS action {act}"
+            r = integrations_hub.obs_call(obs_req)
+            return f"OBS executed {act}." if r.get("ok") else f"Failed: {r.get('error')}"
+        elif tool_name == "discord_action":
+            act = str(args.get("action") or "status").lower()
+            if act == "status":
+                return json.dumps(integrations_hub.discord_test())
+            if act == "list_guilds":
+                return json.dumps(integrations_hub.discord_list_guilds())
+            if act == "send_message":
+                r = integrations_hub.discord_send_message(str(args.get("content") or ""), str(args.get("channel_id") or ""))
+                return "Discord message sent." if r.get("ok") else f"Failed: {r.get('error')}"
+            return f"Failed: unknown Discord action {act}"
+        elif tool_name == "telegram_action":
+            act = str(args.get("action") or "status").lower()
+            if act == "status":
+                return json.dumps(integrations_hub.telegram_test())
+            if act == "send_message":
+                r = integrations_hub.telegram_send_message(str(args.get("message") or ""))
+                return "Telegram message sent." if r.get("ok") else f"Failed: {r.get('error')}"
+            return f"Failed: unknown Telegram action {act}"
+        elif tool_name == "twitch_action":
+            act = str(args.get("action") or "status").lower()
+            if act == "status":
+                return json.dumps(integrations_hub.twitch_snapshot())
+            if act == "announce":
+                r = integrations_hub.twitch_announce(str(args.get("message") or ""))
+                return "Twitch announcement posted." if r.get("ok") else f"Failed: {r.get('error')}"
+            if act in ("timeout", "ban"):
+                r = integrations_hub.twitch_moderate(act, str(args.get("target") or ""), reason=str(args.get("message") or ""))
+                return f"Twitch {act} applied." if r.get("ok") else f"Failed: {r.get('error')}"
+            return f"Failed: unknown Twitch action {act}"
+        elif tool_name == "kick_action":
+            act = str(args.get("action") or "status").lower()
+            if act == "status":
+                return json.dumps(integrations_hub.kick_snapshot())
+            if act == "send_chat":
+                r = integrations_hub.kick_send_chat(str(args.get("message") or ""))
+                return "Kick chat sent." if r.get("ok") else f"Failed: {r.get('error')}"
+            return f"Failed: unknown Kick action {act}"
+        elif tool_name == "generate_image":
+            res = image_gen.generate_design(prompt=str(args.get("prompt") or ""), resolution=str(args.get("resolution") or "1280x720"))
+            if res.get("ok"):
+                return f"Design generated cleanly ({res['design']['title']}) and saved to Designs workspace."
+            return f"Failed: {res.get('error')}"
         elif tool_name in PLUGINS:
             return str(PLUGINS[tool_name].execute(args))
         else:
@@ -7572,6 +7679,7 @@ def main():
             threading.Thread(target=_greet, daemon=True, name="startup-greet").start()
 
     shield_monitors.start()
+    scheduler_mod.start_scheduler_loop(lambda name, trig: workflows.run_mode(name, speak_fn=speak, trigger_type=trig))
     app_launcher.warm()  # the list of installed apps, so "open spotify" finds Store apps too
 
     # Reminder firing loop
@@ -7598,7 +7706,7 @@ def main():
                         spoken = f"You missed a reminder from {was}: {text}"
                     else:
                         spoken = f"Reminder, {config.OWNER_TITLE}: {text}"
-                    if orchestrator.allow_proactive_sound():
+                    if getattr(config, "NOTIFY_REMINDER_SPEAK", True) and getattr(config, "NOTIFY_REMINDER_SOUND", True) and orchestrator.allow_proactive_sound():
                         speak(spoken)
                     oversight.record_alert("reminder", spoken, "info")
                     if not notify.notify_desktop("Reminder", spoken):
@@ -7854,7 +7962,13 @@ def main():
                         if -1 < delta_min <= 16:
                             title = e.get("summary", "an event")
                             mins = max(1, int(round(delta_min)))
-                            speak(f"Reminder, {config.OWNER_TITLE}. {title} starts in {mins} minute{'s' if mins != 1 else ''}.", is_notification=True); import oversight, notify; oversight.record_alert("calendar", f"Event '{title}' starts in {mins} min", "info"); notify.notify_desktop("Calendar", f"Event '{title}' starts in {mins} min") if STATE.get("frontend_hidden", False) else None
+                            cal_line = f"Reminder, {config.OWNER_TITLE}. {title} starts in {mins} minute{'s' if mins != 1 else ''}."
+                            if getattr(config, "NOTIFY_CALENDAR_SPEAK", True) and getattr(config, "NOTIFY_CALENDAR_SOUND", True):
+                                speak(cal_line, is_notification=True)
+                            import oversight, notify
+                            oversight.record_alert("calendar", f"Event '{title}' starts in {mins} min", "info")
+                            if STATE.get("frontend_hidden", False):
+                                notify.notify_desktop("Calendar", f"Event '{title}' starts in {mins} min")
                             log(f"calendar alert fired: {title} in {mins} min")
                             STATE["announced_events"].add(eid)
             except Exception as e:

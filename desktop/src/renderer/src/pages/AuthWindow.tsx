@@ -6,6 +6,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Mail, Minus, X } from 'lucide-react'
 import { kalki, type AccountState, type Provider } from '@/lib/bridge'
+import { BrandMark } from '@/components/BrandMark'
 import { Mascot } from '@/pet/Mascot'
 import { play } from '@/audio/sfx'
 import '@/pet/pet.css'
@@ -61,11 +62,17 @@ export function AuthWindow() {
 
   return (
     <div className="auth-shell flex h-full flex-col select-none text-text">
-      <div className="drag flex h-10 shrink-0 items-center justify-end gap-1 px-2">
-        <button type="button" aria-label="Minimise" onClick={() => kalki().authWindow.minimize()}
-          className="no-drag grid size-8 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-text"><Minus size={15} /></button>
-        <button type="button" aria-label="Close KALKI" onClick={() => kalki().authWindow.close()}
-          className="no-drag grid size-8 place-items-center rounded-lg text-mut hover:bg-[#e06a5f]/85 hover:text-white"><X size={15} /></button>
+      <div className="drag flex h-10 shrink-0 items-center justify-between gap-1 px-3">
+        <div className="flex items-center gap-2">
+          <BrandMark size={18} />
+          <span className="font-mono text-[11px] font-semibold tracking-[0.2em] text-t2">KALKI</span>
+        </div>
+        <div className="no-drag flex items-center gap-1">
+          <button type="button" aria-label="Minimise" onClick={() => kalki().authWindow.minimize()}
+            className="grid size-8 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-text"><Minus size={15} /></button>
+          <button type="button" aria-label="Close KALKI" onClick={() => kalki().authWindow.close()}
+            className="grid size-8 place-items-center rounded-lg text-mut hover:bg-[#e06a5f]/85 hover:text-white"><X size={15} /></button>
+        </div>
       </div>
 
       <div className="flex flex-1 flex-col px-8 pb-8">

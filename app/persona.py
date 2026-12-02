@@ -98,14 +98,63 @@ def clean_notes(text: Any) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()[:NOTES_MAX]
 
 
+STYLE_PRESETS: Dict[str, str] = {
+    "professional": "Style override: keep phrasing structured, polished, concise, and executive.",
+    "casual": "Style override: relaxed everyday phrasing, natural contractions, friendly flow.",
+    "friendly": "Style override: warm, encouraging, approachable tone while staying concise.",
+    "playful": "Style override: witty, lighthearted energy and playful banter where appropriate.",
+    "technical": "Style override: engineering-first precision, exact terminology, skip basic analogies.",
+    "minimal": "Style override: ultra-brief, high-signal, zero extra words.",
+}
+
+
 def prompt_block(cfg: Any) -> str:
     """Everything about KALKI's voice, appended to the system prompt of every reply."""
     parts = [_LANGUAGE, PERSONAS[current(cfg)]["prompt"], HUMOR[_humor(cfg)], LENGTH[_length(cfg)]]
+    style = _str_attr(cfg, "STYLE_PRESET").lower()
+    if style in STYLE_PRESETS:
+        parts.append(STYLE_PRESETS[style])
+    if getattr(cfg, "PROACTIVE_INTERACTIONS", True) is False:
+        parts.append("Proactivity: disabled. Answer directly without unsolicited follow-up suggestions.")
     notes = clean_notes(getattr(cfg, "BEHAVIOR_NOTES", ""))
     if notes:
         parts.append("[The user's own notes on how you should behave. Follow them unless they ask for something "
                      f"unsafe: {notes}]")
     return "".join(f"\n\n{part}" for part in parts if part)
+
+
+def preview_reply(persona_id: str, humor: int, reply_length: str, style_preset: str = "", notes: str = "") -> str:
+    """Deterministic style preview for Settings -> Personality without calling an external LLM."""
+    p = persona_id if persona_id in PERSONAS else DEFAULT_PERSONA
+    h = humor if not isinstance(humor, bool) and isinstance(humor, int) and 0 <= humor <= 2 else 1
+    st = style_preset if style_preset in STYLE_PRESETS else ""
+    if reply_length == "short":
+        base = {
+            "buddy": "Focus session armed for 25 minutes. Ready when you are.",
+            "savage": "25 minutes on the clock. Try not to alt-tab in the first five.",
+            "calm": "25 minutes set. Quiet focus from here.",
+        }[p]
+    elif reply_length == "detailed":
+        base = {
+            "buddy": "I set a 25-minute focus block, muted distracting notifications, and pulled your top tasks together so you can dive straight in.",
+            "savage": "25-minute sprint is live and notifications are muted. Your task list is clean—now stop stalling and ship something.",
+            "calm": "Your 25-minute deep-work session has started with notifications softened and your priority list queued cleanly.",
+        }[p]
+    else:
+        base = {
+            "buddy": "Focus timer set for 25 minutes and notifications quieted. Let's knock this out.",
+            "savage": "Timer's at 25 minutes and your distractions are muted. Let's see what you actually finish.",
+            "calm": "25-minute focus timer started with notifications quieted.",
+        }[p]
+    if st == "professional":
+        base = base.replace("knock this out", "proceed cleanly").replace("stall", "delay")
+    elif st == "minimal":
+        base = "25m focus active."
+    if h >= 2 and st != "minimal":
+        base += " Bonus points if you keep the tab count under twenty."
+    if notes.strip():
+        base += f" (Note active: {clean_notes(notes)[:60]})"
+    return base
 
 
 def options() -> Dict[str, Any]:

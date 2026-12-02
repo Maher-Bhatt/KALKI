@@ -4,9 +4,12 @@
  * type; sending anything switches to chat so the answer is visible. Every card shows real
  * service state, and says so when something isn't connected.
  */
-import { useEffect, useState, type ReactNode } from 'react'
-import { AudioLines, Bug, CalendarDays, Cpu, MessageSquare, Music2, Pause, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
-import { kalki, type BugDashboardData, type Prefs } from '@/lib/bridge'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  AudioLines, Bug, CalendarDays, Cpu, MessageSquare, Mic, MicOff, Music2, Pause,
+  Play, RotateCw, Search, Sparkles, Square, SquarePen, Timer, Trash2, Volume2, VolumeX,
+} from 'lucide-react'
+import { IDLE_VOICE, kalki, type BugDashboardData, type Prefs, type VoiceState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
@@ -145,16 +148,33 @@ function Cards({ onConnectCalendar }: { onConnectCalendar: () => void }) {
   )
 }
 
-export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrations?: () => void }) {
+export function Home({
+  onOpenIntegrations = () => undefined,
+  forceChatView = false,
+  onExitChatView,
+}: {
+  onOpenIntegrations?: () => void
+  forceChatView?: boolean
+  onExitChatView?: () => void
+}) {
   const mode = useStore((s) => s.homeMode)
   const setMode = useStore((s) => s.setHomeMode)
   const send = useStore((s) => s.send)
+  const messages = useStore((s) => s.messages)
+  const recentThreads = useStore((s) => s.recentThreads)
+  const threadId = useStore((s) => s.threadId)
+  const newConversation = useStore((s) => s.newConversation)
+  const loadThread = useStore((s) => s.loadThread)
+  const refreshThreads = useStore((s) => s.refreshThreads)
   const status = useStore((s) => s.status)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const streaming = useStore((s) => !!s.streamingId)
-  const hasMessages = useStore((s) => s.messages.length > 0)
+  const hasMessages = messages.length > 0
   const greetingLine = useStore((s) => s.startupGreeting)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
+  const [outputs, setOutputs] = useState<Array<{ deviceId: string; label: string }>>([])
+  const [threadSearch, setThreadSearch] = useState('')
   const [bugOpen, setBugOpen] = useState(false)
   const [bugDashboard, setBugDashboard] = useState<BugDashboardData | null>(null)
   const phase = voicePhase(status, streaming)
@@ -163,7 +183,16 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
 
   useEffect(() => {
     kalki().prefs.get().then(setPrefs)
-    return kalki().prefs.onChange(setPrefs)
+    const offPrefs = kalki().prefs.onChange(setPrefs)
+    const offVoice = kalki().voice.onState(setVoice)
+    void navigator.mediaDevices?.enumerateDevices?.().then((devs) => {
+      setOutputs(
+        devs
+          .filter((d) => d.kind === 'audiooutput' && d.deviceId)
+          .map((d, idx) => ({ deviceId: d.deviceId, label: d.label || `Speaker ${idx + 1}` })),
+      )
+    }).catch(() => undefined)
+    return () => { offPrefs(); offVoice() }
   }, [])
 
   useEffect(() => {
@@ -183,9 +212,40 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
     void kalki().prefs.set({ speechMuted: !(prefs?.speechMuted ?? false) }).then(setPrefs)
   }
 
+  const toggleWakeMic = () => {
+    play('tick')
+    const micMuted = Boolean(status?.listenerPaused || status?.listenerMicMuted)
+    void kalki().post(micMuted ? '/api/listener/resume' : '/api/listener/pause', {})
+  }
+
+  const lastAssistantReply = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'assistant' && messages[i].content.trim()) return messages[i].content.trim()
+    }
+    return voice.reply || greetingLine || ''
+  }, [messages, voice.reply, greetingLine])
+
+  const filteredThreads = useMemo(() => {
+    const q = threadSearch.trim().toLowerCase()
+    if (!q) return recentThreads
+    return recentThreads.filter((t) => (t.title || '').toLowerCase().includes(q))
+  }, [recentThreads, threadSearch])
+
+  const deleteCurrentThread = async () => {
+    if (!threadId) return
+    play('tick')
+    await kalki().post('/api/threads/delete', { id: threadId })
+    await refreshThreads()
+    newConversation()
+  }
+
+  const inChat = forceChatView || mode === 'chat'
+  const voiceLive = voice.phase === 'listening' || voice.phase === 'transcribing' || voice.phase === 'thinking' || voice.phase === 'speaking'
+  const wakeMuted = Boolean(status?.listenerPaused || status?.listenerMicMuted)
+
   return (
     <div className="flex min-h-0 flex-1 flex-col kl-content-in">
-      <div className="flex items-center gap-2.5 px-6 py-3.5">
+      <div className="flex flex-wrap items-center gap-2.5 px-6 py-3">
         <button
           type="button"
           onClick={() => setBugOpen(true)}
@@ -198,6 +258,55 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
             {bugDashboard?.account ? `${bugDashboard.account.totalPoints} pts` : '+pts'}
           </span>
         </button>
+
+        {inChat && (
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="surface-pill flex h-8 max-w-[230px] flex-1 items-center gap-1.5 rounded-lg px-2.5 text-[12px]">
+              <Search size={12} className="shrink-0 text-faint" />
+              <input
+                value={threadSearch}
+                onChange={(e) => setThreadSearch(e.target.value)}
+                placeholder="Filter threads…"
+                className="min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-faint"
+              />
+            </div>
+            {filteredThreads.length > 0 && (
+              <select
+                value={threadId}
+                onChange={(e) => {
+                  const chosen = e.target.value
+                  if (chosen) void loadThread(chosen)
+                }}
+                aria-label="Conversation history"
+                className="surface-pill h-8 max-w-[200px] rounded-lg bg-raised px-2.5 text-[12px] text-t2 outline-none"
+              >
+                {!filteredThreads.some((t) => t.id === threadId) && <option value={threadId}>Current chat</option>}
+                {filteredThreads.map((t) => (
+                  <option key={t.id} value={t.id}>{(t.title || 'Untitled').slice(0, 36)}</option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={() => { play('tick'); newConversation() }}
+              className="kl-btn-press surface-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] text-t2 hover:text-text"
+            >
+              <SquarePen size={12} className="text-fil" /> New
+            </button>
+            {hasMessages && (
+              <button
+                type="button"
+                onClick={() => void deleteCurrentThread()}
+                className="kl-btn-press surface-pill grid size-8 place-items-center rounded-lg text-mut hover:text-dng"
+                title="Delete current conversation"
+                aria-label="Delete current conversation"
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
@@ -210,31 +319,117 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
           >
             {prefs?.speechMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
           </button>
-          <button type="button" onClick={() => { play('tick'); setMode(mode === 'voice' ? 'chat' : 'voice') }}
-            className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] text-t2">
-            {mode === 'voice' ? <><MessageSquare size={13} aria-hidden="true" /> Switch to chat mode</> : <><AudioLines size={13} aria-hidden="true" /> Switch to voice mode</>}
+          <button
+            type="button"
+            onClick={() => {
+              play('tick')
+              if (forceChatView && onExitChatView) {
+                setMode('voice')
+                onExitChatView()
+              } else {
+                setMode(mode === 'voice' ? 'chat' : 'voice')
+              }
+            }}
+            className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] text-t2"
+          >
+            {inChat
+              ? <><AudioLines size={13} aria-hidden="true" /> Voice mode</>
+              : <><MessageSquare size={13} aria-hidden="true" /> Chat mode</>}
           </button>
         </div>
       </div>
       <ServiceProblem />
 
-      {mode === 'voice' ? (
+      {!inChat ? (
         <div className="scroll-quiet flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 pb-8">
-          <div className="mt-6 text-center">
+          <div className="mt-4 text-center">
             <p className="m-0 font-mono text-[11px] uppercase tracking-[0.2em] text-faint">
               {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
             </p>
-            <h1 className="m-0 mt-2 font-display text-[30px] font-semibold tracking-tight text-text">
+            <h1 className="m-0 mt-1.5 font-display text-[30px] font-semibold tracking-tight text-text">
               {greeting()}{name ? `, ${name}` : ''}
             </h1>
             {greetingLine && (
               <p className="mx-auto mt-1.5 max-w-[560px] text-[13.5px] text-t2">{greetingLine}</p>
             )}
           </div>
-          <div className="my-1 flex w-full justify-center"><Orb phase={phase} level={status?.micLevel ?? 0} size={172} wide /></div>
-          <p className="m-0 mb-4 text-[13.5px] text-mut" role="status" aria-live="polite">{phaseLine(phase, status)}</p>
+          <div className="my-1 flex w-full justify-center"><Orb phase={phase} level={voice.level || status?.micLevel || 0} size={172} wide /></div>
+          <p className="m-0 mb-2 text-[13.5px] text-mut" role="status" aria-live="polite">{phaseLine(phase, status)}</p>
+
+          {/* Voice conversation controls & live transcript */}
+          <div className="mb-4 flex w-full max-w-[660px] flex-col items-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => { play('tick'); kalki().voice.toggle() }}
+                className={`kl-btn-press inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition ${
+                  voice.phase === 'listening'
+                    ? 'bg-dng text-white'
+                    : 'bg-fil text-on-fil hover:opacity-90 disabled:opacity-40'
+                }`}
+              >
+                <Mic size={14} className={voice.phase === 'listening' ? 'animate-pulse' : ''} />
+                {voice.phase === 'listening' ? 'Finish speaking' : voice.phase === 'thinking' || voice.phase === 'transcribing' ? 'Processing…' : 'Push / Talk'}
+              </button>
+
+              {voiceLive && (
+                <button
+                  type="button"
+                  onClick={() => { play('tick'); void kalki().voice.stop() }}
+                  className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-dng hover:bg-dng/15"
+                >
+                  <Square size={12} fill="currentColor" /> Stop
+                </button>
+              )}
+
+              {status?.listenerOnline && (
+                <button
+                  type="button"
+                  onClick={toggleWakeMic}
+                  className={`kl-btn-press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] ${
+                    wakeMuted ? 'bg-warn/15 text-warn' : 'surface-pill text-t2'
+                  }`}
+                >
+                  {wakeMuted ? <MicOff size={12} /> : <Mic size={12} />}
+                  {wakeMuted ? 'Mic muted' : 'Mic active'}
+                </button>
+              )}
+
+              {lastAssistantReply && (
+                <button
+                  type="button"
+                  onClick={() => { play('tick'); kalki().voice.say?.(lastAssistantReply) }}
+                  className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text"
+                >
+                  <Volume2 size={12} /> Replay reply
+                </button>
+              )}
+
+              {outputs.length > 0 && (
+                <select
+                  value={prefs?.outputDeviceId || ''}
+                  onChange={(e) => void kalki().prefs.set({ outputDeviceId: e.target.value }).then(setPrefs)}
+                  aria-label="Audio output device"
+                  className="surface-pill max-w-[170px] truncate rounded-full bg-raised px-3 py-1.5 text-[11.5px] text-t2 outline-none"
+                >
+                  <option value="">System default speaker</option>
+                  {outputs.map((o) => <option key={o.deviceId} value={o.deviceId}>{o.label}</option>)}
+                </select>
+              )}
+            </div>
+
+            {(voice.heard || voice.reply || voice.error) && (
+              <div className="glass-card w-full space-y-1 px-4 py-2.5 text-[12.5px]">
+                {voice.heard && <p className="m-0 text-mut"><span className="font-mono text-[10px] uppercase tracking-wider text-faint">You: </span>{voice.heard}</p>}
+                {voice.reply && <p className="m-0 text-text"><span className="font-mono text-[10px] uppercase tracking-wider text-fil">KALKI: </span>{voice.reply}</p>}
+                {voice.error && <p className="m-0 text-dng">{voice.error}</p>}
+              </div>
+            )}
+          </div>
+
           <div className="mb-4 w-full max-w-[660px]"><Composer compact /></div>
-          <div className="mb-7 flex flex-wrap justify-center gap-2">
+          <div className="mb-6 flex flex-wrap justify-center gap-2">
             {QUICK.map((q) => (
               <button key={q} type="button" disabled={!ready || streaming} onClick={() => void send(q)}
                 className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] text-t2 disabled:opacity-40">
@@ -245,7 +440,7 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
           <Cards onConnectCalendar={onOpenIntegrations} />
           {hasMessages && (
             <button type="button" onClick={() => setMode('chat')} className="mt-5 text-[12.5px] text-faint underline decoration-line underline-offset-4 hover:text-mut">
-              Show the conversation
+              Show the conversation ({messages.length})
             </button>
           )}
         </div>

@@ -15,7 +15,7 @@ import { Markdown } from '@/components/Markdown'
 export type PlannerTab = 'today' | 'notes' | 'tasks' | 'reminders'
 
 interface NoteItem { id: number; text: string; tags: string[]; ts: number; date: string }
-interface TaskItem { id: number; text: string; done: boolean; created?: string }
+interface TaskItem { id: number; text: string; done: boolean; created?: string; dueAt?: string; priority?: string; category?: string }
 interface ReminderItem { id: number; text: string; due: string; due_ts?: number; repeat?: string }
 interface CalEvent { id: string; summary: string; when: string; location?: string }
 
@@ -59,6 +59,11 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
   // Tasks
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [newTask, setNewTask] = useState('')
+  const [newPriority, setNewPriority] = useState('medium')
+  const [newDueAt, setNewDueAt] = useState('')
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null)
+  const [nlPrompt, setNlPrompt] = useState('')
+  const [aiSuggestion, setAiSuggestion] = useState('')
   const [showDoneTasks, setShowDoneTasks] = useState(false)
 
   // Reminders
@@ -138,10 +143,51 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
   const addTask = async () => {
     if (!newTask.trim()) return
     play('tick')
-    const r = await kalki().post('/api/tasks/add', { text: newTask.trim() })
+    const r = await kalki().post('/api/tasks/add', {
+      text: newTask.trim(),
+      priority: newPriority,
+      dueAt: newDueAt.trim(),
+    })
     if (r.ok) {
       setNewTask('')
+      setNewDueAt('')
       await loadAll()
+    }
+  }
+
+  const saveEditTask = async () => {
+    if (!editingTask || !editingTask.text.trim()) return
+    play('tick')
+    const r = await kalki().post('/api/tasks/update', {
+      id: editingTask.id,
+      text: editingTask.text.trim(),
+      priority: editingTask.priority || 'medium',
+      dueAt: editingTask.dueAt || '',
+    })
+    if (r.ok) {
+      setEditingTask(null)
+      flash('Task updated')
+      await loadAll()
+    }
+  }
+
+  const quickAiAdd = async () => {
+    if (!nlPrompt.trim()) return
+    play('tick')
+    const r = await kalki().post<{ ok?: boolean; kind?: string }>('/api/planner/parse_ai', { text: nlPrompt.trim() })
+    if (r.ok && r.data?.ok) {
+      setNlPrompt('')
+      flash(`Added ${r.data.kind || 'item'} from natural language`)
+      await loadAll()
+    }
+  }
+
+  const fetchSuggestions = async () => {
+    play('tick')
+    const r = await kalki().post<{ ok?: boolean; suggestions?: string[] | string }>('/api/planner/suggest', {})
+    if (r.ok && r.data?.suggestions) {
+      const s = r.data.suggestions
+      setAiSuggestion(Array.isArray(s) ? s.map((x) => `- ${x}`).join('\n') : String(s))
     }
   }
 
@@ -508,13 +554,43 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
 
         {tab === 'tasks' && (
           <div className="kl-content-in space-y-4">
-            <form onSubmit={(e) => { e.preventDefault(); void addTask() }} className="flex gap-2">
+            <form onSubmit={(e) => { e.preventDefault(); void quickAiAdd() }} className="glass-card flex flex-wrap items-center gap-2 p-3">
+              <input
+                value={nlPrompt}
+                onChange={(e) => setNlPrompt(e.target.value)}
+                placeholder="Natural language quick add (e.g. 'Remind me tomorrow 6pm to push update high priority')…"
+                className="min-w-[220px] flex-1 bg-transparent px-2 text-[12.5px] text-text outline-none placeholder:text-faint"
+              />
+              <button type="submit" disabled={!nlPrompt.trim()} className="rounded-lg bg-fil/15 px-3 py-1 text-[12px] font-medium text-fil disabled:opacity-40">
+                Smart Add
+              </button>
+              <button type="button" onClick={() => void fetchSuggestions()} className="surface-pill rounded-lg px-3 py-1 text-[12px] text-t2 hover:text-text">
+                Prioritize Plan
+              </button>
+            </form>
+
+            {aiSuggestion && (
+              <div className="glass-card flex items-start justify-between gap-3 border border-fil/30 p-3.5 text-[12.5px] text-t2">
+                <Markdown text={aiSuggestion} />
+                <button type="button" onClick={() => setAiSuggestion('')} className="text-mut hover:text-text"><X size={13} /></button>
+              </div>
+            )}
+
+            <form onSubmit={(e) => { e.preventDefault(); void addTask() }} className="flex flex-wrap gap-2">
               <input
                 value={newTask}
                 onChange={(e) => setNewTask(e.target.value)}
                 placeholder="Add a task…"
-                className="flex-1 rounded-xl border border-line bg-inset px-3.5 py-2 text-[13.5px] text-text outline-none focus:border-lst"
+                className="min-w-[200px] flex-1 rounded-xl border border-line bg-inset px-3.5 py-2 text-[13.5px] text-text outline-none focus:border-lst"
               />
+              <select value={newPriority} onChange={(e) => setNewPriority(e.target.value)} aria-label="Priority"
+                className="rounded-xl border border-line bg-raised px-3 py-2 text-[12.5px] text-t2">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+              <input type="date" value={newDueAt} onChange={(e) => setNewDueAt(e.target.value)} aria-label="Due date"
+                className="rounded-xl border border-line bg-inset px-3 py-2 text-[12px] text-t2 outline-none" />
               <button type="submit" disabled={!newTask.trim()}
                 className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-fil px-4 py-2 text-[13px] font-medium text-on-fil disabled:opacity-35">
                 <Plus size={14} /> Add
@@ -532,7 +608,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               {tasks.length === 0 ? (
                 <div className="p-8 text-center text-[13px] text-mut">No tasks yet.</div>
               ) : tasks.map((t) => (
-                <div key={t.id} className="flex items-center gap-3 px-4 py-3">
+                <div key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <button
                     type="button"
                     disabled={t.done}
@@ -544,11 +620,40 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                   >
                     {t.done && <Check size={12} />}
                   </button>
-                  <span className={`min-w-0 flex-1 text-[13.5px] ${t.done ? 'text-faint line-through' : 'text-text'}`}>{t.text}</span>
-                  <button type="button" aria-label="Delete task" onClick={() => void deleteTask(t.id)}
-                    className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng">
-                    <Trash2 size={13} />
-                  </button>
+                  {editingTask?.id === t.id ? (
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <input value={editingTask.text} onChange={(e) => setEditingTask({ ...editingTask, text: e.target.value })}
+                        className="min-w-[160px] flex-1 rounded-lg border border-line bg-inset px-2.5 py-1 text-[13px] text-text outline-none" />
+                      <select value={editingTask.priority || 'medium'} onChange={(e) => setEditingTask({ ...editingTask, priority: e.target.value })}
+                        className="rounded-lg border border-line bg-raised px-2 py-1 text-[12px] text-t2">
+                        <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                      </select>
+                      <input type="date" value={editingTask.dueAt || ''} onChange={(e) => setEditingTask({ ...editingTask, dueAt: e.target.value })}
+                        className="rounded-lg border border-line bg-inset px-2 py-1 text-[11.5px] text-t2" />
+                      <button type="button" onClick={() => void saveEditTask()} className="rounded-lg bg-fil px-2.5 py-1 text-[11.5px] font-semibold text-on-fil">Save</button>
+                      <button type="button" onClick={() => setEditingTask(null)} className="text-[11.5px] text-mut">Cancel</button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <span className={`block text-[13.5px] ${t.done ? 'text-faint line-through' : 'text-text'}`}>{t.text}</span>
+                        <div className="flex items-center gap-2 text-[11px] text-faint">
+                          {t.priority && (
+                            <span className={`font-mono uppercase ${t.priority === 'high' ? 'text-warn' : 'text-mut'}`}>{t.priority}</span>
+                          )}
+                          {t.dueAt && <span>Due {t.dueAt}</span>}
+                        </div>
+                      </div>
+                      <button type="button" aria-label="Edit task" onClick={() => setEditingTask(t)}
+                        className="rounded-md p-1 text-mut hover:bg-overlay hover:text-text">
+                        <Edit3 size={13} />
+                      </button>
+                      <button type="button" aria-label="Delete task" onClick={() => void deleteTask(t.id)}
+                        className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng">
+                        <Trash2 size={13} />
+                      </button>
+                    </>
+                  )}
                 </div>
               ))}
             </div>

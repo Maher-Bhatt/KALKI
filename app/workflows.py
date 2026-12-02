@@ -148,6 +148,27 @@ MODES = {
         ("focus_start", 50),
         ("speak", "Developer mode active. IDE, terminal, and a 50-minute coding block running."),
     ],
+    "going live": [
+        ("set_state", "stream"),
+        ("condition", "obs_connected"),
+        ("obs_scene", "Starting Soon"),
+        ("announce_discord", "Going live now! Tune in on stream."),
+        ("obs_stream_start",),
+        ("speak", "Stream checks done and broadcast is live."),
+    ],
+    "quick break": [
+        ("obs_scene", "BRB / Break"),
+        ("announce_twitch", "Taking a quick 5-minute break — be right back!"),
+        ("wait_seconds", 5),
+        ("focus_start", 5),
+        ("speak", "Break scene armed with a 5-minute timer."),
+    ],
+    "wrap up": [
+        ("obs_scene", "Ending Soon"),
+        ("announce_discord", "Thanks for hanging out on stream tonight! VOD will be up soon."),
+        ("obs_stream_stop",),
+        ("speak", "Closing stream cleanly and logging session summary."),
+    ],
 }
 
 
@@ -181,6 +202,9 @@ MODE_ALIASES = {
                          "set up mode", "ceftc mode", "ceeteeef",
                          "ctf time", "ctf session"],
     "developer mode":   ["developer mode", "dev mode", "coding mode"],
+    "going live":       ["going live", "prepare my stream", "start my stream", "stream setup"],
+    "quick break":      ["quick break", "brb mode", "stream break"],
+    "wrap up":          ["wrap up", "end stream", "finish stream"],
 }
 
 def load_custom_routines():
@@ -260,14 +284,17 @@ def find_mode(text):
 
 def requires_confirmation(mode_name):
     return any(
-        step[0] in {"kill_app", "lock_pc"}
+        step[0] in {"kill_app", "lock_pc", "obs_stream_start", "obs_stream_stop", "announce_discord", "announce_telegram", "announce_twitch"}
         for step in MODES.get(mode_name, ())
     )
 
 
 def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
-             open_url_fn=None, lock_fn=None):
+             open_url_fn=None, lock_fn=None, trigger_type="manual"):
     """Execute a workflow. Pass in callable hooks from the server."""
+    import time as _time
+    t0 = _time.perf_counter()
+    started_ts = _time.time()
     mode_name = mode_name.lower().strip()
     if mode_name not in MODES:
         if f"{mode_name} mode" in MODES:
@@ -284,9 +311,13 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
 
     actions = MODES[mode_name]
     log = []
+    step_records = []
+    run_status = "completed"
+    err_msg = ""
     for step in actions:
         action = step[0]
         args = step[1:]
+        step_entry = {"action": action, "args": list(args), "status": "completed", "detail": ""}
         try:
             if action == "open_app":
                 launched = False
@@ -298,13 +329,17 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 if not launched:
                     exe = APP_MAP.get(args[0], args[0])
                     subprocess.Popen([exe])
-                log.append(f"opened {args[0]}")
+                detail = f"opened {args[0]}"
+                log.append(detail)
+                step_entry["detail"] = detail
 
             elif action == "play_music":
                 import orchestrator
                 q = str(args[0] if args else "upbeat music")
                 tr = orchestrator.play_builtin(query=q)
-                log.append(f"playing {tr.get('title', q)}")
+                detail = f"playing {tr.get('title', q)}"
+                log.append(detail)
+                step_entry["detail"] = detail
 
             elif action == "kill_app":
                 exe = APP_MAP.get(args[0], args[0])
@@ -314,49 +349,129 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                         try:
                             if p.info["name"] and p.info["name"].lower() == exe.lower():
                                 p.kill()
-                        except Exception:
-                            pass
-                    log.append(f"killed {args[0]}")
+                        except Exception as exc:
+                            _ = exc
+                    detail = f"killed {args[0]}"
                 except Exception as e:
-                    log.append(f"couldn't kill {args[0]}: {e}")
+                    detail = f"couldn't kill {args[0]}: {e}"
+                    step_entry["status"] = "failed"
+                log.append(detail)
+                step_entry["detail"] = detail
 
             elif action == "open_url":
                 if open_url_fn:
                     open_url_fn(args[0])
                 else:
                     webbrowser.open(args[0])
-                log.append(f"opened url {args[0][:40]}")
+                detail = f"opened url {args[0][:40]}"
+                log.append(detail)
+                step_entry["detail"] = detail
 
             elif action == "set_volume":
                 if set_volume_fn:
                     set_volume_fn(args[0])
-                    log.append(f"volume {args[0]}")
+                detail = f"volume {args[0]}"
+                log.append(detail)
+                step_entry["detail"] = detail
 
             elif action == "focus_start":
                 import focus as focus_mod
                 mins = int(args[0]) if args else 25
                 msg = focus_mod.command(f"start a {mins} minute focus session") or f"Started {mins}m focus"
                 log.append(msg)
+                step_entry["detail"] = msg
 
             elif action == "lock_pc":
                 if lock_fn:
                     lock_fn()
                 else:
-                    subprocess.Popen(
-                        ["rundll32.exe", "user32.dll,LockWorkStation"]
-                    )
+                    subprocess.Popen(["rundll32.exe", "user32.dll,LockWorkStation"])
                 log.append("locked PC")
+                step_entry["detail"] = "locked PC"
 
             elif action == "speak":
                 if speak_fn:
                     speak_fn(args[0])
-                log.append(f"said: {args[0][:30]}")
-                
+                detail = f"said: {args[0][:30]}"
+                log.append(detail)
+                step_entry["detail"] = detail
+
             elif action == "set_state":
                 global ACTIVE_STATE
                 ACTIVE_STATE = args[0]
-                log.append(f"state set to {args[0]}")
-                
+                detail = f"state set to {args[0]}"
+                log.append(detail)
+                step_entry["detail"] = detail
+
+            elif action == "wait_seconds":
+                secs = max(1, min(30, int(args[0]) if args else 2))
+                _time.sleep(secs)
+                detail = f"waited {secs}s"
+                log.append(detail)
+                step_entry["detail"] = detail
+
+            elif action == "condition":
+                cond = str(args[0] if args else "")
+                if cond == "obs_connected":
+                    import integrations_hub
+                    snap = integrations_hub.obs_snapshot()
+                    if not snap.get("connected"):
+                        raise RuntimeError(snap.get("error") or "OBS is not connected")
+                    detail = f"OBS ready (scene: {snap.get('currentScene') or 'active'})"
+                else:
+                    detail = f"condition checked: {cond}"
+                log.append(detail)
+                step_entry["detail"] = detail
+
+            elif action == "obs_scene":
+                import integrations_hub
+                res = integrations_hub.obs_call("SetCurrentProgramScene", {"sceneName": str(args[0] or "")})
+                if not res.get("ok"):
+                    raise RuntimeError(res.get("error") or "Failed to switch OBS scene")
+                detail = f"OBS scene -> {args[0]}"
+                log.append(detail)
+                step_entry["detail"] = detail
+
+            elif action == "obs_stream_start":
+                import integrations_hub
+                res = integrations_hub.obs_call("StartStream")
+                if not res.get("ok"):
+                    raise RuntimeError(res.get("error") or "Failed to start OBS stream")
+                log.append("started OBS stream")
+                step_entry["detail"] = "started OBS stream"
+
+            elif action == "obs_stream_stop":
+                import integrations_hub
+                res = integrations_hub.obs_call("StopStream")
+                if not res.get("ok"):
+                    raise RuntimeError(res.get("error") or "Failed to stop OBS stream")
+                log.append("stopped OBS stream")
+                step_entry["detail"] = "stopped OBS stream"
+
+            elif action == "announce_discord":
+                import integrations_hub
+                res = integrations_hub.discord_send_message(str(args[0] or ""))
+                if not res.get("ok"):
+                    raise RuntimeError(res.get("error") or "Discord announcement failed")
+                log.append("announced on Discord")
+                step_entry["detail"] = "announced on Discord"
+
+            elif action == "announce_telegram":
+                import integrations_hub
+                res = integrations_hub.telegram_send_message(str(args[0] or ""))
+                if not res.get("ok"):
+                    raise RuntimeError(res.get("error") or "Telegram announcement failed")
+                log.append("announced on Telegram")
+                step_entry["detail"] = "announced on Telegram"
+
+            elif action == "announce_twitch":
+                import integrations_hub
+                res = integrations_hub.twitch_announce(str(args[0] or ""))
+                if not res.get("ok"):
+                    raise RuntimeError(res.get("error") or "Twitch announcement failed")
+                log.append("announced on Twitch")
+                step_entry["detail"] = "announced on Twitch"
+
             elif action == "run_cmd":
                 try:
                     import config
@@ -364,17 +479,46 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 except Exception:
                     enabled = False
                 if not enabled:
-                    log.append("blocked raw command: host execution is disabled")
+                    detail = "blocked raw command: host execution is disabled"
+                    step_entry["status"] = "failed"
                 else:
                     subprocess.Popen(args[0], shell=True)
-                    log.append(f"ran command {args[0][:20]}")
+                    detail = f"ran command {args[0][:20]}"
+                log.append(detail)
+                step_entry["detail"] = detail
 
             else:
-                log.append(f"unknown action {action}")
+                detail = f"unknown action {action}"
+                step_entry["status"] = "failed"
+                log.append(detail)
+                step_entry["detail"] = detail
         except Exception as e:
-            log.append(f"error in {action}: {e}")
+            detail = f"error in {action}: {e}"
+            step_entry["status"] = "failed"
+            step_entry["detail"] = str(e)
+            run_status = "failed"
+            err_msg = str(e)
+            log.append(detail)
+            step_records.append(step_entry)
+            break
+        step_records.append(step_entry)
 
-    return {"ok": True, "mode": mode_name, "log": log}
+    dur_ms = int((_time.perf_counter() - t0) * 1000)
+    try:
+        import scheduler_mod
+        scheduler_mod.record_run(
+            mode_name,
+            trigger_type=trigger_type,
+            status=run_status,
+            steps=step_records,
+            error=err_msg,
+            duration_ms=dur_ms,
+            started_at=started_ts,
+        )
+    except Exception as exc:
+        _ = exc
+
+    return {"ok": run_status == "completed", "mode": mode_name, "log": log, "steps": step_records, "error": err_msg}
 
 
 def get_custom_routines():

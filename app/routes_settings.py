@@ -32,6 +32,13 @@ SECRET_SETTING_KEYS = {
     "GOOGLE_CLIENT_SECRET",
     "CLOUD_SYNC_PASSPHRASE",
     "TELEGRAM_BOT_TOKEN",
+    "DISCORD_BOT_TOKEN",
+    "DISCORD_WEBHOOK_URL",
+    "TWITCH_CLIENT_ID",
+    "TWITCH_ACCESS_TOKEN",
+    "KICK_ACCESS_TOKEN",
+    "OBS_WS_PASSWORD",
+    "REPLICATE_API_TOKEN",
 }
 
 PLACEHOLDER_VALUES = {"", "PASTE_YOUR_GROQ_KEY_HERE", "your_personal_access_token", "your_shodan_api_key"}
@@ -58,7 +65,14 @@ SHOWN_SETTINGS = {
     "NOTIFY_SECURITY_SOUND": True, "NOTIFY_SECURITY_SPEAK": True,
     "NOTIFY_SYSTEM_SOUND": True, "NOTIFY_SYSTEM_SPEAK": False,
     "QUIET_HOURS_ENABLED": False, "QUIET_HOURS_START": "22:30", "QUIET_HOURS_END": "07:30", "QUIET_ON_FULLSCREEN": True,
-    "ALLOW_SCREEN_AWARENESS": True,
+    "ALLOW_SCREEN_AWARENESS": True, "CAMERA_ACCESS_ENABLED": False, "INTEGRATION_PERMISSIONS_STRICT": True,
+    "STYLE_PRESET": "", "PROACTIVE_INTERACTIONS": True,
+    "OBS_WS_URL": "ws://127.0.0.1:4455", "DISCORD_CLIENT_ID": "", "DISCORD_DEFAULT_GUILD_ID": "",
+    "DISCORD_DEFAULT_CHANNEL_ID": "", "TELEGRAM_DEFAULT_CHAT_ID": "", "TWITCH_CHANNEL": "", "KICK_CHANNEL": "",
+    "IMAGE_PROVIDER": "auto", "LOCAL_IMAGE_URL": "http://127.0.0.1:8188",
+    "STT_LANGUAGE": "en-IN",
+    "DISCORD_BOT_TOKEN": "", "DISCORD_WEBHOOK_URL": "", "TWITCH_CLIENT_ID": "", "TWITCH_ACCESS_TOKEN": "",
+    "KICK_ACCESS_TOKEN": "", "OBS_WS_PASSWORD": "", "REPLICATE_API_TOKEN": "", "TELEGRAM_BOT_TOKEN": "",
 }
 
 _THEME_COLOR_KEYS = ("THEME_PRIMARY", "THEME_PEACOCK", "THEME_INDIGO", "THEME_SAFFRON")
@@ -286,6 +300,11 @@ def save_settings(body: Dict[str, Any]) -> Result:
         except OSError as exc:
             return {"ok": False, "error": f"Saved, but Google's sign-in file couldn't be written: {exc}"}, 200
     return {"ok": True, "secretStatus": secret_status()}, 200
+
+
+def persist_user_settings(updates: Dict[str, Any]) -> Result:
+    """Persist a dictionary of validated settings updates cleanly on disk."""
+    return save_settings({"updates": dict(updates or {})})
 
 
 GET_ROUTES = {
