@@ -5,7 +5,7 @@
  * service state, and says so when something isn't connected.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { AudioLines, Bug, CalendarDays, Cpu, MessageSquare, Music2, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
+import { AudioLines, Bug, CalendarDays, Cpu, MessageSquare, Music2, Pause, Play, RotateCw, Sparkles, Timer, Volume2, VolumeX } from 'lucide-react'
 import { kalki, type BugDashboardData, type Prefs } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
@@ -101,8 +101,15 @@ function Cards({ onConnectCalendar }: { onConnectCalendar: () => void }) {
     <div className="kl-card-grid grid w-full max-w-[860px] grid-cols-4 gap-3">
       <Card icon={<Timer size={14} />} tone="tone-amber" label="focus"
         onClick={() => void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })}>
-        <span className="font-mono text-[24px] font-semibold leading-none text-text">{focus?.active ? mins(liveRemaining) : '25:00'}</span>
-        <span className="mt-auto pt-2 text-[12px] text-mut">{focus?.active ? 'In focus. Tap to stop.' : 'Tap to start a session'}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[24px] font-semibold leading-none text-text tabular-nums">
+            {focus?.active ? mins(liveRemaining) : '25:00'}
+          </span>
+          <span className="grid size-7 shrink-0 place-items-center rounded-full border border-[#f7c873]/30 bg-[#f7c873]/10 text-[#fbe0a6]">
+            {focus?.active ? <Pause size={12} /> : <Play size={12} className="translate-x-[0.5px]" />}
+          </span>
+        </div>
+        <span className="mt-auto pt-2 text-[12px] text-mut">{focus?.active ? 'In focus. Tap to stop.' : 'Deep work session'}</span>
       </Card>
       <Card icon={<Music2 size={14} />} tone="tone-violet" label={media?.source || 'now playing'}
         onClick={playing ? () => void kalki().post(media?.status === 'Playing' ? '/api/media/pause' : '/api/media/play', {}) : undefined}>
@@ -224,9 +231,9 @@ export function Home({ onOpenIntegrations = () => undefined }: { onOpenIntegrati
               <p className="mx-auto mt-1.5 max-w-[560px] text-[13.5px] text-t2">{greetingLine}</p>
             )}
           </div>
-          <div className="my-2"><Orb phase={phase} level={status?.micLevel ?? 0} size={220} /></div>
-          <p className="m-0 mb-5 text-[13.5px] text-mut" role="status" aria-live="polite">{phaseLine(phase, status)}</p>
-          <div className="mb-4 w-full max-w-[640px]"><Composer /></div>
+          <div className="my-1 flex w-full justify-center"><Orb phase={phase} level={status?.micLevel ?? 0} size={172} wide /></div>
+          <p className="m-0 mb-4 text-[13.5px] text-mut" role="status" aria-live="polite">{phaseLine(phase, status)}</p>
+          <div className="mb-4 w-full max-w-[660px]"><Composer compact /></div>
           <div className="mb-7 flex flex-wrap justify-center gap-2">
             {QUICK.map((q) => (
               <button key={q} type="button" disabled={!ready || streaming} onClick={() => void send(q)}

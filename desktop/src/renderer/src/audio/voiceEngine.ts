@@ -240,8 +240,24 @@ export async function stopListening(): Promise<void> {
   await ask(res.text, mine)
 }
 
+let errorResetTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleErrorReset(mine: number): void {
+  if (errorResetTimer) clearTimeout(errorResetTimer)
+  errorResetTimer = setTimeout(() => {
+    errorResetTimer = null
+    if (mine === turn && state.phase === 'error') {
+      report({ ...IDLE_VOICE })
+    }
+  }, 3600)
+}
+
 /** Send what was said (or typed in voice context) and speak streamed sentences with low latency. */
 export async function ask(text: string, mine = ++turn): Promise<void> {
+  if (errorResetTimer) {
+    clearTimeout(errorResetTimer)
+    errorResetTimer = null
+  }
   const voiceId = `v_${mine}_${Date.now()}`
   activeVoiceId = voiceId
   let accum = ''
@@ -303,7 +319,8 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
     queue?.stop()
     if (activeQueue === queue) activeQueue = null
     play('error')
-    report({ phase: 'error', error: answer.error || "KALKI couldn't answer that." })
+    report({ ...IDLE_VOICE, phase: 'error', error: answer.error || "KALKI couldn't answer that." })
+    scheduleErrorReset(mine)
     return
   }
   play('done')
@@ -321,10 +338,13 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
 }
 
 /** Speak a line in KALKI's voice, moving the level with the real audio. */
-export async function say(text: string, mine = ++turn): Promise<void> {
+export async function say(text: string, mine?: number): Promise<void> {
+  const freshTurn = mine === undefined
+  const myTurn = mine ?? ++turn
+  if (freshTurn) stopPlayback()
   const p = await kalki().prefs.get().catch(() => null)
   if (p?.speechMuted) {
-    if (mine === turn) report({ phase: 'idle', level: 0 })
+    if (myTurn === turn) report({ phase: 'idle', level: 0 })
     return
   }
   if (state.phase !== 'speaking') report({ phase: 'speaking', heard: '', reply: text })
@@ -334,14 +354,14 @@ export async function say(text: string, mine = ++turn): Promise<void> {
     outputDeviceId: p?.outputDeviceId || '',
   })
   if (!playback) {
-    if (mine === turn) report({ phase: 'idle', level: 0 })
+    if (myTurn === turn) report({ phase: 'idle', level: 0 })
     return
   }
-  if (mine !== turn) { playback.stop(); return }
+  if (myTurn !== turn) { playback.stop(); return }
   player = playback
   await playback.done
   if (player === playback) player = null
-  if (mine === turn) report({ phase: 'idle', level: 0 })
+  if (myTurn === turn) report({ phase: 'idle', level: 0 })
 }
 
 let engineStarted = false

@@ -195,7 +195,12 @@ export class Sidecar {
 
   private launch(): void {
     const [command, args] = this.command('KALKI_Server.exe', 'server.py')
-    this.child = spawn(command, args, { cwd: this.dir, windowsHide: true, stdio: 'ignore' })
+    this.child = spawn(command, args, {
+      cwd: this.dir,
+      windowsHide: true,
+      stdio: 'ignore',
+      env: { ...process.env, KALKI_ELECTRON_HOST: '1' },
+    })
     this.child.once('exit', (code) => {
       this.child = null
       if (this.state.phase === 'stopped') return
@@ -386,7 +391,17 @@ export class Sidecar {
         let sentTurn = false
         let fullReply = ''
 
+        const timeoutTimer = setTimeout(() => {
+          if (!settled) {
+            if (sock.readyState === WebSocket.OPEN) {
+              try { sock.send(JSON.stringify({ type: 'stop' })) } catch { /* ignore */ }
+            }
+            finish({ ok: !!fullReply, reply: fullReply, error: fullReply ? undefined : 'Timed out waiting for response.' })
+          }
+        }, 45_000)
+
         const cleanup = (): void => {
+          clearTimeout(timeoutTimer)
           signal?.removeEventListener('abort', onAbort)
         }
         const finish = (res: { ok: boolean; reply: string; error?: string }): void => {

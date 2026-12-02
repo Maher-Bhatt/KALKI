@@ -33,7 +33,7 @@ let lastHiddenAt = 0
 const chats = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
-const NOTCH = { width: 520, height: 260 }
+const NOTCH = { width: 560, height: 264 }
 /** Room for the pet figurine and optional guide cue. */
 const PET = { width: 280, height: 300 }
 const PET_FIGURE = 148
@@ -378,6 +378,8 @@ function petMenu(): Menu {
   const p = prefs()
   return Menu.buildFromTemplate([
     { label: p.talkKey ? `Talk (hold ${p.talkKey.label})` : 'Talk to KALKI', click: () => send('notch', 'voice:toggle') },
+    { label: 'Open Music', click: () => showMain('music') },
+    { label: 'Open Planner', click: () => showMain('planner') },
     { label: 'Dock to Notch', click: () => dockPet() },
     { label: 'Open KALKI', click: () => showMain() },
     { label: 'Settings', click: () => showMain('settings') },
