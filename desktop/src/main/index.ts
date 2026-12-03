@@ -1090,8 +1090,10 @@ function allowMicrophone(): void {
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
     callback(ALLOWED_MEDIA_PERMS.has(permission) && isOwnPage(contents.getURL()))
   })
-  session.defaultSession.setPermissionCheckHandler((contents, permission) => {
-    return ALLOWED_MEDIA_PERMS.has(permission) && !!contents && isOwnPage(contents.getURL())
+  session.defaultSession.setPermissionCheckHandler((contents, permission, requestingOrigin) => {
+    if (!ALLOWED_MEDIA_PERMS.has(permission)) return false
+    if (contents) return isOwnPage(contents.getURL())
+    return requestingOrigin === 'file://' || isOwnPage(requestingOrigin)
   })
 }
 

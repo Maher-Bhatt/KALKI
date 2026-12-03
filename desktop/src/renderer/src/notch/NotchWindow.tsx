@@ -473,9 +473,9 @@ export function NotchWindow() {
           : isHoverGhost
             ? { width: 112, height: 6 }
             : isMusicPlaying
-              ? { width: 252, height: 28 }
+              ? { width: 274, height: 30 }
               : playing
-                ? { width: 192, height: 22 }
+                ? { width: 204, height: 24 }
                 : { width: 84, height: 12 }
   const openHeight =
     tab === 'chat' || tab === 'approvals' || customizing
@@ -485,16 +485,17 @@ export function NotchWindow() {
         : computeDeckHeight(visibleTiles)
   const size = open ? { width: PANEL.width, height: openHeight } : rest
   const mediaSrcLow = (media?.source || '').toLowerCase()
+  const eqSourceClass = mediaSrcLow.includes('apple')
+    ? 'is-apple'
+    : mediaSrcLow.includes('spotify')
+      ? 'is-spotify'
+      : mediaSrcLow.includes('youtube')
+        ? 'is-youtube'
+        : ''
   const mediaSrcClass = isMusicPlaying && !open
     ? media?.mediaKind === 'cinema'
       ? 'is-cinema'
-      : mediaSrcLow.includes('apple')
-        ? 'is-apple'
-        : mediaSrcLow.includes('spotify')
-          ? 'is-spotify'
-          : mediaSrcLow.includes('youtube')
-            ? 'is-youtube'
-            : ''
+      : eqSourceClass
     : ''
   if (prefs?.notchMode === 'off') return null
 
@@ -523,28 +524,33 @@ export function NotchWindow() {
       case 'music':
         return (
           <Tile key="music" className="col-span-6 justify-center">
-            {media?.thumbnail && <img src={media.thumbnail} alt="" className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-20 blur-xl" />}
+            {media?.thumbnail && <img src={media.thumbnail} alt="" className={`pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-20 blur-xl ${isMusicPlaying ? 'notch-art-ambient' : ''}`} />}
             <div className="relative flex items-center gap-2">
               {media?.thumbnail
-                ? <img src={media.thumbnail} alt="" className="size-8 shrink-0 rounded-lg object-cover shadow" />
-                : <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#3b2a55] to-[#1b2a3f] text-white/65"><Play size={13} /></div>}
+                ? (
+                  <div className={`notch-disc size-8 shrink-0 ${media?.mediaKind !== 'cinema' ? `notch-art-spin ${isMusicPlaying ? '' : 'is-paused'}` : 'rounded-lg'}`}>
+                    <img src={media.thumbnail} alt="" className="size-full object-cover" />
+                  </div>
+                )
+                : <div className={`grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#3b2a55] to-[#1b2a3f] text-white/75 ring-1 ring-white/15 ${isMusicPlaying && media?.mediaKind !== 'cinema' ? 'notch-art-spin' : ''}`}><Play size={12} /></div>}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <Label>{media?.source || 'Now playing'}</Label>
                   {isMusicPlaying && media?.mediaKind !== 'cinema' && (
                     <span
-                      className={`notch-eq notch-eq-5 ${
-                        mediaSrcLow.includes('apple') ? 'is-apple' : mediaSrcLow.includes('spotify') ? 'is-spotify' : mediaSrcLow.includes('youtube') ? 'is-youtube' : ''
-                      }`}
+                      className={`notch-eq notch-eq-5 ${eqSourceClass}`}
                       aria-hidden="true"
                     >
+                      <span className="notch-eq-bar" />
+                      <span className="notch-eq-bar" />
+                      <span className="notch-eq-bar" />
                       <span className="notch-eq-bar" />
                       <span className="notch-eq-bar" />
                       <span className="notch-eq-bar" />
                     </span>
                   )}
                 </div>
-                <p className="m-0 truncate text-[12px] font-semibold leading-tight text-white">{playing ? media.title : 'Nothing playing'}</p>
+                <p key={media?.title || 'none'} className="notch-track-enter m-0 truncate text-[12px] font-semibold leading-tight text-white">{playing ? media.title : 'Nothing playing'}</p>
                 <p className="m-0 truncate text-[10.5px] leading-tight text-white/55">{playing ? (media.artist || 'Ready') : 'Open Music or hit Play'}</p>
               </div>
               <div className="relative flex shrink-0 items-center gap-0.5">
@@ -556,6 +562,9 @@ export function NotchWindow() {
                 <IconButton label="Next" onClick={() => void kalki().post('/api/media/next', {}).then(refreshMedia)}><SkipForward size={10} /></IconButton>
               </div>
             </div>
+            {isMusicPlaying && media?.mediaKind !== 'cinema' && (
+              <div className={`notch-wave-line mt-1.5 ${eqSourceClass}`} aria-hidden="true" />
+            )}
           </Tile>
         )
       case 'focus':
@@ -758,19 +767,25 @@ export function NotchWindow() {
           ) : isMusicPlaying ? (
             <div className="flex w-full min-w-0 items-center gap-2 px-0.5">
               {media?.thumbnail
-                ? <img src={media.thumbnail} alt="" className="size-4.5 shrink-0 rounded-full object-cover ring-1 ring-white/15" />
-                : <span className={`grid size-4.5 shrink-0 place-items-center rounded-full text-white ${
+                ? (
+                  <div className={`notch-disc size-5 shrink-0 ${media?.mediaKind !== 'cinema' ? 'notch-art-spin' : ''}`}>
+                    <img src={media.thumbnail} alt="" className="size-full object-cover" />
+                  </div>
+                )
+                : <span className={`grid size-5 shrink-0 place-items-center rounded-full text-white ring-1 ring-white/20 ${
                     media?.mediaKind === 'cinema'
                       ? 'bg-[#26262d] text-[#f97316]'
-                      : (media?.source || '').toLowerCase().includes('apple')
-                        ? 'bg-[#e11d48]/85'
-                        : (media?.source || '').toLowerCase().includes('spotify')
-                          ? 'bg-[#16a34a]/85'
-                          : 'bg-[#f97316]/85 text-[#09090b]'
+                      : mediaSrcLow.includes('apple')
+                        ? 'notch-art-spin bg-[#e11d48]/85'
+                        : mediaSrcLow.includes('spotify')
+                          ? 'notch-art-spin bg-[#16a34a]/85'
+                          : mediaSrcLow.includes('youtube')
+                            ? 'notch-art-spin bg-[#ef4444]/85'
+                            : 'notch-art-spin bg-[#f97316]/85 text-[#09090b]'
                   }`} aria-hidden="true">
                     {media?.mediaKind === 'cinema' ? <Film size={9} /> : <Play size={8} fill="currentColor" />}
                   </span>}
-              <div className="min-w-0 flex-1 leading-tight">
+              <div key={`${media.title}|${media.artist}`} className="notch-track-enter min-w-0 flex-1 leading-tight">
                 <p className="m-0 truncate text-[10.5px] font-medium text-[#f4f0e8]">{media.title}</p>
                 <p className="m-0 truncate text-[8.5px] text-[#a6a4a0]">
                   {cinemaQuiet && media?.mediaKind === 'cinema'
@@ -779,7 +794,8 @@ export function NotchWindow() {
                 </p>
               </div>
               {media?.mediaKind !== 'cinema' && (
-                <span className={`notch-eq-5 ${(media?.source || '').toLowerCase().includes('apple') ? 'is-apple' : (media?.source || '').toLowerCase().includes('spotify') ? 'is-spotify' : ''}`} aria-hidden="true">
+                <span className={`notch-eq-5 ${eqSourceClass}`} aria-hidden="true">
+                  <span className="notch-eq-bar" />
                   <span className="notch-eq-bar" />
                   <span className="notch-eq-bar" />
                   <span className="notch-eq-bar" />

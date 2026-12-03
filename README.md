@@ -7,7 +7,7 @@
 <br />
 <br />
 
-[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0--beta.10-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0--beta.11-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)

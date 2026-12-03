@@ -1,5 +1,11 @@
 # KALKI Change History
 
+## 2.0.0-beta.11 (2026-12-03)
+
+**Voice & Notch Fixes**
+- **Fixed Microphone Capture Deadlock (`voiceEngine.ts`, `pcmUtils.ts`, `main/index.ts`):** Fixed `startListening()` setting `phase = 'listening'` before `startMicCapture()` checked `state.phase === 'listening'`, which prevented the microphone from ever opening on Mouse 5 holds; guarded strictly on live hardware capture state (`capturing || captureOpening`), added `ScriptProcessorNode` automatic fallback if `AudioWorklet` fails, added `peakChunkRms()` so brief utterances in long holds or quiet laptop mics transcribe cleanly, strengthened `setPermissionCheckHandler` for worklets, and fixed cold-cancel race cleanup.
+- **Upgraded Music Notch Animations (`NotchWindow.tsx`, `notch.css`):** Added spinning vinyl album-cover disc + source-colored glow ring + center spindle, flowing bottom aurora rim shimmer, 6-bar GPU-composited (`scaleY`) equalizer (including YouTube Music & Apple Music & Spotify themes), smooth track-change transition, and live wave bar inside the expanded Music tile.
+
 ## 2.0.0-beta.10 (2026-12-03)
 
 **Core Fixes**

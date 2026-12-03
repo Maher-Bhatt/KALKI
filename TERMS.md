@@ -1,6 +1,6 @@
 # KALKI Terms and Conditions
 
-**Version:** 2.0.0-beta.10  
+**Version:** 2.0.0-beta.11  
 **Last updated:** December 3, 2026
 
 These Terms and Conditions govern the installation and use of **KALKI**, a local-first AI desktop companion for Windows built on Electron and Python/FastAPI, together with its optional web account and cloud-sync portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
@@ -42,7 +42,7 @@ Generative AI outputs, translations, summaries, code snippets, routine plans, an
 
 ## 7. Distribution & Updates
 
-KALKI **v2.0.0-beta.10** is distributed via [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) (Windows `.exe`/`.msi` with `electron-updater`) and the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (where Store policies govern delivery and updates). Pre-release beta builds may change rapidly or contain rough edges on untested hardware configurations.
+KALKI **v2.0.0-beta.11** is distributed via [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) (Windows `.exe`/`.msi` with `electron-updater`) and the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (where Store policies govern delivery and updates). Pre-release beta builds may change rapidly or contain rough edges on untested hardware configurations.
 
 ## 8. License, No Warranty & Limitation of Liability
 

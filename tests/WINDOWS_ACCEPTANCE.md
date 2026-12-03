@@ -1,4 +1,4 @@
-# Windows Acceptance Tests (`v2.0.0-beta.10`)
+# Windows Acceptance Tests (`v2.0.0-beta.11`)
 
 | Feature | How to check | Expected | Windows 10 | Windows 11 |
 |---|---|---|---|---|
