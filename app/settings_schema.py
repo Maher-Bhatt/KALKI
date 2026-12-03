@@ -172,6 +172,8 @@ SCHEMA: Dict[str, Spec] = {
     "STT_ENGINE": Spec(_choice("auto", "google", "vosk"), "auto"),
     "STT_LANGUAGE": Spec(_pattern(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", "a language code like en-IN"), "en-IN"),
     "VOSK_MODEL_PATH": Spec(_text(500), "data/vosk-model"),
+    # Hardware snapshot cached asynchronously after boot.
+    "HARDWARE_PROFILE": Spec(lambda v: v if isinstance(v, dict) else {"gpu": "Integrated Graphics", "cpu": "System CPU", "ram_gb": 8, "display": "Primary Display"}, {"gpu": "Integrated Graphics", "cpu": "System CPU", "ram_gb": 8, "display": "Primary Display"}),
     # App.
     "PORT": Spec(_number(int, 1024, 65535), 8888),
     "BROWSER": Spec(_text(40), "chrome"),

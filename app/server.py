@@ -2254,17 +2254,22 @@ def _announce_finished_focus():
 
 
 # ─────────────────────────────────────────────────────────────
-# Volume / Audio (pycaw)
+# Volume / Audio (pycaw), Brightness (WMI + DDC/CI) & Radios
 # ─────────────────────────────────────────────────────────────
 def _get_volume_iface():
     if not PYCAW_OK:
         return None
     try:
         import comtypes
-        comtypes.CoInitialize()
+        try:
+            comtypes.CoInitialize()
+        except OSError:
+            pass
     except Exception as exc:
         _ = exc
     devices = AudioUtilities.GetSpeakers()
+    if not devices:
+        return None
     endpoint = getattr(devices, "EndpointVolume", None)
     if endpoint is not None:
         return endpoint
@@ -2319,53 +2324,292 @@ def set_mute(mute):
         return False
 
 
-_BRIGHTNESS_CACHE = {"ts": 0.0, "val": None, "supported": None}
+_BRIGHTNESS_CACHE = {"ts": 0.0, "val": None, "supported": None, "backend": "", "reason": ""}
+
+
+def _wmi_brightness_get():
+    try:
+        import wmi
+        try:
+            import pythoncom
+            pythoncom.CoInitialize()
+        except Exception:
+            pass
+        c = wmi.WMI(namespace="root\\wmi")
+        items = c.WmiMonitorBrightness()
+        if items:
+            return max(0, min(100, int(items[0].CurrentBrightness)))
+    except Exception:
+        pass
+    return None
+
+
+def _wmi_brightness_set(level: int) -> bool:
+    try:
+        import wmi
+        try:
+            import pythoncom
+            pythoncom.CoInitialize()
+        except Exception:
+            pass
+        c = wmi.WMI(namespace="root\\wmi")
+        methods = c.WmiMonitorBrightnessMethods()
+        if methods:
+            methods[0].WmiSetBrightness(int(level), 1)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _ddcci_monitors():
+    """Yield open DXVA2 physical monitor handles (caller must destroy)."""
+    if os.name != "nt":
+        return []
+    from ctypes import byref, Structure, POINTER, WINFUNCTYPE
+    from ctypes.wintypes import BOOL, HMONITOR, HDC, RECT, LPARAM, DWORD, WCHAR, HANDLE
+
+    class _PHYSICAL_MONITOR(Structure):
+        _fields_ = [("handle", HANDLE), ("description", WCHAR * 128)]
+
+    monitors = []
+
+    @_WINFUNCTYPE_CACHE("ddcci_enum", WINFUNCTYPE(BOOL, HMONITOR, HDC, POINTER(RECT), LPARAM))
+    def _cb(hmon, _hdc, _rect, _lp):
+        monitors.append(HMONITOR(hmon))
+        return True
+
+    user32 = ctypes.windll.user32
+    dxva2 = ctypes.windll.dxva2
+    if not user32.EnumDisplayMonitors(None, None, _cb, 0):
+        return []
+    handles = []
+    for hm in monitors:
+        cnt = DWORD()
+        if not dxva2.GetNumberOfPhysicalMonitorsFromHMONITOR(hm, byref(cnt)) or cnt.value <= 0:
+            continue
+        arr = (_PHYSICAL_MONITOR * cnt.value)()
+        if dxva2.GetPhysicalMonitorsFromHMONITOR(hm, cnt.value, arr):
+            for phys in arr:
+                handles.append(phys.handle)
+    return handles
+
+
+_CALLBACK_STORE = {}
+
+
+def _WINFUNCTYPE_CACHE(name, ctype_fn):
+    def _wrap(py_fn):
+        cb = ctype_fn(py_fn)
+        _CALLBACK_STORE[name] = cb
+        return cb
+    return _wrap
+
+
+def _ddcci_brightness_get():
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import byref
+        from ctypes.wintypes import DWORD
+        dxva2 = ctypes.windll.dxva2
+        handles = _ddcci_monitors()
+        val = None
+        for h in handles:
+            try:
+                lo, cur, hi = DWORD(), DWORD(), DWORD()
+                if val is None and dxva2.GetMonitorBrightness(h, byref(lo), byref(cur), byref(hi)):
+                    span = max(1, hi.value - lo.value)
+                    val = max(0, min(100, round(((cur.value - lo.value) / span) * 100)))
+            finally:
+                try:
+                    dxva2.DestroyPhysicalMonitor(h)
+                except Exception as exc:
+                    _ = exc
+        return val
+    except Exception:
+        return None
+
+
+def _ddcci_brightness_set(level: int) -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        from ctypes import byref
+        from ctypes.wintypes import DWORD
+        dxva2 = ctypes.windll.dxva2
+        handles = _ddcci_monitors()
+        ok_count = 0
+        for h in handles:
+            try:
+                lo, cur, hi = DWORD(), DWORD(), DWORD()
+                if dxva2.GetMonitorBrightness(h, byref(lo), byref(cur), byref(hi)):
+                    target = int(lo.value + (hi.value - lo.value) * (level / 100.0))
+                    if dxva2.SetMonitorBrightness(h, target):
+                        ok_count += 1
+            finally:
+                try:
+                    dxva2.DestroyPhysicalMonitor(h)
+                except Exception as exc:
+                    _ = exc
+        return ok_count > 0
+    except Exception:
+        return False
+
+
+def get_brightness_details():
+    if os.name != "nt":
+        return {"supported": False, "level": None, "backend": "", "reason": "Windows only"}
+    now = time.time()
+    if now - _BRIGHTNESS_CACHE["ts"] < 4.0 and _BRIGHTNESS_CACHE["supported"] is not None:
+        return {
+            "supported": bool(_BRIGHTNESS_CACHE["supported"]),
+            "level": _BRIGHTNESS_CACHE["val"],
+            "backend": _BRIGHTNESS_CACHE["backend"],
+            "reason": _BRIGHTNESS_CACHE["reason"],
+        }
+    val = _wmi_brightness_get()
+    if val is not None:
+        _BRIGHTNESS_CACHE.update({"ts": now, "val": val, "supported": True, "backend": "wmi", "reason": ""})
+        return {"supported": True, "level": val, "backend": "wmi", "reason": ""}
+    ddcci_val = _ddcci_brightness_get()
+    if ddcci_val is not None:
+        _BRIGHTNESS_CACHE.update({"ts": now, "val": ddcci_val, "supported": True, "backend": "ddcci", "reason": ""})
+        return {"supported": True, "level": ddcci_val, "backend": "ddcci", "reason": ""}
+    reason = "Monitor does not expose WMI internal backlight or DDC/CI brightness."
+    _BRIGHTNESS_CACHE.update({"ts": now, "val": None, "supported": False, "backend": "", "reason": reason})
+    return {"supported": False, "level": None, "backend": "", "reason": reason}
 
 
 def get_brightness():
-    if os.name != "nt":
-        return None
-    now = time.time()
-    if now - _BRIGHTNESS_CACHE["ts"] < 4.0:
-        return _BRIGHTNESS_CACHE["val"]
-    try:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        res = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             "(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness -ErrorAction Stop | Select-Object -First 1).CurrentBrightness"],
-            capture_output=True, text=True, timeout=3, creationflags=flags,
-        )
-        txt = (res.stdout or "").strip()
-        val = int(txt) if res.returncode == 0 and txt.isdigit() else None
-        _BRIGHTNESS_CACHE.update({"ts": now, "val": val, "supported": val is not None})
-        return val
-    except Exception as exc:
-        _ = exc
-        _BRIGHTNESS_CACHE.update({"ts": now, "val": None, "supported": False})
-        return None
+    return get_brightness_details().get("level")
 
 
 def set_brightness(level_0_100):
     if os.name != "nt":
         return False, "Brightness control requires Windows."
     level = max(0, min(100, int(level_0_100)))
+    if _wmi_brightness_set(level):
+        _BRIGHTNESS_CACHE.update({"ts": time.time(), "val": level, "supported": True, "backend": "wmi", "reason": ""})
+        return True, f"Brightness set to {level}%."
+    if _ddcci_brightness_set(level):
+        _BRIGHTNESS_CACHE.update({"ts": time.time(), "val": level, "supported": True, "backend": "ddcci", "reason": ""})
+        return True, f"External display brightness set to {level}% (DDC/CI)."
+    return False, "Display brightness unavailable (monitor may have DDC/CI disabled in its OSD)."
+
+
+def get_radios_status() -> dict:
+    """Inspect real Windows Wi-Fi and Bluetooth radio states via WinRT Radios API."""
+    if os.name != "nt":
+        return {"supported": False, "radios": [], "bluetoothOn": None, "wifiOn": None}
     try:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        ps_cmd = (
-            f"$m = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; "
-            f"$null = Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{{Timeout=1; Brightness=[byte]{level}}}"
-        )
-        res = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
-            capture_output=True, text=True, timeout=5, creationflags=flags,
-        )
-        if res.returncode == 0:
-            _BRIGHTNESS_CACHE.update({"ts": time.time(), "val": level, "supported": True})
-            return True, f"Brightness set to {level}%."
-        err = (res.stderr or res.stdout or "").strip()
-        return False, f"External display may not expose WMI brightness ({err[:100]})." if err else "Display brightness unavailable."
+        from winrt.windows.devices.radios import Radio
+        import asyncio
+
+        async def _q():
+            rs = await asyncio.wait_for(Radio.get_radios_async(), timeout=1.8)
+            items = []
+            bt = None
+            wf = None
+            for r in rs:
+                k_val = int(getattr(r, "kind", 0))
+                s_val = int(getattr(r, "state", 0))
+                kind = "wifi" if k_val == 1 else "bluetooth" if k_val == 3 else "other"
+                state = "on" if s_val == 1 else "off" if s_val == 2 else "disabled" if s_val == 3 else "unknown"
+                if kind == "bluetooth":
+                    bt = state == "on"
+                elif kind == "wifi":
+                    wf = state == "on"
+                items.append({"name": str(getattr(r, "name", "") or kind), "kind": kind, "state": state})
+            return {"supported": True, "radios": items, "bluetoothOn": bt, "wifiOn": wf}
+
+        return media_mod._run_coro(_q(), timeout=2.5)
     except Exception as exc:
-        return False, f"Brightness control failed: {exc}"
+        return {"supported": False, "radios": [], "bluetoothOn": None, "wifiOn": None, "reason": str(exc)}
+
+
+def set_bluetooth_enabled(enabled: bool) -> tuple[bool, str]:
+    """Toggle Windows Bluetooth radio cleanly via WinRT Radio API."""
+    if os.name != "nt":
+        return False, "Bluetooth control requires Windows."
+    try:
+        from winrt.windows.devices.radios import Radio, RadioState
+        import asyncio
+
+        async def _set():
+            await asyncio.wait_for(Radio.request_access_async(), timeout=2.0)
+            rs = await asyncio.wait_for(Radio.get_radios_async(), timeout=2.0)
+            target = RadioState.ON if enabled else RadioState.OFF
+            found = False
+            for r in rs:
+                if int(getattr(r, "kind", 0)) == 3:  # Bluetooth
+                    found = True
+                    await asyncio.wait_for(r.set_state_async(target), timeout=2.0)
+            return found
+
+        ok = bool(media_mod._run_coro(_set(), timeout=3.0))
+        if ok:
+            return True, f"Bluetooth turned {'on' if enabled else 'off'}."
+        return False, "No Bluetooth radio found on this PC."
+    except Exception as exc:
+        return False, f"Bluetooth toggle failed: {exc}"
+
+
+def sleep_workstation_native() -> tuple[bool, str]:
+    """Trigger Windows sleep without rundll32."""
+    if os.name != "nt":
+        return False, "Windows only."
+    try:
+        ok = bool(ctypes.windll.powrprof.SetSuspendState(False, False, False))
+        return (True, "Putting your PC to sleep.") if ok else (False, "Windows refused suspend request.")
+    except Exception as exc:
+        return False, f"Sleep failed: {exc}"
+
+
+def get_system_capabilities() -> dict:
+    """Real live OS/hardware capability readiness for Hardware Control & Settings."""
+    vol = get_volume()
+    mute = get_mute()
+    bright = get_brightness_details()
+    radios = get_radios_status()
+    sessions = media_mod.get_sessions_summary()
+    hw = getattr(config, "HARDWARE_PROFILE", {}) or {}
+    if not hw or hw.get("gpu") == "Integrated Graphics" or hw.get("display") == "unknown":
+        try:
+            import hardware_detect
+            hw = hardware_detect.detect_hardware()
+            config.HARDWARE_PROFILE = hw
+        except Exception:
+            pass
+    try:
+        import wifi_security
+        wifi = wifi_security.wifi_overview()
+    except Exception as exc:
+        wifi = {"ok": False, "error": str(exc)}
+    bat = None
+    try:
+        b = psutil.sensors_battery() if psutil else None
+        if b:
+            bat = {"present": True, "percent": round(b.percent), "plugged": bool(b.power_plugged)}
+        else:
+            bat = {"present": False, "reason": "Desktop AC power (no battery sensor)"}
+    except Exception:
+        bat = {"present": False}
+    return {
+        "ok": True,
+        "hardware": hw,
+        "volume": {"supported": vol is not None, "level": vol, "muted": mute, "backend": "pycaw" if PYCAW_OK else ""},
+        "brightness": bright,
+        "mediaSession": sessions,
+        "radios": radios,
+        "wifi": {
+            "available": bool((wifi.get("connection") or wifi.get("current") or {}).get("ssid")),
+            "ssid": (wifi.get("connection") or wifi.get("current") or {}).get("ssid") or "",
+            "error": wifi.get("error") or "",
+        },
+        "battery": bat,
+        "screenAwareness": bool(getattr(config, "ALLOW_SCREEN_AWARENESS", True)),
+    }
 
 
 # ─────────────────────────────────────────────────────────────
@@ -2686,16 +2930,18 @@ def handle_local(text):
     mode_matched = None if _explicit else workflows.find_mode(t)
     if mode_matched:
         def _run_workflow():
-            workflows.run_mode(
+            res = workflows.run_mode(
                 mode_matched,
                 speak_fn=speak,
                 set_volume_fn=set_volume,
                 open_url_fn=webbrowser.open,
+                trigger_type="voice",
             )
-            return True, ""
+            msg = str(res.get("message") or res.get("error") or f"Started {mode_matched}.")
+            return bool(res.get("ok")), msg
         if workflows.requires_confirmation(mode_matched):
             return _queue_confirmation(
-                f"Run the destructive workflow {mode_matched}", _run_workflow
+                f"Run the workflow {mode_matched}", _run_workflow
             )
         return _run_workflow()
 
@@ -4091,18 +4337,17 @@ def _run_tool_call(tool_name, args):
                 )[1]
             elif action == "sleep":
                 def _sleep_pc():
-                    subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
-                    return True, "Going to sleep."
+                    return sleep_workstation_native()
                 return _queue_confirmation("Put your PC to sleep", _sleep_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "restart":
                 def _restart_pc():
                     subprocess.Popen(["shutdown.exe", "/r", "/t", "10"])
-                    return True, "Restarting in ten seconds, Sir."
+                    return True, "Restarting in ten seconds."
                 return _queue_confirmation("Restart your PC", _restart_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "shutdown":
                 def _shutdown_pc():
                     subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
-                    return True, "Shutting down in thirty seconds, Sir."
+                    return True, "Shutting down in thirty seconds."
                 return _queue_confirmation("Shut down your PC", _shutdown_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "open_url":
                 if tool_policy.is_tainted() and not ask_native_permission(f"open URL '{target}'", always=True):
@@ -4196,7 +4441,7 @@ def _run_tool_call(tool_name, args):
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         pass
                 if killed > 0:
-                    return f"Terminated {killed} instance(s) of '{proc_name}', Sir."
+                    return f"Terminated {killed} instance(s) of '{proc_name}'."
                 return f"No running process matching '{proc_name}' found."
             elif action == "battery_status":
                 if not psutil:
@@ -5589,20 +5834,26 @@ def open_browser_to_ui():
 # Shared status / chat / legacy-HTTP bridge helpers (FastAPI + ThreadingHTTPServer)
 # ─────────────────────────────────────────────────────────────
 _EXTERNAL_DEDICATED_SOURCES = frozenset({
-    "Apple Music", "Spotify", "iTunes", "TIDAL", "Deezer",
-    "Amazon Music", "VLC", "foobar2000", "Windows Media Player",
+    "Apple Music", "Spotify", "Spotify Web", "YouTube Music", "YouTube",
+    "Netflix", "Prime Video", "Disney+ / Hotstar", "iTunes", "TIDAL",
+    "Deezer", "Amazon Music", "VLC", "mpv", "Plex", "foobar2000",
+    "Windows Media Player", "Browser media",
 })
 
 
 def _media_now_payload():
-    """Return active media state, honoring playing external music players and live KALKI Music."""
+    """Return active media state, prioritizing live playing external GSMTC media or active KALKI Music."""
     import orchestrator
     data = media_mod.now_playing_json()
     builtin = orchestrator.current_builtin_track()
     win_status = str((data or {}).get("status") or "NoMedia")
     win_source = str((data or {}).get("source") or "")
-    external_playing = win_status == "Playing" and win_source in _EXTERNAL_DEDICATED_SOURCES
-    if not external_playing and builtin and (builtin.get("status") == "Playing" or not data or win_status == "NoMedia"):
+    builtin_playing = bool(builtin and builtin.get("status") == "Playing")
+    external_dedicated_playing = win_status == "Playing" and win_source in _EXTERNAL_DEDICATED_SOURCES
+    external_playing = win_status == "Playing" and bool(win_source)
+    if external_dedicated_playing or (external_playing and not builtin_playing):
+        pass
+    elif builtin and (builtin_playing or not data or win_status == "NoMedia"):
         data = builtin
     if isinstance(data, dict):
         data = {**data, **orchestrator.current_queue_state()}
@@ -5914,57 +6165,33 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 
 
 _hw_cache = {"cpu": 0.0, "ram": 0.0, "disk": 0.0, "ts": 0.0}
+_hw_lock = threading.Lock()
+_PROC_CPU_CACHE = {}
+
+try:
+    if psutil:
+        psutil.cpu_percent(interval=None)
+except Exception:
+    pass
+
 
 def get_hardware_stats():
     now = time.time()
-    # Try psutil first
     if psutil:
         try:
-            if now - _hw_cache["ts"] > 0.9:
-                _hw_cache["cpu"] = psutil.cpu_percent(interval=None)
-                _hw_cache["ts"] = now
-            return _hw_cache["cpu"], psutil.virtual_memory().percent, psutil.disk_usage(os.path.abspath(os.sep)).percent
-        except Exception: pass
-    
-    # WMI Fallback
-    if now - _hw_cache["ts"] < 2.5:
-        return _hw_cache["cpu"], _hw_cache["ram"], _hw_cache["disk"]
-
-    try:
-        cpu = ram = disk = 0.0
-        
-        # CPU
-        try:
-            out = subprocess.check_output("wmic cpu get loadpercentage /Value", shell=True, stderr=subprocess.DEVNULL).decode()
-            for line in out.splitlines():
-                if "LoadPercentage=" in line:
-                    cpu = float(line.split("=")[1].strip())
-        except Exception: pass
-        
-        # RAM
-        try:
-            out = subprocess.check_output("wmic OS get FreePhysicalMemory,TotalVisibleMemorySize /Value", shell=True, stderr=subprocess.DEVNULL).decode()
-            free = total = 0.0
-            for line in out.splitlines():
-                if "FreePhysicalMemory=" in line: free = float(line.split("=")[1].strip())
-                if "TotalVisibleMemorySize=" in line: total = float(line.split("=")[1].strip())
-            if total > 0: ram = ((total - free) / total) * 100
-        except Exception: pass
-
-        # Disk
-        try:
-            out = subprocess.check_output("wmic logicaldisk where \"DeviceID='C:'\" get size,freespace /Value", shell=True, stderr=subprocess.DEVNULL).decode()
-            free = total = 0.0
-            for line in out.splitlines():
-                if "FreeSpace=" in line: free = float(line.split("=")[1].strip())
-                if "Size=" in line: total = float(line.split("=")[1].strip())
-            if total > 0: disk = ((total - free) / total) * 100
-        except Exception: pass
-
-        _hw_cache["cpu"], _hw_cache["ram"], _hw_cache["disk"], _hw_cache["ts"] = cpu, ram, disk, now
-        return cpu, ram, disk
-    except Exception:
-        return _hw_cache["cpu"], _hw_cache["ram"], _hw_cache["disk"]
+            with _hw_lock:
+                if now - _hw_cache["ts"] >= 0.85 or _hw_cache["ts"] == 0.0:
+                    sample = psutil.cpu_percent(interval=None)
+                    if _hw_cache["ts"] == 0.0 and sample == 0.0:
+                        sample = psutil.cpu_percent(interval=0.08)
+                    _hw_cache["cpu"] = round(float(sample), 1)
+                    _hw_cache["ram"] = round(float(psutil.virtual_memory().percent), 1)
+                    _hw_cache["disk"] = round(float(psutil.disk_usage(os.path.abspath(os.sep)).percent), 1)
+                    _hw_cache["ts"] = time.time()
+                return _hw_cache["cpu"], _hw_cache["ram"], _hw_cache["disk"]
+        except Exception:
+            pass
+    return _hw_cache["cpu"], _hw_cache["ram"], _hw_cache["disk"]
 
 
 
@@ -6428,7 +6655,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/system/telemetry":
             try:
-                cpu_pct = psutil.cpu_percent(interval=None)
+                cpu_pct, _ram_pct, _disk_pct = cached_hardware_stats()
                 cpu_cores = psutil.cpu_count(logical=True) or os.cpu_count() or 1
                 freq = psutil.cpu_freq()
                 mem = psutil.virtual_memory()
@@ -6448,15 +6675,21 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     _ = exc
                 try:
-                    _vol = {"level": get_volume(), "muted": get_mute()}
+                    _vol = {"level": get_volume(), "muted": get_mute(), "supported": PYCAW_OK}
                 except Exception as vol_exc:
                     log(f"telemetry volume error: {vol_exc}")
-                    _vol = {"level": None, "muted": None}
+                    _vol = {"level": None, "muted": None, "supported": False}
                 try:
-                    _bright = get_brightness()
+                    _bright_info = get_brightness_details()
+                    _bright = _bright_info.get("level")
                 except Exception as br_exc:
                     log(f"telemetry brightness error: {br_exc}")
+                    _bright_info = {"supported": False, "level": None, "backend": "", "reason": str(br_exc)}
                     _bright = None
+                try:
+                    _radios = get_radios_status()
+                except Exception:
+                    _radios = {"supported": False, "bluetoothOn": None, "wifiOn": None}
                 self._json({
                     "ok": True,
                     "cpu_percent": cpu_pct,
@@ -6482,6 +6715,8 @@ class Handler(BaseHTTPRequestHandler):
                     "uptime_sec": round(max(0.0, now_t - psutil.boot_time())),
                     "volume": _vol,
                     "brightness": _bright,
+                    "brightness_info": _bright_info,
+                    "radios": _radios,
                     "hardware": getattr(config, "HARDWARE_PROFILE", {}),
                     "os": sys.platform,
                     "hostname": os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", "Desktop"))
@@ -6493,19 +6728,31 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/system/processes":
             try:
                 procs = []
-                for p in psutil.process_iter(['pid', 'name', 'memory_info', 'cpu_percent']):
+                live_pids = set()
+                ncores = max(1, psutil.cpu_count(logical=True) or 1)
+                for p in psutil.process_iter(['pid', 'name', 'memory_info']):
                     try:
-                        info = p.info
-                        mem_mb = round(info['memory_info'].rss / (1024*1024), 1) if info.get('memory_info') else 0
+                        pid = p.info['pid']
+                        live_pids.add(pid)
+                        cached_p = _PROC_CPU_CACHE.get(pid)
+                        if cached_p is None:
+                            _PROC_CPU_CACHE[pid] = p
+                            raw_cpu = p.cpu_percent(interval=None)
+                        else:
+                            raw_cpu = cached_p.cpu_percent(interval=None)
+                        mem_mb = round(p.info['memory_info'].rss / (1024*1024), 1) if p.info.get('memory_info') else 0
                         procs.append({
-                            "pid": info['pid'],
-                            "name": info['name'],
+                            "pid": pid,
+                            "name": p.info['name'],
                             "mem_mb": mem_mb,
-                            "cpu": info.get('cpu_percent', 0.0)
+                            "cpu": round(min(100.0, float(raw_cpu or 0.0) / ncores), 1),
                         })
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         pass
-                procs.sort(key=lambda x: x["mem_mb"], reverse=True)
+                for dead_pid in list(_PROC_CPU_CACHE.keys()):
+                    if dead_pid not in live_pids:
+                        _PROC_CPU_CACHE.pop(dead_pid, None)
+                procs.sort(key=lambda x: (x["mem_mb"], x["cpu"]), reverse=True)
                 self._json({"ok": True, "processes": procs[:60]})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, status=500)
@@ -7541,19 +7788,31 @@ class Handler(BaseHTTPRequestHandler):
 
         # ── Workflows ──────────────────────────────────
         if path == "/api/workflow":
-            mode_name = body.get("mode") or ""
-            def _run_workflow():
+            mode_name = str(body.get("mode") or "").strip()
+            canonical = workflows.canonical_mode_name(mode_name) or mode_name.lower()
+
+            def _run_workflow_dict():
                 return workflows.run_mode(
-                    mode_name,
+                    canonical,
                     speak_fn=speak,
                     set_volume_fn=set_volume,
                     open_url_fn=webbrowser.open,
+                    trigger_type=str(body.get("triggerType") or "manual"),
                 )
-            if workflows.requires_confirmation(mode_name.lower().strip()):
-                result = _queue_confirmation(f"Run the destructive workflow {mode_name}", _run_workflow)
-            else:
-                result = _run_workflow()
-            self._json(result if isinstance(result, dict) else {"ok": True, "result": result}); return
+
+            def _run_workflow_confirm():
+                r = _run_workflow_dict()
+                msg = str(r.get("message") or r.get("error") or f"Executed {canonical}.")
+                return bool(r.get("ok")), msg
+
+            if workflows.requires_confirmation(canonical):
+                handled, msg = _queue_confirmation(f"Run the workflow {canonical}", _run_workflow_confirm)
+                self._json({"ok": bool(handled), "pendingApproval": True, "result": msg, "message": msg})
+                return
+            result = _run_workflow_dict()
+            status_code = 200 if (not isinstance(result, dict) or result.get("ok", True)) else 400
+            self._json(result if isinstance(result, dict) else {"ok": True, "result": result}, status=status_code)
+            return
 
         if path == "/api/workflow/custom":
             name = (body.get("name") or "").strip()
@@ -7564,6 +7823,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 workflows.add_custom_routine(name, actions, aliases)
                 self._json({"ok": True, "message": f"Routine '{name}' saved successfully."})
+            except ValueError as e:
+                self._json({"ok": False, "error": str(e)}, status=400)
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, status=500)
             return
@@ -7954,8 +8215,8 @@ def main():
                        now_t - last_alert.get("disk_low", 0) > cooldowns["disk_low"]:
                         _proactive_speak(f"Warning: Local disk space is critically low. Only {int(free_gb)} gigabytes remaining."); import oversight, notify; oversight.record_alert("disk", f"Low disk space: {int(free_gb)} GB remaining", "critical"); notify.notify_desktop("Disk Space", f"Low disk space: {int(free_gb)} GB remaining") if STATE.get("frontend_hidden", False) else None
                         last_alert["disk_low"] = now_t
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _ = exc
 
                 ram = psutil.virtual_memory().percent
                 if ram >= config.RAM_HIGH_PCT and \
@@ -8217,6 +8478,13 @@ def main():
     # It is telemetry only, so it must never delay the desktop shell.
     threading.Thread(target=_detect_hardware_after_startup, daemon=True).start()
     threading.Thread(target=_prewarm_tts, daemon=True, name="kalki-tts-prewarm").start()
+    media_mod.start_media_watcher(
+        lambda snap: (
+            events.publish("music", _media_now_payload()),
+            events.notify_status(),
+        ),
+        interval_sec=1.0,
+    )
     events.start_status_loop(build_status_payload)
 
     try:

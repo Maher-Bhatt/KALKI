@@ -206,6 +206,7 @@ export function IntegrationsPage() {
     setErr('')
     const r = await kalki().post<{ ok?: boolean; authUrl?: string; message?: string; error?: string }>('/api/calendar/connect', {})
     if (r.ok && r.data?.ok) {
+      if (r.data.authUrl) void kalki().openExternal?.(r.data.authUrl)
       flash(r.data.message || 'Opened Google sign-in in your browser.')
     } else {
       setErr(r.data?.error || 'Enter your Google OAuth Client ID & Secret below, OR use the instant 1-click .ics Calendar Link above.')

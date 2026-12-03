@@ -12,6 +12,7 @@ import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from './sfx'
 import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './speech'
+import { recordingRms, wavBytesFromSamples } from './pcmUtils'
 
 const RATE = 16000
 const MIN_MS = 350
@@ -24,8 +25,10 @@ const SPEECH_RMS_MIN = 0.006
 let state: VoiceState = { ...IDLE_VOICE }
 let mic: MediaStream | null = null
 let micCtx: AudioContext | null = null
+let micSampleRate = RATE
 let micDeviceId = ''
 let capturing = false
+let captureOpening = false
 let wantListening = false
 let chunks: Float32Array[] = []
 let startedAt = 0
@@ -79,17 +82,19 @@ function stopPlayback(): void {
   player = null
 }
 
-async function interrupt(): Promise<void> {
-  wantListening = false
+async function interrupt(clearWant = true): Promise<void> {
+  if (clearWant) wantListening = false
   turn++
   stopPlayback()
   if (activeVoiceId) {
     const id = activeVoiceId
     activeVoiceId = null
-    await kalki().voice.stop(id)
+    await kalki().voice.stop(id).catch(() => undefined)
     return
   }
-  if (state.phase === 'thinking' || state.phase === 'speaking') await kalki().post('/api/stop', {})
+  if (state.phase === 'thinking' || state.phase === 'speaking') {
+    await kalki().post('/api/stop', {}).catch(() => undefined)
+  }
 }
 
 let warmMicEnabled = true
@@ -102,76 +107,130 @@ function closeMicHardware(): void {
   mic = null
   void micCtx?.close().catch(() => undefined)
   micCtx = null
+  micSampleRate = RATE
   micDeviceId = ''
 }
 
+async function openMicStream(wantDevice: string): Promise<MediaStream> {
+  const baseConstraints: MediaTrackConstraints = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  }
+  if (!wantDevice) {
+    return await navigator.mediaDevices.getUserMedia({ audio: baseConstraints })
+  }
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { ...baseConstraints, deviceId: { exact: wantDevice } },
+    })
+  } catch (err) {
+    const name = (err as DOMException)?.name
+    if (name === 'NotAllowedError' || name === 'SecurityError') throw err
+    return await navigator.mediaDevices.getUserMedia({ audio: baseConstraints })
+  }
+}
+
 export async function startMicCapture(onRms?: (level: number) => void): Promise<boolean> {
-  if (state.phase === 'listening') return false
-  await interrupt()
-  const p = await kalki().prefs.get().catch(() => null)
-  warmMicEnabled = p?.keepMicWarm !== false
-  const wantDevice = p?.inputDeviceId || ''
-  if (standbyTimer) {
-    clearTimeout(standbyTimer)
-    standbyTimer = null
-  }
-  const hasWarm = Boolean(mic && micCtx && micCtx.state !== 'closed' && micDeviceId === wantDevice && mic.getTracks().some((t) => t.readyState === 'live'))
-  if (!hasWarm) {
-    closeMicHardware()
-    const audioConstraints: MediaTrackConstraints = {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      ...(wantDevice ? { deviceId: { ideal: wantDevice } } : {}),
+  if (state.phase === 'listening' || captureOpening) return false
+  captureOpening = true
+  wantListening = true
+  try {
+    await interrupt(false)
+    const p = await kalki().prefs.get().catch(() => null)
+    warmMicEnabled = p?.keepMicWarm !== false
+    const wantDevice = p?.inputDeviceId || ''
+    if (standbyTimer) {
+      clearTimeout(standbyTimer)
+      standbyTimer = null
     }
-    try {
-      mic = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints })
-    } catch (error) {
-      play('error')
-      report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
-      return false
-    }
-    try {
-      micCtx = new AudioContext({ sampleRate: RATE })
-      await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
-      const source = micCtx.createMediaStreamSource(mic)
-      const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
-      tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
-        if (!capturing) return
-        chunks.push(e.data.samples)
-        const lvl = Math.min(1, e.data.rms * 6)
-        reportLevel(lvl)
-        activeRmsCb?.(lvl)
-      }
-      source.connect(tap)
-      micDeviceId = wantDevice
-    } catch (error) {
+    const hasWarm = Boolean(
+      mic &&
+        micCtx &&
+        micCtx.state !== 'closed' &&
+        micDeviceId === wantDevice &&
+        mic.getTracks().some((t) => t.readyState === 'live'),
+    )
+    if (!hasWarm) {
       closeMicHardware()
-      play('error')
-      report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+      try {
+        mic = await openMicStream(wantDevice)
+      } catch (error) {
+        play('error')
+        const mine = turn
+        report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+        scheduleErrorReset(mine)
+        return false
+      }
+      try {
+        micCtx = new AudioContext()
+        micSampleRate = micCtx.sampleRate || RATE
+        if (micCtx.state === 'suspended') {
+          await micCtx.resume().catch(() => undefined)
+        }
+        await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
+        const source = micCtx.createMediaStreamSource(mic)
+        const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
+        const zeroGain = micCtx.createGain()
+        zeroGain.gain.value = 0
+        tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+          if (!capturing) return
+          chunks.push(e.data.samples)
+          const lvl = Math.min(1, e.data.rms * 6)
+          reportLevel(lvl)
+          activeRmsCb?.(lvl)
+        }
+        source.connect(tap)
+        tap.connect(zeroGain)
+        zeroGain.connect(micCtx.destination)
+        micDeviceId = wantDevice
+      } catch (error) {
+        closeMicHardware()
+        play('error')
+        const mine = turn
+        report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+        scheduleErrorReset(mine)
+        return false
+      }
+    } else if (micCtx?.state === 'suspended') {
+      await micCtx.resume().catch(() => undefined)
+      if (micCtx.state === 'suspended') {
+        closeMicHardware()
+        play('error')
+        const mine = turn
+        report({ ...IDLE_VOICE, phase: 'error', error: 'Microphone stream suspended by Windows. Try again.' })
+        scheduleErrorReset(mine)
+        return false
+      }
+    }
+    if (!wantListening) {
+      releaseMic()
+      const mine = turn
+      report({ ...IDLE_VOICE, phase: 'error', error: 'Hold Mouse 5 or Talk key a moment longer while the mic wakes.' })
+      scheduleErrorReset(mine)
       return false
     }
-  } else if (micCtx?.state === 'suspended') {
-    await micCtx.resume().catch(() => undefined)
+    chunks = []
+    activeRmsCb = onRms
+    capturing = true
+    startedAt = performance.now()
+    play('listenStart')
+    report({ ...IDLE_VOICE, phase: 'listening' })
+    return true
+  } finally {
+    captureOpening = false
   }
-  if (!wantListening) {
-    releaseMic()
-    return false
-  }
-  chunks = []
-  activeRmsCb = onRms
-  capturing = true
-  startedAt = performance.now()
-  play('listenStart')
-  report({ ...IDLE_VOICE, phase: 'listening' })
-  return true
 }
 
 export async function startListening(): Promise<void> {
+  if (state.phase === 'listening' || captureOpening) return
   wantListening = true
+  // Reflect wake immediately so the user knows the hold key was received while WASAPI warms up.
+  report({ ...IDLE_VOICE, phase: 'listening', level: 0.05 })
   const ok = await startMicCapture()
   if (ok && wantListening) {
+    if (maxTimer) clearTimeout(maxTimer)
     maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
   } else {
     wantListening = false
@@ -200,47 +259,23 @@ function releaseMic(): void {
   }, MIC_STANDBY_MS)
 }
 
-function wav(samples: Float32Array[]): string {
-  const length = samples.reduce((n, s) => n + s.length, 0)
-  const buffer = new ArrayBuffer(44 + length * 2)
-  const view = new DataView(buffer)
-  const text = (at: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)) }
-  text(0, 'RIFF'); view.setUint32(4, 36 + length * 2, true); text(8, 'WAVE')
-  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true)
-  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true)
-  text(36, 'data'); view.setUint32(40, length * 2, true)
-  let at = 44
-  for (const chunk of samples) {
-    for (let i = 0; i < chunk.length; i++, at += 2) {
-      const v = Math.max(-1, Math.min(1, chunk[i]))
-      view.setInt16(at, v < 0 ? v * 0x8000 : v * 0x7fff, true)
-    }
-  }
-  const bytes = new Uint8Array(buffer)
+function wav(samples: Float32Array[], sourceRate = micSampleRate): string {
+  const bytes = wavBytesFromSamples(samples, sourceRate, RATE)
   let binary = ''
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(binary)
 }
 
-function recordingRms(samples: Float32Array[]): number {
-  let sumSq = 0
-  let count = 0
-  for (const chunk of samples) {
-    for (let i = 0; i < chunk.length; i++) {
-      const s = chunk[i]
-      sumSq += s * s
-      count++
-    }
-  }
-  return count > 0 ? Math.sqrt(sumSq / count) : 0
-}
-
 export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text: string; error?: string }> {
   wantListening = false
-  if (state.phase !== 'listening') return { ok: false, text: '', error: 'Not listening' }
+  if (captureOpening) {
+    return { ok: false, text: '', error: 'Mic waking up — hold button slightly longer.' }
+  }
+  if (!capturing && state.phase !== 'listening') return { ok: false, text: '', error: 'Not listening' }
   const heldMs = performance.now() - startedAt
   const recorded = chunks
   chunks = []
+  const sampleRateSnap = micSampleRate
   releaseMic()
   play('listenStop')
   const failTurn = (err: string) => {
@@ -256,7 +291,7 @@ export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text
     return failTurn("Didn't catch speech — speak close to the mic and try again.")
   }
   report({ phase: 'transcribing', level: 0 })
-  const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded) })
+  const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded, sampleRateSnap) })
   const text = heard.data?.text?.trim() ?? ''
   if (!heard.ok || !heard.data?.ok || !text) {
     return failTurn(heard.data?.error || "I didn't catch that. Try again or type below.")
@@ -267,6 +302,7 @@ export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text
 
 export async function stopListening(): Promise<void> {
   wantListening = false
+  if (captureOpening) return
   if (state.phase !== 'listening') return
   const mine = ++turn
   const res = await stopMicCaptureAndTranscribe()
@@ -276,6 +312,41 @@ export async function stopListening(): Promise<void> {
     return
   }
   await ask(res.text, mine)
+}
+
+/** Pre-flight check / live RMS sample for Settings & System hardware diagnostics. */
+export async function probeMicrophone(ms = 900, inputDeviceId?: string): Promise<{ ok: boolean; rms: number; label: string; error?: string }> {
+  try {
+    const stream = await openMicStream(inputDeviceId ?? '')
+    const track = stream.getAudioTracks()[0]
+    const label = track?.label || 'Default Microphone'
+    const ctx = new AudioContext()
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined)
+    const src = ctx.createMediaStreamSource(stream)
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = 256
+    src.connect(analyser)
+    const buf = new Float32Array(analyser.fftSize)
+    let peak = 0
+    const end = performance.now() + Math.max(250, Math.min(2500, ms))
+    await new Promise<void>((resolve) => {
+      const sample = () => {
+        analyser.getFloatTimeDomainData(buf)
+        let s = 0
+        for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]
+        const r = Math.sqrt(s / buf.length)
+        if (r > peak) peak = r
+        if (performance.now() >= end) resolve()
+        else setTimeout(sample, 45)
+      }
+      sample()
+    })
+    stream.getTracks().forEach((t) => t.stop())
+    void ctx.close().catch(() => undefined)
+    return { ok: true, rms: Number(peak.toFixed(4)), label }
+  } catch (err) {
+    return { ok: false, rms: 0, label: '', error: micError(err) }
+  }
 }
 
 let errorResetTimer: ReturnType<typeof setTimeout> | null = null

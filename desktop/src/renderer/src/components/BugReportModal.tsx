@@ -111,8 +111,16 @@ export function BugReportModal({
     setError('')
     setRewardBanner(null)
     void refresh()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [open, onClose])
 
   if (!open) return null
 

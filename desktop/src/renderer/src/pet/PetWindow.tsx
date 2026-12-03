@@ -1,3 +1,4 @@
+import { Riff3D } from './Riff3D'
 /**
  * The pet on the desktop. It lives in its own transparent, always-on-top window that is
  * click-through everywhere except the companion itself.
@@ -13,7 +14,7 @@ import { startStore, useStore } from '@/state/store'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
-import { FuturisticCompanion, Mascot, type Pose } from './Mascot'
+import { FuturisticCompanion, type Pose } from './Mascot'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -24,9 +25,16 @@ const PET_W = 280
 const PET_H = 300
 const DOCK_ZONE = { top: 48, halfWidth: 140 }
 
-type HabitKind = 'look-left' | 'look-right' | 'work' | 'inspect' | 'clean' | 'stretch' | 'walk' | 'sit-chair' | 'teleport' | 'perch'
+type HabitKind = 'check-watch' | 'yawn' | 'groom' | 'paw-tap' | 'ear-twitch' | 'tail-chase' | 'shrug' | 'look-left' | 'look-right' | 'work' | 'inspect' | 'clean' | 'stretch' | 'walk' | 'sit-chair' | 'teleport' | 'perch'
 type Habit = { kind: HabitKind; ms: number; weight: number; cooldownMs: number }
 const HABITS: Habit[] = [
+  { kind: 'check-watch', ms: 3600, weight: 1.4, cooldownMs: 95_000 },
+  { kind: 'yawn', ms: 3800, weight: 1.0, cooldownMs: 120_000 },
+  { kind: 'groom', ms: 4000, weight: 1.4, cooldownMs: 100_000 },
+  { kind: 'paw-tap', ms: 3200, weight: 1.2, cooldownMs: 65_000 },
+  { kind: 'ear-twitch', ms: 2200, weight: 2.0, cooldownMs: 30_000 },
+  { kind: 'tail-chase', ms: 3600, weight: 0.5, cooldownMs: 180_000 },
+  { kind: 'shrug', ms: 2400, weight: 0.8, cooldownMs: 120_000 },
   { kind: 'look-left', ms: 2200, weight: 3.0, cooldownMs: 0 },
   { kind: 'look-right', ms: 2200, weight: 3.0, cooldownMs: 0 },
   { kind: 'work', ms: 5800, weight: 3.0, cooldownMs: 65_000 },
@@ -53,6 +61,8 @@ export function PetWindow() {
   const [guideHandoff, setGuideHandoff] = useState(false)
 
   const busy = useRef(false)
+  const actGeneration = useRef(0)
+  const [mediaMood, setMediaMood] = useState<'music' | 'movie' | null>(null)
   const asleep = useRef(false)
   const dragging = useRef(false)
   const hidingRef = useRef(false)
@@ -133,9 +143,11 @@ export function PetWindow() {
   }, [])
 
   const act = useCallback(async (next: Pose, ms: number) => {
+    const generation = ++actGeneration.current
     busy.current = true
     setPose(next)
     await sleep(ms)
+    if (generation !== actGeneration.current) return
     busy.current = false
     if (!dragging.current) setPose('idle')
   }, [])
@@ -413,6 +425,15 @@ export function PetWindow() {
       while (!stop) {
         await sleep(rand(minGap, maxGap))
         if (stop || paused || busy.current || asleep.current || dragging.current || hidingRef.current || voiceActive || onboarding) continue
+        if (mediaMood === 'music') {
+          const moves: Pose[] = ['dance', 'head-bob', 'air-guitar']
+          await act(moves[Math.floor(Math.random() * moves.length)], 6000)
+          continue
+        }
+        if (mediaMood === 'movie') {
+          await act('watch-movie', 8000)
+          continue
+        }
         const now = Date.now()
         const options = HABITS.filter((h) => now - (lastHabit.current.get(h.kind) ?? 0) >= h.cooldownMs)
         const total = options.reduce((n, h) => n + h.weight, 0)
@@ -433,7 +454,7 @@ export function PetWindow() {
     }
     void loop()
     return () => { stop = true }
-  }, [autonomy, paused, voiceActive, onboarding, walk, teleportOpposite, perchOnActiveWindow, act])
+  }, [autonomy, paused, voiceActive, onboarding, mediaMood, walk, teleportOpposite, perchOnActiveWindow, act])
 
   // ── Click, poke, drag ─────────────────────────────────────────────────────
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -613,8 +634,8 @@ export function PetWindow() {
       res.stage === 'rage' && !res.blocked
         ? 'That is it. Locking Windows in three seconds.'
         : res.stage === 'warning'
-          ? (armed ? 'Two more pokes and I lock your desktop.' : 'Seriously, watch the visor.')
-          : 'Hey! Watch the visor!'
+          ? (armed ? 'Two more pokes and I lock your desktop.' : 'Seriously, watch the whiskers.')
+          : 'Hey! Hands off the ears!'
     void speakPetLine(reply.ok && reply.data?.text ? reply.data.text : fallbackLine)
   }
 
@@ -651,7 +672,7 @@ export function PetWindow() {
               ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#38bdf8'} />
               : compStyle === 'custom'
                 ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#f59e0b'} />
-                : <Mascot pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} />}
+                : <Riff3D pose={cinemaQuiet && !voiceActive && !dragging.current ? 'watch-movie' : pose} mouth={mouth} tilt={tilt} facing={facing} size={156} paused={paused} />}
         </div>
       )}
     </div>

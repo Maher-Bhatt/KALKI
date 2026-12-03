@@ -50,7 +50,7 @@ except Exception as e:
     sys.exit(1)
 
 
-SERVER     = f"http://localhost:{config.PORT}"
+SERVER     = f"http://127.0.0.1:{config.PORT}"
 STOP_WORDS = ["stop", "stop talking", "shut up", "be quiet", "silence",
               "quiet", "shush", "cancel"]
 WAKE_WORDS = [w.lower() for w in config.WAKE_WORDS]

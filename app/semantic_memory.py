@@ -217,34 +217,35 @@ class SemanticMemory:
             return doc["id"]
 
     def update_memory(self, doc_id, text, tags=None, importance=None, memory_type=None, topic=None, metadata=None):
-        """Update an existing memory node."""
+        """Update an existing memory node safely (persist to SQLite before mutating RAM)."""
         try:
             target_id = int(doc_id)
         except (ValueError, TypeError):
             target_id = doc_id
         vector = get_embedding(text)
         with _lock:
-            for doc in self.documents:
+            for idx, doc in enumerate(self.documents):
                 if doc.get("id") == target_id:
-                    doc["text"] = text.strip()
+                    candidate = dict(doc)
+                    candidate["metadata"] = dict(doc.get("metadata") or {}) if metadata is None else (dict(metadata) if isinstance(metadata, dict) else {})
+                    candidate["text"] = text.strip()
                     if tags is not None:
-                        doc["tags"] = tags
+                        candidate["tags"] = list(tags)
                     if importance is not None:
-                        doc["importance"] = importance
+                        candidate["importance"] = importance
                     if memory_type is not None:
-                        doc["type"] = memory_type
+                        candidate["type"] = memory_type
                     if topic is not None:
-                        doc["topic"] = topic
-                    if metadata is not None:
-                        doc["metadata"] = metadata
-                    meta = doc.setdefault("metadata", {})
+                        candidate["topic"] = topic
+                    meta = candidate["metadata"]
                     if not meta.get("sync_id"):
                         meta["sync_id"] = f"mem_{uuid.uuid4().hex[:20]}"
                     if not (isinstance(metadata, dict) and metadata.get("updated_at")):
                         meta["updated_at"] = int(time.time() * 1000)
                     # Re-vectorize if content changed
-                    doc["vector"] = vector
-                    self._persist(doc)
+                    candidate["vector"] = vector
+                    self._persist(candidate)
+                    self.documents[idx] = candidate
                     return True
             return False
 

@@ -69,12 +69,12 @@ export function ActivitiesPage() {
 
   const undo = async (id: number) => {
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; detail?: string }>('/api/activity/undo', { id })
+    const r = await kalki().post<{ ok?: boolean; detail?: string; error?: string }>('/api/activity/undo', { id })
     if (r.ok && r.data?.ok) {
       flash(r.data.detail || 'Action undone')
       void refresh()
     } else {
-      flash(r.data?.detail || 'Could not undo action')
+      flash(r.data?.error || r.data?.detail || 'Could not undo action')
     }
   }
 

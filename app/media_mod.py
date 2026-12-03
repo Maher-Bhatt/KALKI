@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import concurrent.futures
 import json
 import threading
 import urllib.parse
@@ -23,43 +24,40 @@ try:
 except Exception:
     winrt_streams = None
 
-_loop = None
-_loop_lock = threading.Lock()
+_winrt_exec_lock = threading.Lock()
+_winrt_exec: concurrent.futures.ThreadPoolExecutor | None = None
 
 
-def _get_loop():
-    """Return or create a reusable event loop for WinRT async calls."""
-    global _loop
-    if _loop is None or _loop.is_closed():
-        _loop = asyncio.new_event_loop()
+def _get_winrt_executor() -> concurrent.futures.ThreadPoolExecutor:
+    """Single dedicated WinRT worker thread running clean asyncio.run() per call."""
+    global _winrt_exec
+    with _winrt_exec_lock:
+        if _winrt_exec is None:
+            _winrt_exec = concurrent.futures.ThreadPoolExecutor(
+                max_workers=1,
+                thread_name_prefix="kalki-winrt",
+            )
+        return _winrt_exec
+
+
+def _run_coro(coro, timeout: float = 3.0):
+    """Run a WinRT coroutine on a clean isolated event loop without COM/Uvicorn deadlocks."""
+    global _winrt_exec
+
+    def _runner():
+        return asyncio.run(coro)
+
+    fut = _get_winrt_executor().submit(_runner)
+    try:
+        return fut.result(timeout=timeout)
+    except concurrent.futures.TimeoutError:
         try:
-            asyncio.set_event_loop(_loop)
-        except Exception:
-            pass
-    return _loop
-
-
-def _run_coro(coro):
-    """Run a coroutine on the reusable event loop with proper exception recovery."""
-    global _loop
-    _init_com()
-    with _loop_lock:
-        loop = _get_loop()
-        try:
-            return loop.run_until_complete(coro)
-        except Exception:
-            # If the loop crashed or became invalid, recreate it
-            try:
-                if loop and not loop.is_closed():
-                    loop.close()
-            except Exception:
-                pass
-            _loop = asyncio.new_event_loop()
-            try:
-                asyncio.set_event_loop(_loop)
-            except Exception:
-                pass
-            raise
+            coro.close()
+        except Exception as exc:
+            _ = exc
+        with _winrt_exec_lock:
+            _winrt_exec = None
+        raise TimeoutError("WinRT GSMTC call timed out")
 
 
 async def _get_manager():
@@ -68,18 +66,10 @@ async def _get_manager():
     try:
         return await asyncio.wait_for(
             GlobalSystemMediaTransportControlsSessionManager.request_async(),
-            timeout=1.0,
+            timeout=1.5,
         )
     except Exception:
         return None
-
-
-def _init_com():
-    try:
-        import pythoncom
-        pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
-    except Exception:
-        pass
 
 
 def _press_key(key):
@@ -292,11 +282,10 @@ async def _read_thumbnail(thumb_obj):
         return None
 
 
-async def _async_get_all_info():
-    """Single coroutine to retrieve manager, session, media properties, and thumbnail."""
-    manager = await _get_manager()
+def _select_best_session(manager):
+    """Pick the highest-priority GSMTC session (actively playing dedicated player first)."""
     if not manager:
-        return None, None, None, None
+        return None
     session = manager.get_current_session()
 
     def _session_score(sess):
@@ -307,7 +296,9 @@ async def _async_get_all_info():
         except Exception:
             st = 0
         playing_score = 2 if st == 4 else (1 if st == 5 else 0)
-        dedicated = 1 if any(k in aumid for k in ("applemusic", "apple", "spotify", "itunes", "tidal", "deezer", "amazon", "vlc", "foobar", "zunemusic")) else 0
+        dedicated = 1 if any(
+            k in aumid for k in ("applemusic", "apple", "spotify", "itunes", "tidal", "deezer", "amazon", "vlc", "foobar", "zunemusic")
+        ) else 0
         return (playing_score, dedicated)
 
     try:
@@ -320,35 +311,80 @@ async def _async_get_all_info():
                     session = best
     except Exception as exc:
         _ = exc
+    return session
+
+
+async def _async_get_all_info():
+    """Retrieve best active session summary without performing synchronous HTTP inside WinRT thread."""
+    manager = await _get_manager()
+    if not manager:
+        return None
+    session = _select_best_session(manager)
     if not session:
-        return None, None, None, None
+        return None
 
     props = None
     try:
-        props = await asyncio.wait_for(session.try_get_media_properties_async(), timeout=1.0)
+        props = await asyncio.wait_for(session.try_get_media_properties_async(), timeout=1.5)
     except Exception:
         props = None
 
     thumb = None
     if props and getattr(props, "thumbnail", None):
         thumb = await _read_thumbnail(props.thumbnail)
-    if not thumb and props and props.title and props.title != "Unknown":
-        thumb = _fetch_online_artwork(props.title, getattr(props, "artist", "") or "")
 
-    return manager, session, props, thumb
+    title = props.title if props and props.title else "Unknown"
+    artist = props.artist if props and props.artist else ""
+    aumid = getattr(session, "source_app_user_model_id", "") or ""
+    status_num = 0
+    try:
+        info = session.get_playback_info()
+        status_num = info.playback_status if info else 0
+    except Exception as exc:
+        _ = exc
+
+    position = 0.0
+    duration = 0.0
+    try:
+        tl = session.get_timeline_properties()
+        if tl:
+            def _to_sec(val):
+                if val is None:
+                    return 0.0
+                if hasattr(val, "total_seconds"):
+                    return float(val.total_seconds())
+                if isinstance(val, (int, float)):
+                    return float(val)
+                return 0.0
+
+            position = round(_to_sec(getattr(tl, "position", None)), 1)
+            duration = round(_to_sec(getattr(tl, "end_time", None)), 1)
+            if duration <= 0:
+                duration = round(_to_sec(getattr(tl, "max_seek_time", None)), 1)
+    except Exception as exc:
+        _ = exc
+
+    return {
+        "title": title,
+        "artist": artist,
+        "aumid": aumid,
+        "status_num": status_num,
+        "thumbnail": thumb,
+        "position": position,
+        "duration": duration,
+    }
 
 
 def now_playing():
     if not _winrt_available:
         return "Nothing playing"
     try:
-        _, session, props, _ = _run_coro(_async_get_all_info())
-        if not session:
+        snap = _run_coro(_async_get_all_info())
+        if not snap:
             return "Nothing playing"
-        title = props.title if props and props.title else "Unknown"
-        artist = props.artist if props and props.artist else "Unknown"
-        info = session.get_playback_info()
-        status_num = info.playback_status if info else 0
+        title = snap["title"] or "Unknown"
+        artist = snap["artist"] or "Unknown"
+        status_num = snap["status_num"]
         status = "Playing" if status_num == 4 else "Paused" if status_num == 5 else "Stopped"
         return f"{title} by {artist} ({status})"
     except Exception:
@@ -359,17 +395,17 @@ async def _async_action(action_name: str):
     manager = await _get_manager()
     if not manager:
         return False
-    session = manager.get_current_session()
+    session = _select_best_session(manager)
     if not session:
         return False
     if action_name == "play":
-        await asyncio.wait_for(session.try_play_async(), timeout=1.0)
+        await asyncio.wait_for(session.try_play_async(), timeout=1.5)
     elif action_name == "pause":
-        await asyncio.wait_for(session.try_pause_async(), timeout=1.0)
+        await asyncio.wait_for(session.try_pause_async(), timeout=1.5)
     elif action_name == "next":
-        await asyncio.wait_for(session.try_skip_next_async(), timeout=1.0)
+        await asyncio.wait_for(session.try_skip_next_async(), timeout=1.5)
     elif action_name == "prev":
-        await asyncio.wait_for(session.try_skip_previous_async(), timeout=1.0)
+        await asyncio.wait_for(session.try_skip_previous_async(), timeout=1.5)
     return True
 
 
@@ -378,8 +414,8 @@ def play():
         try:
             if _run_coro(_async_action("play")):
                 return "Played."
-        except Exception:
-            pass
+        except Exception as exc:
+            _ = exc
     _press_key("playpause")
     return "Played."
 
@@ -671,8 +707,8 @@ def pause():
         try:
             if _run_coro(_async_action("pause")):
                 return "Paused."
-        except Exception:
-            pass
+        except Exception as exc:
+            _ = exc
     _press_key("playpause")
     return "Paused."
 
@@ -682,8 +718,8 @@ def next_track():
         try:
             if _run_coro(_async_action("next")):
                 return "Skipped to next track."
-        except Exception:
-            pass
+        except Exception as exc:
+            _ = exc
     _press_key("nexttrack")
     return "Skipped to next track."
 
@@ -693,8 +729,8 @@ def prev_track():
         try:
             if _run_coro(_async_action("prev")):
                 return "Skipped to previous track."
-        except Exception:
-            pass
+        except Exception as exc:
+            _ = exc
     _press_key("prevtrack")
     return "Skipped to previous track."
 
@@ -704,6 +740,70 @@ _LAST_MEDIA_CACHE: dict = {}
 
 def last_cached_media() -> dict:
     return dict(_LAST_MEDIA_CACHE)
+
+
+def wasapi_active_sessions() -> list[dict]:
+    """Best-effort list of active WASAPI audio sessions via pycaw."""
+    out: list[dict] = []
+    try:
+        from pycaw.pycaw import AudioUtilities, AudioSessionState
+        import comtypes
+        try:
+            comtypes.CoInitialize()
+        except Exception as exc:
+            _ = exc
+        for s in AudioUtilities.GetAllSessions() or []:
+            try:
+                if s.State == AudioSessionState.Active:
+                    proc = s.Process
+                    name = (proc.name() if proc else "") or "System"
+                    if name.lower().startswith("kalki"):
+                        continue
+                    vol = round(float(s.SimpleAudioVolume.GetMasterVolume()) * 100) if s.SimpleAudioVolume else 100
+                    out.append({"name": name, "volume": vol})
+            except Exception:
+                continue
+    except Exception as exc:
+        _ = exc
+    return out
+
+
+async def _async_sessions_summary() -> list[dict]:
+    manager = await _get_manager()
+    if not manager:
+        return []
+    out: list[dict] = []
+    for s in list(manager.get_sessions() or []):
+        try:
+            aumid = getattr(s, "source_app_user_model_id", "") or ""
+            info = s.get_playback_info()
+            st_num = info.playback_status if info else 0
+            st = "Playing" if st_num == 4 else "Paused" if st_num == 5 else "Stopped"
+            meta = _classify_media_context(aumid)
+            out.append({"aumid": aumid, "source": meta["source"], "status": st})
+        except Exception:
+            continue
+    return out
+
+
+def get_sessions_summary() -> dict:
+    sessions: list[dict] = []
+    if _winrt_available:
+        try:
+            sessions = _run_coro(_async_sessions_summary()) or []
+        except Exception:
+            sessions = []
+    wasapi = wasapi_active_sessions()
+    playing = next((s for s in sessions if s.get("status") == "Playing"), sessions[0] if sessions else None)
+    return {
+        "supported": _winrt_available,
+        "winrtAvailable": _winrt_available,
+        "sessions": sessions,
+        "wasapiActive": wasapi,
+        "activeCount": len(sessions) if sessions else len(wasapi),
+        "activeTitle": (playing or {}).get("title") or "",
+        "activeSource": (playing or {}).get("source") or (wasapi[0] if wasapi else ""),
+    }
 
 
 def now_playing_json():
@@ -725,48 +825,28 @@ def now_playing_json():
         _LAST_MEDIA_CACHE.clear()
         return empty_res
     try:
-        _, session, props, thumbnail = _run_coro(_async_get_all_info())
-        if not session:
+        snap = _run_coro(_async_get_all_info())
+        if not snap:
             _LAST_MEDIA_CACHE.clear()
             return empty_res
 
-        title = props.title if props and props.title else "Unknown"
-        artist = props.artist if props and props.artist else ""
+        title = snap.get("title") or "Unknown"
+        artist = snap.get("artist") or ""
+        thumbnail = snap.get("thumbnail")
+        position = float(snap.get("position") or 0.0)
+        duration = float(snap.get("duration") or 0.0)
+        aumid = snap.get("aumid") or ""
+        status_num = int(snap.get("status_num") or 0)
 
-        position = 0.0
-        duration = 0.0
-        try:
-            tl = session.get_timeline_properties()
-            if tl:
-                def _to_sec(val):
-                    if val is None:
-                        return 0.0
-                    if hasattr(val, "total_seconds"):
-                        return float(val.total_seconds())
-                    if isinstance(val, (int, float)):
-                        return float(val)
-                    return 0.0
-
-                position = round(_to_sec(getattr(tl, "position", None)), 1)
-                duration = round(_to_sec(getattr(tl, "end_time", None)), 1)
-                if duration <= 0:
-                    duration = round(_to_sec(getattr(tl, "max_seek_time", None)), 1)
-        except Exception:
-            pass
-
-        aumid = getattr(session, "source_app_user_model_id", "") or ""
         meta = _classify_media_context(aumid, title, artist, duration=duration)
         source = meta["source"]
 
-        # Fallback to online artwork only for music/audio when confidence isn't low browser video
+        # Fallback to online artwork only for music/audio when WinRT had no thumbnail
         if not thumbnail and title and title.strip().lower() not in ("unknown", "nothing playing", "no media"):
             if meta["mediaKind"] == "audio":
                 thumbnail = _fetch_online_artwork(title, artist)
 
-        info = session.get_playback_info()
-        status_num = info.playback_status if info else 0
         status = "Playing" if status_num == 4 else "Paused" if status_num == 5 else "Stopped"
-
         reply = f"{title} by {artist} ({status})" if artist else f"{title} ({status})"
 
         out = {
@@ -788,3 +868,38 @@ def now_playing_json():
         return out
     except Exception:
         return empty_res
+
+
+_watcher_started = False
+_watcher_lock = threading.Lock()
+
+
+def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
+    """Publish instant UI updates whenever playback status, track, or source changes."""
+    global _watcher_started
+    with _watcher_lock:
+        if _watcher_started:
+            return
+        _watcher_started = True
+
+    def _poll():
+        last_sig = None
+        while True:
+            try:
+                cur = now_playing_json()
+                sig = (
+                    cur.get("status"),
+                    cur.get("title"),
+                    cur.get("artist"),
+                    cur.get("source"),
+                    cur.get("mediaKind"),
+                    cur.get("confidence"),
+                )
+                if sig != last_sig:
+                    last_sig = sig
+                    on_change_cb(cur)
+            except Exception as exc:
+                _ = exc
+            threading.Event().wait(interval_sec)
+
+    threading.Thread(target=_poll, daemon=True, name="media-watcher").start()

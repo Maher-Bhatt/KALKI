@@ -112,14 +112,24 @@ export async function accountFetch<T = unknown>(path: string, init: RequestInit 
   return { status: res.status, data }
 }
 
+let pendingProfilePatch: Partial<Profile> | null = null
+
 /** Ask the account site who we are. Offline? Keep the last known user. */
 async function refreshUser(): Promise<void> {
   try {
+    if (pendingProfilePatch && stored) {
+      const pr = await accountFetch<{ profile?: Profile }>('/api/desktop/profile', {
+        method: 'POST',
+        body: JSON.stringify(pendingProfilePatch),
+      }).catch(() => null)
+      if (pr && pr.status === 200) pendingProfilePatch = null
+    }
     const r = await accountFetch<User>('/api/desktop/me')
     if (r.status === 200 && r.data) {
       save({ ...stored!, user: r.data })
       set({ phase: 'signedIn', user: r.data })
     } else if (r.status === 401 || r.status === 404) {
+      pendingProfilePatch = null
       save(null)
       set({ phase: 'signedOut', error: r.status === 404 ? 'That account no longer exists.' : undefined })
     } else if (stored?.user) {
@@ -177,34 +187,49 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
     return true
   }
   try {
-    stored = null
-    const r = await accountFetch<{ token?: string; expiresAt?: number; error?: string }>('/api/desktop/token', {
-      method: 'POST', body: JSON.stringify({ code, verifier: mine.verifier }),
+    const prevStored = stored
+    const base = ACCOUNT_URL
+    const raw = await fetch(`${base}/api/desktop/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, verifier: mine.verifier }),
     })
-    if (r.status !== 200 || !r.data?.token || !r.data.expiresAt) {
-      set({ phase: 'signedOut', error: r.data?.error || "Sign-in didn't finish. Please try again." })
+    let data: { token?: string; expiresAt?: number; error?: string } | null = null
+    try { data = (await raw.json()) as { token?: string; expiresAt?: number; error?: string } } catch { /* empty */ }
+    if (raw.status !== 200 || !data?.token || !data.expiresAt) {
+      if (prevStored?.user) {
+        set({ phase: 'signedIn', user: prevStored.user, offline: state.phase === 'signedIn' ? state.offline : undefined })
+      } else {
+        set({ phase: 'signedOut', error: data?.error || "Sign-in didn't finish. Please try again." })
+      }
       return true
     }
-    save({ token: r.data.token, expiresAt: r.data.expiresAt })
+    save({ token: data.token, expiresAt: data.expiresAt })
     await refreshUser()
   } catch {
-    set({ phase: 'signedOut', error: "Can't reach KALKI's account service. Check your internet and try again." })
+    if (stored?.user) set({ phase: 'signedIn', user: stored.user, offline: true })
+    else set({ phase: 'signedOut', error: "Can't reach KALKI's account service. Check your internet and try again." })
   }
   return true
 }
 
-/** Save profile fields with the account. Quietly does nothing when signed out or offline. */
+/** Save profile fields with the account; queues locally on transient offline failure. */
 export async function saveProfile(patch: Partial<Profile>): Promise<Profile | null> {
   if (!stored || state.phase !== 'signedIn') return null
+  pendingProfilePatch = { ...(pendingProfilePatch ?? {}), ...patch }
   try {
-    const r = await accountFetch<{ profile?: Profile }>('/api/desktop/profile', { method: 'POST', body: JSON.stringify(patch) })
+    const r = await accountFetch<{ profile?: Profile }>('/api/desktop/profile', {
+      method: 'POST',
+      body: JSON.stringify(pendingProfilePatch),
+    })
     if (r.status === 200 && r.data?.profile) {
+      pendingProfilePatch = null
       const user = { ...state.user, profile: r.data.profile }
       save({ ...stored, user })
       set({ phase: 'signedIn', user })
       return r.data.profile
     }
-  } catch { /* offline: try again next time something changes */ }
+  } catch { /* queued in pendingProfilePatch for next online refresh */ }
   return null
 }
 

@@ -65,30 +65,35 @@ export async function POST(request: Request) {
   const day = todayKey();
   const lastRole = messages[messages.length - 1]?.role;
   const isToolContinuation = body.toolContinuation === true && lastRole === "tool";
-  if (isToolContinuation) {
-    const q = await getQuota(userId);
-    if (q.tokensUsed >= q.tokensLimit) {
-      return Response.json(
-        {
-          error: `You've reached today's free limit (${q.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
-          code: "QUOTA_EXCEEDED",
-          quota: q,
-        },
-        { status: 429, headers: { "Cache-Control": "no-store" } },
-      );
+  try {
+    if (isToolContinuation) {
+      const q = await getQuota(userId);
+      if (q.tokensUsed >= q.tokensLimit) {
+        return Response.json(
+          {
+            error: `You've reached today's free limit (${q.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
+            code: "QUOTA_EXCEEDED",
+            quota: q,
+          },
+          { status: 429, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    } else {
+      const quota = await consumeQuota(userId, "chat");
+      if (!quota.ok) {
+        return Response.json(
+          {
+            error: `You've reached today's free limit (${quota.quota.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
+            code: "QUOTA_EXCEEDED",
+            quota: quota.quota,
+          },
+          { status: 429, headers: { "Cache-Control": "no-store" } },
+        );
+      }
     }
-  } else {
-    const quota = await consumeQuota(userId, "chat");
-    if (!quota.ok) {
-      return Response.json(
-        {
-          error: `You've reached today's free limit (${quota.quota.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
-          code: "QUOTA_EXCEEDED",
-          quota: quota.quota,
-        },
-        { status: 429, headers: { "Cache-Control": "no-store" } },
-      );
-    }
+  } catch (err) {
+    console.error("chat quota lookup failed:", err instanceof Error ? err.message : err);
+    return Response.json({ error: "Quota service is temporarily unavailable." }, { status: 503 });
   }
 
   const maxTokens =

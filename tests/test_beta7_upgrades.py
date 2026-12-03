@@ -107,7 +107,8 @@ class TestBeta7Upgrades(unittest.TestCase):
         self.assertIn("scheduleErrorReset", voice_ts)
         self.assertNotIn("0 24px 58px", notch_css)
         self.assertIn("mascot-laptop", mascot_tsx)
-        self.assertIn("mk-bot-visor", mascot_tsx)
+        self.assertIn("mk-cat-coat", mascot_tsx)
+        self.assertIn("mascot-tail", mascot_tsx)
         self.assertIn("drawRibbon", orb_tsx)
         self.assertIn('KALKI_ELECTRON_HOST', server_py)
 

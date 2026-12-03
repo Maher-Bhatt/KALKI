@@ -252,3 +252,14 @@
 [data-low-end='true'] .mascot {
   filter: none !important;
 }
+
+/* Riff uses one actor rig across desktop and docked head views. */
+.riff-cat .mascot-ear-l, .riff-cat .mascot-ear-r {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.pose-idle.riff-cat .mascot-ear-r { animation: riff-ear-flick 9s ease-in-out infinite; }
+@keyframes riff-ear-flick { 0%, 88%, 100% { transform: rotate(0); } 91% { transform: rotate(12deg); } 95% { transform: rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .mascot *, .mascot { animation: none !important; transition: none !important; }
+}

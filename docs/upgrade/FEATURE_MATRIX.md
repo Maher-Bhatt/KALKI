@@ -1,5 +1,7 @@
 # KALKI closed beta feature matrix
 
+> Historical evidence. The active consolidated execution plan is [MASTER_PLAN.md](MASTER_PLAN.md).
+
 Baseline for `main` at `351b3bf`, 2026-12-03. A row covers the scope named in its first column. Automated evidence does not certify live Windows or cloud behavior.
 
 | Area | Status | Current evidence and remaining check |

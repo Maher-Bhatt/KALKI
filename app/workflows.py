@@ -5,11 +5,15 @@ KALKI workflow modes — single-phrase action chains.
 import os
 import re
 import json
+import logging
 import subprocess
+import threading
 import webbrowser
 
 import safe_json
 
+_log = logging.getLogger("kalki.workflows")
+_custom_lock = threading.RLock()
 ACTIVE_STATE = None
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -182,6 +186,21 @@ def list_modes():
     return list(MODES.keys())
 
 
+def canonical_mode_name(raw: str) -> str:
+    """Resolve user/alias routine identifier to a canonical MODES key or return ''."""
+    t = str(raw or "").lower().strip()
+    if not t:
+        return ""
+    if t in MODES:
+        return t
+    if f"{t} mode" in MODES:
+        return f"{t} mode"
+    if t.endswith(" mode") and t[:-5].strip() in MODES:
+        return t[:-5].strip()
+    matched = find_mode(t)
+    return matched or ""
+
+
 # Common Google STT mishearings + casual aliases per mode.
 # Lowercase. Checked as substring.
 MODE_ALIASES = {
@@ -203,58 +222,76 @@ MODE_ALIASES = {
 }
 
 def load_custom_routines():
-    try:
-        for mode, details in safe_json.read_json(CUSTOM_ROUTINES_PATH, {}).items():
-            # details contains "actions" and "aliases"
-            MODES[mode] = [tuple(action) for action in details.get("actions", [])]
-            MODE_ALIASES[mode] = details.get("aliases", [])
-    except (OSError, AttributeError, TypeError) as e:
-        print(f"Error loading custom routines: {e}")
+    with _custom_lock:
+        try:
+            for mode, details in safe_json.read_json(CUSTOM_ROUTINES_PATH, {}).items():
+                # details contains "actions" and "aliases"
+                MODES[mode] = [tuple(action) for action in details.get("actions", [])]
+                MODE_ALIASES[mode] = details.get("aliases", [])
+        except (OSError, AttributeError, TypeError) as e:
+            _log.error("Error loading custom routines: %s", e)
 
 load_custom_routines()
 
+_BUILTIN_MODES = frozenset(k for k in MODES.keys() if k not in safe_json.read_json(CUSTOM_ROUTINES_PATH, {}))
+
+
 def add_custom_routine(name, actions, aliases=None):
-    """Save a custom routine dynamically."""
-    name = name.lower().strip()
+    """Save a custom routine dynamically (thread-safe; never overwrites built-ins)."""
+    clean = str(name or "").lower().strip()
+    if not clean:
+        raise ValueError("Routine name cannot be empty.")
+    if clean in _BUILTIN_MODES:
+        raise ValueError(f"Cannot overwrite built-in routine '{clean}'. Duplicate it under a new name instead.")
     if not aliases:
         aliases = []
-    
-    # A locked file raises here, so saving can't overwrite routines it never read.
-    data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
-    data[name] = {
-        "actions": actions,
-        "aliases": aliases
-    }
-    safe_json.write_json(CUSTOM_ROUTINES_PATH, data)
-        
-    MODES[name] = [tuple(action) for action in actions]
-    MODE_ALIASES[name] = aliases
+
+    with _custom_lock:
+        # A locked file raises here, so saving can't overwrite routines it never read.
+        data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
+        data[clean] = {
+            "actions": actions,
+            "aliases": aliases
+        }
+        safe_json.write_json(CUSTOM_ROUTINES_PATH, data)
+
+        MODES[clean] = [tuple(action) for action in actions]
+        MODE_ALIASES[clean] = aliases
 
 
 def is_custom_routine(name):
     """True when routine name is stored in custom_routines.json."""
     clean = str(name or "").lower().strip()
-    data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
-    return isinstance(data, dict) and clean in data
+    with _custom_lock:
+        data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
+        return isinstance(data, dict) and clean in data
 
 
 def delete_custom_routine(name):
     """Remove a user-created custom routine from disk and active memory."""
     clean = str(name or "").lower().strip()
-    data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
-    if not isinstance(data, dict) or clean not in data:
-        return False
-    del data[clean]
-    safe_json.write_json(CUSTOM_ROUTINES_PATH, data)
-    MODES.pop(clean, None)
-    MODE_ALIASES.pop(clean, None)
-    return True
+    with _custom_lock:
+        data = safe_json.read_json(CUSTOM_ROUTINES_PATH, {})
+        if not isinstance(data, dict) or clean not in data:
+            return False
+        del data[clean]
+        safe_json.write_json(CUSTOM_ROUTINES_PATH, data)
+        MODES.pop(clean, None)
+        MODE_ALIASES.pop(clean, None)
+        return True
 
 def find_mode(text):
-    """Match a mode from natural-language text. Handles mishearings."""
+    """Match a mode from natural-language text or enabled saved voice triggers."""
     if not text:
         return None
     t = text.lower().strip()
+    try:
+        import scheduler_mod
+        trig = scheduler_mod.find_voice_trigger(t, stamp_run=True)
+        if trig and trig.get("routineName") in MODES:
+            return trig["routineName"]
+    except Exception as exc:
+        _log.debug("voice trigger lookup skipped: %s", exc)
     # 1) Exact mode name appears in text
     for mode in MODES.keys():
         if mode in t:
@@ -350,6 +387,8 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 except Exception as e:
                     detail = f"couldn't kill {args[0]}: {e}"
                     step_entry["status"] = "failed"
+                    run_status = "failed"
+                    err_msg = detail
                 log.append(detail)
                 step_entry["detail"] = detail
 
@@ -400,7 +439,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 step_entry["detail"] = detail
 
             elif action in ("wait_seconds", "delay"):
-                secs = max(1, min(30, int(args[0]) if args else 2))
+                secs = max(1, min(120, int(args[0]) if args else 2))
                 _time.sleep(secs)
                 detail = f"waited {secs}s"
                 log.append(detail)
@@ -462,6 +501,7 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
         step_records.append(step_entry)
 
     dur_ms = int((_time.perf_counter() - t0) * 1000)
+    persist_err = ""
     try:
         import scheduler_mod
         scheduler_mod.record_run(
@@ -472,11 +512,17 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
             error=err_msg,
             duration_ms=dur_ms,
             started_at=started_ts,
+            raise_on_error=True,
         )
     except Exception as exc:
-        _ = exc
+        persist_err = f"History could not be saved: {exc}"
+        _log.error("run_mode(%s) failed to record run history: %s", mode_name, exc)
 
-    return {"ok": run_status == "completed", "mode": mode_name, "log": log, "steps": step_records, "error": err_msg}
+    out = {"ok": run_status == "completed", "mode": mode_name, "log": log, "steps": step_records, "error": err_msg}
+    if persist_err:
+        out["historyPersisted"] = False
+        out["persistError"] = persist_err
+    return out
 
 
 def get_custom_routines():

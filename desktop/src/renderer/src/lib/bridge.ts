@@ -310,6 +310,17 @@ interface KalkiBridge {
     ask(id: string, body: unknown): Promise<{ ok: boolean; reply: string; error?: string }>
     stop(id?: string): Promise<boolean>
     speak?(text: string): Promise<Uint8Array | null>
+    diag?(): Promise<{
+      uiohookStarted: boolean
+      win32FallbackActive: boolean
+      boundKey: TalkKey | null
+      uipiBlocked: boolean
+      lastEventAt: number
+      lastPollAt: number
+      isDown: boolean
+      voicePhase: string
+      notchReady: boolean
+    }>
     onToken(fn: (ev: { id: string; token: string }) => void): () => void
     onState(fn: (s: VoiceState) => void): () => void
     onSay?(fn: (text: string) => void): () => void

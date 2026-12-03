@@ -116,6 +116,7 @@ const oversized = new Map<string, number>()
 const safeUserId = (userId: string): string => userId.replace(/[^A-Za-z0-9_-]/g, '_')
 const syncFile = (userId: string): string => join(app.getPath('userData'), `sync-${safeUserId(userId)}.json`)
 const ownersFile = (): string => join(app.getPath('userData'), 'sync-owners.json')
+const memOwnersFile = (): string => join(app.getPath('userData'), 'sync-mem-owners.json')
 
 function writeAtomic(file: string, data: unknown): void {
   const tmp = `${file}.tmp`
@@ -149,8 +150,7 @@ function loadSyncFile(userId: string): AccountSyncFile {
   }
 }
 
-function loadOwners(): Record<string, string> {
-  const path = ownersFile()
+function loadOwnersFrom(path: string): Record<string, string> {
   if (!existsSync(path)) return {}
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
@@ -164,6 +164,10 @@ function loadOwners(): Record<string, string> {
   } catch {
     return {}
   }
+}
+
+function loadOwners(): Record<string, string> {
+  return loadOwnersFrom(ownersFile())
 }
 
 function setState(next: SyncState): SyncState {
@@ -300,42 +304,72 @@ async function syncMemoriesPass(
   sidecar: Sidecar,
   syncData: AccountSyncFile,
   session: number,
-): Promise<void> {
+): Promise<{ ok: boolean; error?: string; offline?: boolean }> {
   syncData.memCursor ??= 0
   syncData.memKnown ??= {}
+  const memOwners = loadOwnersFrom(memOwnersFile())
+  const dirtyOwners: Record<string, string> = {}
+  const deletedOwners = new Set<string>()
+  const flushMemOwners = () => {
+    const fresh = loadOwnersFrom(memOwnersFile())
+    for (const delId of deletedOwners) {
+      if (fresh[delId] === userId) delete fresh[delId]
+    }
+    Object.assign(fresh, dirtyOwners)
+    writeAtomic(memOwnersFile(), fresh)
+  }
 
   // 1) Pull changed memories from cloud
   let more = true
   while (more) {
-    if (!stillSignedIn(userId, session)) return
+    if (!stillSignedIn(userId, session)) return { ok: true }
     let res: { status: number; data: MemoryPullResponse | null }
     try {
       res = await accountFetch<MemoryPullResponse>(`/api/desktop/memories?after=${syncData.memCursor}`)
     } catch {
-      return
+      return { ok: false, offline: true, error: 'Memory sync unreachable.' }
     }
-    if (res.status !== 200 || !res.data || !Array.isArray(res.data.memories)) return
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, error: 'Sign in again to sync memories.' }
+    }
+    if (res.status !== 200 || !res.data || !Array.isArray(res.data.memories)) {
+      return { ok: false, offline: res.status >= 500, error: res.data?.error || 'Memory sync pull failed.' }
+    }
     if (res.data.memories.length > 0) {
-      const applied = await sidecar.request('POST', '/api/memory/sync_apply', { items: res.data.memories })
-      if (!applied.ok) return
-      for (const item of res.data.memories) {
-        if (!item || typeof item.id !== 'string' || typeof item.updatedAt !== 'number') continue
-        if (item.deleted) delete syncData.memKnown[item.id]
-        else syncData.memKnown[item.id] = Math.max(syncData.memKnown[item.id] ?? 0, item.updatedAt)
+      const ownedOrNew = res.data.memories.filter((item) => !memOwners[item.id] || memOwners[item.id] === userId)
+      if (ownedOrNew.length > 0) {
+        const applied = await sidecar.request('POST', '/api/memory/sync_apply', { items: ownedOrNew })
+        if (!applied.ok) return { ok: false, error: 'Failed to apply synced memories locally.' }
+        for (const item of ownedOrNew) {
+          if (!item || typeof item.id !== 'string' || typeof item.updatedAt !== 'number') continue
+          if (item.deleted) {
+            delete syncData.memKnown[item.id]
+            delete memOwners[item.id]
+            deletedOwners.add(item.id)
+          } else {
+            syncData.memKnown[item.id] = Math.max(syncData.memKnown[item.id] ?? 0, item.updatedAt)
+            memOwners[item.id] = userId
+            dirtyOwners[item.id] = userId
+            deletedOwners.delete(item.id)
+          }
+        }
       }
     }
     if (typeof res.data.cursor === 'number' && Number.isFinite(res.data.cursor) && res.data.cursor > syncData.memCursor) {
       syncData.memCursor = res.data.cursor
     }
     writeAtomic(syncFile(userId), syncData)
+    flushMemOwners()
     more = res.data.more === true
   }
 
-  // 2) Push new/edited/deleted local memories
-  if (!stillSignedIn(userId, session)) return
+  // 2) Push new/edited/deleted local memories owned by this account
+  if (!stillSignedIn(userId, session)) return { ok: true }
   const snap = await sidecar.request('POST', '/api/memory/sync_snapshot', {})
   const localList = (snap.data as { memories?: unknown } | null)?.memories
-  if (!snap.ok || !Array.isArray(localList)) return
+  if (!snap.ok || !Array.isArray(localList)) {
+    return { ok: false, error: "Couldn't read local memories for sync." }
+  }
 
   const valid = localList.filter(
     (m): m is LocalMemoryRecord => !!m && typeof m === 'object' && typeof (m as LocalMemoryRecord).id === 'string' && typeof (m as LocalMemoryRecord).updatedAt === 'number',
@@ -343,17 +377,18 @@ async function syncMemoriesPass(
   const localIds = new Set(valid.map((m) => m.id))
   const toPush: Array<{ id: string; updatedAt: number; deleted?: boolean; memory?: LocalMemoryRecord }> = []
   for (const m of valid) {
+    if (memOwners[m.id] && memOwners[m.id] !== userId) continue
     if (m.updatedAt > (syncData.memKnown[m.id] ?? 0)) {
       toPush.push({ id: m.id, updatedAt: m.updatedAt, memory: m })
     }
   }
   for (const [id, prevTs] of Object.entries(syncData.memKnown)) {
-    if (!localIds.has(id)) {
+    if (!localIds.has(id) && (!memOwners[id] || memOwners[id] === userId)) {
       toPush.push({ id, deleted: true, updatedAt: Math.max(Date.now(), prevTs + 1) })
     }
   }
   for (let i = 0; i < toPush.length; i += BATCH_SIZE) {
-    if (!stillSignedIn(userId, session)) return
+    if (!stillSignedIn(userId, session)) return { ok: true }
     const batch = toPush.slice(i, i + BATCH_SIZE)
     let res: { status: number; data: PushResponse | null }
     try {
@@ -362,17 +397,32 @@ async function syncMemoriesPass(
         body: JSON.stringify({ memories: batch }),
       })
     } catch {
-      return
+      return { ok: false, offline: true, error: 'Memory sync unreachable.' }
     }
-    if (res.status !== 200 || !res.data) return
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, error: 'Sign in again to sync memories.' }
+    }
+    if (res.status !== 200 || !res.data) {
+      return { ok: false, offline: res.status >= 500, error: res.data?.error || 'Memory sync push failed.' }
+    }
     const skipped = new Set(Array.isArray(res.data.skipped) ? res.data.skipped : [])
     for (const item of batch) {
       if (skipped.has(item.id)) continue
-      if (item.deleted) delete syncData.memKnown[item.id]
-      else syncData.memKnown[item.id] = item.updatedAt
+      if (item.deleted) {
+        delete syncData.memKnown[item.id]
+        delete memOwners[item.id]
+        deletedOwners.add(item.id)
+      } else {
+        syncData.memKnown[item.id] = item.updatedAt
+        memOwners[item.id] = userId
+        dirtyOwners[item.id] = userId
+        deletedOwners.delete(item.id)
+      }
     }
     writeAtomic(syncFile(userId), syncData)
+    flushMemOwners()
   }
+  return { ok: true }
 }
 
 async function runPass(): Promise<SyncState> {
@@ -385,9 +435,20 @@ async function runPass(): Promise<SyncState> {
   const isFirstSync = !existsSync(syncFile(userId))
   const syncData = loadSyncFile(userId)
   const owners = loadOwners()
+  const deletedThreadOwners = new Set<string>()
+  const dirtyThreadOwners: Record<string, string> = {}
   const prevSyncedAt = state.lastSyncedAt ?? syncData.lastSyncedAt
   const prevNotice = state.notice
   let claimedLegacy = 0
+
+  const flushThreadOwners = () => {
+    const freshOwners = loadOwners()
+    for (const delId of deletedThreadOwners) {
+      if (freshOwners[delId] === userId) delete freshOwners[delId]
+    }
+    Object.assign(freshOwners, dirtyThreadOwners)
+    writeAtomic(ownersFile(), freshOwners)
+  }
 
   if (!(await waitForSidecar(sidecar))) {
     return stillSignedIn(userId, session) ? state : setState({ phase: 'idle', lastSyncedAt: null })
@@ -441,7 +502,10 @@ async function runPass(): Promise<SyncState> {
             localMap.delete(item.id)
           }
           delete syncData.known[item.id]
-          if (owners[item.id] === userId) delete owners[item.id]
+          if (owners[item.id] === userId) {
+            delete owners[item.id]
+            deletedThreadOwners.add(item.id)
+          }
         }
       } else if (item.thread && typeof item.thread === 'object') {
         if (owners[item.id] && owners[item.id] !== userId) continue
@@ -452,9 +516,15 @@ async function runPass(): Promise<SyncState> {
           localMap.set(item.id, item.updatedAt)
           syncData.known[item.id] = item.updatedAt
           owners[item.id] = userId
+          dirtyThreadOwners[item.id] = userId
+          deletedThreadOwners.delete(item.id)
         } else {
           syncData.known[item.id] = Math.max(knownAt ?? 0, item.updatedAt)
-          if (!owners[item.id]) owners[item.id] = userId
+          if (!owners[item.id]) {
+            owners[item.id] = userId
+            dirtyThreadOwners[item.id] = userId
+            deletedThreadOwners.delete(item.id)
+          }
         }
       }
     }
@@ -463,9 +533,7 @@ async function runPass(): Promise<SyncState> {
       syncData.cursor = res.data.cursor
     }
     writeAtomic(syncFile(userId), syncData)
-    const freshOwners = loadOwners()
-    Object.assign(freshOwners, owners)
-    writeAtomic(ownersFile(), freshOwners)
+    flushThreadOwners()
     more = res.data.more === true
   }
 
@@ -541,27 +609,32 @@ async function runPass(): Promise<SyncState> {
       }
       if (item.deleted) {
         delete syncData.known[item.id]
-        if (owners[item.id] === userId) delete owners[item.id]
+        if (owners[item.id] === userId) {
+          delete owners[item.id]
+          deletedThreadOwners.add(item.id)
+        }
       } else {
         if (isFirstSync && !owners[item.id]) claimedLegacy++
         syncData.known[item.id] = item.updatedAt
         owners[item.id] = userId
+        dirtyThreadOwners[item.id] = userId
+        deletedThreadOwners.delete(item.id)
       }
     }
     writeAtomic(syncFile(userId), syncData)
-    const freshOwners = loadOwners()
-    for (const [k, v] of Object.entries(owners)) {
-      freshOwners[k] = v
-    }
-    for (const k of Object.keys(freshOwners)) {
-      if (freshOwners[k] === userId && !(k in owners)) delete freshOwners[k]
-    }
-    writeAtomic(ownersFile(), freshOwners)
+    flushThreadOwners()
   }
 
   if (!stillSignedIn(userId, session)) return state
-  await syncMemoriesPass(userId, sidecar, syncData, session)
+  const memResult = await syncMemoriesPass(userId, sidecar, syncData, session)
   if (!stillSignedIn(userId, session)) return state
+  if (!memResult.ok) {
+    return setState(
+      memResult.offline
+        ? { phase: 'offline', lastSyncedAt: prevSyncedAt }
+        : { phase: 'error', lastSyncedAt: prevSyncedAt, error: memResult.error || 'Memory sync failed.' },
+    )
+  }
   const now = Date.now()
   syncData.lastSyncedAt = now
   writeAtomic(syncFile(userId), syncData)

@@ -19,6 +19,7 @@ export function PlanPage() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
   const [planData, setPlanData] = useState<PlanStatus | null>(null)
+  const [planError, setPlanError] = useState('')
 
   useEffect(() => {
     void kalki().account.get().then(setAccount)
@@ -28,8 +29,13 @@ export function PlanPage() {
 
   useEffect(() => {
     if (!ready) return
-    void kalki().get<PlanStatus>('/api/plan/status').then((r) => {
-      if (r.ok && r.data) setPlanData(r.data)
+    void kalki().get<PlanStatus & { error?: string }>('/api/plan/status').then((r) => {
+      if (r.ok && r.data) {
+        setPlanData(r.data)
+        setPlanError('')
+      } else {
+        setPlanError(r.data?.error || 'Could not load current plan quota details.')
+      }
     })
   }, [ready])
 
@@ -52,6 +58,12 @@ export function PlanPage() {
             <ExternalLink size={12} /> Manage on KALKI Web
           </button>
         </header>
+
+        {planError && (
+          <p role="alert" className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-2.5 text-[12.5px] text-t2">
+            {planError}
+          </p>
+        )}
 
         <div className="glass-card flex flex-wrap items-center justify-between gap-4 p-5">
           <div className="flex items-center gap-3">

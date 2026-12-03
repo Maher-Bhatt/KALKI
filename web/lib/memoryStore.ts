@@ -95,11 +95,21 @@ export async function pullMemories(userId: string, cursor: number): Promise<{ me
   const page = rows.slice(0, PAGE);
   const key = page.some((r) => r.blob) ? await memoryKey(userId) : null;
   const memories = page.map((r) => {
-    let memory: Record<string, unknown> | null = null;
-    if (!r.deleted && r.blob && key) {
-      try { memory = JSON.parse(open(key, r.blob, `mem:${userId}:${r.memory_id}`).toString("utf8")); } catch { memory = null; }
+    if (r.deleted) {
+      return { id: r.memory_id, updatedAt: Number(r.updated_at), deleted: true, memory: null };
     }
-    return { id: r.memory_id, updatedAt: Number(r.updated_at), deleted: r.deleted || !memory, memory };
+    let memory: Record<string, unknown> | null = null;
+    if (r.blob && key) {
+      try {
+        memory = JSON.parse(open(key, r.blob, `mem:${userId}:${r.memory_id}`).toString("utf8"));
+      } catch (err) {
+        throw new Error(`Failed to decrypt memory ${r.memory_id}: ${(err as Error).message}`);
+      }
+    }
+    if (!memory) {
+      throw new Error(`Missing decrypted memory payload for ${r.memory_id}.`);
+    }
+    return { id: r.memory_id, updatedAt: Number(r.updated_at), deleted: false, memory };
   });
   return { memories, cursor: page.length ? Number(page[page.length - 1].seq) : cursor, more };
 }

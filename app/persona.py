@@ -354,7 +354,7 @@ def pet_poke_reply(
             if mood == "savage"
             else [
                 "Welcome back. Think we can call a truce on the poking?",
-                "Unlocked cleanly — let's keep the visor out of trouble now.",
+                "Unlocked cleanly — keep your hands off my whiskers now.",
             ]
             if mood == "buddy"
             else ["Back online. Standing by.", "System unlocked. Keeping it calm."]
@@ -382,7 +382,7 @@ def pet_poke_reply(
 
     if act == "return":
         pool = (
-            ["Missed me already, or are your fingers still looking for trouble?", "Alright, I'm back. Keep your hands off the goggles."]
+            ["Missed me already, or are your fingers still looking for trouble?", "Alright, I'm back. Keep your hands off the ears."]
             if mood == "savage"
             else ["Okay, my timeout's over. Hands to yourself now.", "Back from my corner. We cool?"]
             if mood == "buddy"
@@ -426,7 +426,7 @@ def pet_poke_reply(
             if mood == "buddy"
             else [
                 f"Final warning. Stop poking now.{tail}",
-                f"Keep your hands off the visor.{tail}",
+                f"Keep your hands off the whiskers.{tail}",
             ]
         )
         stage_name = "angry" if legacy_stage else "warning"
@@ -436,17 +436,17 @@ def pet_poke_reply(
         pool = (
             ["Hey! Knock it off, what's your problem?", "Stop smacking my head before I roast your open tabs."]
             if mood == "savage"
-            else ["Ow! Hey, stop poking me!", "Seriously, quit tapping the visor!"]
+            else ["Ow! Hey, stop poking me!", "Seriously, quit pulling my ears!"]
             if mood == "buddy"
             else ["Please stop poking me.", "Hands off the chassis."]
         )
         return {"ok": True, "mood": mood, "stage": "annoyed", "hideSec": 0, "text": random.choice(pool)}
 
     pool = (
-        ["Hey! Personal space, buddy.", "Watch the visor!", "Quit poking me like a stress ball."]
+        ["Hey! Personal space, buddy.", "Watch the whiskers!", "Quit poking me like a laser toy."]
         if mood == "savage"
-        else ["Hey! Easy on the pokes!", "Ow — watch the antenna!", "Personal space, please!"]
+        else ["Hey! Easy on the pokes!", "Ow — watch the tail!", "Personal space, please!"]
         if mood == "buddy"
-        else ["Easy there.", "Watch the visor."]
+        else ["Easy there.", "Watch the whiskers."]
     )
     return {"ok": True, "mood": mood, "stage": "notice", "hideSec": 0, "text": random.choice(pool)}

@@ -26,12 +26,20 @@ export function MemoryPage() {
   const [newText, setNewText] = useState('')
   const [importance, setImportance] = useState(6)
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
   const [notice, setNotice] = useState('')
 
   const load = useCallback(async () => {
     if (!ready) return
-    const r = await kalki().post<{ memories?: MemoryDoc[] }>('/api/memory/list', {})
-    if (r.ok && Array.isArray(r.data?.memories)) setMemories(r.data.memories)
+    const r = await kalki().post<{ ok?: boolean; memories?: MemoryDoc[]; error?: string }>('/api/memory/list', {})
+    if (r.ok && r.data?.ok !== false && Array.isArray(r.data?.memories)) {
+      setMemories(r.data.memories)
+      setErrorMsg('')
+    } else {
+      setErrorMsg(r.data?.error || 'Could not load encrypted memories from storage.')
+    }
   }, [ready])
 
   useEffect(() => { void load() }, [load, seq])
@@ -44,10 +52,13 @@ export function MemoryPage() {
     }
     let cancelled = false
     const timer = setTimeout(async () => {
-      const r = await kalki().post<{ ok?: boolean; memories?: MemoryDoc[] }>('/api/memory/search', { query: q, limit: 25 })
+      const r = await kalki().post<{ ok?: boolean; memories?: MemoryDoc[]; error?: string }>('/api/memory/search', { query: q, limit: 25 })
       if (!cancelled) {
-        if (r.ok && Array.isArray(r.data?.memories)) setSearchResults(r.data.memories)
-        else setSearchResults(null)
+        if (r.ok && r.data?.ok !== false && Array.isArray(r.data?.memories)) setSearchResults(r.data.memories)
+        else {
+          setSearchResults(null)
+          if (r.data?.error) setErrorMsg(r.data.error)
+        }
       }
     }, 150)
     return () => { cancelled = true; clearTimeout(timer) }
@@ -65,41 +76,69 @@ export function MemoryPage() {
   }, [memories, query, searchResults])
 
   const add = async () => {
-    if (!newText.trim()) return
+    if (!newText.trim() || busy) return
     play('tick')
-    const r = await kalki().post('/api/memory/add', { text: newText.trim(), importance })
-    if (r.ok) {
+    setBusy(true)
+    setErrorMsg('')
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/memory/add', { text: newText.trim(), importance })
+    setBusy(false)
+    if (r.ok && r.data?.ok !== false) {
       setNewText('')
       setNotice('Saved to encrypted memory')
       setTimeout(() => setNotice(''), 2000)
       await load()
       void kalki().sync.now()
+    } else {
+      setErrorMsg(r.data?.error || 'Could not save memory — your text was preserved.')
     }
   }
 
   const saveEdit = async () => {
-    if (!editing || !editing.text.trim()) return
+    if (!editing || !editing.text.trim() || busy) return
     play('tick')
-    const r = await kalki().post('/api/memory/update', { id: editing.id, text: editing.text.trim() })
-    if (r.ok) {
+    setBusy(true)
+    setErrorMsg('')
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/memory/update', { id: editing.id, text: editing.text.trim() })
+    setBusy(false)
+    if (r.ok && r.data?.ok) {
       setEditing(null)
+      setNotice('Updated encrypted memory')
+      setTimeout(() => setNotice(''), 2000)
       await load()
       void kalki().sync.now()
+    } else {
+      setErrorMsg(r.data?.error || 'Could not update memory — edits were kept open.')
     }
   }
 
   const remove = async (id: string) => {
+    if (busy) return
     play('tick')
-    const r = await kalki().post('/api/memory/delete', { id })
-    if (r.ok) {
+    setBusy(true)
+    setConfirmDeleteId(null)
+    setErrorMsg('')
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/memory/delete', { id })
+    setBusy(false)
+    if (r.ok && r.data?.ok) {
       await load()
       void kalki().sync.now()
+    } else {
+      setErrorMsg(r.data?.error || 'Could not delete memory.')
     }
   }
 
   return (
     <div className="scroll-quiet flex-1 overflow-y-auto">
       <div className="mx-auto max-w-[860px] px-10 py-8 kl-content-in">
+        {errorMsg && (
+          <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-2.5 text-[12.5px] text-t2">
+            <span>{errorMsg}</span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => void load()} className="rounded-lg bg-overlay px-2.5 py-1 text-[11.5px] text-text">Retry</button>
+              <button type="button" onClick={() => setErrorMsg('')} className="text-[11.5px] text-mut hover:text-text">Dismiss</button>
+            </div>
+          </div>
+        )}
         <div className="mb-6 flex items-end justify-between">
           <div>
             <h1 className="m-0 font-display text-[26px] font-semibold text-text">Memory</h1>
@@ -171,10 +210,15 @@ export function MemoryPage() {
               </div>
               {editing?.id !== m.id && (
                 <div className="flex gap-1">
-                  <button type="button" aria-label="Edit memory" onClick={() => setEditing({ id: m.id, text: m.text })}
+                  <button type="button" aria-label="Edit memory" onClick={() => { setConfirmDeleteId(null); setEditing({ id: m.id, text: m.text }) }}
                     className="rounded-md p-1 text-mut hover:bg-overlay hover:text-text"><Edit3 size={13} /></button>
-                  <button type="button" aria-label="Delete memory" onClick={() => void remove(m.id)}
-                    className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={13} /></button>
+                  {confirmDeleteId === m.id ? (
+                    <button type="button" onClick={() => void remove(m.id)}
+                      className="rounded-md bg-dng px-2 py-0.5 text-[11px] font-medium text-white">Delete</button>
+                  ) : (
+                    <button type="button" aria-label="Delete memory" onClick={() => setConfirmDeleteId(m.id)}
+                      className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={13} /></button>
+                  )}
                 </div>
               )}
             </div>

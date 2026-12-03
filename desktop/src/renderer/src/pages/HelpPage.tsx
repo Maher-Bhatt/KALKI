@@ -32,8 +32,8 @@ const GUIDES = [
 ]
 
 const RELEASE_NOTES = [
-  'Track A/B/C/D/E/F/H Beta 9 polish: clean K+ symbol icon set, 3D Sentinel model + sprite atlas, opt-in Windows LockWorkStation escalation, 12/12 Notch tiles, normalized Natural/Electronic voice output, unified encrypted memory search (RRF + MMR), and Cinema Quiet Guard.',
-  'Known limitation: Physical hardware soak tests (7-day idle telemetry) and Windows Session Lock end-to-end UAC verification require manual smoke checks on your target Windows machine.',
+  'Beta 10 Release Highlights: Expressive Obsidian Desktop Cat companion + 3D kalki_cat.glb & sprite atlas, rock-solid Mouse 5 Win32 fallback + zero-abort hold-to-talk, instant Windows WinRT Media Notch controls, DDC/CI & Bluetooth hardware capabilities, strict schedule validation & atomic trigger dispatch (manual/voice/app-open/schedule), and hardened encrypted memory & cloud sync.',
+  'Note: Live physical hardware checks (microphone audio pickup, Mouse 5 across elevated apps, Sleep/Lock Power, and external monitor DDC/CI) depend on host Windows permissions and connected display hardware.',
 ]
 
 const SHORTCUTS = [

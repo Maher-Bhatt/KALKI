@@ -162,9 +162,11 @@ export async function recordTokens(userId: string, tokens: number, day = todayKe
     const sql = db();
     const now = Date.now();
     await sql`
-      UPDATE kalki_daily_usage
-      SET tokens = tokens + ${clean}, updated_at = ${now}
-      WHERE user_id = ${userId} AND day = ${day}
+      INSERT INTO kalki_daily_usage (user_id, day, messages, voice_turns, tokens, updated_at)
+      VALUES (${userId}, ${day}, 0, 0, ${clean}, ${now})
+      ON CONFLICT (user_id, day) DO UPDATE SET
+        tokens = kalki_daily_usage.tokens + ${clean},
+        updated_at = ${now}
     `;
   } catch (error) {
     console.warn("token accounting skipped", (error as Error).message);
