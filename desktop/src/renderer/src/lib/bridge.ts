@@ -152,6 +152,9 @@ export interface AccountProfile {
   foundVia?: string
   workMode?: string
   ttsVoice?: string
+  stylePreset?: string
+  behaviorNotes?: string
+  proactive?: boolean
   plan?: 'free' | 'pro'
 }
 

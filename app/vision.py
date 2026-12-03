@@ -158,7 +158,9 @@ def _call_openai_vision(
     max_tokens: int = 900,
     disable_thinking: bool = False,
 ) -> str:
-    sys_msg = system or f"{SYSTEM_VISION} Address the user warmly (call them '{persona.owner_title()}' only when natural)."
+    owner_title = str(getattr(config, "OWNER_TITLE", "") or "").strip()
+    addr = f" Address the user naturally (call them '{owner_title}' when natural)." if owner_title else ""
+    sys_msg = system or f"{SYSTEM_VISION}{addr}"
     clean_b64 = str(img_b64 or "").strip()
     if clean_b64.startswith("data:") and "," in clean_b64:
         header, clean_b64 = clean_b64.split(",", 1)

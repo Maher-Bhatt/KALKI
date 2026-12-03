@@ -8,7 +8,7 @@ import { Bell, Bot, CheckCircle2, Download, KeyRound, Lock, LogOut, RefreshCw, S
 import { kalki, type AccountState, type DiagnosticsState, type Prefs, type RageState, type SyncState, type UpdateState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
-import { probeMicrophone } from '@/audio/voiceEngine'
+import { probeMicrophone, setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { Companion3DPreview } from '@/components/Companion3DPreview'
 import { useStore } from '@/state/store'
 
@@ -27,10 +27,10 @@ interface VoiceCatalogItem {
 const DEFAULT_VOICE_CATALOG: VoiceCatalogItem[] = [
   { id: 'en-US-AndrewNeural', label: 'Andrew', accent: 'US Warm', tier: 'free', locked: false },
   { id: 'en-US-AvaMultilingualNeural', label: 'Ava', accent: 'US Expressive', tier: 'pro', locked: true },
-  { id: 'en-US-BrianMultilingualNeural', label: 'Brian', accent: 'US Deep', tier: 'pro', locked: true },
-  { id: 'en-US-EmmaMultilingualNeural', label: 'Emma', accent: 'US Clear', tier: 'pro', locked: true },
+  { id: 'en-US-BrianMultilingualNeural', label: 'Brian', accent: 'Multilingual Deep', tier: 'pro', locked: true },
+  { id: 'en-US-EmmaMultilingualNeural', label: 'Emma', accent: 'Multilingual Clear', tier: 'pro', locked: true },
   { id: 'en-US-AriaNeural', label: 'Aria', accent: 'US Lively', tier: 'pro', locked: true },
-  { id: 'en-IN-PrabhatNeural', label: 'Prabhat', accent: 'IN Natural', tier: 'pro', locked: true },
+  { id: 'en-IN-NeerjaNeural', label: 'Neerja', accent: 'IN Natural', tier: 'pro', locked: true },
   { id: 'en-US-SteffanNeural', label: 'Steffan', accent: 'US Studio', tier: 'pro', locked: true },
 ]
 
@@ -116,12 +116,51 @@ const LANGUAGES = [
   ['en-IN', 'English (India)'],
   ['en-US', 'English (US)'],
   ['en-GB', 'English (UK)'],
-  ['hi-IN', 'Hindi'],
-  ['es-ES', 'Spanish'],
-  ['fr-FR', 'French'],
-  ['de-DE', 'German'],
-  ['ja-JP', 'Japanese'],
+  ['hi-Latn', 'Hinglish'],
+  ['hi-IN', 'Hindi (हिन्दी)'],
+  ['es-ES', 'Spanish (Español)'],
+  ['fr-FR', 'French (Français)'],
+  ['de-DE', 'German (Deutsch)'],
+  ['ja-JP', 'Japanese (日本語)'],
 ]
+
+const TEST_VOICE_LINES: Record<string, Record<string, string>> = {
+  'hi-Latn': {
+    savage: 'Mic aur speaker dono tight hain bhai — ab seedha kaam bata, scene set kar dete hain.',
+    buddy: 'Awaz bilkul clear aa rahi hai — bolo, aaj kya todna hai?',
+    calm: 'Audio check clear hai. Jab bolo tab shuru karte hain.',
+  },
+  'hi-IN': {
+    savage: 'आवाज़ पूरी तरह दमदार और साफ़ है — अब फालतू बात छोड़ो और असली काम बताओ।',
+    buddy: 'कल्कि की आवाज़ बिल्कुल साफ़ आ रही है — बताइए आज क्या करना है?',
+    calm: 'आवाज़ साफ़ और स्थिर है। जब आप तैयार हों तब शुरू करें।',
+  },
+  'es-ES': {
+    savage: 'Audio al cien y con carácter — suelta lo que haga falta que hoy rompemos récords.',
+    buddy: 'Prueba de voz de KALKI lista y clara — ¿qué hacemos hoy?',
+    calm: 'Audio comprobado con claridad. Listo cuando quieras.',
+  },
+  'fr-FR': {
+    savage: 'Son nickel et niveau max — balance ton vrai problème qu’on règle ça vite.',
+    buddy: 'Test audio KALKI parfait — on attaque quoi maintenant ?',
+    calm: 'Test vocal clair et posé. Prêt quand tu veux.',
+  },
+  'de-DE': {
+    savage: 'Audio sitzt glasklar — genug geredet, gib mir jetzt die harte Aufgabe.',
+    buddy: 'KALKI Soundcheck glasklar — womit legen wir los?',
+    calm: 'Sprachausgabe klar und ruhig. Bereit, wenn du es bist.',
+  },
+  'ja-JP': {
+    savage: '音声チェック完了、キレも抜群だ。さあ、本気のタスクを持ってきな。',
+    buddy: 'KALKIの音声チェック完了、バッチリ聞こえてるよ！',
+    calm: '音声チェック完了です。落ち着いていつでもどうぞ。',
+  },
+  default: {
+    savage: 'Audio check locked and loaded — quit stalling and hand me something worth my CPU.',
+    buddy: 'KALKI audio check — loud, warm, and ready whenever you are.',
+    calm: 'KALKI voice check complete. Clear and steady.',
+  },
+}
 
 const STYLE_PRESETS = ['professional', 'casual', 'friendly', 'playful', 'technical', 'minimal'] as const
 
@@ -391,11 +430,14 @@ export function SettingsPage() {
                 <Segmented label="Appearance theme" value={prefs.theme} options={[['dark', 'Dark'], ['light', 'Light']]}
                   onChange={(v) => void setPref({ theme: v }, `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)} />
               </Row>
-              <Row title="Language & voice locale" hint="Used for speech recognition and response localization.">
+              <Row title="Language & voice locale" hint="Used for speech recognition, TTS accent routing, humor localization, and replies.">
                 <select
                   aria-label="Language and locale"
                   value={String(values.STT_LANGUAGE || 'en-IN')}
-                  onChange={(e) => void save({ STT_LANGUAGE: e.target.value }, 'Language updated')}
+                  onChange={(e) => {
+                    setVoiceLanguageHint(e.target.value)
+                    void save({ STT_LANGUAGE: e.target.value }, 'Language updated')
+                  }}
                   className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
                 >
                   {LANGUAGES.map(([code, lbl]) => <option key={code} value={code}>{lbl}</option>)}
@@ -450,10 +492,14 @@ export function SettingsPage() {
                     disabled={testingVoice}
                     onClick={() => {
                       setTestingVoice(true)
-                      void speak('KALKI audio check — loud and clear.', () => undefined, {
+                      const langKey = String(values.STT_LANGUAGE || 'en-IN')
+                      const pool = TEST_VOICE_LINES[langKey] ?? TEST_VOICE_LINES.default
+                      const sampleLine = pool[persona] ?? pool.buddy
+                      void speak(sampleLine, () => undefined, {
                         muted: prefs.speechMuted,
                         volume: prefs.speechVolume,
                         outputDeviceId: prefs.outputDeviceId,
+                        texture: prefs.voiceTexture ?? 'natural',
                       }).then((p) => (p ? p.done : Promise.resolve())).finally(() => setTestingVoice(false))
                     }}
                     className="rounded-lg bg-raised px-2.5 py-1 text-[12px] text-t2 hover:bg-overlay disabled:opacity-40"
@@ -530,17 +576,18 @@ export function SettingsPage() {
             </Group>
 
             <Group title="Personality & Behaviour">
-              <Row title="Persona" hint={persona === 'savage' ? 'Blunt, witty and sharp.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
+              <Row title="Persona" hint={persona === 'savage' ? 'Badass Pro Max — fearless swagger, lethal wit, zero fluff across every language.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
                 <Segmented label="Persona" value={persona} options={[['buddy', 'Buddy'], ['savage', 'Savage'], ['calm', 'Calm']]}
                   onChange={(v) => void save({ PERSONA: v, ROAST_MODE: v === 'savage' }, 'Persona saved')} />
               </Row>
               <Row title="Style preset" hint="Fine-tunes tone & formatting across workspaces.">
                 <select
                   aria-label="Style preset"
-                  value={String(values.STYLE_PRESET || 'friendly')}
+                  value={String(values.STYLE_PRESET ?? '')}
                   onChange={(e) => void save({ STYLE_PRESET: e.target.value }, 'Style preset saved')}
                   className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] capitalize text-text outline-none"
                 >
+                  <option value="">Persona pure (Default)</option>
                   {STYLE_PRESETS.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
                 </select>
               </Row>
@@ -590,7 +637,8 @@ export function SettingsPage() {
                         persona,
                         humor,
                         replyLength: length,
-                        stylePreset: String(values.STYLE_PRESET || 'friendly'),
+                        stylePreset: String(values.STYLE_PRESET ?? ''),
+                        language: String(values.STT_LANGUAGE || 'en-IN'),
                         notes,
                       }).then((r) => {
                         setPreviewBusy(false)
@@ -642,7 +690,7 @@ export function SettingsPage() {
                     <div className="mt-0.5 text-[12px] leading-5 text-mut">
                       {voicePlan === 'pro'
                         ? 'Pro unlocked — choose any neural voice across your devices.'
-                        : 'One consistent signature voice for all Free / Closed Beta testers. Extra voices unlock later with KALKI Pro.'}
+                        : 'Signature voice on Free / Closed Beta (auto-switches to native regional neural voices when you pick Hindi, Hinglish, Spanish, French, German, or Japanese).'}
                     </div>
                   </div>
                   <span className="shrink-0 rounded-full bg-overlay px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-fil">

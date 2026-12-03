@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { text?: unknown };
+  let body: { text?: unknown; voice?: unknown; persona?: unknown; language?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -46,7 +46,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const wav = await cloudSpeak(text);
+  const voice = typeof body.voice === "string" ? body.voice.trim().slice(0, 80) : "";
+  const persona = typeof body.persona === "string" ? body.persona.trim().slice(0, 20) : "";
+  const language = typeof body.language === "string" ? body.language.trim().slice(0, 20) : "";
+  const wav = await cloudSpeak(text, { voice, persona, language });
   if (!wav) {
     await refundQuota(userId, "voice", day);
     return Response.json(

@@ -220,10 +220,21 @@ def extract_inline(phrase):
     return wake_detect.classify(phrase)[1]
 
 
+def _active_stt_language():
+    st = LAST_STATUS if isinstance(LAST_STATUS, dict) else {}
+    lang = str(st.get("sttLanguage") or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip()
+    return lang
+
+
+def _google_stt_language():
+    lang = _active_stt_language()
+    return "en-IN" if lang.lower() in ("hi-latn", "hinglish", "hi-en", "hi-rom") else lang
+
+
 def _bg_callback_transcribe(rec, audio):
     if not wake_detect.is_probable_speech(audio):
         return None
-    return rec.recognize_google(audio, language=getattr(config, "STT_LANGUAGE", "en-IN"))
+    return rec.recognize_google(audio, language=_google_stt_language())
 
 
 def listen_once(recognizer, mic, phrase_time_limit=4, timeout=None):
@@ -233,7 +244,7 @@ def listen_once(recognizer, mic, phrase_time_limit=4, timeout=None):
                 source, timeout=timeout, phrase_time_limit=phrase_time_limit)
         if not wake_detect.is_probable_speech(audio):
             return None
-        lang = getattr(config, "STT_LANGUAGE", "en-US")
+        lang = _google_stt_language()
         return recognizer.recognize_google(audio, language=lang)
     except sr.WaitTimeoutError:
         return None
@@ -552,7 +563,11 @@ def transcribe_with_kalki(audio, prompt="KALKI"):
     except Exception as e:
         log(f"couldn't prepare audio for transcription: {e}")
         return None, None
-    raw = _post("/api/voice/transcribe", {"audio": _b64.b64encode(wav).decode("ascii"), "prompt": prompt}, timeout=20)
+    raw = _post(
+        "/api/voice/transcribe",
+        {"audio": _b64.b64encode(wav).decode("ascii"), "prompt": prompt, "language": _active_stt_language()},
+        timeout=20,
+    )
     try:
         data = json.loads(raw) if raw else None
     except ValueError:

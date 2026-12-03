@@ -578,8 +578,7 @@ def create_app() -> FastAPI:
                     _log.debug("groq ai greeting skipped: %s", exc)
             if _cloud.configured():
                 try:
-                    res = _cloud.chat_completion(msgs, fast=True, max_tokens=85, timeout=2.8)
-                    txt = str(res.get("reply") or "").strip()
+                    txt = str(_cloud.ask_chat(msgs, fast=True, max_tokens=85) or "").strip()
                     if txt:
                         return txt
                 except Exception as exc:

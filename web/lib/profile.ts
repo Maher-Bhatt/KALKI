@@ -16,6 +16,9 @@ export interface DesktopProfile {
   foundVia: string
   workMode: string
   ttsVoice: string
+  stylePreset: string
+  behaviorNotes: string
+  proactive: boolean
   plan: "free" | "pro"
   appVersion: string
   osInfo: string
@@ -32,6 +35,9 @@ export const EMPTY_PROFILE: DesktopProfile = {
   foundVia: "",
   workMode: "",
   ttsVoice: "en-US-AndrewNeural",
+  stylePreset: "",
+  behaviorNotes: "",
+  proactive: true,
   plan: "free",
   appVersion: "",
   osInfo: "",
@@ -60,6 +66,9 @@ export function cleanProfile(value: unknown, base: DesktopProfile = EMPTY_PROFIL
     const cleanVoice = v.ttsVoice.trim().slice(0, 80)
     out.ttsVoice = cleanVoice.toLowerCase() === "en-us-andrewmultilingualneural" ? "en-US-AndrewNeural" : cleanVoice
   }
+  if (typeof v.stylePreset === "string") out.stylePreset = v.stylePreset.trim().slice(0, 40)
+  if (typeof v.behaviorNotes === "string") out.behaviorNotes = v.behaviorNotes.trim().slice(0, 800)
+  if (typeof v.proactive === "boolean") out.proactive = v.proactive
   if (typeof v.appVersion === "string") out.appVersion = v.appVersion.trim().slice(0, 40)
   if (typeof v.osInfo === "string") out.osInfo = v.osInfo.trim().slice(0, 100)
   out.plan = base.plan === "pro" ? "pro" : "free"

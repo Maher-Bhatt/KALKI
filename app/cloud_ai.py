@@ -6,6 +6,7 @@ to disk or logged. Users with their own API keys or Ollama never call this modul
 """
 
 import base64
+import contextlib
 import json
 import os
 import tempfile
@@ -17,6 +18,18 @@ from typing import Any, Dict, Iterator, List, Tuple
 import runtime_log
 
 Result = Tuple[Dict[str, Any], int]
+_turn_opts = threading.local()
+
+
+@contextlib.contextmanager
+def chat_temperature(temp: float | None):
+    """Scoped thread-local temperature hint picked up by stream_chat_events without breaking mock signatures."""
+    prev = getattr(_turn_opts, "temperature", None)
+    _turn_opts.temperature = temp
+    try:
+        yield
+    finally:
+        _turn_opts.temperature = prev
 
 
 class QuotaExceededError(RuntimeError):
@@ -126,6 +139,9 @@ def stream_chat_events(
         "fast": bool(fast),
         "maxTokens": int(max_tokens),
     }
+    temp = getattr(_turn_opts, "temperature", None)
+    if temp is not None:
+        body_dict["temperature"] = float(temp)
     if tool_continuation:
         body_dict["toolContinuation"] = True
     if tools:
@@ -173,16 +189,19 @@ def ask_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int
     return "".join(stream_chat(messages, fast=fast, max_tokens=max_tokens))
 
 
-def transcribe(wav: bytes, prompt: str = "KALKI") -> str:
-    """Transcribe WAV audio via hosted Groq Whisper."""
+def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "") -> str:
+    """Transcribe WAV audio via hosted Groq Whisper with active language awareness."""
     url, token = _session()
     if not url or not token:
         raise RuntimeError("Sign in to use hosted speech.")
 
-    payload = json.dumps({
+    body: Dict[str, Any] = {
         "audio": base64.b64encode(wav).decode("ascii"),
         "prompt": str(prompt or "KALKI")[:120],
-    }).encode("utf-8")
+    }
+    if str(language or "").strip():
+        body["language"] = str(language).strip()[:20]
+    payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(f"{url}/api/desktop/ai/transcribe", data=payload, headers=_headers(token), method="POST")
     try:
         with urllib.request.urlopen(req, timeout=35) as resp:
@@ -192,13 +211,26 @@ def transcribe(wav: bytes, prompt: str = "KALKI") -> str:
         raise _parse_http_error(exc) from exc
 
 
-def speak_bytes(text: str) -> Tuple[bytes, str, str]:
+def speak_bytes(
+    text: str,
+    *,
+    voice: str = "",
+    language: str = "",
+    persona: str = "",
+) -> Tuple[bytes, str, str]:
     """Synthesize speech via hosted TTS fallback and return raw (bytes, mime, provider)."""
     url, token = _session()
     if not url or not token:
         raise RuntimeError("Sign in to use hosted voice.")
 
-    payload = json.dumps({"text": str(text or "").strip()[:1500]}).encode("utf-8")
+    body: Dict[str, Any] = {"text": str(text or "").strip()[:1500]}
+    if voice:
+        body["voice"] = str(voice).strip()[:80]
+    if language:
+        body["language"] = str(language).strip()[:20]
+    if persona:
+        body["persona"] = str(persona).strip()[:20]
+    payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(f"{url}/api/desktop/ai/tts", data=payload, headers=_headers(token), method="POST")
     try:
         with urllib.request.urlopen(req, timeout=25) as resp:

@@ -10,14 +10,15 @@ import {
 import { kalki, IDLE_VOICE, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
 import { BrandMark } from '@/components/BrandMark'
 import { speak, type Playback } from '@/audio/speech'
-import { startMicCapture, stopMicCaptureAndTranscribe } from '@/audio/voiceEngine'
+import { startMicCapture, stopMicCaptureAndTranscribe, setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 
 function extractSpokenName(raw: string): string {
-  let s = raw.trim().replace(/[.!?,"']+$/g, '')
-  s = s.replace(/^(?:hi|hello|hey|yo|my name is|call me|i'm|i am|it's|this is)\s+/i, '').trim()
-  s = s.replace(/^(?:just|you can call me)\s+/i, '').trim()
+  let s = raw.trim().replace(/[.!?।。,"']+$/g, '')
+  s = s.replace(/^(?:hi|hello|hey|yo|namaste|hola|salut|hallo|my name is|call me|i'm|i am|it's|this is|mera naam|main|me llamo|soy|je m'appelle|ich bin|ich heiße|watashi wa)\s+/i, '').trim()
+  s = s.replace(/^(?:just|you can call me|sirf)\s+/i, '').trim()
+  s = s.replace(/\s+(?:hai|hoon|desu)$/i, '').trim()
   return s.slice(0, 60)
 }
 
@@ -37,11 +38,245 @@ const MEET_STAGES: Stage[] = ['personality', 'talk', 'notch']
 const LANGUAGES: Array<{ code: string; label: string }> = [
   { code: 'en-IN', label: 'English' },
   { code: 'en-US', label: 'English (US)' },
+  { code: 'en-GB', label: 'English (UK)' },
+  { code: 'hi-Latn', label: 'Hinglish' },
   { code: 'hi-IN', label: 'हिन्दी (Hindi)' },
   { code: 'es-ES', label: 'Español' },
-  { code: 'de-DE', label: 'Deutsch' },
   { code: 'fr-FR', label: 'Français' },
+  { code: 'de-DE', label: 'Deutsch' },
+  { code: 'ja-JP', label: '日本語 (Japanese)' },
 ]
+
+function matchSpokenLanguage(low: string): { code: string; label: string } {
+  const norm = low.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  if (norm.includes('hinglish') || norm.includes('hindi english')) return LANGUAGES[3]
+  if (norm.includes('hindi') || low.includes('हिन्दी') || low.includes('हिंदी')) return LANGUAGES[4]
+  if (norm.includes('spanish') || norm.includes('espanol') || norm.includes('es-es')) return LANGUAGES[5]
+  if (norm.includes('french') || norm.includes('francais') || norm.includes('fr-fr')) return LANGUAGES[6]
+  if (norm.includes('german') || norm.includes('deutsch') || norm.includes('de-de')) return LANGUAGES[7]
+  if (norm.includes('japanese') || norm.includes('nihongo') || low.includes('日本語') || norm.includes('ja-jp')) return LANGUAGES[8]
+  if (norm.includes('english us') || norm.includes('american') || norm.includes('u.s') || norm.includes('en-us')) return LANGUAGES[1]
+  if (norm.includes('english uk') || norm.includes('british') || norm.includes('u.k') || norm.includes('en-gb')) return LANGUAGES[2]
+  if (norm.includes('english') || norm.includes('india') || norm.includes('en-in')) return LANGUAGES[0]
+  return LANGUAGES[0]
+}
+
+interface ObCopy {
+  back: string
+  skip: string
+  cont: string
+  finish: string
+  voiceBtn: string
+  voiceListen: string
+  voiceWait: string
+  sourceTitle: string
+  focusGreet: (first: string) => string
+  focusSub: string
+  personalityTitle: string
+  talkTitle: string
+  talkSub: string
+  notchTitle: string
+  trySample: string
+  personaSample: Record<'buddy' | 'savage' | 'calm', string>
+  lines: (first: string, talkLabel: string) => Record<Stage, string>
+}
+
+const OB_COPY: Record<string, ObCopy> = {
+  en: {
+    back: 'Back', skip: 'Skip', cont: 'Continue', finish: 'Finish setup',
+    voiceBtn: 'Or answer by voice', voiceListen: 'Listening… click when done', voiceWait: 'Understanding your answer…',
+    sourceTitle: 'How did you find KALKI?',
+    focusGreet: (f) => `Yo ${f}, I'm KALKI`,
+    focusSub: 'What do you mostly use your PC for?',
+    personalityTitle: 'Choose my personality',
+    talkTitle: "How you'll talk to me",
+    talkSub: 'Hold a button, say what you need, let go. Works from any app.',
+    notchTitle: 'Want quick controls at the top of your screen?',
+    trySample: "“What time is it and what's on my day?”",
+    personaSample: {
+      buddy: 'Buddy mode locked in — always in your corner.',
+      savage: 'Savage mode active. Zero filters, lethal efficiency — now let us move.',
+      calm: 'Calm mode set. Clean, steady, no noise.',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: 'How did you find out about KALKI?',
+      focus: `Hey ${first}. What do you mostly use your PC for?`,
+      personality: 'Pick how I should talk to you.',
+      talk: 'Pick your talk button. Hold it anywhere, say what you need, and let go.',
+      notch: 'Want quick controls tucked at the top of your screen? Look up.',
+      try: `All set, ${first}! Try holding ${talkLabel} and asking me something.`,
+    }),
+  },
+  'hi-Latn': {
+    back: 'Peeche', skip: 'Skip', cont: 'Aage chalo', finish: 'Setup poora karo',
+    voiceBtn: 'Ya bol ke jawab do', voiceListen: 'Sun raha hoon… bolne ke baad click karo', voiceWait: 'Samajh raha hoon…',
+    sourceTitle: 'KALKI ke baare mein kaise pata chala?',
+    focusGreet: (f) => `Yo ${f}, main KALKI hoon`,
+    focusSub: 'PC pe zyada tar kya karte ho?',
+    personalityTitle: 'Mera style aur attitude chuno',
+    talkTitle: 'Baat karne ka button set karo',
+    talkSub: 'Button daba ke rakho, bol ke chhod do. Har app mein chalega.',
+    notchTitle: 'Screen ke upar quick control notch chahiye?',
+    trySample: '“Abhi time kya hua hai aur aaj ka plan kya hai?”',
+    personaSample: {
+      buddy: 'Buddy mode set hai bhai — har scene mein tere saath hoon.',
+      savage: 'Savage mode on hai bhai. Zero filter, full swag — ab scene tight karte hain.',
+      calm: 'Calm mode set. Shaant aur seedha kaam.',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: `Badhiya ${first}! KALKI ke baare mein kahan se pata chala?`,
+      focus: `Sun ${first}, tu apna PC zyada tar kis cheez ke liye use karta hai?`,
+      personality: 'Chun le mera vibe — chill, loyal ya full Savage?',
+      talk: 'Apna talk button set kar. Kisi bhi app mein dabake bol aur chhod de.',
+      notch: 'Screen ke top par quick control bar chahiye? Upar dekh.',
+      try: `Sab set hai ${first}! Ab ${talkLabel} dabake kuch pooch ke dekh!`,
+    }),
+  },
+  'hi-IN': {
+    back: 'पीछे', skip: 'छोड़ें', cont: 'आगे बढ़ें', finish: 'सेटअप पूरा करें',
+    voiceBtn: 'या बोलकर जवाब दें', voiceListen: 'सुन रहा हूँ… बोलने के बाद क्लिक करें', voiceWait: 'समझ रहा हूँ…',
+    sourceTitle: 'आपको KALKI के बारे में कहाँ से पता चला?',
+    focusGreet: (f) => `नमस्ते ${f}, मैं KALKI हूँ`,
+    focusSub: 'आप अपने कंप्यूटर का उपयोग मुख्य रूप से किस लिए करते हैं?',
+    personalityTitle: 'मेरा अंदाज़ चुनें',
+    talkTitle: 'मुझसे बात करने का बटन चुनें',
+    talkSub: 'बटन दबाकर रखें, बोलें और छोड़ दें। किसी भी ऐप में काम करेगा।',
+    notchTitle: 'क्या स्क्रीन के ऊपर क्विक कंट्रोल बार चाहिए?',
+    trySample: '“अभी समय क्या हुआ है और आज मेरे क्या काम हैं?”',
+    personaSample: {
+      buddy: 'बडी मोड तैयार है — मैं हमेशा आपके साथ हूँ।',
+      savage: 'सैवेज मोड चालू है। बिना किसी लाग-लपेट के, पूरी तेज़ी से काम होगा।',
+      calm: 'शांत मोड सेट है। सीधा और सटीक साथ।',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: `बढ़िया ${first}। आपको कल्कि के बारे में कहाँ से पता चला?`,
+      focus: `${first}, आप अपने पीसी पर ज़्यादातर क्या काम करते हैं?`,
+      personality: 'चुनिए मैं आपसे किस अंदाज़ में बात करूँ।',
+      talk: 'अपना टॉक बटन चुनिए। कहीं भी दबाकर बोलें और छोड़ दें।',
+      notch: 'स्क्रीन के ऊपर क्विक कंट्रोल बार चाहिए? ऊपर देखिए।',
+      try: `सब तैयार है ${first}! अब ${talkLabel} दबाकर कुछ पूछकर देखिए।`,
+    }),
+  },
+  'es-ES': {
+    back: 'Atrás', skip: 'Saltar', cont: 'Continuar', finish: 'Finalizar',
+    voiceBtn: 'O responde hablando', voiceListen: 'Escuchando… haz clic al terminar', voiceWait: 'Procesando tu voz…',
+    sourceTitle: '¿Cómo conociste KALKI?',
+    focusGreet: (f) => `Qué tal ${f}, soy KALKI`,
+    focusSub: '¿Para qué usas más tu PC?',
+    personalityTitle: 'Elige mi personalidad',
+    talkTitle: 'Cómo vas a hablarme',
+    talkSub: 'Mantén pulsado un botón, habla y suelta. Funciona en cualquier app.',
+    notchTitle: '¿Quieres controles rápidos arriba en tu pantalla?',
+    trySample: '“¿Qué hora es y qué tengo pendiente hoy?”',
+    personaSample: {
+      buddy: 'Modo colega activado — siempre contigo.',
+      savage: 'Modo salvaje activado. Cero filtros y directo al grano.',
+      calm: 'Modo tranquilo listo. Claro y directo.',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: `Perfecto ${first}. ¿Cómo descubriste KALKI?`,
+      focus: `Oye ${first}, ¿para qué usas más tu ordenador?`,
+      personality: 'Elige cómo quieres que te hable.',
+      talk: 'Elige tu botón de voz. Mantén pulsado, habla y suelta.',
+      notch: '¿Quieres controles rápidos arriba en pantalla? Mira arriba.',
+      try: `¡Listo, ${first}! Prueba mantener ${talkLabel} y pregúntame algo.`,
+    }),
+  },
+  'fr-FR': {
+    back: 'Retour', skip: 'Passer', cont: 'Continuer', finish: 'Terminer',
+    voiceBtn: 'Ou répondre à la voix', voiceListen: 'J’écoute… clique quand tu as fini', voiceWait: 'Analyse en cours…',
+    sourceTitle: 'Comment as-tu découvert KALKI ?',
+    focusGreet: (f) => `Salut ${f}, moi c'est KALKI`,
+    focusSub: 'Tu utilises surtout ton PC pour quoi ?',
+    personalityTitle: 'Choisis ma personnalité',
+    talkTitle: 'Comment tu vas me parler',
+    talkSub: 'Maintiens un bouton, parle et relâche. Dispo dans toute app.',
+    notchTitle: 'Des raccourcis rapides en haut de ton écran ?',
+    trySample: '« Quelle heure est-il et quel est mon programme ? »',
+    personaSample: {
+      buddy: 'Mode pote activé — toujours là pour toi.',
+      savage: 'Mode sans filtre activé. Du répondant et zéro blabla inutile.',
+      calm: 'Mode calme prêt. Clair et posé.',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: `Top ${first}. Comment as-tu entendu parler de KALKI ?`,
+      focus: `Dis ${first}, tu fais quoi le plus souvent sur ton PC ?`,
+      personality: 'Choisis le ton que je dois adopter.',
+      talk: 'Choisis ton bouton micro. Maintiens, parle et relâche.',
+      notch: 'Tu veux une barre rapide en haut de l’écran ? Regarde en haut.',
+      try: `Tout est prêt ${first} ! Maintiens ${talkLabel} et pose-moi une question.`,
+    }),
+  },
+  'de-DE': {
+    back: 'Zurück', skip: 'Überspringen', cont: 'Weiter', finish: 'Fertigstellen',
+    voiceBtn: 'Oder per Sprache antworten', voiceListen: 'Höre zu… zum Stoppen klicken', voiceWait: 'Verstehe deine Antwort…',
+    sourceTitle: 'Wie bist du auf KALKI gestoßen?',
+    focusGreet: (f) => `Hey ${f}, ich bin KALKI`,
+    focusSub: 'Wofür nutzt du deinen PC meistens?',
+    personalityTitle: 'Wähle meine Persönlichkeit',
+    talkTitle: 'Wie du mit mir sprichst',
+    talkSub: 'Taste gedrückt halten, sprechen, loslassen. Klappt in jeder App.',
+    notchTitle: 'Schnelle Steuerung oben am Bildschirm?',
+    trySample: '„Wie spät ist es und was steht heute an?“',
+    personaSample: {
+      buddy: 'Buddy-Modus aktiv — immer auf deiner Seite.',
+      savage: 'Savage-Modus scharfgeschaltet. Direkt, bissig und ohne Ausreden.',
+      calm: 'Ruhiger Modus aktiv. Klar und auf den Punkt.',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: `Alles klar ${first}. Wie hast du KALKI gefunden?`,
+      focus: `Hey ${first}, wofür nutzt du deinen PC hauptsächlich?`,
+      personality: 'Such aus, wie ich mit dir reden soll.',
+      talk: 'Wähle deine Sprechtaste. Gedrückt halten, sprechen, loslassen.',
+      notch: 'Willst du Schnellzugriffe oben am Bildschirmrand? Schau nach oben.',
+      try: `Fertig, ${first}! Halt ${talkLabel} gedrückt und frag mich etwas.`,
+    }),
+  },
+  'ja-JP': {
+    back: '戻る', skip: 'スキップ', cont: '次へ', finish: '設定を完了',
+    voiceBtn: '音声で答える', voiceListen: '聞き取り中…終わったらクリック', voiceWait: '音声を解析中…',
+    sourceTitle: 'KALKIをどこで知りましたか？',
+    focusGreet: (f) => `やあ ${f}、KALKIだよ`,
+    focusSub: '普段PCはどんな用途で使っていますか？',
+    personalityTitle: '性格を選ぶ',
+    talkTitle: '話し方の設定',
+    talkSub: 'ボタンを押しながら話して、離すだけ。どのアプリからでも使えます。',
+    notchTitle: '画面上部にクイックバーを表示しますか？',
+    trySample: '「今何時？あと今日の予定を教えて」',
+    personaSample: {
+      buddy: 'バディモード設定完了、いつでも味方だよ。',
+      savage: 'サベージモード起動。容赦なし・最速で片付けるぞ。',
+      calm: 'カームモード設定完了。静かにサポートします。',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: `よろしく、${first}。KALKIはどこで知りましたか？`,
+      focus: `${first}、普段パソコンではどんな作業が多い？`,
+      personality: 'どんなトーンで話すか選んでね。',
+      talk: 'トークボタンを決めよう。押しっぱなしで話して離すだけ。',
+      notch: '画面の上にクイック操作バーを置く？上を見てみて。',
+      try: `準備完了、${first}！${talkLabel}を押したまま何か話しかけてみて。`,
+    }),
+  },
+}
+
+function getObCopy(code: string): ObCopy {
+  if (code in OB_COPY) return OB_COPY[code]
+  return OB_COPY.en
+}
 
 const SOURCES = ['YouTube', 'GitHub', 'X / Twitter', 'Discord', 'A friend', 'Somewhere else']
 
@@ -53,8 +288,8 @@ const WORK_MODES = [
 ]
 
 const PERSONAS: Array<{ id: 'buddy' | 'savage' | 'calm'; label: string; desc: string; icon: typeof HeartHandshake; cue: string }> = [
-  { id: 'buddy', label: 'Buddy', desc: 'Warm, encouraging and on your side.', icon: HeartHandshake, cue: 'happy' },
-  { id: 'savage', label: 'Savage', desc: 'Blunt, witty and completely unfiltered.', icon: Flame, cue: 'annoyed' },
+  { id: 'buddy', label: 'Buddy', desc: 'Warm, encouraging and sharp in your language.', icon: HeartHandshake, cue: 'happy' },
+  { id: 'savage', label: 'Savage', desc: 'Badass Pro Max — ruthless wit, fearless swagger, zero fluff.', icon: Flame, cue: 'annoyed' },
   { id: 'calm', label: 'Calm', desc: 'Quiet, grounded and straight to the point.', icon: Coffee, cue: 'idle' },
 ]
 
@@ -135,9 +370,9 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     return kalki().voice.onState(setVoice)
   }, [])
 
-  // Request and monitor live microphone waveform during Talk & Try stages
+  // Request and monitor live microphone waveform during Talk step only (avoid holding mic open during Try step)
   useEffect(() => {
-    if (stage !== 'talk' && stage !== 'try') {
+    if (stage !== 'talk') {
       setMicLevel(0)
       return
     }
@@ -206,19 +441,14 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   }, [stage, voice.phase, voice.reply])
 
   const firstName = name.trim().split(/\s+/)[0] || 'there'
+  const copy = useMemo(() => getObCopy(lang), [lang])
 
-  const lineForStage = useMemo<Record<Stage, string>>(() => ({
-    name: "Hi, I'm KALKI. What should I call you?",
-    lang: `Nice to meet you, ${firstName}. What language should I use?`,
-    source: 'How did you find out about KALKI?',
-    focus: `Hey ${firstName}. What do you mostly use your PC for?`,
-    personality: 'Pick how I should talk to you.',
-    talk: 'Pick your talk button. Hold it anywhere, say what you need, and let go.',
-    notch: 'Want quick controls tucked at the top of your screen? Look up.',
-    try: `All set, ${firstName}! Try holding ${talkKey?.label ?? 'your talk button'} and asking me something.`,
-  }), [firstName, talkKey])
+  const lineForStage = useMemo<Record<Stage, string>>(
+    () => copy.lines(firstName, talkKey?.label ?? 'your talk button'),
+    [copy, firstName, talkKey],
+  )
 
-  // Cue Pet pose and speak step prompt cleanly when stage changes
+  // Cue Pet pose and speak step prompt cleanly when stage or selected language changes
   useEffect(() => {
     const poseMap: Record<Stage, string> = {
       name: 'wave',
@@ -238,13 +468,28 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     }
 
     if (!ready || muted) return
+    let alive = true
     playback.current?.stop()
-    void speak(lineForStage[stage], () => {}).then((p) => {
+    playback.current = null
+    void speak(lineForStage[stage], () => {}, {
+      muted,
+      volume: prefs.speechVolume ?? 100,
+      outputDeviceId: prefs.outputDeviceId || '',
+      texture: prefs.voiceTexture ?? 'natural',
+    }).then((p) => {
+      if (!alive) {
+        p?.stop()
+        return
+      }
       playback.current = p
     })
-    return () => playback.current?.stop()
+    return () => {
+      alive = false
+      playback.current?.stop()
+      playback.current = null
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, ready, muted])
+  }, [stage, ready, muted, lang])
 
   const saveAboutSettings = async (extra?: { name?: string; lang?: string; source?: string; work?: string }) => {
     const cleanName = (extra?.name ?? name).trim().slice(0, 60)
@@ -254,6 +499,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     const chosenLang = extra?.lang ?? lang
     const chosenSrc = extra?.source ?? foundVia
     const chosenWork = extra?.work ?? workMode
+    if (extra?.lang) setVoiceLanguageHint(chosenLang)
 
     const r = await kalki().post('/api/settings/save', {
       OWNER_NAME: cleanName,
@@ -274,6 +520,16 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     setPersona(id)
     kalki().pet.cue({ pose: cuePose })
     await kalki().post('/api/settings/save', { PERSONA: id, ROAST_MODE: id === 'savage' })
+    if (ready && !muted) {
+      playback.current?.stop()
+      playback.current = null
+      void speak(copy.personaSample[id], () => {}, {
+        muted,
+        volume: prefs.speechVolume ?? 100,
+        outputDeviceId: prefs.outputDeviceId || '',
+        texture: prefs.voiceTexture ?? 'natural',
+      }).then((p) => { playback.current = p })
+    }
   }
 
   const captureTalkKey = async () => {
@@ -324,7 +580,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     }
     setVoiceAnsPhase('transcribing')
     setVoiceAnsLevel(0)
-    const res = await stopMicCaptureAndTranscribe()
+    const res = await stopMicCaptureAndTranscribe({ language: stage === 'lang' ? '' : lang })
     setVoiceAnsPhase('idle')
     if (!res.ok || !res.text) {
       setError(res.error || "Didn't catch that — try again or type below.")
@@ -340,8 +596,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
       const ok = await saveAboutSettings({ name: parsed })
       if (ok) { play('pop'); setStage('lang') }
     } else if (stage === 'lang') {
-      const hit = LANGUAGES.find((l) => low.includes(l.label.toLowerCase().split(' ')[0]) || low.includes(l.code.toLowerCase()))
-        ?? (low.includes('hindi') ? LANGUAGES[2] : low.includes('spanish') ? LANGUAGES[3] : low.includes('german') ? LANGUAGES[4] : low.includes('french') ? LANGUAGES[5] : LANGUAGES[0])
+      const hit = matchSpokenLanguage(low)
       setLang(hit.code)
       const ok = await saveAboutSettings({ lang: hit.code })
       if (ok) { play('tick'); setStage('source') }
@@ -485,6 +740,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     type="button"
                     onClick={() => {
                       play('tick')
+                      setVoiceLanguageHint(l.code)
                       setLang(l.code)
                       void saveAboutSettings({ lang: l.code }).then((ok) => { if (ok) setStage('source') })
                     }}
@@ -512,7 +768,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         {/* 1.3 Source */}
         {stage === 'source' && (
           <div className="w-full max-w-[600px] text-center">
-            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-text">How did you find KALKI?</h1>
+            <h1 className="mb-6 text-[28px] font-semibold tracking-tight text-text">{copy.sourceTitle}</h1>
             <div className="flex flex-wrap justify-center gap-2.5">
               {SOURCES.map((src) => {
                 const selected = foundVia === src
@@ -537,8 +793,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
               })}
             </div>
             <div className="mt-7 flex items-center justify-center gap-6 text-[12.5px] text-mut">
-              <button type="button" onClick={() => setStage('lang')} className="hover:text-text">Back</button>
-              <button type="button" onClick={() => setStage('focus')} className="hover:text-text">Skip</button>
+              <button type="button" onClick={() => setStage('lang')} className="hover:text-text">{copy.back}</button>
+              <button type="button" onClick={() => setStage('focus')} className="hover:text-text">{copy.skip}</button>
             </div>
           </div>
         )}
@@ -547,9 +803,9 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         {stage === 'focus' && (
           <div className="w-full max-w-[620px]">
             <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-text">
-              Yo {firstName}, I&apos;m KALKI
+              {copy.focusGreet(firstName)}
             </h1>
-            <p className="mb-5 text-[14.5px] text-mut">What do you mostly use your PC for?</p>
+            <p className="mb-5 text-[14.5px] text-mut">{copy.focusSub}</p>
             <div className="flex flex-wrap gap-2.5">
               {WORK_MODES.map((m) => {
                 const selected = workMode === m.id
@@ -571,7 +827,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             </div>
             <div className="mt-10 flex items-center justify-between">
               <button type="button" onClick={() => setStage('source')} className="text-[13px] text-mut hover:text-text">
-                Back
+                {copy.back}
               </button>
               <div className="flex items-center gap-3">
                 <button
@@ -579,7 +835,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                   onClick={() => setStage('personality')}
                   className="px-3 py-1.5 text-[13px] text-mut hover:text-text"
                 >
-                  Skip
+                  {copy.skip}
                 </button>
                 <button
                   type="button"
@@ -590,7 +846,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                   }}
                   className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90 disabled:opacity-40"
                 >
-                  Continue
+                  {copy.cont}
                 </button>
               </div>
             </div>
@@ -635,7 +891,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
 
             {stage === 'personality' && (
               <>
-                <h1 className="mb-6 text-[26px] font-semibold tracking-tight text-text">Choose my personality</h1>
+                <h1 className="mb-6 text-[26px] font-semibold tracking-tight text-text">{copy.personalityTitle}</h1>
                 <div className="grid grid-cols-3 gap-3.5">
                   {PERSONAS.map((p) => {
                     const Icon = p.icon
@@ -683,9 +939,9 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
 
             {stage === 'talk' && (
               <>
-                <h1 className="mb-1.5 text-[26px] font-semibold tracking-tight text-text">How you&apos;ll talk to me</h1>
+                <h1 className="mb-1.5 text-[26px] font-semibold tracking-tight text-text">{copy.talkTitle}</h1>
                 <p className="mb-5 text-[13.5px] text-mut">
-                  Hold a button, say what you need, let go. Works from any app.
+                  {copy.talkSub}
                 </p>
 
                 <div className="space-y-3.5">
@@ -759,7 +1015,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             {stage === 'notch' && (
               <>
                 <h1 className="mb-5 text-[26px] font-semibold tracking-tight text-text">
-                  Want quick controls at the top of your screen?
+                  {copy.notchTitle}
                 </h1>
                 <div className="grid grid-cols-3 gap-3">
                   {[
@@ -868,12 +1124,12 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                 <span
                   key={i}
                   className="w-1 rounded-full bg-fil transition-all duration-100"
-                  style={{ height: 6 + Math.round(micLevel * 20 * scale) }}
+                  style={{ height: 6 + Math.round((voice.phase === 'listening' ? voice.level : micLevel) * 20 * scale) }}
                 />
               ))}
             </div>
             <h1 className="mb-6 text-[28px] font-semibold leading-snug tracking-tight text-text">
-              “What time is it and what&apos;s on my day?”
+              {copy.trySample}
             </h1>
             <button
               type="button"
@@ -920,14 +1176,14 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
 
             <div className="mt-10 flex items-center justify-between">
               <button type="button" onClick={() => setStage('notch')} className="text-[12.5px] text-mut hover:text-text">
-                Back
+                {copy.back}
               </button>
               <button
                 type="button"
                 onClick={finish}
                 className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90"
               >
-                Finish setup
+                {copy.finish}
               </button>
             </div>
           </div>
@@ -947,10 +1203,10 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             >
               <Mic size={13} className={voiceAnsPhase === 'listening' ? 'animate-pulse' : ''} />
               {voiceAnsPhase === 'listening'
-                ? 'Listening… click when done'
+                ? copy.voiceListen
                 : voiceAnsPhase === 'transcribing'
-                  ? 'Understanding your answer…'
-                  : 'Or answer by voice'}
+                  ? copy.voiceWait
+                  : copy.voiceBtn}
               {voiceAnsPhase === 'listening' && (
                 <span className="ml-1 inline-block h-2 rounded-full bg-on-fil/70 transition-all" style={{ width: 8 + Math.round(voiceAnsLevel * 22) }} />
               )}
