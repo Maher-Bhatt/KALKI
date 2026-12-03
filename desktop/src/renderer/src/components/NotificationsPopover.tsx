@@ -1,9 +1,9 @@
 /**
  * Notifications bell + popover: pending action approvals (inline Approve / Deny) and
- * recent oversight alerts from /api/oversight/status.
+ * recent alerts from /api/alerts/list with inline Ack, Dismiss, and "All alerts ->" link.
  */
-import { useEffect, useRef, useState } from 'react'
-import { Bell, Check, ShieldAlert, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertTriangle, ArrowRight, Bell, Check, Mail, ShieldAlert, X } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
@@ -14,39 +14,64 @@ interface ApprovalItem {
   expires?: number
 }
 
-interface OversightAlert {
-  id?: string
-  level?: string
+interface PopoverAlert {
+  id: string
+  ts?: number | string
+  kind?: string
+  severity?: string
   title?: string
   message?: string
   detail?: string
-  ts?: number | string
+  acknowledged?: boolean
+  dismissed?: boolean
+}
+
+function formatAlertTime(ts?: number | string): string {
+  if (!ts) return ''
+  const num = typeof ts === 'number' ? ts : Number(ts)
+  if (!Number.isFinite(num) || num <= 0) return ''
+  const ms = num > 1e12 ? num : num * 1000
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 export function NotificationsPopover() {
   const pendingCount = useStore((s) => s.status?.pendingApprovals ?? 0)
+  const unreadAlertsCount = useStore((s) => s.unreadAlertsCount)
+  const setUnreadAlertsCount = useStore((s) => s.setUnreadAlertsCount)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const [open, setOpen] = useState(false)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
-  const [alerts, setAlerts] = useState<OversightAlert[]>([])
-  const [dismissedCount, setDismissedCount] = useState(0)
+  const [alerts, setAlerts] = useState<PopoverAlert[]>([])
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState('')
   const wrapRef = useRef<HTMLDivElement>(null)
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     if (!ready) return
-    const [appRes, ovRes] = await Promise.all([
-      kalki().post<{ ok?: boolean; pending?: ApprovalItem[]; approvals?: ApprovalItem[] }>('/api/approvals/list', {}),
-      kalki().get<{ ok?: boolean; alerts?: OversightAlert[] }>('/api/oversight/status'),
+    setError('')
+    const [appRes, alRes] = await Promise.all([
+      kalki().post<{ ok?: boolean; pending?: ApprovalItem[]; approvals?: ApprovalItem[]; error?: string }>('/api/approvals/list', {}),
+      kalki().get<{ ok?: boolean; alerts?: PopoverAlert[]; error?: string }>('/api/alerts/list?limit=20'),
     ])
     const list = appRes.data?.pending ?? appRes.data?.approvals
-    if (appRes.ok && Array.isArray(list)) setApprovals(list)
-    if (ovRes.ok && Array.isArray(ovRes.data?.alerts)) setAlerts(ovRes.data.alerts)
-  }
+    if (appRes.ok && Array.isArray(list)) {
+      setApprovals(list)
+    }
+    if (alRes.ok && Array.isArray(alRes.data?.alerts)) {
+      const active = alRes.data.alerts.filter((a) => !a.dismissed)
+      setAlerts(active)
+      setUnreadAlertsCount(active.filter((a) => !a.acknowledged).length)
+    } else if (!appRes.ok || !alRes.ok) {
+      setError(alRes.data?.error || appRes.data?.error || 'Could not load notifications.')
+    }
+  }, [ready, setUnreadAlertsCount])
 
   useEffect(() => {
     if (!open) return
     void refresh()
+    const offEvents = kalki().events.on((ev) => {
+      if (ev.type === 'alert') void refresh()
+    })
     const onDoc = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
     }
@@ -56,10 +81,11 @@ export function NotificationsPopover() {
     document.addEventListener('mousedown', onDoc)
     window.addEventListener('keydown', onKey)
     return () => {
+      offEvents()
       document.removeEventListener('mousedown', onDoc)
       window.removeEventListener('keydown', onKey)
     }
-  }, [open, ready])
+  }, [open, refresh])
 
   const decide = async (id: string, decision: 'approve' | 'deny') => {
     setBusyId(id)
@@ -69,23 +95,43 @@ export function NotificationsPopover() {
     await refresh()
   }
 
-  const dismissAllAlerts = async () => {
+  const ackAlert = async (id: string) => {
     play('tick')
-    const current = [...alerts]
-    setAlerts([])
-    setDismissedCount(0)
-    await Promise.all(
-      current
-        .filter((al) => al.id)
-        .map((al) => kalki().post('/api/alerts/dismiss', { id: al.id }).catch(() => undefined)),
-    )
-    if (current.length > 0 && current.every((al) => !al.id)) {
-      await kalki().post('/api/alerts/clear', {}).catch(() => undefined)
-    }
+    await kalki().post('/api/alerts/ack', { id })
+    await refresh()
   }
 
-  const visibleAlerts = alerts.slice(dismissedCount)
-  const badge = pendingCount + visibleAlerts.length
+  const dismissAlert = async (id: string) => {
+    play('tick')
+    await kalki().post('/api/alerts/dismiss', { id })
+    await refresh()
+  }
+
+  const dismissAllAlerts = async () => {
+    play('tick')
+    setAlerts([])
+    setUnreadAlertsCount(0)
+    await kalki().post('/api/alerts/clear', {}).catch(() => undefined)
+    await refresh()
+  }
+
+  const openAllAlerts = () => {
+    play('tick')
+    setOpen(false)
+    void kalki().showMain('alerts')
+  }
+
+  const openAlertRow = async (al: PopoverAlert) => {
+    play('tick')
+    if (al.id && !al.acknowledged) {
+      await kalki().post('/api/alerts/ack', { id: al.id }).catch(() => undefined)
+    }
+    setOpen(false)
+    void kalki().showMain('alerts')
+  }
+
+  const unackedCount = open ? alerts.filter((a) => !a.acknowledged).length : unreadAlertsCount
+  const badge = pendingCount + unackedCount
 
   return (
     <div ref={wrapRef} className="relative no-drag">
@@ -109,22 +155,40 @@ export function NotificationsPopover() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="kl-popover-in surface-popover fixed left-[56px] top-[50px] z-40 w-[330px] overflow-hidden rounded-2xl"
+          className="kl-popover-in surface-popover fixed left-[56px] top-[50px] z-40 w-[350px] overflow-hidden rounded-2xl"
         >
-          <div className="rule-b flex items-center justify-between px-4 py-2.5">
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-t2">Notifications</span>
-            {(visibleAlerts.length > 0) && (
+          <div className="rule-b flex items-center justify-between gap-2 px-4 py-2.5">
+            <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-t2">
+              Approvals ({approvals.length}) · Alerts ({unackedCount})
+            </span>
+            <div className="flex items-center gap-2.5">
+              {alerts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void dismissAllAlerts()}
+                  className="text-[11px] text-mut hover:text-text"
+                >
+                  Clear
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => void dismissAllAlerts()}
-                className="text-[11.5px] text-mut hover:text-text"
+                onClick={openAllAlerts}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-fil hover:underline"
               >
-                Dismiss alerts
+                All alerts <ArrowRight size={11} />
               </button>
-            )}
+            </div>
           </div>
 
-          <div className="scroll-quiet divide-subtle max-h-[340px] overflow-y-auto">
+          <div className="scroll-quiet divide-subtle max-h-[360px] overflow-y-auto">
+            {error && (
+              <div className="flex items-center justify-between gap-2 bg-dng/10 px-4 py-2 text-[11.5px] text-dng">
+                <span className="truncate">{error}</span>
+                <button type="button" onClick={() => void refresh()} className="shrink-0 underline">Retry</button>
+              </div>
+            )}
+
             {approvals.map((a) => (
               <div key={a.id} className="p-3.5">
                 <div className="flex items-start gap-2">
@@ -155,14 +219,69 @@ export function NotificationsPopover() {
               </div>
             ))}
 
-            {visibleAlerts.map((al, i) => (
-              <div key={al.id ?? `al-${i}`} className="px-4 py-3">
-                <div className="text-[12.5px] font-medium text-text">{al.title || 'System alert'}</div>
-                <div className="mt-0.5 text-[12px] leading-5 text-mut">{al.message || al.detail || 'Background notice'}</div>
-              </div>
-            ))}
+            {alerts.map((al, i) => {
+              const isEmail = al.kind === 'email' || al.kind === 'gmail'
+              const isWarn = al.severity === 'critical' || al.severity === 'warning'
+              return (
+                <div
+                  key={al.id ?? `al-${i}`}
+                  onClick={() => void openAlertRow(al)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openAlertRow(al) } }}
+                  className={`flex cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-white/[0.04] ${
+                    al.acknowledged ? 'opacity-65' : ''
+                  }`}
+                >
+                  <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-md ${
+                    isWarn ? 'bg-warn/15 text-warn' : isEmail ? 'bg-fil/15 text-fil' : 'bg-white/10 text-t2'
+                  }`}>
+                    {isEmail ? <Mail size={12} /> : <AlertTriangle size={12} />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      {!al.acknowledged && <span className="size-1.5 shrink-0 rounded-full bg-fil" aria-hidden="true" />}
+                      <span className="truncate text-[12.5px] font-medium text-text">{al.title || al.kind || 'System alert'}</span>
+                      {al.kind && (
+                        <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-faint">{al.kind}</span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-mut">
+                      {al.message || al.detail || 'Background notice'}
+                    </div>
+                    {formatAlertTime(al.ts) && (
+                      <div className="mt-1 font-mono text-[10px] text-faint">{formatAlertTime(al.ts)}</div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    {!al.acknowledged && al.id && (
+                      <button
+                        type="button"
+                        title="Mark read"
+                        aria-label="Mark read"
+                        onClick={() => void ackAlert(al.id)}
+                        className="rounded-md p-1 text-mut hover:bg-ok/15 hover:text-ok"
+                      >
+                        <Check size={12} />
+                      </button>
+                    )}
+                    {al.id && (
+                      <button
+                        type="button"
+                        title="Dismiss alert"
+                        aria-label="Dismiss alert"
+                        onClick={() => void dismissAlert(al.id)}
+                        className="rounded-md p-1 text-mut hover:bg-dng/15 hover:text-dng"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
 
-            {approvals.length === 0 && visibleAlerts.length === 0 && (
+            {!error && approvals.length === 0 && alerts.length === 0 && (
               <div className="px-4 py-8 text-center text-[12.5px] text-mut">
                 You're all caught up. No pending approvals or alerts.
               </div>

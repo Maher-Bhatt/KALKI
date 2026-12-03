@@ -67,7 +67,22 @@ def record_alert(kind: str, message: str, severity: str = "info", *, title: str 
     return alert_id
 
 
+_KIND_GROUPS = {
+    "security": (
+        "security", "antivirus", "shield_download", "shield_process",
+        "shield_clipboard", "shield_link", "site-down", "cert-expiring",
+    ),
+    "system": (
+        "system", "cpu", "ram", "disk", "battery", "network",
+        "routine_db_error", "focus", "backup",
+    ),
+    "email": ("email", "gmail"),
+}
+
+
 def recent_alerts(limit: int = 20, include_dismissed: bool = False, kind: str = ""):
+    kind_key = str(kind or "").strip()
+    grouped_kinds = _KIND_GROUPS.get(kind_key.lower()) if kind_key else None
     try:
         import db
         if db.current_path():
@@ -76,9 +91,13 @@ def recent_alerts(limit: int = 20, include_dismissed: bool = False, kind: str = 
                 params = []
                 if not include_dismissed:
                     clauses.append("dismissed = 0")
-                if kind:
+                if grouped_kinds:
+                    placeholders = ",".join("?" for _ in grouped_kinds)
+                    clauses.append(f"kind IN ({placeholders})")
+                    params.extend(grouped_kinds)
+                elif kind_key:
                     clauses.append("kind = ?")
-                    params.append(kind)
+                    params.append(kind_key)
                 where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
                 rows = conn.execute(
                     f"SELECT * FROM alerts {where} ORDER BY created_at DESC LIMIT ?",
@@ -104,8 +123,11 @@ def recent_alerts(limit: int = 20, include_dismissed: bool = False, kind: str = 
     with _lock:
         try:
             items = safe_json.read_json(get_alerts_file(), [])[::-1]
-            if kind:
-                items = [a for a in items if a.get("kind") == kind]
+            if grouped_kinds:
+                allowed = set(grouped_kinds)
+                items = [a for a in items if a.get("kind") in allowed]
+            elif kind_key:
+                items = [a for a in items if a.get("kind") == kind_key]
             return items[:limit]
         except OSError:
             return []

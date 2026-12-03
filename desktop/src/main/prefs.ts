@@ -60,6 +60,7 @@ export interface Prefs {
   rageLockSound: boolean
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
+  focusDndEnabled: boolean
 }
 
 const DEFAULTS: Prefs = {
@@ -105,6 +106,7 @@ const DEFAULTS: Prefs = {
   rageLockSound: true,
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
+  focusDndEnabled: true,
 }
 
 let cached: Prefs | null = null
@@ -182,6 +184,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled
+  if (typeof v.focusDndEnabled === 'boolean') out.focusDndEnabled = v.focusDndEnabled
 
   const k = v.talkKey as Record<string, unknown> | null | undefined
   if (k === null) out.talkKey = null

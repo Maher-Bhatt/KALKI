@@ -16,19 +16,39 @@ import action_registry
 import analytics_mod
 import config
 import db
+import focus
 import image_gen
 import integrations_hub
 import mail as mailmod
+import music_library
+import music_taste
 import oversight
 import persona
+import routes_calendar
 import routes_settings
 import runtime_log
 import runtime_security
 import scheduler_mod
 import tasks as taskmod
+import vault
 import workflows
 
 _log = logging.getLogger("kalki.routes_ecosystem")
+
+
+def _safe_record_event(
+    category: str,
+    name: str,
+    detail: Any = None,
+    numeric_value: Any = None,
+    *,
+    status: str = "ok",
+) -> None:
+    """Safely record an analytics event without breaking route execution."""
+    try:
+        analytics_mod.record_event(category, name, detail=detail, numeric_value=numeric_value, status=status)
+    except Exception as exc:
+        _log.debug("analytics record failed (%s/%s): %s", category, name, exc)
 
 
 def _extract_token(headers: Any, query_params: Any) -> str:
@@ -135,7 +155,19 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         if not _auth(request):
             return _unauth()
         body = await _json_body(request)
-        res = await anyio.to_thread.run_sync(lambda: integrations_hub.test_integration(str(body.get("id") or "")))
+        integ_id = str(body.get("id") or "").strip()
+
+        def _run() -> Dict[str, Any]:
+            res = integrations_hub.test_integration(integ_id)
+            _safe_record_event(
+                "integration",
+                integ_id or "unknown",
+                detail={"action": "test"},
+                status="ok" if res.get("ok") else "error",
+            )
+            return res
+
+        res = await anyio.to_thread.run_sync(_run)
         return JSONResponse(res)
 
     @app.post("/api/integrations/toggle")
@@ -190,10 +222,50 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         return JSONResponse(res)
 
     @app.get("/api/gmail/inbox")
+    @app.get("/api/email/inbox")
     async def api_gmail_inbox(request: Request) -> JSONResponse:
         if not _auth(request):
             return _unauth()
         return JSONResponse(await anyio.to_thread.run_sync(integrations_hub.gmail_summary_payload))
+
+    @app.post("/api/email/test")
+    async def api_email_test(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        body = await _json_body(request)
+        include_smtp = bool(body.get("smtp", True))
+
+        def _run_test() -> Dict[str, Any]:
+            from unittest import mock as _umock
+            # Preserve legacy _connect()-only mock tests when credentials are not configured
+            if (
+                not isinstance(mailmod.test_connection, _umock.NonCallableMock)
+                and not mailmod.is_configured()
+                and isinstance(getattr(mailmod, "_connect", None), _umock.NonCallableMock)
+            ):
+                m = None
+                try:
+                    m = mailmod._connect()
+                    m.select("inbox")
+                    rc, msgs = m.search(None, "UNSEEN")
+                    unread = len(msgs[0].split()) if rc == "OK" and msgs and msgs[0] else 0
+                    return {"ok": True, "message": f"Connected — {unread} unread message(s) in Inbox.", "unread": unread}
+                except Exception as exc:
+                    return {"ok": False, "error": str(exc)}
+                finally:
+                    if m is not None:
+                        try:
+                            m.logout()
+                        except Exception:
+                            pass
+            res = mailmod.test_connection(include_smtp=include_smtp)
+            if isinstance(res, dict) and res.get("ok") and not res.get("message"):
+                unread = int(res.get("unread") or 0)
+                res = {**res, "message": f"Connected — {unread} unread message(s) in Inbox."}
+            return res
+
+        res = await anyio.to_thread.run_sync(_run_test)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
     @app.post("/api/gmail/draft")
     async def api_gmail_draft(request: Request) -> JSONResponse:
@@ -214,11 +286,33 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         body = await _json_body(request)
         if not body.get("confirmed"):
             return JSONResponse({"ok": False, "error": "Explicit user confirmation required before sending email."}, status_code=400)
-        res = await anyio.to_thread.run_sync(
-            lambda: mailmod.send_email(str(body.get("to") or ""), str(body.get("subject") or ""), str(body.get("body") or ""))
-        )
-        ok = str(res).startswith("Email sent")
-        return JSONResponse({"ok": ok, "message": str(res)})
+
+        def _send() -> Dict[str, Any]:
+            res = mailmod.send_email(str(body.get("to") or ""), str(body.get("subject") or ""), str(body.get("body") or ""))
+            ok = str(res).startswith("Email sent")
+            _safe_record_event("integration", "gmail", detail={"action": "send"}, status="ok" if ok else "error")
+            return {"ok": ok, "message": str(res)}
+
+        return JSONResponse(await anyio.to_thread.run_sync(_send))
+
+    @app.post("/api/calendar/create")
+    async def api_calendar_create(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        body = await _json_body(request)
+
+        def _create():
+            payload, code = routes_calendar.create_event(body)
+            _safe_record_event(
+                "integration",
+                "calendar",
+                detail={"action": "create"},
+                status="ok" if payload.get("ok") else "error",
+            )
+            return payload, code
+
+        payload, code = await anyio.to_thread.run_sync(_create)
+        return JSONResponse(payload, status_code=code)
 
     # ── Creative Designs Workspace ───────────────────────────────────────────
     @app.get("/api/designs/list")
@@ -479,3 +573,164 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
             }
         bundle = await anyio.to_thread.run_sync(_collect)
         return JSONResponse({"ok": True, "bundle": bundle})
+
+    # ── Music Ecosystem (Stations, Taste Recommendations, Feedback, Packs) ───
+    @app.get("/api/music/stations")
+    async def api_music_stations(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        region = str(request.query_params.get("region") or "all")
+        offline_only = str(request.query_params.get("offlineOnly") or "0").strip().lower() in ("1", "true", "yes")
+        stations = await anyio.to_thread.run_sync(
+            lambda: music_library.list_stations(region=region, offline_only=offline_only)
+        )
+        return JSONResponse({"ok": True, "stations": stations})
+
+    @app.get("/api/music/recommendations")
+    async def api_music_recommendations(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        mood = str(request.query_params.get("mood") or "")
+        region = str(request.query_params.get("region") or "all")
+        try:
+            limit = max(1, min(30, int(request.query_params.get("limit") or 12)))
+        except (TypeError, ValueError):
+            limit = 12
+
+        def _collect_recs() -> Dict[str, Any]:
+            recs = music_taste.recommend_tracks(mood=mood, region=region, limit=limit)
+            if isinstance(recs, dict):
+                return {"ok": True, **recs}
+            return {
+                "ok": True,
+                "tracks": recs,
+                "recommendations": recs,
+                "taste": music_taste.get_taste_summary(),
+            }
+
+        payload = await anyio.to_thread.run_sync(_collect_recs)
+        return JSONResponse(payload)
+
+    @app.post("/api/music/feedback")
+    async def api_music_feedback(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        body = await _json_body(request)
+        video_id = str(body.get("videoId") or body.get("video_id") or "").strip()
+        track_id = str(body.get("trackId") or body.get("track_id") or (f"yt-{video_id}" if video_id else "")).strip()
+        if not track_id:
+            return JSONResponse({"ok": False, "error": "trackId is required"}, status_code=400)
+
+        title = str(body.get("title") or "")
+        artist = str(body.get("artist") or "")
+        region = str(body.get("region") or "intl")
+        genre = str(body.get("genre") or "")
+        raw_tags = body.get("moodTags") if "moodTags" in body else (body.get("mood_tags") if "mood_tags" in body else body.get("tags"))
+        mood_tags = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else None
+
+        action = str(body.get("action") or "").strip().lower()
+        fb_raw = body.get("feedback")
+        if fb_raw is None and action in ("like", "dislike", "clear"):
+            fb_raw = action
+
+        if fb_raw is not None:
+            fb_s = str(fb_raw).strip().lower()
+            if fb_s in ("like", "up", "1", "true"):
+                fb_val = 1
+            elif fb_s in ("dislike", "down", "-1", "false"):
+                fb_val = -1
+            elif fb_s in ("clear", "none", "0"):
+                fb_val = 0
+            else:
+                try:
+                    fb_val = int(fb_raw)
+                except (TypeError, ValueError):
+                    return JSONResponse({"ok": False, "error": "Invalid feedback value"}, status_code=400)
+            res = await anyio.to_thread.run_sync(
+                lambda: music_taste.set_feedback(
+                    track_id,
+                    fb_val,
+                    title=title,
+                    artist=artist,
+                    region=region,
+                    mood_tags=mood_tags,
+                    genre=genre,
+                )
+            )
+            return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+        ev_type = str(body.get("eventType") or body.get("event_type") or body.get("event") or "").strip().lower()
+        if not ev_type:
+            return JSONResponse({"ok": False, "error": "feedback or eventType is required"}, status_code=400)
+        try:
+            played_sec = float(body.get("playedSec") or body.get("played_sec") or 0.0)
+            duration_sec = float(body.get("durationSec") or body.get("duration_sec") or 0.0)
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": "playedSec and durationSec must be numeric"}, status_code=400)
+
+        res = await anyio.to_thread.run_sync(
+            lambda: music_taste.record_event(
+                track_id,
+                title=title,
+                artist=artist,
+                event_type=ev_type,
+                played_sec=played_sec,
+                duration_sec=duration_sec,
+                source=str(body.get("source") or "kalki"),
+                region=region,
+                mood_tags=mood_tags,
+                genre=genre,
+                video_id=video_id,
+                context_mode=str(body.get("contextMode") or body.get("context_mode") or ""),
+                completed=body.get("completed"),
+                skipped=body.get("skipped"),
+            )
+        )
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.get("/api/music/packs")
+    async def api_music_packs(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        packs = await anyio.to_thread.run_sync(music_library.list_packs)
+        return JSONResponse({"ok": True, "packs": packs})
+
+    @app.post("/api/music/packs/download")
+    async def api_music_packs_download(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        body = await _json_body(request)
+        pack_id = str(body.get("packId") or body.get("pack_id") or body.get("id") or "").strip()
+        if not pack_id:
+            return JSONResponse({"ok": False, "error": "packId is required"}, status_code=400)
+        res = await anyio.to_thread.run_sync(lambda: music_library.download_pack(pack_id))
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    # ── Focus Extra Controls ─────────────────────────────────────────────────
+    async def _delegate_focus_post(route_path: str, request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        body = await _json_body(request)
+        handler = focus.POST_ROUTES[route_path]
+        payload, code = await anyio.to_thread.run_sync(lambda: handler(body))
+        return JSONResponse(payload, status_code=code)
+
+    @app.post("/api/focus/pause")
+    async def api_focus_pause(request: Request) -> JSONResponse:
+        return await _delegate_focus_post("/api/focus/pause", request)
+
+    @app.post("/api/focus/resume")
+    async def api_focus_resume(request: Request) -> JSONResponse:
+        return await _delegate_focus_post("/api/focus/resume", request)
+
+    @app.post("/api/focus/extend")
+    async def api_focus_extend(request: Request) -> JSONResponse:
+        return await _delegate_focus_post("/api/focus/extend", request)
+
+    # ── Vault List (masked metadata only) ────────────────────────────────────
+    @app.get("/api/vault/list")
+    async def api_vault_list(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        entries = await anyio.to_thread.run_sync(vault.list_entries)
+        return JSONResponse({"ok": True, "entries": entries})

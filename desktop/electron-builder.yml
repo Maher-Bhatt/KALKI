@@ -16,6 +16,8 @@ extraResources:
     to: kalki_icon.ico
   - from: build/sidecar
     to: sidecar
+  - from: ../app/assets/music
+    to: sidecar/assets/music
 protocols:
   - name: KALKI Protocol
     schemes:

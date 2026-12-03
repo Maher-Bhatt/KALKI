@@ -133,7 +133,7 @@ MODES = {
         ("set_state", "morning"),
         ("open_url", "https://calendar.google.com"),
         ("open_url", "https://mail.google.com"),
-        ("play_music", "upbeat music"),
+        ("play_music", "morning upbeat"),
         ("speak", "Good morning. Calendar, Gmail, and upbeat music are up."),
     ],
     "ctf mode": [
@@ -155,7 +155,7 @@ MODES = {
     "deep sprint": [
         ("set_state", "focus"),
         ("focus_start", 45),
-        ("play_music", "lofi"),
+        ("play_music", "lofi focus"),
         ("speak", "Deep sprint started. A 45-minute focus timer is running."),
     ],
     "quick break": [
@@ -165,7 +165,7 @@ MODES = {
     ],
     "evening wrap": [
         ("set_volume", 25),
-        ("play_music", "chill"),
+        ("play_music", "evening chill"),
         ("speak", "Winding down for the evening. Volume lowered cleanly."),
     ],
 }
@@ -324,6 +324,7 @@ def requires_confirmation(mode_name):
 def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
              open_url_fn=None, lock_fn=None, trigger_type="manual"):
     """Execute a workflow. Pass in callable hooks from the server."""
+    global ACTIVE_STATE
     import time as _time
     t0 = _time.perf_counter()
     started_ts = _time.time()
@@ -367,7 +368,13 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
 
             elif action == "play_music":
                 import orchestrator
-                q = str(args[0] if args else "upbeat music")
+                q = str(args[0] if args else "")
+                if not q:
+                    try:
+                        import music_taste
+                        q = music_taste.pick_generic_query(context_mode=str(ACTIVE_STATE or ""))
+                    except Exception:
+                        q = "upbeat music"
                 tr = orchestrator.play_builtin(query=q)
                 detail = f"playing {tr.get('title', q)}"
                 log.append(detail)
@@ -432,7 +439,6 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
                 step_entry["detail"] = detail
 
             elif action == "set_state":
-                global ACTIVE_STATE
                 ACTIVE_STATE = args[0]
                 detail = f"state set to {args[0]}"
                 log.append(detail)

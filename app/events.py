@@ -77,6 +77,11 @@ def set_status_builder(builder: Callable[[], Dict[str, Any]]) -> None:
 def _status_signature(payload: Dict[str, Any]) -> str:
     import json
     volatile_free = {k: v for k, v in payload.items() if k not in ("uptimeSec", "timeFull")}
+    focus_val = volatile_free.get("focus")
+    if isinstance(focus_val, dict):
+        volatile_free["focus"] = {
+            fk: fv for fk, fv in focus_val.items() if fk not in ("remainingSec", "serverTime")
+        }
     return json.dumps(volatile_free, sort_keys=True, default=str)
 
 

@@ -305,13 +305,23 @@ export class Sidecar {
   }
 
   /** Stream audio bytes cleanly with X-KALKI-Token and optional Range header for HTML5 <audio>. */
-  async proxyAudio(videoId: string, rangeHeader?: string | null): Promise<Response> {
+  async proxyAudio(
+    params: string | { trackId?: string; videoId?: string },
+    rangeHeader?: string | null,
+  ): Promise<Response> {
     if (this.state.phase !== 'ready') return new Response('Sidecar offline', { status: 503 })
     const hdrs: Record<string, string> = this.headers()
     delete hdrs['Content-Type']
     if (rangeHeader) hdrs.Range = rangeHeader
+    const qs = new URLSearchParams()
+    if (typeof params === 'string') {
+      if (params) qs.set('videoId', params)
+    } else {
+      if (params.trackId) qs.set('trackId', params.trackId)
+      if (params.videoId) qs.set('videoId', params.videoId)
+    }
     try {
-      const upstream = await fetch(`${this.baseUrl}/api/music/stream?videoId=${encodeURIComponent(videoId)}`, {
+      const upstream = await fetch(`${this.baseUrl}/api/music/stream?${qs.toString()}`, {
         method: 'GET',
         headers: hdrs,
         signal: AbortSignal.timeout(20_000),
@@ -381,6 +391,7 @@ export class Sidecar {
     body: Record<string, unknown>,
     onToken: (token: string) => void,
     signal?: AbortSignal,
+    onEvent?: (ev: SidecarEvent) => void,
   ): Promise<{ ok: boolean; reply: string; error?: string }> {
     if (this.state.phase !== 'ready' || !this.token) {
       return { ok: false, reply: '', error: "KALKI's service isn't running." }
@@ -437,6 +448,14 @@ export class Sidecar {
               fullReply += tok
               onToken(tok)
             }
+          } else if (parsed.type === 'tool') {
+            const ev: SidecarEvent = {
+              type: 'tool',
+              data: parsed.data,
+              ts: typeof (parsed as { ts?: unknown }).ts === 'number' ? (parsed as { ts: number }).ts : Date.now(),
+            }
+            if (onEvent) onEvent(ev)
+            else this.emitEvent(ev)
           } else if (parsed.type === 'done') {
             const replyText = fullReply || (typeof parsed.data?.reply === 'string' ? parsed.data.reply : '')
             finish({ ok: true, reply: replyText })

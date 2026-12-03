@@ -117,6 +117,27 @@ def list_labels() -> List[Dict[str, str]]:
     ]
 
 
+def list_entries() -> List[Dict[str, Any]]:
+    """List vault entries with masked metadata (never returns plaintext passwords)."""
+    d = _load()
+    entries: List[Dict[str, Any]] = []
+    for key, v in d.items():
+        if not isinstance(v, dict):
+            continue
+        try:
+            username = _dec(v.get("username", ""))
+        except Exception:
+            username = ""
+        entries.append({
+            "label": v.get("label", key),
+            "username": username,
+            "url": v.get("url", ""),
+            "updatedAt": v.get("saved", ""),
+            "hasPassword": bool(v.get("password")),
+        })
+    return entries
+
+
 def get_entry(label: str) -> Optional[Dict[str, str]]:
     """
     Retrieve and decrypt a specific entry by exact label.

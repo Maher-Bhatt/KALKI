@@ -7,7 +7,7 @@
 <br />
 <br />
 
-[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0--beta.11-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0--beta.12-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -45,12 +45,13 @@
 
 | Surface | What it does |
 | :--- | :--- |
-| **Workstation Home & Chat** | Obsidian-and-ember workspace with Focus timer, CPU/RAM & GPU telemetry, Spotify/WinRT media controls, upcoming calendar events, Markdown chat, file/vision attachments, and stateful action approval cards. |
-| **Neural Voice & Eclipse Orb** | Hold-to-talk push-to-talk (`Mouse 5`, `F9`, or custom hotkey with Win32 fallback polling), native 16 kHz resampling, Edge Neural HD + Electronic DSP voices, live microphone diagnostics, and instant barge-in. |
-| **Dynamic Island Notch** | Top-edge command center with **12 customizable tiles** and live WinRT session classification (`Apple Music`, `Spotify`, `YouTube`, video/cinema quiet mode) using source-specific visuals. |
+| **Workstation Home & Chat** | Obsidian-and-ember workspace with localized Focus timer, Today Smart Digest, CPU/RAM & GPU telemetry, Spotify/Apple/Offline media controls, upcoming calendar events, Markdown chat, file/vision attachments, and stateful action approval cards. |
+| **Multilingual Voice & Savage Mode** | Hold-to-talk push-to-talk (`Mouse 5`, `F9`, or custom hotkey with Win32 fallback polling) across `9` locales (`en-IN`/`US`/`GB`, Hinglish `hi-Latn`, `hi-IN`, `es`, `fr`, `de`, `ja`), Edge Neural HD + Electronic DSP voices, natural prosody pacing, and fearless Badass Pro Max Savage Mode. |
+| **Dynamic Island Notch & Focus DND** | Top-edge command center with **12 customizable tiles**, live WinRT media animations, resting Focus countdown pill + radial progress ring, reversible Windows 11 Do Not Disturb, Pomodoro cycles, and inline alerts/approvals popover. |
+| **Music Studio & Taste Engine** | Shorts-free YouTube music resolution, play/skip/like taste recommendation engine (`"For You"`), curated offline International + Hindi/Indian starter audio tracks with HTTP `206` range streaming, and offline pack controls. |
 | **K+ Desktop Cat & 3D Riff** | Click-through transparent Desktop Cat (`Mascot` / `kalki_cat.glb` + Three.js `Riff3D` in `riff.glb`) reacting to voice, typing, music beats, approvals, and opt-in rage-lock guards. |
-| **Planner, Routines & Memory** | Manual, voice, scheduled, and app-launch routine triggers (`SQLite` atomic occurrence claims), daily briefings, local hybrid RRF semantic memory, and an Obsidian Design workspace. |
-| **Hardware, Radios & Defender** | Real DDC/CI display brightness, WinRT Bluetooth radio controls, Windows Defender exit-code check-up, clipboard safety checks, and Windows DPAPI secret sealing. |
+| **Planner, Screen Time & Analytics** | Tasks, reminders, tagged notes, Today Digest, Meeting Recorder + AI action-item extraction, tracked Screen Time & App Activity, AI token/cost/latency metrics, and voice telemetry. |
+| **Security, Shields & 7-Tab Settings** | Real-time Threat Shields, Quarantine Vault, Windows Defender posture, Wi-Fi Nearby/Password Audit, Site/SSL Watchdog, DPAPI Password Vault, Cyber Toolkit, IMAP/OAuth VIP email alerts, and a categorized 7-tab Settings console with `.zip` profile backups. |
 
 ---
 

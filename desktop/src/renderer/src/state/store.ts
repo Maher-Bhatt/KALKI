@@ -5,6 +5,32 @@
 import { create } from 'zustand'
 import { kalki, uid, type ChatEnd, type ChatFrame, type SidecarState, type ToolCard } from '@/lib/bridge'
 
+export interface FocusStatus {
+  active?: boolean
+  paused?: boolean
+  pauseRemainingSec?: number
+  remainingSec?: number
+  minutes?: number
+  label?: string
+  id?: number
+  startedAt?: number | null
+  endsAt?: number | null
+  todayMinutes?: number
+  todaySessions?: number
+  cycle?: number
+  phase?: 'work' | 'break' | string
+  mode?: 'standard' | 'pomodoro' | string
+  distractionsCount?: number
+  deferredCount?: number
+  serverTime?: number
+}
+
+export interface FocusNudge {
+  app?: string
+  message?: string
+  ts: number
+}
+
 export interface Status {
   online: boolean
   model: string
@@ -39,7 +65,7 @@ export interface Status {
   ramTotalGb?: number
   unreadImportant?: number
   todayEvents?: Array<{ summary: string; when: string; id: string }>
-  focus?: { active?: boolean; remainingSec?: number; minutes?: number; label?: string } | null
+  focus?: FocusStatus | null
   conversationSeq?: number
   recentExchange?: { seq?: number; threadId?: string | null; user?: string; reply?: string; ts?: number } | null
   quietActive?: boolean
@@ -75,7 +101,17 @@ interface State {
   streamingId: string | null
   startupGreeting: string
   unreadAlertsCount: number
+  emailUnreadCount: number
+  focusNudge: FocusNudge | null
+  focusServerOffsetSec: number
   setUnreadAlertsCount(count: number): void
+  refreshUnreadAlerts(): Promise<void>
+  dismissFocusNudge(): void
+  startFocus(minutes?: number, opts?: { label?: string; mode?: 'standard' | 'pomodoro'; workMinutes?: number; breakMinutes?: number; cycle?: number; phase?: 'work' | 'break' }): Promise<boolean>
+  pauseFocus(): Promise<boolean>
+  resumeFocus(): Promise<boolean>
+  extendFocus(minutes?: number): Promise<boolean>
+  stopFocus(): Promise<boolean>
   setStartupGreeting(text: string): void
   setHomeMode(mode: 'voice' | 'chat'): void
   send(text: string): Promise<void>
@@ -122,6 +158,41 @@ function dedupeMessages(items: Message[]): Message[] {
   return out
 }
 
+export function computeFocusRemainingSec(
+  focus: FocusStatus | null | undefined,
+  serverOffsetSec = 0,
+  nowMs = Date.now(),
+): number {
+  if (!focus?.active) return 0
+  if (focus.paused) {
+    return Math.max(0, Math.round(focus.pauseRemainingSec ?? focus.remainingSec ?? 0))
+  }
+  if (typeof focus.endsAt === 'number' && Number.isFinite(focus.endsAt) && focus.endsAt > 0) {
+    return Math.max(0, Math.round(focus.endsAt - (nowMs / 1000 + serverOffsetSec)))
+  }
+  return Math.max(0, Math.round(focus.remainingSec ?? 0))
+}
+
+function applyFocusSnapshot(focus: FocusStatus | null | undefined): void {
+  useStore.setState((s) => {
+    const nextOffset = typeof focus?.serverTime === 'number' && Number.isFinite(focus.serverTime)
+      ? focus.serverTime - Date.now() / 1000
+      : s.focusServerOffsetSec
+    return {
+      focusServerOffsetSec: nextOffset,
+      status: s.status ? { ...s.status, focus: focus ?? null } : s.status,
+    }
+  })
+}
+
+async function postFocusAction(path: string, body: Record<string, unknown>): Promise<boolean> {
+  const r = await kalki().post<FocusStatus & { ok?: boolean }>(path, body)
+  if (r.ok && r.data && typeof r.data === 'object' && 'active' in r.data) {
+    applyFocusSnapshot(r.data)
+  }
+  return r.ok
+}
+
 export const useStore = create<State>((set, get) => ({
   sidecar: { phase: 'starting', port: 0, owned: false, detail: '' },
   status: null,
@@ -133,8 +204,24 @@ export const useStore = create<State>((set, get) => ({
   streamingId: null,
   startupGreeting: '',
   unreadAlertsCount: 0,
+  emailUnreadCount: 0,
+  focusNudge: null,
+  focusServerOffsetSec: 0,
 
   setUnreadAlertsCount: (count) => set({ unreadAlertsCount: Math.max(0, count) }),
+  refreshUnreadAlerts: async () => {
+    if (get().sidecar.phase !== 'ready') return
+    const r = await kalki().get<{ alerts?: Array<{ acknowledged?: boolean }> }>('/api/alerts/list?limit=50')
+    if (r.ok && Array.isArray(r.data?.alerts)) {
+      set({ unreadAlertsCount: r.data.alerts.filter((a) => !a.acknowledged).length })
+    }
+  },
+  dismissFocusNudge: () => set({ focusNudge: null }),
+  startFocus: (minutes = 25, opts) => postFocusAction('/api/focus/start', { minutes, ...(opts ?? {}) }),
+  pauseFocus: () => postFocusAction('/api/focus/pause', {}),
+  resumeFocus: () => postFocusAction('/api/focus/resume', {}),
+  extendFocus: (minutes = 5) => postFocusAction('/api/focus/extend', { minutes }),
+  stopFocus: () => postFocusAction('/api/focus/stop', {}),
   setStartupGreeting: (text) => set({ startupGreeting: text }),
   setHomeMode: (mode) => set({ homeMode: mode }),
 
@@ -320,9 +407,19 @@ async function restoreRecentConversations(): Promise<void> {
 async function fetchStatusOnce(): Promise<void> {
   const { sidecar } = useStore.getState()
   if (sidecar.phase !== 'ready') return
-  const r = await kalki().get<Status>('/api/status')
+  const hiddenParam = windowKind === 'main' ? (document.hidden ? '?hidden=1' : '?hidden=0') : ''
+  const r = await kalki().get<Status>(`/api/status${hiddenParam}`)
   if (r.ok) {
-    useStore.setState({ status: r.data, statusError: '' })
+    const nextOffset = typeof r.data?.focus?.serverTime === 'number' && Number.isFinite(r.data.focus.serverTime)
+      ? r.data.focus.serverTime - Date.now() / 1000
+      : useStore.getState().focusServerOffsetSec
+    useStore.setState((s) => ({
+      status: r.data,
+      statusError: '',
+      focusServerOffsetSec: nextOffset,
+      emailUnreadCount: typeof r.data?.unreadImportant === 'number' ? r.data.unreadImportant : s.emailUnreadCount,
+    }))
+    void useStore.getState().refreshUnreadAlerts()
     void restoreRecentConversations()
   } else {
     useStore.setState({ statusError: (r.data as unknown as { error?: string })?.error || `HTTP ${r.status}` })
@@ -330,6 +427,7 @@ async function fetchStatusOnce(): Promise<void> {
 }
 
 let storeStarted = false
+let focusNudgeTimer: ReturnType<typeof setTimeout> | null = null
 
 export function startStore(): void {
   if (storeStarted) return
@@ -344,16 +442,43 @@ export function startStore(): void {
     useStore.setState({ sidecar: s })
     if (s.phase === 'ready' && prev !== 'ready') void fetchStatusOnce()
   })
+  if (windowKind === 'main') {
+    document.addEventListener('visibilitychange', () => {
+      if (useStore.getState().sidecar.phase === 'ready') void fetchStatusOnce()
+    })
+  }
   k.events.on((ev) => {
     if (ev.type === 'alert') {
       useStore.setState((s) => ({ unreadAlertsCount: s.unreadAlertsCount + 1 }))
+      void useStore.getState().refreshUnreadAlerts()
+    } else if (ev.type === 'alerts_changed') {
+      void useStore.getState().refreshUnreadAlerts()
+    } else if (ev.type === 'focus' && ev.data && typeof ev.data === 'object') {
+      applyFocusSnapshot(ev.data as FocusStatus)
+    } else if (ev.type === 'focus_nudge' && ev.data && typeof ev.data === 'object') {
+      const d = ev.data as { app?: unknown; message?: unknown; title?: unknown; text?: unknown }
+      const nudge: FocusNudge = {
+        app: typeof d.app === 'string' ? d.app : undefined,
+        message: String(d.message || d.text || d.title || 'Stay locked in — distraction detected.'),
+        ts: Date.now(),
+      }
+      useStore.setState({ focusNudge: nudge })
+      if (focusNudgeTimer) clearTimeout(focusNudgeTimer)
+      focusNudgeTimer = setTimeout(() => {
+        focusNudgeTimer = null
+        useStore.setState({ focusNudge: null })
+      }, 9000)
     } else if (ev.type === 'status' && ev.data && typeof ev.data === 'object') {
       const nextStatus = ev.data as Status
       useStore.setState((s) => ({
         status: nextStatus,
         statusError: '',
-        unreadAlertsCount:
-          typeof nextStatus.unreadImportant === 'number' ? nextStatus.unreadImportant : s.unreadAlertsCount,
+        emailUnreadCount:
+          typeof nextStatus.unreadImportant === 'number' ? nextStatus.unreadImportant : s.emailUnreadCount,
+        focusServerOffsetSec:
+          typeof nextStatus.focus?.serverTime === 'number' && Number.isFinite(nextStatus.focus.serverTime)
+            ? nextStatus.focus.serverTime - Date.now() / 1000
+            : s.focusServerOffsetSec,
       }))
     } else if (ev.type === 'speaking' && ev.data && typeof ev.data === 'object') {
       const cur = useStore.getState().status

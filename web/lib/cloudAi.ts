@@ -184,6 +184,182 @@ function candidates(fast: boolean): Candidate[] {
   return out;
 }
 
+const SAVAGE_GEMINI_SAFETY_SETTINGS = [
+  { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
+  { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
+] as const;
+
+function isSavagePrompt(messages: ChatMessage[]): boolean {
+  return messages.some(
+    (m) =>
+      m.role === "system" &&
+      /personality:\s*savage|badass pro max|mood:\s*aggressive/i.test(m.content),
+  );
+}
+
+function sanitizeGeminiSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(sanitizeGeminiSchema);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === "additionalProperties" || k === "$schema") continue;
+    out[k] = sanitizeGeminiSchema(v);
+  }
+  return out;
+}
+
+function buildGeminiStreamPayload(
+  messages: ChatMessage[],
+  opts: { maxTokens?: number; tools?: unknown[]; toolChoice?: unknown },
+  temp: number,
+  disableThinking: boolean,
+): Record<string, unknown> {
+  const systemParts: Array<{ text: string }> = [];
+  const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
+
+  for (const m of messages) {
+    if (m.role === "system") {
+      if (m.content.trim()) systemParts.push({ text: m.content });
+      continue;
+    }
+    if (m.role === "user") {
+      contents.push({ role: "user", parts: [{ text: m.content }] });
+      continue;
+    }
+    if (m.role === "assistant") {
+      const parts: Array<Record<string, unknown>> = [];
+      if (m.content) parts.push({ text: m.content });
+      if (Array.isArray(m.tool_calls)) {
+        for (const tc of m.tool_calls) {
+          const fn = (tc as { function?: { name?: string; arguments?: string } })?.function;
+          if (!fn?.name) continue;
+          let args: Record<string, unknown> = {};
+          if (typeof fn.arguments === "string" && fn.arguments.trim()) {
+            try {
+              const parsed = JSON.parse(fn.arguments);
+              if (parsed && typeof parsed === "object") args = parsed as Record<string, unknown>;
+            } catch {
+              // Ignore malformed tool args in history.
+            }
+          }
+          parts.push({ functionCall: { name: fn.name, args } });
+        }
+      }
+      if (parts.length > 0) contents.push({ role: "model", parts });
+      continue;
+    }
+    if (m.role === "tool") {
+      contents.push({
+        role: "user",
+        parts: [
+          {
+            functionResponse: {
+              name: m.name || "tool",
+              response: { result: m.content },
+            },
+          },
+        ],
+      });
+    }
+  }
+
+  const generationConfig: Record<string, unknown> = {
+    temperature: temp,
+    maxOutputTokens: opts.maxTokens ?? 1024,
+  };
+  if (disableThinking) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
+  const payload: Record<string, unknown> = {
+    contents,
+    generationConfig,
+    safetySettings: SAVAGE_GEMINI_SAFETY_SETTINGS,
+  };
+  if (systemParts.length > 0) {
+    payload.systemInstruction = { parts: systemParts };
+  }
+  if (Array.isArray(opts.tools) && opts.tools.length > 0) {
+    const declarations = opts.tools
+      .map((t) => {
+        const fn = (t as { type?: string; function?: { name?: string; description?: string; parameters?: unknown } })?.function;
+        if (!fn?.name) return null;
+        return {
+          name: fn.name,
+          ...(fn.description ? { description: fn.description } : {}),
+          ...(fn.parameters ? { parameters: sanitizeGeminiSchema(fn.parameters) } : {}),
+        };
+      })
+      .filter((d): d is NonNullable<typeof d> => d !== null);
+    if (declarations.length > 0) {
+      payload.tools = [{ functionDeclarations: declarations }];
+    }
+  }
+  return payload;
+}
+
+function extractGeminiSseContent(rawEvent: string): {
+  token: string;
+  toolCalls: Array<Record<string, unknown>>;
+  done: boolean;
+  totalTokens?: number;
+} {
+  let token = "";
+  const toolCalls: Array<Record<string, unknown>> = [];
+  let done = false;
+  let totalTokens: number | undefined;
+  let toolIdx = 0;
+
+  for (const line of rawEvent.split(/\r?\n/)) {
+    if (!line.startsWith("data:")) continue;
+    const body = line.slice(5).trim();
+    if (!body) continue;
+    if (body === "[DONE]") {
+      done = true;
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(body) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{
+              text?: string;
+              functionCall?: { name?: string; args?: Record<string, unknown> };
+            }>;
+          };
+          finishReason?: string;
+        }>;
+        usageMetadata?: { totalTokenCount?: number };
+      };
+      const candidate = parsed.candidates?.[0];
+      const parts = candidate?.content?.parts;
+      if (Array.isArray(parts)) {
+        for (const part of parts) {
+          if (typeof part.text === "string" && part.text) token += part.text;
+          if (part.functionCall?.name) {
+            toolCalls.push({
+              index: toolIdx++,
+              id: `call_gemini_${Date.now()}_${toolIdx}`,
+              type: "function",
+              function: {
+                name: part.functionCall.name,
+                arguments: JSON.stringify(part.functionCall.args ?? {}),
+              },
+            });
+          }
+        }
+      }
+      if (candidate?.finishReason) done = true;
+      if (typeof parsed.usageMetadata?.totalTokenCount === "number") {
+        totalTokens = parsed.usageMetadata.totalTokenCount;
+      }
+    } catch {
+      // Skip malformed chunk.
+    }
+  }
+  return { token, toolCalls, done, totalTokens };
+}
+
 function sseLine(payload: Record<string, unknown>): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`);
 }
@@ -244,32 +420,48 @@ export async function startCloudChatStream(
   const temp = typeof opts.temperature === "number" && Number.isFinite(opts.temperature)
     ? Math.min(1.0, Math.max(0.2, opts.temperature))
     : 0.78;
+  const savageMode = isSavagePrompt(messages);
 
   for (const cand of list) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 25_000);
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
-      const reqBody: Record<string, unknown> = {
-        model: cand.model,
-        messages,
-        max_tokens: opts.maxTokens ?? 1024,
-        temperature: temp,
-        stream: true,
-      };
-      if (cand.disableThinking) reqBody.reasoning_effort = "none";
-      if (Array.isArray(opts.tools) && opts.tools.length > 0) {
-        reqBody.tools = opts.tools;
-        if (opts.toolChoice !== undefined) reqBody.tool_choice = opts.toolChoice;
+      const useGeminiNative = cand.provider === "gemini" && savageMode;
+      const reqUrl = useGeminiNative
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cand.model)}:streamGenerateContent?alt=sse`
+        : cand.url;
+      const reqHeaders: Record<string, string> = useGeminiNative
+        ? {
+            "Content-Type": "application/json",
+            "x-goog-api-key": cand.key,
+          }
+        : {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${cand.key}`,
+            ...(cand.extraHeaders ?? {}),
+          };
+      const reqBody: Record<string, unknown> = useGeminiNative
+        ? buildGeminiStreamPayload(messages, opts, temp, !!cand.disableThinking)
+        : {
+            model: cand.model,
+            messages,
+            max_tokens: opts.maxTokens ?? 1024,
+            temperature: temp,
+            stream: true,
+          };
+      if (!useGeminiNative) {
+        if (cand.disableThinking) reqBody.reasoning_effort = "none";
+        if (Array.isArray(opts.tools) && opts.tools.length > 0) {
+          reqBody.tools = opts.tools;
+          if (opts.toolChoice !== undefined) reqBody.tool_choice = opts.toolChoice;
+        }
       }
+      const parseEvent = useGeminiNative ? extractGeminiSseContent : extractSseContent;
 
-      const res = await fetch(cand.url, {
+      const res = await fetch(reqUrl, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${cand.key}`,
-          ...(cand.extraHeaders ?? {}),
-        },
+        headers: reqHeaders,
         body: JSON.stringify(reqBody),
         signal: controller.signal,
       });
@@ -300,7 +492,7 @@ export async function startCloudChatStream(
         while ((cut = buffer.indexOf("\n\n")) !== -1) {
           const ev = buffer.slice(0, cut);
           buffer = buffer.slice(cut + 2);
-          const parsed = extractSseContent(ev);
+          const parsed = parseEvent(ev);
           if (parsed.totalTokens !== undefined) reportedTokens = parsed.totalTokens;
           if (parsed.token) firstToken += parsed.token;
           if (parsed.toolCalls.length > 0) firstTools.push(...parsed.toolCalls);
@@ -344,7 +536,7 @@ export async function startCloudChatStream(
                 while ((cut = buffer.indexOf("\n\n")) !== -1) {
                   const ev = buffer.slice(0, cut);
                   buffer = buffer.slice(cut + 2);
-                  const parsed = extractSseContent(ev);
+                  const parsed = parseEvent(ev);
                   if (parsed.totalTokens !== undefined) reportedTokens = parsed.totalTokens;
                   if (parsed.toolCalls.length > 0) {
                     streamCtrl.enqueue(sseLine({ tool_calls: parsed.toolCalls }));

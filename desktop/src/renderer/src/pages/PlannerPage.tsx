@@ -1,15 +1,18 @@
 /**
- * Unified Planner: Today (Calendar & Focus), Notes (markdown + tags + search + export),
- * Tasks (checklist), and Reminders (quick presets + repeat + snooze).
+ * Unified Planner: Today (Smart Digest, Meeting Recorder, Calendar, Focus & Pomodoro),
+ * Notes (markdown + tags + search + export), Tasks (checklist), Reminders,
+ * and Quick Send & Saver utilities (WhatsApp + Media Saver).
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  BellRing, CalendarDays, Check, Clock, Download, Edit3, FileText, ListTodo,
-  Plus, RefreshCw, Search, Trash2, X,
+  BellRing, CalendarDays, Check, ChevronDown, ChevronUp, Clock, Download, Edit3,
+  FileText, Flame, ListTodo, MessageCircle, Mic, Pause, Play, Plus, RefreshCw,
+  Search, Send, Sparkles, Square, Timer, Trash2, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
-import { kalki } from '@/lib/bridge'
-import { useStore } from '@/state/store'
+import { kalki, type Prefs } from '@/lib/bridge'
+import { computeFocusRemainingSec, useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
+import { say } from '@/audio/voiceEngine'
 import { Markdown } from '@/components/Markdown'
 
 export type PlannerTab = 'today' | 'notes' | 'tasks' | 'reminders'
@@ -18,6 +21,92 @@ interface NoteItem { id: number; text: string; tags: string[]; ts: number; date:
 interface TaskItem { id: number; text: string; done: boolean; created?: string; dueAt?: string; priority?: string; category?: string }
 interface ReminderItem { id: number; text: string; due: string; due_ts?: number; repeat?: string }
 interface CalEvent { id: string; summary: string; when: string; location?: string }
+
+interface BriefingSection {
+  id: string
+  title: string
+  status: 'ok' | 'empty' | 'unavailable' | 'failed' | 'timeout' | string
+  text: string
+  items?: Array<{ title?: string; when?: string; from?: string; important?: boolean; up?: boolean; cert_days?: number | null }>
+}
+
+interface BriefingPayload {
+  sections?: BriefingSection[]
+  text?: string
+  generatedAt?: string
+  seconds?: number
+}
+
+interface FocusSessionRecord {
+  id: number
+  label: string
+  minutes: number
+  startedAt: number
+  endedAt: number | null
+  completed: boolean
+  focusedMinutes: number | null
+}
+
+interface FocusHistoryPayload {
+  ok?: boolean
+  sessions?: FocusSessionRecord[]
+  todayMinutes?: number
+  periodMinutes?: number
+  completed?: number
+  stopped?: number
+  days?: number
+}
+
+const BRIEFING_SECTION_META: Array<{ id: string; title: string; setupHint: string }> = [
+  { id: 'weather', title: 'Weather', setupHint: 'Turn on PC location or set coordinates in Settings > Briefing.' },
+  { id: 'calendar', title: 'Calendar', setupHint: 'Connect Google Calendar or sync an .ics feed.' },
+  { id: 'tasks', title: 'Tasks', setupHint: 'Enable Tasks in Settings > Briefing.' },
+  { id: 'reminders', title: 'Reminders', setupHint: 'Enable Reminders in Settings > Briefing.' },
+  { id: 'mail', title: 'Mail', setupHint: 'Connect Email in Integrations and enable Mail in Briefing.' },
+  { id: 'sites', title: 'Watched sites', setupHint: 'Add watched sites in System & Security > Link Safety.' },
+  { id: 'screen_time', title: "Yesterday's screen time", setupHint: 'Enable Screen Time tracking in Analytics.' },
+]
+
+const MEETING_STORAGE_KEY = 'kalki_meeting_started_at'
+const MEETING_EVENT = 'kalki:meeting-changed'
+
+function readMeetingStartedAt(): number | null {
+  try {
+    const raw = sessionStorage.getItem(MEETING_STORAGE_KEY)
+    const val = raw ? Number(raw) : 0
+    return Number.isFinite(val) && val > 0 ? val : null
+  } catch {
+    return null
+  }
+}
+
+function writeMeetingStartedAt(ts: number | null): void {
+  try {
+    if (ts && ts > 0) sessionStorage.setItem(MEETING_STORAGE_KEY, String(ts))
+    else sessionStorage.removeItem(MEETING_STORAGE_KEY)
+    window.dispatchEvent(new CustomEvent(MEETING_EVENT))
+  } catch {
+    /* ignore storage unavailable */
+  }
+}
+
+function formatCountdown(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec))
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`
+}
+
+function formatElapsed(ms: number): string {
+  const safe = Math.max(0, Math.floor(ms / 1000))
+  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
+}
+
+function formatSessionWhen(tsSec: number): string {
+  const d = new Date(tsSec * 1000)
+  const now = new Date()
+  const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === now.toDateString()) return `Today ${timeStr}`
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${timeStr}`
+}
 
 function formatMinutesFromNow(mins: number): string {
   const d = new Date(Date.now() + mins * 60_000)
@@ -28,7 +117,56 @@ function formatMinutesFromNow(mins: number): string {
 export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab }) {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
+  const focusServerOffsetSec = useStore((s) => s.focusServerOffsetSec)
+  const startFocus = useStore((s) => s.startFocus)
+  const pauseFocus = useStore((s) => s.pauseFocus)
+  const resumeFocus = useStore((s) => s.resumeFocus)
+  const extendFocus = useStore((s) => s.extendFocus)
+  const stopFocus = useStore((s) => s.stopFocus)
   const [tab, setTab] = useState<PlannerTab>(initialTab)
+  const [prefs, setPrefs] = useState<Prefs | null>(null)
+
+  // Smart Digest Briefing
+  const [briefing, setBriefing] = useState<BriefingPayload | null>(null)
+  const [briefingAvailable, setBriefingAvailable] = useState<Array<{ id: string; title: string }>>([])
+  const [briefingLoading, setBriefingLoading] = useState(false)
+  const [briefingError, setBriefingError] = useState('')
+  const [speakingBriefing, setSpeakingBriefing] = useState(false)
+
+  // Focus & Pomodoro
+  const [focusPreset, setFocusPreset] = useState<25 | 50 | 90>(25)
+  const [pomodoroMode, setPomodoroMode] = useState(false)
+  const [focusLabel, setFocusLabel] = useState('')
+  const [focusBusy, setFocusBusy] = useState(false)
+  const [focusHistory, setFocusHistory] = useState<FocusHistoryPayload | null>(null)
+  const [liveRemaining, setLiveRemaining] = useState<number>(() =>
+    computeFocusRemainingSec(status?.focus, focusServerOffsetSec),
+  )
+  const prevFocusActiveRef = useRef<boolean>(Boolean(status?.focus?.active))
+
+  // Meeting Recorder
+  const [meetingStartedAt, setMeetingStartedAt] = useState<number | null>(() => readMeetingStartedAt())
+  const [meetingElapsedMs, setMeetingElapsedMs] = useState<number>(() => {
+    const start = readMeetingStartedAt()
+    return start ? Math.max(0, Date.now() - start) : 0
+  })
+  const [meetingBusy, setMeetingBusy] = useState(false)
+  const [meetingExtracting, setMeetingExtracting] = useState(false)
+  const [meetingMsg, setMeetingMsg] = useState('')
+  const [meetingErr, setMeetingErr] = useState('')
+  const meetingRefreshTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
+
+  // Quick Send & Saver drawer (WhatsApp + YouTube)
+  const [utilsOpen, setUtilsOpen] = useState(false)
+  const [waTo, setWaTo] = useState('')
+  const [waMessage, setWaMessage] = useState('')
+  const [waConfirming, setWaConfirming] = useState(false)
+  const [waBusy, setWaBusy] = useState(false)
+  const [waResult, setWaResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [ytdlUrl, setYtdlUrl] = useState('')
+  const [ytdlAudio, setYtdlAudio] = useState(false)
+  const [ytdlBusy, setYtdlBusy] = useState(false)
+  const [ytdlResult, setYtdlResult] = useState<{ ok: boolean; text: string } | null>(null)
 
   // Calendar / Today
   const [calConnected, setCalConnected] = useState(false)
@@ -77,10 +215,41 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
     setTab(initialTab)
   }, [initialTab])
 
-  const flash = (msg: string) => {
+  useEffect(() => {
+    const k = kalki()
+    void k.prefs.get().then(setPrefs).catch(() => undefined)
+    return k.prefs.onChange(setPrefs)
+  }, [])
+
+  const flash = useCallback((msg: string) => {
     setNotice(msg)
     setTimeout(() => setNotice((m) => (m === msg ? '' : m)), 2200)
-  }
+  }, [])
+
+  const loadBriefing = useCallback(async () => {
+    if (!ready) return
+    setBriefingLoading(true)
+    setBriefingError('')
+    const r = await kalki().get<{
+      ok?: boolean
+      briefing?: BriefingPayload
+      available?: Array<{ id: string; title: string }>
+      error?: string
+    }>('/api/briefing/get')
+    setBriefingLoading(false)
+    if (r.ok && r.data?.briefing) {
+      setBriefing(r.data.briefing)
+      if (Array.isArray(r.data.available)) setBriefingAvailable(r.data.available)
+    } else {
+      setBriefingError(r.data?.error || 'Could not load today’s briefing.')
+    }
+  }, [ready])
+
+  const loadFocusHistory = useCallback(async () => {
+    if (!ready) return
+    const r = await kalki().post<FocusHistoryPayload>('/api/focus/history', { days: 7 })
+    if (r.ok && r.data) setFocusHistory(r.data)
+  }, [ready])
 
   const loadAll = useCallback(async () => {
     if (!ready) return
@@ -104,6 +273,267 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
       if (Array.isArray(cRes.data?.events)) setEvents(cRes.data.events)
     }
   }, [ready, showDoneTasks, noteQuery, noteTag])
+
+  useEffect(() => {
+    void loadBriefing()
+    void loadFocusHistory()
+  }, [loadBriefing, loadFocusHistory])
+
+  // Drift-free focus countdown anchored to status.focus.endsAt + focusServerOffsetSec
+  const focus = status?.focus
+  useEffect(() => {
+    const syncRemaining = () => {
+      setLiveRemaining(computeFocusRemainingSec(focus, focusServerOffsetSec))
+    }
+    syncRemaining()
+    if (!focus?.active || focus?.paused) return
+    const id = setInterval(syncRemaining, 500)
+    return () => clearInterval(id)
+  }, [
+    focus,
+    focus?.active,
+    focus?.paused,
+    focus?.endsAt,
+    focus?.pauseRemainingSec,
+    focus?.remainingSec,
+    focusServerOffsetSec,
+  ])
+
+  // Refresh focus history when an active session completes or stops
+  useEffect(() => {
+    const activeNow = Boolean(focus?.active)
+    if (prevFocusActiveRef.current && !activeNow) {
+      void loadFocusHistory()
+    }
+    prevFocusActiveRef.current = activeNow
+  }, [focus?.active, loadFocusHistory])
+
+  // Meeting recorder elapsed timer & cross-component sync (e.g. from SearchPalette)
+  useEffect(() => {
+    const syncFromStorage = () => {
+      const ts = readMeetingStartedAt()
+      setMeetingStartedAt(ts)
+      setMeetingElapsedMs(ts ? Math.max(0, Date.now() - ts) : 0)
+    }
+    window.addEventListener(MEETING_EVENT, syncFromStorage)
+    return () => {
+      window.removeEventListener(MEETING_EVENT, syncFromStorage)
+      meetingRefreshTimersRef.current.forEach(clearTimeout)
+      meetingRefreshTimersRef.current = []
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!meetingStartedAt) {
+      setMeetingElapsedMs(0)
+      return
+    }
+    setMeetingElapsedMs(Math.max(0, Date.now() - meetingStartedAt))
+    const id = setInterval(() => {
+      setMeetingElapsedMs(Math.max(0, Date.now() - meetingStartedAt))
+    }, 500)
+    return () => clearInterval(id)
+  }, [meetingStartedAt])
+
+  const digestSections = useMemo(() => {
+    const map = new Map<string, BriefingSection>()
+    for (const sec of briefing?.sections ?? []) {
+      map.set(sec.id, sec)
+    }
+    const availMap = new Map<string, string>()
+    for (const a of briefingAvailable) {
+      availMap.set(a.id, a.title)
+    }
+    return BRIEFING_SECTION_META.map((meta) => {
+      const live = map.get(meta.id)
+      if (live) return live
+      return {
+        id: meta.id,
+        title: availMap.get(meta.id) || meta.title,
+        status: 'unavailable',
+        text: meta.setupHint,
+      } satisfies BriefingSection
+    })
+  }, [briefing, briefingAvailable])
+
+  const handleSpeakBriefing = async () => {
+    play('tick')
+    if (prefs?.speechMuted) {
+      flash('Speech is muted in Settings')
+      return
+    }
+    const text = (briefing?.text || '').trim() ||
+      digestSections
+        .filter((s) => s.status === 'ok' || s.status === 'empty')
+        .map((s) => s.text)
+        .filter(Boolean)
+        .join(' ')
+    if (!text) {
+      flash('No briefing text ready yet')
+      return
+    }
+    setSpeakingBriefing(true)
+    try {
+      await say(text)
+    } finally {
+      setSpeakingBriefing(false)
+    }
+  }
+
+  const handleStartFocus = async () => {
+    play('tick')
+    setFocusBusy(true)
+    const label = focusLabel.trim()
+    try {
+      const ok = pomodoroMode
+        ? await startFocus(25, {
+            mode: 'pomodoro',
+            workMinutes: 25,
+            breakMinutes: 5,
+            cycle: 1,
+            phase: 'work',
+            label,
+          })
+        : await startFocus(focusPreset, { mode: 'standard', label })
+      if (ok) {
+        flash(pomodoroMode ? 'Pomodoro 25/5 started' : `Started ${focusPreset}m focus`)
+      } else {
+        flash('Could not start focus session')
+      }
+    } finally {
+      setFocusBusy(false)
+    }
+  }
+
+  const handleTogglePauseFocus = async () => {
+    play('tick')
+    setFocusBusy(true)
+    try {
+      if (focus?.paused) await resumeFocus()
+      else await pauseFocus()
+    } finally {
+      setFocusBusy(false)
+    }
+  }
+
+  const handleExtendFocus = async () => {
+    play('tick')
+    setFocusBusy(true)
+    try {
+      const ok = await extendFocus(5)
+      if (ok) flash('Extended +5m')
+    } finally {
+      setFocusBusy(false)
+    }
+  }
+
+  const handleStopFocus = async () => {
+    play('tick')
+    setFocusBusy(true)
+    try {
+      await stopFocus()
+      await loadFocusHistory()
+    } finally {
+      setFocusBusy(false)
+    }
+  }
+
+  const handleStartMeeting = async () => {
+    play('tick')
+    setMeetingBusy(true)
+    setMeetingErr('')
+    setMeetingMsg('')
+    const r = await kalki().post<{ ok?: boolean; message?: string; error?: string }>('/api/meeting/start', {})
+    setMeetingBusy(false)
+    if (r.ok && r.data?.ok) {
+      const ts = Date.now()
+      writeMeetingStartedAt(ts)
+      setMeetingStartedAt(ts)
+      setMeetingExtracting(false)
+      setMeetingMsg(r.data.message || 'Recording meeting audio…')
+    } else if (r.data?.error?.toLowerCase().includes('already recording')) {
+      const ts = readMeetingStartedAt() ?? Date.now()
+      writeMeetingStartedAt(ts)
+      setMeetingStartedAt(ts)
+      setMeetingMsg('Recording already in progress.')
+    } else {
+      setMeetingErr(r.data?.error || 'Could not start meeting recorder.')
+    }
+  }
+
+  const handleStopMeeting = async () => {
+    play('tick')
+    setMeetingBusy(true)
+    setMeetingErr('')
+    const r = await kalki().post<{ ok?: boolean; message?: string; error?: string }>('/api/meeting/stop', {})
+    setMeetingBusy(false)
+    writeMeetingStartedAt(null)
+    setMeetingStartedAt(null)
+    if (r.ok && r.data?.ok) {
+      setMeetingExtracting(true)
+      setMeetingMsg(r.data.message || 'Extracting action items into Tasks…')
+      await loadAll()
+      meetingRefreshTimersRef.current.forEach(clearTimeout)
+      meetingRefreshTimersRef.current = [3500, 7500, 13000].map((delay, idx) =>
+        setTimeout(() => {
+          void loadAll()
+          if (idx === 2) {
+            setMeetingExtracting(false)
+            setMeetingMsg('Action items synced to Tasks.')
+          }
+        }, delay),
+      )
+    } else {
+      setMeetingExtracting(false)
+      setMeetingErr(r.data?.error || 'No active meeting recording.')
+    }
+  }
+
+  const handleSendWhatsApp = async () => {
+    const to = waTo.trim()
+    const message = waMessage.trim()
+    if (!to || !message) return
+    play('tick')
+    setWaBusy(true)
+    setWaResult(null)
+    const r = await kalki().post<{ ok?: boolean; phone?: string; note?: string; error?: string }>('/api/whatsapp/send', {
+      to,
+      message,
+    })
+    setWaBusy(false)
+    setWaConfirming(false)
+    if (r.ok && r.data?.ok) {
+      setWaResult({
+        ok: true,
+        text: `Sent to ${r.data.phone || to}${r.data.note ? ` (${r.data.note})` : ''}.`,
+      })
+      setWaMessage('')
+    } else {
+      setWaResult({ ok: false, text: r.data?.error || 'Could not send WhatsApp message.' })
+    }
+  }
+
+  const handleDownloadMedia = async () => {
+    const url = ytdlUrl.trim()
+    if (!url) return
+    play('tick')
+    setYtdlBusy(true)
+    setYtdlResult(null)
+    const r = await kalki().post<{ ok?: boolean; path?: string; dir?: string; error?: string }>('/api/ytdl', {
+      url,
+      audio: ytdlAudio,
+    })
+    setYtdlBusy(false)
+    if (r.ok && r.data?.ok) {
+      setYtdlResult({
+        ok: true,
+        text: `Saved to ${r.data.path || r.data.dir || 'Downloads'}`,
+      })
+      setYtdlUrl('')
+    } else {
+      setYtdlResult({ ok: false, text: r.data?.error || 'Download failed.' })
+    }
+  }
 
   const connectGoogleCalendar = async () => {
     play('tick')
@@ -295,7 +725,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
           </div>
           <div className="flex items-center gap-3">
             {notice && <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{notice}</span>}
-            <button type="button" onClick={() => { play('tick'); void loadAll() }}
+            <button type="button" onClick={() => { play('tick'); void loadAll(); void loadBriefing(); void loadFocusHistory() }}
               className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
               <RefreshCw size={13} /> Refresh
             </button>
@@ -321,6 +751,139 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
 
         {tab === 'today' && (
           <div className="kl-content-in grid gap-4 md:grid-cols-2">
+            {/* Today Smart Digest */}
+            <section className="glass-card p-5 md:col-span-2">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={14} className="text-fil" aria-hidden="true" />
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Today Smart Digest</span>
+                  {briefing?.generatedAt && (
+                    <span className="font-mono text-[10.5px] text-faint">
+                      · {briefing.generatedAt.slice(11, 16)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={briefingLoading}
+                    onClick={() => { play('tick'); void loadBriefing() }}
+                    className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] text-t2 hover:text-text disabled:opacity-45"
+                  >
+                    <RefreshCw size={11} className={briefingLoading ? 'animate-spin' : ''} />
+                    {briefingLoading ? 'Refreshing…' : 'Digest'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={briefingLoading || speakingBriefing}
+                    onClick={() => void handleSpeakBriefing()}
+                    title={prefs?.speechMuted ? 'Speech is muted in Settings' : 'Speak today’s briefing'}
+                    className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg bg-fil px-3 py-1 text-[12px] font-medium text-on-fil disabled:opacity-45"
+                  >
+                    {prefs?.speechMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    {prefs?.speechMuted ? 'Muted' : speakingBriefing ? 'Speaking…' : 'Speak Briefing'}
+                  </button>
+                </div>
+              </div>
+
+              {briefingError ? (
+                <div className="rounded-xl border border-warn/30 bg-warn/10 px-3 py-2 text-[12.5px] text-t2">
+                  {briefingError}
+                </div>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {digestSections.map((sec) => {
+                    const isOk = sec.status === 'ok'
+                    const isEmpty = sec.status === 'empty'
+                    return (
+                      <div
+                        key={sec.id}
+                        className={`rounded-xl border px-3 py-2.5 ${
+                          isOk
+                            ? 'border-line bg-inset/80'
+                            : isEmpty
+                              ? 'border-subtle bg-inset/50'
+                              : 'border-dashed border-line/80 bg-inset/35'
+                        }`}
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-1.5">
+                          <span className="truncate font-mono text-[10.5px] uppercase tracking-wider text-t2">
+                            {sec.title}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] uppercase ${
+                              isOk
+                                ? 'bg-ok/15 text-ok'
+                                : isEmpty
+                                  ? 'bg-raised text-mut'
+                                  : 'bg-warn/12 text-warn'
+                            }`}
+                          >
+                            {isOk ? 'ready' : isEmpty ? 'clear' : sec.status === 'failed' || sec.status === 'timeout' ? sec.status : 'setup'}
+                          </span>
+                        </div>
+                        <p className={`m-0 line-clamp-2 text-[12px] leading-4 ${isOk ? 'text-t2' : 'text-mut'}`}>
+                          {sec.text}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Meeting Notes & Recorder */}
+            <section className="glass-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 md:col-span-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Mic size={14} className={meetingStartedAt ? 'text-dng' : 'text-fil'} aria-hidden="true" />
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Meeting Notes & Recorder</span>
+                  {meetingStartedAt && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-dng/40 bg-dng/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-dng tabular-nums">
+                      <span className="size-1.5 animate-pulse rounded-full bg-dng" />
+                      REC {formatElapsed(meetingElapsedMs)}
+                    </span>
+                  )}
+                  {meetingExtracting && !meetingStartedAt && (
+                    <span className="rounded-full bg-fil/15 px-2.5 py-0.5 font-mono text-[10.5px] text-fil">
+                      Extracting action items…
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 mb-0 truncate text-[12px] text-mut">
+                  {meetingErr ? (
+                    <span className="text-dng">{meetingErr}</span>
+                  ) : meetingMsg ? (
+                    meetingMsg
+                  ) : (
+                    'Record meeting audio and auto-extract AI action items straight into your Tasks list.'
+                  )}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {meetingStartedAt ? (
+                  <button
+                    type="button"
+                    disabled={meetingBusy}
+                    onClick={() => void handleStopMeeting()}
+                    className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl border border-dng/40 bg-dng/15 px-3.5 py-1.5 text-[12.5px] font-medium text-dng hover:bg-dng/25 disabled:opacity-45"
+                  >
+                    <Square size={12} fill="currentColor" />
+                    Stop & Extract Action Items
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={meetingBusy}
+                    onClick={() => void handleStartMeeting()}
+                    className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-fil px-3.5 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-45"
+                  >
+                    <Mic size={13} />
+                    Start Recording
+                  </button>
+                )}
+              </div>
+            </section>
             <section className="glass-card p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -431,30 +994,194 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               )}
             </section>
 
-            <section className="glass-card p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Focus & Open tasks</span>
-                <button
-                  type="button"
-                  onClick={() => void kalki().post(status?.focus?.active ? '/api/focus/stop' : '/api/focus/start', status?.focus?.active ? {} : { minutes: 25 })}
-                  className="kl-btn-press rounded-lg bg-fil px-3 py-1 text-[12px] font-medium text-on-fil"
-                >
-                  {status?.focus?.active ? 'Stop focus' : 'Start 25m focus'}
-                </button>
-              </div>
-              {tasks.filter((t) => !t.done).length === 0 ? (
-                <p className="text-[13px] text-mut">No open tasks. Switch to Tasks to add something.</p>
-              ) : (
-                <div className="space-y-2">
-                  {tasks.filter((t) => !t.done).slice(0, 6).map((t) => (
-                    <button key={t.id} type="button" onClick={() => void toggleTask(t.id)}
-                      className="surface-soft flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-t2 hover:bg-overlay">
-                      <span className="size-4 rounded border border-lst" />
-                      <span className="truncate">{t.text}</span>
-                    </button>
-                  ))}
+            <section className="glass-card flex flex-col gap-4 p-5">
+              {/* Focus & Pomodoro Control Panel */}
+              <div>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Timer size={14} className="text-fil" aria-hidden="true" />
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Focus & Pomodoro</span>
+                  </div>
+                  <span className="font-mono text-[11px] text-mut">
+                    {focusHistory?.todayMinutes ?? focus?.todayMinutes ?? 0}m today
+                  </span>
                 </div>
-              )}
+
+                {focus?.active ? (
+                  <div className="space-y-3 rounded-xl border border-fil/30 bg-inset/80 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-mono text-[30px] font-semibold leading-none tracking-tight text-text tabular-nums">
+                          {formatCountdown(liveRemaining)}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-mut">
+                          <span className="rounded-full bg-fil/15 px-2 py-0.5 font-mono text-[10px] uppercase text-fil">
+                            {focus.mode === 'pomodoro'
+                              ? `Pomodoro · C${focus.cycle ?? 1} · ${focus.phase === 'break' ? 'Break' : 'Work'}`
+                              : `${focus.minutes ?? 25}m Focus`}
+                          </span>
+                          {focus.paused && (
+                            <span className="rounded-full bg-warn/15 px-2 py-0.5 font-mono text-[10px] uppercase text-warn">
+                              Paused
+                            </span>
+                          )}
+                          {focus.label && <span className="truncate text-t2">· {focus.label}</span>}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={focusBusy}
+                          onClick={() => void handleTogglePauseFocus()}
+                          className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] text-text hover:bg-overlay disabled:opacity-45"
+                        >
+                          {focus.paused ? <Play size={12} /> : <Pause size={12} />}
+                          {focus.paused ? 'Resume' : 'Pause'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={focusBusy}
+                          onClick={() => void handleExtendFocus()}
+                          className="kl-btn-press surface-pill rounded-lg px-2.5 py-1.5 font-mono text-[11.5px] text-t2 hover:text-text disabled:opacity-45"
+                        >
+                          +5m
+                        </button>
+                        <button
+                          type="button"
+                          disabled={focusBusy}
+                          onClick={() => void handleStopFocus()}
+                          className="kl-btn-press inline-flex items-center gap-1 rounded-lg border border-dng/35 bg-dng/15 px-2.5 py-1.5 text-[12px] font-medium text-dng hover:bg-dng/25 disabled:opacity-45"
+                        >
+                          <Square size={11} fill="currentColor" />
+                          Stop
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 rounded-xl border border-line bg-inset/60 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        {([25, 50, 90] as const).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => {
+                              play('tick')
+                              setPomodoroMode(false)
+                              setFocusPreset(m)
+                            }}
+                            className={`rounded-lg px-2.5 py-1 font-mono text-[11.5px] transition-colors ${
+                              !pomodoroMode && focusPreset === m
+                                ? 'bg-fil font-medium text-on-fil'
+                                : 'surface-pill text-t2 hover:text-text'
+                            }`}
+                          >
+                            {m}m
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        aria-pressed={pomodoroMode}
+                        onClick={() => {
+                          play('tick')
+                          setPomodoroMode((v) => !v)
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] transition-colors ${
+                          pomodoroMode
+                            ? 'border border-fil/50 bg-fil/15 font-medium text-fil'
+                            : 'surface-pill text-mut hover:text-t2'
+                        }`}
+                      >
+                        <Flame size={12} />
+                        Pomodoro 25/5
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={focusLabel}
+                        onChange={(e) => setFocusLabel(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            void handleStartFocus()
+                          }
+                        }}
+                        placeholder="Session label (optional)…"
+                        className="min-w-0 flex-1 rounded-lg border border-line bg-void px-2.5 py-1.5 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-lst"
+                      />
+                      <button
+                        type="button"
+                        disabled={focusBusy}
+                        onClick={() => void handleStartFocus()}
+                        className="kl-btn-press inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-fil px-3 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-45"
+                      >
+                        <Play size={12} />
+                        {pomodoroMode ? 'Start 25/5' : `Start ${focusPreset}m`}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Recent Focus Sessions */}
+                {focusHistory?.sessions && focusHistory.sessions.length > 0 && (
+                  <div className="mt-3">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px] text-faint">
+                      <span className="font-mono uppercase tracking-wider">Recent sessions</span>
+                      <span className="font-mono">{focusHistory.periodMinutes ?? 0}m · 7d</span>
+                    </div>
+                    <div className="space-y-1">
+                      {focusHistory.sessions.slice(0, 4).map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-inset/50 px-2.5 py-1.5 text-[12px]"
+                        >
+                          <div className="min-w-0 flex-1 truncate text-t2">
+                            {s.label || 'Focus session'}
+                            <span className="ml-1.5 font-mono text-[10.5px] text-faint">
+                              {formatSessionWhen(s.startedAt)}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px]">
+                            <span className="text-mut">{Math.round(s.focusedMinutes ?? s.minutes)}m</span>
+                            <span className={s.completed ? 'text-ok' : 'text-faint'}>
+                              {s.completed ? 'Done' : 'Stopped'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Open Tasks */}
+              <div className="rule-t pt-3">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Open tasks</span>
+                  <button
+                    type="button"
+                    onClick={() => { play('tick'); setTab('tasks') }}
+                    className="text-[11.5px] text-fil hover:underline"
+                  >
+                    Manage all
+                  </button>
+                </div>
+                {tasks.filter((t) => !t.done).length === 0 ? (
+                  <p className="text-[13px] text-mut">No open tasks. Switch to Tasks to add something.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {tasks.filter((t) => !t.done).slice(0, 5).map((t) => (
+                      <button key={t.id} type="button" onClick={() => void toggleTask(t.id)}
+                        className="surface-soft flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-t2 hover:bg-overlay">
+                        <span className="size-4 shrink-0 rounded border border-lst" />
+                        <span className="truncate">{t.text}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           </div>
         )}
@@ -723,6 +1450,151 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
             </div>
           </div>
         )}
+
+        {/* Quick Daily Utilities: Collapsible Quick Send & Saver drawer */}
+        <section className="glass-card mt-6 overflow-hidden">
+          <button
+            type="button"
+            aria-expanded={utilsOpen}
+            onClick={() => { play('tick'); setUtilsOpen((v) => !v) }}
+            className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-raised/60"
+          >
+            <div className="flex items-center gap-2.5">
+              <Send size={14} className="text-fil" aria-hidden="true" />
+              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-t2">Quick Send & Saver</span>
+              <span className="text-[12px] text-mut">WhatsApp quick message & YouTube media saver</span>
+            </div>
+            {utilsOpen ? <ChevronUp size={15} className="text-mut" /> : <ChevronDown size={15} className="text-mut" />}
+          </button>
+
+          {utilsOpen && (
+            <div className="rule-t grid gap-4 p-5 md:grid-cols-2">
+              {/* WhatsApp Quick Send */}
+              <div className="space-y-2.5 rounded-xl border border-line bg-inset/60 p-4">
+                <div className="flex items-center gap-2">
+                  <MessageCircle size={14} className="text-ok" aria-hidden="true" />
+                  <span className="text-[13px] font-medium text-text">WhatsApp Quick Send</span>
+                </div>
+                <input
+                  value={waTo}
+                  onChange={(e) => { setWaTo(e.target.value); setWaConfirming(false) }}
+                  placeholder="Contact name or +country phone (e.g. +9198…)"
+                  className="w-full rounded-lg border border-line bg-void px-3 py-1.5 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-lst"
+                />
+                <textarea
+                  rows={2}
+                  value={waMessage}
+                  onChange={(e) => { setWaMessage(e.target.value); setWaConfirming(false) }}
+                  placeholder="Message text…"
+                  className="w-full resize-none rounded-lg border border-line bg-void px-3 py-1.5 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-lst"
+                />
+                {waConfirming ? (
+                  <div className="space-y-2 rounded-lg border border-warn/35 bg-warn/10 p-2.5 text-[12px]">
+                    <div className="font-medium text-text">Confirm WhatsApp send</div>
+                    <div className="text-t2">
+                      <span className="font-mono text-[11px] text-mut">To:</span> {waTo.trim()}
+                    </div>
+                    <div className="line-clamp-2 text-t2">
+                      <span className="font-mono text-[11px] text-mut">Msg:</span> {waMessage.trim()}
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={waBusy}
+                        onClick={() => setWaConfirming(false)}
+                        className="surface-pill rounded-lg px-2.5 py-1 text-[11.5px] text-t2"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={waBusy}
+                        onClick={() => void handleSendWhatsApp()}
+                        className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-fil px-3 py-1 text-[11.5px] font-medium text-on-fil disabled:opacity-45"
+                      >
+                        <Send size={11} />
+                        {waBusy ? 'Sending…' : 'Confirm & Send'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-faint">Uses WhatsApp Web with preview</span>
+                    <button
+                      type="button"
+                      disabled={!waTo.trim() || !waMessage.trim() || waBusy}
+                      onClick={() => { play('tick'); setWaResult(null); setWaConfirming(true) }}
+                      className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg bg-fil px-3 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-40"
+                    >
+                      <Send size={12} /> Preview Send
+                    </button>
+                  </div>
+                )}
+                {waResult && (
+                  <div className={`text-[12px] ${waResult.ok ? 'text-ok' : 'text-dng'}`}>
+                    {waResult.text}
+                  </div>
+                )}
+              </div>
+
+              {/* YouTube Media Saver */}
+              <div className="space-y-2.5 rounded-xl border border-line bg-inset/60 p-4">
+                <div className="flex items-center gap-2">
+                  <Video size={14} className="text-fil" aria-hidden="true" />
+                  <span className="text-[13px] font-medium text-text">YouTube Media Saver</span>
+                </div>
+                <input
+                  value={ytdlUrl}
+                  onChange={(e) => setYtdlUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleDownloadMedia()
+                    }
+                  }}
+                  placeholder="Paste YouTube or video URL…"
+                  className="w-full rounded-lg border border-line bg-void px-3 py-1.5 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-lst"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => { play('tick'); setYtdlAudio(false) }}
+                      className={`rounded-lg px-2.5 py-1 text-[11.5px] ${
+                        !ytdlAudio ? 'bg-fil font-medium text-on-fil' : 'surface-pill text-t2'
+                      }`}
+                    >
+                      Video
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { play('tick'); setYtdlAudio(true) }}
+                      className={`rounded-lg px-2.5 py-1 text-[11.5px] ${
+                        ytdlAudio ? 'bg-fil font-medium text-on-fil' : 'surface-pill text-t2'
+                      }`}
+                    >
+                      Audio (MP3)
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!ytdlUrl.trim() || ytdlBusy}
+                    onClick={() => void handleDownloadMedia()}
+                    className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg bg-fil px-3 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-40"
+                  >
+                    <Download size={12} />
+                    {ytdlBusy ? 'Downloading…' : 'Save Media'}
+                  </button>
+                </div>
+                {ytdlResult && (
+                  <div className={`break-all text-[12px] ${ytdlResult.ok ? 'text-ok' : 'text-dng'}`}>
+                    {ytdlResult.text}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   )

@@ -3,9 +3,11 @@
 import asyncio
 import json
 import logging
+import os
 import threading
 import time
-from typing import Any, Dict, List
+import urllib.parse
+from typing import Any, Dict, List, Optional, Tuple
 
 _log = logging.getLogger("kalki.api")
 
@@ -13,6 +15,7 @@ import anyio
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 
+import analytics_mod
 import events
 import routes_ecosystem
 import runtime_security
@@ -21,6 +24,50 @@ import server as legacy_server
 import voice_turn
 
 MAX_BODY_BYTES = getattr(legacy_server.Handler, "MAX_BODY", 32 * 1024 * 1024)
+
+
+def _record_voice_analytics(category: str, provider: str, latency_ms: float, status: str = "ok") -> None:
+    """Safely persist STT/TTS telemetry without ever failing or slowing responses."""
+    try:
+        clean_ms = max(0.0, round(float(latency_ms), 1))
+        analytics_mod.record_event(
+            category,
+            str(provider or "unknown"),
+            numeric_value=clean_ms,
+            status=status,
+            duration_ms=int(round(clean_ms)),
+        )
+    except Exception as exc:
+        _log.debug("voice analytics record failed: %s", exc)
+
+
+def _parse_byte_range(range_header: Optional[str], file_size: int) -> Tuple[bool, int, int]:
+    """Parse an HTTP Range header ('bytes=...') -> (valid, start, end) inclusive."""
+    if not range_header:
+        return True, 0, max(0, file_size - 1)
+    raw = str(range_header).strip()
+    if not raw.lower().startswith("bytes=") or file_size <= 0:
+        return False, 0, 0
+    spec = raw[6:].split(",", 1)[0].strip()
+    start_s, sep, end_s = spec.partition("-")
+    if not sep or (not start_s and not end_s):
+        return False, 0, 0
+    try:
+        if not start_s:
+            suffix = int(end_s)
+            if suffix <= 0:
+                return False, 0, 0
+            start = max(0, file_size - suffix)
+            end = file_size - 1
+        else:
+            start = int(start_s)
+            end = int(end_s) if end_s else (file_size - 1)
+            if start < 0 or start >= file_size or end < start:
+                return False, 0, 0
+            end = min(end, file_size - 1)
+        return True, start, end
+    except ValueError:
+        return False, 0, 0
 
 
 def _request_port(scope: Dict[str, Any]) -> int:
@@ -121,10 +168,14 @@ def create_app() -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/status")
-    async def status_route(hidden: str = "0", client: str = "") -> Dict[str, Any]:
+    async def status_route(hidden: Optional[str] = None, client: str = "") -> Dict[str, Any]:
+        if hidden is None or str(hidden).strip() == "":
+            hidden_arg: Optional[bool] = None
+        else:
+            hidden_arg = str(hidden).strip().lower() in ("1", "true", "yes")
         return await anyio.to_thread.run_sync(
             legacy_server.build_status_payload,
-            hidden == "1",
+            hidden_arg,
             client == "listener",
         )
 
@@ -167,7 +218,20 @@ def create_app() -> FastAPI:
         text = str(body.get("text") or "").strip()
         if not text:
             return JSONResponse({"ok": False, "error": "text required"}, status_code=400)
-        data, mime, provider, err = await anyio.to_thread.run_sync(voice_turn.speech_audio_bytes, text)
+
+        def _synth():
+            t0 = time.perf_counter()
+            data, mime, provider, err = voice_turn.speech_audio_bytes(text)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            _record_voice_analytics(
+                "voice_tts",
+                provider or "unknown",
+                latency_ms,
+                status="ok" if data is not None else "error",
+            )
+            return data, mime, provider, err
+
+        data, mime, provider, err = await anyio.to_thread.run_sync(_synth)
         if data is None:
             return JSONResponse({"ok": False, "error": err or "Speech unavailable"}, status_code=503)
         return Response(
@@ -175,6 +239,64 @@ def create_app() -> FastAPI:
             media_type=mime,
             headers={"X-KALKI-TTS-Provider": provider, "Cache-Control": "no-store"},
         )
+
+    @app.post("/api/voice/transcribe")
+    async def voice_transcribe_route(request: Request) -> Response:
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413)
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+
+        def _run_stt():
+            t0 = time.perf_counter()
+            payload, code = voice_turn.transcribe_route(body)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            if code == 200:
+                provider = str(payload.get("engine") or payload.get("provider") or "unknown")
+                _record_voice_analytics(
+                    "voice_stt",
+                    provider,
+                    latency_ms,
+                    status="ok" if payload.get("ok") else "error",
+                )
+            return payload, code
+
+        payload, code = await anyio.to_thread.run_sync(_run_stt)
+        return JSONResponse(payload, status_code=code)
+
+    @app.post("/api/voice/speak")
+    async def voice_speak_route(request: Request) -> Response:
+        raw = await request.body()
+        if len(raw) > 32_768:
+            return JSONResponse({"ok": False, "error": "request too large"}, status_code=413)
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+
+        def _run_tts():
+            t0 = time.perf_counter()
+            payload, code = voice_turn.speak_route(body)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            if code == 200:
+                provider = str(payload.get("provider") or "unknown")
+                _record_voice_analytics(
+                    "voice_tts",
+                    provider,
+                    latency_ms,
+                    status="ok" if payload.get("ok") else "error",
+                )
+            return payload, code
+
+        payload, code = await anyio.to_thread.run_sync(_run_tts)
+        return JSONResponse(payload, status_code=code)
 
     @app.get("/api/guide/state")
     async def guide_state_route() -> Dict[str, Any]:
@@ -298,30 +420,6 @@ def create_app() -> FastAPI:
         res = await anyio.to_thread.run_sync(webscan.check_link_safety, url)
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
-    @app.post("/api/email/test")
-    async def email_test_route() -> Response:
-        import mail as mailmod
-
-        def _probe() -> Dict[str, Any]:
-            m = None
-            try:
-                m = mailmod._connect()
-                m.select("inbox")
-                status, msgs = m.search(None, "UNSEEN")
-                unread = len(msgs[0].split()) if status == "OK" and msgs and msgs[0] else 0
-                return {"ok": True, "message": f"Connected — {unread} unread message(s) in Inbox.", "unread": unread}
-            except Exception as exc:
-                return {"ok": False, "error": str(exc)}
-            finally:
-                if m:
-                    try:
-                        m.logout()
-                    except Exception as exc:
-                        _ = exc
-
-        res = await anyio.to_thread.run_sync(_probe)
-        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
-
     @app.post("/api/music/volume")
     async def music_volume_route(request: Request) -> Response:
         import orchestrator
@@ -337,19 +435,77 @@ def create_app() -> FastAPI:
         return JSONResponse(orchestrator.set_music_volume(vol))
 
     @app.get("/api/music/stream")
-    async def music_stream_route(videoId: str = "", request: Request = None) -> Response:  # type: ignore[assignment]
+    async def music_stream_route(videoId: str = "", trackId: str = "", request: Request = None) -> Response:  # type: ignore[assignment]
         import urllib.request as _urlreq
         import urllib.error as _urlerr
         import orchestrator
 
-        info = await anyio.to_thread.run_sync(orchestrator.resolve_audio_stream_info, videoId)
-        if not info or not info.get("url"):
+        info = await anyio.to_thread.run_sync(
+            lambda: orchestrator.resolve_audio_stream_info(video_id=videoId, track_id=trackId)
+        )
+        if not info:
+            return JSONResponse({"ok": False, "error": "No stream available"}, status_code=404)
+
+        rng = request.headers.get("range") if request else None
+        local_path = str(info.get("localPath") or "").strip()
+        if local_path:
+            if not os.path.isfile(local_path):
+                _log.warning("offline audio file missing: %s", local_path)
+                return JSONResponse({"ok": False, "error": "Offline audio track not found"}, status_code=404)
+            try:
+                file_size = os.path.getsize(local_path)
+            except OSError as exc:
+                _log.warning("offline audio stat failed (%s): %s", local_path, exc)
+                return JSONResponse({"ok": False, "error": "Offline audio track unreadable"}, status_code=404)
+
+            media_type = str(info.get("mime") or "audio/mpeg")
+            if rng:
+                valid, start, end = _parse_byte_range(rng, file_size)
+                if not valid:
+                    return Response(
+                        status_code=416,
+                        headers={"Content-Range": f"bytes */{file_size}", "Accept-Ranges": "bytes"},
+                    )
+                length = end - start + 1
+                status_code = 206
+                resp_headers = {
+                    "Cache-Control": "no-store",
+                    "Accept-Ranges": "bytes",
+                    "Content-Range": f"bytes {start}-{end}/{file_size}",
+                    "Content-Length": str(length),
+                }
+            else:
+                start = 0
+                length = file_size
+                status_code = 200
+                resp_headers = {
+                    "Cache-Control": "no-store",
+                    "Accept-Ranges": "bytes",
+                    "Content-Length": str(file_size),
+                }
+
+            def _iter_local_bytes():
+                try:
+                    with open(local_path, "rb") as fh:
+                        fh.seek(start)
+                        remaining = length
+                        while remaining > 0:
+                            chunk = fh.read(min(32768, remaining))
+                            if not chunk:
+                                break
+                            remaining -= len(chunk)
+                            yield chunk
+                except OSError as exc:
+                    _log.warning("offline audio stream read failed (%s): %s", local_path, exc)
+
+            return StreamingResponse(_iter_local_bytes(), status_code=status_code, media_type=media_type, headers=resp_headers)
+
+        if not info.get("url"):
             return JSONResponse({"ok": False, "error": "No stream available"}, status_code=404)
 
         target_url = info["url"]
         req_headers = dict(info.get("headers") or {})
         req_headers.setdefault("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-        rng = request.headers.get("range") if request else None
         if rng:
             req_headers["Range"] = rng
 
@@ -358,16 +514,18 @@ def create_app() -> FastAPI:
                 lambda: _urlreq.urlopen(_urlreq.Request(target_url, headers=req_headers), timeout=15)
             )
         except (_urlerr.HTTPError, _urlerr.URLError, OSError) as exc:
-            # Fallback to curated radio stream if YouTube CDN URL rejects/expires
+            _log.warning("audio stream upstream failed (%s): %s", target_url, exc)
+            # Fallback to curated radio stream if remote URL rejects/expires
             fb = orchestrator.BUILTIN_AUDIO_FALLBACKS[0]
             try:
                 upstream = await anyio.to_thread.run_sync(
                     lambda: _urlreq.urlopen(_urlreq.Request(fb["url"], headers={"User-Agent": "KALKI-Desktop/2.0"}), timeout=12)
                 )
             except Exception as fb_exc:
+                _log.warning("audio stream fallback failed: %s", fb_exc)
                 return JSONResponse({"ok": False, "error": f"Audio stream failed: {exc} / {fb_exc}"}, status_code=502)
 
-        resp_headers: Dict[str, str] = {"Cache-Control": "no-store", "Accept-Ranges": "bytes"}
+        resp_headers = {"Cache-Control": "no-store", "Accept-Ranges": "bytes"}
         for hdr in ("Content-Range", "Content-Length"):
             val = upstream.headers.get(hdr)
             if val:
@@ -530,9 +688,10 @@ def create_app() -> FastAPI:
         import persona as _persona
         import threads as _threads
         import cloud_ai as _cloud
+        import orchestrator as _orchestrator
 
         def _greeting_context() -> str:
-            parts = []
+            parts: List[str] = []
             try:
                 recent = _threads.list_threads(limit=2)
                 titles = [str(t.get("title") or "").strip() for t in recent if str(t.get("title") or "").strip() and str(t.get("title") or "").lower() != "new conversation"]
@@ -543,10 +702,71 @@ def create_app() -> FastAPI:
             try:
                 import briefing as _briefing
                 if reason == "boot" and getattr(legacy_server.config, "BRIEFING_ON_START", True) and _briefing.due_today():
-                    _briefing.mark_spoken()
+                    # Never mark_spoken() here: reading context must not consume the user's daily briefing.
                     parts.append("First launch today")
             except Exception as exc:
                 _log.debug("greeting context briefing: %s", exc)
+            try:
+                import tasks as _tasks
+                from datetime import datetime as _dt
+                open_tasks = _tasks.list_tasks(include_done=False)
+                if open_tasks:
+                    parts.append(f"{len(open_tasks)} open task{'s' if len(open_tasks) != 1 else ''}")
+                now_dt = _dt.now()
+                due_cnt = 0
+                next_rem = None
+                for rem in _tasks.list_reminders(include_fired=False):
+                    try:
+                        due_dt = _dt.fromisoformat(str(rem.get("due") or ""))
+                    except Exception:
+                        continue
+                    if due_dt <= now_dt:
+                        due_cnt += 1
+                    elif due_dt.date() == now_dt.date() and next_rem is None:
+                        next_rem = rem
+                if due_cnt:
+                    parts.append(f"{due_cnt} due reminder{'s' if due_cnt != 1 else ''}")
+                elif next_rem and next_rem.get("text"):
+                    parts.append(f"Next reminder: {str(next_rem['text'])[:45]}")
+            except Exception as exc:
+                _log.debug("greeting context tasks/reminders: %s", exc)
+            try:
+                cached_events = legacy_server.STATE.get("cached_today_events") or []
+                if isinstance(cached_events, list) and cached_events:
+                    ev0 = cached_events[0]
+                    if isinstance(ev0, dict):
+                        ev_name = str(ev0.get("summary") or ev0.get("title") or "").strip()
+                        ev_when = str(ev0.get("when") or "").strip()
+                        if ev_name:
+                            parts.append(f"Next event: {ev_name[:50]}" + (f" ({ev_when})" if ev_when else ""))
+            except Exception as exc:
+                _log.debug("greeting context calendar: %s", exc)
+            try:
+                now_ts = time.time()
+                w_line = legacy_server.STATE.get("cached_weather")
+                w_ts = float(legacy_server.STATE.get("cached_weather_ts") or 0.0)
+                if w_line and (now_ts - w_ts) < 1800.0:
+                    parts.append(f"Weather: {str(w_line)[:60]}")
+                elif (now_ts - w_ts) >= 300.0:
+                    city = str(getattr(legacy_server.config, "OWNER_CITY", "") or "").strip()
+                    if city and city != "YourCity":
+                        w_box: List[Optional[str]] = []
+
+                        def _fetch_w() -> None:
+                            try:
+                                w_box.append(legacy_server.fetch_weather_line(timeout=1.0, location=city))
+                            except Exception:
+                                w_box.append(None)
+
+                        wt = threading.Thread(target=_fetch_w, daemon=True, name="greeting-weather")
+                        wt.start()
+                        wt.join(timeout=0.5)
+                        legacy_server.STATE["cached_weather_ts"] = now_ts
+                        if w_box and w_box[0]:
+                            legacy_server.STATE["cached_weather"] = w_box[0]
+                            parts.append(f"Weather: {str(w_box[0])[:60]}")
+            except Exception as exc:
+                _log.debug("greeting context weather: %s", exc)
             try:
                 mem = legacy_server.get_memory_prompt("preferences projects goals", allow_network=False)
                 if mem:
@@ -555,12 +775,18 @@ def create_app() -> FastAPI:
                 _log.debug("greeting context memory: %s", exc)
             return " | ".join(parts)
 
+        def _valid_key(attr: str) -> str:
+            val = str(getattr(legacy_server.config, attr, "") or "").strip()
+            if not val or val.upper().startswith(("PASTE_", "YOUR_")):
+                return ""
+            return val
+
         def _fast_ai_greeting(prompt_txt: str) -> str | None:
+            import urllib.request
             msgs = [{"role": "user", "content": prompt_txt}]
-            gkey = str(getattr(legacy_server.config, "GROQ_API_KEY", "") or "").strip()
-            if gkey and not gkey.startswith(("PASTE_", "YOUR_")):
+            gkey = _valid_key("GROQ_API_KEY")
+            if gkey:
                 try:
-                    import urllib.request
                     mdl = legacy_server._pick_groq_model(fast=True)
                     payload = json.dumps({"model": mdl, "messages": msgs, "max_tokens": 85, "temperature": 0.95}).encode("utf-8")
                     req = urllib.request.Request(
@@ -576,13 +802,71 @@ def create_app() -> FastAPI:
                             return txt
                 except Exception as exc:
                     _log.debug("groq ai greeting skipped: %s", exc)
-            if _cloud.configured():
+
+            gem_key = _valid_key("GEMINI_API_KEY")
+            if gem_key:
                 try:
-                    txt = str(_cloud.ask_chat(msgs, fast=True, max_tokens=85) or "").strip()
-                    if txt:
-                        return txt
+                    gem_body: Dict[str, Any] = {
+                        "contents": [{"parts": [{"text": prompt_txt}]}],
+                        "generationConfig": {"temperature": 0.95, "maxOutputTokens": 95},
+                    }
+                    if _persona.current(legacy_server.config) == "savage":
+                        gem_body["safetySettings"] = [
+                            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+                            {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
+                        ]
+                    g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(gem_key)}"
+                    req = urllib.request.Request(
+                        g_url,
+                        data=json.dumps(gem_body).encode("utf-8"),
+                        headers={"Content-Type": "application/json", "User-Agent": "KALKI/2.0"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=2.8) as r:
+                        g_data = json.loads(r.read().decode("utf-8"))
+                        cands = g_data.get("candidates") or []
+                        txt = "".join(
+                            p.get("text", "") for p in ((cands[0].get("content") or {}).get("parts") or [])
+                        ).strip() if cands else ""
+                        if txt:
+                            return txt
                 except Exception as exc:
-                    _log.debug("cloud ai greeting skipped: %s", exc)
+                    _log.debug("gemini ai greeting skipped: %s", exc)
+
+            okey = _valid_key("OPENAI_API_KEY")
+            if okey:
+                try:
+                    payload = json.dumps({"model": "gpt-4o-mini", "messages": msgs, "max_tokens": 85, "temperature": 0.95}).encode("utf-8")
+                    req = urllib.request.Request(
+                        "https://api.openai.com/v1/chat/completions",
+                        data=payload,
+                        headers={"Authorization": f"Bearer {okey}", "Content-Type": "application/json", "User-Agent": "KALKI/2.0"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=2.8) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                        txt = str(data["choices"][0]["message"].get("content") or "").strip()
+                        if txt:
+                            return txt
+                except Exception as exc:
+                    _log.debug("openai ai greeting skipped: %s", exc)
+
+            if _cloud.configured():
+                cloud_box: List[str] = []
+
+                def _call_cloud() -> None:
+                    try:
+                        res_txt = str(_cloud.ask_chat(msgs, fast=True, max_tokens=85) or "").strip()
+                        if res_txt:
+                            cloud_box.append(res_txt)
+                    except Exception as exc:
+                        _log.debug("cloud ai greeting skipped: %s", exc)
+
+                ct = threading.Thread(target=_call_cloud, daemon=True, name="greeting-cloud-ai")
+                ct.start()
+                ct.join(timeout=4.0)
+                if cloud_box:
+                    return cloud_box[0]
             return None
 
         ctx_hint = await anyio.to_thread.run_sync(_greeting_context)
@@ -596,7 +880,7 @@ def create_app() -> FastAPI:
             )
         )
         enabled = bool(getattr(legacy_server.config, "GREET_ON_START", True))
-        quiet = bool(getattr(legacy_server.config, "QUIET_HOURS_ENABLED", False))
+        quiet = _orchestrator.is_quiet_now()
         should_speak = enabled and not quiet and bool(body.get("speak", True))
         legacy_server.events.publish("greeting", {"text": g["text"], "mood": g["mood"], "reason": g["reason"]})
         return JSONResponse({"ok": True, "enabled": enabled, "shouldSpeak": should_speak, **g})

@@ -874,6 +874,82 @@ _watcher_started = False
 _watcher_lock = threading.Lock()
 
 
+def _log_external_media_transition(prev_audio: dict, cur: dict, now_ts: float | None = None) -> dict:
+    """Record external GSMTC audio session starts/completions/skips when MUSIC_HISTORY_ENABLED."""
+    try:
+        import config
+        if not bool(getattr(config, "MUSIC_HISTORY_ENABLED", True)):
+            return {}
+        import time as _time
+        import music_taste
+    except Exception:
+        return {}
+
+    ts = float(now_ts if now_ts is not None else _time.time())
+    status = str((cur or {}).get("status") or "")
+    media_kind = str((cur or {}).get("mediaKind") or "")
+    source = str((cur or {}).get("source") or "")
+    title = str((cur or {}).get("title") or "").strip()
+    artist = str((cur or {}).get("artist") or "").strip()
+    duration = float((cur or {}).get("duration") or 0.0)
+
+    is_ext_audio = (
+        status == "Playing"
+        and media_kind == "audio"
+        and source not in ("", "KALKI Music")
+        and title.lower() not in ("", "unknown", "nothing playing", "no media")
+    )
+    cur_sig = (title, artist, source) if is_ext_audio else None
+    prev_sig = (prev_audio.get("title"), prev_audio.get("artist"), prev_audio.get("source")) if prev_audio else None
+
+    if prev_audio and cur_sig != prev_sig:
+        played_sec = max(0.0, ts - float(prev_audio.get("started_at") or ts))
+        prev_dur = float(prev_audio.get("duration") or 0.0)
+        is_skip = played_sec < 25.0 and (prev_dur <= 0 or played_sec < prev_dur * 0.6)
+        ev = "skip" if is_skip else ("complete" if played_sec >= 25.0 else "progress")
+        try:
+            music_taste.record_event(
+                prev_audio["track_id"],
+                title=prev_audio.get("title", ""),
+                artist=prev_audio.get("artist", ""),
+                event_type=ev,
+                played_sec=played_sec,
+                duration_sec=prev_dur,
+                source=prev_audio.get("source", "external"),
+                now_ts=ts,
+            )
+        except Exception as exc:
+            _ = exc
+
+    if not is_ext_audio:
+        return {}
+    if cur_sig == prev_sig:
+        return prev_audio
+
+    track_id = f"ext:{source.lower().replace(' ', '_')}:{title.lower()[:60]}:{artist.lower()[:40]}".strip(":")
+    try:
+        music_taste.record_event(
+            track_id,
+            title=title,
+            artist=artist,
+            event_type="start",
+            played_sec=0.0,
+            duration_sec=duration,
+            source=source,
+            now_ts=ts,
+        )
+    except Exception as exc:
+        _ = exc
+    return {
+        "track_id": track_id,
+        "title": title,
+        "artist": artist,
+        "source": source,
+        "duration": duration,
+        "started_at": ts,
+    }
+
+
 def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
     """Publish instant UI updates whenever playback status, track, or source changes."""
     global _watcher_started
@@ -884,9 +960,11 @@ def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
 
     def _poll():
         last_sig = None
+        active_ext_audio: dict = {}
         while True:
             try:
                 cur = now_playing_json()
+                active_ext_audio = _log_external_media_transition(active_ext_audio, cur)
                 sig = (
                     cur.get("status"),
                     cur.get("title"),

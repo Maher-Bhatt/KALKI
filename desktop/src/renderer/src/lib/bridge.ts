@@ -85,6 +85,7 @@ export interface Prefs {
   rageLockSound?: boolean
   voiceTexture?: 'natural' | 'electronic'
   cinemaQuietEnabled?: boolean
+  focusDndEnabled?: boolean
   hotkeyAvailable?: boolean
   shortcutWarning?: string
 }
@@ -278,7 +279,7 @@ interface KalkiBridge {
   authWindow: { close(): void; minimize(): void }
   overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
   notch: {
-    open(open: boolean): void
+    open(open: boolean | { open: boolean; width?: number; height?: number }): void
     preview(payload: { open: boolean; tab?: 'grid' | 'chat' }): void
     onCursorOut(fn: () => void): () => void
     onPreview(fn: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => void): () => void

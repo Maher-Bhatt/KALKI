@@ -9,34 +9,21 @@ approval, which already returns that pair.
 
 import re
 import urllib.parse
-import urllib.request
 from typing import Any, Callable, Dict, Optional, Tuple
 
 import config
 
 Reply = Optional[Tuple[bool, str]]
 
+
 def get_youtube_play_url(query: str) -> str:
-    """Find the first playable YouTube video URL for query to start playback directly."""
-    clean = (query or "").strip()
-    if not clean:
-        clean = "top hits music playlist"
+    """Find the top Shorts-free playable YouTube music URL for query."""
+    clean = (query or "").strip() or "top hits music"
     try:
-        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(clean)}"
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-        )
-        with urllib.request.urlopen(req, timeout=3.5) as r:
-            html = r.read().decode("utf-8", errors="ignore")
-        matches = re.findall(r"/watch\?v=([a-zA-Z0-9_-]{11})", html)
-        if matches:
-            for m in matches:
-                if len(m) == 11:
-                    return f"https://www.youtube.com/watch?v={m}&autoplay=1"
+        import yt_resolver
+        return yt_resolver.resolve_youtube_music_url(clean)
     except Exception:
-        pass
-    return f"https://www.youtube.com/results?search_query={urllib.parse.quote(clean)}"
+        return f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(clean)}&sp=EgIQAQ%3D%3D"
 
 _PAUSE = ("pause", "pause music", "pause song", "pause spotify", "pause the music")
 _RESUME = ("resume", "resume music", "resume song", "play music", "play the music", "play some music", "play any music",
@@ -50,6 +37,27 @@ _GENERIC = ("music", "song", "songs", "track", "tracks", "playlist", "spotify", 
 _OPEN_APPLE = re.compile(r"^(?:open|start|use|launch)\s+apple\s+music$|^apple\s+music$")
 _PLAY_ON_APPLE = re.compile(r"^play\s+(.+?)\s+on\s+apple(?:\s+music)?$")
 _CONTACTS = ("list contacts", "list my contacts", "show contacts", "show my contacts", "my contacts")
+
+
+def _strip_music_fillers(raw_q: str) -> str:
+    cleaned = str(raw_q or "").strip()
+    while True:
+        nxt = re.sub(r"^(?:the|some|a|an|any|good|nice|my)\s+", "", cleaned, flags=re.IGNORECASE).strip()
+        if nxt == cleaned:
+            break
+        cleaned = nxt
+    return cleaned
+
+
+def _pick_taste_query(default: str = "upbeat music") -> str:
+    try:
+        import music_taste
+        picked = music_taste.pick_generic_query()
+        if picked:
+            return picked
+    except Exception:
+        pass
+    return default
 
 
 def _done(sentence: str) -> str:
@@ -92,11 +100,11 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
         if apple:
             reply = deps["apple_music"](None)
             if "play_builtin" in deps and ("didn't start" in str(reply).lower() or "press play there" in str(reply).lower()):
-                tr = deps["play_builtin"](query="upbeat music")
+                tr = deps["play_builtin"](query=_pick_taste_query("upbeat music"))
                 return True, f"Apple Music didn't auto-play, so I started {tr['title']} in KALKI Music."
             return True, reply
         if "play_builtin" in deps:
-            tr = deps["play_builtin"](query="upbeat music")
+            tr = deps["play_builtin"](query=_pick_taste_query("upbeat music"))
             return True, f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
         open_url("https://music.youtube.com")
         return True, "Nothing was playing, so I opened YouTube Music."
@@ -118,33 +126,42 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
             return True, spotify.set_volume(level)
         return True, f"Volume set to {level}%." if deps["set_volume"](level) else "I couldn't change the volume."
 
-    m = re.match(r"^play\s+(.+?)(?:\s+on\s+spotify)?$", t)
-    if m and "youtube" not in t:
+    m = re.match(r"^play\s+(.+?)(?:\s+on\s+(spotify|youtube(?:\s+music)?))?$", t)
+    if m:
         query = m.group(1).strip()
-        plain = re.sub(r"^(?:the|some|a|an|any|my)\s+", "", query).strip()
-        if linked:
-            if plain in _GENERIC:
-                return True, spotify.play()
-            if plain.replace("-", "").replace(" ", "") == "lofi":
-                return True, spotify.play_lofi()
-            return True, spotify.play(query)
-        if apple:
-            reply = deps["apple_music"](None if plain in _GENERIC else query)
-            if "play_builtin" in deps and ("didn't start" in str(reply).lower() or "press play there" in str(reply).lower() or "couldn't" in str(reply).lower()):
-                tr = deps["play_builtin"](query="upbeat music" if plain in _GENERIC else query)
-                return True, f"Apple Music didn't start playback, so I'm playing {tr['title']} in KALKI Music."
-            return True, reply
+        target = (m.group(2) or "").strip()
+        plain = _strip_music_fillers(query)
+        is_generic = not plain or plain in _GENERIC
+        is_lofi = plain.replace("-", "").replace(" ", "") == "lofi"
+
+        if not target.startswith("youtube"):
+            if linked:
+                if is_generic:
+                    return True, spotify.play()
+                if is_lofi:
+                    return True, spotify.play_lofi()
+                return True, spotify.play(query)
+            if apple and target != "spotify":
+                reply = deps["apple_music"](None if is_generic else query)
+                if "play_builtin" in deps and ("didn't start" in str(reply).lower() or "press play there" in str(reply).lower() or "couldn't" in str(reply).lower()):
+                    fallback_q = _pick_taste_query("upbeat music") if is_generic else query
+                    tr = deps["play_builtin"](query=fallback_q)
+                    return True, f"Apple Music didn't start playback, so I'm playing {tr['title']} in KALKI Music."
+                return True, reply
+
         if "play_builtin" in deps:
-            tr = deps["play_builtin"](query="lofi focus" if plain.replace("-", "").replace(" ", "") == "lofi" else ("upbeat music" if plain in _GENERIC else query))
+            builtin_q = "lofi focus" if is_lofi else (_pick_taste_query("upbeat music") if is_generic else (plain or query))
+            tr = deps["play_builtin"](query=builtin_q)
             return True, f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
-        if plain in _GENERIC or plain.replace("-", "").replace(" ", "") == "lofi":
-            play_q = "lofi hip hop radio live chill beats" if "lofi" in plain else "top hits music playlist"
+        if is_generic or is_lofi:
+            play_q = "lofi hip hop chill beats" if is_lofi else _pick_taste_query("top hits music playlist")
             url = get_youtube_play_url(play_q)
             open_url(url)
             return True, "Opened YouTube to play music. Connect Spotify in Settings to play songs directly."
-        url = get_youtube_play_url(query)
+        play_q = plain or query
+        url = get_youtube_play_url(play_q)
         open_url(url)
-        return True, f"Opened a YouTube search for '{query}' and started playback. Connect Spotify in Settings to play songs directly."
+        return True, f"Opened a YouTube search for '{play_q}' and started playback. Connect Spotify in Settings to play songs directly."
     return None
 
 

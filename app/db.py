@@ -284,6 +284,44 @@ MIGRATIONS: List[Tuple[int, str]] = [
         PRIMARY KEY (schedule_id, occurrence_key)
     );
     """),
+    (9, """
+    CREATE TABLE IF NOT EXISTS music_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        track_id TEXT NOT NULL,
+        video_id TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT 'kalki',
+        region TEXT NOT NULL DEFAULT 'intl',
+        mood_tags TEXT NOT NULL DEFAULT '[]',
+        genre TEXT NOT NULL DEFAULT '',
+        event_type TEXT NOT NULL DEFAULT 'start',
+        played_sec REAL NOT NULL DEFAULT 0.0,
+        duration_sec REAL NOT NULL DEFAULT 0.0,
+        completed INTEGER NOT NULL DEFAULT 0,
+        skipped INTEGER NOT NULL DEFAULT 0,
+        feedback INTEGER NOT NULL DEFAULT 0,
+        context_mode TEXT NOT NULL DEFAULT '',
+        day_bucket TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS music_history_recent ON music_history (created_at DESC);
+    CREATE INDEX IF NOT EXISTS music_history_track ON music_history (track_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS music_taste_profile (
+        key TEXT PRIMARY KEY,
+        category TEXT NOT NULL,
+        weight REAL NOT NULL DEFAULT 0.0,
+        plays INTEGER NOT NULL DEFAULT 0,
+        completions INTEGER NOT NULL DEFAULT 0,
+        skips INTEGER NOT NULL DEFAULT 0,
+        likes INTEGER NOT NULL DEFAULT 0,
+        dislikes INTEGER NOT NULL DEFAULT 0,
+        last_played_at REAL NOT NULL DEFAULT 0.0,
+        updated_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS music_taste_category ON music_taste_profile (category, weight DESC);
+    """),
 ]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 

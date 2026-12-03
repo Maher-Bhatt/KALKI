@@ -95,6 +95,9 @@ HIDDEN_IMPORTS = [
     "image_gen",
     "scheduler_mod",
     "routes_ecosystem",
+    "yt_resolver",
+    "music_library",
+    "music_taste",
 ]
 
 EXCLUDES = [
@@ -125,7 +128,7 @@ a_srv = Analysis(
     [{str(APP_DIR / "server.py")!r}],
     pathex=pathex,
     binaries=[],
-    datas=[],
+    datas=[({str(APP_DIR / "assets" / "music")!r}, "assets/music")],
     hiddenimports=hiddenimports + collect_submodules("winrt"),
     hookspath=[],
     hooksconfig={{}},
@@ -220,6 +223,10 @@ def main() -> None:
         shutil.copy2(APP_DIR / "config.example.py", FINAL_DIR / "config.example.py")
     # Signal read-only packaged layout so listener.py writes logs into %APPDATA%\KALKI\data
     (FINAL_DIR / "store_build.txt").write_text("packaged\n", encoding="utf-8")
+    # Copy bundled offline music assets directly under sidecar/assets/music
+    music_src = APP_DIR / "assets" / "music"
+    if music_src.is_dir():
+        shutil.copytree(music_src, FINAL_DIR / "assets" / "music", dirs_exist_ok=True)
     # Never ship accidental developer config.py
     dev_cfg = FINAL_DIR / "config.py"
     if dev_cfg.exists():

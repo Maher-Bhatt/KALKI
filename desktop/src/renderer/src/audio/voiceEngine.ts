@@ -8,7 +8,7 @@
  * Pressing again while KALKI is thinking or talking cuts it off and listens instead.
  * Every step reports its real state to all windows, so the pet and notch show the truth.
  */
-import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, type Prefs, type ToolCard, type VoiceState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from './sfx'
 import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './speech'
@@ -18,7 +18,6 @@ const RATE = 16000
 const MIN_MS = 350
 const MAX_MS = 60_000
 const MIN_STREAM_SENTENCE_CHARS = 8
-const CLAUSE_SPLIT_MIN_CHARS = 24
 const MIC_STANDBY_MS = 45_000
 const AVG_RMS_MIN = 0.0025
 const PEAK_RMS_MIN = 0.004
@@ -53,22 +52,47 @@ export function setVoiceLanguageHint(lang: string): void {
   activeLanguageHint = String(lang || '').trim()
 }
 
-/** Extract first ready sentence or longer clause immediately for low-latency TTS start (Latin, Devanagari & CJK). */
-function popReadySentence(pending: string): { sentence: string; rest: string } | null {
+const SENTENCE_END_RE = /([.!?।॥]+(?=\s|$)|[。！？]+|\n+)/g
+const ABBREV_RE = /(?:^|[\s(["'])(?:dr|mr|mrs|ms|prof|sr|jr|st|vs|etc|fig|no|approx|inc|ltd|co|e\.g|i\.e|u\.s|u\.k)$/i
+const INITIAL_RE = /(?:^|[\s(["'])[A-Z]$/
+const LIST_NUM_RE = /(?:^|\n)\s*\d+$/
+
+/** Extract first complete sentence only on sentence-ending punctuation, protecting abbreviations, decimals, and ellipses. */
+export function popReadySentence(pending: string): { sentence: string; rest: string } | null {
   if (pending.length < MIN_STREAM_SENTENCE_CHARS) return null
-  const m = pending.match(/^([\s\S]*?(?:[.!?।॥](?=\s|$)|[。！？]\s*|\n+))(\s*[\s\S]*)$/)
-  if (m) {
-    const sentence = m[1].trim()
-    if (sentence.length >= MIN_STREAM_SENTENCE_CHARS) return { sentence, rest: m[2] }
-  }
-  if (pending.length >= CLAUSE_SPLIT_MIN_CHARS) {
-    const c = pending.match(/^([\s\S]{24,}?[,;:]\s+|[\s\S]{18,}?[、，]\s*)([\s\S]*)$/)
-    if (c) {
-      const clause = c[1].trim()
-      if (clause.length >= 18) return { sentence: clause, rest: c[2] }
+  SENTENCE_END_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = SENTENCE_END_RE.exec(pending)) !== null) {
+    const token = m[1]
+    const endIdx = m.index + token.length
+    const before = pending.slice(0, m.index)
+    if (token === '.') {
+      if (before.endsWith('.') || pending[endIdx] === '.') continue
+      if (ABBREV_RE.test(before) || INITIAL_RE.test(before)) continue
+      if (LIST_NUM_RE.test(before)) continue
+    } else if (/^\.{2,}$/.test(token)) {
+      continue
+    }
+    const sentence = pending.slice(0, endIdx).trim()
+    if (sentence.length >= MIN_STREAM_SENTENCE_CHARS) {
+      return { sentence, rest: pending.slice(endIdx) }
     }
   }
   return null
+}
+
+type VoiceToolListener = (ev: { id: string; tool: ToolCard }) => void
+const voiceToolListeners = new Set<VoiceToolListener>()
+
+export function onVoiceTool(fn: VoiceToolListener): () => void {
+  voiceToolListeners.add(fn)
+  return () => { voiceToolListeners.delete(fn) }
+}
+
+function readPlaybackRate(p: Prefs | null): number | undefined {
+  const raw = (p as (Prefs & { playbackRate?: number; speechRate?: number }) | null)
+  const rate = raw?.playbackRate ?? raw?.speechRate
+  return typeof rate === 'number' && Number.isFinite(rate) ? rate : undefined
 }
 
 function report(patch: Partial<VoiceState>): void {
@@ -446,7 +470,11 @@ function scheduleErrorReset(mine: number): void {
 }
 
 /** Send what was said (or typed in voice context) and speak streamed sentences with low latency. */
-export async function ask(text: string, mine = ++turn): Promise<void> {
+export async function ask(
+  text: string,
+  mine = ++turn,
+  opts?: { onTool?: (tool: ToolCard) => void },
+): Promise<void> {
   if (errorResetTimer) {
     clearTimeout(errorResetTimer)
     errorResetTimer = null
@@ -457,7 +485,18 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
   let pendingSpeech = ''
   report({ phase: 'thinking', heard: text, reply: '', error: '', level: 0 })
 
-  const p = await kalki().prefs.get().catch(() => null)
+  const k = kalki()
+  const [p, rawTid] = await Promise.all([
+    k.prefs.get().catch(() => null),
+    k.activeThread?.get().catch(() => '') ?? Promise.resolve(''),
+  ])
+  if (mine !== turn) {
+    if (activeVoiceId === voiceId) activeVoiceId = null
+    return
+  }
+  const activeTid = rawTid || useStore.getState().threadId
+  const playbackRate = readPlaybackRate(p)
+
   const queue = !p?.speechMuted
     ? createSpeechQueue(
       reportLevel,
@@ -466,6 +505,7 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
         volume: p?.speechVolume ?? 100,
         outputDeviceId: p?.outputDeviceId || '',
         texture: p?.voiceTexture ?? 'natural',
+        ...(playbackRate !== undefined ? { playbackRate } : {}),
       },
       () => {
         if (mine === turn) report({ phase: 'speaking' })
@@ -484,17 +524,32 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
     }
   }
 
-  const unsub = kalki().voice.onToken((ev) => {
+  const emitTool = (tool: ToolCard) => {
+    opts?.onTool?.(tool)
+    for (const fn of voiceToolListeners) fn({ id: voiceId, tool })
+  }
+
+  const unsub = k.voice.onToken((ev) => {
     if (ev.id !== voiceId || mine !== turn) return
-    accum += ev.token
-    pendingSpeech += ev.token
-    report({ phase: queue?.spokenAny ? 'speaking' : 'thinking', reply: accum })
-    drainSentences()
+    const maybeTool = (ev as { id: string; token?: string; tool?: ToolCard }).tool
+    if (maybeTool) emitTool(maybeTool)
+    if (ev.token) {
+      accum += ev.token
+      pendingSpeech += ev.token
+      report({ phase: queue?.spokenAny ? 'speaking' : 'thinking', reply: accum })
+      drainSentences()
+    }
+  })
+  const voiceWithTool = k.voice as typeof k.voice & {
+    onTool?: (fn: (ev: { id: string; tool?: ToolCard }) => void) => () => void
+  }
+  const unsubTool = voiceWithTool.onTool?.((ev) => {
+    if (ev.id !== voiceId || mine !== turn || !ev.tool) return
+    emitTool(ev.tool)
   })
   let answer: { ok: boolean; reply: string; error?: string }
   try {
-    const activeTid = (await kalki().activeThread?.get().catch(() => '')) || useStore.getState().threadId
-    answer = await kalki().voice.ask(voiceId, {
+    answer = await k.voice.ask(voiceId, {
       ...(activeTid ? { threadId: activeTid } : {}),
       messages: [{ role: 'user', content: text }],
       source: 'voice-mode',
@@ -503,6 +558,7 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
     })
   } finally {
     unsub()
+    unsubTool?.()
     if (activeVoiceId === voiceId) activeVoiceId = null
   }
   if (mine !== turn) {
@@ -519,18 +575,26 @@ export async function ask(text: string, mine = ++turn): Promise<void> {
     scheduleErrorReset(mine)
     return
   }
-  play('done')
-  report({ phase: p?.speechMuted ? 'idle' : 'speaking', reply })
-  void kalki().sync.now()
-  if (!queue) {
-    if (mine === turn) report({ phase: 'idle', level: 0 })
+  const remainder = pendingSpeech.trim() || (!accum ? reply : '')
+  const willSpeak = Boolean(queue && (remainder || queue.spokenAny))
+  report({ phase: willSpeak ? 'speaking' : 'idle', reply })
+  void k.sync.now()
+  if (!queue || !willSpeak) {
+    queue?.stop()
+    if (activeQueue === queue) activeQueue = null
+    if (mine === turn) {
+      play('done')
+      report({ phase: 'idle', level: 0 })
+    }
     return
   }
-  const remainder = pendingSpeech.trim() || (!accum ? reply : '')
   if (remainder) queue.enqueue(remainder)
   await queue.finish()
   if (activeQueue === queue) activeQueue = null
-  if (mine === turn) report({ phase: 'idle', level: 0 })
+  if (mine === turn) {
+    play('done')
+    report({ phase: 'idle', level: 0 })
+  }
 }
 
 /** Speak a line in KALKI's voice, moving the level with the real audio. */
@@ -544,11 +608,13 @@ export async function say(text: string, mine?: number): Promise<void> {
     return
   }
   if (state.phase !== 'speaking') report({ phase: 'speaking', heard: '', reply: text })
+  const playbackRate = readPlaybackRate(p)
   const playback = await speak(text, reportLevel, {
     muted: p?.speechMuted,
     volume: p?.speechVolume ?? 100,
     outputDeviceId: p?.outputDeviceId || '',
     texture: p?.voiceTexture ?? 'natural',
+    ...(playbackRate !== undefined ? { playbackRate } : {}),
   })
   if (!playback) {
     if (myTurn === turn) report({ phase: 'idle', level: 0 })
