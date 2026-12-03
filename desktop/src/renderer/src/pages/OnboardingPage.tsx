@@ -116,7 +116,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const [voiceAnsLevel, setVoiceAnsLevel] = useState(0)
 
   // Live microphone preview meter on "talk" step
-  const [micReady, setMicReady] = useState<'idle' | 'ok' | 'denied'>('idle')
+  const [micReady, setMicReady] = useState<'idle' | 'ok' | 'denied' | 'missing'>('idle')
   const [micLevel, setMicLevel] = useState(0)
 
   const playback = useRef<Playback | null>(null)
@@ -173,8 +173,11 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
           raf = requestAnimationFrame(tick)
         }
         tick()
-      } catch {
-        if (!stopped) setMicReady('denied')
+      } catch (err) {
+        if (!stopped) {
+          const domName = err instanceof DOMException ? err.name : ''
+          setMicReady(domName === 'NotFoundError' || domName === 'OverconstrainedError' ? 'missing' : 'denied')
+        }
       }
     }
     void startMeter()
@@ -314,6 +317,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
       if (started) {
         setVoiceAnsPhase('listening')
         kalki().pet.cue({ pose: 'listen' })
+      } else {
+        setError('Could not start microphone capture — check microphone permission or type below.')
       }
       return
     }
@@ -695,9 +700,9 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-fil/12 px-3 py-1 text-[12px] font-medium text-fil">
                           <Mic size={13} /> Microphone on. I can hear you.
                         </span>
-                      ) : micReady === 'denied' ? (
+                      ) : micReady === 'denied' || micReady === 'missing' ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-dng/15 px-3 py-1 text-[12px] text-dng">
-                          <MicOff size={13} /> Mic access blocked in Windows
+                          <MicOff size={13} /> {micReady === 'missing' ? 'No microphone detected' : 'Mic access blocked in Windows'}
                         </span>
                       ) : (
                         <span className="text-[12px] text-mut">Checking microphone…</span>

@@ -16,7 +16,7 @@ import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type 
 import { startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
-import { Mascot } from '@/pet/Mascot'
+import { Riff3D } from '@/pet/Riff3D'
 import './notch.css'
 
 interface NowPlaying {
@@ -255,14 +255,32 @@ export function NotchWindow() {
         return
       }
       if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
-        const d = ev.data as { action?: string; status?: string; title?: string; artist?: string; thumbnail?: string | null; source?: string }
-        const st = d.action === 'pause' || d.action === 'stop' ? 'Paused' : d.action === 'play' ? 'Playing' : (d.status || 'NoMedia')
+        const d = ev.data as {
+          action?: string
+          status?: string
+          title?: string
+          artist?: string
+          thumbnail?: string | null
+          source?: string
+          appId?: string
+          mediaKind?: 'audio' | 'video' | 'cinema' | 'unknown'
+          confidence?: 'high' | 'medium' | 'low'
+        }
+        const st =
+          d.action === 'pause' || d.action === 'stop'
+            ? 'Paused'
+            : d.action === 'play'
+              ? 'Playing'
+              : (d.status || 'NoMedia')
         setMedia((prev) => ({
           status: st,
-          title: d.title || prev?.title || '',
-          artist: d.artist || prev?.artist || '',
-          thumbnail: d.thumbnail ?? prev?.thumbnail ?? null,
-          source: d.source || prev?.source || 'KALKI Music',
+          title: d.title !== undefined ? d.title : (prev?.title || ''),
+          artist: d.artist !== undefined ? d.artist : (prev?.artist || ''),
+          thumbnail: d.thumbnail !== undefined ? d.thumbnail : (prev?.thumbnail ?? null),
+          source: d.source !== undefined ? d.source : (prev?.source || ''),
+          appId: d.appId !== undefined ? d.appId : prev?.appId,
+          mediaKind: d.mediaKind !== undefined ? d.mediaKind : prev?.mediaKind,
+          confidence: d.confidence !== undefined ? d.confidence : prev?.confidence,
         }))
         return
       }
@@ -459,8 +477,25 @@ export function NotchWindow() {
               : playing
                 ? { width: 192, height: 22 }
                 : { width: 84, height: 12 }
-  const openHeight = guide.active ? 316 : customizing ? 316 : computeDeckHeight(visibleTiles)
+  const openHeight =
+    tab === 'chat' || tab === 'approvals' || customizing
+      ? (guide.active ? 326 : 272)
+      : guide.active
+        ? Math.min(PANEL.height, computeDeckHeight(visibleTiles) + 52)
+        : computeDeckHeight(visibleTiles)
   const size = open ? { width: PANEL.width, height: openHeight } : rest
+  const mediaSrcLow = (media?.source || '').toLowerCase()
+  const mediaSrcClass = isMusicPlaying && !open
+    ? media?.mediaKind === 'cinema'
+      ? 'is-cinema'
+      : mediaSrcLow.includes('apple')
+        ? 'is-apple'
+        : mediaSrcLow.includes('spotify')
+          ? 'is-spotify'
+          : mediaSrcLow.includes('youtube')
+            ? 'is-youtube'
+            : ''
+    : ''
   if (prefs?.notchMode === 'off') return null
 
   const renderTile = (id: string) => {
@@ -496,8 +531,13 @@ export function NotchWindow() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <Label>{media?.source || 'Now playing'}</Label>
-                  {isMusicPlaying && (
-                    <span className="notch-eq" aria-hidden="true">
+                  {isMusicPlaying && media?.mediaKind !== 'cinema' && (
+                    <span
+                      className={`notch-eq notch-eq-5 ${
+                        mediaSrcLow.includes('apple') ? 'is-apple' : mediaSrcLow.includes('spotify') ? 'is-spotify' : mediaSrcLow.includes('youtube') ? 'is-youtube' : ''
+                      }`}
+                      aria-hidden="true"
+                    >
                       <span className="notch-eq-bar" />
                       <span className="notch-eq-bar" />
                       <span className="notch-eq-bar" />
@@ -677,9 +717,9 @@ export function NotchWindow() {
   }
 
   return (
-    <div className={`fixed top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'inset-x-0 justify-end pr-2' : 'inset-x-0 justify-center'}`}>
+    <div className={`notch-stage fixed top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'inset-x-0 justify-end pr-2' : 'inset-x-0 justify-center'}`}>
       <div data-hit onMouseEnter={enter} onMouseLeave={leave}
-        className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${showRibbon ? 'is-speaking' : ''} ${isMusicPlaying && !open ? 'is-music' : ''} ${docked && !open ? 'is-docked' : ''} ${hoverOnly && !open && !showRibbon && !guide.active && !docked ? 'is-ghost' : ''}`}
+        className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${showRibbon ? 'is-speaking' : ''} ${isMusicPlaying && !open ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open ? 'is-docked' : ''} ${hoverOnly && !open && !showRibbon && !guide.active && !docked ? 'is-ghost' : ''}`}
         style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : (isMusicPlaying ? 14 : 10), borderBottomRightRadius: open ? 18 : (isMusicPlaying ? 14 : 10) }}>
 
         {/* At rest */}
@@ -712,7 +752,7 @@ export function NotchWindow() {
               title="Drag companion out"
               aria-label="Drag companion out of the notch"
               className="notch-dock-pet flex items-center gap-1.5 px-2">
-              <Mascot pose="sleep" size={24} headOnly />
+              <Riff3D pose="sleep" size={24} headOnly paused />
               <span className="font-mono text-[9.5px] tracking-wider text-[#ffe3b8]/85">Docked · drag</span>
             </button>
           ) : isMusicPlaying ? (
@@ -779,7 +819,7 @@ export function NotchWindow() {
             {docked && (
               <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
                 title="Drag companion out" className="flex h-6 items-center gap-1 overflow-hidden rounded-full bg-[#f59e0b]/18 pl-1 pr-2 text-[10px] font-medium text-[#ffe3b8] hover:bg-[#f59e0b]/28">
-                <Mascot pose="sleep" size={20} headOnly />Pop out
+                <Riff3D pose="sleep" size={20} headOnly paused />Pop out
               </button>
             )}
             <div className="ml-auto flex items-center gap-1">
@@ -808,9 +848,17 @@ export function NotchWindow() {
                 onClick={() => { setCustomizing(false); setTab((t) => (t === 'approvals' ? 'grid' : 'approvals')) }}>
                 <Bell size={11} />
               </IconButton>
-              <div className="flex rounded-full bg-white/6 p-0.5" role="tablist" aria-label="Notch view">
+              <div className="flex rounded-full bg-white/6 p-0.5" role="tablist" aria-label="Notch view"
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    setCustomizing(false)
+                    setTab((prev) => (prev === 'grid' ? 'chat' : 'grid'))
+                  }
+                }}>
                 {([['grid', 'Tiles', LayoutGrid], ['chat', 'Chat', MessageSquare]] as const).map(([id, name, Icon]) => (
                   <button key={id} type="button" role="tab" aria-selected={tab === id} aria-label={name}
+                    tabIndex={tab === id ? 0 : -1}
                     onClick={() => { setCustomizing(false); setTab(id) }}
                     className={`grid size-5.5 place-items-center rounded-full ${tab === id ? 'bg-white/16 text-white' : 'text-white/50 hover:text-white/80'}`}><Icon size={11} /></button>
                 ))}
@@ -939,10 +987,10 @@ export function NotchWindow() {
                     </div>
                     <div className="flex gap-1">
                       <input value={newShortLabel} onChange={(e) => setNewShortLabel(e.target.value)}
-                        onMouseDown={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+                        onMouseDown={() => kalki().overlay.focus(true)} onFocus={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
                         placeholder="Label" className="w-24 rounded border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] text-white outline-none" />
                       <input value={newShortTarget} onChange={(e) => setNewShortTarget(e.target.value)}
-                        onMouseDown={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+                        onMouseDown={() => kalki().overlay.focus(true)} onFocus={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
                         placeholder="route:planner or https://..." className="min-w-0 flex-1 rounded border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] text-white outline-none" />
                       <button type="button" onClick={addShortcut} className="inline-flex items-center gap-0.5 rounded bg-white/15 px-2 py-0.5 text-[10px] text-white hover:bg-white/25">
                         <Plus size={9} /> Add
@@ -973,7 +1021,7 @@ export function NotchWindow() {
               <form className="mt-1.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); send() }}>
                 <label htmlFor="notch-ask" className="sr-only">Ask KALKI</label>
                 <input id="notch-ask" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask KALKI anything…"
-                  onMouseDown={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+                  onMouseDown={() => kalki().overlay.focus(true)} onFocus={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
                   className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1 text-[11.5px] text-white outline-none placeholder:text-white/35 focus:border-[#ffe3b8]/50" />
                 <button type="submit" disabled={!question.trim() || !ready} className="rounded-lg bg-[#ffe3b8] px-3 text-[11px] font-semibold text-[#1a140d] disabled:opacity-40">Ask</button>
               </form>

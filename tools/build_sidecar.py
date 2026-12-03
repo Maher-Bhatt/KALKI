@@ -69,6 +69,16 @@ HIDDEN_IMPORTS = [
     "comtypes",
     "comtypes.gen",
     "wmi",
+    "hardware_detect",
+    "wifi_security",
+    "winrt",
+    "winrt.runtime",
+    "winrt.system",
+    "winrt.windows.foundation",
+    "winrt.windows.foundation.collections",
+    "winrt.windows.media.control",
+    "winrt.windows.storage.streams",
+    "winrt.windows.devices.radios",
     "wave",
     "queue",
     "persona",
@@ -102,6 +112,7 @@ EXCLUDES = [
 ]
 
 SPEC_TEMPLATE = f"""# -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_submodules
 block_cipher = None
 
 hiddenimports = {HIDDEN_IMPORTS!r}
@@ -115,7 +126,7 @@ a_srv = Analysis(
     pathex=pathex,
     binaries=[],
     datas=[],
-    hiddenimports=hiddenimports,
+    hiddenimports=hiddenimports + collect_submodules("winrt"),
     hookspath=[],
     hooksconfig={{}},
     runtime_hooks=[],

@@ -813,6 +813,15 @@ def get_antivirus_status() -> Dict[str, Any]:
     # says "protected" unless Defender itself confirms it.
     system_protected = bool(defender.get("available") and defender.get("antivirus_enabled")
                             and defender.get("realtime_enabled"))
+    if system_protected:
+        protection_state = "protected"
+        protection_reason = ""
+    elif not defender.get("available"):
+        protection_state = "unavailable"
+        protection_reason = str(defender.get("reason") or "Microsoft Defender status could not be verified.")
+    else:
+        protection_state = "disabled"
+        protection_reason = "Microsoft Defender Real-Time Protection is turned off."
     return {
         "ok": True,
         "shields": shields,
@@ -823,4 +832,6 @@ def get_antivirus_status() -> Dict[str, Any]:
         "last_scan": last_scan,
         "engine_version": defender.get("version") or "",
         "system_protected": system_protected,
+        "protection_state": protection_state,
+        "protection_reason": protection_reason,
     }

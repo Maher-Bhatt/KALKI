@@ -1,4 +1,4 @@
-"""Verify Track A symbol-only K+ brand assets and Track B 3D Sentinel GLB & sprite atlas."""
+"""Verify Track A symbol-only K+ brand assets and Track B 3D Cat GLB & sprite atlas."""
 
 import os as _os
 import sys as _sys
@@ -56,7 +56,7 @@ def test_ico_assets_contain_all_standard_frames():
 
 
 def test_companion_glb_and_sprite_atlas_valid():
-    glb_path = ROOT / "assets" / "companion" / "kalki_sentinel.glb"
+    glb_path = ROOT / "assets" / "companion" / "kalki_cat.glb"
     atlas_png = ROOT / "desktop" / "src" / "renderer" / "src" / "assets" / "companion_atlas.png"
     atlas_json = ROOT / "desktop" / "src" / "renderer" / "src" / "assets" / "companion_atlas.json"
 

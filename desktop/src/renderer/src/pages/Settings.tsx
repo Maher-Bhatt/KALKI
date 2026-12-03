@@ -8,6 +8,7 @@ import { Bell, Bot, CheckCircle2, Download, KeyRound, Lock, LogOut, RefreshCw, S
 import { kalki, type AccountState, type DiagnosticsState, type Prefs, type RageState, type SyncState, type UpdateState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
+import { probeMicrophone } from '@/audio/voiceEngine'
 import { Companion3DPreview } from '@/components/Companion3DPreview'
 import { useStore } from '@/state/store'
 
@@ -156,6 +157,22 @@ export function SettingsPage() {
   const [rageState, setRageState] = useState<RageState | null>(null)
   const [rageConsentOpen, setRageConsentOpen] = useState(false)
   const [showKeyVault, setShowKeyVault] = useState(false)
+  const [micDiag, setMicDiag] = useState<{ status: 'idle' | 'testing' | 'ok' | 'error'; detail: string }>({
+    status: 'idle',
+    detail: '',
+  })
+
+  useEffect(() => {
+    if (!rageConsentOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setRageConsentOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [rageConsentOpen])
 
   const refreshDevices = useCallback(async () => {
     try {
@@ -333,9 +350,23 @@ export function SettingsPage() {
           <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{saved}</span>
         </div>
 
-        <div className="rule-b mb-7 flex gap-1">
+        <div
+          role="tablist"
+          aria-label="Settings categories"
+          className="rule-b mb-7 flex gap-1"
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+            e.preventDefault()
+            const ids = TABS.map(([id]) => id)
+            const cur = ids.indexOf(tab)
+            const next = ids[(cur + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length]
+            play('tick')
+            setTab(next)
+          }}
+        >
           {TABS.map(([id, label, Icon]) => (
-            <button key={id} type="button" onClick={() => { play('tick'); setTab(id) }}
+            <button key={id} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1}
+              onClick={() => { play('tick'); setTab(id) }}
               className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-[13px] transition-colors ${tab === id ? 'text-text' : 'text-mut hover:text-t2'}`}>
               <Icon size={14} aria-hidden="true" />
               {label}
@@ -448,6 +479,50 @@ export function SettingsPage() {
               </Row>
               <Row title="Keep microphone warm" hint="Hold microphone ready between turns so talking starts immediately with zero startup delay.">
                 <Toggle label="Keep microphone warm" on={prefs.keepMicWarm !== false} onChange={(v) => void setPref({ keepMicWarm: v })} />
+              </Row>
+              <Row
+                title="Live Mic & Talk Button Diagnostics"
+                hint={
+                  micDiag.detail ||
+                  'Test live microphone pickup level and verify Mouse 5 / hotkey capture readiness.'
+                }
+              >
+                <div className="flex items-center gap-2">
+                  {micDiag.status === 'ok' && (
+                    <span className="rounded-full bg-ok/15 px-2 py-0.5 font-mono text-[10.5px] text-ok">READY</span>
+                  )}
+                  {micDiag.status === 'error' && (
+                    <span className="rounded-full bg-dng/15 px-2 py-0.5 font-mono text-[10.5px] text-dng">ISSUE</span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={micDiag.status === 'testing'}
+                    onClick={async () => {
+                      play('tick')
+                      setMicDiag({ status: 'testing', detail: 'Listening for 1.2s — speak normally…' })
+                      const [probe, hookDiag] = await Promise.all([
+                        probeMicrophone(1200, prefs.inputDeviceId),
+                        kalki().voice.diag?.().catch(() => null) ?? Promise.resolve(null),
+                      ])
+                      const hookStr = hookDiag
+                        ? `Hook: ${hookDiag.uiohookStarted ? 'uIOhook' : ''}${hookDiag.uiohookStarted && hookDiag.win32FallbackActive ? '+' : ''}${hookDiag.win32FallbackActive ? 'Win32' : ''}${!hookDiag.uiohookStarted && !hookDiag.win32FallbackActive ? 'Unavailable' : ''}${hookDiag.uipiBlocked ? ' (foreground app elevated)' : ''}`
+                        : 'Hook: ready'
+                      if (!probe.ok) {
+                        setMicDiag({ status: 'error', detail: `${probe.error || 'Mic unavailable'} · ${hookStr}` })
+                        return
+                      }
+                      const rmsPct = Math.round(probe.rms * 1000) / 10
+                      setMicDiag({
+                        status: 'ok',
+                        detail: `${probe.label} · peak ${rmsPct}% · ${hookStr}`,
+                      })
+                      void refreshDevices()
+                    }}
+                    className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-45"
+                  >
+                    {micDiag.status === 'testing' ? 'Testing mic…' : 'Test Mic & Hook'}
+                  </button>
+                </div>
               </Row>
               <Row title="Interface sounds" hint="Soft cues when KALKI starts and stops listening, and when an answer is ready.">
                 <Toggle label="Interface sounds" on={prefs.sounds} onChange={(v) => void setPref({ sounds: v })} />
@@ -635,15 +710,28 @@ export function SettingsPage() {
                   options={[['auto', 'Auto'], ['fast', 'Fast'], ['smart', 'Reasoning'], ['local', 'Local Ollama']]}
                   onChange={(v) => void save({ MODEL_CHAT: v }, 'Model route saved')} />
               </Row>
-              <Row title="Image generation provider" hint="Used in Creative -> Designs. Canvas Studio works even when unconfigured.">
-                <Segmented label="Image generation provider" value={String(values.IMAGE_PROVIDER || 'auto')}
-                  options={[['auto', 'Auto'], ['openai', 'OpenAI'], ['gemini', 'Gemini'], ['local', 'Local SD']]}
-                  onChange={(v) => void save({ IMAGE_PROVIDER: v }, 'Image provider saved')} />
-              </Row>
-              {String(values.IMAGE_PROVIDER || 'auto') === 'local' && (
-                <Row title="Local image generator URL" hint="Automatic1111 / ComfyUI endpoint (default http://127.0.0.1:7860).">
+              {String(values.MODEL_CHAT || 'auto') === 'local' && (
+                <Row title="Local Ollama URL" hint="Local Ollama server URL (default http://127.0.0.1:11434).">
                   <input
-                    value={String(values.LOCAL_IMAGE_URL || 'http://127.0.0.1:7860')}
+                    value={String(values.OLLAMA_URL || 'http://127.0.0.1:11434')}
+                    onChange={(e) => setValues((v) => ({ ...(v ?? {}), OLLAMA_URL: e.target.value }))}
+                    onBlur={(e) => void save({ OLLAMA_URL: e.target.value.trim() }, 'Ollama URL saved')}
+                    className="w-60 rounded-lg border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
+                  />
+                </Row>
+              )}
+              <Row title="Image generation provider" hint="Used in Creative -> Designs. Canvas Studio works even when unconfigured.">
+                <Segmented
+                  label="Image generation provider"
+                  value={String(values.IMAGE_PROVIDER || 'auto') === 'local' ? 'comfyui' : String(values.IMAGE_PROVIDER || 'auto')}
+                  options={[['auto', 'Auto'], ['openai', 'OpenAI'], ['gemini', 'Gemini'], ['comfyui', 'Local ComfyUI']]}
+                  onChange={(v) => void save({ IMAGE_PROVIDER: v }, 'Image provider saved')}
+                />
+              </Row>
+              {(String(values.IMAGE_PROVIDER || 'auto') === 'comfyui' || String(values.IMAGE_PROVIDER || 'auto') === 'local') && (
+                <Row title="Local ComfyUI URL" hint="ComfyUI / local image endpoint (default http://127.0.0.1:8188).">
+                  <input
+                    value={String(values.LOCAL_IMAGE_URL || 'http://127.0.0.1:8188')}
                     onChange={(e) => setValues((v) => ({ ...(v ?? {}), LOCAL_IMAGE_URL: e.target.value }))}
                     onBlur={(e) => void save({ LOCAL_IMAGE_URL: e.target.value.trim() }, 'Local image URL saved')}
                     className="w-60 rounded-lg border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
@@ -760,16 +848,16 @@ export function SettingsPage() {
           <div className="kl-content-in">
             <Group title="Floating Companion">
               <Companion3DPreview accentColor={prefs.companionAccentColor || '#f97316'} />
-              <Row title="Appearance style" hint="Choose animated pet, luminous orb, futuristic prism sentinel, or custom-accented companion.">
+              <Row title="Appearance style" hint="Choose animated Obsidian Cat, luminous orb, futuristic Holo-Cat, or custom-accented cat.">
                 <Segmented
                   label="Companion style"
                   value={prefs.companionStyle ?? (prefs.companionMode === 'orb' ? 'orb' : 'pet')}
-                  options={[['pet', 'Animated Pet'], ['orb', 'Orb'], ['futuristic', 'Futuristic'], ['custom', 'Custom']]}
+                  options={[['pet', 'Desktop Cat'], ['orb', 'Orb'], ['futuristic', 'Holo-Cat'], ['custom', 'Custom Cat']]}
                   onChange={(v) => void setPref({ companionStyle: v, companionMode: v === 'orb' ? 'orb' : 'pet' }, 'Appearance updated')}
                 />
               </Row>
               {(prefs.companionStyle === 'futuristic' || prefs.companionStyle === 'custom') && (
-                <Row title="Companion accent colour" hint="Used for the prism shield, orbital telemetry & core aura.">
+                <Row title="Companion accent colour" hint="Used for the Holo-Cat wireframe, chest visualizer & ambient glow.">
                   <input
                     type="color"
                     aria-label="Companion accent colour"
@@ -1176,6 +1264,7 @@ export function SettingsPage() {
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setRageConsentOpen(false)}
                 className="min-h-[40px] rounded-xl border border-line bg-raised px-4 py-2 text-[13px] text-t2 hover:bg-overlay"
               >

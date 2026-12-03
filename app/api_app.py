@@ -392,7 +392,16 @@ def create_app() -> FastAPI:
 
     @app.get("/api/system/volume")
     async def system_volume_get() -> Dict[str, Any]:
-        return {"ok": True, "level": legacy_server.get_volume(), "muted": legacy_server.get_mute()}
+        lvl = await anyio.to_thread.run_sync(legacy_server.get_volume)
+        muted = await anyio.to_thread.run_sync(legacy_server.get_mute)
+        return {
+            "ok": True,
+            "level": lvl,
+            "muted": muted,
+            "supported": bool(legacy_server.PYCAW_OK and lvl is not None),
+            "backend": "pycaw" if legacy_server.PYCAW_OK else "",
+            "reason": "" if (legacy_server.PYCAW_OK and lvl is not None) else "No active Windows speaker endpoint found.",
+        }
 
     @app.post("/api/system/volume")
     async def system_volume_set(request: Request) -> Response:
@@ -410,12 +419,17 @@ def create_app() -> FastAPI:
         except (TypeError, ValueError):
             return JSONResponse({"ok": False, "error": "level must be 0..100"}, status_code=400)
         ok = await anyio.to_thread.run_sync(legacy_server.set_volume, level)
-        return JSONResponse({"ok": ok, "level": legacy_server.get_volume() or level, "muted": legacy_server.get_mute()}, status_code=200 if ok else 500)
+        cur = await anyio.to_thread.run_sync(legacy_server.get_volume)
+        muted = await anyio.to_thread.run_sync(legacy_server.get_mute)
+        return JSONResponse({"ok": ok, "level": cur if cur is not None else level, "muted": muted}, status_code=200 if ok else 500)
 
     @app.get("/api/system/brightness")
     async def system_brightness_get() -> Dict[str, Any]:
-        val = await anyio.to_thread.run_sync(legacy_server.get_brightness)
-        return {"ok": val is not None, "level": val, "supported": val is not None}
+        level = await anyio.to_thread.run_sync(legacy_server.get_brightness)
+        info = await anyio.to_thread.run_sync(legacy_server.get_brightness_details)
+        if level is not None:
+            info = {**info, "supported": True, "level": level}
+        return {"ok": bool(info.get("supported")), **info}
 
     @app.post("/api/system/brightness")
     async def system_brightness_set(request: Request) -> Response:
@@ -430,6 +444,55 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": "level must be 0..100"}, status_code=400)
         ok, msg = await anyio.to_thread.run_sync(legacy_server.set_brightness, level)
         return JSONResponse({"ok": ok, "level": level, "message": msg}, status_code=200 if ok else 400)
+
+    @app.get("/api/system/capabilities")
+    async def system_capabilities(request: Request) -> JSONResponse:
+        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        data = await anyio.to_thread.run_sync(legacy_server.get_system_capabilities)
+        return JSONResponse(data)
+
+    @app.get("/api/system/bluetooth")
+    async def system_bluetooth_get(request: Request) -> JSONResponse:
+        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        data = await anyio.to_thread.run_sync(legacy_server.get_radios_status)
+        return JSONResponse({"ok": True, **data})
+
+    @app.post("/api/system/bluetooth")
+    async def system_bluetooth_set(request: Request) -> JSONResponse:
+        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict) or "enabled" not in body:
+            return JSONResponse({"ok": False, "error": "enabled boolean required"}, status_code=400)
+        ok, msg = await anyio.to_thread.run_sync(legacy_server.set_bluetooth_enabled, bool(body["enabled"]))
+        radios = await anyio.to_thread.run_sync(legacy_server.get_radios_status)
+        return JSONResponse({"ok": ok, "message": msg, **radios}, status_code=200 if ok else 400)
+
+    @app.post("/api/system/power")
+    async def system_power_action(request: Request) -> JSONResponse:
+        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict) or body.get("confirmed") is not True:
+            return JSONResponse({"ok": False, "error": "Explicit confirmed: true required."}, status_code=400)
+        act = str(body.get("action") or "").strip().lower()
+        if act == "lock":
+            initiated, win_err, msg = await anyio.to_thread.run_sync(legacy_server.lock_workstation_native)
+            return JSONResponse({"ok": initiated, "action": "lock", "winError": win_err, "message": msg}, status_code=200 if initiated else 500)
+        if act == "sleep":
+            ok, msg = await anyio.to_thread.run_sync(legacy_server.sleep_workstation_native)
+            return JSONResponse({"ok": ok, "action": "sleep", "message": msg}, status_code=200 if ok else 500)
+        return JSONResponse({"ok": False, "error": "Unsupported power action (use 'lock' or 'sleep')."}, status_code=400)
 
     @app.post("/api/system/lock_workstation")
     async def system_lock_workstation(request: Request) -> Response:

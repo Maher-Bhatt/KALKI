@@ -3,10 +3,10 @@
  * real Windows Master Volume + Display Brightness controls, top processes, Defender
  * quick/process scans, Wi-Fi audit, passive Link Safety scanner, and approvals.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Activity, AlertTriangle, BatteryCharging, Check, Cpu, Globe, HardDrive,
-  Lock, RefreshCw, Shield, ShieldCheck, Sun, Trash2, Volume2, VolumeX, Wifi, X,
+  Activity, AlertTriangle, BatteryCharging, Bluetooth, Check, Cpu, Globe, HardDrive,
+  Lock, Monitor, Power, RefreshCw, Shield, ShieldCheck, Sun, Trash2, Volume2, VolumeX, Wifi, X,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
@@ -23,9 +23,25 @@ interface Telemetry {
   uptime_sec?: number
   volume?: { level: number | null; muted: boolean | null }
   brightness?: number | null
-  hardware?: { cpu?: string; gpu?: string; display?: string; ram_gb?: number }
+  hardware?: { cpu?: string; gpu?: string; display?: string; ram_gb?: number; brightness_method?: string }
   hostname?: string
   os?: string
+}
+
+interface SystemCapabilities {
+  hardware?: { cpu?: string; gpu?: string; display?: string; ram_gb?: number }
+  volume?: { supported?: boolean; level?: number | null; muted?: boolean | null; backend?: string }
+  brightness?: { supported?: boolean; level?: number | null; backend?: string; reason?: string }
+  mediaSession?: {
+    supported?: boolean
+    winrtAvailable?: boolean
+    activeCount?: number
+    activeTitle?: string
+    activeSource?: string
+    reason?: string
+  }
+  radios?: { supported?: boolean; bluetoothOn?: boolean | null; wifiOn?: boolean | null; reason?: string }
+  wifi?: { available?: boolean; ssid?: string; error?: string }
 }
 
 interface Proc { pid: number; name: string; mem_mb: number; cpu: number }
@@ -70,6 +86,12 @@ export function SystemPage() {
   const [confirmKillPid, setConfirmKillPid] = useState<number | null>(null)
   const [killMsg, setKillMsg] = useState('')
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
+  const [caps, setCaps] = useState<SystemCapabilities | null>(null)
+  const [btBusy, setBtBusy] = useState(false)
+  const [sleepConfirm, setSleepConfirm] = useState(false)
+  const [powerMsg, setPowerMsg] = useState('')
+  const volDirtyUntilRef = useRef(0)
+  const brightDirtyUntilRef = useRef(0)
   const [wifiInfo, setWifiInfo] = useState<{ ssid?: string; auth?: string; security?: string; error?: string } | null>(null)
   const [linkInput, setLinkInput] = useState('')
   const [linkChecking, setLinkChecking] = useState(false)
@@ -82,7 +104,7 @@ export function SystemPage() {
 
   const load = useCallback(async () => {
     if (!ready) return
-    const [telRes, procRes, avRes, apRes, wfRes] = await Promise.all([
+    const [telRes, procRes, avRes, apRes, wfRes, capRes] = await Promise.all([
       kalki().get<Telemetry>('/api/system/telemetry'),
       kalki().get<{ processes?: Proc[] }>('/api/system/processes'),
       kalki().get<Record<string, unknown>>('/api/antivirus/status'),
@@ -94,6 +116,7 @@ export function SystemPage() {
         counts?: { risk?: number }
         error?: string
       }>('/api/wifi/overview'),
+      kalki().get<SystemCapabilities>('/api/system/capabilities'),
     ])
     if (telRes.ok && telRes.data) {
       setTelemetry(telRes.data)
@@ -103,12 +126,12 @@ export function SystemPage() {
       if (typeof telRes.data.memory?.percent === 'number') {
         setRamHist((h) => [...h.slice(-23), telRes.data.memory!.percent])
       }
-      if (telRes.data.volume && typeof telRes.data.volume.level === 'number') {
-        setVol((cur) => (cur === null ? telRes.data.volume!.level! : cur))
+      if (telRes.data.volume && typeof telRes.data.volume.level === 'number' && Date.now() > volDirtyUntilRef.current) {
+        setVol(telRes.data.volume.level!)
         setMuted(Boolean(telRes.data.volume.muted))
       }
-      if (typeof telRes.data.brightness === 'number') {
-        setBright((cur) => (cur === null ? telRes.data.brightness! : cur))
+      if (typeof telRes.data.brightness === 'number' && Date.now() > brightDirtyUntilRef.current) {
+        setBright(telRes.data.brightness!)
       }
     }
     if (procRes.ok && Array.isArray(procRes.data?.processes)) setProcs(procRes.data.processes)
@@ -125,6 +148,9 @@ export function SystemPage() {
         error: wfRes.data?.error,
       })
     }
+    if (capRes.ok && capRes.data) {
+      setCaps(capRes.data)
+    }
   }, [ready])
 
   useEffect(() => {
@@ -134,20 +160,47 @@ export function SystemPage() {
   }, [load])
 
   const changeVolume = async (nextVol: number) => {
+    volDirtyUntilRef.current = Date.now() + 1800
     setVol(nextVol)
     const r = await kalki().post<{ ok?: boolean; level?: number; muted?: boolean }>('/api/system/volume', { level: nextVol })
     if (r.ok && typeof r.data?.muted === 'boolean') setMuted(r.data.muted)
   }
 
   const toggleSystemMute = async () => {
+    volDirtyUntilRef.current = Date.now() + 1800
     const nextMute = !muted
     setMuted(nextMute)
     await kalki().post('/api/system/volume', { mute: nextMute, muted: nextMute })
   }
 
   const changeBrightness = async (nextB: number) => {
+    brightDirtyUntilRef.current = Date.now() + 1800
     setBright(nextB)
     await kalki().post('/api/system/brightness', { level: nextB })
+  }
+
+  const toggleBluetooth = async () => {
+    if (btBusy || caps?.radios?.bluetoothOn == null) return
+    const target = !caps.radios.bluetoothOn
+    setBtBusy(true)
+    play('tick')
+    const r = await kalki().post<{ ok?: boolean; bluetoothOn?: boolean | null; message?: string }>('/api/system/bluetooth', { enabled: target })
+    setBtBusy(false)
+    if (r.ok && r.data) {
+      setCaps((prev) => prev ? { ...prev, radios: { ...(prev.radios ?? {}), bluetoothOn: r.data?.bluetoothOn ?? target } } : prev)
+    }
+    if (!r.ok || r.data?.ok === false) {
+      setPowerMsg(r.data?.message || 'Bluetooth state change blocked or unsupported.')
+      setTimeout(() => setPowerMsg(''), 3500)
+    }
+  }
+
+  const runPower = async (action: 'lock' | 'sleep') => {
+    play('tick')
+    setSleepConfirm(false)
+    const r = await kalki().post<{ ok?: boolean; message?: string; error?: string }>('/api/system/power', { action, confirmed: true })
+    setPowerMsg(r.data?.message || r.data?.error || (action === 'lock' ? 'Workstation locked.' : 'Sleep requested.'))
+    setTimeout(() => setPowerMsg(''), 3500)
   }
 
   const runScan = async (endpoint: '/api/antivirus/scan/quick' | '/api/antivirus/scan/processes', label: string) => {
@@ -262,13 +315,20 @@ export function SystemPage() {
               </div>
             </div>
 
-            {/* Direct Hardware Controls (Windows Master Volume & Display Brightness) */}
+            {/* Direct Hardware Controls (Windows Master Volume, Brightness, Bluetooth & Power) */}
             <section className="glass-card p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Direct Hardware Controls</span>
-                {telemetry?.hardware?.gpu && (
-                  <span className="rounded-full bg-overlay px-2.5 py-0.5 text-[11px] text-t2">GPU: {telemetry.hardware.gpu}</span>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {telemetry?.hardware?.gpu && (
+                    <span className="rounded-full bg-overlay px-2.5 py-0.5 text-[11px] text-t2">GPU: {telemetry.hardware.gpu}</span>
+                  )}
+                  {telemetry?.hardware?.display && telemetry.hardware.display !== 'unknown' && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-overlay px-2.5 py-0.5 text-[11px] text-t2">
+                      <Monitor size={11} /> {telemetry.hardware.display}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="surface-soft flex items-center gap-3 rounded-xl px-3.5 py-3">
@@ -304,8 +364,13 @@ export function SystemPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex justify-between text-[12px]">
-                      <span className="font-medium text-text">Display Brightness</span>
-                      <span className="font-mono text-mut">{bright !== null ? `${bright}%` : 'External monitor'}</span>
+                      <span className="font-medium text-text">
+                        Display Brightness
+                        {caps?.brightness?.backend ? ` (${caps.brightness.backend.toUpperCase()})` : ''}
+                      </span>
+                      <span className="font-mono text-mut" title={caps?.brightness?.reason || ''}>
+                        {bright !== null ? `${bright}%` : 'No DDC/CI'}
+                      </span>
                     </div>
                     <input
                       type="range"
@@ -320,6 +385,90 @@ export function SystemPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Radios, Media Integration Readiness & Guarded Power */}
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="surface-soft flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bluetooth size={14} className={caps?.radios?.bluetoothOn ? 'text-[#38bdf8]' : 'text-mut'} />
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-text">Bluetooth</div>
+                      <div className="truncate font-mono text-[10.5px] text-mut">
+                        {caps?.radios?.supported
+                          ? caps.radios.bluetoothOn === null
+                            ? 'No adapter'
+                            : caps.radios.bluetoothOn
+                              ? 'Connected / ON'
+                              : 'Radio OFF'
+                          : 'Unavailable'}
+                      </div>
+                    </div>
+                  </div>
+                  {caps?.radios?.supported && caps.radios.bluetoothOn !== null && (
+                    <button
+                      type="button"
+                      disabled={btBusy}
+                      onClick={() => void toggleBluetooth()}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                        caps.radios.bluetoothOn ? 'bg-ok/20 text-ok' : 'bg-overlay text-t2'
+                      }`}
+                    >
+                      {btBusy ? '…' : caps.radios.bluetoothOn ? 'Turn Off' : 'Turn On'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="surface-soft flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-medium text-text">Media Session Sensor</div>
+                    <div className="truncate font-mono text-[10.5px] text-mut">
+                      {(caps?.mediaSession?.winrtAvailable ?? caps?.mediaSession?.supported)
+                        ? caps?.mediaSession?.activeTitle
+                          ? `${caps.mediaSession.activeSource || 'Playing'}: ${caps.mediaSession.activeTitle}`
+                          : `WinRT Ready · ${caps?.mediaSession?.activeCount ?? 0} active`
+                        : caps?.mediaSession?.reason || 'WinRT unavailable'}
+                    </div>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] ${
+                    (caps?.mediaSession?.winrtAvailable ?? caps?.mediaSession?.supported) ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'
+                  }`}>
+                    {(caps?.mediaSession?.winrtAvailable ?? caps?.mediaSession?.supported) ? 'LIVE' : 'OFF'}
+                  </span>
+                </div>
+
+                <div className="surface-soft flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-text">
+                    <Power size={13} className="text-fil" /> Quick Power
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void runPower('lock')}
+                      className="rounded-lg bg-overlay px-2.5 py-1 text-[11px] text-t2 hover:text-text"
+                    >
+                      Lock
+                    </button>
+                    {sleepConfirm ? (
+                      <button
+                        type="button"
+                        onClick={() => void runPower('sleep')}
+                        className="rounded-lg bg-warn px-2.5 py-1 text-[11px] font-semibold text-[#09090b]"
+                      >
+                        Confirm Sleep
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSleepConfirm(true)}
+                        className="rounded-lg bg-overlay px-2.5 py-1 text-[11px] text-t2 hover:text-warn"
+                      >
+                        Sleep
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              {powerMsg && <p className="mt-2 mb-0 text-[11.5px] text-t2">{powerMsg}</p>}
             </section>
 
             {/* Running Processes */}
@@ -372,15 +521,41 @@ export function SystemPage() {
               <section className="glass-card p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck size={16} className={avStatus?.system_protected === false ? 'text-warn' : 'text-ok'} />
-                    <span className="text-[14px] font-medium text-text">Microsoft Defender & Processes</span>
+                    <ShieldCheck
+                      size={16}
+                      className={
+                        avStatus?.protection_state === 'disabled'
+                          ? 'text-dng'
+                          : avStatus?.protection_state === 'unavailable' || avStatus?.system_protected === false
+                            ? 'text-warn'
+                            : 'text-ok'
+                      }
+                    />
+                    <span className="text-[14px] font-medium text-text">Microsoft Defender &amp; Processes</span>
                   </div>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                    avStatus?.system_protected === false ? 'bg-warn/15 text-warn' : 'bg-ok/15 text-ok'
-                  }`}>
-                    {avStatus ? (avStatus.system_protected === false ? 'Check Defender' : 'Protected') : 'Checking…'}
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                      avStatus?.protection_state === 'disabled'
+                        ? 'bg-dng/15 text-dng'
+                        : avStatus?.protection_state === 'unavailable' || avStatus?.system_protected === false
+                          ? 'bg-warn/15 text-warn'
+                          : 'bg-ok/15 text-ok'
+                    }`}
+                  >
+                    {!avStatus
+                      ? 'Checking…'
+                      : avStatus.protection_state === 'disabled'
+                        ? 'Protection Off'
+                        : avStatus.protection_state === 'unavailable'
+                          ? 'Defender Unavailable'
+                          : avStatus.system_protected === false
+                            ? 'Check Defender'
+                            : 'Protected'}
                   </span>
                 </div>
+                {typeof avStatus?.protection_reason === 'string' && avStatus.protection_reason && (
+                  <p className="mb-3 text-[12px] text-mut">{avStatus.protection_reason}</p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" disabled={scanning} onClick={() => void runScan('/api/antivirus/scan/processes', 'Process scan')}
                     className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-text disabled:opacity-45">Scan Processes</button>

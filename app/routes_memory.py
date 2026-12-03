@@ -47,7 +47,13 @@ def _public_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def list_memories(body: Dict[str, Any]) -> Result:
-    return {"ok": True, "memories": semantic_memory.memory.list_all()}, 200
+    try:
+        items = semantic_memory.memory.list_all()
+        uc_attr = getattr(semantic_memory.memory, "unreadable_count", 0)
+        unreadable = uc_attr() if callable(uc_attr) else int(uc_attr or 0)
+        return {"ok": True, "memories": items, "unreadableCount": unreadable}, 200
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not load memories: {exc}"}, 500
 
 
 def search_memories(body: Dict[str, Any]) -> Result:
@@ -85,7 +91,11 @@ def add_memory(body: Dict[str, Any]) -> Result:
     fields.setdefault("importance", 5)
     fields.setdefault("memory_type", "fact")
     fields.setdefault("tags", [])
-    return {"ok": True, "id": semantic_memory.memory.add_memory(text, **fields)}, 200
+    try:
+        doc_id = semantic_memory.memory.add_memory(text, **fields)
+        return {"ok": True, "id": doc_id}, 200
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not save memory: {exc}"}, 500
 
 
 def update_memory(body: Dict[str, Any]) -> Result:
@@ -96,14 +106,26 @@ def update_memory(body: Dict[str, Any]) -> Result:
     fields, error = _clean_fields(body)
     if error:
         return _bad(error)
-    return {"ok": semantic_memory.memory.update_memory(doc_id, text, **fields)}, 200
+    try:
+        updated = semantic_memory.memory.update_memory(doc_id, text, **fields)
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not update memory: {exc}"}, 500
+    if not updated:
+        return {"ok": False, "error": "Memory not found."}, 404
+    return {"ok": True}, 200
 
 
 def delete_memory(body: Dict[str, Any]) -> Result:
     doc_id = body.get("id") if "id" in body else body.get("doc_id")
     if doc_id in (None, ""):
         return _bad("id required")
-    return {"ok": semantic_memory.memory.delete_memory(doc_id)}, 200
+    try:
+        deleted = semantic_memory.memory.delete_memory(doc_id)
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not delete memory: {exc}"}, 500
+    if not deleted:
+        return {"ok": False, "error": "Memory not found."}, 404
+    return {"ok": True}, 200
 
 
 def sync_snapshot(body: Dict[str, Any]) -> Result:

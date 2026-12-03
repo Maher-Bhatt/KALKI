@@ -321,7 +321,19 @@ export async function startCloudChatStream(
             if (firstToken) streamCtrl.enqueue(sseLine({ token: firstToken }));
             if (!upstreamDone) {
               for (;;) {
-                const { value, done } = await activeReader.read();
+                let chunkTimer: ReturnType<typeof setTimeout> | undefined;
+                const nextChunk = await Promise.race([
+                  activeReader.read(),
+                  new Promise<never>((_, reject) => {
+                    chunkTimer = setTimeout(() => {
+                      controller.abort();
+                      reject(new Error("Upstream stream idle timeout"));
+                    }, 20_000);
+                  }),
+                ]).finally(() => {
+                  if (chunkTimer) clearTimeout(chunkTimer);
+                });
+                const { value, done } = nextChunk;
                 if (done) break;
                 buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
                 let cut: number;
@@ -343,7 +355,8 @@ export async function startCloudChatStream(
             }
             streamCtrl.enqueue(sseLine({ done: true, model: `kalki-cloud (${cand.model})` }));
             streamCtrl.close();
-          } catch {
+          } catch (err) {
+            streamCtrl.enqueue(sseLine({ error: err instanceof Error ? err.message : "Upstream stream interrupted", done: true }));
             streamCtrl.close();
           } finally {
             const estTokens = reportedTokens ?? Math.ceil((promptChars + replyChars) / 4);

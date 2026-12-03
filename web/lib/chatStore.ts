@@ -104,11 +104,21 @@ export async function pullThreads(userId: string, cursor: number): Promise<{ thr
   const page = rows.slice(0, PAGE);
   const key = page.some((r) => r.blob) ? await userKey(userId) : null;
   const threads = page.map((r) => {
-    let thread: Record<string, unknown> | null = null;
-    if (!r.deleted && r.blob && key) {
-      try { thread = JSON.parse(open(key, r.blob, `${userId}:${r.thread_id}`).toString("utf8")); } catch { thread = null; }
+    if (r.deleted) {
+      return { id: r.thread_id, updatedAt: Number(r.updated_at), deleted: true, thread: null };
     }
-    return { id: r.thread_id, updatedAt: Number(r.updated_at), deleted: r.deleted || !thread, thread };
+    let thread: Record<string, unknown> | null = null;
+    if (r.blob && key) {
+      try {
+        thread = JSON.parse(open(key, r.blob, `${userId}:${r.thread_id}`).toString("utf8"));
+      } catch (err) {
+        throw new Error(`Failed to decrypt thread ${r.thread_id}: ${(err as Error).message}`);
+      }
+    }
+    if (!thread) {
+      throw new Error(`Missing decrypted thread payload for ${r.thread_id}.`);
+    }
+    return { id: r.thread_id, updatedAt: Number(r.updated_at), deleted: false, thread };
   });
   return { threads, cursor: page.length ? Number(page[page.length - 1].seq) : cursor, more };
 }

@@ -101,6 +101,7 @@ const kalki = {
     ask: (id: string, body: unknown) => ipcRenderer.invoke('kalki:voice:ask', id, body),
     stop: (id?: string) => ipcRenderer.invoke('kalki:voice:stop', id),
     speak: (text: string) => ipcRenderer.invoke('kalki:voice:speak', text),
+    diag: () => ipcRenderer.invoke('kalki:voice:diag'),
     onToken: (fn: Listener<{ id: string; token: string }>) => subscribe('kalki:voice:token', fn),
     onState: (fn: Listener<unknown>) => subscribe('voice:state', fn),
     onSay: (fn: Listener<string>) => subscribe('voice:say', fn),

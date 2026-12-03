@@ -37,7 +37,13 @@ export async function POST(request: Request) {
   }
 
   const day = todayKey();
-  const quota = await consumeQuota(userId, "voice");
+  let quota: Awaited<ReturnType<typeof consumeQuota>>;
+  try {
+    quota = await consumeQuota(userId, "voice");
+  } catch (err) {
+    console.error("transcribe quota lookup failed:", err instanceof Error ? err.message : err);
+    return Response.json({ error: "Quota service is temporarily unavailable." }, { status: 503 });
+  }
   if (!quota.ok) {
     return Response.json(
       {

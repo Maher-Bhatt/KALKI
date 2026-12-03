@@ -1,7 +1,7 @@
-"""Generate KALKI's canonical 3D Sentinel source asset (.glb) and supersampled 2D sprite atlas.
+"""Generate KALKI's canonical 3D Desktop Cat source asset (.glb) and supersampled 2D sprite atlas.
 
 Outputs:
-- assets/companion/kalki_sentinel.glb  (spec-compliant glTF 2.0 binary 3D model with PBR materials)
+- assets/companion/kalki_cat.glb       (spec-compliant glTF 2.0 binary 3D model with PBR materials)
 - desktop/src/renderer/src/assets/companion_atlas.png  (1024x512 RGBA sprite sheet, 8 frames @ 256x256)
 - desktop/src/renderer/src/assets/companion_atlas.json (frame coordinates & canonical pose metadata)
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-GLB_OUT = ROOT / "assets" / "companion" / "kalki_sentinel.glb"
+GLB_OUT = ROOT / "assets" / "companion" / "kalki_cat.glb"
 ATLAS_PNG = ROOT / "desktop" / "src" / "renderer" / "src" / "assets" / "companion_atlas.png"
 ATLAS_JSON = ROOT / "desktop" / "src" / "renderer" / "src" / "assets" / "companion_atlas.json"
 
@@ -32,36 +32,29 @@ class BoxMesh:
     base_rgba: tuple[float, float, float, float]
 
 
-def _sentinel_boxes() -> list[BoxMesh]:
-    """Canonical Chibi Sentinel robot assembly (shared between .glb export & atlas renderer)."""
-    pearl = (0.957, 0.941, 0.910, 1.0)    # #F4F0E8 pearl ceramic
-    obsidian = (0.063, 0.063, 0.078, 1.0) # #101014 OLED visor
-    ember = (0.976, 0.451, 0.086, 1.0)    # #F97316 warm ember accent
-    slate = (0.149, 0.149, 0.176, 1.0)    # #26262D articulated joints/trim
+def _cat_boxes() -> list[BoxMesh]:
+    """Canonical Obsidian & Cream Desktop Cat assembly (shared between .glb export & atlas renderer)."""
+    cream = (0.957, 0.941, 0.910, 1.0)     # #F4F0E8 cream muzzle/chest/paws
+    obsidian = (0.094, 0.110, 0.149, 1.0)  # #181C26 midnight obsidian fur
+    ember = (0.976, 0.451, 0.086, 1.0)     # #F97316 warm amber eyes & collar bell
+    slate = (0.165, 0.184, 0.235, 1.0)     # #2A2F3C hind feet & shadows
     return [
-        # Torso & chest core
-        BoxMesh("TorsoChassis", (0.0, 0.14, 0.0), (0.68, 0.48, 0.46), 0, pearl),
-        BoxMesh("ChestBadge", (0.0, 0.16, 0.235), (0.18, 0.14, 0.03), 2, ember),
-        # Head helmet + rounded cheek plates
-        BoxMesh("SentinelHead", (0.0, 0.68, 0.0), (0.94, 0.64, 0.62), 0, pearl),
-        # Visor glass & glowing pixel eyes cleanly separated along Z
-        BoxMesh("VisorGlass", (0.0, 0.68, 0.285), (0.76, 0.44, 0.05), 1, obsidian),
-        # Ear-cup headphones & glowing amber rings
-        BoxMesh("EarCupLeft", (-0.51, 0.68, 0.0), (0.12, 0.34, 0.34), 3, slate),
-        BoxMesh("EarCupRight", (0.51, 0.68, 0.0), (0.12, 0.34, 0.34), 3, slate),
-        BoxMesh("EarRingLeft", (-0.575, 0.68, 0.0), (0.03, 0.20, 0.20), 2, ember),
-        BoxMesh("EarRingRight", (0.575, 0.68, 0.0), (0.03, 0.20, 0.20), 2, ember),
-        # Top antenna stem & beacon tip
-        BoxMesh("AntennaStem", (0.0, 1.06, -0.02), (0.06, 0.16, 0.06), 3, slate),
-        BoxMesh("AntennaTip", (0.0, 1.18, -0.02), (0.12, 0.12, 0.12), 2, ember),
-        # Articulated arms & boots
-        BoxMesh("ArmLeft", (-0.44, 0.14, 0.03), (0.18, 0.38, 0.20), 0, pearl),
-        BoxMesh("ArmRight", (0.44, 0.14, 0.03), (0.18, 0.38, 0.20), 0, pearl),
-        BoxMesh("BootLeft", (-0.18, -0.20, 0.04), (0.24, 0.20, 0.30), 3, slate),
-        BoxMesh("BootRight", (0.18, -0.20, 0.04), (0.24, 0.20, 0.30), 3, slate),
-        # Visor glowing pixel eyes well proud of obsidian glass plane
-        BoxMesh("EyeLeft", (-0.16, 0.70, 0.345), (0.13, 0.15, 0.03), 2, ember),
-        BoxMesh("EyeRight", (0.16, 0.70, 0.345), (0.13, 0.15, 0.03), 2, ember),
+        BoxMesh("TorsoChassis", (0.0, 0.12, 0.0), (0.62, 0.50, 0.46), 1, obsidian),
+        BoxMesh("ChestPatch", (0.0, 0.14, 0.235), (0.34, 0.34, 0.03), 0, cream),
+        BoxMesh("CollarBell", (0.0, 0.36, 0.245), (0.14, 0.14, 0.06), 2, ember),
+        BoxMesh("CatHead", (0.0, 0.68, 0.02), (0.88, 0.62, 0.62), 1, obsidian),
+        BoxMesh("MuzzlePad", (0.0, 0.56, 0.325), (0.42, 0.22, 0.07), 0, cream),
+        BoxMesh("EarLeftOuter", (-0.30, 1.08, 0.0), (0.24, 0.26, 0.18), 1, obsidian),
+        BoxMesh("EarRightOuter", (0.30, 1.08, 0.0), (0.24, 0.26, 0.18), 1, obsidian),
+        BoxMesh("EarLeftInner", (-0.30, 1.06, 0.09), (0.13, 0.16, 0.04), 2, ember),
+        BoxMesh("EarRightInner", (0.30, 1.06, 0.09), (0.13, 0.16, 0.04), 2, ember),
+        BoxMesh("PawLeft", (-0.34, -0.02, 0.18), (0.20, 0.34, 0.22), 0, cream),
+        BoxMesh("PawRight", (0.34, -0.02, 0.18), (0.20, 0.34, 0.22), 0, cream),
+        BoxMesh("HindFootLeft", (-0.20, -0.20, 0.04), (0.24, 0.16, 0.32), 3, slate),
+        BoxMesh("HindFootRight", (0.20, -0.20, 0.04), (0.24, 0.16, 0.32), 3, slate),
+        BoxMesh("CatTail", (0.40, 0.22, -0.24), (0.16, 0.52, 0.16), 1, obsidian),
+        BoxMesh("EyeLeft", (-0.17, 0.72, 0.345), (0.14, 0.14, 0.03), 2, ember),
+        BoxMesh("EyeRight", (0.17, 0.72, 0.345), (0.14, 0.14, 0.03), 2, ember),
     ]
 
 
@@ -90,8 +83,8 @@ def _box_geometry(center: tuple[float, float, float], size: tuple[float, float, 
 
 
 def build_glb(path: Path) -> None:
-    """Serialize _sentinel_boxes() into a valid glTF 2.0 binary (.glb) asset."""
-    boxes = _sentinel_boxes()
+    """Serialize _cat_boxes() into a valid glTF 2.0 binary (.glb) asset."""
+    boxes = _cat_boxes()
     bin_buf = bytearray()
     buffer_views: list[dict] = []
     accessors: list[dict] = []
@@ -167,17 +160,17 @@ def build_glb(path: Path) -> None:
     gltf = {
         "asset": {"version": "2.0", "generator": "KALKI Companion Asset Pipeline"},
         "scene": 0,
-        "scenes": [{"name": "KalkiSentinelScene", "nodes": list(range(len(nodes)))}],
+        "scenes": [{"name": "KalkiCatScene", "nodes": list(range(len(nodes)))}],
         "nodes": nodes,
         "meshes": meshes,
         "materials": [
             {
-                "name": "PearlCeramic",
-                "pbrMetallicRoughness": {"baseColorFactor": [0.957, 0.941, 0.910, 1.0], "metallicFactor": 0.08, "roughnessFactor": 0.35},
+                "name": "CreamBelly",
+                "pbrMetallicRoughness": {"baseColorFactor": [0.957, 0.941, 0.910, 1.0], "metallicFactor": 0.04, "roughnessFactor": 0.55},
             },
             {
-                "name": "ObsidianGlass",
-                "pbrMetallicRoughness": {"baseColorFactor": [0.063, 0.063, 0.078, 1.0], "metallicFactor": 0.20, "roughnessFactor": 0.14},
+                "name": "ObsidianFur",
+                "pbrMetallicRoughness": {"baseColorFactor": [0.094, 0.110, 0.149, 1.0], "metallicFactor": 0.08, "roughnessFactor": 0.45},
             },
             {
                 "name": "EmberGlow",
@@ -185,8 +178,8 @@ def build_glb(path: Path) -> None:
                 "emissiveFactor": [0.95, 0.38, 0.05],
             },
             {
-                "name": "TrimSlate",
-                "pbrMetallicRoughness": {"baseColorFactor": [0.149, 0.149, 0.176, 1.0], "metallicFactor": 0.35, "roughnessFactor": 0.5},
+                "name": "SlateCoat",
+                "pbrMetallicRoughness": {"baseColorFactor": [0.165, 0.184, 0.235, 1.0], "metallicFactor": 0.15, "roughnessFactor": 0.52},
             },
         ],
         "buffers": [{"byteLength": len(bin_buf)}],
@@ -229,17 +222,17 @@ def render_pose_frame(pose: str, size: int = 256) -> Image.Image:
     yaw = yaw_map.get(pose, -0.22)
     pitch = pitch_map.get(pose, 0.16)
 
-    boxes = _sentinel_boxes()
+    boxes = _cat_boxes()
     eye_color = (239, 68, 68, 255) if pose == "rage" else (251, 146, 60, 255) if pose == "annoyed" else (56, 189, 248, 255) if pose == "think" else (249, 115, 22, 255)
 
-    # Pose micro-transforms cleanly synced with 3D model hierarchy
+    # Pose micro-transforms cleanly synced with 3D cat hierarchy
     def xform(box: BoxMesh, p: tuple[float, float, float]) -> tuple[float, float, float]:
         x, y, z = p
-        if pose == "sleep" and "Head" in box.name or ("Visor" in box.name and pose == "sleep") or ("Eye" in box.name and pose == "sleep"):
+        if pose == "sleep" and any(k in box.name for k in ("Head", "Muzzle", "Ear", "Eye")):
             y -= 0.08
-        if pose == "listen" and box.name == "SentinelHead":
+        if pose == "listen" and any(k in box.name for k in ("Head", "Ear")):
             x += 0.02
-        if pose == "rage" and box.name in ("ArmLeft", "ArmRight"):
+        if pose == "rage" and box.name in ("PawLeft", "PawRight", "CatTail"):
             y += 0.14
         return _rot((x, y, z), yaw, pitch)
 
@@ -265,7 +258,7 @@ def render_pose_frame(pose: str, size: int = 256) -> Image.Image:
             nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
             if nz <= 0.02:
                 continue
-            avg_z = sum(v[2] for v in rv) * 0.25 + (0.08 if "Eye" in box.name or "ChestBadge" in box.name else 0.0)
+            avg_z = sum(v[2] for v in rv) * 0.25 + (0.08 if "Eye" in box.name or "CollarBell" in box.name or "Muzzle" in box.name else 0.0)
             shade = 0.56 + 0.44 * max(0.0, nx * lx + ny * ly + nz * lz)
             if box.material_idx == 2:
                 col = eye_color if ("Eye" in box.name or pose == "rage") else (249, 115, 22, 255)
@@ -298,7 +291,7 @@ def main() -> None:
     ATLAS_PNG.parent.mkdir(parents=True, exist_ok=True)
     atlas.save(ATLAS_PNG, "PNG")
     ATLAS_JSON.write_text(json.dumps({
-        "model": "assets/companion/kalki_sentinel.glb",
+        "model": "assets/companion/kalki_cat.glb",
         "frameWidth": frame_size,
         "frameHeight": frame_size,
         "atlasWidth": cols * frame_size,

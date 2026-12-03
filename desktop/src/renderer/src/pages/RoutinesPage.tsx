@@ -31,8 +31,11 @@ interface ScheduleItem {
 interface RunItem {
   id: string
   routineName: string
+  triggerType?: string
   status: string
-  detail: string
+  steps?: Array<{ action?: string; status?: string; detail?: string }>
+  error?: string
+  durationMs?: number
   startedAt?: number
 }
 
@@ -142,9 +145,20 @@ export function RoutinesPage() {
   const [schedRoutine, setSchedRoutine] = useState('')
   const [schedTrigger, setSchedTrigger] = useState('schedule')
   const [schedVal, setSchedVal] = useState('09:00')
+  const [errorMsg, setErrorMsg] = useState('')
+  const [confirmDelId, setConfirmDelId] = useState<string | null>(null)
+  const [confirmDelCustom, setConfirmDelCustom] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
 
+  const triggerHints: Record<string, { placeholder: string; defaultVal: string; hint: string }> = {
+    schedule: { placeholder: '09:00 or weekdays 08:30', defaultVal: '09:00', hint: '24-hour HH:MM, daily HH:MM, weekdays HH:MM, or weekends HH:MM' },
+    voice: { placeholder: 'start my focus sprint', defaultVal: 'start my day', hint: 'Spoken phrase KALKI listens for cleanly in voice commands' },
+    app_open: { placeholder: 'spotify.exe or code', defaultVal: 'spotify.exe', hint: 'Fires once when this app launches (180s cooldown)' },
+    manual: { placeholder: 'Quick launch label', defaultVal: 'Quick launch', hint: 'Saved manual trigger button you can run on demand' },
+  }
+
   const flash = (msg: string) => {
+    setErrorMsg('')
     setNotice(msg)
     setTimeout(() => setNotice((m) => (m === msg ? '' : m)), 2800)
   }
@@ -153,17 +167,20 @@ export function RoutinesPage() {
     if (!ready) return
     const [rRes, runRes] = await Promise.all([
       kalki().get<{ routines?: RoutineItem[] }>('/api/workflow/list'),
-      kalki().get<{ runs?: RunItem[]; schedules?: ScheduleItem[] }>('/api/routines/runs'),
+      kalki().get<{ ok?: boolean; runs?: RunItem[]; schedules?: ScheduleItem[]; error?: string }>('/api/routines/runs'),
     ])
     if (rRes.ok && Array.isArray(rRes.data?.routines)) {
       setRoutines(rRes.data.routines)
-      if (!schedRoutine && rRes.data.routines[0]) setSchedRoutine(rRes.data.routines[0].name)
+      setSchedRoutine((prev) => prev || rRes.data?.routines?.[0]?.name || '')
     }
-    if (runRes.ok) {
+    if (runRes.ok && runRes.data?.ok !== false) {
       if (Array.isArray(runRes.data?.schedules)) setSchedules(runRes.data.schedules)
       if (Array.isArray(runRes.data?.runs)) setRuns(runRes.data.runs)
+      setErrorMsg('')
+    } else if (!runRes.ok || runRes.data?.error) {
+      setErrorMsg(runRes.data?.error || 'Could not load routine trigger & run history.')
     }
-  }, [ready, schedRoutine])
+  }, [ready])
 
   useEffect(() => {
     void load()
@@ -171,34 +188,49 @@ export function RoutinesPage() {
 
   const runRoutine = async (mode: string) => {
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; result?: string; error?: string }>('/api/workflow', { mode })
-    flash(r.ok ? (r.data?.result || `Started ${mode}`) : (r.data?.error || 'Could not run routine'))
+    const r = await kalki().post<{ ok?: boolean; result?: string; error?: string; persistError?: string }>('/api/workflow', { mode })
+    if (!r.ok || r.data?.ok === false) {
+      setErrorMsg(r.data?.error || 'Could not run routine')
+    } else if (r.data?.persistError) {
+      setErrorMsg(r.data.persistError)
+    } else {
+      flash(r.data?.result || `Started ${mode}`)
+    }
     void load()
   }
 
   const duplicateRoutine = async (sourceName: string) => {
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; name?: string }>('/api/routines/duplicate', {
+    const r = await kalki().post<{ ok?: boolean; name?: string; error?: string }>('/api/routines/duplicate', {
       sourceName,
       newName: `${sourceName} copy`,
     })
     if (r.ok && r.data?.ok) {
       flash(`Duplicated "${sourceName}"`)
       void load()
+    } else {
+      setErrorMsg(r.data?.error || 'Could not duplicate routine.')
     }
   }
 
   const addSchedule = async () => {
     if (!schedRoutine) return
+    const spec = schedVal.trim()
+    if (!spec) {
+      setErrorMsg(`Enter a valid value for ${schedTrigger}: ${triggerHints[schedTrigger]?.hint || ''}`)
+      return
+    }
     play('tick')
-    const r = await kalki().post('/api/routines/schedules/add', {
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/routines/schedules/add', {
       routineName: schedRoutine,
       triggerType: schedTrigger,
-      scheduleSpec: schedVal.trim() || '09:00',
+      scheduleSpec: spec,
     })
-    if (r.ok) {
+    if (r.ok && r.data?.ok) {
       flash('Trigger schedule saved')
       void load()
+    } else {
+      setErrorMsg(r.data?.error || 'Could not save trigger schedule — check format.')
     }
   }
 
@@ -234,21 +266,29 @@ export function RoutinesPage() {
     }
     if (actions.length === 0) { flash('Add at least one step'); return }
     play('tick')
-    const r = await kalki().post('/api/workflow/custom', {
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/workflow/custom', {
       name: clean,
       aliases: phrase.trim() ? [phrase.trim().toLowerCase()] : [clean],
       actions,
     })
-    if (r.ok) {
+    if (r.ok && r.data?.ok !== false) {
       setCreating(false); setName(''); setPhrase('')
       flash(`Saved "${clean}" pipeline`)
       await load()
+    } else {
+      setErrorMsg(r.data?.error || 'Could not save custom routine.')
     }
   }
 
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
       <div className="mx-auto w-full max-w-[940px] space-y-6">
+        {errorMsg && (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-2.5 text-[12.5px] text-t2">
+            <span>{errorMsg}</span>
+            <button type="button" onClick={() => setErrorMsg('')} className="text-[11.5px] text-mut hover:text-text">Dismiss</button>
+          </div>
+        )}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Routines & Automations</h1>
@@ -360,17 +400,26 @@ export function RoutinesPage() {
                     <button type="button" title="Duplicate routine" onClick={() => void duplicateRoutine(rt.name)}
                       className="rounded-md p-1.5 text-mut hover:bg-overlay hover:text-text"><Copy size={12} /></button>
                     {rt.custom && (
-                      <button type="button" aria-label={`Delete ${rt.name}`}
-                        onClick={() => {
+                      confirmDelCustom === rt.name ? (
+                        <button type="button" onClick={() => {
                           play('tick')
-                          void kalki().post('/api/workflow/custom/delete', { name: rt.name }).then(() => {
-                            flash(`Deleted "${rt.name}"`)
-                            void load()
+                          setConfirmDelCustom(null)
+                          void kalki().post<{ ok?: boolean; error?: string }>('/api/workflow/custom/delete', { name: rt.name }).then((res) => {
+                            if (res.ok && res.data?.ok !== false) {
+                              flash(`Deleted "${rt.name}"`)
+                              void load()
+                            } else {
+                              setErrorMsg(res.data?.error || 'Could not delete custom routine.')
+                            }
                           })
-                        }}
-                        className="rounded-md p-1.5 text-mut hover:bg-dng/15 hover:text-dng">
-                        <Trash2 size={13} />
-                      </button>
+                        }} className="rounded-md bg-dng px-2 py-0.5 text-[11px] font-medium text-white">Confirm</button>
+                      ) : (
+                        <button type="button" aria-label={`Delete ${rt.name}`}
+                          onClick={() => { play('tick'); setConfirmDelCustom(rt.name) }}
+                          className="rounded-md p-1.5 text-mut hover:bg-dng/15 hover:text-dng">
+                          <Trash2 size={13} />
+                        </button>
+                      )
                     )}
                     <button type="button" onClick={() => void runRoutine(rt.name)}
                       className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] text-text hover:bg-fil hover:text-on-fil">
@@ -401,32 +450,73 @@ export function RoutinesPage() {
               <Clock size={13} className="text-fil" /> Automated Triggers ({schedules.length})
             </h2>
             <div className="grid gap-2 sm:grid-cols-3">
-              <select value={schedRoutine} onChange={(e) => setSchedRoutine(e.target.value)}
+              <select aria-label="Trigger routine" value={schedRoutine} onChange={(e) => setSchedRoutine(e.target.value)}
                 className="rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[12px] text-text capitalize">
                 {routines.map((rt) => <option key={rt.name} value={rt.name}>{rt.name}</option>)}
               </select>
-              <select value={schedTrigger} onChange={(e) => setSchedTrigger(e.target.value)}
-                className="rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[12px] text-text">
+              <select
+                aria-label="Trigger type"
+                value={schedTrigger}
+                onChange={(e) => {
+                  const next = e.target.value
+                  setSchedTrigger(next)
+                  setSchedVal(triggerHints[next]?.defaultVal ?? '')
+                  setErrorMsg('')
+                }}
+                className="rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[12px] text-text"
+              >
                 {TRIGGERS.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
               </select>
               <div className="flex gap-1.5">
-                <input value={schedVal} onChange={(e) => setSchedVal(e.target.value)} placeholder="09:00"
-                  className="min-w-0 flex-1 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-[12px] text-text outline-none" />
+                <input
+                  aria-label="Trigger specification"
+                  value={schedVal}
+                  onChange={(e) => setSchedVal(e.target.value)}
+                  placeholder={triggerHints[schedTrigger]?.placeholder ?? '09:00'}
+                  className="min-w-0 flex-1 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-[12px] text-text outline-none"
+                />
                 <button type="button" onClick={() => void addSchedule()} className="rounded-lg bg-fil px-2.5 text-[11.5px] font-semibold text-on-fil">Add</button>
               </div>
             </div>
+            <p className="m-0 text-[11px] text-mut">{triggerHints[schedTrigger]?.hint}</p>
             {schedules.length > 0 && (
               <div className="space-y-1.5 pt-2 border-t border-subtle">
                 {schedules.map((sc) => (
-                  <div key={sc.id} className="flex items-center justify-between rounded-lg bg-overlay/50 px-3 py-1.5 text-[12px]">
-                    <span className="capitalize text-text">{sc.routineName} · <span className="text-mut">{sc.triggerType} ({sc.scheduleSpec})</span></span>
-                    <div className="flex items-center gap-1.5">
-                      <button type="button" onClick={() => void kalki().post('/api/routines/schedules/toggle', { id: sc.id, enabled: !sc.enabled }).then(() => void load())}
+                  <div key={sc.id} className="flex items-center justify-between gap-2 rounded-lg bg-overlay/50 px-3 py-1.5 text-[12px]">
+                    <span className="min-w-0 truncate capitalize text-text">{sc.routineName} · <span className="text-mut">{sc.triggerType} ({sc.scheduleSpec})</span></span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {sc.triggerType === 'manual' && (
+                        <button
+                          type="button"
+                          onClick={() => void kalki().post<{ ok?: boolean; error?: string }>('/api/routines/schedules/run', { id: sc.id }).then((res) => {
+                            if (res.ok && res.data?.ok) flash(`Triggered "${sc.routineName}"`)
+                            else setErrorMsg(res.data?.error || 'Could not trigger routine.')
+                            void load()
+                          })}
+                          className="rounded bg-fil/20 px-2 py-0.5 text-[10.5px] font-medium text-fil hover:bg-fil hover:text-on-fil"
+                        >
+                          Run
+                        </button>
+                      )}
+                      <button type="button" onClick={() => void kalki().post<{ ok?: boolean; error?: string }>('/api/routines/schedules/toggle', { id: sc.id, enabled: !sc.enabled }).then((res) => {
+                        if (!res.ok || res.data?.ok === false) setErrorMsg(res.data?.error || 'Could not toggle schedule.')
+                        void load()
+                      })}
                         className={`rounded px-2 py-0.5 text-[10.5px] ${sc.enabled ? 'bg-ok/15 text-ok' : 'bg-overlay text-mut'}`}>
                         {sc.enabled ? 'Active' : 'Paused'}
                       </button>
-                      <button type="button" onClick={() => void kalki().post('/api/routines/schedules/delete', { id: sc.id }).then(() => void load())}
-                        className="rounded p-1 text-mut hover:text-dng"><Trash2 size={11} /></button>
+                      {confirmDelId === sc.id ? (
+                        <button type="button" onClick={() => {
+                          setConfirmDelId(null)
+                          void kalki().post<{ ok?: boolean; error?: string }>('/api/routines/schedules/delete', { id: sc.id }).then((res) => {
+                            if (!res.ok || res.data?.ok === false) setErrorMsg(res.data?.error || 'Could not delete schedule.')
+                            void load()
+                          })
+                        }} className="rounded bg-dng px-1.5 py-0.5 text-[10px] font-medium text-white">Delete</button>
+                      ) : (
+                        <button type="button" aria-label={`Delete trigger ${sc.routineName}`} onClick={() => setConfirmDelId(sc.id)}
+                          className="rounded p-1 text-mut hover:text-dng"><Trash2 size={11} /></button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -441,12 +531,16 @@ export function RoutinesPage() {
             ) : (
               <div className="space-y-1.5">
                 {runs.slice(0, 6).map((rn) => (
-                  <div key={rn.id} className="flex items-center justify-between rounded-lg bg-overlay/50 px-3 py-2 text-[12px]">
-                    <div>
-                      <div className="font-medium capitalize text-text">{rn.routineName}</div>
-                      <div className="text-mut">{rn.detail}</div>
+                  <div key={rn.id} className="flex items-center justify-between gap-2 rounded-lg bg-overlay/50 px-3 py-2 text-[12px]">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium capitalize text-text">{rn.routineName}</div>
+                      <div className="truncate text-[11.5px] text-mut">
+                        {rn.error
+                          ? rn.error
+                          : `${rn.triggerType || 'manual'} · ${rn.steps?.length ?? 0} step${(rn.steps?.length ?? 0) === 1 ? '' : 's'}${typeof rn.durationMs === 'number' ? ` · ${rn.durationMs}ms` : ''}`}
+                      </div>
                     </div>
-                    <span className="font-mono text-[10px] uppercase text-ok">{rn.status}</span>
+                    <span className={`shrink-0 font-mono text-[10px] uppercase ${rn.status === 'failed' ? 'text-dng' : 'text-ok'}`}>{rn.status}</span>
                   </div>
                 ))}
               </div>

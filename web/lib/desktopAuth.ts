@@ -18,6 +18,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 
 const CODE_TTL_S = 120;
 const TOKEN_TTL_S = 30 * 24 * 3600;
+const redeemedCodes = new Map<string, number>();
 
 type Claims =
   | { kind: "code"; sub: string; ch: string; exp: number }
@@ -60,14 +61,25 @@ export function mintCode(userId: string, challenge: string): string {
   return sign({ kind: "code", sub: userId, ch: challenge, exp: Math.floor(Date.now() / 1000) + CODE_TTL_S });
 }
 
-/** Redeem a code. Returns a desktop token, or null if the code or verifier is wrong. */
+/** Redeem a one-time code. Returns a desktop token, or null if invalid, expired, or already used. */
 export function redeemCode(code: string, verifier: string): { token: string; expiresAt: number; userId: string } | null {
   const claims = verify(code);
   if (!claims || claims.kind !== "code") return null;
   if (!/^[A-Za-z0-9_-]{43,128}$/.test(verifier)) return null;
   const challenge = b64url(createHash("sha256").update(verifier).digest());
   if (challenge !== claims.ch) return null;
-  const expiresAt = Math.floor(Date.now() / 1000) + TOKEN_TTL_S;
+  const nowSec = Date.now() / 1000;
+  for (const [hashKey, exp] of redeemedCodes) {
+    if (exp < nowSec) redeemedCodes.delete(hashKey);
+  }
+  const codeDigest = b64url(createHash("sha256").update(code).digest());
+  if (redeemedCodes.has(codeDigest)) return null;
+  if (redeemedCodes.size > 4096) {
+    const oldest = redeemedCodes.keys().next().value;
+    if (oldest) redeemedCodes.delete(oldest);
+  }
+  redeemedCodes.set(codeDigest, claims.exp);
+  const expiresAt = Math.floor(nowSec) + TOKEN_TTL_S;
   return { token: sign({ kind: "desktop", sub: claims.sub, exp: expiresAt, v: 1 }), expiresAt, userId: claims.sub };
 }
 

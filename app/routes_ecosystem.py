@@ -281,9 +281,14 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
     async def api_routines_runs(request: Request) -> JSONResponse:
         if not _auth(request):
             return _unauth()
-        runs = await anyio.to_thread.run_sync(scheduler_mod.list_runs)
-        schedules = await anyio.to_thread.run_sync(scheduler_mod.list_schedules)
-        return JSONResponse({"ok": True, "runs": runs, "schedules": schedules})
+        try:
+            runs, schedules = await anyio.gather(
+                anyio.to_thread.run_sync(lambda: scheduler_mod.list_runs(raise_on_error=True)),
+                anyio.to_thread.run_sync(lambda: scheduler_mod.list_schedules(raise_on_error=True)),
+            )
+            return JSONResponse({"ok": True, "runs": runs, "schedules": schedules})
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": f"Could not load routine history: {exc}"}, status_code=500)
 
     @app.post("/api/routines/schedules/add")
     async def api_routines_sched_add(request: Request) -> JSONResponse:
@@ -297,6 +302,8 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
                 str(body.get("scheduleSpec") or ""),
             )
         )
+        if not res.get("ok"):
+            return JSONResponse(res, status_code=500 if res.get("dbError") else 400)
         return JSONResponse(res)
 
     @app.post("/api/routines/schedules/toggle")
@@ -304,18 +311,53 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         if not _auth(request):
             return _unauth()
         body = await _json_body(request)
-        ok = await anyio.to_thread.run_sync(
-            lambda: scheduler_mod.toggle_schedule(str(body.get("id") or ""), bool(body.get("enabled", True)))
-        )
-        return JSONResponse({"ok": ok})
+        sid = str(body.get("id") or "").strip()
+        if not sid:
+            return JSONResponse({"ok": False, "error": "Schedule id required."}, status_code=400)
+        ok = await anyio.to_thread.run_sync(lambda: scheduler_mod.toggle_schedule(sid, bool(body.get("enabled", True))))
+        if not ok:
+            err = scheduler_mod.last_db_error()
+            return JSONResponse({"ok": False, "error": err or "Trigger schedule not found."}, status_code=500 if err else 404)
+        return JSONResponse({"ok": True})
 
     @app.post("/api/routines/schedules/delete")
     async def api_routines_sched_delete(request: Request) -> JSONResponse:
         if not _auth(request):
             return _unauth()
         body = await _json_body(request)
-        ok = await anyio.to_thread.run_sync(lambda: scheduler_mod.delete_schedule(str(body.get("id") or "")))
-        return JSONResponse({"ok": ok})
+        sid = str(body.get("id") or "").strip()
+        if not sid:
+            return JSONResponse({"ok": False, "error": "Schedule id required."}, status_code=400)
+        ok = await anyio.to_thread.run_sync(lambda: scheduler_mod.delete_schedule(sid))
+        if not ok:
+            err = scheduler_mod.last_db_error()
+            return JSONResponse({"ok": False, "error": err or "Trigger schedule not found."}, status_code=500 if err else 404)
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/routines/schedules/run")
+    async def api_routines_sched_run(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        body = await _json_body(request)
+        sid = str(body.get("id") or "").strip()
+        if not sid:
+            return JSONResponse({"ok": False, "error": "Schedule id required."}, status_code=400)
+
+        def _exec_sched():
+            return scheduler_mod.trigger_schedule_now(
+                sid,
+                lambda rname, ttype: workflows.run_mode(
+                    rname,
+                    speak_fn=legacy_server.speak,
+                    set_volume_fn=legacy_server.set_volume,
+                    trigger_type=ttype,
+                ),
+            )
+
+        res = await anyio.to_thread.run_sync(_exec_sched)
+        if not res.get("ok"):
+            return JSONResponse(res, status_code=500 if res.get("dbError") else 404)
+        return JSONResponse(res)
 
     @app.post("/api/routines/duplicate")
     async def api_routines_duplicate(request: Request) -> JSONResponse:
@@ -326,7 +368,10 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         dst = str(body.get("newName") or f"{src} copy").lower().strip()
         if src not in workflows.MODES:
             return JSONResponse({"ok": False, "error": "Source routine not found."}, status_code=404)
-        workflows.add_custom_routine(dst, [list(s) for s in workflows.MODES[src]], [dst])
+        try:
+            workflows.add_custom_routine(dst, [list(s) for s in workflows.MODES[src]], [dst])
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
         return JSONResponse({"ok": True, "name": dst})
 
     # ── Planner NL Quick-Add & Suggestions ───────────────────────────────────

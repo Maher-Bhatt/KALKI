@@ -232,6 +232,7 @@ async function saveThread(): Promise<void> {
   const first = messages.find((m) => m.role === 'user')
   if (!first) return
   const r = await kalki().post('/api/threads/save', {
+    replaceMessages: true,
     thread: {
       id: threadId,
       title: first.content.slice(0, 60),
@@ -344,7 +345,13 @@ export function startStore(): void {
     if (ev.type === 'alert') {
       useStore.setState((s) => ({ unreadAlertsCount: s.unreadAlertsCount + 1 }))
     } else if (ev.type === 'status' && ev.data && typeof ev.data === 'object') {
-      useStore.setState({ status: ev.data as Status, statusError: '' })
+      const nextStatus = ev.data as Status
+      useStore.setState((s) => ({
+        status: nextStatus,
+        statusError: '',
+        unreadAlertsCount:
+          typeof nextStatus.unreadImportant === 'number' ? nextStatus.unreadImportant : s.unreadAlertsCount,
+      }))
     } else if (ev.type === 'speaking' && ev.data && typeof ev.data === 'object') {
       const cur = useStore.getState().status
       if (cur) useStore.setState({ status: { ...cur, speaking: Boolean((ev.data as { speaking?: unknown }).speaking) } })

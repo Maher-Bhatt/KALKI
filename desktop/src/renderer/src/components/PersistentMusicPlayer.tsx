@@ -115,15 +115,21 @@ export function PersistentMusicPlayer({
     navigator.mediaSession.setActionHandler('nexttrack', () => void kalki().post('/api/media/next', {}))
   }, [track])
 
-  // Fallback YouTube iframe volume ducking when iframe mode is active.
+  // Control YouTube iframe playback & volume ducking via postMessage without unmounting on pause.
   useEffect(() => {
     const win = frameRef.current?.contentWindow
-    if (!win || !track?.playing || !useIframe) return
+    if (!win || !useIframe) return
     try {
       win.postMessage(
-        JSON.stringify({ event: 'command', func: 'setVolume', args: [ducked ? Math.min(18, volume) : volume] }),
+        JSON.stringify({ event: 'command', func: track?.playing ? 'playVideo' : 'pauseVideo', args: [] }),
         '*',
       )
+      if (track?.playing) {
+        win.postMessage(
+          JSON.stringify({ event: 'command', func: 'setVolume', args: [ducked ? Math.min(18, volume) : volume] }),
+          '*',
+        )
+      }
     } catch {
       /* iframe still initializing */
     }
@@ -171,12 +177,12 @@ export function PersistentMusicPlayer({
         />
       )}
 
-      {useIframe && track.playing && (
+      {useIframe && Boolean(track.videoId) && (
         <iframe
           ref={frameRef}
           key={`yt-${track.videoId}`}
           title={`KALKI Music — ${track.title}`}
-          src={`https://www.youtube-nocookie.com/embed/${track.videoId}?autoplay=1&enablejsapi=1`}
+          src={`https://www.youtube-nocookie.com/embed/${track.videoId}?autoplay=${track.playing ? 1 : 0}&enablejsapi=1`}
           allow="autoplay; encrypted-media"
           className="pointer-events-none fixed -bottom-96 -right-96 size-1 opacity-0"
         />

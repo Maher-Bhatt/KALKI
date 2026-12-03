@@ -33,7 +33,13 @@ export async function POST(request: Request) {
     return Response.json({ error: "Send JSON." }, { status: 400 });
   }
 
-  const image = typeof body.image === "string" ? body.image.trim() : "";
+  let image = typeof body.image === "string" ? body.image.trim() : "";
+  let inferredMime = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
+  const dataUrlMatch = /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/i.exec(image);
+  if (dataUrlMatch) {
+    inferredMime = dataUrlMatch[1].toLowerCase() === "image/jpg" ? "image/jpeg" : dataUrlMatch[1].toLowerCase();
+    image = dataUrlMatch[2];
+  }
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (!image || image.length > MAX_IMAGE_B64_CHARS || !/^[A-Za-z0-9+/=]+$/.test(image)) {
     return Response.json({ error: "Valid base64 image is required." }, { status: 400 });
@@ -43,7 +49,13 @@ export async function POST(request: Request) {
   }
 
   const day = todayKey();
-  const quota = await consumeQuota(userId, "chat");
+  let quota: Awaited<ReturnType<typeof consumeQuota>>;
+  try {
+    quota = await consumeQuota(userId, "chat");
+  } catch (err) {
+    console.error("vision quota lookup failed:", err instanceof Error ? err.message : err);
+    return Response.json({ error: "Quota service is temporarily unavailable." }, { status: 503 });
+  }
   if (!quota.ok) {
     return Response.json(
       {
@@ -57,7 +69,7 @@ export async function POST(request: Request) {
 
   const result = await cloudVision(image, prompt, {
     system: typeof body.system === "string" ? body.system : undefined,
-    mimeType: typeof body.mimeType === "string" ? body.mimeType : "image/jpeg",
+    mimeType: inferredMime,
     jsonMode: body.jsonMode === true,
     maxTokens: typeof body.maxTokens === "number" ? body.maxTokens : 900,
   });

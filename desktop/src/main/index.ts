@@ -12,7 +12,7 @@ import os from 'node:os'
 import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
-import { cancelCapture, captureNextKey, hotkeyAvailable, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
+import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
 import {
   accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
@@ -55,6 +55,8 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
 if (prefs().disableGpu) {
   app.disableHardwareAcceleration()
 }
+// Allow Notch TTS playback even when woken globally via Mouse 5 / hotkey without a DOM click.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 initCrashReporting()
 
@@ -223,6 +225,22 @@ function notchBounds(): Electron.Rectangle {
   return { x: Math.round(bounds.x + (bounds.width - NOTCH.width) / 2), y: bounds.y, width: NOTCH.width, height: NOTCH.height }
 }
 
+let pendingPttDown = false
+
+function dispatchPtt(down: boolean): void {
+  const notch = windows.notch
+  if (!notch || notch.isDestroyed()) {
+    pendingPttDown = down
+    return
+  }
+  if (notch.webContents.isLoadingMainFrame()) {
+    pendingPttDown = down
+    return
+  }
+  pendingPttDown = false
+  notch.webContents.send(down ? 'ptt:down' : 'ptt:up')
+}
+
 function createNotch(): BrowserWindow {
   const win = new BrowserWindow({
     ...notchBounds(), frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
@@ -234,6 +252,14 @@ function createNotch(): BrowserWindow {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.setIgnoreMouseEvents(true, { forward: true })
   lockDown(win)
+  win.webContents.on('did-finish-load', () => {
+    if (pendingPttDown) {
+      pendingPttDown = false
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.webContents.send('ptt:down')
+      }, 150)
+    }
+  })
   win.once('ready-to-show', () => { if (prefs().notchMode !== 'off') win.showInactive() })
   win.on('blur', () => { win.setFocusable(false) })
   win.on('closed', () => { delete windows.notch })
@@ -818,6 +844,11 @@ function registerIpc(): void {
     const buf = await sidecar.speakBytes(text)
     return buf ? new Uint8Array(buf) : null
   })
+  ipcMain.handle('kalki:voice:diag', () => ({
+    ...getHookDiagnostics(),
+    voicePhase,
+    notchReady: Boolean(windows.notch && !windows.notch.isDestroyed()),
+  }))
 
   ipcMain.handle('kalki:openExternal', (_e, url: unknown) => {
     if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false
@@ -1047,12 +1078,20 @@ function registerIpc(): void {
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 
+const ALLOWED_MEDIA_PERMS = new Set([
+  'media',
+  'speaker-selection',
+  'audioCapture',
+  'clipboard-read',
+  'clipboard-sanitized-write',
+])
+
 function allowMicrophone(): void {
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(permission === 'media' && isOwnPage(contents.getURL()))
+    callback(ALLOWED_MEDIA_PERMS.has(permission) && isOwnPage(contents.getURL()))
   })
   session.defaultSession.setPermissionCheckHandler((contents, permission) => {
-    return permission === 'media' && !!contents && isOwnPage(contents.getURL())
+    return ALLOWED_MEDIA_PERMS.has(permission) && !!contents && isOwnPage(contents.getURL())
   })
 }
 
@@ -1154,7 +1193,7 @@ async function boot(): Promise<void> {
   void initAccount()
   const coldLink = deepLinkIn(process.argv)
   if (coldLink) void handleDeepLink(coldLink)
-  startHotkey({ down: () => send('notch', 'ptt:down'), up: () => send('notch', 'ptt:up') })
+  startHotkey({ down: () => dispatchPtt(true), up: () => dispatchPtt(false) })
   applyPrefs(prefs())
   watchIdle()
   watchOverlayHits()

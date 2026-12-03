@@ -273,6 +273,17 @@ MIGRATIONS: List[Tuple[int, str]] = [
     ALTER TABLE activity ADD COLUMN detail TEXT NOT NULL DEFAULT '';
     ALTER TABLE activity ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}';
     """),
+    (8, """
+    ALTER TABLE routine_schedules ADD COLUMN last_run_key TEXT NOT NULL DEFAULT '';
+    CREATE INDEX IF NOT EXISTS routine_schedules_active
+        ON routine_schedules (enabled, trigger_type);
+    CREATE TABLE IF NOT EXISTS routine_schedule_claims (
+        schedule_id TEXT NOT NULL REFERENCES routine_schedules (id) ON DELETE CASCADE,
+        occurrence_key TEXT NOT NULL,
+        claimed_at REAL NOT NULL,
+        PRIMARY KEY (schedule_id, occurrence_key)
+    );
+    """),
 ]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 

@@ -4,11 +4,107 @@
  * Capture mode records the next key or button the user presses, for setup and Settings.
  * Left and right click can't be the talk button: they'd fire on every click.
  */
+import { createRequire } from 'node:module'
 import { uIOhook, UiohookKey, type UiohookKeyboardEvent, type UiohookMouseEvent } from 'uiohook-napi'
 import type { TalkKey } from './prefs'
 
+const _require = createRequire(import.meta.url)
+
 const KEY_NAMES = new Map<number, string>(Object.entries(UiohookKey).map(([name, code]) => [code as number, name]))
 const MOUSE_NAMES: Record<number, string> = { 3: 'Middle mouse', 4: 'Mouse 4', 5: 'Mouse 5' }
+export const MOUSE_TO_VK: Record<number, number> = { 3: 0x04, 4: 0x05, 5: 0x06 } // VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2
+
+interface Win32AsyncApi {
+  GetAsyncKeyState(vKey: number): number
+  GetForegroundWindow(): unknown
+  GetWindowThreadProcessId(hwnd: unknown, pidOut: Uint32Array): number
+  OpenProcess(access: number, inherit: boolean, pid: number): unknown
+  CloseHandle(handle: unknown): number
+  GetLastError(): number
+}
+
+let winApi: Win32AsyncApi | null | undefined
+let pollTimer: ReturnType<typeof setInterval> | null = null
+let lastEventAt = 0
+let lastPollAt = 0
+let uipiBlocked = false
+
+function getWinApi(): Win32AsyncApi | null {
+  if (winApi !== undefined) return winApi
+  if (process.platform !== 'win32') {
+    winApi = null
+    return null
+  }
+  try {
+    const koffi = _require('koffi')
+    const user32 = koffi.load('user32.dll')
+    const kernel32 = koffi.load('kernel32.dll')
+    const GetAsyncKeyState = user32.func('int16 __stdcall GetAsyncKeyState(int vKey)')
+    const GetForegroundWindow = user32.func('void * __stdcall GetForegroundWindow()')
+    const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(void *hwnd, uint32 *pid)')
+    const OpenProcess = kernel32.func('void * __stdcall OpenProcess(uint32 access, int inherit, uint32 pid)')
+    const CloseHandle = kernel32.func('int __stdcall CloseHandle(void *hObject)')
+    const GetLastError = kernel32.func('uint32 __stdcall GetLastError()')
+    winApi = { GetAsyncKeyState, GetForegroundWindow, GetWindowThreadProcessId, OpenProcess, CloseHandle, GetLastError }
+  } catch (err) {
+    console.warn('[kalki] koffi win32 hotkey fallback unavailable:', err)
+    winApi = null
+  }
+  return winApi
+}
+
+export function talkKeyToVk(k: TalkKey | null): number | null {
+  if (!k) return null
+  if (k.kind === 'mouse') return MOUSE_TO_VK[k.code] ?? null
+  // Map F1..F24 and common non-printable PTT keys cleanly for Win32 fallback
+  const label = (KEY_NAMES.get(k.code) || k.label || '').toUpperCase().replace(/\s+/g, '')
+  const fMatch = /^F(\d{1,2})$/.exec(label)
+  if (fMatch) {
+    const n = Number(fMatch[1])
+    if (n >= 1 && n <= 24) return 0x6f + n // VK_F1 = 0x70
+  }
+  const vkMap: Record<string, number> = {
+    SPACE: 0x20,
+    CAPSLOCK: 0x14,
+    SCROLLLOCK: 0x91,
+    PRINTSCREEN: 0x2c,
+    INSERT: 0x2d,
+    HOME: 0x24,
+    END: 0x23,
+    PAGEUP: 0x21,
+    PAGEDOWN: 0x22,
+    CTRL: 0x11,
+    CTRLRIGHT: 0xa3,
+    ALT: 0x12,
+    ALTRIGHT: 0xa5,
+    SHIFT: 0x10,
+    SHIFTRIGHT: 0xa1,
+    BACKQUOTE: 0xc0,
+  }
+  return vkMap[label] ?? null
+}
+
+function checkForegroundUipi(): boolean {
+  const api = getWinApi()
+  if (!api) return false
+  try {
+    const hwnd = api.GetForegroundWindow()
+    if (!hwnd) return false
+    const pidOut = new Uint32Array(1)
+    api.GetWindowThreadProcessId(hwnd, pidOut)
+    const pid = pidOut[0]
+    if (!pid || pid === process.pid) return false
+    // PROCESS_QUERY_LIMITED_INFORMATION = 0x1000; ACCESS_DENIED (5) indicates elevated/UIPI target
+    const h = api.OpenProcess(0x1000, false, pid)
+    if (h) {
+      api.CloseHandle(h)
+      return false
+    }
+    return api.GetLastError() === 5
+  } catch {
+    return false
+  }
+}
 // Keys that would break normal typing or the OS if held to talk.
 const REFUSED_KEYS = new Set<number>([UiohookKey.Escape, UiohookKey.Enter, UiohookKey.Backspace, UiohookKey.Tab])
 const BARE_TYPING_KEYS = new Set<number>([
@@ -76,6 +172,7 @@ function keyLabel(code: number): string {
 }
 
 function press(k: TalkKey, allowPrintable = true): void {
+  lastEventAt = Date.now()
   if (capture) {
     if (!allowPrintable) return
     const done = capture
@@ -97,11 +194,39 @@ function press(k: TalkKey, allowPrintable = true): void {
 }
 
 function release(k: TalkKey): void {
+  lastEventAt = Date.now()
   if (key && key.kind === k.kind && key.code === k.code && down) {
     down = false
     clearStuckTimer()
     onUp()
   }
+}
+
+function ensureWin32Poll(): void {
+  if (pollTimer) return
+  const api = getWinApi()
+  if (!api) return
+  pollTimer = setInterval(() => {
+    lastPollAt = Date.now()
+    const cur = key
+    if (!cur || capture) return
+    const vk = talkKeyToVk(cur)
+    if (vk === null) return
+    let isPressed = false
+    try {
+      isPressed = (api.GetAsyncKeyState(vk) & 0x8000) !== 0
+    } catch {
+      isPressed = false
+    }
+    if (isPressed && !down) {
+      press(cur, true)
+    } else if (!isPressed && down) {
+      // Only release if UIhook didn't just press within the last 40ms (avoids transient bounce)
+      if (Date.now() - lastEventAt >= 40) {
+        release(cur)
+      }
+    }
+  }, 25)
 }
 
 export function startHotkey(handlers: { down: Handler; up: Handler }): void {
@@ -169,6 +294,7 @@ export function startHotkey(handlers: { down: Handler; up: Handler }): void {
   } catch (error) {
     console.error('[kalki] global hotkey unavailable:', error)
   }
+  ensureWin32Poll()
 }
 
 export function setTalkKey(next: TalkKey | null): void {
@@ -178,6 +304,7 @@ export function setTalkKey(next: TalkKey | null): void {
     onUp()
   }
   key = next
+  if (started) ensureWin32Poll()
 }
 
 /** Resolve with the next key or side button pressed, or null after `ms`. */
@@ -198,6 +325,10 @@ export function cancelCapture(): void {
 
 export function stopHotkey(): void {
   clearStuckTimer()
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
   if (down) {
     down = false
     onUp()
@@ -207,5 +338,28 @@ export function stopHotkey(): void {
 }
 
 export function hotkeyAvailable(): boolean {
-  return started
+  return started || Boolean(getWinApi())
+}
+
+export interface HookDiagnostics {
+  uiohookStarted: boolean
+  win32FallbackActive: boolean
+  boundKey: TalkKey | null
+  uipiBlocked: boolean
+  lastEventAt: number
+  lastPollAt: number
+  isDown: boolean
+}
+
+export function getHookDiagnostics(): HookDiagnostics {
+  uipiBlocked = checkForegroundUipi()
+  return {
+    uiohookStarted: started,
+    win32FallbackActive: Boolean(getWinApi() && talkKeyToVk(key) !== null),
+    boundKey: key,
+    uipiBlocked,
+    lastEventAt,
+    lastPollAt,
+    isDown: down,
+  }
 }
