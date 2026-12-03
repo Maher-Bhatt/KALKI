@@ -177,6 +177,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- Whole-application Phase 0 (2026-12-03): documented the beta.9 checkout, feature matrix and work queue in `docs/upgrade/BASELINE_AUDIT.md`. Desktop build, typecheck and six tests passed. Web typecheck/lint passed with two warnings. Python exposed a native Windows media isolation gap and a playlist assertion affected by running Apple Music. Visual, physical and runtime performance evidence remain open.
+
+- Audit baseline (2026-12-03): automated Python suite passed with one skip; desktop typecheck, build and six desktop tests passed; web typecheck and lint passed (two warnings); production npm audits reported zero vulnerabilities. Routine trigger execution and schedule validation defects, silent memory errors, coverage gaps, provisional feature scores and a feature-preserving improvement plan are recorded in `docs/AUDIT_2026-12-03.md`. This was not a full live or physical-hardware verification.
+
 Done and pushed on `feat/phase-1-backend`:
 - v2 plan (`docs/KALKI_V2_PLAN.md`), this handbook.
 - Personas Buddy / Savage / Calm + humour, reply length, notes (Python + classic UI + tests).
@@ -451,6 +455,9 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
+**Closed beta work queue:** review the Phase 0 baseline, then isolate native OS effects in the Python tests and rerun the full suite. Establish a safe Electron review launch before capturing before/after visuals and performance. Follow the remaining packages in `docs/upgrade/BASELINE_AUDIT.md`.
+
+0. **Audit remediation:** follow `docs/AUDIT_2026-12-03.md`, starting with routine trigger execution and schedule validation, then data reliability and sandboxed end-to-end coverage. Preserve all existing features.
 1. **Physical Hardware Beta Verification (Owner QA):** Install `v2.0.0-beta.9` on physical Windows hardware to test real `LockWorkStation()` unlock recovery, multi-day multi-monitor / fullscreen-game soak, and `electron-updater` auto-update from `v2.0.0-beta.8`.
 2. **M8 · Plans & Payments:** Set Free vs Pro tiers & pricing with the owner, integrate Razorpay (India) + Lemon Squeezy (international), Neon/Clerk webhooks, and live checkout unlocking multi-voice selection in `PlanPage` / `Settings`.
 3. **M9 · Pre-Launch & Commercial Signing:** Set `KALKI_SENTRY_DSN` for live Sentry telemetry when desired, enable Azure Trusted Signing when selling, and run closed beta → public launch.
