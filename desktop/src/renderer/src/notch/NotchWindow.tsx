@@ -116,7 +116,7 @@ function Waveform({
           <span
             key={i}
             className="notch-waveform-bar"
-            style={{ '--bar-y': scale.toFixed(3) } as React.CSSProperties}
+            style={{ '--bar-y': scale.toFixed(3), '--bar-delay': `${i * -85}ms` } as React.CSSProperties}
           />
         )
       })}
@@ -142,10 +142,10 @@ function Label({ children }: { children: ReactNode }) {
 function IconButton({ label, onClick, children, active = false, badge = 0 }: { label: string; onClick: () => void; children: ReactNode; active?: boolean; badge?: number }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`relative grid size-6.5 place-items-center rounded-full transition-colors ${active ? 'bg-white/16 text-white' : 'bg-white/6 text-white/65 hover:bg-white/12 hover:text-white'}`}>
+      className={`notch-icon relative grid size-6.5 place-items-center rounded-full ${active ? 'bg-white/16 text-white' : 'bg-white/6 text-white/65 hover:bg-white/12 hover:text-white'}`}>
       {children}
       {badge > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 grid size-3.5 place-items-center rounded-full bg-[#f59e0b] text-[8.5px] font-bold text-[#140f08]">
+        <span key={badge} className="notch-badge absolute -right-0.5 -top-0.5 grid size-3.5 place-items-center rounded-full bg-[#f3bf70] text-[8.5px] font-bold text-[#140f08]">
           {badge > 9 ? '9+' : badge}
         </span>
       )}
@@ -857,11 +857,12 @@ export function NotchWindow() {
     : ''
 
   return (
-    <div className={`notch-stage fixed top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'inset-x-0 justify-end pr-2' : 'inset-x-0 justify-center'}`}>
+    <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
       <div data-hit onMouseEnter={enter} onMouseLeave={leave}
         className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10) }}>
         <div className="notch-clip">
+          <span className="notch-light" aria-hidden="true" />
           {/* At rest */}
           <div aria-hidden={open} className={`notch-face absolute inset-0 flex items-center justify-center gap-1.5 px-2.5 ${open ? 'is-hidden' : ''}`}>
             {showRibbon ? (
@@ -875,24 +876,25 @@ export function NotchWindow() {
               </>
             ) : guide.active ? (
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-[#f2bd66]" aria-hidden="true" />
+                <span className="notch-guide-dot size-1.5 shrink-0 rounded-full bg-[#f2bd66]" aria-hidden="true" />
                 <span className="truncate text-[10.5px] font-medium text-[#ffe3b8]" role="status">
                   Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` · ${guide.targetLabel}` : ' · Scanning…'}
                 </span>
               </div>
             ) : burst ? (
-              <>
-                <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-[#e8a95a]" aria-hidden="true" />
+              <div key={`${burst.count}:${burst.text}`} className="notch-notice flex min-w-0 items-center gap-1.5">
+                <span className="size-1.5 shrink-0 rounded-full bg-[#e8a95a]" aria-hidden="true" />
                 <span className="truncate text-[10.5px] text-[#f0c58d]" role="status">
                   {burst.count > 1 ? `${burst.count} notices · ${burst.text}` : burst.text}
                 </span>
-              </>
+              </div>
             ) : focusActive ? (
               <div className="flex w-full min-w-0 items-center justify-between gap-2 px-0.5" role="status">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <svg className="size-4 shrink-0 -rotate-90" viewBox="0 0 16 16" aria-hidden="true">
                     <circle cx="8" cy="8" r={focusRingR} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2" />
                     <circle
+                      className="notch-focus-progress"
                       cx="8"
                       cy="8"
                       r={focusRingR}
@@ -978,9 +980,8 @@ export function NotchWindow() {
           <div
             aria-hidden={!open}
             inert={!open ? true : undefined}
-            className={`notch-panel absolute inset-0 flex flex-col px-3 pt-2.5 pb-2.5 ${open ? 'is-shown' : ''}`}
+            className={`notch-panel absolute top-0 flex flex-col px-3 pt-2.5 pb-2.5 ${open ? 'is-shown' : ''}`}
             style={{ width: PANEL.width, height: openHeight }}
-            onMouseLeave={leave}
           >
             <div className="mb-2 flex items-center gap-1">
               <span className={`inline-flex items-center gap-1 rounded-full bg-white/6 px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider ${badge.tone}`}>
@@ -1206,7 +1207,7 @@ export function NotchWindow() {
                   </div>
                 </div>
               ) : (
-                <div className={`scroll-quiet grid min-h-0 flex-1 ${visibleTiles.length > 6 ? 'auto-rows-[70px]' : 'auto-rows-[88px]'} grid-cols-12 gap-1.5 overflow-y-auto pr-0.5`}>
+                <div className={`notch-deck scroll-quiet grid min-h-0 flex-1 ${visibleTiles.length > 6 ? 'auto-rows-[70px]' : 'auto-rows-[88px]'} grid-cols-12 gap-1.5 overflow-y-auto pr-0.5`}>
                   {visibleTiles.slice(0, 12).map((id) => renderTile(id))}
                 </div>
               )
