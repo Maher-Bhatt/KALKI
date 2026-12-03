@@ -4,10 +4,11 @@
  * running in the background with the pet and notch; Quit is in the tray and pet menus.
  */
 import {
-  app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, protocol, screen, session, shell, Tray,
+  app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, protocol, screen, session, shell, Tray,
   type BrowserWindowConstructorOptions, type WebContents,
 } from 'electron'
-import { existsSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
@@ -42,6 +43,135 @@ const NOTCH = { width: 580, height: 440 }
 /** Room for the pet figurine and optional guide cue. */
 const PET = { width: 280, height: 300 }
 const PET_FIGURE = 148
+
+const DND_REG_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings'
+const DND_REG_VALUE = 'NOC_GLOBAL_SETTING_TOASTS_ENABLED'
+const dndRestoreFile = (): string => join(app.getPath('userData'), 'dnd-restore.json')
+
+interface DndBackup {
+  existed: boolean
+  value: number | null
+  savedAt: number
+}
+
+let currentFocusActive = false
+let dndAppliedByUs = false
+let dndQueue: Promise<void> = Promise.resolve()
+
+function parseDndQueryOutput(stdout: string): { existed: boolean; value: number | null } {
+  const m = stdout.match(/NOC_GLOBAL_SETTING_TOASTS_ENABLED\s+REG_DWORD\s+(0x[0-9a-fA-F]+|\d+)/i)
+  if (!m) return { existed: false, value: null }
+  const val = Number(m[1])
+  return Number.isFinite(val) ? { existed: true, value: val } : { existed: false, value: null }
+}
+
+function runRegAsync(args: string[]): Promise<{ ok: boolean; stdout: string }> {
+  return new Promise((resolve) => {
+    execFile('reg.exe', args, { encoding: 'utf8', windowsHide: true }, (err, stdout) => {
+      resolve({ ok: !err, stdout: stdout || '' })
+    })
+  })
+}
+
+function writeDndRestoreBackup(backup: DndBackup): void {
+  const path = dndRestoreFile()
+  const tmp = `${path}.tmp`
+  writeFileSync(tmp, JSON.stringify(backup))
+  renameSync(tmp, path)
+}
+
+function readDndRestoreBackup(): DndBackup | null {
+  const path = dndRestoreFile()
+  if (!existsSync(path)) return null
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<DndBackup>
+    return {
+      existed: Boolean(raw.existed),
+      value: typeof raw.value === 'number' && Number.isFinite(raw.value) ? raw.value : null,
+      savedAt: typeof raw.savedAt === 'number' ? raw.savedAt : Date.now(),
+    }
+  } catch {
+    return null
+  }
+}
+
+function clearDndRestoreBackup(): void {
+  const path = dndRestoreFile()
+  if (existsSync(path)) {
+    try { unlinkSync(path) } catch { /* noop */ }
+  }
+}
+
+function restoreFocusDndSync(): void {
+  if (process.platform !== 'win32') return
+  const path = dndRestoreFile()
+  if (!existsSync(path)) {
+    dndAppliedByUs = false
+    return
+  }
+  const backup = readDndRestoreBackup()
+  try {
+    if (backup && backup.existed && backup.value !== null) {
+      execFileSync('reg.exe', ['add', DND_REG_KEY, '/v', DND_REG_VALUE, '/t', 'REG_DWORD', '/d', String(backup.value), '/f'], { windowsHide: true, stdio: 'ignore' })
+    } else {
+      execFileSync('reg.exe', ['delete', DND_REG_KEY, '/v', DND_REG_VALUE, '/f'], { windowsHide: true, stdio: 'ignore' })
+    }
+  } catch {
+    // Best-effort registry restore; still clear stale marker so we don't loop on unreadable state.
+  } finally {
+    clearDndRestoreBackup()
+    dndAppliedByUs = false
+  }
+}
+
+function enableFocusDnd(): void {
+  if (process.platform !== 'win32' || prefs().focusDndEnabled === false) return
+  dndQueue = dndQueue.then(async () => {
+    if (dndAppliedByUs || prefs().focusDndEnabled === false) return
+    if (!existsSync(dndRestoreFile())) {
+      const q = await runRegAsync(['query', DND_REG_KEY, '/v', DND_REG_VALUE])
+      const prev = q.ok ? parseDndQueryOutput(q.stdout) : { existed: false, value: null }
+      try {
+        writeDndRestoreBackup({ ...prev, savedAt: Date.now() })
+      } catch {
+        return
+      }
+    }
+    const res = await runRegAsync(['add', DND_REG_KEY, '/v', DND_REG_VALUE, '/t', 'REG_DWORD', '/d', '0', '/f'])
+    if (res.ok) dndAppliedByUs = true
+  }).catch(() => undefined)
+}
+
+function restoreFocusDnd(): void {
+  if (process.platform !== 'win32') return
+  dndQueue = dndQueue.then(async () => {
+    if (!existsSync(dndRestoreFile()) && !dndAppliedByUs) return
+    const backup = readDndRestoreBackup()
+    if (backup && backup.existed && backup.value !== null) {
+      await runRegAsync(['add', DND_REG_KEY, '/v', DND_REG_VALUE, '/t', 'REG_DWORD', '/d', String(backup.value), '/f'])
+    } else if (backup) {
+      await runRegAsync(['delete', DND_REG_KEY, '/v', DND_REG_VALUE, '/f'])
+    }
+    clearDndRestoreBackup()
+    dndAppliedByUs = false
+  }).catch(() => undefined)
+}
+
+function syncFocusState(focusObj: unknown): void {
+  if (!focusObj || typeof focusObj !== 'object') return
+  const f = focusObj as { active?: unknown; paused?: unknown }
+  const active = Boolean(f.active) && !Boolean(f.paused)
+  currentFocusActive = active
+  if (active && prefs().focusDndEnabled !== false) enableFocusDnd()
+  else restoreFocusDnd()
+}
+
+export function showDesktopNotification(title: string, body: string, urgent = false): void {
+  if (!urgent && currentFocusActive) return
+  if (Notification.isSupported()) {
+    new Notification({ title, body }).show()
+  }
+}
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'kalki-audio', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
@@ -154,6 +284,16 @@ function supportsAcrylic(): boolean {
   return Number(process.getSystemVersion().split('.')[2] || 0) >= 22000
 }
 
+function isMainHidden(): boolean {
+  const win = windows.main
+  return !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()
+}
+
+function syncMainHiddenState(hidden = isMainHidden()): void {
+  if (sidecar.state.phase !== 'ready') return
+  void sidecar.request('GET', `/api/status?hidden=${hidden ? '1' : '0'}`).catch(() => undefined)
+}
+
 function createMain(): BrowserWindow {
   const glass = supportsAcrylic() && !prefs().lowEndMode
   const win = new BrowserWindow({
@@ -167,7 +307,10 @@ function createMain(): BrowserWindow {
   win.once('ready-to-show', () => {
     if (!startedHidden || !prefs().onboarded) {
       win.show()
+      syncMainHiddenState(false)
       broadcast('kalki:appOpened', { reason: 'boot', hiddenDurationSec: 0 })
+    } else {
+      syncMainHiddenState(true)
     }
   })
   lockDown(win)
@@ -176,9 +319,14 @@ function createMain(): BrowserWindow {
       event.preventDefault()
       lastHiddenAt = Date.now()
       win.hide()
+      syncMainHiddenState(true)
     }
   })
-  win.on('closed', () => { delete windows.main })
+  win.on('hide', () => syncMainHiddenState(true))
+  win.on('minimize', () => syncMainHiddenState(true))
+  win.on('show', () => syncMainHiddenState(false))
+  win.on('restore', () => syncMainHiddenState(false))
+  win.on('closed', () => { delete windows.main; syncMainHiddenState(true) })
   // Windows can let a newly focused window cover non-focusable topmost ones: lift them back.
   win.on('focus', raiseOverlays)
   load(win, 'main')
@@ -732,6 +880,8 @@ function applyPrefs(p: Prefs): void {
   }
   refreshCompanionShortcut(p.companionShortcut || '')
   refreshTray()
+  if (p.focusDndEnabled === false) restoreFocusDnd()
+  else if (currentFocusActive) enableFocusDnd()
   broadcast('kalki:prefs', p)
 }
 
@@ -742,6 +892,11 @@ function registerIpc(): void {
     const clean = safePath(path)
     if (!clean || (method !== 'GET' && method !== 'POST')) return { ok: false, status: 400, data: { error: 'bad request' } }
     const pathOnly = clean.split('?')[0]
+    let requestPath = clean
+    if (method === 'GET' && pathOnly === '/api/status' && !clean.includes('hidden=')) {
+      const sep = clean.includes('?') ? '&' : '?'
+      requestPath = `${clean}${sep}hidden=${isMainHidden() ? '1' : '0'}`
+    }
     if (method === 'POST' && body && typeof body === 'object') {
       const payload = body as { id?: unknown; thread?: { id?: unknown } }
       if (pathOnly === '/api/threads/save') {
@@ -755,7 +910,15 @@ function registerIpc(): void {
         if (isForeignThread(payload.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
       }
     }
-    const res = await sidecar.request(method, clean, body)
+    const res = await sidecar.request(method, requestPath, body)
+    if (method === 'POST' && res.ok) {
+      if (pathOnly === '/api/alerts/ack' || pathOnly === '/api/alerts/dismiss' || pathOnly === '/api/alerts/clear') {
+        broadcast('kalki:event', { type: 'alerts_changed', ts: Date.now() })
+      } else if (pathOnly.startsWith('/api/focus/') && pathOnly !== '/api/focus/history' && res.data && typeof res.data === 'object') {
+        syncFocusState(res.data)
+        broadcast('kalki:event', { type: 'focus', data: res.data, ts: Date.now() })
+      }
+    }
     if (pathOnly === '/api/threads/list' && res.ok && res.data && typeof res.data === 'object') {
       const data = res.data as { threads?: unknown }
       if (Array.isArray(data.threads)) {
@@ -925,16 +1088,33 @@ function registerIpc(): void {
   // The notch panel closes when the cursor leaves it. A click-through window doesn't always
   // hear the mouse go, so while it's open the cursor is checked here.
   let notchWatch: ReturnType<typeof setInterval> | null = null
-  ipcMain.on('notch:open', (_e, open: unknown) => {
+  let notchOpenBounds = { width: NOTCH.width, height: NOTCH.height }
+  ipcMain.on('notch:open', (_e, payload: unknown, maybeBounds?: unknown) => {
     if (notchWatch) clearInterval(notchWatch)
     notchWatch = null
-    if (!open) return
+    const isObj = Boolean(payload && typeof payload === 'object')
+    const wantOpen = isObj ? Boolean((payload as { open?: unknown }).open) : Boolean(payload)
+    if (!wantOpen) return
+    const boundsObj = isObj ? (payload as { width?: unknown; height?: unknown }) : (maybeBounds && typeof maybeBounds === 'object' ? (maybeBounds as { width?: unknown; height?: unknown }) : {})
+    const rawW = Number(boundsObj.width)
+    const rawH = Number(boundsObj.height)
+    notchOpenBounds = {
+      width: Number.isFinite(rawW) && rawW > 0 ? Math.min(NOTCH.width, Math.max(80, Math.round(rawW))) : NOTCH.width,
+      height: Number.isFinite(rawH) && rawH > 0 ? Math.min(NOTCH.height, Math.max(24, Math.round(rawH))) : NOTCH.height,
+    }
     notchWatch = setInterval(() => {
       const notch = windows.notch
       if (!notch || notch.isDestroyed()) return
       const p = screen.getCursorScreenPoint()
       const b = notch.getBounds()
-      if (p.x < b.x || p.x > b.x + b.width || p.y > b.y + b.height) send('notch', 'notch:cursorOut')
+      const watchW = Math.min(b.width, notchOpenBounds.width)
+      const watchH = Math.min(b.height, notchOpenBounds.height)
+      const leftOffset = prefs().notchPositionMode === 'desktop'
+        ? Math.max(0, b.width - watchW - 8)
+        : Math.round((b.width - watchW) / 2)
+      const left = b.x + leftOffset
+      const right = left + watchW
+      if (p.x < left || p.x > right || p.y > b.y + watchH) send('notch', 'notch:cursorOut')
     }, 200)
   })
 
@@ -1141,12 +1321,14 @@ function watchIdle(): void {
 }
 
 async function boot(): Promise<void> {
+  restoreFocusDndSync()
   app.setAppUserModelId('xyz.getkalki.desktop')
   allowMicrophone()
   protocol.handle('kalki-audio', (req) => {
     const u = new URL(req.url)
-    const vid = u.searchParams.get('videoId') || u.searchParams.get('v') || ''
-    return sidecar.proxyAudio(vid, req.headers.get('range'))
+    const trackId = u.searchParams.get('trackId') || u.searchParams.get('id') || ''
+    const videoId = u.searchParams.get('videoId') || u.searchParams.get('v') || ''
+    return sidecar.proxyAudio({ trackId, videoId }, req.headers.get('range'))
   })
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['https://*.youtube.com/*', 'https://*.youtube-nocookie.com/*'] },
@@ -1167,11 +1349,17 @@ async function boot(): Promise<void> {
       void sidecar.request('POST', '/api/settings/save', { LISTEN_MODE: wake ? 'always' : 'push' })
       void sidecar.request('POST', wake ? '/api/listener/resume' : '/api/listener/pause', {})
       sidecar.setWakeListener(wake)
+      syncMainHiddenState()
     }
     if (state.phase === 'failed') recordCrash('sidecar_failed', state.detail || 'sidecar failed')
   })
   sidecar.onEvent((ev) => {
     broadcast('kalki:event', ev)
+    if (ev.type === 'focus') {
+      syncFocusState(ev.data)
+    } else if (ev.type === 'status' && ev.data && typeof ev.data === 'object' && 'focus' in ev.data) {
+      syncFocusState((ev.data as { focus?: unknown }).focus)
+    }
     if (ev.type === 'pet' && ev.data && typeof ev.data === 'object') {
       const petWin = windows.pet
       const rawPet = ev.data as Record<string, unknown>
@@ -1359,6 +1547,7 @@ async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null>
 
 app.on('before-quit', () => {
   quitting = true
+  restoreFocusDndSync()
   lockController.dispose()
   try { globalShortcut.unregisterAll() } catch { /* noop */ }
   for (const controller of chats.values()) controller.abort()

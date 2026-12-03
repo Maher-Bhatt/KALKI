@@ -18,15 +18,21 @@ export interface SpeechOptions {
   onError?: (reason: string) => void
 }
 
-/** Text that reads well aloud: no Markdown symbols, emojis, or code blocks. */
+const INTER_SENTENCE_PAUSE_MS = 150
+
+/** Text that reads well aloud: no Markdown symbols, emojis, or code blocks, while preserving paragraph/line-break pauses. */
 export function speakable(text: string): string {
   return text
+    .replace(/\r\n?/g, '\n')
     .replace(/```[\s\S]*?```/g, ' (code is on screen) ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
     .replace(/[*_#>]+/g, '')
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/([^\s.!?।॥。！？,;:\n])\n{2,}/g, '$1.\n\n')
     .trim()
 }
 
@@ -64,7 +70,7 @@ function computeMakeupGain(buffer: AudioBuffer): number {
   }
   if (count === 0 || peak < 1e-4) return 1.5
   const activeRms = Math.sqrt(sumSq / count)
-  const desiredRms = 0.21
+  const desiredRms = 0.17
   const rmsGain = desiredRms / activeRms
   const peakSafeGain = 0.94 / peak
   return Math.max(1.0, Math.min(3.4, rmsGain, peakSafeGain))
@@ -147,11 +153,11 @@ function playBufferOnContext(
   const normGain = ctx.createGain()
   normGain.gain.value = computeMakeupGain(buffer)
 
-  // Dynamics compressor smooths quiet syllables and adds broadcast chest punch without clipping.
+  // Dynamics compressor gently smooths quiet syllables without squashing natural vocal dynamics.
   const compressor = ctx.createDynamicsCompressor()
   compressor.threshold.value = -16
   compressor.knee.value = 6
-  compressor.ratio.value = 5.5
+  compressor.ratio.value = 2.8
   compressor.attack.value = 0.0025
   compressor.release.value = 0.16
 
@@ -245,7 +251,8 @@ function playBufferOnContext(
       resolve()
     }
     source.onended = complete
-    const guardMs = Math.max(4500, Math.ceil((buffer.duration || 3) * 1000) + 3000)
+    const rate = source.playbackRate.value || 1
+    const guardMs = Math.max(4500, Math.ceil(((buffer.duration || 3) / rate) * 1000) + 3000)
     watchdog = setTimeout(complete, guardMs)
   })
 
@@ -301,10 +308,26 @@ export function createSpeechQueue(
   const pending: Array<Promise<AudioBuffer | null>> = []
   let pumpPromise: Promise<void> | null = null
   let notifyPump: (() => void) | null = null
+  let pauseTimer: ReturnType<typeof setTimeout> | null = null
+  let pauseResolve: (() => void) | null = null
 
   const getCtx = () => {
     ctxPromise ??= getSharedSpeechContext(opts)
     return ctxPromise
+  }
+
+  const waitInterSentencePause = (): Promise<void> => {
+    if (stopped) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      pauseResolve = () => {
+        pauseResolve = null
+        resolve()
+      }
+      pauseTimer = setTimeout(() => {
+        pauseTimer = null
+        pauseResolve?.()
+      }, INTER_SENTENCE_PAUSE_MS)
+    })
   }
 
   const pump = async () => {
@@ -316,7 +339,10 @@ export function createSpeechQueue(
       if (!buf) continue
       const ctx = await getCtx()
       if (stopped) break
-      if (!startedAny) {
+      if (startedAny) {
+        await waitInterSentencePause()
+        if (stopped) break
+      } else {
         startedAny = true
         onFirstAudioStart?.()
       }
@@ -365,6 +391,11 @@ export function createSpeechQueue(
       stopped = true
       closed = true
       pending.length = 0
+      if (pauseTimer) {
+        clearTimeout(pauseTimer)
+        pauseTimer = null
+      }
+      pauseResolve?.()
       currentPlayback?.stop()
       currentPlayback = null
       onLevel(0)

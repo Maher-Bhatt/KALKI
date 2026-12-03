@@ -26,6 +26,12 @@ ANNOUNCE_WITHIN_SECONDS = 10 * 60
 _lock = threading.RLock()
 Result = Tuple[Dict[str, Any], int]
 
+_pause_state: Optional[Dict[str, Any]] = None  # {"session_id": int, "paused_at": float, "remaining_sec": int}
+_mode_state: Optional[Dict[str, Any]] = None   # {"session_id": int, "mode": str, "work_minutes": int, "break_minutes": int, "cycle": int, "phase": str}
+_distractions_count: int = 0
+_distractions_log: List[Dict[str, Any]] = []
+_deferred_alerts: List[Dict[str, Any]] = []
+
 
 # ── Store ────────────────────────────────────────────────────────────────
 
@@ -57,16 +63,42 @@ def finish_expired(now: Optional[float] = None) -> None:
     """Mark sessions whose time is up as completed, ending exactly when their time ran out."""
     now = time.time() if now is None else now
     with _lock, db.connect() as conn:
-        conn.execute(
-            "UPDATE focus_sessions SET ended = started + planned_minutes * 60, completed = 1 "
-            "WHERE ended IS NULL AND started + planned_minutes * 60 <= ?", (now,))
+        paused_id = _pause_state.get("session_id") if _pause_state else None
+        if paused_id is not None:
+            conn.execute(
+                "UPDATE focus_sessions SET ended = started + planned_minutes * 60, completed = 1 "
+                "WHERE ended IS NULL AND started + planned_minutes * 60 <= ? AND id != ?",
+                (now, paused_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE focus_sessions SET ended = started + planned_minutes * 60, completed = 1 "
+                "WHERE ended IS NULL AND started + planned_minutes * 60 <= ?",
+                (now,),
+            )
 
 
 def active(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
     finish_expired(now)
-    with db.connect() as conn:
+    with _lock, db.connect() as conn:
         r = conn.execute("SELECT * FROM focus_sessions WHERE ended IS NULL ORDER BY id DESC LIMIT 1").fetchone()
-    return _row(r) if r else None
+        if not r:
+            return None
+        row = _row(r)
+        paused_here = bool(_pause_state and _pause_state.get("session_id") == row["id"])
+        row["paused"] = paused_here
+        row["pauseRemainingSec"] = int(_pause_state["remaining_sec"]) if paused_here else 0
+        if _mode_state and _mode_state.get("session_id") == row["id"]:
+            row["mode"] = _mode_state["mode"]
+            row["phase"] = _mode_state["phase"]
+            row["cycle"] = _mode_state["cycle"]
+            row["workMinutes"] = _mode_state["work_minutes"]
+            row["breakMinutes"] = _mode_state["break_minutes"]
+        else:
+            row["mode"] = "standard"
+            row["phase"] = "work"
+            row["cycle"] = 1
+        return row
 
 
 def is_active(now: Optional[float] = None) -> bool:
@@ -76,40 +108,172 @@ def is_active(now: Optional[float] = None) -> bool:
         return False
 
 
-def start(minutes: Any = DEFAULT_MINUTES, label: str = "", now: Optional[float] = None) -> Dict[str, Any]:
+def start(
+    minutes: Any = DEFAULT_MINUTES,
+    label: str = "",
+    now: Optional[float] = None,
+    *,
+    mode: str = "standard",
+    work_minutes: Optional[int] = None,
+    break_minutes: Optional[int] = None,
+    cycle: int = 1,
+    phase: str = "work",
+) -> Dict[str, Any]:
     """Start a session. One that's already running is stopped first and kept in the history."""
+    global _pause_state, _mode_state, _distractions_count
     minutes = clamp_minutes(minutes)
     label = (label or "").strip()[:120]
     now = time.time() if now is None else now
+    mode_clean = "pomodoro" if str(mode or "").strip().lower() == "pomodoro" else "standard"
+    phase_clean = "break" if str(phase or "").strip().lower() == "break" else "work"
+    cycle_num = max(1, int(cycle or 1))
+    w_mins = clamp_minutes(work_minutes) if work_minutes is not None else (minutes if phase_clean == "work" else DEFAULT_MINUTES)
+    b_mins = clamp_minutes(break_minutes) if break_minutes is not None else (minutes if phase_clean == "break" else 5)
     with _lock:
         stop(now)
+        _pause_state = None
+        _distractions_count = 0
+        _distractions_log.clear()
         with db.connect() as conn:
             cur = conn.execute("INSERT INTO focus_sessions (started, planned_minutes, label) VALUES (?, ?, ?)",
                                (now, minutes, label))
-            r = conn.execute("SELECT * FROM focus_sessions WHERE id = ?", (cur.lastrowid,)).fetchone()
-    session = _row(r)
+            sid = cur.lastrowid
+            _mode_state = {
+                "session_id": sid,
+                "mode": mode_clean,
+                "work_minutes": w_mins,
+                "break_minutes": b_mins,
+                "cycle": cycle_num,
+                "phase": phase_clean,
+            }
+        session = active(now) or {"id": sid, "label": label, "minutes": minutes, "startedAt": now, "endsAt": now + minutes * 60}
     _changed(True)
     return session
 
 
+def pause(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """Pause the running focus session, preserving remaining time."""
+    global _pause_state
+    now = time.time() if now is None else now
+    with _lock:
+        current = active(now)
+        if not current:
+            return None
+        if _pause_state and _pause_state.get("session_id") == current["id"]:
+            return current
+        rem_sec = max(0, int(round(current["endsAt"] - now)))
+        _pause_state = {
+            "session_id": current["id"],
+            "paused_at": now,
+            "remaining_sec": rem_sec,
+        }
+        updated = active(now)
+    _changed(False)
+    return updated
+
+
+def resume(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """Resume a paused focus session, shifting its schedule by the paused duration."""
+    global _pause_state
+    now = time.time() if now is None else now
+    with _lock:
+        current = active(now)
+        if not current:
+            return None
+        if not _pause_state or _pause_state.get("session_id") != current["id"]:
+            return current
+        paused_at = float(_pause_state["paused_at"])
+        pause_duration = max(0.0, now - paused_at)
+        with db.connect() as conn:
+            conn.execute("UPDATE focus_sessions SET started = started + ? WHERE id = ?", (pause_duration, current["id"]))
+        _pause_state = None
+        updated = active(now)
+    _changed(True)
+    return updated
+
+
+def extend(minutes: Any = 5, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """Add minutes to the currently running or paused focus session."""
+    try:
+        add_mins = int(round(float(minutes)))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("The extension must be a number of minutes.") from exc
+    if not 1 <= add_mins <= MAX_MINUTES:
+        raise ValueError(f"Focus extension must be 1 to {MAX_MINUTES} minutes.")
+    now = time.time() if now is None else now
+    with _lock:
+        current = active(now)
+        if not current:
+            return None
+        new_planned = int(current["minutes"]) + add_mins
+        if new_planned > MAX_MINUTES:
+            raise ValueError(f"A focus session can be at most {MAX_MINUTES} minutes.")
+        with db.connect() as conn:
+            conn.execute("UPDATE focus_sessions SET planned_minutes = ? WHERE id = ?", (new_planned, current["id"]))
+        if _pause_state and _pause_state.get("session_id") == current["id"]:
+            _pause_state["remaining_sec"] = int(_pause_state["remaining_sec"]) + add_mins * 60
+        return active(now)
+
+
 def stop(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
     """Stop the running session early. Returns it, or None if nothing was running."""
+    global _pause_state, _mode_state
     now = time.time() if now is None else now
     with _lock:
         current = active(now)
         if not current:
             return None
         with db.connect() as conn:
+            if _pause_state and _pause_state.get("session_id") == current["id"]:
+                pause_duration = max(0.0, now - float(_pause_state["paused_at"]))
+                conn.execute("UPDATE focus_sessions SET started = started + ? WHERE id = ?", (pause_duration, current["id"]))
             conn.execute("UPDATE focus_sessions SET ended = ?, completed = 0, announced = 1 WHERE id = ?",
                          (now, current["id"]))
             r = conn.execute("SELECT * FROM focus_sessions WHERE id = ?", (current["id"],)).fetchone()
+        _pause_state = None
+        _mode_state = None
     _changed(False)
     return _row(r)
+
+
+def record_distraction(app_name: str = "") -> Dict[str, Any]:
+    """Increment the current focus session's interruption/distraction counter."""
+    global _distractions_count
+    clean_app = str(app_name or "").strip()[:120]
+    with _lock:
+        _distractions_count += 1
+        _distractions_log.append({"app": clean_app, "ts": time.time()})
+        if len(_distractions_log) > 100:
+            del _distractions_log[:-100]
+        return {"ok": True, "app": clean_app, "distractionsCount": _distractions_count}
+
+
+def defer_alert(kind: str, title: str, message: str) -> int:
+    """Buffer a non-urgent alert during focus mode to replay later."""
+    with _lock:
+        _deferred_alerts.append({
+            "kind": str(kind or "info")[:60],
+            "title": str(title or "")[:120],
+            "message": str(message or "")[:2000],
+            "ts": time.time(),
+        })
+        if len(_deferred_alerts) > 200:
+            del _deferred_alerts[:-200]
+        return len(_deferred_alerts)
+
+
+def pop_deferred() -> List[Dict[str, Any]]:
+    """Return and clear all buffered alerts deferred during focus mode."""
+    with _lock:
+        items = list(_deferred_alerts)
+        _deferred_alerts.clear()
+        return items
 
 
 def pop_finished(now: Optional[float] = None) -> List[Dict[str, Any]]:
     """Completed sessions not yet announced. Ones that ended long ago come back with
     "late": True, so the caller can mention them without pretending they just ended."""
+    global _mode_state
     now = time.time() if now is None else now
     with _lock:
         finish_expired(now)
@@ -118,6 +282,9 @@ def pop_finished(now: Optional[float] = None) -> List[Dict[str, Any]]:
             if rows:
                 conn.execute(f"UPDATE focus_sessions SET announced = 1 WHERE id IN ({','.join('?' * len(rows))})",
                              [r["id"] for r in rows])
+        finished_ids = {r["id"] for r in rows}
+        if _mode_state and _mode_state.get("session_id") in finished_ids:
+            _mode_state = None
     out = []
     for r in rows:
         s = _row(r)
@@ -152,15 +319,49 @@ def history(days: int = 7, now: Optional[float] = None, limit: int = 50) -> Dict
 
 def status(now: Optional[float] = None) -> Dict[str, Any]:
     now = time.time() if now is None else now
-    current = active(now)
-    today = history(1, now, limit=0)
-    base = {"todayMinutes": today["todayMinutes"], "todaySessions": today["completed"] + today["stopped"],
-            "serverTime": now}
-    if not current:
-        return {"active": False, "remainingSec": 0, "minutes": DEFAULT_MINUTES, "label": "", **base}
-    return {"active": True, "remainingSec": max(0, int(round(current["endsAt"] - now))),
-            "minutes": current["minutes"], "label": current["label"], "id": current["id"],
-            "startedAt": current["startedAt"], "endsAt": current["endsAt"], **base}
+    with _lock:
+        current = active(now)
+        today = history(1, now, limit=0)
+        base = {
+            "todayMinutes": today["todayMinutes"],
+            "todaySessions": today["completed"] + today["stopped"],
+            "distractionsCount": _distractions_count,
+            "deferredCount": len(_deferred_alerts),
+            "serverTime": now,
+        }
+        if not current:
+            return {
+                "active": False,
+                "paused": False,
+                "pauseRemainingSec": 0,
+                "remainingSec": 0,
+                "minutes": DEFAULT_MINUTES,
+                "label": "",
+                "startedAt": None,
+                "endsAt": None,
+                "cycle": 1,
+                "phase": "work",
+                "mode": "standard",
+                **base,
+            }
+        is_paused = bool(current.get("paused"))
+        pause_rem = int(current.get("pauseRemainingSec") or 0)
+        rem_sec = pause_rem if is_paused else max(0, int(round(current["endsAt"] - now)))
+        return {
+            "active": True,
+            "paused": is_paused,
+            "pauseRemainingSec": pause_rem,
+            "remainingSec": rem_sec,
+            "minutes": current["minutes"],
+            "label": current["label"],
+            "id": current["id"],
+            "startedAt": current["startedAt"],
+            "endsAt": current["endsAt"],
+            "cycle": int(current.get("cycle") or 1),
+            "phase": str(current.get("phase") or "work"),
+            "mode": str(current.get("mode") or "standard"),
+            **base,
+        }
 
 
 # ── What a session changes elsewhere ────────────────────────────────────
@@ -177,8 +378,9 @@ def configure(on_change: Callable[[bool], None]) -> None:
 def _changed(running: bool) -> None:
     try:
         _on_change(running)
-    except Exception:  # a broken hook must never lose the session itself
-        pass
+    except Exception as exc:  # a broken hook must never lose the session itself
+        import logging
+        logging.getLogger("kalki.focus").debug("focus hook error: %s", exc)
 
 
 # ── Spoken and typed commands ────────────────────────────────────────────
@@ -272,9 +474,37 @@ def history_route(body: Dict[str, Any]) -> Result:
 
 
 def start_route(body: Dict[str, Any]) -> Result:
+    body = body if isinstance(body, dict) else {}
+    mode = str(body.get("mode") or "standard").strip().lower()
+    phase = str(body.get("phase") or "work").strip().lower()
+    work_mins = body.get("workMinutes", body.get("work_minutes"))
+    break_mins = body.get("breakMinutes", body.get("break_minutes"))
+    cycle = body.get("cycle", 1)
+    if "minutes" in body:
+        minutes = body.get("minutes")
+    elif mode == "pomodoro":
+        try:
+            import config as cfg
+            default_work = getattr(cfg, "FOCUS_POMODORO_WORK_MINS", DEFAULT_MINUTES)
+            default_break = getattr(cfg, "FOCUS_POMODORO_BREAK_MINS", 5)
+        except Exception:
+            default_work, default_break = DEFAULT_MINUTES, 5
+        minutes = (break_mins if break_mins is not None else default_break) if phase == "break" else (
+            work_mins if work_mins is not None else default_work
+        )
+    else:
+        minutes = DEFAULT_MINUTES
     try:
-        session = start(body.get("minutes", DEFAULT_MINUTES), str(body.get("label") or ""))
-    except ValueError as exc:
+        session = start(
+            minutes,
+            str(body.get("label") or ""),
+            mode=mode,
+            work_minutes=work_mins,
+            break_minutes=break_mins,
+            cycle=int(cycle or 1),
+            phase=phase,
+        )
+    except (ValueError, TypeError) as exc:
         return {"ok": False, "error": str(exc)}, 400
     return {"ok": True, "session": session, **status()}, 200
 
@@ -284,5 +514,38 @@ def stop_route(body: Dict[str, Any]) -> Result:
     return {"ok": True, "stopped": ended, **status()}, 200
 
 
+def pause_route(body: Dict[str, Any]) -> Result:
+    session = pause()
+    if not session:
+        return {"ok": False, "error": "No active focus session to pause.", **status()}, 400
+    return {"ok": True, "session": session, **status()}, 200
+
+
+def resume_route(body: Dict[str, Any]) -> Result:
+    session = resume()
+    if not session:
+        return {"ok": False, "error": "No active focus session to resume.", **status()}, 400
+    return {"ok": True, "session": session, **status()}, 200
+
+
+def extend_route(body: Dict[str, Any]) -> Result:
+    body = body if isinstance(body, dict) else {}
+    mins = body.get("minutes", 5)
+    try:
+        session = extend(mins)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), **status()}, 400
+    if not session:
+        return {"ok": False, "error": "No active focus session to extend.", **status()}, 400
+    return {"ok": True, "session": session, **status()}, 200
+
+
 GET_ROUTES = {"/api/focus": status_route, "/api/focus/history": history_route}
-POST_ROUTES = {"/api/focus/start": start_route, "/api/focus/stop": stop_route, "/api/focus/history": history_route}
+POST_ROUTES = {
+    "/api/focus/start": start_route,
+    "/api/focus/stop": stop_route,
+    "/api/focus/pause": pause_route,
+    "/api/focus/resume": resume_route,
+    "/api/focus/extend": extend_route,
+    "/api/focus/history": history_route,
+}

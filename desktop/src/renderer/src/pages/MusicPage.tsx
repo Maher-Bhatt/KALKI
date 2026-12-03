@@ -4,31 +4,87 @@
  */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import {
-  AudioLines, Camera, ChevronDown, ChevronRight, Disc3, Link2, ListMusic,
-  Music2, Pause, Play, Plus, Radio, Search, SkipBack, SkipForward, Trash2, Volume2,
+  AudioLines, Camera, CheckCircle2, ChevronDown, ChevronRight, Disc3, Download,
+  HardDrive, Link2, ListMusic, Music2, Pause, Play, Plus, Radio, RefreshCw,
+  Search, SkipBack, SkipForward, Sparkles, ThumbsDown, ThumbsUp, Trash2, Volume2,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 
-interface TrackItem { id?: string; title: string; videoId: string; artist: string; thumbnail?: string | null }
+type FilterKey = 'all' | 'hindi' | 'intl' | 'offline'
+
+interface TrackItem {
+  id?: string
+  trackId?: string
+  title: string
+  videoId: string
+  artist: string
+  thumbnail?: string | null
+  region?: string
+  offline?: boolean
+}
+
+interface StationItem {
+  id: string
+  trackId?: string
+  videoId?: string
+  label: string
+  query?: string
+  tag?: string
+  region?: string
+  offline?: boolean
+}
+
+interface OfflinePack {
+  id: string
+  title: string
+  description?: string
+  region?: string
+  sizeMb?: number
+  trackCount?: number
+  bundled?: boolean
+  installed?: boolean
+}
+
 interface NowPlaying {
   status: string
   title: string
   artist: string
   thumbnail: string | null
   source: string
+  trackId?: string
   videoId?: string
+  offline?: boolean
+  region?: string
   queue?: TrackItem[]
   queueIndex?: number
 }
-interface Playlist { id: string; title: string; provider: string; sourceUrl?: string; tracks: TrackItem[] }
 
-const VIBES = [
-  { label: 'Lo-Fi Study', query: 'lofi hip hop beats', tag: 'Chill' },
-  { label: 'Upbeat Focus', query: 'upbeat focus electronic', tag: 'Energy' },
-  { label: 'Deep Synth', query: 'synthwave chill instrumental', tag: 'Focus' },
-  { label: 'Late Night Jazz', query: 'chill jazz piano', tag: 'Smooth' },
-  { label: 'Workout Drive', query: 'high energy workout mix', tag: 'Boost' },
+interface Playlist {
+  id: string
+  title: string
+  provider: string
+  sourceUrl?: string
+  tracks: TrackItem[]
+}
+
+const FILTER_PILLS: Array<{ key: FilterKey; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'hindi', label: 'Hindi & Indian' },
+  { key: 'intl', label: 'International' },
+  { key: 'offline', label: 'Offline Ready' },
+]
+
+const FALLBACK_STATIONS: StationItem[] = [
+  { id: 'lofi-study', trackId: 'radio:lofi-study', label: 'Lo-Fi Study', query: 'lofi hip hop beats', tag: 'Chill', region: 'intl', offline: true },
+  { id: 'hindi-lofi', trackId: 'radio:hindi-lofi', label: 'Hindi Lo-Fi', query: 'hindi lofi bollywood chill beats', tag: 'Hindi', region: 'hindi', offline: true },
+  { id: 'bollywood-gold', trackId: 'radio:bollywood-gold', label: 'Bollywood Gold', query: 'hindi evergreen bollywood hits', tag: 'Classics', region: 'hindi', offline: false },
+  { id: 'indian-indie', trackId: 'radio:indian-indie', label: 'Indie India', query: 'indian indie acoustic chill', tag: 'Indie', region: 'hindi', offline: false },
+  { id: 'classical-raga', trackId: 'radio:classical-raga', label: 'Sitar & Raga', query: 'indian classical instrumental sitar flute calm', tag: 'Focus', region: 'hindi', offline: true },
+  { id: 'upbeat-focus', trackId: 'radio:upbeat-focus', label: 'Upbeat Focus', query: 'upbeat focus electronic', tag: 'Energy', region: 'intl', offline: false },
+  { id: 'deep-synth', trackId: 'radio:deep-synth', label: 'Deep Synth', query: 'synthwave chill instrumental', tag: 'Focus', region: 'intl', offline: true },
+  { id: 'late-night-jazz', trackId: 'radio:late-night-jazz', label: 'Late Night Jazz', query: 'chill jazz piano', tag: 'Smooth', region: 'intl', offline: false },
+  { id: 'workout-drive', trackId: 'radio:workout-drive', label: 'Workout Drive', query: 'high energy workout mix', tag: 'Boost', region: 'intl', offline: false },
 ]
 
 const PLAYERS: Array<[string, string]> = [
@@ -37,6 +93,59 @@ const PLAYERS: Array<[string, string]> = [
   ['apple_music', 'Apple Music'],
   ['spotify', 'Spotify'],
 ]
+
+function normalizeRegion(region?: string): 'hindi' | 'intl' | null {
+  if (!region) return null
+  const r = region.trim().toLowerCase()
+  if (r === 'hindi' || r === 'indian' || r === 'in' || r.includes('hindi') || r.includes('india')) return 'hindi'
+  if (r === 'intl' || r === 'international' || r === 'global' || r === 'en' || r.includes('intl')) return 'intl'
+  return null
+}
+
+function isOfflineItem(item: { offline?: boolean; trackId?: string; id?: string }): boolean {
+  return Boolean(item.offline || item.trackId?.startsWith('local:') || item.id?.startsWith('local:'))
+}
+
+function resolveTrackId(tr: Pick<TrackItem, 'trackId' | 'id' | 'videoId'>): string {
+  if (tr.trackId) return tr.trackId
+  if (tr.id && (tr.id.includes(':') || !tr.videoId)) return tr.id
+  return ''
+}
+
+function trackKey(tr: Pick<TrackItem, 'trackId' | 'id' | 'videoId' | 'title'>): string {
+  return tr.trackId || tr.videoId || tr.id || tr.title
+}
+
+function filterStationList(list: StationItem[], filter: FilterKey): StationItem[] {
+  if (filter === 'all') return list
+  if (filter === 'offline') return list.filter((s) => isOfflineItem(s))
+  return list.filter((s) => normalizeRegion(s.region) === filter)
+}
+
+function TrackBadges({ region, offline, trackId }: { region?: string; offline?: boolean; trackId?: string }) {
+  const reg = normalizeRegion(region)
+  const isOff = Boolean(offline || trackId?.startsWith('local:'))
+  if (!reg && !isOff) return null
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      {isOff && (
+        <span className="rounded border border-ok/30 bg-ok/10 px-1.5 py-[1px] font-mono text-[9px] uppercase tracking-[0.08em] text-ok">
+          OFFLINE
+        </span>
+      )}
+      {reg === 'hindi' && (
+        <span className="rounded border border-fil/35 bg-fil/12 px-1.5 py-[1px] font-mono text-[9px] uppercase tracking-[0.08em] text-fil">
+          HINDI
+        </span>
+      )}
+      {reg === 'intl' && (
+        <span className="rounded border border-subtle bg-float/70 px-1.5 py-[1px] font-mono text-[9px] uppercase tracking-[0.08em] text-mut">
+          INTL
+        </span>
+      )}
+    </span>
+  )
+}
 
 function fmtTime(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00'
@@ -68,6 +177,18 @@ export function MusicPage() {
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [musicApp, setMusicApp] = useState<string>('auto')
+  const [filter, setFilter] = useState<FilterKey>('all')
+  const [stations, setStations] = useState<StationItem[]>(FALLBACK_STATIONS)
+  const [recommendations, setRecommendations] = useState<TrackItem[]>([])
+  const [loadingRecs, setLoadingRecs] = useState(false)
+  const [packsOpen, setPacksOpen] = useState(false)
+  const [packs, setPacks] = useState<OfflinePack[]>([])
+  const [starterReady, setStarterReady] = useState(true)
+  const [starterCount, setStarterCount] = useState<number | null>(null)
+  const [loadingPacks, setLoadingPacks] = useState(false)
+  const [downloadingPackId, setDownloadingPackId] = useState<string | null>(null)
+  const [packError, setPackError] = useState('')
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, 'like' | 'dislike'>>({})
   const [searchQuery, setSearchQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [searchResults, setSearchResults] = useState<TrackItem[]>([])
@@ -104,6 +225,107 @@ export function MusicPage() {
   useEffect(() => {
     void loadPlaylists()
   }, [loadPlaylists])
+
+  const loadStationsAndRecs = useCallback(async (activeFilter: FilterKey) => {
+    const regionParam = activeFilter === 'hindi' ? 'hindi' : activeFilter === 'intl' ? 'intl' : 'all'
+    const offlineParam = activeFilter === 'offline' ? 'true' : 'false'
+
+    // Keep immediate filtered fallback stations while fetching live backend catalog.
+    setStations(filterStationList(FALLBACK_STATIONS, activeFilter))
+
+    if (!ready) return
+    setLoadingRecs(true)
+    try {
+      const [stRes, recRes] = await Promise.all([
+        kalki().get<{ stations?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>>(
+          `/api/music/stations?region=${encodeURIComponent(regionParam)}&offlineOnly=${offlineParam}`,
+        ),
+        kalki().get<{ recommendations?: TrackItem[]; tracks?: TrackItem[] }>(
+          `/api/music/recommendations?region=${encodeURIComponent(regionParam)}${activeFilter === 'offline' ? '&offlineOnly=true' : ''}`,
+        ),
+      ])
+
+      if (stRes.ok) {
+        const rawList = Array.isArray(stRes.data)
+          ? stRes.data
+          : Array.isArray(stRes.data?.stations)
+            ? stRes.data.stations
+            : null
+        if (rawList && rawList.length > 0) {
+          const normalized: StationItem[] = rawList.map((raw, idx) => {
+            const id = String(raw.id || raw.trackId || `station-${idx}`)
+            const tid = typeof raw.trackId === 'string' ? raw.trackId : (id.includes(':') ? id : `radio:${id}`)
+            return {
+              id,
+              trackId: tid,
+              videoId: typeof raw.videoId === 'string' ? raw.videoId : undefined,
+              label: String(raw.label || raw.title || raw.name || 'Station'),
+              query: typeof raw.query === 'string' ? raw.query : undefined,
+              tag: typeof raw.tag === 'string' ? raw.tag : undefined,
+              region: typeof raw.region === 'string' ? raw.region : undefined,
+              offline: Boolean(raw.offline || tid.startsWith('local:')),
+            }
+          })
+          setStations(filterStationList(normalized, activeFilter))
+        }
+      }
+
+      if (recRes.ok) {
+        const recs = Array.isArray(recRes.data?.recommendations)
+          ? recRes.data.recommendations
+          : Array.isArray(recRes.data?.tracks)
+            ? recRes.data.tracks
+            : []
+        setRecommendations(recs)
+      }
+    } catch {
+      // Fall back gracefully to curated list.
+    } finally {
+      setLoadingRecs(false)
+    }
+  }, [ready])
+
+  useEffect(() => {
+    void loadStationsAndRecs(filter)
+  }, [filter, loadStationsAndRecs])
+
+  const loadPacks = useCallback(async () => {
+    if (!ready) return
+    setLoadingPacks(true)
+    setPackError('')
+    try {
+      const r = await kalki().get<{
+        ok?: boolean
+        starterPack?: { installed?: boolean; bundled?: boolean; trackCount?: number }
+        packs?: OfflinePack[]
+        error?: string
+      }>('/api/music/packs')
+      if (r.ok && r.data) {
+        if (r.data.starterPack) {
+          setStarterReady(Boolean(r.data.starterPack.installed ?? r.data.starterPack.bundled ?? true))
+          if (typeof r.data.starterPack.trackCount === 'number') setStarterCount(r.data.starterPack.trackCount)
+        }
+        if (Array.isArray(r.data.packs)) {
+          setPacks(r.data.packs)
+          const starter = r.data.packs.find((p) => p.bundled || p.id.includes('starter'))
+          if (starter && !r.data.starterPack) {
+            setStarterReady(Boolean(starter.installed || starter.bundled))
+            if (typeof starter.trackCount === 'number') setStarterCount(starter.trackCount)
+          }
+        }
+      } else if (r.status !== 404) {
+        setPackError(r.data?.error || 'Could not load offline packs.')
+      }
+    } catch {
+      setPackError('Could not reach offline packs service.')
+    } finally {
+      setLoadingPacks(false)
+    }
+  }, [ready])
+
+  useEffect(() => {
+    void loadPacks()
+  }, [loadPacks])
 
   useEffect(() => {
     if (!ready) return
@@ -203,32 +425,101 @@ export function MusicPage() {
     await refreshMedia()
   }
 
-  const playVibe = async (query: string, label: string) => {
-    await kalki().post('/api/music/play', { query })
+  const playStation = async (st: StationItem) => {
+    const tid = st.trackId || (st.id.includes(':') ? st.id : `radio:${st.id}`)
+    await kalki().post('/api/music/play', {
+      trackId: tid,
+      ...(st.videoId ? { videoId: st.videoId } : {}),
+      ...(st.query ? { query: st.query } : {}),
+      title: st.label,
+      ...(st.region ? { region: st.region } : {}),
+      ...(st.offline !== undefined ? { offline: st.offline } : {}),
+    })
     await refreshMedia()
-    flash(`Playing ${label}`)
+    flash(`Playing ${st.label}`)
   }
 
   const playTrack = async (tr: TrackItem) => {
+    const tid = resolveTrackId(tr)
     await kalki().post('/api/music/play', {
-      videoId: tr.videoId,
+      ...(tid ? { trackId: tid } : {}),
+      ...(tr.videoId ? { videoId: tr.videoId } : {}),
       title: tr.title,
       artist: tr.artist,
+      ...(tr.offline !== undefined ? { offline: tr.offline } : {}),
+      ...(tr.region ? { region: tr.region } : {}),
     })
     await refreshMedia()
     flash(`Playing ${tr.title}`)
   }
 
   const playPlaylist = async (pl: Playlist) => {
-    await kalki().post('/api/music/play', { playlistId: pl.id })
+    const firstTid = pl.tracks[0] ? resolveTrackId(pl.tracks[0]) : ''
+    await kalki().post('/api/music/play', {
+      playlistId: pl.id,
+      ...(firstTid ? { trackId: firstTid } : {}),
+    })
     await refreshMedia()
     flash(`Playing ${pl.title}`)
   }
 
+  const sendTrackFeedback = async (tr: TrackItem, kind: 'like' | 'dislike') => {
+    const key = trackKey(tr)
+    const current = feedbackMap[key]
+    const next = current === kind ? null : kind
+    setFeedbackMap((prev) => {
+      const updated = { ...prev }
+      if (next) updated[key] = next
+      else delete updated[key]
+      return updated
+    })
+    const tid = resolveTrackId(tr)
+    try {
+      await kalki().post('/api/music/feedback', {
+        ...(tid ? { trackId: tid } : {}),
+        ...(tr.videoId ? { videoId: tr.videoId } : {}),
+        title: tr.title,
+        artist: tr.artist,
+        ...(tr.region ? { region: tr.region } : {}),
+        event: next ?? 'unlike',
+      })
+    } catch {
+      // Telemetry failures must stay silent.
+    }
+  }
+
+  const downloadPack = async (pack: OfflinePack) => {
+    if (downloadingPackId) return
+    setDownloadingPackId(pack.id)
+    setPackError('')
+    try {
+      const r = await kalki().post<{ ok?: boolean; error?: string; packs?: OfflinePack[] }>(
+        '/api/music/packs/download',
+        { packId: pack.id, id: pack.id },
+      )
+      if (r.ok) {
+        if (Array.isArray(r.data?.packs)) {
+          setPacks(r.data.packs)
+        } else {
+          setPacks((prev) => prev.map((p) => (p.id === pack.id ? { ...p, installed: true } : p)))
+        }
+        flash(`Downloaded ${pack.title}`)
+      } else {
+        setPackError(r.data?.error || `Failed to download "${pack.title}".`)
+      }
+    } catch {
+      setPackError(`Network error downloading "${pack.title}".`)
+    } finally {
+      setDownloadingPackId(null)
+    }
+  }
+
   const saveSearchTrackToPlaylist = async (playlistId: string, tr: TrackItem) => {
+    const tid = resolveTrackId(tr)
     const r = await kalki().post<{ ok?: boolean; playlists?: Playlist[] }>('/api/music/playlists', {
       action: 'add_track',
       id: playlistId,
+      ...(tid ? { trackId: tid } : {}),
       query: tr.title,
       url: tr.videoId ? `https://www.youtube.com/watch?v=${tr.videoId}` : '',
     })
@@ -279,6 +570,7 @@ export function MusicPage() {
   const isPlaying = media?.status === 'Playing'
   const active = media && media.status !== 'NoMedia' && !!media.title && media.title !== 'Nothing playing'
   const queue = Array.isArray(media?.queue) ? media.queue : []
+  const downloadableCount = packs.filter((p) => !p.installed && !p.bundled).length
 
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
@@ -288,7 +580,7 @@ export function MusicPage() {
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="m-0 font-display text-[25px] font-semibold tracking-tight text-text">Music Studio</h1>
-            <p className="m-0 mt-0.5 text-[13px] text-mut">Instant built-in radio, song search, or hands-free Apple Music &amp; Spotify.</p>
+            <p className="m-0 mt-0.5 text-[13px] text-mut">Instant built-in radio, Hindi &amp; global discovery, offline packs, or Apple Music &amp; Spotify.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             {notice && <span className="surface-pill kl-toast-in rounded-full px-3 py-1 text-[12px] text-ok">{notice}</span>}
@@ -333,6 +625,7 @@ export function MusicPage() {
                 <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.15em] text-faint">
                   <span>{media?.source || 'KALKI Audio Engine'}</span>
                   <EqVisualizer active={isPlaying} />
+                  {active && <TrackBadges region={media?.region} offline={media?.offline} trackId={media?.trackId} />}
                 </div>
                 <div className="mt-1 truncate font-display text-[21px] font-semibold text-text">
                   {active ? media.title : 'Ready to play'}
@@ -363,7 +656,7 @@ export function MusicPage() {
               <button type="button" aria-label="Previous" onClick={() => void transport('/api/media/prev')}
                 className="kl-btn-press surface-pill grid size-9 place-items-center rounded-full text-t2"><SkipBack size={15} /></button>
               <button type="button" aria-label={isPlaying ? 'Pause' : 'Play'}
-                onClick={() => void (active ? transport(isPlaying ? '/api/media/pause' : '/api/media/play') : playVibe('lofi hip hop beats', 'Lo-Fi Study'))}
+                onClick={() => void (active ? transport(isPlaying ? '/api/media/pause' : '/api/media/play') : playStation(stations[0] || FALLBACK_STATIONS[0]))}
                 className="kl-btn-press grid size-11 place-items-center rounded-full bg-fil text-on-fil shadow-lg">
                 {isPlaying ? <Pause size={18} /> : <Play size={18} />}
               </button>
@@ -392,7 +685,7 @@ export function MusicPage() {
           )}
         </section>
 
-        {/* Search + Instant Vibe Stations */}
+        {/* Search + Region/Offline Filter Pills + Vibe Stations */}
         <div className="space-y-3">
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void searchSongs() }}>
             <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-inset px-3.5 py-2 focus-within:border-fil">
@@ -410,19 +703,150 @@ export function MusicPage() {
             </button>
           </form>
 
+          {/* Region & Offline Filter Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="tablist" aria-label="Music catalog filter" className="flex flex-wrap items-center gap-1.5">
+              {FILTER_PILLS.map((pill) => {
+                const selected = filter === pill.key
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setFilter(pill.key)}
+                    className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${
+                      selected
+                        ? 'bg-fil text-on-fil'
+                        : 'surface-pill text-mut hover:text-text'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Offline Packs Trigger */}
+            <button
+              type="button"
+              onClick={() => setPacksOpen((v) => !v)}
+              aria-expanded={packsOpen}
+              className="surface-pill inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] text-t2 hover:text-text"
+            >
+              <HardDrive size={12} className="text-fil" />
+              <span>Offline Packs</span>
+              <span className={`rounded px-1.5 py-[1px] font-mono text-[9.5px] uppercase ${
+                starterReady ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'
+              }`}>
+                {starterReady ? 'Starter Ready' : 'Not Bundled'}
+              </span>
+              {downloadableCount > 0 && (
+                <span className="font-mono text-[10px] text-fil">+{downloadableCount}</span>
+              )}
+              {packsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          </div>
+
+          {/* Collapsible Offline Packs Bar */}
+          {packsOpen && (
+            <section className="glass-card space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <HardDrive size={14} className="text-fil" />
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Offline Audio Packs</span>
+                  <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] uppercase ${
+                    starterReady
+                      ? 'border-ok/30 bg-ok/10 text-ok'
+                      : 'border-warn/30 bg-warn/10 text-warn'
+                  }`}>
+                    <CheckCircle2 size={10} />
+                    {starterReady
+                      ? `Starter Pack Bundled${starterCount !== null ? ` (${starterCount} tracks)` : ''}`
+                      : 'Starter Pack Unavailable'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadPacks()}
+                  disabled={loadingPacks}
+                  className="surface-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-mut hover:text-text disabled:opacity-50"
+                >
+                  <RefreshCw size={10} className={loadingPacks ? 'animate-spin' : ''} />
+                  Refresh
+                </button>
+              </div>
+
+              {packError && (
+                <div className="rounded-lg border border-dng/35 bg-dng/10 px-3 py-2 text-[12px] text-dng">
+                  {packError}
+                </div>
+              )}
+
+              {packs.length === 0 ? (
+                <div className="text-[12px] text-mut">
+                  {loadingPacks
+                    ? 'Checking available offline packs…'
+                    : 'Starter offline tracks are ready for zero-network playback. Additional downloadable packs will appear here when published.'}
+                </div>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {packs.map((pack) => {
+                    const readyOffline = Boolean(pack.bundled || pack.installed)
+                    const busy = downloadingPackId === pack.id
+                    return (
+                      <div key={pack.id} className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-inset/60 px-3 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-[12.5px] font-medium text-text">{pack.title}</span>
+                            <TrackBadges region={pack.region} offline={readyOffline} />
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-mut">
+                            {[
+                              pack.description,
+                              typeof pack.trackCount === 'number' ? `${pack.trackCount} tracks` : '',
+                              typeof pack.sizeMb === 'number' ? `${pack.sizeMb} MB` : '',
+                            ].filter(Boolean).join(' · ') || 'Offline audio pack'}
+                          </div>
+                        </div>
+                        {readyOffline ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ok/30 bg-ok/10 px-2.5 py-1 text-[11px] font-medium text-ok">
+                            <CheckCircle2 size={11} /> Ready
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingPackId)}
+                            onClick={() => void downloadPack(pack)}
+                            className="kl-btn-press inline-flex shrink-0 items-center gap-1 rounded-full bg-fil px-3 py-1 text-[11.5px] font-medium text-on-fil disabled:opacity-45"
+                          >
+                            <Download size={11} className={busy ? 'animate-bounce' : ''} />
+                            {busy ? 'Downloading…' : 'Download'}
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Stations Row */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-1 inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">
               <Radio size={11} className="text-fil" /> Stations
             </span>
-            {VIBES.map((v) => (
+            {stations.map((st) => (
               <button
-                key={v.label}
+                key={st.id}
                 type="button"
-                onClick={() => void playVibe(v.query, v.label)}
+                onClick={() => void playStation(st)}
                 className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] text-t2 hover:text-text"
               >
                 <AudioLines size={11} className="text-fil" />
-                <span>{v.label}</span>
+                <span>{st.label}</span>
+                <TrackBadges region={st.region} offline={st.offline} trackId={st.trackId} />
               </button>
             ))}
           </div>
@@ -436,8 +860,8 @@ export function MusicPage() {
               <button type="button" onClick={() => setSearchResults([])} className="text-[11.5px] text-mut hover:text-text">Clear</button>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              {searchResults.map((tr) => (
-                <div key={tr.videoId} className="flex items-center gap-3 rounded-xl bg-inset/60 p-2.5 hover:bg-float/50">
+              {searchResults.map((tr, i) => (
+                <div key={tr.trackId || tr.videoId || `${tr.title}-${i}`} className="flex items-center gap-3 rounded-xl bg-inset/60 p-2.5 hover:bg-float/50">
                   <button type="button" onClick={() => void playTrack(tr)} className="relative shrink-0 overflow-hidden rounded-lg">
                     {tr.thumbnail
                       ? <img src={tr.thumbnail} alt="" className="size-11 object-cover" />
@@ -447,7 +871,10 @@ export function MusicPage() {
                     </span>
                   </button>
                   <button type="button" onClick={() => void playTrack(tr)} className="min-w-0 flex-1 text-left">
-                    <div className="truncate text-[13px] font-medium text-text">{tr.title}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[13px] font-medium text-text">{tr.title}</span>
+                      <TrackBadges region={tr.region} offline={tr.offline} trackId={tr.trackId} />
+                    </div>
                     <div className="truncate text-[11.5px] text-mut">{tr.artist}</div>
                   </button>
                   {playlists[0] && (
@@ -460,6 +887,73 @@ export function MusicPage() {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {/* Personalized "For You" Recommendations */}
+        {(loadingRecs || recommendations.length > 0) && (
+          <section className="glass-card p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+                <Sparkles size={12} className="text-fil" /> For You
+              </div>
+              {loadingRecs && <span className="text-[11px] text-mut">Refreshing…</span>}
+            </div>
+            {recommendations.length === 0 ? (
+              <div className="py-3 text-[12px] text-mut">
+                Play tracks or tap Thumbs Up to build your personalized taste profile.
+              </div>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {recommendations.map((tr, i) => {
+                  const k = trackKey(tr)
+                  const fb = feedbackMap[k]
+                  return (
+                    <div key={k || i} className="flex items-center gap-2.5 rounded-xl bg-inset/60 p-2.5 hover:bg-float/50">
+                      <button
+                        type="button"
+                        onClick={() => void playTrack(tr)}
+                        className="surface-pill grid size-9 shrink-0 place-items-center rounded-lg text-fil hover:bg-fil hover:text-on-fil"
+                        aria-label={`Play ${tr.title}`}
+                      >
+                        <Play size={13} fill="currentColor" />
+                      </button>
+                      <button type="button" onClick={() => void playTrack(tr)} className="min-w-0 flex-1 text-left">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[12.5px] font-medium text-text">{tr.title}</span>
+                          <TrackBadges region={tr.region} offline={tr.offline} trackId={tr.trackId} />
+                        </div>
+                        <div className="truncate text-[11px] text-mut">{tr.artist}</div>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Like ${tr.title}`}
+                          aria-pressed={fb === 'like'}
+                          onClick={() => void sendTrackFeedback(tr, 'like')}
+                          className={`grid size-6 place-items-center rounded-full transition-colors ${
+                            fb === 'like' ? 'bg-fil/15 text-fil' : 'text-mut hover:bg-float hover:text-text'
+                          }`}
+                        >
+                          <ThumbsUp size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Dislike ${tr.title}`}
+                          aria-pressed={fb === 'dislike'}
+                          onClick={() => void sendTrackFeedback(tr, 'dislike')}
+                          className={`grid size-6 place-items-center rounded-full transition-colors ${
+                            fb === 'dislike' ? 'bg-dng/15 text-dng' : 'text-mut hover:bg-float hover:text-text'
+                          }`}
+                        >
+                          <ThumbsDown size={11} />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </section>
         )}
 
@@ -563,13 +1057,16 @@ export function MusicPage() {
                           {pl.tracks.length === 0 ? (
                             <div className="px-3 py-2.5 text-[12px] text-mut">Empty playlist.</div>
                           ) : pl.tracks.map((tr, i) => (
-                            <div key={tr.id || `${tr.videoId}-${i}`} className="flex items-center gap-2.5 px-3 py-2 hover:bg-float/35">
+                            <div key={tr.id || tr.trackId || `${tr.videoId}-${i}`} className="flex items-center gap-2.5 px-3 py-2 hover:bg-float/35">
                               <button type="button" onClick={() => void playTrack(tr)}
                                 className="surface-pill grid size-6 shrink-0 place-items-center rounded-full text-t2 hover:bg-fil hover:text-on-fil" aria-label={`Play ${tr.title}`}>
                                 <Play size={10} />
                               </button>
                               <button type="button" onClick={() => void playTrack(tr)} className="min-w-0 flex-1 text-left">
-                                <div className="truncate text-[12.5px] text-text">{tr.title}</div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate text-[12.5px] text-text">{tr.title}</span>
+                                  <TrackBadges region={tr.region} offline={tr.offline} trackId={tr.trackId} />
+                                </div>
                                 <div className="truncate text-[10.5px] text-mut">{tr.artist}</div>
                               </button>
                               {tr.id && (
@@ -599,17 +1096,54 @@ export function MusicPage() {
               <div className="scroll-quiet max-h-[260px] space-y-1.5 overflow-y-auto pr-1">
                 {queue.map((qItem, idx) => {
                   const isCurrent = idx === media?.queueIndex
+                  const k = trackKey(qItem)
+                  const fb = feedbackMap[k]
                   return (
-                    <button key={`${qItem.videoId}-${idx}`} type="button" onClick={() => void playTrack(qItem)}
-                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors ${
+                    <div
+                      key={`${k}-${idx}`}
+                      className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] transition-colors ${
                         isCurrent ? 'bg-fil/18 text-text' : 'hover:bg-float/45 text-mut hover:text-text'
-                      }`}>
-                      <span className="w-4 font-mono text-[10px] opacity-65">{idx + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium">{qItem.title}</div>
-                        <div className="truncate text-[10.5px] opacity-65">{qItem.artist}</div>
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void playTrack(qItem)}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                      >
+                        <span className="w-4 shrink-0 font-mono text-[10px] opacity-65">{idx + 1}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-medium">{qItem.title}</span>
+                            <TrackBadges region={qItem.region} offline={qItem.offline} trackId={qItem.trackId} />
+                          </div>
+                          <div className="truncate text-[10.5px] opacity-65">{qItem.artist}</div>
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Like ${qItem.title}`}
+                          aria-pressed={fb === 'like'}
+                          onClick={() => void sendTrackFeedback(qItem, 'like')}
+                          className={`grid size-6 place-items-center rounded-full transition-colors ${
+                            fb === 'like' ? 'bg-fil/15 text-fil' : 'text-mut hover:bg-float hover:text-text'
+                          }`}
+                        >
+                          <ThumbsUp size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Dislike ${qItem.title}`}
+                          aria-pressed={fb === 'dislike'}
+                          onClick={() => void sendTrackFeedback(qItem, 'dislike')}
+                          className={`grid size-6 place-items-center rounded-full transition-colors ${
+                            fb === 'dislike' ? 'bg-dng/15 text-dng' : 'text-mut hover:bg-float hover:text-text'
+                          }`}
+                        >
+                          <ThumbsDown size={11} />
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   )
                 })}
               </div>

@@ -10,11 +10,11 @@ import {
   AudioLines, Bug, CalendarDays, ChevronRight, Code2, Cpu, FileText,
   Maximize2, MessageSquare, Mic, MicOff, MoreVertical, Music2, Pause, Play,
   RotateCw, Search, Settings, SkipBack, SkipForward, Square, SquarePen,
-  Target, Trash2, Volume2, VolumeX, Zap,
+  Target, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import { IDLE_VOICE, kalki, type BugDashboardData, type Prefs, type VoiceState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
-import { useStore, type ThreadSummary } from '@/state/store'
+import { computeFocusRemainingSec, useStore, type ThreadSummary } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { BrandMark } from '@/components/BrandMark'
@@ -24,12 +24,53 @@ import type { Page } from '@/components/Shell'
 
 interface NowPlaying { status: string; title: string; artist: string; thumbnail: string | null; source: string }
 
-function greeting(): string {
+type TimeBucket = 'night' | 'morning' | 'afternoon' | 'evening'
+type PersonaKey = 'buddy' | 'savage' | 'calm'
+
+const HERO_GREETINGS: Record<string, Record<PersonaKey, Record<TimeBucket, string>>> = {
+  en: {
+    buddy: { night: 'Up late', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening' },
+    calm: { night: 'Quiet night', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' },
+    savage: { night: 'Still awake', morning: 'Lock in', afternoon: 'Back at it', evening: 'Evening grind' },
+  },
+  'hi-Latn': {
+    buddy: { night: 'Late night chal raha hai', morning: 'Suprabhat', afternoon: 'Kya scene hai', evening: 'Shubh sandhya' },
+    calm: { night: 'Shaant raat', morning: 'Suprabhat', afternoon: 'Namaste', evening: 'Shubh sandhya' },
+    savage: { night: 'Abhi bhi jaag rahe ho', morning: 'Utho aur phodo', afternoon: 'Kaam pe lago', evening: 'Shaam ka grind' },
+  },
+  'hi-IN': {
+    buddy: { night: 'देर रात तक काम', morning: 'सुप्रभात', afternoon: 'नमस्ते', evening: 'शुभ संध्या' },
+    calm: { night: 'शांत रात्रि', morning: 'सुप्रभात', afternoon: 'नमस्ते', evening: 'शुभ संध्या' },
+    savage: { night: 'अभी भी जाग रहे हो', morning: 'उठो, कमाल करते हैं', afternoon: 'अब काम पर लगो', evening: 'शाम की रफ़्तार' },
+  },
+  'es-ES': {
+    buddy: { night: 'Trasnochando', morning: 'Buenos días', afternoon: 'Buenas tardes', evening: 'Buenas noches' },
+    calm: { night: 'Noche tranquila', morning: 'Buenos días', afternoon: 'Buenas tardes', evening: 'Buenas noches' },
+    savage: { night: '¿Aún despierto?', morning: 'A por todas', afternoon: 'Sin excusas', evening: 'Turno nocturno' },
+  },
+  'fr-FR': {
+    buddy: { night: 'Nuit tardive', morning: 'Bonjour', afternoon: 'Bon après-midi', evening: 'Bonsoir' },
+    calm: { night: 'Nuit calme', morning: 'Bonjour', afternoon: 'Bon après-midi', evening: 'Bonsoir' },
+    savage: { night: 'Toujours debout', morning: 'En piste', afternoon: 'On accélère', evening: 'Session du soir' },
+  },
+  'de-DE': {
+    buddy: { night: 'Noch wach', morning: 'Guten Morgen', afternoon: 'Guten Tag', evening: 'Guten Abend' },
+    calm: { night: 'Ruhige Nacht', morning: 'Guten Morgen', afternoon: 'Guten Tag', evening: 'Guten Abend' },
+    savage: { night: 'Immer noch wach', morning: 'Vollgas', afternoon: 'Weiter geht’s', evening: 'Abend-Sprint' },
+  },
+  'ja-JP': {
+    buddy: { night: '夜更かし中', morning: 'おはようございます', afternoon: 'こんにちは', evening: 'こんばんは' },
+    calm: { night: '静かな夜', morning: 'おはようございます', afternoon: 'こんにちは', evening: 'こんばんは' },
+    savage: { night: 'まだ起きてるの', morning: 'さあ行くぞ', afternoon: '集中タイム', evening: '夜のラストスパート' },
+  },
+}
+
+function greeting(sttLanguage?: string, persona?: string): string {
   const h = new Date().getHours()
-  if (h < 5) return 'Up late'
-  if (h < 12) return 'Good morning'
-  if (h < 17) return 'Good afternoon'
-  return 'Good evening'
+  const bucket: TimeBucket = h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'
+  const p: PersonaKey = persona === 'savage' ? 'savage' : persona === 'calm' ? 'calm' : 'buddy'
+  const lang = sttLanguage && sttLanguage in HERO_GREETINGS ? sttLanguage : 'en'
+  return HERO_GREETINGS[lang][p][bucket]
 }
 
 function relativeTime(ts?: number): string {
@@ -103,6 +144,11 @@ function Cards({
 }) {
   const status = useStore((s) => s.status)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
+  const focusServerOffsetSec = useStore((s) => s.focusServerOffsetSec)
+  const startFocus = useStore((s) => s.startFocus)
+  const pauseFocus = useStore((s) => s.pauseFocus)
+  const resumeFocus = useStore((s) => s.resumeFocus)
+  const stopFocus = useStore((s) => s.stopFocus)
   const [media, setMedia] = useState<NowPlaying | null>(null)
 
   const refreshMedia = async () => {
@@ -125,18 +171,36 @@ function Cards({
   const focus = status?.focus
   const next = status?.todayEvents?.[0]
   const playing = media && media.status !== 'NoMedia'
-  const [liveRemaining, setLiveRemaining] = useState<number>(focus?.remainingSec ?? 0)
+  const [liveRemaining, setLiveRemaining] = useState<number>(() =>
+    computeFocusRemainingSec(focus, focusServerOffsetSec),
+  )
 
   useEffect(() => {
-    setLiveRemaining(focus?.remainingSec ?? 0)
-    if (!focus?.active) return
-    const id = setInterval(() => {
-      setLiveRemaining((s) => Math.max(0, s - 1))
-    }, 1000)
+    const syncRemaining = () => {
+      setLiveRemaining(computeFocusRemainingSec(focus, focusServerOffsetSec))
+    }
+    syncRemaining()
+    if (!focus?.active || focus?.paused) return
+    const id = setInterval(syncRemaining, 500)
     return () => clearInterval(id)
-  }, [focus?.active, focus?.remainingSec])
+  }, [
+    focus,
+    focus?.active,
+    focus?.paused,
+    focus?.endsAt,
+    focus?.pauseRemainingSec,
+    focus?.remainingSec,
+    focusServerOffsetSec,
+  ])
 
   const mins = (s = 0) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+  const focusSubtitle = focus?.active
+    ? focus.paused
+      ? (focus.mode === 'pomodoro' ? `Paused · C${focus.cycle ?? 1}` : 'Paused')
+      : focus.mode === 'pomodoro'
+        ? `Cycle ${focus.cycle ?? 1} · ${focus.phase === 'break' ? 'Break' : 'Work'}`
+        : (focus.label || 'In focus')
+    : 'Deep work session'
 
   return (
     <div className="kl-card-grid grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -158,25 +222,54 @@ function Cards({
         </div>
 
         <div className="my-2 flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="font-mono text-[26px] font-semibold leading-none tracking-tight text-text tabular-nums">
               {focus?.active ? mins(liveRemaining) : '25:00'}
             </div>
-            <div className="mt-1.5 text-[11.5px] text-mut">
-              {focus?.active ? 'In focus · tap to pause' : 'Deep work session'}
+            <div className="mt-1.5 truncate text-[11.5px] text-mut">
+              {focusSubtitle}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              play('tick')
-              void kalki().post(focus?.active ? '/api/focus/stop' : '/api/focus/start', focus?.active ? {} : { minutes: 25 })
-            }}
-            aria-label={focus?.active ? 'Stop focus session' : 'Start 25-minute focus session'}
-            className="kl-btn-press grid size-9 shrink-0 place-items-center rounded-full border border-fil/45 bg-fil/15 text-fil hover:bg-fil/25"
-          >
-            {focus?.active ? <Pause size={14} /> : <Play size={14} className="translate-x-[0.5px]" />}
-          </button>
+          {focus?.active ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  play('tick')
+                  void (focus.paused ? resumeFocus() : pauseFocus())
+                }}
+                aria-label={focus.paused ? 'Resume focus session' : 'Pause focus session'}
+                title={focus.paused ? 'Resume' : 'Pause'}
+                className="kl-btn-press grid size-8 place-items-center rounded-full border border-fil/45 bg-fil/15 text-fil hover:bg-fil/25"
+              >
+                {focus.paused ? <Play size={13} className="translate-x-[0.5px]" /> : <Pause size={13} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  play('tick')
+                  void stopFocus()
+                }}
+                aria-label="Stop focus session"
+                title="Stop focus"
+                className="kl-btn-press grid size-8 place-items-center rounded-full border border-dng/35 bg-dng/12 text-dng hover:bg-dng/22"
+              >
+                <Square size={11} fill="currentColor" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                play('tick')
+                void startFocus(25)
+              }}
+              aria-label="Start 25-minute focus session"
+              className="kl-btn-press grid size-9 shrink-0 place-items-center rounded-full border border-fil/45 bg-fil/15 text-fil hover:bg-fil/25"
+            >
+              <Play size={14} className="translate-x-[0.5px]" />
+            </button>
+          )}
         </div>
       </BentoCard>
 
@@ -330,6 +423,8 @@ export function Home({
   const streaming = useStore((s) => !!s.streamingId)
   const hasMessages = messages.length > 0
   const greetingLine = useStore((s) => s.startupGreeting)
+  const focusNudge = useStore((s) => s.focusNudge)
+  const dismissFocusNudge = useStore((s) => s.dismissFocusNudge)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [voiceDrawer, setVoiceDrawer] = useState(false)
@@ -613,13 +708,33 @@ export function Home({
               </div>
               <div>
                 <h1 className="m-0 font-display text-[28px] font-semibold tracking-tight text-text leading-tight">
-                  {greeting()}{name ? `, ${name}.` : '.'}
+                  {greeting(status?.sttLanguage, status?.persona || (status?.roastMode ? 'savage' : 'buddy'))}{name ? `, ${name}.` : '.'}
                 </h1>
                 <p className="m-0 mt-0.5 text-[14px] text-mut">
                   {greetingLine || 'What are we working on today?'}
                 </p>
               </div>
             </div>
+
+            {focusNudge && (
+              <div role="status" className="glass-card kl-popover-in flex items-center justify-between gap-3 border border-warn/35 bg-warn/10 px-4 py-2.5 text-[12.5px] text-t2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Target size={14} className="shrink-0 text-warn" aria-hidden="true" />
+                  <span className="truncate">
+                    {focusNudge.app ? <strong className="text-text">{focusNudge.app}: </strong> : null}
+                    {focusNudge.message}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissFocusNudge}
+                  aria-label="Dismiss focus nudge"
+                  className="grid size-6 shrink-0 place-items-center rounded-full text-mut hover:bg-overlay hover:text-text"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
 
             {/* Hero Command Composer */}
             <Composer hero talkLabel={talkLabel} listening={voice.phase === 'listening'} />

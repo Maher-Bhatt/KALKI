@@ -119,6 +119,12 @@ def _app_names(value: Any) -> List[str]:
     return sorted({v.strip().lower() for v in value})[:200]
 
 
+def _vip_senders(value: Any) -> List[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) and 0 < len(v.strip()) <= 255 for v in value):
+        raise SettingError("must be a list of email addresses or sender domains")
+    return sorted({v.strip().lower() for v in value})[:200]
+
+
 def _phrases(value: Any) -> List[str]:
     if not isinstance(value, list) or not value or not all(isinstance(v, str) and v.strip() for v in value):
         raise SettingError("must be a list of phrases")
@@ -235,17 +241,26 @@ SCHEMA: Dict[str, Spec] = {
     "SCREEN_TIME_ENABLED": Spec(_bool, False),
     "SCREEN_TIME_EXCLUDED": Spec(_app_names, []),
     "SCREEN_TIME_RETENTION_DAYS": Spec(_number(int, 1, 365), 30),
+    # Focus / Pomodoro.
+    "FOCUS_DND_ENABLED": Spec(_bool, True),
+    "FOCUS_DISTRACTION_APPS": Spec(_app_names, []),
+    "FOCUS_POMODORO_WORK_MINS": Spec(_number(int, 1, 240), 25),
+    "FOCUS_POMODORO_BREAK_MINS": Spec(_number(int, 1, 60), 5),
     # Daily briefing.
     "BRIEFING_SECTIONS": Spec(_subset("calendar", "reminders", "tasks", "mail", "sites", "screen_time", "weather"),
                               ["calendar", "reminders", "tasks", "weather"]),
     "BRIEFING_ON_START": Spec(_bool, True),
     # Mail and integrations.
     "EMAIL_ADDRESS": Spec(_text(320), ""),
+    "EMAIL_VIP_SENDERS": Spec(_vip_senders, []),
     "IMAP_SERVER": Spec(_text(255), "imap.gmail.com"),
     "IMAP_PORT": Spec(_number(int, 1, 65535), 993),
+    "SMTP_SERVER": Spec(_text(255), ""),
+    "SMTP_PORT": Spec(_number(int, 1, 65535), 587),
     "GOOGLE_PROJECT_ID": Spec(_text(100)),
     "ICAL_FEED_URL": Spec(_optional_url("http", "https"), ""),
     "MUSIC_APP": Spec(_choice("auto", "spotify", "apple_music", "youtube"), "auto"),
+    "MUSIC_HISTORY_ENABLED": Spec(_bool, True),
     "SPOTIFY_REDIRECT_URI": Spec(_url("http", "https"), "http://127.0.0.1:8889/callback"),
     "DISCORD_CLIENT_ID": Spec(_text(80), ""),
     "DISCORD_DEFAULT_GUILD_ID": Spec(_text(80), ""),
@@ -260,6 +275,7 @@ SCHEMA: Dict[str, Spec] = {
     "BATTERY_CRITICAL_PCT": Spec(_PERCENT, 10),
     "RAM_HIGH_PCT": Spec(_PERCENT, 90),
     "CPU_HIGH_PCT": Spec(_PERCENT, 95),
+    "DISK_LOW_GB": Spec(_number(int, 1, 500), 5),
     "NOTIFY_REMINDER_SOUND": Spec(_bool, True),
     "NOTIFY_REMINDER_SPEAK": Spec(_bool, True),
     "NOTIFY_CALENDAR_SOUND": Spec(_bool, True),
@@ -270,6 +286,12 @@ SCHEMA: Dict[str, Spec] = {
     "NOTIFY_SECURITY_SPEAK": Spec(_bool, True),
     "NOTIFY_SYSTEM_SOUND": Spec(_bool, True),
     "NOTIFY_SYSTEM_SPEAK": Spec(_bool, False),
+    "NOTIFY_EMAIL_SOUND": Spec(_bool, True),
+    "NOTIFY_EMAIL_SPEAK": Spec(_bool, True),
+    "NOTIFY_FOCUS_SOUND": Spec(_bool, True),
+    "NOTIFY_FOCUS_SPEAK": Spec(_bool, True),
+    "NOTIFY_WATCHDOG_SOUND": Spec(_bool, True),
+    "NOTIFY_WATCHDOG_SPEAK": Spec(_bool, True),
     "QUIET_HOURS_ENABLED": Spec(_bool, False),
     "QUIET_HOURS_START": Spec(_text(5), "22:30"),
     "QUIET_HOURS_END": Spec(_text(5), "07:30"),

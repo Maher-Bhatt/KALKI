@@ -5,7 +5,7 @@ Copy everything below the line into Antigravity, opened on the folder `E:\KALKI-
 ---
 
 You are taking over development of **KALKI v2** in `E:\KALKI-main` (git branch
-`main`, remote `github.com/Maher-Bhatt/KALKI`). Read `docs/HANDBOOK.md` first for current status (`v2.0.0-beta.11`), architecture, and the ordered Next list. Continue cleanly from there.
+`main`, remote `github.com/Maher-Bhatt/KALKI`). Read `docs/HANDBOOK.md` first for current status (`v2.0.0-beta.12`), architecture, and the ordered Next list. Continue cleanly from there.
 
 ## 0. Read first (in this order, before touching anything)
 1. `docs/HANDBOOK.md` — the single source of truth: architecture, design rules, behaviour

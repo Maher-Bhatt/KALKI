@@ -273,9 +273,38 @@ def gmail_summary_payload() -> Dict[str, Any]:
         return {"ok": False, "connected": False, "needsConfig": True, "error": "Connect Gmail via App Password or Google OAuth in Integrations."}
     if imap_ok:
         inbox = mailmod.check_inbox(limit=10, only_unread=False)
-        return {"ok": bool(inbox.get("ok")), "connected": bool(inbox.get("ok")), "mode": "imap_smtp", "messages": inbox.get("emails", []), "error": inbox.get("error", "")}
-    summary = gcal.gmail_summary(5)
-    return {"ok": True, "connected": True, "mode": "oauth_readonly", "summary": summary, "messages": []}
+        ok = bool(inbox.get("ok", "error" not in inbox))
+        if ok or not oauth_ok:
+            return {
+                "ok": ok,
+                "connected": ok,
+                "mode": "imap_smtp",
+                "messages": inbox.get("emails", []),
+                "count": inbox.get("count", len(inbox.get("emails", []))),
+                "error": inbox.get("error", ""),
+            }
+    res = gcal.gmail_important_unread(limit=10)
+    if isinstance(res, dict) and "error" in res:
+        return {"ok": False, "connected": False, "mode": "oauth_readonly", "messages": [], "error": res["error"]}
+    emails = (res or {}).get("emails", []) if isinstance(res, dict) else []
+    if emails:
+        parts = []
+        for e in emails[:4]:
+            sender = (e.get("from", "").split("<")[0].strip().strip('"')[:30] or e.get("from", "")[:30])
+            subj = e.get("subject", "")[:60]
+            marker = "! " if e.get("important") else ""
+            parts.append(f"{marker}from {sender}: {subj}")
+        summary = (f"{len(emails)} important unread. " + "; ".join(parts) + ".")[:600]
+    else:
+        summary = gcal.gmail_summary(5)
+    return {
+        "ok": True,
+        "connected": True,
+        "mode": "oauth_readonly",
+        "summary": summary,
+        "messages": emails,
+        "count": (res or {}).get("count", len(emails)),
+    }
 
 
 # ── Unified Status / Actions ───────────────────────────────────────────────────
@@ -320,8 +349,13 @@ def all_integrations_status() -> Dict[str, Any]:
     return {"ok": True, "integrations": items}
 
 
-def test_integration(provider_id: str) -> Dict[str, Any]:
+def _normalize_provider_id(provider_id: str) -> str:
     pid = str(provider_id or "").lower().strip()
+    return "gmail" if pid == "email" else pid
+
+
+def test_integration(provider_id: str) -> Dict[str, Any]:
+    pid = _normalize_provider_id(provider_id)
     if pid == "discord":
         return discord_test()
     if pid == "telegram":
@@ -354,13 +388,13 @@ def test_integration(provider_id: str) -> Dict[str, Any]:
 
 
 def toggle_integration(provider_id: str, enabled: bool) -> Dict[str, Any]:
-    pid = str(provider_id or "").lower().strip()
+    pid = _normalize_provider_id(provider_id)
     save_state(pid, enabled=enabled)
     return {"ok": True, "id": pid, "enabled": enabled}
 
 
 def disconnect_integration(provider_id: str) -> Dict[str, Any]:
-    pid = str(provider_id or "").lower().strip()
+    pid = _normalize_provider_id(provider_id)
     key_map = {
         "discord": ["DISCORD_BOT_TOKEN", "DISCORD_WEBHOOK_URL"],
         "telegram": ["TELEGRAM_BOT_TOKEN"],

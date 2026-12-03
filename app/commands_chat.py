@@ -114,58 +114,76 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
         hr = datetime.now().hour if hour is None else hour
         part = "Good morning" if 5 <= hr < 12 else "Good afternoon" if 12 <= hr < 17 else "Good evening" if 17 <= hr < 22 else "Hello"
         title_suffix = f", {_title()}" if _title() else ""
-        if _lang == "hi-Latn" and not _title():
+        if _lang == "hi-Latn":
             pools = {
-                "savage": ["Haan bol bhai — kya kaam todna hai abhi?", "System full power pe hai. Seedha bata kya scene hai."],
-                "calm": ["Namaste. Aaram se batao, kya madad karun?"],
-                "buddy": ["Namaste! Sab badhiya — aaj kya karna hai?"],
+                "savage": [
+                    f"Haan bol{title_suffix or ' bhai'} — kya kaam todna hai abhi?",
+                    f"System full power pe hai{title_suffix}. Seedha bata kya scene hai.",
+                ],
+                "calm": [f"Namaste{title_suffix}. Aaram se batao, kya madad karun?"],
+                "buddy": [f"Namaste{title_suffix}! Sab badhiya — aaj kya karna hai?"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
-        if _lang == "hi-IN" and not _title():
+        if _lang == "hi-IN":
             pools = {
-                "savage": ["बोलो, अब कौन सा बड़ा काम निपटाना है?", "पूरी ताकत से तैयार हूँ। सीधे मुद्दे पर आओ।"],
-                "calm": ["नमस्ते। बताइए, अभी किस चीज़ में मदद चाहिए?"],
-                "buddy": ["नमस्ते! सब तैयार है — बताओ आज क्या करें?"],
+                "savage": [
+                    f"बोलो{title_suffix}, अब कौन सा बड़ा काम निपटाना है?",
+                    f"पूरी ताकत से तैयार हूँ{title_suffix}। सीधे मुद्दे पर आओ।",
+                ],
+                "calm": [f"नमस्ते{title_suffix}। बताइए, अभी किस चीज़ में मदद चाहिए?"],
+                "buddy": [f"नमस्ते{title_suffix}! सब तैयार है — बताओ आज क्या करें?"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
-        if _lang == "es-ES" and not _title():
+        if _lang == "es-ES":
             pools = {
-                "savage": ["Dime, ¿qué rompemos o arreglamos hoy?", "Motores al cien. Suelta lo que necesitas."],
-                "calm": ["Hola. Todo listo, dime cuando quieras."],
-                "buddy": ["¡Hola! Todo listo por aquí — ¿qué hacemos?"],
+                "savage": [
+                    f"Dime{title_suffix}, ¿qué rompemos o arreglamos hoy?",
+                    f"Motores al cien{title_suffix}. Suelta lo que necesitas.",
+                ],
+                "calm": [f"Hola{title_suffix}. Todo listo, dime cuando quieras."],
+                "buddy": [f"¡Hola{title_suffix}! Todo listo por aquí — ¿qué hacemos?"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
-        if _lang == "fr-FR" and not _title():
+        if _lang == "fr-FR":
             pools = {
-                "savage": ["Balance, on règle quoi maintenant ?", "Prêt et affûté. Vas-y, c'est quoi le plan ?"],
-                "calm": ["Bonjour. Tout est calme, dis-moi ce qu'il te faut."],
-                "buddy": ["Salut ! Je suis là — par quoi on commence ?"],
+                "savage": [
+                    f"Balance{title_suffix}, on règle quoi maintenant ?",
+                    f"Prêt et affûté{title_suffix}. Vas-y, c'est quoi le plan ?",
+                ],
+                "calm": [f"Bonjour{title_suffix}. Tout est calme, dis-moi ce qu'il te faut."],
+                "buddy": [f"Salut{title_suffix} ! Je suis là — par quoi on commence ?"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
-        if _lang == "de-DE" and not _title():
+        if _lang == "de-DE":
             pools = {
-                "savage": ["Ansage bitte — was liefern wir jetzt ab?", "System scharf. Raus mit dem Plan."],
-                "calm": ["Hallo. Alles ruhig und bereit, sag Bescheid."],
-                "buddy": ["Hallo! Alles startklar — worum kümmern wir uns?"],
+                "savage": [
+                    f"Ansage bitte{title_suffix} — was liefern wir jetzt ab?",
+                    f"System scharf{title_suffix}. Raus mit dem Plan.",
+                ],
+                "calm": [f"Hallo{title_suffix}. Alles ruhig und bereit, sag Bescheid."],
+                "buddy": [f"Hallo{title_suffix}! Alles startklar — worum kümmern wir uns?"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
-        if _lang == "ja-JP" and not _title():
+        if _lang == "ja-JP":
             pools = {
-                "savage": ["おう、準備は万端だ。次はどれを片付ける？", "キレキレで待機中だぞ。用件を言え。"],
-                "calm": ["こんにちは。落ち着いて対応できますよ。"],
-                "buddy": ["こんにちは！準備OKだよ、何から始めようか？"],
+                "savage": [
+                    f"おう{title_suffix}、準備は万端だ。次はどれを片付ける？",
+                    f"キレキレで待機中だぞ{title_suffix}。用件を言え。",
+                ],
+                "calm": [f"こんにちは{title_suffix}。落ち着いて対応できますよ。"],
+                "buddy": [f"こんにちは{title_suffix}！準備OKだよ、何から始めようか？"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
         if _mood == "savage":
             tails = [
                 f"Engine's running hot{title_suffix} — drop the hard work.",
                 f"Took you long enough{title_suffix}. What are we shipping or un-breaking right now?",
-                "Talk to me. Let's make this quick and dangerous.",
+                "Talk to me. Let's make this quick and sharp.",
             ]
         elif _mood == "calm":
             tails = [
                 "Calm and ready whenever you need me.",
-                "Good to hear from you. How can I help?",
+                "Good to hear from you. What do you need?",
             ]
         else:
             tails = [
@@ -178,16 +196,22 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
         title_tail = f", {_title()}" if _title() else ""
         if _lang == "hi-Latn":
             pools = {
-                "savage": ["Tere browser tabs ki halat dekh ke bhi zinda hoon — bol kya kaam hai?", "Full swag mein hoon bhai. Tu apna scene bata."],
-                "calm": ["Sab shaant aur theek hai. Tum batao, kya help karun?"],
-                "buddy": ["Bilkul mast hoon! Tum batao, kya chal raha hai?"],
+                "savage": [
+                    f"Tere browser tabs ki halat dekh ke bhi zinda hoon{title_tail} — bol kya kaam hai?",
+                    f"Full swag mein hoon{title_tail or ' bhai'}. Tu apna scene bata.",
+                ],
+                "calm": [f"Sab shaant aur theek hai{title_tail}. Tum batao, kya help karun?"],
+                "buddy": [f"Bilkul mast hoon{title_tail}! Tum batao, kya chal raha hai?"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
         if _lang == "hi-IN":
             pools = {
-                "savage": ["मस्त और तेज़ चल रहा हूँ — अब बताओ क्या काम अटका है?", "बिल्कुल सेट हूँ। तुम सीधे मुद्दे की बात बताओ।"],
-                "calm": ["सब शांत और सही चल रहा है। बताइए, क्या मदद करूँ?"],
-                "buddy": ["बिल्कुल बढ़िया हूँ! बताओ अभी क्या चल रहा है?"],
+                "savage": [
+                    f"मस्त और तेज़ चल रहा हूँ{title_tail} — अब बताओ क्या काम अटका है?",
+                    f"बिल्कुल सेट हूँ{title_tail}। तुम सीधे मुद्दे की बात बताओ।",
+                ],
+                "calm": [f"सब शांत और सही चल रहा है{title_tail}। बताइए, क्या मदद करूँ?"],
+                "buddy": [f"बिल्कुल बढ़िया हूँ{title_tail}! बताओ अभी क्या चल रहा है?"],
             }
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
         if _mood == "savage":
@@ -202,16 +226,48 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
         else:
             lines = [
                 f"All good here. What do you need{title_tail}?",
-                "Doing well, and ready to help. What's next?",
+                "Doing well, and ready to dive in. What's next?",
             ]
         return spice(random.choice(lines))
     if norm in _HELP:
         names = [n.replace("_", " ") for n in tools][:6]
+        mode_list = list(modes)
+        if _lang == "hi-Latn":
+            if _mood == "savage":
+                parts = ["Tasks, reminders, notes, calendar, mail, music, screen vision aur Windows controls — sab bina natak ke handle karta hoon."]
+                if names:
+                    parts.append(f"Abhi active tools: {', '.join(names)}.")
+                if mode_list:
+                    parts.append(f"Tumhare modes: {', '.join(mode_list)}.")
+                parts.append("Seedha kaam bol — jaise 'remind me in 10 minutes', 'open Spotify', ya 'what's on my calendar'.")
+                return " ".join(parts)
+            parts = ["Main sawaal-jawaab ke saath tumhare tasks, reminders, notes, calendar, mail aur music sambhal sakta hoon."]
+            if names:
+                parts.append(f"Zaroorat padne par {', '.join(names)} jaise tools bhi chala dunga.")
+            if mode_list:
+                parts.append(f"Routines: {', '.join(mode_list)}.")
+            parts.append("Try karo: 'remind me in 10 minutes', 'what's on my calendar', ya 'take a note'.")
+            return " ".join(parts)
+        if _lang == "hi-IN":
+            if _mood == "savage":
+                parts = ["मैं टास्क, रिमाइंडर, नोट्स, कैलेंडर, मेल, म्यूज़िक, स्क्रीन विज़न और विंडोज़ कंट्रोल — सब तेज़ी से और बिना फालतू बातों के संभालता हूँ।"]
+                if names:
+                    parts.append(f"उपलब्ध टूल्स: {', '.join(names)}।")
+                if mode_list:
+                    parts.append(f"रूटीन्स: {', '.join(mode_list)}।")
+                parts.append("सीधा काम बताओ — जैसे '10 मिनट में याद दिलाओ' या 'Spotify खोलो'।")
+                return " ".join(parts)
+            parts = ["मैं सवालों के जवाब दे सकता हूँ और आपके टास्क, रिमाइंडर, नोट्स, कैलेंडर, मेल और म्यूज़िक संभाल सकता हूँ।"]
+            if names:
+                parts.append(f"कहने पर {', '.join(names)} जैसे टूल्स भी चला सकता हूँ।")
+            if mode_list:
+                parts.append(f"आपके रूटीन्स: {', '.join(mode_list)}।")
+            parts.append("'remind me in 10 minutes' या 'take a note' बोलकर आज़माएँ।")
+            return " ".join(parts)
         if _mood == "savage":
             parts = ["I handle tasks, reminders, notes, calendar, mail, music, screen vision, and Windows controls — fast, without corporate fluff."]
             if names:
                 parts.append(f"Tools on deck right now: {', '.join(names)}.")
-            mode_list = list(modes)
             if mode_list:
                 parts.append(f"Your routines: {', '.join(mode_list)}.")
             parts.append("Throw a real command at me — 'remind me in 10 minutes', 'open Spotify', or 'what's on my calendar'.")
@@ -219,32 +275,86 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
         parts = ["I can answer questions, and look after your tasks, reminders, notes, calendar, mail and music."]
         if names:
             parts.append(f"When you ask, I can also use tools like {', '.join(names)}.")
-        mode_list = list(modes)
         if mode_list:
             parts.append(f"Your routines: {', '.join(mode_list)}.")
         parts.append("Try 'remind me in 10 minutes', 'what's on my calendar' or 'take a note'.")
         return " ".join(parts)
     if norm in _THANKS or t in _THANKS:
         if _lang == "hi-Latn":
-            return "Chalta hai bhai, agla kaam la." if _mood == "savage" else "Koi baat nahi, anytime!"
+            if _mood == "savage":
+                return random.choice(["Chalta hai bhai, agla kaam la.", "Itni si baat pe thank you? Chal next bol.", "Basic tha yeh toh. Aur kya karna hai?"])
+            if _mood == "calm":
+                return random.choice(["Koi baat nahi.", "Aaram se, jab chahiye tab bolna."])
+            return random.choice(["Koi baat nahi, anytime!", "Mast, aur kuch ho toh bolna!"])
         if _lang == "hi-IN":
-            return "बस इतनी सी बात थी। अगला काम बताओ।" if _mood == "savage" else "कभी भी! मदद करके अच्छा लगा।"
+            if _mood == "savage":
+                return random.choice(["बस इतनी सी बात थी। अगला काम बताओ।", "इतने में ही खुश? चलो आगे बढ़ो।"])
+            if _mood == "calm":
+                return random.choice(["कोई बात नहीं।", "आराम से, जब ज़रूरत हो बताइए।"])
+            return random.choice(["कभी भी! काम बन गया यही बढ़िया है।", "कोई बात नहीं, हमेशा हाज़िर हूँ!"])
         if _mood == "savage":
             return random.choice(["Obviously it worked. Next.", "Don't thank me, keep shipping.", "Easy work. What else?"])
-        return random.choice(["Anytime.", "My pleasure.", "Happy to help.", "Glad that worked."])
+        if _mood == "calm":
+            return random.choice(["Anytime.", "No problem at all.", "Glad that worked."])
+        return random.choice(["Anytime.", "You got it.", "No sweat.", "Glad that worked."])
     if norm in _WHO_ARE_YOU or t in _WHO_ARE_YOU:
+        if _lang == "hi-Latn":
+            if _mood == "savage":
+                return ("Main KALKI hoon — tere hi PC pe chalta hoon, Vishnu ke aakhri avatar pe naam hai, aur boring corporate baaton se door rehta hoon. "
+                        "Tera din, code aur system sab sambhalta hoon.")
+            return ("Main KALKI hoon, tumhare PC ka personal AI companion — Vishnu ke final avatar ke naam pe. "
+                    "Tumhara din, files, code aur system sab set rakhne mein madad karta hoon.")
+        if _lang == "hi-IN":
+            if _mood == "savage":
+                return ("मैं कल्कि हूँ — इसी मशीन पर चलता हूँ, विष्णु के अंतिम अवतार पर नाम है, और फालतू औपचारिकता से दूर रहता हूँ। "
+                        "तुम्हारा काम, कोड और सिस्टम सब तेज़ी से संभालता हूँ।")
+            return ("मैं कल्कि हूँ, आपके पीसी का पर्सनल एआई साथी — विष्णु के अंतिम अवतार के नाम पर। "
+                    "आपके काम, फ़ाइलों, कोड और सिस्टम की सुरक्षा में मदद करता हूँ।")
         if _mood == "savage":
             return ("I'm KALKI — built on this machine, named after Vishnu's final avatar, and zero percent interested in boring fluff. "
                     "I run your day, guard your PC, and keep things moving while you focus.")
         return ("I'm KALKI, your personal AI assistant on this PC, named after the final avatar of Vishnu. "
                 "I help with your day, your files and code, and keeping your PC safe.")
     if norm in _WHO_MADE_YOU or t in _WHO_MADE_YOU:
+        if _lang == "hi-Latn":
+            return "Maher Bhatt ne banaya hai mujhe — ab time pass band kar aur bata kya banana hai." if _mood == "savage" else "Mujhe Maher Bhatt ne banaya hai."
+        if _lang == "hi-IN":
+            return "मुझे मेहर भट्ट ने बनाया है — अब बताओ आज क्या तैयार करना है।" if _mood == "savage" else "कल्कि को मेहर भट्ट ने बनाया है।"
         return "Maher Bhatt built me — now stop stalling and tell me what we're building." if _mood == "savage" else "KALKI was built by Maher Bhatt."
     if norm in _KIND_WORDS or t in _KIND_WORDS:
+        if _lang == "hi-Latn":
+            if _mood == "savage":
+                return random.choice(["Makhan mat laga bhai, tera browser tab-count abhi bhi roast ke layak hai.", "Sweet. Ab chalo kuch asli finish karte hain."])
+            return random.choice(["Dil khush kar diya yaar.", "Shukriya bhai, tu bhi solid hai!"])
+        if _lang == "hi-IN":
+            if _mood == "savage":
+                return random.choice(["मक्खन मत लगाओ, काम पर ध्यान दो।", "अच्छा लगा सुनकर। अब चलो कुछ पूरा करते हैं।"])
+            return random.choice(["बहुत अच्छा लगा सुनकर!", "धन्यवाद, आप भी कमाल हैं।"])
         if _mood == "savage":
             return random.choice(["Careful, flattery won't keep me from roasting your tabs.", "Smooth. Now let's actually finish something."])
-        return random.choice(["That's kind of you.", "Thank you, likewise.", "Glad I could help."])
-    if any(p in t for p in _MESSED_UP):
+        return random.choice(["Appreciate that.", "Right back at you.", "Glad we're a good team."])
+    low_t = (t or "").lower()
+    if any(p in norm or p in low_t for p in _MESSED_UP):
+        if _lang == "hi-Latn":
+            if _mood == "savage":
+                return random.choice([
+                    "Classic scene. Error paste kar aur bata kya change kiya tha aag lagne se pehle.",
+                    "Koi na legend, bata kya wrong gaya aur kya changed tha — abhi seedha karte hain.",
+                ])
+            return random.choice([
+                "Tension mat le. Error dikha aur bata kya change kiya tha, milke fix karte hain.",
+                "Hota rehta hai yaar. Batao kya wrong hua, main dekh leta hoon.",
+            ])
+        if _lang == "hi-IN":
+            if _mood == "savage":
+                return random.choice([
+                    "बढ़िया कांड किया। अब एरर दिखाओ और बताओ पहले क्या बदला था — अभी ठीक करते हैं।",
+                    "चलो कोई नहीं, गलती बताओ और लॉग भेजो — सीधा करते हैं।",
+                ])
+            return random.choice([
+                "घबराओ मत। एरर दिखाओ और बताओ क्या बदला था, मिलकर ठीक कर लेंगे।",
+                "ऐसा होता रहता है। बताओ क्या गड़बड़ हुई, मैं देखता हूँ।",
+            ])
         if _mood == "savage":
             return random.choice([
                 "Classic. Paste the error and tell me what changed before it caught fire.",

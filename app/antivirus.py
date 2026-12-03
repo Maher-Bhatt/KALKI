@@ -373,6 +373,55 @@ def scan_file(file_path: str) -> Dict[str, Any]:
     return result
 
 
+QUICK_SCAN_DIR_BUDGET = 120
+
+LOLBINS = {
+    "mshta.exe", "regsvr32.exe", "rundll32.exe", "certutil.exe",
+    "wscript.exe", "cscript.exe", "bitsadmin.exe",
+}
+_OFFICE_PARENTS = {"winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe"}
+_BROWSER_PARENTS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "acrord32.exe", "acrobat.exe"}
+_SCRIPT_AND_SHELL_CHILDREN = {"cmd.exe", "powershell.exe", "pwsh.exe"} | LOLBINS
+
+
+def _run_defender_quick_scan() -> Dict[str, Any]:
+    """Run native Windows Defender quick scan and capture exit code/detections cleanly."""
+    defender_path = _find_mpcmdrun()
+    if not defender_path:
+        return {"ran": False, "exit_code": None, "detected": False, "reason": "Windows Defender CLI not available."}
+
+    is_subproc_mocked = getattr(type(subprocess.run), "__module__", "").startswith("unittest.mock")
+    is_finder_mocked = getattr(type(_find_mpcmdrun), "__module__", "").startswith("unittest.mock")
+    if os.environ.get("KALKI_TEST") == "1" and os.environ.get("KALKI_LIVE_DEFENDER") != "1" and not (is_subproc_mocked or is_finder_mocked):
+        return {"ran": False, "exit_code": None, "detected": False, "reason": "Skipped native quick scan in test mode."}
+
+    try:
+        res = subprocess.run(
+            [defender_path, "-Scan", "-ScanType", "1"],
+            capture_output=True,
+            text=True,
+            timeout=90,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        return {"ran": False, "exit_code": None, "detected": False, "error": "Windows Defender quick scan timed out."}
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ran": False, "exit_code": None, "detected": False, "error": f"Windows Defender quick scan failed ({type(exc).__name__})."}
+
+    detected = res.returncode == 2
+    threat_name = _defender_threat_name(res.stdout or "") if detected else ""
+    out: Dict[str, Any] = {
+        "ran": True,
+        "exit_code": res.returncode,
+        "detected": detected,
+    }
+    if threat_name:
+        out["threat_name"] = threat_name
+    if res.returncode not in (0, 2):
+        out["error"] = f"Windows Defender quick scan exited with code {res.returncode}."
+    return out
+
+
 def scan_quick() -> Dict[str, Any]:
     """
     Scans common persistence and drop vectors:
@@ -383,7 +432,7 @@ def scan_quick() -> Dict[str, Any]:
     """
     t0 = time.time()
     targets = []
-    
+
     # 1. Downloads folder
     downloads = os.path.join(os.path.expanduser("~"), "Downloads")
     if os.path.exists(downloads):
@@ -391,30 +440,37 @@ def scan_quick() -> Dict[str, Any]:
 
     # 2. Local Temp
     temp = os.environ.get("TEMP", os.path.join(os.path.expanduser("~"), "AppData", "Local", "Temp"))
-    if os.path.exists(temp):
+    if os.path.exists(temp) and temp not in targets:
         targets.append(temp)
 
     # 3. Windows Startup folder
     startup = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Startup")
-    if os.path.exists(startup):
+    if os.path.exists(startup) and startup not in targets:
         targets.append(startup)
 
     scanned_files = 0
     unreadable_files = 0
     defender_unchecked = 0
     skipped_folders = 0
+    limit_reached = False
     threats_found: List[Dict[str, Any]] = []
+    scanned_per_dir: Dict[str, int] = {}
 
     for folder in targets:
+        dir_scanned = 0
         try:
             for root, _, files in os.walk(folder):
                 for f in files:
+                    if dir_scanned >= QUICK_SCAN_DIR_BUDGET:
+                        limit_reached = True
+                        break
                     ext = os.path.splitext(f)[1].lower()
-                    # Focus on executable/script files for rapid quick scan
-                    if ext in DANGEROUS_EXTENSIONS or ".pdf." in f.lower():
+                    # Focus on executable/script/macro files for rapid quick scan
+                    if ext in DANGEROUS_EXTENSIONS or ext in MACRO_EXTENSIONS or ".pdf." in f.lower():
                         full_p = os.path.join(root, f)
                         try:
                             scanned_files += 1
+                            dir_scanned += 1
                             res = scan_file(full_p)
                             if res.get("scan_status") == "not_scanned":
                                 unreadable_files += 1
@@ -423,21 +479,21 @@ def scan_quick() -> Dict[str, Any]:
                                     defender_unchecked += 1
                                 if res.get("verdict") in ("threat", "suspicious"):
                                     threats_found.append(res)
-                            if scanned_files >= 250:
-                                break
                         except Exception:
                             unreadable_files += 1
-                if scanned_files >= 250:
+                if dir_scanned >= QUICK_SCAN_DIR_BUDGET:
+                    limit_reached = True
                     break
         except OSError:
             skipped_folders += 1
+        scanned_per_dir[folder] = dir_scanned
 
     # 4. Process scan
     proc_res = scan_processes()
     for p_threat in proc_res.get("suspicious", []):
         threats_found.append({
             "clean": False,
-            "threat_level": "High",
+            "threat_level": p_threat.get("severity") or "High",
             "verdict": "suspicious",
             "threat_name": "Suspicious process",
             "findings": [f"Suspicious because: {p_threat.get('reason', 'it behaves unusually')}.",
@@ -446,22 +502,22 @@ def scan_quick() -> Dict[str, Any]:
             "filename": p_threat.get("name", "process"),
         })
 
-    duration_ms = round((time.time() - t0) * 1000)
+    # 5. Native Defender Quick Scan
+    defender_quick = _run_defender_quick_scan()
+    if defender_quick.get("detected"):
+        tname = defender_quick.get("threat_name") or "Windows Defender Quick Scan detected a threat"
+        threats_found.append({
+            "clean": False,
+            "threat_level": "Critical",
+            "verdict": "threat",
+            "threat_name": f"Windows Defender: {tname}" if defender_quick.get("threat_name") else tname,
+            "findings": ["Windows Defender Quick Scan detected a threat on this system."],
+            "path": "Windows Defender Quick Scan",
+            "filename": tname,
+        })
+        oversight.record_alert("antivirus", f"Windows Defender Quick Scan detected: {tname}.", "critical")
 
-    # Trigger background native Defender Quick Scan if available
-    defender_path = _find_mpcmdrun()
-    if defender_path:
-        def _bg_defender_quick():
-            try:
-                subprocess.run(
-                    [defender_path, "-Scan", "-ScanType", "1"],
-                    capture_output=True,
-                    timeout=90,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
-            except Exception:
-                pass
-        threading.Thread(target=_bg_defender_quick, daemon=True).start()
+    duration_ms = round((time.time() - t0) * 1000)
 
     summary_text = (
         f"Checked {scanned_files} high-risk files across user folders in {duration_ms}ms: "
@@ -471,10 +527,12 @@ def scan_quick() -> Dict[str, Any]:
         "ok": True,
         "summary": summary_text,
         "scanned_files": scanned_files,
+        "scanned_per_dir": scanned_per_dir,
         "unreadable_files": unreadable_files,
         "defender_unchecked": defender_unchecked,
         "skipped_folders": skipped_folders,
-        "limit_reached": scanned_files >= 250,
+        "limit_reached": limit_reached,
+        "defender_scan": defender_quick,
         "threats_count": len(threats_found),
         "threats": threats_found,
         "duration_ms": duration_ms,
@@ -486,8 +544,35 @@ def scan_quick() -> Dict[str, Any]:
     return summary
 
 
+quick_scan = scan_quick
+
+
+def _lolbin_reason(name: str, cmdline: str, exe: str, temp_dirs: List[str]) -> Optional[str]:
+    if name not in LOLBINS:
+        return None
+    if name == "mshta.exe" and any(k in cmdline for k in ("http://", "https://", "javascript:", "vbscript:", "about:")):
+        return "LOLBin mshta.exe executing remote or script payload"
+    if name == "regsvr32.exe" and any(k in cmdline for k in ("/i:http", "scrobj.dll", "/s /u /i:")):
+        return "LOLBin regsvr32.exe Squiblydoo/remote scriptlet execution"
+    if name == "rundll32.exe" and (
+        any(k in cmdline for k in ("javascript:", "vbscript:", "http://", "https://", "comsvcs.dll"))
+        or any(td and td in cmdline for td in temp_dirs)
+    ):
+        return "LOLBin rundll32.exe executing suspicious script, dump, or Temp DLL"
+    if name == "certutil.exe" and any(k in cmdline for k in ("-urlcache", "-decode", "-encode", "http://", "https://")):
+        return "LOLBin certutil.exe file download or payload decode"
+    if name in ("wscript.exe", "cscript.exe") and (
+        any(k in cmdline for k in ("http://", "https://", "\\downloads\\", "\\appdata\\local\\temp\\"))
+        or any(td and td in cmdline for td in temp_dirs)
+    ):
+        return f"LOLBin {name} running script from Temp/Downloads or remote location"
+    if name == "bitsadmin.exe" and any(k in cmdline for k in ("/transfer", "/addfile", "http://", "https://")):
+        return "LOLBin bitsadmin.exe background file transfer"
+    return None
+
+
 def scan_processes() -> Dict[str, Any]:
-    """Inspect active running processes for cryptominers, script droppers, and temp-directory executions."""
+    """Inspect active running processes for cryptominers, script droppers, LOLBins, anomalous parentage, and temp-directory executions."""
     if not psutil:
         return {"ok": False, "error": "psutil library unavailable"}
 
@@ -499,45 +584,105 @@ def scan_processes() -> Dict[str, Any]:
         os.path.join(os.path.expanduser("~"), "AppData", "Local", "Temp").lower(),
     ]
 
-    for p in psutil.process_iter(["pid", "name", "exe", "cmdline", "cpu_percent"]):
+    snapshot = []
+    pid_names: Dict[int, str] = {}
+    for p in psutil.process_iter(["pid", "ppid", "name", "exe", "cmdline", "cpu_percent"]):
+        try:
+            info = p.info
+            if info.get("pid") is not None and info.get("name"):
+                pid_names[int(info["pid"])] = (info.get("name") or "").lower()
+            snapshot.append(info)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    for info in snapshot:
         try:
             scanned += 1
-            info = p.info
+            pid = info.get("pid")
+            ppid = info.get("ppid")
             name = (info.get("name") or "").lower()
             exe = (info.get("exe") or "").lower()
             cmdline = " ".join(info.get("cmdline") or []).lower()
+            parent_name = pid_names.get(int(ppid), "") if ppid is not None else ""
+            if not parent_name and ppid:
+                try:
+                    parent_name = (psutil.Process(int(ppid)).name() or "").lower()
+                    pid_names[int(ppid)] = parent_name
+                except (psutil.NoSuchProcess, psutil.AccessDenied, ValueError, OSError):
+                    parent_name = ""
 
             # Check 1: Process running from Temp directory
             if exe and any(td in exe for td in temp_dirs if td):
                 if not name.startswith("python") and not name.startswith("code") and not name.startswith("pywebview"):
                     suspicious.append({
-                        "pid": info["pid"],
+                        "pid": pid,
+                        "ppid": ppid,
+                        "parent_name": parent_name,
                         "name": info.get("name"),
                         "exe": info.get("exe"),
                         "reason": "Process running directly from Temp folder",
-                        "severity": "Medium"
+                        "severity": "Medium",
                     })
 
             # Check 2: Known miner signatures
             for kw in MINING_KEYWORDS:
                 if kw in name or kw in cmdline:
                     suspicious.append({
-                        "pid": info["pid"],
+                        "pid": pid,
+                        "ppid": ppid,
+                        "parent_name": parent_name,
                         "name": info.get("name"),
                         "exe": info.get("exe"),
                         "reason": f"Cryptominer keyword signature match: '{kw}'",
-                        "severity": "Critical"
+                        "severity": "Critical",
                     })
                     break
 
             # Check 3: Hidden PowerShell or command prompt executions
             if ("powershell" in name or "cmd" in name) and any(f in cmdline for f in ["-enc ", "downloadstring", "frombase64string", "windowstyle hidden"]):
                 suspicious.append({
-                    "pid": info["pid"],
+                    "pid": pid,
+                    "ppid": ppid,
+                    "parent_name": parent_name,
                     "name": info.get("name"),
                     "exe": info.get("exe"),
                     "reason": "Obfuscated / hidden shell execution with remote download arguments",
-                    "severity": "High"
+                    "severity": "High",
+                })
+
+            # Check 4: Suspicious LOLBin invocation
+            lol_reason = _lolbin_reason(name, cmdline, exe, temp_dirs)
+            if lol_reason:
+                suspicious.append({
+                    "pid": pid,
+                    "ppid": ppid,
+                    "parent_name": parent_name,
+                    "name": info.get("name"),
+                    "exe": info.get("exe"),
+                    "reason": lol_reason,
+                    "severity": "High",
+                })
+
+            # Check 5: Anomalous parent-process chain (Office/Browser spawning shells or LOLBins)
+            if parent_name in _OFFICE_PARENTS and name in _SCRIPT_AND_SHELL_CHILDREN:
+                suspicious.append({
+                    "pid": pid,
+                    "ppid": ppid,
+                    "parent_name": parent_name,
+                    "name": info.get("name"),
+                    "exe": info.get("exe"),
+                    "reason": f"Anomalous parent process: Office app '{parent_name}' spawned '{name}'",
+                    "severity": "High",
+                })
+            elif parent_name in _BROWSER_PARENTS and name in LOLBINS:
+                suspicious.append({
+                    "pid": pid,
+                    "ppid": ppid,
+                    "parent_name": parent_name,
+                    "name": info.get("name"),
+                    "exe": info.get("exe"),
+                    "reason": f"Anomalous parent process: Browser/reader '{parent_name}' spawned LOLBin '{name}'",
+                    "severity": "High",
                 })
 
         except (psutil.NoSuchProcess, psutil.AccessDenied):
@@ -694,8 +839,8 @@ def quarantine_file(file_path: str, threat_name: str = "Flagged in a check-up") 
         if os.path.exists(quarantine_path) and os.path.exists(file_path):
             try:
                 os.remove(quarantine_path)
-            except OSError:
-                pass
+            except OSError as rm_exc:
+                oversight._log.debug("quarantine cleanup skipped: %s", rm_exc)
         return {"ok": False, "error": str(e)}
 
 

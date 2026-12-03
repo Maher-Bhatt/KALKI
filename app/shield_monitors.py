@@ -16,6 +16,7 @@ Limits, stated honestly: these poll on a timer, so they warn after something
 happens rather than blocking it. Windows Defender remains the real-time protection.
 """
 
+import logging
 import os
 import threading
 import time
@@ -25,6 +26,8 @@ from urllib.parse import urlparse
 import antivirus
 import oversight
 
+_log = logging.getLogger("kalki.shields")
+
 _PARTIAL_DOWNLOAD = (".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload")
 _MAX_SEEN = 5000
 
@@ -32,10 +35,26 @@ _MAX_SEEN = 5000
 def _alert(kind: str, message: str, severity: str = "warning") -> None:
     oversight.record_alert(kind, message, severity)
     try:
-        import notify
-        notify.notify_desktop("KALKI security alert", message)
+        import config
+        sound_enabled = bool(getattr(config, "NOTIFY_SECURITY_SOUND", True))
+        speak_enabled = bool(getattr(config, "NOTIFY_SECURITY_SPEAK", True))
     except Exception:
-        pass
+        sound_enabled = True
+        speak_enabled = True
+    if sound_enabled:
+        try:
+            import notify
+            notify.notify_desktop("KALKI security alert", message)
+        except Exception as exc:
+            _log.debug("shield notify_desktop skipped: %s", exc)
+    if speak_enabled:
+        try:
+            import sys
+            srv = sys.modules.get("server")
+            if srv is not None and hasattr(srv, "speak"):
+                srv.speak(message, is_notification=True)
+        except Exception as exc:
+            _log.debug("shield speak skipped: %s", exc)
 
 
 class DownloadWatcher:
@@ -48,17 +67,27 @@ class DownloadWatcher:
         return os.path.isdir(self.folder)
 
     def _snapshot(self) -> Dict[str, float]:
-        files = {}
-        try:
-            with os.scandir(self.folder) as entries:
-                for entry in entries:
-                    try:
-                        if entry.is_file() and not entry.name.lower().endswith(_PARTIAL_DOWNLOAD):
-                            files[entry.path] = entry.stat().st_mtime
-                    except OSError:
-                        continue
-        except OSError:
-            pass
+        files: Dict[str, float] = {}
+
+        def _walk(folder: str, depth: int = 0) -> None:
+            if depth > 3 or len(files) >= 2000:
+                return
+            try:
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        if len(files) >= 2000:
+                            break
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                _walk(entry.path, depth + 1)
+                            elif entry.is_file(follow_symlinks=False) and not entry.name.lower().endswith(_PARTIAL_DOWNLOAD):
+                                files[entry.path] = entry.stat().st_mtime
+                        except OSError:
+                            continue
+            except OSError as exc:
+                _log.debug("download watcher scandir skipped: %s", exc)
+
+        _walk(self.folder)
         return files
 
     def poll(self) -> None:
@@ -80,12 +109,21 @@ class DownloadWatcher:
     def _handle(self, path: str) -> None:
         verdict = antivirus.scan_file(path)
         name = os.path.basename(path)
+        v = verdict.get("verdict")
         if verdict.get("scan_status") == "not_scanned":
             _alert("shield_download", f"Couldn't scan the new download '{name}'. Open it with care.", "warning")
-        elif (verdict.get("verdict") or ("clean" if verdict.get("clean") else "threat")) == "threat":
+        elif (v or ("clean" if verdict.get("clean") else "threat")) == "threat":
             _alert("shield_download", f"Windows Defender detected a threat in the new download '{name}'. Review it in Security.", "critical")
-        elif verdict.get("verdict") == "suspicious":
+        elif v == "suspicious":
             _alert("shield_download", f"New download '{name}' looks suspicious. Review it in Security.", "warning")
+        elif v == "unchecked":
+            ext = os.path.splitext(name)[1].lower()
+            if ext in antivirus.DANGEROUS_EXTENSIONS or ext in antivirus.MACRO_EXTENSIONS:
+                _alert(
+                    "shield_download",
+                    f"New download '{name}' couldn't be verified by Windows Defender. Open with care.",
+                    "warning",
+                )
 
 
 class ProcessMonitor:
@@ -151,6 +189,24 @@ class ClipboardGuard:
         self.check(clipboard_mod.read_text())
 
 
+_HEADER_ADVISORY_TITLES = {
+    "Missing HSTS header",
+    "Missing Content-Security-Policy",
+    "Missing X-Frame-Options",
+    "Missing X-Content-Type-Options",
+    "Missing Referrer-Policy",
+    "Missing Permissions-Policy",
+    "Server version disclosed",
+    "Technology disclosed via X-Powered-By",
+    "Permissive CORS",
+    "Cookie without Secure flag",
+    "Cookie without HttpOnly flag",
+    "Cookie without SameSite",
+    "Site unreachable over HTTPS",
+    "TLS check inconclusive",
+}
+
+
 class LinkGuard:
     def __init__(self):
         self._reported: set = set()
@@ -170,12 +226,32 @@ class LinkGuard:
             return
         self._last_url = url
         verdict = antivirus.scan_url(url)
-        if verdict.get("clean"):
+        findings = list(verdict.get("findings") or [])
+
+        try:
+            import webscan
+            link_res = webscan.check_link_safety(url)
+            if isinstance(link_res, dict) and link_res.get("ok"):
+                raw_findings = link_res.get("findings") or []
+                relevant = [
+                    str(f.get("title") or f.get("detail") or "")
+                    for f in raw_findings
+                    if isinstance(f, dict)
+                    and f.get("severity") in ("CRITICAL", "HIGH", "MEDIUM")
+                    and f.get("title") not in _HEADER_ADVISORY_TITLES
+                ]
+                findings.extend([r for r in relevant if r and r not in findings])
+                if not raw_findings and link_res.get("risk") in ("unsafe", "caution"):
+                    findings.append(str(link_res.get("summary") or f"Link flagged as {link_res.get('risk')}"))
+        except Exception as exc:
+            _log.debug("webscan check_link_safety skipped: %s", exc)
+
+        if not findings:
             return
         host = urlparse(url).hostname or "this site"
         if host not in self._reported:
             self._reported.add(host)
-            _alert("shield_link", f"The site '{host}' looks suspicious: {'; '.join(verdict.get('findings', []))[:160]}", "warning")
+            _alert("shield_link", f"The site '{host}' looks suspicious: {'; '.join(findings)[:160]}", "warning")
 
     def poll(self) -> None:
         import browser_url

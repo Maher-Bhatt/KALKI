@@ -42,19 +42,24 @@ _active_builtin_track: Dict[str, Any] = {
     "title": "",
     "artist": "",
     "videoId": "",
+    "trackId": "",
+    "offline": False,
+    "region": "intl",
+    "genre": "",
     "source": "KALKI Music",
     "thumbnail": None,
+    "started_at": 0.0,
     "updated_at": 0.0,
 }
-_active_queue: List[Dict[str, str]] = []
+_active_queue: List[Dict[str, Any]] = []
 _active_index: int = 0
 
 # Built-in curated stations & upbeat/mood matching (real playable YouTube IDs).
 BUILTIN_STATIONS: List[Dict[str, str]] = [
-    {"id": "upbeat-wannabe", "title": "Upbeat Dance & Pop Hits Mix", "artist": "Upbeat Mix", "videoId": "gJLIiF15wjQ", "tags": "upbeat dance pop party happy energetic"},
+    {"id": "upbeat-wannabe", "title": "Upbeat Dance & Pop Hits Mix", "artist": "Upbeat Mix", "videoId": "gJLIiF15wjQ", "tags": "upbeat dance pop party happy energetic workout energy"},
     {"id": "lofi-study", "title": "Lofi Hip Hop Radio — Beats to Relax/Study", "artist": "Lofi Girl", "videoId": "jfKfPfyJRdk", "tags": "lofi chill study focus relax calm"},
-    {"id": "synthwave", "title": "Synthwave Radio — Deep Work & Coding", "artist": "Lofi Synth", "videoId": "4xDzrJKXOOY", "tags": "synth coding dev work retro cyber"},
-    {"id": "rain-piano", "title": "Rainy Night Piano & Ambient", "artist": "Ambient", "videoId": "q76bMs-NwRk", "tags": "ambient rain sleep soft calm"},
+    {"id": "synthwave", "title": "Synthwave Radio — Deep Work & Coding", "artist": "Lofi Synth", "videoId": "4xDzrJKXOOY", "tags": "synth synthwave coding dev work retro cyber"},
+    {"id": "rain-piano", "title": "Rainy Night Piano & Ambient", "artist": "Ambient", "videoId": "q76bMs-NwRk", "tags": "ambient rain jazz piano sleep soft calm"},
 ]
 
 SUPPORTED_COMPANION_POSES = ("dance", "wave", "celebrate", "stretch", "happy", "nap", "wake", "clean")
@@ -110,8 +115,21 @@ def load_playlists() -> List[Dict[str, Any]]:
             "provider": "kalki",
             "sourceUrl": "",
             "tracks": [
-                {"id": "t-lofi", "title": BUILTIN_STATIONS[1]["title"], "artist": BUILTIN_STATIONS[1]["artist"], "videoId": BUILTIN_STATIONS[1]["videoId"]},
-                {"id": "t-synth", "title": BUILTIN_STATIONS[2]["title"], "artist": BUILTIN_STATIONS[2]["artist"], "videoId": BUILTIN_STATIONS[2]["videoId"]},
+                {"id": "local:intl-lofi-study", "trackId": "local:intl-lofi-study", "title": "Midnight Study Lo-Fi", "artist": "KALKI Studio", "videoId": "", "offline": True},
+                {"id": "local:intl-synthwave-focus", "trackId": "local:intl-synthwave-focus", "title": "Neon Horizon Synthwave", "artist": "KALKI Studio", "videoId": "", "offline": True},
+                {"id": "local:intl-rainy-jazz-piano", "trackId": "local:intl-rainy-jazz-piano", "title": "Rainy Café Jazz Piano", "artist": "KALKI Studio", "videoId": "", "offline": True},
+            ],
+        },
+        {
+            "id": "starter-indian",
+            "title": "Indian Raga, Sufi & Bansuri",
+            "provider": "kalki",
+            "sourceUrl": "",
+            "tracks": [
+                {"id": "local:indian-raag-yaman", "trackId": "local:indian-raag-yaman", "title": "Raag Yaman Sitar & Tanpura", "artist": "KALKI Classical", "videoId": "", "offline": True},
+                {"id": "local:indian-bansuri-lofi", "trackId": "local:indian-bansuri-lofi", "title": "Midnight Bansuri Lo-Fi", "artist": "KALKI Fusion", "videoId": "", "offline": True},
+                {"id": "local:indian-sufi-chill", "trackId": "local:indian-sufi-chill", "title": "Sufi Acoustic Chill", "artist": "KALKI Acoustic", "videoId": "", "offline": True},
+                {"id": "local:indian-tabla-focus", "trackId": "local:indian-tabla-focus", "title": "Tabla Focus Pulse", "artist": "KALKI Rhythm", "videoId": "", "offline": True},
             ],
         },
         {
@@ -120,7 +138,7 @@ def load_playlists() -> List[Dict[str, Any]]:
             "provider": "kalki",
             "sourceUrl": "",
             "tracks": [
-                {"id": "t-upbeat", "title": BUILTIN_STATIONS[0]["title"], "artist": BUILTIN_STATIONS[0]["artist"], "videoId": BUILTIN_STATIONS[0]["videoId"]},
+                {"id": "local:intl-upbeat-drive", "trackId": "local:intl-upbeat-drive", "title": "Solaris Electronic Drive", "artist": "KALKI Studio", "videoId": "", "offline": True},
             ],
         },
     ]
@@ -190,101 +208,23 @@ def _fetch_title_from_url(url: str) -> str:
 
 
 def _extract_youtube_playlist_tracks(list_id: str, limit: int = 8) -> List[Dict[str, str]]:
-    """Extract multiple (videoId, title) items from a public YouTube playlist page."""
+    """Extract multiple non-Short (videoId, title) items from a public YouTube playlist page."""
     if not list_id:
         return []
     html = _fetch_html(f"https://www.youtube.com/playlist?list={urllib.parse.quote(list_id)}")
     if not html:
         return []
-    seen = set()
-    tracks: List[Dict[str, str]] = []
-    # Match YouTube initialData playlistVideoRenderer blocks: videoId + title runs text.
-    pattern = re.compile(
-        r'"playlistVideoRenderer"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})".*?"title"\s*:\s*\{\s*"runs"\s*:\s*\[\{\s*"text"\s*:\s*"([^"]{2,120})"',
-        re.DOTALL,
-    )
-    for vid, raw_title in pattern.findall(html):
-        if vid in seen:
-            continue
-        seen.add(vid)
-        clean_title = raw_title.encode("utf-8").decode("unicode_escape", "ignore") if "\\" in raw_title else raw_title
-        tracks.append({
-            "id": f"yt-{vid}",
-            "title": clean_title.strip()[:90],
-            "artist": "YouTube",
-            "videoId": vid,
-        })
-        if len(tracks) >= limit:
-            break
-    if not tracks:
-        for vid in re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html):
-            if vid in seen:
-                continue
-            seen.add(vid)
-            tracks.append({"id": f"yt-{vid}", "title": f"Playlist track {len(tracks) + 1}", "artist": "YouTube", "videoId": vid})
-            if len(tracks) >= limit:
-                break
-    return tracks
+    import yt_resolver
+    return yt_resolver.parse_youtube_playlist_html(html, limit=limit)
 
 
 _YT_SEARCH_CACHE: Dict[str, Tuple[float, List[Dict[str, str]]]] = {}
 
 
 def search_youtube_tracks(query: str, limit: int = 8) -> List[Dict[str, str]]:
-    """Lightweight YouTube search returning playable videoId + real title + artist without API keys."""
-    clean_q = re.sub(r"\s+", " ", str(query or "").strip())
-    if not clean_q:
-        return []
-    key = f"{clean_q.lower()}::{limit}"
-    now = time.time()
-    cached = _YT_SEARCH_CACHE.get(key)
-    if cached and (now - cached[0]) < 600:
-        return list(cached[1])
-    tracks: List[Dict[str, str]] = []
-    try:
-        q = urllib.parse.quote_plus(clean_q)
-        html = _fetch_html(f"https://www.youtube.com/results?search_query={q}")
-        if not html:
-            return []
-        seen = set()
-        pattern = re.compile(
-            r'"videoRenderer"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})".*?"title"\s*:\s*\{\s*"runs"\s*:\s*\[\{\s*"text"\s*:\s*"([^"]{2,120})".*?"ownerText"\s*:\s*\{\s*"runs"\s*:\s*\[\{\s*"text"\s*:\s*"([^"]{1,80})"',
-            re.DOTALL,
-        )
-        for vid, raw_title, raw_artist in pattern.findall(html):
-            if vid in seen:
-                continue
-            seen.add(vid)
-            t = raw_title.encode("utf-8").decode("unicode_escape", "ignore") if "\\" in raw_title else raw_title
-            a = raw_artist.encode("utf-8").decode("unicode_escape", "ignore") if "\\" in raw_artist else raw_artist
-            tracks.append({
-                "id": f"yt-{vid}",
-                "videoId": vid,
-                "title": t.strip()[:90],
-                "artist": a.strip()[:60] or "YouTube",
-                "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-            })
-            if len(tracks) >= limit:
-                break
-        if not tracks:
-            for vid in re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html):
-                if vid in seen:
-                    continue
-                seen.add(vid)
-                tracks.append({
-                    "id": f"yt-{vid}",
-                    "videoId": vid,
-                    "title": clean_q.title(),
-                    "artist": "YouTube",
-                    "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-                })
-                if len(tracks) >= limit:
-                    break
-        if tracks:
-            _YT_SEARCH_CACHE[key] = (now, list(tracks))
-    except Exception as exc:
-        _ = exc
-    return tracks
+    """Shorts-free YouTube track search delegating to yt_resolver."""
+    import yt_resolver
+    return yt_resolver.search_youtube_music(query, limit=limit)
 
 
 def _search_youtube_first(query: str) -> Optional[Dict[str, str]]:
@@ -380,60 +320,161 @@ def import_playlist_from_image(img_b64: str, title: str = "") -> Dict[str, Any]:
     return {"ok": True, "playlist": item, "playlists": playlists}
 
 
-def resolve_builtin_track(query: str) -> Dict[str, str]:
+_GENERIC_MUSIC_QUERIES = frozenset({
+    "", "music", "some music", "any music", "good music", "something",
+    "play music", "play some music",
+})
+
+
+def _record_taste_safe(track: Dict[str, Any], event_type: str, played_sec: float = 0.0) -> None:
+    try:
+        import music_taste
+        tid = str(track.get("trackId") or track.get("id") or (f"yt-{track['videoId']}" if track.get("videoId") else "") or track.get("title") or "")
+        if not tid:
+            return
+        tags = track.get("tags")
+        if isinstance(tags, str):
+            tags = tags.split()
+        music_taste.record_event(
+            tid,
+            title=str(track.get("title") or ""),
+            artist=str(track.get("artist") or ""),
+            event_type=event_type,
+            played_sec=played_sec,
+            duration_sec=float(track.get("durationSec") or 0.0),
+            source=str(track.get("source") or "kalki"),
+            region=str(track.get("region") or "intl"),
+            mood_tags=list(tags or []),
+            genre=str(track.get("genre") or ""),
+            video_id=str(track.get("videoId") or ""),
+        )
+    except Exception:
+        pass
+
+
+def resolve_builtin_track(query: str) -> Dict[str, Any]:
     q = str(query or "").strip().lower()
-    # Check user playlists first
-    for pl in load_playlists():
-        if q and q in str(pl.get("title") or "").lower() and pl.get("tracks"):
-            tr = pl["tracks"][0]
-            vid = tr.get("videoId") or ""
-            return {"title": tr.get("title", pl["title"]), "artist": tr.get("artist", "Saved playlist"), "videoId": vid, "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else None}
-        for tr in pl.get("tracks") or []:
-            if q and q in str(tr.get("title") or "").lower():
-                vid = tr.get("videoId") or ""
-                return {"title": tr["title"], "artist": tr.get("artist", ""), "videoId": vid, "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else None}
 
-    # Check mood stations
-    tokens = set(re.findall(r"[a-z]+", q))
-    best_score = 0
-    best_station = None
+    # 1. Generic music prompts -> personalized taste & cooldown-aware recommendation
+    if q in _GENERIC_MUSIC_QUERIES:
+        try:
+            import music_taste
+            recs = music_taste.recommend_tracks(mood="", limit=1)
+            if recs:
+                return _normalize_queue_item(recs[0])
+        except Exception:
+            pass
+
+    # 2. Check custom/imported user playlists for explicit title/track match
+    if q not in _GENERIC_MUSIC_QUERIES:
+        for pl in load_playlists():
+            if str(pl.get("id") or "").startswith("starter-"):
+                continue
+            if q and q in str(pl.get("title") or "").lower() and pl.get("tracks"):
+                return _normalize_queue_item(pl["tracks"][0])
+            for tr in pl.get("tracks") or []:
+                if q and q in str(tr.get("title") or "").lower():
+                    return _normalize_queue_item(tr)
+
+    # 3. Score curated offline library + built-in stations using expanded tags/synonyms
+    try:
+        import music_library
+        q_tokens = music_library._expand_query_tokens(q)
+        pool: List[Dict[str, Any]] = list(music_library.list_stations(region="all", offline_only=True))
+    except Exception:
+        q_tokens = set(re.findall(r"[a-z0-9-]+", q))
+        pool = []
+
     for st in BUILTIN_STATIONS:
-        score = len(tokens & set(st["tags"].split()))
-        if score > best_score:
-            best_score = score
-            best_station = st
-    if best_station and (best_score > 0 or not q or q in ("music", "some music", "something")):
-        vid = best_station["videoId"]
-        return {"title": best_station["title"], "artist": best_station["artist"], "videoId": vid, "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"}
-
-    # Try live YouTube search for arbitrary track names
-    searched = _search_youtube_first(query)
-    if searched:
-        return searched
-
-    st = BUILTIN_STATIONS[0]
-    return {"title": query.strip() or st["title"], "artist": st["artist"], "videoId": st["videoId"], "thumbnail": f"https://i.ytimg.com/vi/{st['videoId']}/hqdefault.jpg"}
-
-
-def _station_queue() -> List[Dict[str, str]]:
-    return [
-        {
-            "videoId": st["videoId"],
+        pool.append({
+            "id": st["id"],
+            "trackId": st["id"],
             "title": st["title"],
             "artist": st["artist"],
-            "thumbnail": f"https://i.ytimg.com/vi/{st['videoId']}/hqdefault.jpg",
-        }
-        for st in BUILTIN_STATIONS
-    ]
+            "videoId": st["videoId"],
+            "tags": st["tags"].split(),
+            "offline": False,
+            "region": "intl",
+            "genre": "radio",
+        })
+
+    best_score = 0.0
+    best_item: Optional[Dict[str, Any]] = None
+    for item in pool:
+        item_tags = {str(t).lower() for t in (item.get("tags") or [])}
+        item_words = set(re.findall(r"[a-z0-9-]+", f"{item.get('title', '')} {item.get('genre', '')} {item.get('region', '')}".lower()))
+        all_tags = item_tags | item_words
+        score = float(len(q_tokens & all_tags) * 3)
+        for qt in q_tokens:
+            if len(qt) >= 4 and any(qt in it or it in qt for it in all_tags):
+                score += 1.5
+        if score > 0 and item.get("offline"):
+            score += 0.5
+        if score > best_score:
+            best_score = score
+            best_item = item
+
+    if best_item and best_score > 0:
+        return _normalize_queue_item(best_item)
+
+    # 4. Live Shorts-free YouTube search for arbitrary song/artist names
+    if q not in _GENERIC_MUSIC_QUERIES:
+        searched = _search_youtube_first(query)
+        if searched:
+            return _normalize_queue_item(searched)
+
+    # 5. Offline graceful fallback before online radio
+    try:
+        import music_library
+        offline_fb = music_library.find_matching_offline_track(query)
+        if offline_fb:
+            return _normalize_queue_item(offline_fb)
+    except Exception:
+        pass
+
+    return _normalize_queue_item(BUILTIN_STATIONS[0])
 
 
-def _normalize_queue_item(item: Dict[str, Any]) -> Dict[str, str]:
+def _station_queue() -> List[Dict[str, Any]]:
+    items: List[Dict[str, Any]] = []
+    seen = set()
+    try:
+        import music_library
+        for st in music_library.list_stations(region="all", offline_only=True):
+            norm = _normalize_queue_item(st)
+            key = norm["trackId"]
+            if key and key not in seen:
+                seen.add(key)
+                items.append(norm)
+    except Exception:
+        pass
+    for st in BUILTIN_STATIONS:
+        norm = _normalize_queue_item(st)
+        key = norm["trackId"] or norm["videoId"]
+        if key not in seen:
+            seen.add(key)
+            items.append(norm)
+    return items
+
+
+def _normalize_queue_item(item: Dict[str, Any]) -> Dict[str, Any]:
     vid = str(item.get("videoId") or "")
+    tid = str(item.get("trackId") or item.get("id") or (f"yt-{vid}" if vid else ""))
+    tags = item.get("tags")
+    if isinstance(tags, str):
+        tags = tags.split()
     return {
+        "id": str(item.get("id") or tid),
+        "trackId": tid,
         "videoId": vid,
         "title": str(item.get("title") or "Now playing"),
         "artist": str(item.get("artist") or "KALKI Music"),
         "thumbnail": item.get("thumbnail") or (f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else ""),
+        "offline": bool(item.get("offline") or tid.startswith("local:")),
+        "region": str(item.get("region") or "intl"),
+        "genre": str(item.get("genre") or ""),
+        "durationSec": float(item.get("durationSec") or 0.0),
+        "tags": list(tags or []),
     }
 
 
@@ -484,20 +525,59 @@ def set_music_volume(level: int) -> Dict[str, Any]:
     return {"ok": True, "volume": vol}
 
 
-def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: str = "", playlist_id: str = "") -> Dict[str, Any]:
+def _find_queue_match(queue: List[Dict[str, Any]], track: Dict[str, Any]) -> int:
+    tid = str(track.get("trackId") or "")
+    vid = str(track.get("videoId") or "")
+    for i, item in enumerate(queue):
+        if tid and item.get("trackId") == tid:
+            return i
+        if vid and item.get("videoId") == vid:
+            return i
+    return -1
+
+
+def play_builtin(
+    query: str = "",
+    video_id: str = "",
+    title: str = "",
+    artist: str = "",
+    playlist_id: str = "",
+    track_id: str = "",
+) -> Dict[str, Any]:
     global _active_queue, _active_index
-    queue: List[Dict[str, str]] = []
+    queue: List[Dict[str, Any]] = []
     idx = 0
     if playlist_id:
         pl = next((p for p in load_playlists() if p.get("id") == playlist_id), None)
         if pl and pl.get("tracks"):
-            queue = [_normalize_queue_item(t) for t in pl["tracks"] if t.get("videoId")]
+            queue = [_normalize_queue_item(t) for t in pl["tracks"] if t.get("videoId") or t.get("trackId")]
     if queue:
         track = queue[0]
+    elif track_id:
+        resolved_item: Optional[Dict[str, Any]] = None
+        if track_id.startswith("local:"):
+            try:
+                import music_library
+                resolved_item = music_library.resolve_local_track(track_id)
+            except Exception:
+                resolved_item = None
+        if not resolved_item and track_id.startswith("radio:"):
+            slug = track_id.split(":", 1)[1]
+            fb = next((r for r in BUILTIN_AUDIO_FALLBACKS if slug in r.get("tag", "").replace(" ", "-")), BUILTIN_AUDIO_FALLBACKS[0])
+            resolved_item = {"trackId": track_id, "title": title or "KALKI Radio", "artist": artist or "KALKI Radio", "videoId": "", "tags": fb["tag"].split(), "offline": False}
+        track = _normalize_queue_item(resolved_item or {"trackId": track_id, "videoId": video_id, "title": title or "Now playing", "artist": artist or "KALKI Music"})
+        stations = _station_queue()
+        match_idx = _find_queue_match(stations, track)
+        if match_idx >= 0:
+            queue = stations
+            idx = match_idx
+        else:
+            queue = [track, *stations]
+            idx = 0
     elif video_id:
         track = _normalize_queue_item({"videoId": video_id, "title": title or "Now playing", "artist": artist or "KALKI Music"})
         for pl in load_playlists():
-            pl_tracks = [_normalize_queue_item(t) for t in (pl.get("tracks") or []) if t.get("videoId")]
+            pl_tracks = [_normalize_queue_item(t) for t in (pl.get("tracks") or []) if t.get("videoId") or t.get("trackId")]
             for i, item in enumerate(pl_tracks):
                 if item["videoId"] == video_id:
                     queue = pl_tracks
@@ -507,7 +587,7 @@ def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: s
                 break
         if not queue:
             stations = _station_queue()
-            match_idx = next((i for i, item in enumerate(stations) if item["videoId"] == video_id), -1)
+            match_idx = _find_queue_match(stations, track)
             if match_idx >= 0:
                 queue = stations
                 idx = match_idx
@@ -517,7 +597,7 @@ def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: s
     else:
         track = _normalize_queue_item(resolve_builtin_track(query))
         stations = _station_queue()
-        match_idx = next((i for i, item in enumerate(stations) if item["videoId"] == track["videoId"]), -1)
+        match_idx = _find_queue_match(stations, track)
         if match_idx >= 0:
             queue = stations
             idx = match_idx
@@ -525,7 +605,11 @@ def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: s
             queue = [track, *stations]
             idx = 0
 
+    now = time.time()
+    prev_track = None
     with _media_lock:
+        if _active_builtin_track.get("status") == "Playing" and _active_builtin_track.get("started_at"):
+            prev_track = dict(_active_builtin_track)
         _active_queue = queue
         _active_index = idx
         _active_builtin_track.update({
@@ -533,20 +617,39 @@ def play_builtin(query: str = "", video_id: str = "", title: str = "", artist: s
             "title": track["title"],
             "artist": track["artist"],
             "videoId": track["videoId"],
+            "trackId": track["trackId"],
+            "offline": bool(track.get("offline")),
+            "region": track.get("region", "intl"),
+            "genre": track.get("genre", ""),
             "thumbnail": track.get("thumbnail") or None,
             "source": "KALKI Music",
-            "updated_at": time.time(),
+            "started_at": now,
+            "updated_at": now,
         })
+    if prev_track:
+        played_sec = max(0.0, now - float(prev_track.get("started_at") or now))
+        _record_taste_safe(prev_track, "skip" if played_sec < 25.0 else "complete", played_sec=played_sec)
+    _record_taste_safe(track, "start", played_sec=0.0)
     events.publish("music", {"action": "play", **track})
     return {"ok": True, **track}
 
 
 def control_builtin(action: str) -> Optional[Dict[str, Any]]:
     global _active_queue, _active_index
+    now = time.time()
+    outgoing: Optional[Dict[str, Any]] = None
+    outgoing_ev = ""
+    outgoing_played = 0.0
+    incoming: Optional[Dict[str, Any]] = None
+
     with _media_lock:
         if _active_builtin_track["status"] == "NoMedia":
             return None
         if action in ("next", "prev"):
+            if _active_builtin_track.get("status") == "Playing" and _active_builtin_track.get("started_at"):
+                outgoing = dict(_active_builtin_track)
+                outgoing_played = max(0.0, now - float(_active_builtin_track.get("started_at") or now))
+                outgoing_ev = "skip" if outgoing_played < 25.0 else "complete"
             if not _active_queue:
                 _active_queue = _station_queue()
                 _active_index = 0
@@ -558,18 +661,37 @@ def control_builtin(action: str) -> Optional[Dict[str, Any]]:
                 "title": nxt["title"],
                 "artist": nxt["artist"],
                 "videoId": nxt["videoId"],
+                "trackId": nxt.get("trackId", ""),
+                "offline": bool(nxt.get("offline")),
+                "region": nxt.get("region", "intl"),
+                "genre": nxt.get("genre", ""),
                 "thumbnail": nxt.get("thumbnail") or None,
                 "source": "KALKI Music",
-                "updated_at": time.time(),
+                "started_at": now,
+                "updated_at": now,
             })
+            incoming = dict(nxt)
             events.publish("music", {"action": "play", **nxt})
-            return dict(_active_builtin_track)
-        if action in ("pause", "stop"):
-            _active_builtin_track["status"] = "Paused"
-        elif action == "play":
-            _active_builtin_track["status"] = "Playing"
-        events.publish("music", {"action": action, **_active_builtin_track})
-        return dict(_active_builtin_track)
+            snap = dict(_active_builtin_track)
+        else:
+            if action in ("pause", "stop"):
+                if _active_builtin_track.get("status") == "Playing" and _active_builtin_track.get("started_at"):
+                    outgoing = dict(_active_builtin_track)
+                    outgoing_played = max(0.0, now - float(_active_builtin_track.get("started_at") or now))
+                    outgoing_ev = "complete" if outgoing_played >= 25.0 else "progress"
+                _active_builtin_track["status"] = "Paused"
+            elif action == "play":
+                _active_builtin_track["status"] = "Playing"
+                _active_builtin_track["started_at"] = now
+            _active_builtin_track["updated_at"] = now
+            events.publish("music", {"action": action, **_active_builtin_track})
+            snap = dict(_active_builtin_track)
+
+    if outgoing and outgoing_ev:
+        _record_taste_safe(outgoing, outgoing_ev, played_sec=outgoing_played)
+    if incoming:
+        _record_taste_safe(incoming, "start", played_sec=0.0)
+    return snap
 
 
 def current_builtin_track() -> Optional[Dict[str, Any]]:
@@ -688,6 +810,12 @@ def is_quiet_now() -> bool:
     import config
     if in_quiet_hours():
         return True
+    try:
+        import focus
+        if focus.is_active():
+            return True
+    except Exception:
+        pass
     if getattr(config, "QUIET_ON_FULLSCREEN", True) and is_windows_fullscreen_busy():
         return True
     if getattr(config, "CINEMA_QUIET_ENABLED", True):
@@ -731,8 +859,30 @@ def _pick_radio_fallback(video_id: str) -> Dict[str, str]:
     return {"url": fb["url"], "mime": fb["mime"], "source": "radio-fallback"}
 
 
-def resolve_audio_stream_info(video_id: str) -> Optional[Dict[str, Any]]:
-    """Resolve a direct progressive audio URL via yt_dlp (90 min TTL), or clean progressive radio fallback."""
+def resolve_audio_stream_info(video_id: str = "", track_id: str = "") -> Optional[Dict[str, Any]]:
+    """Resolve local offline track, progressive radio stream, or YouTube audio via yt_dlp (with offline fallback)."""
+    tid = str(track_id or "").strip()
+    if tid.startswith("local:"):
+        try:
+            import music_library
+            local_info = music_library.resolve_local_track(tid)
+            if local_info and local_info.get("localPath"):
+                return {
+                    "localPath": local_info["localPath"],
+                    "mime": local_info.get("mime") or "audio/mpeg",
+                    "source": "offline",
+                    "offline": True,
+                    "trackId": tid,
+                }
+        except Exception:
+            pass
+    if tid.startswith("radio:"):
+        slug = tid.split(":", 1)[1].lower()
+        for fb in BUILTIN_AUDIO_FALLBACKS:
+            if slug and slug in fb.get("tag", "").replace(" ", "-"):
+                return {"url": fb["url"], "mime": fb["mime"], "source": "radio-fallback", "trackId": tid}
+        return {**_pick_radio_fallback(tid), "trackId": tid}
+
     vid = re.sub(r"[^A-Za-z0-9_-]", "", str(video_id or "").strip())[:16]
     if not vid:
         return _pick_radio_fallback("")
@@ -766,6 +916,22 @@ def resolve_audio_stream_info(video_id: str) -> Optional[Dict[str, Any]]:
             return {"url": direct_url, "mime": mime, "source": "yt-dlp", "headers": dict((info or {}).get("http_headers") or {})}
     except Exception as exc:
         _ = exc
+
+    # Offline-first graceful fallback before online radio if YouTube extraction failed
+    try:
+        import music_library
+        hint = next((st["tags"] for st in BUILTIN_STATIONS if st["videoId"].lower() == vid.lower()), "")
+        local_fb = music_library.find_matching_offline_track(hint)
+        if local_fb and local_fb.get("localPath"):
+            return {
+                "localPath": local_fb["localPath"],
+                "mime": local_fb.get("mime") or "audio/mpeg",
+                "source": "offline",
+                "offline": True,
+                "trackId": local_fb["trackId"],
+            }
+    except Exception:
+        pass
 
     return _pick_radio_fallback(vid)
 

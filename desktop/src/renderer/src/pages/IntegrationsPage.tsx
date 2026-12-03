@@ -25,10 +25,19 @@ interface HubItem {
   id: string
   name: string
   configured?: boolean
+  connected?: boolean
   enabled?: boolean
   status?: string
   accountLabel?: string
   lastError?: string
+}
+
+interface GmailMessage {
+  from: string
+  subject: string
+  date: string
+  important?: boolean
+  isBulk?: boolean
 }
 
 type ConfigTarget =
@@ -58,7 +67,12 @@ export function IntegrationsPage() {
   const [discordChannelId, setDiscordChannelId] = useState('')
   const [discordMsg, setDiscordMsg] = useState('')
   const [tgMsg, setTgMsg] = useState('')
-  const [gmailInbox, setGmailInbox] = useState<Array<{ from: string; subject: string; date: string }>>([])
+  const [gmailInbox, setGmailInbox] = useState<GmailMessage[]>([])
+  const [inboxLoaded, setInboxLoaded] = useState(false)
+  const [inboxLoading, setInboxLoading] = useState(false)
+  const [inboxMode, setInboxMode] = useState('')
+  const [inboxSummary, setInboxSummary] = useState('')
+  const [testingEmail, setTestingEmail] = useState(false)
   const [mailTo, setMailTo] = useState('')
   const [mailSubj, setMailSubj] = useState('')
   const [mailBody, setMailBody] = useState('')
@@ -66,6 +80,11 @@ export function IntegrationsPage() {
   const [form, setForm] = useState({
     EMAIL_ADDRESS: '',
     EMAIL_APP_PASSWORD: '',
+    IMAP_SERVER: 'imap.gmail.com',
+    IMAP_PORT: '993',
+    SMTP_SERVER: '',
+    SMTP_PORT: '587',
+    EMAIL_VIP_SENDERS: '',
     SPOTIFY_CLIENT_ID: '',
     SPOTIFY_CLIENT_SECRET: '',
     GITHUB_TOKEN: '',
@@ -103,9 +122,16 @@ export function IntegrationsPage() {
     if (stRes.ok) {
       const v = stRes.data.settings ?? {}
       setSecretStatus(stRes.data.secretStatus ?? {})
+      const vipRaw = v.EMAIL_VIP_SENDERS
+      const vipStr = Array.isArray(vipRaw) ? vipRaw.map(String).join(', ') : String(vipRaw ?? '')
       setForm((f) => ({
         ...f,
         EMAIL_ADDRESS: String(v.EMAIL_ADDRESS ?? ''),
+        IMAP_SERVER: String(v.IMAP_SERVER ?? 'imap.gmail.com'),
+        IMAP_PORT: String(v.IMAP_PORT ?? 993),
+        SMTP_SERVER: String(v.SMTP_SERVER ?? ''),
+        SMTP_PORT: String(v.SMTP_PORT ?? 587),
+        EMAIL_VIP_SENDERS: vipStr,
         SPOTIFY_CLIENT_ID: String(v.SPOTIFY_CLIENT_ID ?? ''),
         GOOGLE_CLIENT_ID: String(v.GOOGLE_CLIENT_ID ?? ''),
         GOOGLE_PROJECT_ID: String(v.GOOGLE_PROJECT_ID ?? ''),
@@ -158,9 +184,9 @@ export function IntegrationsPage() {
   const testHubIntegration = async (id: string) => {
     play('tick')
     setErr('')
-    const r = await kalki().post<{ ok?: boolean; connected?: boolean; detail?: string; error?: string }>('/api/integrations/test', { id })
+    const r = await kalki().post<{ ok?: boolean; connected?: boolean; detail?: string; summary?: string; count?: number; error?: string }>('/api/integrations/test', { id })
     if (r.ok && r.data?.ok && r.data.connected !== false) {
-      flash(r.data.detail || `${id} connected cleanly`)
+      flash(r.data.detail || r.data.summary || (typeof r.data.count === 'number' ? `${id} connected (${r.data.count} messages)` : `${id} connected cleanly`))
     } else {
       setErr(r.data?.error || r.data?.detail || `${id} connection check failed`)
     }
@@ -170,6 +196,12 @@ export function IntegrationsPage() {
   const disconnectHub = async (id: string) => {
     play('tick')
     await kalki().post('/api/integrations/disconnect', { id })
+    if (id === 'gmail' || id === 'email') {
+      setGmailInbox([])
+      setInboxLoaded(false)
+      setInboxMode('')
+      setInboxSummary('')
+    }
     flash(`Disconnected ${id}`)
     setEditing(null)
     void loadSkills()
@@ -258,9 +290,51 @@ export function IntegrationsPage() {
   }
 
   const fetchGmailInbox = async () => {
-    const r = await kalki().get<{ ok?: boolean; messages?: Array<{ from: string; subject: string; date: string }>; error?: string }>('/api/gmail/inbox')
-    if (r.ok && r.data?.ok && r.data.messages) setGmailInbox(r.data.messages)
-    else if (r.data?.error) setErr(r.data.error)
+    setErr('')
+    setInboxLoading(true)
+    const r = await kalki().get<{
+      ok?: boolean
+      connected?: boolean
+      mode?: string
+      summary?: string
+      messages?: GmailMessage[]
+      error?: string
+    }>('/api/gmail/inbox')
+    setInboxLoading(false)
+    if (r.ok && r.data?.ok) {
+      setGmailInbox(Array.isArray(r.data.messages) ? r.data.messages : [])
+      setInboxMode(String(r.data.mode || ''))
+      setInboxSummary(String(r.data.summary || ''))
+      setInboxLoaded(true)
+    } else {
+      setErr(r.data?.error || 'Could not load inbox preview.')
+    }
+  }
+
+  const testEmailConnection = async () => {
+    play('tick')
+    setErr('')
+    setTestingEmail(true)
+    const r = await kalki().post<{
+      ok?: boolean
+      imap?: boolean
+      smtp?: boolean | null
+      unread?: number
+      message?: string
+      error?: string
+    }>('/api/email/test', { includeSmtp: true })
+    setTestingEmail(false)
+    if (r.ok && r.data?.ok) {
+      const parts = [
+        r.data.imap ? 'IMAP OK' : null,
+        r.data.smtp === true ? 'SMTP OK' : null,
+        typeof r.data.unread === 'number' ? `${r.data.unread} unread` : null,
+      ].filter(Boolean)
+      flash(r.data.message || (parts.length ? `Connected — ${parts.join(' · ')}` : 'IMAP & SMTP connection succeeded'))
+      void loadSkills()
+    } else {
+      setErr(r.data?.error || 'Could not sign into IMAP/SMTP server.')
+    }
   }
 
   const sendGmail = async () => {
@@ -279,10 +353,22 @@ export function IntegrationsPage() {
 
   const aiReady = Boolean(status?.aiConfigured || status?.groqConfigured || status?.cloudConfigured || status?.ollamaOnline)
   const calReady = Boolean(status?.gcalConfigured || icalFeed.trim())
+  const emailHub = hubStatus.gmail ?? hubStatus.email
+  const imapReady = Boolean(status?.mailConfigured || (form.EMAIL_ADDRESS.trim() && secretStatus.EMAIL_APP_PASSWORD))
+  const emailConnected = Boolean(emailHub ? (emailHub.connected || emailHub.configured || imapReady) : imapReady)
+  const emailEnabled = emailHub ? emailHub.enabled !== false : true
+  const emailDetail = emailHub?.lastError
+    ? emailHub.lastError
+    : emailConnected
+      ? imapReady
+        ? `${status?.unreadImportant ?? 0} important unread · ${form.EMAIL_ADDRESS || emailHub?.accountLabel || 'IMAP & SMTP ready'}`
+        : `Connected via Google OAuth${emailHub?.accountLabel ? ` (${emailHub.accountLabel})` : ''} · Inbox preview ready.`
+      : 'Configure IMAP/SMTP credentials or connect Google OAuth to read & send emails.'
 
   const cards = [
     {
       id: 'ai',
+      hubId: undefined as string | undefined,
       name: 'AI Engine',
       icon: Sparkles,
       connected: aiReady,
@@ -293,6 +379,7 @@ export function IntegrationsPage() {
     },
     {
       id: 'voice',
+      hubId: undefined as string | undefined,
       name: 'Voice Listener',
       icon: Mic,
       connected: Boolean(status?.listenerOnline),
@@ -303,6 +390,7 @@ export function IntegrationsPage() {
     },
     {
       id: 'discord',
+      hubId: 'discord',
       name: 'Discord',
       icon: MessageCircle,
       connected: Boolean(hubStatus.discord?.configured || secretStatus.DISCORD_BOT_TOKEN || secretStatus.DISCORD_WEBHOOK_URL),
@@ -313,6 +401,7 @@ export function IntegrationsPage() {
     },
     {
       id: 'telegram',
+      hubId: 'telegram',
       name: 'Telegram',
       icon: Send,
       connected: Boolean(hubStatus.telegram?.configured || secretStatus.TELEGRAM_BOT_TOKEN),
@@ -323,6 +412,7 @@ export function IntegrationsPage() {
     },
     {
       id: 'calendar',
+      hubId: 'calendar',
       name: 'Google Calendar',
       icon: CalendarDays,
       connected: calReady,
@@ -335,18 +425,18 @@ export function IntegrationsPage() {
     },
     {
       id: 'email',
+      hubId: 'gmail',
       name: 'Gmail & Email (IMAP)',
       icon: Mail,
-      connected: Boolean(status?.mailConfigured || secretStatus.EMAIL_APP_PASSWORD),
-      enabled: true,
-      detail: status?.mailConfigured
-        ? `${status.unreadImportant ?? 0} important unread messages ready.`
-        : 'Configure email & Gmail App Password to read & send emails.',
+      connected: emailConnected,
+      enabled: emailEnabled,
+      detail: emailDetail,
       action: () => { play('tick'); setEditing((cur) => (cur === 'email' ? null : 'email')) },
-      actionLabel: (status?.mailConfigured || secretStatus.EMAIL_APP_PASSWORD) ? 'Inbox & Setup' : 'Setup Email',
+      actionLabel: emailConnected ? 'Inbox & Setup' : 'Setup Email',
     },
     {
       id: 'spotify',
+      hubId: 'spotify',
       name: 'Spotify & Audio',
       icon: Music2,
       connected: Boolean(status?.spotifyConfigured || secretStatus.SPOTIFY_CLIENT_SECRET),
@@ -359,6 +449,7 @@ export function IntegrationsPage() {
     },
     {
       id: 'github',
+      hubId: 'github',
       name: 'GitHub',
       icon: GitBranch,
       connected: Boolean(status?.githubConfigured || secretStatus.GITHUB_TOKEN),
@@ -393,14 +484,14 @@ export function IntegrationsPage() {
           <div className="glass-card kl-popover-in mb-6 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-fil">
-                <Plug size={12} /> Configure {editing}
+                <Plug size={12} /> Configure {editing === 'email' ? 'Gmail & Email (IMAP / OAuth)' : editing}
               </span>
               <div className="flex items-center gap-2">
-                {(['discord', 'telegram'].includes(editing)) && (
+                {(['discord', 'telegram', 'email'].includes(editing)) && (
                   <>
-                    <button type="button" onClick={() => void testHubIntegration(editing)}
+                    <button type="button" onClick={() => void testHubIntegration(editing === 'email' ? 'gmail' : editing)}
                       className="surface-pill rounded-lg px-2.5 py-1 text-[11.5px] text-text hover:bg-overlay">Test Connection</button>
-                    <button type="button" onClick={() => void disconnectHub(editing)}
+                    <button type="button" onClick={() => void disconnectHub(editing === 'email' ? 'gmail' : editing)}
                       className="surface-pill rounded-lg px-2.5 py-1 text-[11.5px] text-dng hover:bg-dng/15">Disconnect</button>
                   </>
                 )}
@@ -538,49 +629,129 @@ export function IntegrationsPage() {
 
             {editing === 'email' && (
               <div className="space-y-4">
+                {emailConnected && !imapReady && (
+                  <div className="rounded-xl border border-subtle bg-inset/60 px-3.5 py-2 text-[12px] text-t2">
+                    Connected via Google OAuth (read-only inbox preview). Add IMAP/SMTP credentials below if you also want KALKI to send emails.
+                  </div>
+                )}
+
                 <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => {
                   e.preventDefault()
-                  const patch: Record<string, string> = { EMAIL_ADDRESS: form.EMAIL_ADDRESS.trim() }
+                  const imapPort = Number(form.IMAP_PORT || 993)
+                  const smtpPort = Number(form.SMTP_PORT || 587)
+                  if (!Number.isInteger(imapPort) || imapPort < 1 || imapPort > 65535) {
+                    setErr('IMAP port must be a valid port between 1 and 65535.')
+                    return
+                  }
+                  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+                    setErr('SMTP port must be a valid port between 1 and 65535.')
+                    return
+                  }
+                  const vipList = form.EMAIL_VIP_SENDERS
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                  const patch: Record<string, unknown> = {
+                    EMAIL_ADDRESS: form.EMAIL_ADDRESS.trim(),
+                    IMAP_SERVER: form.IMAP_SERVER.trim() || 'imap.gmail.com',
+                    IMAP_PORT: imapPort,
+                    SMTP_SERVER: form.SMTP_SERVER.trim(),
+                    SMTP_PORT: smtpPort,
+                    EMAIL_VIP_SENDERS: vipList,
+                  }
                   if (form.EMAIL_APP_PASSWORD.trim()) patch.EMAIL_APP_PASSWORD = form.EMAIL_APP_PASSWORD.trim()
                   void saveIntegration(patch, 'Email settings')
                 }}>
-                  <input type="email" value={form.EMAIL_ADDRESS} onChange={(e) => setForm((f) => ({ ...f, EMAIL_ADDRESS: e.target.value }))}
-                    placeholder="Email address (e.g. you@gmail.com)" className="rounded-xl border border-line bg-inset px-3 py-2 text-[13px] text-text outline-none" />
-                  <div className="flex gap-2">
-                    <input type="password" value={form.EMAIL_APP_PASSWORD} onChange={(e) => setForm((f) => ({ ...f, EMAIL_APP_PASSWORD: e.target.value }))}
-                      placeholder={secretStatus.EMAIL_APP_PASSWORD ? 'App password set — replace…' : '16-char Gmail App Password'}
-                      className="min-w-0 flex-1 rounded-xl border border-line bg-inset px-3 py-2 font-mono text-[12.5px] text-text outline-none" />
-                    {secretStatus.EMAIL_APP_PASSWORD && (
-                      <button type="button" title="Clear app password" onClick={() => void clearSecret('EMAIL_APP_PASSWORD', 'Email password')}
-                        className="rounded-xl bg-overlay px-2.5 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={14} /></button>
-                    )}
-                  </div>
+                  <label className="space-y-1 text-[11px] text-mut">
+                    <span className="font-mono uppercase tracking-wider">Email Address</span>
+                    <input type="email" value={form.EMAIL_ADDRESS} onChange={(e) => setForm((f) => ({ ...f, EMAIL_ADDRESS: e.target.value }))}
+                      placeholder="you@gmail.com" className="w-full rounded-xl border border-line bg-inset px-3 py-2 text-[13px] text-text outline-none" />
+                  </label>
+                  <label className="space-y-1 text-[11px] text-mut">
+                    <span className="font-mono uppercase tracking-wider">App Password</span>
+                    <div className="flex gap-2">
+                      <input type="password" value={form.EMAIL_APP_PASSWORD} onChange={(e) => setForm((f) => ({ ...f, EMAIL_APP_PASSWORD: e.target.value }))}
+                        placeholder={secretStatus.EMAIL_APP_PASSWORD ? 'App password set — replace…' : '16-char Gmail / IMAP App Password'}
+                        className="min-w-0 flex-1 rounded-xl border border-line bg-inset px-3 py-2 font-mono text-[12.5px] text-text outline-none" />
+                      {secretStatus.EMAIL_APP_PASSWORD && (
+                        <button type="button" title="Clear app password" onClick={() => void clearSecret('EMAIL_APP_PASSWORD', 'Email password')}
+                          className="rounded-xl bg-overlay px-2.5 text-mut hover:bg-dng/15 hover:text-dng"><Trash2 size={14} /></button>
+                      )}
+                    </div>
+                  </label>
+
+                  <label className="space-y-1 text-[11px] text-mut">
+                    <span className="font-mono uppercase tracking-wider">IMAP Server &amp; Port</span>
+                    <div className="flex gap-2">
+                      <input value={form.IMAP_SERVER} onChange={(e) => setForm((f) => ({ ...f, IMAP_SERVER: e.target.value }))}
+                        placeholder="imap.gmail.com" className="min-w-0 flex-1 rounded-xl border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none" />
+                      <input type="number" min={1} max={65535} value={form.IMAP_PORT} onChange={(e) => setForm((f) => ({ ...f, IMAP_PORT: e.target.value }))}
+                        placeholder="993" className="w-24 rounded-xl border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none" />
+                    </div>
+                  </label>
+
+                  <label className="space-y-1 text-[11px] text-mut">
+                    <span className="font-mono uppercase tracking-wider">SMTP Server &amp; Port</span>
+                    <div className="flex gap-2">
+                      <input value={form.SMTP_SERVER} onChange={(e) => setForm((f) => ({ ...f, SMTP_SERVER: e.target.value }))}
+                        placeholder="smtp.gmail.com (optional auto)" className="min-w-0 flex-1 rounded-xl border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none" />
+                      <input type="number" min={1} max={65535} value={form.SMTP_PORT} onChange={(e) => setForm((f) => ({ ...f, SMTP_PORT: e.target.value }))}
+                        placeholder="587" className="w-24 rounded-xl border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none" />
+                    </div>
+                  </label>
+
+                  <label className="space-y-1 text-[11px] text-mut md:col-span-2">
+                    <span className="font-mono uppercase tracking-wider">VIP Senders (comma-separated emails or @domains)</span>
+                    <input value={form.EMAIL_VIP_SENDERS} onChange={(e) => setForm((f) => ({ ...f, EMAIL_VIP_SENDERS: e.target.value }))}
+                      placeholder="boss@company.com, @importantclient.com"
+                      className="w-full rounded-xl border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-text outline-none" />
+                  </label>
+
                   <div className="flex flex-wrap items-center justify-between gap-2 md:col-span-2">
-                    <button type="button" onClick={() => void fetchGmailInbox()} className="surface-pill rounded-xl px-3 py-1.5 text-[12px] text-t2 hover:text-text">
-                      Load Inbox Preview
+                    <button type="button" disabled={inboxLoading} onClick={() => void fetchGmailInbox()}
+                      className="surface-pill rounded-xl px-3 py-1.5 text-[12px] text-t2 hover:text-text disabled:opacity-50">
+                      {inboxLoading ? 'Loading Inbox…' : 'Load Inbox Preview'}
                     </button>
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => {
-                        play('tick')
-                        void kalki().post<{ ok?: boolean; message?: string; error?: string }>('/api/email/test', {}).then((r) => {
-                          if (r.ok && r.data?.ok) flash(r.data.message || 'IMAP connection succeeded')
-                          else setErr(r.data?.error || 'Could not sign into IMAP server.')
-                        })
-                      }} className="surface-pill rounded-xl px-3.5 py-1.5 text-[12px] text-t2">Test Inbox</button>
+                      <button type="button" disabled={testingEmail} onClick={() => void testEmailConnection()}
+                        className="surface-pill rounded-xl px-3.5 py-1.5 text-[12px] text-t2 hover:text-text disabled:opacity-50">
+                        {testingEmail ? 'Testing…' : 'Test IMAP & SMTP'}
+                      </button>
                       <button type="submit" className="kl-btn-press rounded-xl bg-fil px-4 py-1.5 text-[12.5px] font-medium text-on-fil">Save Email</button>
                     </div>
                   </div>
                 </form>
 
-                {gmailInbox.length > 0 && (
-                  <div className="space-y-1.5 border-t border-subtle pt-3">
-                    <div className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Recent Inbox</div>
-                    {gmailInbox.map((m, idx) => (
-                      <div key={idx} className="rounded-lg bg-inset px-3 py-2 text-[12px]">
-                        <div className="font-medium text-text">{m.subject}</div>
-                        <div className="text-mut">{m.from} · {m.date}</div>
+                {(inboxLoaded || gmailInbox.length > 0) && (
+                  <div className="space-y-2 border-t border-subtle pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">
+                        Recent Inbox ({gmailInbox.length})
+                      </span>
+                      {inboxMode && (
+                        <span className="rounded-full bg-white/8 px-2 py-0.5 font-mono text-[10px] uppercase text-t2">
+                          {inboxMode === 'oauth_readonly' ? 'Google OAuth (Read-only)' : 'IMAP & SMTP'}
+                        </span>
+                      )}
+                    </div>
+                    {inboxSummary && <p className="m-0 text-[12px] text-mut">{inboxSummary}</p>}
+                    {gmailInbox.length === 0 ? (
+                      <div className="rounded-lg bg-inset px-3 py-3 text-[12px] text-mut">No messages found in Inbox.</div>
+                    ) : (
+                      <div className="max-h-56 space-y-1.5 overflow-y-auto scroll-quiet">
+                        {gmailInbox.map((m, idx) => (
+                          <div key={idx} className="rounded-lg bg-inset px-3 py-2 text-[12px]">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-text">{m.subject || '(No subject)'}</span>
+                              {m.important && (
+                                <span className="rounded-full bg-warn/15 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-warn">Important</span>
+                              )}
+                            </div>
+                            <div className="text-mut">{m.from} · {m.date}</div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
                   </div>
                 )}
 
@@ -651,7 +822,8 @@ export function IntegrationsPage() {
         <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((c) => {
             const Icon = c.icon
-            const isHubItem = ['discord', 'telegram'].includes(c.id)
+            const isHubItem = ['discord', 'telegram', 'email'].includes(c.id)
+            const targetHubId = c.hubId ?? c.id
             return (
               <div key={c.name} className="glass-card flex flex-col justify-between p-4">
                 <div>
@@ -677,7 +849,7 @@ export function IntegrationsPage() {
                     </button>
                   )}
                   {isHubItem && c.connected && (
-                    <button type="button" onClick={() => void toggleHubEnabled(c.id, !c.enabled)}
+                    <button type="button" onClick={() => void toggleHubEnabled(targetHubId, !c.enabled)}
                       className="surface-pill rounded-lg px-2.5 py-1.5 text-[11px] text-mut hover:text-text">
                       {c.enabled ? 'Pause' : 'Resume'}
                     </button>

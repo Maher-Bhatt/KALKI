@@ -207,17 +207,22 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "manage_focus",
-            "description": "Starts, stops, or checks a Pomodoro focus timer session.",
+            "description": "Starts, stops, pauses, resumes, extends, or checks a Pomodoro/focus timer session.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "'start', 'stop', or 'status'."
+                        "enum": ["start", "stop", "pause", "resume", "extend", "status"],
+                        "description": "'start', 'stop', 'pause', 'resume', 'extend', or 'status'."
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Optional focus session label or task name when starting."
                     },
                     "minutes": {
                         "type": "integer",
-                        "description": "Duration in minutes when starting a session (default 25)."
+                        "description": "Duration in minutes when starting a session (default 25) or extending (default 5)."
                     }
                 },
                 "required": ["action"]

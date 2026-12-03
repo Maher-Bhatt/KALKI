@@ -1,6 +1,6 @@
 #define MyAppName "KALKI"
 
-#define MyAppVersion "2.0.0-beta.11"
+#define MyAppVersion "2.0.0-beta.12"
 
 #define MyAppPublisher "Maher Hardik Bhatt"
 

@@ -1,6 +1,6 @@
 # KALKI v2.0 — Installation & Developer Guide
 
-Official setup guide for **KALKI v2.0** (current release: **v2.0.0-beta.11**), pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
+Official setup guide for **KALKI v2.0** (current release: **v2.0.0-beta.12**), pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
 
 ---
 
@@ -23,8 +23,8 @@ Download the latest Windows installer directly from [GitHub Releases](https://gi
 
 | Artifact | Purpose |
 |---|---|
-| `KALKI-2.0.0-beta.11-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` delta updates |
-| `KALKI-2.0.0-beta.11-win-x64.msi` | Windows MSI enterprise / per-machine installer |
+| `KALKI-2.0.0-beta.12-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` delta updates |
+| `KALKI-2.0.0-beta.12-win-x64.msi` | Windows MSI enterprise / per-machine installer |
 | `SHA256SUMS.txt` | Cryptographic verification checksums |
 
 ### First-Run Setup

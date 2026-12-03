@@ -3,7 +3,7 @@
 .notch-shell {
   --notch-accent: rgba(249, 115, 22, 0.85);
   position: relative;
-  overflow: visible;
+  overflow: hidden;
   background: linear-gradient(180deg, rgba(16, 16, 20, 0.98) 0%, rgba(9, 9, 11, 0.99) 100%);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-top: none;
@@ -15,7 +15,16 @@
     height 320ms cubic-bezier(0.32, 1.18, 0.52, 1),
     border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 200ms ease,
+    border-color 220ms ease,
     box-shadow 260ms ease;
+}
+
+.notch-clip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
 .notch-shell.is-music {
@@ -68,7 +77,7 @@
 }
 
 .notch-shell.is-open {
-  overflow: visible;
+  overflow: hidden;
   border-color: rgba(249, 115, 22, 0.34);
   box-shadow:
     0 10px 18px -6px rgba(0, 0, 0, 0.54),
@@ -85,9 +94,47 @@
   box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.44), 0 0 8px rgba(249, 115, 22, 0.16);
 }
 
+.notch-shell.is-listening {
+  border-color: rgba(245, 158, 11, 0.62);
+  box-shadow: 0 5px 12px -2px rgba(0, 0, 0, 0.5), 0 0 12px rgba(245, 158, 11, 0.24);
+  animation: notch-listen-pulse 1.5s ease-in-out infinite;
+}
+
+.notch-shell.is-thinking {
+  border-color: rgba(147, 197, 253, 0.46);
+  box-shadow: 0 5px 12px -2px rgba(0, 0, 0, 0.5), 0 0 10px rgba(91, 141, 239, 0.2);
+}
+
 .notch-shell.is-speaking {
-  border-color: rgba(249, 115, 22, 0.42);
-  box-shadow: 0 5px 10px -2px rgba(0, 0, 0, 0.48), 0 0 8px rgba(249, 115, 22, 0.18);
+  border-color: rgba(249, 115, 22, 0.48);
+  box-shadow: 0 5px 10px -2px rgba(0, 0, 0, 0.48), 0 0 10px rgba(249, 115, 22, 0.22);
+}
+
+.notch-shell.is-error {
+  border-color: rgba(224, 106, 95, 0.58);
+  box-shadow: 0 5px 12px -2px rgba(0, 0, 0, 0.52), 0 0 10px rgba(224, 106, 95, 0.22);
+}
+
+.notch-shell.is-focus {
+  border-color: rgba(245, 158, 11, 0.4);
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.48), 0 0 10px rgba(245, 158, 11, 0.16);
+  animation: notch-focus-pulse 3.2s ease-in-out infinite;
+}
+
+.notch-shell.is-focus.is-paused {
+  animation: none;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.44);
+}
+
+@keyframes notch-listen-pulse {
+  0%, 100% { box-shadow: 0 5px 12px -2px rgba(0, 0, 0, 0.5), 0 0 9px rgba(245, 158, 11, 0.18); }
+  50% { box-shadow: 0 5px 14px -2px rgba(0, 0, 0, 0.52), 0 0 15px rgba(245, 158, 11, 0.34); }
+}
+
+@keyframes notch-focus-pulse {
+  0%, 100% { border-color: rgba(245, 158, 11, 0.32); }
+  50% { border-color: rgba(245, 158, 11, 0.56); }
 }
 
 .notch-shell.is-ghost { opacity: 0; }
@@ -95,19 +142,70 @@
 .notch-stage:focus-within .notch-shell.is-ghost { opacity: 1; }
 
 .notch-face {
-  transition: opacity 160ms ease, transform 200ms ease;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 160ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.notch-face.is-hidden {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
 }
 
 .notch-panel {
   opacity: 0;
+  visibility: hidden;
   transform: translateY(-6px) scale(0.982);
   pointer-events: none;
-  transition: opacity 190ms ease 40ms, transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 30ms;
+  transition:
+    opacity 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 220ms;
 }
 .notch-panel.is-shown {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0) scale(1);
   pointer-events: auto;
+  transition:
+    opacity 190ms ease 40ms,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 30ms,
+    visibility 0s;
+}
+
+/* GPU-composited voice waveform bars */
+.notch-waveform {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+.notch-waveform-bar {
+  width: 2px;
+  height: 12px;
+  border-radius: 999px;
+  transform-origin: center;
+  transform: scaleY(var(--bar-y, 0.22));
+  transition: transform 80ms linear, background-color 160ms ease;
+  will-change: transform;
+}
+.notch-waveform.is-listening .notch-waveform-bar {
+  background: #ffe3b8;
+}
+.notch-waveform.is-speaking .notch-waveform-bar {
+  background: #fb923c;
+}
+.notch-waveform.is-thinking .notch-waveform-bar {
+  background: #9dbcf7;
+  animation: notch-think-wave 0.9s ease-in-out infinite alternate;
+}
+.notch-waveform.is-error .notch-waveform-bar {
+  background: #f6a59c;
+  transform: scaleY(0.2);
+}
+@keyframes notch-think-wave {
+  from { transform: scaleY(0.22); opacity: 0.55; }
+  to { transform: scaleY(0.62); opacity: 0.95; }
 }
 
 .notch-tab-in, .notch-track-enter {
@@ -244,7 +342,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notch-art-spin, .notch-eq-bar, .notch-shell.is-music::after, .notch-art-ambient, .notch-wave-line::after {
+  .notch-art-spin,
+  .notch-eq-bar,
+  .notch-shell.is-music::after,
+  .notch-art-ambient,
+  .notch-wave-line::after,
+  .notch-shell.is-focus,
+  .notch-shell.is-listening,
+  .notch-waveform-bar,
+  .notch-tab-in,
+  .notch-track-enter,
+  .notch-dock-pet {
     animation: none !important;
   }
 }
@@ -256,8 +364,26 @@
 [data-low-end='true'] .notch-shell.is-music::after,
 [data-low-end='true'] .notch-art-spin,
 [data-low-end='true'] .notch-art-ambient,
-[data-low-end='true'] .notch-wave-line::after {
+[data-low-end='true'] .notch-wave-line::after,
+[data-low-end='true'] .notch-eq-bar,
+[data-low-end='true'] .notch-tab-in,
+[data-low-end='true'] .notch-track-enter,
+[data-low-end='true'] .notch-dock-pet,
+[data-low-end='true'] .notch-shell.is-focus,
+[data-low-end='true'] .notch-shell.is-listening,
+[data-low-end='true'] .notch-waveform-bar {
   animation: none !important;
+}
+[data-low-end='true'] .notch-eq-bar {
+  transform: scaleY(0.55);
+}
+[data-low-end='true'] .notch-dock-pet {
+  filter: none !important;
+}
+[data-low-end='true'] .notch-ambient-art,
+[data-low-end='true'] .blur-xl {
+  filter: none !important;
+  opacity: 0 !important;
 }
 [data-low-end='true'] .notch-talk {
   box-shadow: none !important;

@@ -61,7 +61,7 @@ const kalki = {
   },
 
   notch: {
-    open: (open: boolean) => ipcRenderer.send('notch:open', open),
+    open: (open: boolean | { open: boolean; width?: number; height?: number }) => ipcRenderer.send('notch:open', open),
     preview: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => ipcRenderer.send('notch:preview', payload),
     onCursorOut: (fn: Listener<void>) => subscribe('notch:cursorOut', fn),
     onPreview: (fn: Listener<{ open: boolean; tab?: 'grid' | 'chat' }>) => subscribe('notch:preview', fn),

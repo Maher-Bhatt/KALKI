@@ -364,6 +364,22 @@ except Exception as _store_exc:
     oversight.record_alert("data", f"KALKI's data store has a problem: {STORE_ERROR}", "critical")
 workflows.CUSTOM_ROUTINES_PATH = os.path.join(DATA_DIR, "custom_routines.json")
 workflows.load_custom_routines()
+persona.set_greeting_history_path(os.path.join(DATA_DIR, "recent_greetings.json"))
+
+
+def _owner_addr(prefix: str = ", ", suffix: str = "") -> str:
+    """Return formatted OWNER_TITLE (e.g. ', Sir') or '' when unset/blank."""
+    title = str(getattr(config, "OWNER_TITLE", "") or "").strip()
+    return f"{prefix}{title}{suffix}" if title else ""
+
+
+def _clean_title_punct(text: str) -> str:
+    """Strip dangling comma punctuation when OWNER_TITLE is empty."""
+    if str(getattr(config, "OWNER_TITLE", "") or "").strip():
+        return text
+    out = re.sub(r",\s*([.:!?])", r"\1", str(text or ""))
+    out = re.sub(r",\s{2,}", " ", out)
+    return out
 
 
 def log(msg):
@@ -734,7 +750,17 @@ def get_memory_prompt(query="", allow_network: bool = True):
     try:
         mems = semantic_memory.memory.search(query, top_k=10, allow_network=allow_network) if query else []
         if not mems:
-            mems = [d for d in semantic_memory.memory.list_all() if d.get("type", "fact") != "project"][:15]
+            all_docs = [d for d in semantic_memory.memory.list_all() if d.get("type", "fact") != "project"]
+            all_docs.sort(
+                key=lambda d: (
+                    1 if d.get("type") == "pinned" else 0,
+                    int(d.get("importance", 5) or 5),
+                    str(d.get("last_accessed") or d.get("created_at") or ""),
+                    int(d.get("id") or 0) if str(d.get("id") or "").isdigit() else 0,
+                ),
+                reverse=True,
+            )
+            mems = all_docs[:10]
         if not mems:
             return ""
         lines = "\n".join(f"- {m['text']}" for m in mems)
@@ -765,6 +791,38 @@ def append_history(user_text, assistant_text):
         log(f"cloud history sync failed: {e}")
 
 
+def _gemini_native_safety_settings():
+    """Permissive non-hate/non-harm safety thresholds for native Gemini calls."""
+    return [
+        {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+        {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_LOW_AND_ABOVE"},
+        {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_ONLY_HIGH"},
+        {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
+    ]
+
+
+def _parse_extracted_facts(raw_content: str) -> list[tuple[str, str]]:
+    """Parse JSON list of {'topic', 'fact'} pairs from an LLM extractor response."""
+    txt = str(raw_content or "").strip()
+    if not txt:
+        return []
+    if "```" in txt:
+        txt = txt.split("```")[1]
+        if txt.startswith("json"):
+            txt = txt[4:]
+    s_idx, e_idx = txt.find("["), txt.rfind("]")
+    if s_idx == -1 or e_idx == -1:
+        return []
+    parsed = json.loads(txt[s_idx:e_idx + 1])
+    if not isinstance(parsed, list):
+        return []
+    out: list[tuple[str, str]] = []
+    for item in parsed:
+        if isinstance(item, dict) and item.get("topic") and item.get("fact"):
+            out.append((str(item["topic"]).strip(), str(item["fact"]).strip()))
+    return out
+
+
 def _auto_extract_topic_memory(user_text, reply_text=""):
     """
     Asynchronously extract topics ('Preferences', 'Projects', 'Personal', 'Work', 'Music', 'Tech')
@@ -790,29 +848,29 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
 
         extracted = []
 
-        # 1. Fast LLM extraction using first available API key (Groq, OpenAI, Gemini)
+        # 1. Fast LLM extraction using first available API key (Groq, OpenAI, Gemini, KALKI Cloud)
         groq_key = getattr(config, "GROQ_API_KEY", "") or api_vault.get_secret("GROQ_API_KEY")
         openai_key = getattr(config, "OPENAI_API_KEY", "") or api_vault.get_secret("OPENAI_API_KEY")
         gemini_key = getattr(config, "GEMINI_API_KEY", "") or api_vault.get_secret("GEMINI_API_KEY")
+        extract_prompt = (
+            "Extract lasting personal facts, user preferences, project details, work info, "
+            "music tastes, or tech stack mentions from this conversation turn as concise facts with their topic category.\n"
+            "Allowed topics strictly: 'Preferences', 'Projects', 'Personal', 'Work', 'Music', 'Tech'.\n"
+            "If there are no lasting facts or preferences to remember (e.g. casual chit-chat, simple command), "
+            "return strictly an empty JSON list: []\n"
+            "Otherwise return ONLY valid JSON array: [{\"topic\": \"...\", \"fact\": \"...\"}]\n\n"
+            f"User: {user_text}\n"
+            f"Assistant: {reply_text[:400] if reply_text else ''}\n"
+            "JSON:"
+        )
 
         if groq_key and not groq_key.startswith("PASTE_") and not groq_key.startswith("your_"):
             try:
-                prompt = (
-                    "Extract lasting personal facts, user preferences, project details, work info, "
-                    "music tastes, or tech stack mentions from this conversation turn as concise facts with their topic category.\n"
-                    "Allowed topics strictly: 'Preferences', 'Projects', 'Personal', 'Work', 'Music', 'Tech'.\n"
-                    "If there are no lasting facts or preferences to remember (e.g. casual chit-chat, simple command), "
-                    "return strictly an empty JSON list: []\n"
-                    "Otherwise return ONLY valid JSON array: [{\"topic\": \"...\", \"fact\": \"...\"}]\n\n"
-                    f"User: {user_text}\n"
-                    f"Assistant: {reply_text[:400] if reply_text else ''}\n"
-                    "JSON:"
-                )
                 payload = json.dumps({
                     "model": _pick_groq_model(fast=True),
                     "messages": [
                         {"role": "system", "content": "You are a concise fact extractor that outputs raw JSON only."},
-                        {"role": "user", "content": prompt}
+                        {"role": "user", "content": extract_prompt}
                     ],
                     "temperature": 0.1,
                     "max_tokens": 200
@@ -830,39 +888,17 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                 with urllib.request.urlopen(req, timeout=3.5) as resp:
                     if resp.status == 200:
                         data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-                        content = data["choices"][0]["message"]["content"].strip()
-                        if "```" in content:
-                            content = content.split("```")[1]
-                            if content.startswith("json"):
-                                content = content[4:]
-                        s_idx = content.find("[")
-                        e_idx = content.rfind("]")
-                        if s_idx != -1 and e_idx != -1:
-                            parsed = json.loads(content[s_idx:e_idx+1])
-                            if isinstance(parsed, list):
-                                for item in parsed:
-                                    if isinstance(item, dict) and item.get("topic") and item.get("fact"):
-                                        extracted.append((item["topic"].strip(), item["fact"].strip()))
+                        extracted.extend(_parse_extracted_facts(data["choices"][0]["message"]["content"]))
             except Exception as e:
                 log(f"memory extraction returned unreadable data: {e}")
 
         if not extracted and openai_key and not openai_key.startswith("PASTE_") and not openai_key.startswith("your_"):
             try:
-                prompt = (
-                    "Extract lasting personal facts, user preferences, project details, work info, "
-                    "music tastes, or tech stack mentions from this conversation turn as concise facts with their topic category.\n"
-                    "Allowed topics strictly: 'Preferences', 'Projects', 'Personal', 'Work', 'Music', 'Tech'.\n"
-                    "If there are no lasting facts or preferences to remember, return strictly an empty JSON list: []\n"
-                    "Otherwise return ONLY valid JSON array: [{\"topic\": \"...\", \"fact\": \"...\"}]\n\n"
-                    f"User: {user_text}\n"
-                    f"Assistant: {reply_text[:400] if reply_text else ''}\n"
-                    "JSON:"
-                )
                 payload = json.dumps({
                     "model": "gpt-4o-mini",
                     "messages": [
                         {"role": "system", "content": "You are a concise fact extractor that outputs raw JSON only."},
-                        {"role": "user", "content": prompt}
+                        {"role": "user", "content": extract_prompt}
                     ],
                     "temperature": 0.1,
                     "max_tokens": 200
@@ -880,15 +916,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                 with urllib.request.urlopen(req, timeout=4.0) as resp:
                     if resp.status == 200:
                         data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-                        content_oai = data["choices"][0]["message"]["content"].strip()
-                        s_idx = content_oai.find("[")
-                        e_idx = content_oai.rfind("]")
-                        if s_idx != -1 and e_idx != -1:
-                            parsed = json.loads(content_oai[s_idx:e_idx+1])
-                            if isinstance(parsed, list):
-                                for item in parsed:
-                                    if isinstance(item, dict) and item.get("topic") and item.get("fact"):
-                                        extracted.append((item["topic"].strip(), item["fact"].strip()))
+                        extracted.extend(_parse_extracted_facts(data["choices"][0]["message"]["content"]))
             except Exception as e:
                 log(f"memory extraction returned unreadable data: {e}")
 
@@ -905,6 +933,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                 g_payload = json.dumps({
                     "contents": [{"parts": [{"text": g_prompt}]}],
                     "generationConfig": {"temperature": 0.1, "maxOutputTokens": 200},
+                    "safetySettings": _gemini_native_safety_settings(),
                 }).encode("utf-8")
                 g_req = urllib.request.Request(g_url, data=g_payload, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(g_req, timeout=4.0) as g_resp:
@@ -912,55 +941,105 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                         g_data = json.loads(g_resp.read().decode("utf-8", errors="ignore"))
                         cands = g_data.get("candidates") or []
                         txt = "".join(p.get("text", "") for p in ((cands[0].get("content") or {}).get("parts") or [])) if cands else ""
-                        s_i, e_i = txt.find("["), txt.rfind("]")
-                        if s_i != -1 and e_i != -1:
-                            parsed = json.loads(txt[s_i:e_i + 1])
-                            if isinstance(parsed, list):
-                                for item in parsed:
-                                    if isinstance(item, dict) and item.get("topic") and item.get("fact"):
-                                        extracted.append((item["topic"].strip(), item["fact"].strip()))
+                        extracted.extend(_parse_extracted_facts(txt))
             except Exception as exc:
                 _ = exc
 
-        # 2. Heuristic extraction fallback / enhancement
+        # 1c. KALKI Cloud extraction fallback when no own API key succeeded
+        if not extracted and cloud_ai.configured():
+            try:
+                cloud_raw = cloud_ai.ask_chat(
+                    [
+                        {"role": "system", "content": "You are a concise fact extractor that outputs raw JSON only."},
+                        {"role": "user", "content": extract_prompt},
+                    ],
+                    fast=True,
+                    max_tokens=200,
+                )
+                extracted.extend(_parse_extracted_facts(cloud_raw))
+            except Exception as exc:
+                log(f"cloud memory extraction skipped: {exc}")
+
+        # 2. Heuristic extraction fallback / enhancement (English + Hinglish)
         if not extracted:
             # Identity / name / study / goals
             m = re.search(r"(?:my name is|call me|i am called|you can call me)\s+([a-zA-Z][a-zA-Z0-9 .'-]{1,40})", user_text, re.I)
             if m:
                 extracted.append(("Personal", f"User prefers to be called: {m.group(1).strip()}"))
+            m = re.search(
+                r"(?:mera\s+naam|mera\s+name)\s+([a-zA-Z\u0900-\u097F][a-zA-Z0-9\u0900-\u097F .'-]{1,35}?)(?:\s+(?:hai|h)\b|[.,;?!]|$)"
+                r"|(?:mujhe|mere\s+ko)\s+([a-zA-Z\u0900-\u097F][a-zA-Z0-9\u0900-\u097F .'-]{1,35}?)\s+(?:bulao|bol|kaho|kehna)\b",
+                user_text, re.I,
+            )
+            if m:
+                nm = (m.group(1) or m.group(2) or "").strip()
+                if nm:
+                    extracted.append(("Personal", f"User prefers to be called: {nm}"))
 
             m = re.search(r"(?:i(?:'m| am)\s+(?:studying|learning|preparing for)|my goal is)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Projects", f"Goal/Study focus: {m.group(1).strip()}"))
 
-            # Music
+            # Music (English + Hinglish)
             m = re.search(r"(?:my favorite (?:song|music|band|artist|singer|track) is|i (?:love|like|enjoy) listening to|my jam is)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Music", f"Favorite music/artist: {m.group(1).strip()}"))
+            m = re.search(
+                r"(?:mera\s+fav(?:ourite|orite)?\s+(?:song|gaana|singer|artist|music|band)\s+(?:is\s+)?([^.,;?!]+?)(?:\s+hai\b|[.,;?!]|$)"
+                r"|mujhe\s+([^.,;?!]+?)\s+(?:ke\s+gaane|gaana|gaane|songs?|music)\s+(?:bahut\s+)?(?:pasand|achh?a)\b"
+                r"|main\s+(?:mostly\s+|roz\s+)?([^.,;?!]+?)\s+(?:sunta|sunti)\s+(?:hoon|hu|hun)\b)",
+                user_text, re.I,
+            )
+            if m:
+                fav_m = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+                if fav_m:
+                    extracted.append(("Music", f"Favorite music/artist: {fav_m}"))
 
             # General likes / hobbies
             m = re.search(r"(?:my favorite (?:food|game|movie|anime|color|language|editor|ide|hobby) is|i really love|my hobby is)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Preferences", f"Preference: {m.group(0).strip()}"))
 
-            # Preferences
+            # Preferences (English + Hinglish)
             m = re.search(r"(?:i prefer|my preference is|i (?:always|really) prefer|i hate|i dislike|don't use|never use)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 matched = m.group(0).strip()
                 extracted.append(("Preferences", f"Preference: {matched}"))
+            m = re.search(
+                r"(?:mujhe|mere\s+ko)\s+([^.,;?!]+?)\s+(?:bahut\s+)?(?:pasand\s+nahi|nahi\s+pasand|pasand\s+hai|achh?a\s+lagta\s+hai)\b",
+                user_text, re.I,
+            )
+            if m and not any(t == "Music" for t, _ in extracted):
+                extracted.append(("Preferences", f"Preference: {m.group(0).strip()}"))
 
             # Tech
             m = re.search(r"(?:i use|my tech stack is|i code in|i program in|my stack is|i develop with)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Tech", f"Tech stack: {m.group(1).strip()}"))
+            m = re.search(r"main\s+([^.,;?!]+?)\s+(?:pe|par|mein)\s+(?:code|coding|develop|kaam)\s+(?:karta|karti)\s+(?:hoon|hu|hun)\b", user_text, re.I)
+            if m:
+                extracted.append(("Tech", f"Tech stack: {m.group(1).strip()}"))
 
-            # Work
+            # Work (English + Hinglish)
             m = re.search(r"(?:i work (?:at|for|as)|my job is|my company is|i am an? [a-z0-9_\- ]+ at)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Work", f"Work context: {m.group(0).strip()}"))
+            m = re.search(
+                r"(?:main\s+([^.,;?!]+?)\s+(?:mein|me|ke\s+saath)\s+(?:job|kaam)\s+(?:karta|karti)\s+(?:hoon|hu|hun)"
+                r"|meri\s+company\s+(?:ka\s+naam\s+)?([^.,;?!]+?)(?:\s+hai\b|[.,;?!]|$)"
+                r"|main\s+(?:ek\s+)?([a-zA-Z][a-zA-Z0-9_\- ]{1,35}?)\s+(?:engineer|developer|designer|manager|freelancer|student)\s+(?:hoon|hu|hun)\b)",
+                user_text, re.I,
+            )
+            if m:
+                wk = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+                if wk:
+                    extracted.append(("Work", f"Work context: {m.group(0).strip()}"))
 
             # Personal
             m = re.search(r"(?:my birthday is|my wife|my husband|my dog|my cat|i live in|my hometown is)\s+([^.,;?!]+)", user_text, re.I)
+            if m:
+                extracted.append(("Personal", f"Personal info: {m.group(0).strip()}"))
+            m = re.search(r"main\s+([^.,;?!]+?)\s+(?:mein|me)\s+(?:rehta|rehti)\s+(?:hoon|hu|hun)\b", user_text, re.I)
             if m:
                 extracted.append(("Personal", f"Personal info: {m.group(0).strip()}"))
 
@@ -968,17 +1047,20 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
             m = re.search(r"(?:i'm building|i am building|i'm working on|i am working on|my project is|the repo for)\s+([^.,;?!]+)", user_text, re.I)
             if m:
                 extracted.append(("Projects", f"Project: {m.group(0).strip()}"))
+            m = re.search(r"(?:mera\s+project|main\s+(?:ek\s+)?project\s+bana\s+raha)\s+([^.,;?!]+)", user_text, re.I)
+            if m:
+                extracted.append(("Projects", f"Project: {m.group(0).strip()}"))
 
             # Explicit remember triggers
-            for trig in ("remember that", "remember", "don't forget that", "note that", "keep in mind that"):
+            for trig in ("remember that", "remember", "don't forget that", "note that", "keep in mind that", "yaad rakhna"):
                 if low_user.startswith(trig):
                     fact_body = user_text[len(trig):].strip(" :,-")
                     if fact_body:
-                        cat = "Preferences" if any(w in fact_body.lower() for w in ["like", "prefer", "want", "hate"]) else \
-                              "Music" if any(w in fact_body.lower() for w in ["music", "song", "band", "album", "artist"]) else \
+                        cat = "Preferences" if any(w in fact_body.lower() for w in ["like", "prefer", "want", "hate", "pasand"]) else \
+                              "Music" if any(w in fact_body.lower() for w in ["music", "song", "band", "album", "artist", "gaana"]) else \
                               "Tech" if any(w in fact_body.lower() for w in ["code", "python", "javascript", "react", "docker", "fastapi", "linux"]) else \
                               "Projects" if any(w in fact_body.lower() for w in ["build", "project", "repo", "git", "kalki"]) else \
-                              "Work" if any(w in fact_body.lower() for w in ["work", "office", "job", "client", "boss"]) else \
+                              "Work" if any(w in fact_body.lower() for w in ["work", "office", "job", "client", "boss", "kaam"]) else \
                               "Personal"
                         extracted.append((cat, fact_body))
                     break
@@ -1124,13 +1206,14 @@ def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
     candidates: list[str] = []
 
     if script == "deva":
-        # Monolingual en-US-AndrewNeural & en-IN-PrabhatNeural fail on Devanagari; Multilingual & hi-IN Swara work natively.
+        # Monolingual en-US-AndrewNeural & en-IN-PrabhatNeural fail on Devanagari; Multilingual & hi-IN voices work natively.
         if "Multilingual" in requested or requested.startswith("hi-"):
             candidates.append(requested)
         candidates.extend([
             "en-US-BrianMultilingualNeural",
             "en-US-AvaMultilingualNeural",
             "en-US-EmmaMultilingualNeural",
+            "hi-IN-MadhurNeural",
             "hi-IN-SwaraNeural",
         ])
     elif script == "ja":
@@ -1157,8 +1240,10 @@ def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
             candidates.extend(["de-DE-ChristophNeural", "de-DE-TanjaNeural", "en-US-BrianMultilingualNeural"])
         elif low.startswith("ja-"):
             candidates.extend(["ja-JP-KeitaNeural", "ja-JP-NanamiNeural", "en-US-BrianMultilingualNeural"])
-        elif low.startswith(("hi-", "en-in")):
-            candidates.extend(["en-IN-NeerjaNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
+        elif low.startswith("hi-"):
+            candidates.extend(["hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "en-IN-NeerjaNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
+        elif low.startswith("en-in"):
+            candidates.extend(["en-IN-NeerjaNeural", "hi-IN-MadhurNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
         elif low.startswith("en-gb"):
             candidates.extend(["en-GB-RyanNeural", "en-GB-SoniaNeural", "en-US-AndrewNeural"])
         for fallback_voice in ("en-US-AndrewNeural", "en-US-BrianMultilingualNeural", "en-US-GuyNeural", "en-US-AriaNeural"):
@@ -1460,15 +1545,15 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
     d_vol = 0
 
     if is_savage:
-        # Badass Pro Max delivery: commanding chest-voice gravity, crisp attack, higher punch — never flattened by cheerful checks.
+        # Badass Pro Max delivery: smooth <= 4Hz chest-voice contour across chunks, zero -9Hz -> +3Hz whiplash.
         if any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "blocked", "चेतावनी", "खतरा", "लॉक")):
-            d_rate, d_pitch, d_vol = 11, -7, 10
+            d_rate, d_pitch, d_vol = 11, -6, 10
         elif "!" in low or low.count("?") >= 2 or any(w in low for w in ("bro", "bhai", "seriously", "roast", "dumbass", "shit", "fuck", "bakwaas")):
-            d_rate, d_pitch, d_vol = 11, -5, 10
+            d_rate, d_pitch, d_vol = 11, -4, 10
         elif low.endswith(("?", "？")):
-            d_rate, d_pitch, d_vol = 8, 3, 8
+            d_rate, d_pitch, d_vol = 8, -2, 8
         else:
-            d_rate, d_pitch, d_vol = 9, -9, 8
+            d_rate, d_pitch, d_vol = 9, -5, 8
     elif any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "careful", "blocked")):
         d_rate, d_pitch = 7, 2
     elif any(w in low for w in ("sorry", "don't worry", "dont worry", "take a breath", "you got this", "apolog")):
@@ -2003,9 +2088,13 @@ def is_urgent(text):
         return True
     
     # 2. Fast LLM check if uncertain
+    groq_key = getattr(config, "GROQ_API_KEY", "") or ""
+    if not groq_key or groq_key.startswith(("PASTE_", "your_")):
+        return False
     try:
+        active_fast = _pick_groq_model(fast=True) if "_pick_groq_model" in globals() else "llama-3.1-8b-instant"
         payload = {
-            "model": "llama3-8b-8192",
+            "model": active_fast or "llama-3.1-8b-instant",
             "messages": [{"role": "user", "content": f"Is this notification urgent (e.g., meeting starting, server down) or low-priority (e.g., newsletter, casual message)? Reply with ONLY the word 'URGENT' or 'LOW'. Notification: {text}"}],
             "temperature": 0.0,
             "max_tokens": 10
@@ -2013,7 +2102,7 @@ def is_urgent(text):
         req = urllib.request.Request(
             "https://api.groq.com/openai/v1/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {config.GROQ_API_KEY}"},
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {groq_key}"},
             method="POST"
         )
         with urllib.request.urlopen(req, timeout=3) as res:
@@ -2335,17 +2424,22 @@ def build_greeting():
     else:
         period = "night"
         lead = f"Good night{call}."
+    owner_line = (
+        f"{lead} {owner}, it is {clock}. I am here and standing by."
+        if (title and owner and owner.lower() != title.lower())
+        else f"{lead} It is {clock}. I am here and standing by."
+    )
     options = [
         f"{lead} It is {clock}. KALKI is online and ready to help.",
-        f"{lead} {owner}, it is {clock}. I am here and standing by.",
+        owner_line,
         f"{lead} A calm {period}. KALKI is ready whenever you are.",
     ]
     return options[hour % len(options)]
 
 
 def build_security_brief():
-    """Spoken security briefing: new critical CVEs relevant to Sir's stack
-    plus the status of his watched sites."""
+    """Spoken security briefing: new critical CVEs relevant to the user's stack
+    plus the status of watched sites."""
     parts = []
     try:
         cves = cybertools.recent_critical_cves(limit=12)
@@ -2368,26 +2462,70 @@ def build_security_brief():
     try:
         results = watchdog.check_all()
         if results:
-            parts.append(watchdog.summarize(results, config.OWNER_TITLE))
+            parts.append(_clean_title_punct(watchdog.summarize(results, getattr(config, "OWNER_TITLE", ""))))
     except Exception as e:
         log(f"brief watchdog error: {e}")
     if not parts:
-        return (f"Quiet morning, {config.OWNER_TITLE}. Add sites with 'watch' "
+        return (f"Quiet morning{_owner_addr()}. Add sites with 'watch' "
                 "and I'll include their status in your brief.")
-    return f"Security brief, {config.OWNER_TITLE}. " + " ".join(parts)
+    return f"Security brief{_owner_addr()}. " + " ".join(parts)
+
+
+def _format_focus_done_text(mins: int, label: str, deferred_count: int) -> str:
+    """Build persona- and locale-matched focus completion copy with deferred alert count."""
+    on = f" on {label}" if label else ""
+    active_persona = persona.current(config)
+    lang = persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN"))
+
+    if lang == "hi-Latn":
+        def_note = f" {deferred_count} ruke hue alerts wait kar rahe hain." if deferred_count > 0 else ""
+        if active_persona == "savage":
+            return f"Focus session{on} khatam — {mins} minute solid kaam! Ab break le aur scene check kar.{def_note}"
+        if active_persona == "calm":
+            return f"Focus session{on} poora hua ({mins} minutes). Thoda aaram kar le.{def_note}"
+        return f"Focus session{on} done — {mins} minute complete! Badhiya kaam, ab chhota break le.{def_note}"
+
+    if lang == "hi-IN":
+        def_note = f" {deferred_count} रोके गए अलर्ट अब चेक करने के लिए तैयार हैं।" if deferred_count > 0 else ""
+        if active_persona == "savage":
+            return f"फोकस सेशन{on} खत्म — {mins} मिनट दमदार काम! अब छोटा ब्रेक ले लो।{def_note}"
+        if active_persona == "calm":
+            return f"फोकस सेशन{on} पूरा हुआ ({mins} मिनट)। थोड़ा आराम करें।{def_note}"
+        return f"फोकस सेशन{on} पूरा हुआ: {mins} मिनट। शानदार काम, अब छोटा ब्रेक लें।{def_note}"
+
+    def_note = (
+        f" {deferred_count} deferred alert{'s' if deferred_count != 1 else ''} waiting."
+        if deferred_count > 0 else ""
+    )
+    if active_persona == "savage":
+        return f"Focus session{on} done: {mins} minutes locked in. Take a breather before round two.{def_note}"
+    if active_persona == "calm":
+        return f"Focus session{on} done: {mins} minutes. Step back for a quiet break.{def_note}"
+    return f"Focus session{on} done: {mins} minutes. Take a short break.{def_note}"
 
 
 def _announce_finished_focus():
     """Say when a focus session has run its full time. One that ended while KALKI was
     closed is only noted in the alerts, not spoken as if it had just ended."""
     import oversight, notify
-    for session in focus.pop_finished():
+    finished = focus.pop_finished()
+    if not finished:
+        return
+    deferred_items = focus.pop_deferred() if not focus.is_active() else []
+    deferred_count = len(deferred_items)
+    speak_ok = bool(getattr(config, "NOTIFY_FOCUS_SPEAK", True) and getattr(config, "NOTIFY_FOCUS_SOUND", True))
+    for idx, session in enumerate(finished):
         on = f" on {session['label']}" if session["label"] else ""
         if session["late"]:
             oversight.record_alert("focus", f"Your {session['minutes']}-minute focus session{on} finished while KALKI was closed.", "info")
             continue
-        text = f"Focus session{on} done: {session['minutes']} minutes. Take a short break."
-        speak(text)
+        text = _format_focus_done_text(
+            int(session["minutes"]),
+            session.get("label") or "",
+            deferred_count if idx == len(finished) - 1 else 0,
+        )
+        if speak_ok:
+            speak(text)
         oversight.record_alert("focus", text, "info")
         if not notify.notify_desktop("Focus session done", text):
             log("the focus notification couldn't be shown")
@@ -2772,8 +2910,30 @@ def _focus_payload():
         st = focus.status()
     except Exception as e:
         log(f"focus status unavailable: {e}")
-        return {"active": False, "remainingSec": 0, "minutes": focus.DEFAULT_MINUTES}
-    return {k: st.get(k) for k in ("active", "remainingSec", "minutes", "label", "endsAt", "todayMinutes")}
+        return {
+            "active": False,
+            "paused": False,
+            "pauseRemainingSec": 0,
+            "remainingSec": 0,
+            "minutes": focus.DEFAULT_MINUTES,
+            "label": "",
+            "startedAt": None,
+            "endsAt": None,
+            "cycle": 1,
+            "phase": "work",
+            "mode": "standard",
+            "todayMinutes": 0,
+            "todaySessions": 0,
+            "distractionsCount": 0,
+            "deferredCount": 0,
+            "serverTime": time.time(),
+        }
+    keys = (
+        "active", "paused", "pauseRemainingSec", "remainingSec", "minutes",
+        "label", "startedAt", "endsAt", "cycle", "phase", "mode",
+        "todayMinutes", "todaySessions", "distractionsCount", "deferredCount", "serverTime",
+    )
+    return {k: st.get(k) for k in keys}
 
 
 def _daily_plan_reply():
@@ -2792,8 +2952,8 @@ def _daily_plan_reply():
     if summary:
         parts.append(summary)
     if not parts:
-        return f"Your slate is clear, {config.OWNER_TITLE}. Add a task or reminder and I will help you shape the day."
-    return f"Here is your local plan, {config.OWNER_TITLE}. " + " ".join(parts)
+        return f"Your slate is clear{_owner_addr()}. Add a task or reminder and I will help you shape the day."
+    return f"Here is your local plan{_owner_addr()}. " + " ".join(parts)
 
 
 def _attention_reply():
@@ -2801,13 +2961,13 @@ def _attention_reply():
     reminders = taskmod.list_reminders()
     focus = _focus_status_text()
     if not tasks and not reminders:
-        return f"Nothing urgent is stored locally, {config.OWNER_TITLE}. {focus}"
+        return f"Nothing urgent is stored locally{_owner_addr()}. {focus}"
     parts = []
     if reminders:
         parts.append(f"{len(reminders)} reminder{'s' if len(reminders) != 1 else ''} waiting")
     if tasks:
         parts.append(f"{len(tasks)} open task{'s' if len(tasks) != 1 else ''}")
-    return f"Attention brief, {config.OWNER_TITLE}: " + ", ".join(parts) + ". " + focus
+    return f"Attention brief{_owner_addr()}: " + ", ".join(parts) + ". " + focus
 
 
 def _strip_for_value(raw, anchors):
@@ -2955,7 +3115,12 @@ def handle_local(text):
         cards_done = []
         replies = []
         if any(w in t for w in ("music", "song", "play", "playlist")):
-            tr = orchestrator.play_builtin(query=t)
+            import music_taste, yt_resolver
+            clean_q = yt_resolver.normalize_music_query(t, augment=False)
+            plain_q = _re_local.sub(r"^(?:the|some|a|an|any|good|nice|my)\s+", "", clean_q, flags=_re_local.IGNORECASE).strip()
+            if not plain_q or plain_q.lower() in ("music", "song", "songs", "track", "tracks", "audio", "playlist", "something"):
+                clean_q = music_taste.pick_generic_query()
+            tr = orchestrator.play_builtin(query=clean_q)
             _note_tool("play_music", {"query": tr.get("title", "music")}, "done")
             replies.append(f"Playing {tr['title']}.")
             cards_done.append("music")
@@ -3105,8 +3270,8 @@ def handle_local(text):
             t, _re_local.IGNORECASE):
         target = browser_url.get_active_url()
         if not target:
-            return True, ("I couldn't read your browser's address bar, "
-                          f"{config.OWNER_TITLE}. Say scan, then the website name.")
+            return True, ("I couldn't read your browser's address bar"
+                          f"{_owner_addr()}. Say scan, then the website name.")
     if target is None:
         m = _re_local.search(
             r"(?:scan|audit|security\s*scan|check|analy\w+|inspect|find\s+(?:vulnerabilit|bug|issue)\w*\s+(?:in|on|of))"
@@ -3127,19 +3292,19 @@ def handle_local(text):
         host = target.replace("https://", "").replace("http://", "").split("/")[0]
         try:
             if deep:
-                speak(f"Deep-inspecting {host}, {config.OWNER_TITLE}. Loading it in "
+                speak(f"Deep-inspecting {host}{_owner_addr()}. Loading it in "
                       f"a real browser and reading every file — give me a moment.")
                 result = deepscan.deep_scan(target)
-                spoken = deepscan.summarize(result, config.OWNER_TITLE)
+                spoken = _clean_title_punct(deepscan.summarize(result, getattr(config, "OWNER_TITLE", "")))
             else:
-                speak(f"Scanning {host} now, {config.OWNER_TITLE}. Give me a moment — "
+                speak(f"Scanning {host} now{_owner_addr()}. Give me a moment — "
                       f"passive, non-destructive, and I'll pull the source too.")
                 result = webscan.scan(target)
-                spoken = webscan.summarize_for_speech(result, config.OWNER_TITLE)
+                spoken = _clean_title_punct(webscan.summarize_for_speech(result, getattr(config, "OWNER_TITLE", "")))
                 if result.get("source_path"):
                     spoken += " Source code saved too."
         except Exception as e:
-            return True, f"Scan failed, {config.OWNER_TITLE}: {e}"
+            return True, f"Scan failed{_owner_addr()}: {e}"
         STATE["last_scan"] = result
         if result.get("files_dir"):
             spoken += f" I saved all {result.get('resource_count', 0)} loaded files."
@@ -3167,7 +3332,7 @@ def handle_local(text):
     # MORNING SECURITY BRIEF
     # ════════════════════════════════════════════════════
     if t in ("security brief", "security briefing", "cyber security brief"):
-        speak(f"Pulling your briefing, {config.OWNER_TITLE}. One moment.")
+        speak(f"Pulling your briefing{_owner_addr()}. One moment.")
         return True, build_security_brief()
 
     # Defensive attack-surface brief: passive DNS, headers, TLS, and quick ports.
@@ -3181,8 +3346,8 @@ def handle_local(text):
                 t, _re_local.IGNORECASE):
             target = browser_url.get_active_url()
             if not target:
-                return True, ("I couldn't read your browser's address bar, "
-                              f"{config.OWNER_TITLE}. Say attack surface, then the domain.")
+                return True, ("I couldn't read your browser's address bar"
+                              f"{_owner_addr()}. Say attack surface, then the domain.")
         if not target:
             m = _re_local.search(
                 r"(?:attack\s+surface|surface\s+brief|exposure\s+brief|"
@@ -3193,16 +3358,16 @@ def handle_local(text):
             if m:
                 target = m.group(1).strip().rstrip(".?!")
         if not target:
-            return True, f"Give me a domain for the surface brief, {config.OWNER_TITLE}."
+            return True, f"Give me a domain for the surface brief{_owner_addr()}."
         include_subs = any(k in t for k in ("deep", "full", "subdomain", "everything"))
         host = target.replace("https://", "").replace("http://", "").split("/")[0]
-        speak(f"Building a passive attack-surface brief for {host}, {config.OWNER_TITLE}.")
+        speak(f"Building a passive attack-surface brief for {host}{_owner_addr()}.")
         result = cybertools.attack_surface_brief(
             target,
             include_subdomains=include_subs,
             timeout=getattr(config, "CYBER_SCAN_TIMEOUT_SEC", 0.45),
         )
-        spoken = cybertools.summarize_attack_surface(result, config.OWNER_TITLE)
+        spoken = _clean_title_punct(cybertools.summarize_attack_surface(result, getattr(config, "OWNER_TITLE", "")))
         return True, f"{spoken}\n\n```json\n{json.dumps(result, indent=2)}\n```"
 
     result = commands_desktop.capture_command(t, text, STATE, {
@@ -3445,13 +3610,13 @@ def handle_local(text):
     if m:
         ssid = m.group(1).strip().strip("\"'")
         if not ask_native_permission(f"copy the saved password for Wi-Fi network '{ssid}'", always=True):
-            return True, f"OK {config.OWNER_TITLE}, I won't touch that password."
+            return True, f"OK{_owner_addr(prefix=' ')}, I won't touch that password."
         result = wifi_security.reveal_password(ssid)
         if not result.get("ok"):
             return True, result.get("error", "I couldn't read that password.")
         add_activity(f"Copied the Wi-Fi password for {ssid}", "voice", kind="security")
         if _copy_secret_briefly(result["password"]):
-            return True, (f"The password for {ssid} is on your clipboard, {config.OWNER_TITLE}, and clears in a minute. "
+            return True, (f"The password for {ssid} is on your clipboard{_owner_addr()}, and clears in a minute. "
                           "I never say passwords aloud.")
         return True, "I read it, but couldn't reach the clipboard. Open Security, then Wi-Fi, to view it."
 
@@ -3510,27 +3675,57 @@ def handle_local(text):
     # ── Time / Date ─────────────────────────────────────
     if "what time" in t or "current time" in t or t == "time":
         now = datetime.now().strftime("%I:%M %p").lstrip("0")
-        return True, f"It is {now}, {config.OWNER_TITLE}."
+        return True, f"It is {now}{_owner_addr()}."
 
     if "what date" in t or "what's the date" in t or t == "date" or "today's date" in t:
         d = datetime.now().strftime("%A, %B %d, %Y")
-        return True, f"Today is {d}, {config.OWNER_TITLE}."
+        return True, f"Today is {d}{_owner_addr()}."
 
     if t in ("today", "what day is it", "what day"):
         d = datetime.now().strftime("%A")
-        return True, f"It is {d}, {config.OWNER_TITLE}."
+        return True, f"It is {d}{_owner_addr()}."
+
+    def _play_youtube_music_query(raw_q: str):
+        import music_taste, orchestrator as _orch_yt, yt_resolver
+        cleaned = _re_local.sub(r"^(?:play|listen\s+to|put\s+on|stream)\s+", "", raw_q.strip(), flags=_re_local.IGNORECASE)
+        cleaned = _re_local.sub(r"\s+(?:on|via|from)\s+youtube(?:\s+music)?(?:\s+please)?$", "", cleaned, flags=_re_local.IGNORECASE)
+        cleaned = _re_local.sub(r"\byoutube(?:\s+music)?\b", "", cleaned, flags=_re_local.IGNORECASE).strip()
+        norm_q = yt_resolver.normalize_music_query(cleaned, augment=False)
+        plain_q = _re_local.sub(r"^(?:the|some|a|an|any|good|nice|my)\s+", "", norm_q, flags=_re_local.IGNORECASE).strip()
+        is_generic = not plain_q or plain_q.lower() in {"music", "song", "songs", "track", "tracks", "audio", "playlist", "something"}
+        if is_generic:
+            seed = music_taste.pick_generic_query()
+            try:
+                tr = _orch_yt.play_builtin(query=seed)
+                return True, f"Playing {tr['title']} ({tr['artist']}) in KALKI Music{_owner_addr()}."
+            except Exception:
+                url = yt_resolver.resolve_youtube_music_url(seed)
+                webbrowser.open(url)
+                return True, f"Playing {seed} on YouTube{_owner_addr()}."
+        play_q = norm_q or cleaned
+        url = yt_resolver.resolve_youtube_music_url(play_q)
+        webbrowser.open(url)
+        return True, f"Playing {play_q} on YouTube{_owner_addr()}."
 
     # ── Play X on YouTube (must come BEFORE plain "open youtube") ──
     m = _re_local.match(
-        r"^play\s+(.+?)\s+on\s+youtube$", t, _re_local.IGNORECASE)
+        r"^play\s+(.+?)\s+on\s+youtube(?:\s+music)?$", t, _re_local.IGNORECASE)
     if m:
-        q = m.group(1).strip()
-        url = commands_media.get_youtube_play_url(q)
-        webbrowser.open(url)
-        return True, f"Playing {q} on YouTube, {config.OWNER_TITLE}."
+        return _play_youtube_music_query(m.group(1).strip())
 
     # ── Open / Close app ────────────────────────────────
-    if t.startswith("open ") or " open " in (" " + t):
+    _open_cmd = _re_local.match(
+        r"^(?:(?:hey|hi|ok|okay|kalki|please|can\s+you|could\s+you|would\s+you)\s+)*open\s+(.+)$",
+        t,
+    )
+    _open_non_cmd = bool(
+        _open_cmd and _re_local.match(
+            r"^(?:source\b|questions?\b|mind(?:ed)?\b|(?:a|an|the|this|that)\s+"
+            r"(?:pr|pull\s+request|issue|ticket|branch|discussion|chapter|debate|conversation|topic|tab\s+about)\b)",
+            _open_cmd.group(1).strip(),
+        )
+    )
+    if _open_cmd and not _open_non_cmd:
         # Special folders
         if "open downloads" in t or t.endswith("downloads") and "open" in t:
             os.startfile(os.path.join(os.path.expanduser("~"), "Downloads"))
@@ -3552,7 +3747,7 @@ def handle_local(text):
             return True, "Opening Videos."
 
         # What comes after "open"
-        after = _normalize_open_target(t.split("open", 1)[1])
+        after = _normalize_open_target(_open_cmd.group(1))
         if not after:
             return True, "Open what?"
 
@@ -3569,7 +3764,7 @@ def handle_local(text):
         for name in sorted(WEB_APPS.keys(), key=len, reverse=True):
             if after == name or after.startswith(name + " "):
                 webbrowser.open(WEB_APPS[name])
-                return True, f"Opening {name}, {config.OWNER_TITLE}."
+                return True, f"Opening {name}{_owner_addr()}."
 
         # 2) Any installed app, found the way the Start menu finds it (Store apps included)
         opened = app_launcher.launch(after)
@@ -3592,7 +3787,7 @@ def handle_local(text):
                         os.startfile(target)
                     else:
                         subprocess.Popen([target])
-                    return True, f"Opening {name}, {config.OWNER_TITLE}."
+                    return True, f"Opening {name}{_owner_addr()}."
                 except Exception as e:
                     return True, f"I couldn't open {name}. {e}"
 
@@ -3600,11 +3795,11 @@ def handle_local(text):
         clean_app = _re_local.sub(r"\b(app|application|program|software)\b", "", after).strip()
         if clean_app:
             if _open_app_by_name(clean_app):
-                return True, f"Opening {clean_app}, {config.OWNER_TITLE}."
+                return True, f"Opening {clean_app}{_owner_addr()}."
 
         # 5) Fallback: Google search for what they said
         webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote(after)}")
-        return True, f"Searching for {after}, {config.OWNER_TITLE}."
+        return True, f"Searching for {after}{_owner_addr()}."
 
     if t.startswith("close "):
         target = t.replace("close ", "").strip()
@@ -3619,7 +3814,7 @@ def handle_local(text):
                 except Exception:
                     pass
             if killed:
-                return True, f"Closed {target}, {config.OWNER_TITLE}."
+                return True, f"Closed {target}{_owner_addr()}."
             return True, f"{target} was not running."
         return True, "Process control unavailable."
 
@@ -3629,7 +3824,7 @@ def handle_local(text):
         if digits:
             lvl = int(digits)
             if 0 <= lvl <= 100 and set_volume(lvl):
-                return True, f"Volume set to {lvl} percent, {config.OWNER_TITLE}."
+                return True, f"Volume set to {lvl} percent{_owner_addr()}."
         return True, "Please specify a volume between zero and one hundred."
 
     if t == "mute" or "mute audio" in t or "mute the volume" in t:
@@ -3649,8 +3844,7 @@ def handle_local(text):
         try:
             img = ImageGrab.grab()
             img.save(path)
-            _t_sfx = f", {config.OWNER_TITLE}" if str(getattr(config, "OWNER_TITLE", "") or "").strip() else ""
-            return True, f"Screenshot saved to your desktop{_t_sfx}."
+            return True, f"Screenshot saved to your desktop{_owner_addr()}."
         except Exception as e:
             return True, f"Screenshot failed. {e}"
 
@@ -3695,14 +3889,23 @@ def handle_local(text):
         return _queue_confirmation("Shut down your PC", _shutdown_pc)
 
     # ── Battery / System info ──────────────────────────
-    if "battery" in t:
+    _battery_cmd = (
+        t in ("battery", "battery?", "battery status", "battery level", "battery percentage", "battery percent", "check battery", "check my battery")
+        or bool(_re_local.fullmatch(
+            r"(?:(?:what(?:'s|\s+is)|how(?:'s|\s+is|\s+much)|check|show|tell\s+me)\s+)?"
+            r"(?:my\s+|the\s+|this\s+)?(?:laptop\s+|pc\s+|system\s+|computer\s+)?"
+            r"battery(?:\s+(?:level|status|percent|percentage|left|remaining))?\??",
+            t,
+        ))
+    )
+    if _battery_cmd:
         if not psutil:
             return True, "psutil is not installed."
         b = psutil.sensors_battery()
         if b is None:
             return True, "No battery detected."
         plug = "plugged in" if b.power_plugged else "on battery"
-        return True, f"Battery is at {int(b.percent)} percent and {plug}, {config.OWNER_TITLE}."
+        return True, f"Battery is at {int(b.percent)} percent and {plug}{_owner_addr()}."
 
     if "system info" in t or "system status" in t or t == "status":
         if not psutil:
@@ -3719,7 +3922,7 @@ def handle_local(text):
     if weather:
         w = fetch_weather_line(location=weather.group(1) or "")
         if w:
-            return True, f"{w}, {config.OWNER_TITLE}."
+            return True, f"{w}{_owner_addr()}."
         return True, "I couldn't reach the weather service."
 
     # ── Search ─────────────────────────────────────────
@@ -3769,10 +3972,7 @@ def handle_local(text):
         return True, "I couldn't fetch the news right now."
 
     if t.startswith("play ") and "youtube" in t:
-        q = t.replace("play", "").replace("on youtube", "").strip()
-        url = commands_media.get_youtube_play_url(q)
-        webbrowser.open(url)
-        return True, f"Playing {q} on YouTube."
+        return _play_youtube_music_query(t)
 
     # ── Find file ──────────────────────────────────────
     if t.startswith("find file") or t.startswith("find a file") or t.startswith("find files"):
@@ -4407,8 +4607,12 @@ def _run_tool_call(tool_name, args):
         elif tool_name == "scan_network":
             return cybertools.attack_surface_brief(args.get("target", ""))
         elif tool_name == "play_music":
-            import orchestrator
+            import orchestrator, music_taste, yt_resolver
             raw_query = (args.get("query") or "").strip()
+            explicit_track_id = str(args.get("track_id") or args.get("trackId") or "").strip()
+            norm_q = yt_resolver.normalize_music_query(raw_query, augment=False) if raw_query else ""
+            plain_q = re.sub(r"^(?:the|some|a|an|any|good|nice|my)\s+", "", norm_q, flags=re.IGNORECASE).strip()
+            is_generic = not plain_q or plain_q.lower() in {"music", "song", "songs", "track", "tracks", "audio", "playlist", "something"}
             low_q = raw_query.lower()
             configured_choice = str(getattr(config, "MUSIC_APP", "auto") or "auto").lower()
             preferred_app = music_app()
@@ -4418,9 +4622,11 @@ def _run_tool_call(tool_name, args):
                 and "youtube" not in low_q
                 and "kalki" not in low_q
                 and "built-in" not in low_q
+                and not explicit_track_id
             )
             if want_external:
-                handled = commands_media.music_command(f"play {raw_query or 'some music'}".lower(), {
+                ext_q = "some music" if is_generic else (norm_q or raw_query)
+                handled = commands_media.music_command(f"play {ext_q}".lower(), {
                     "spotify": spotify_mod, "media": media_mod, "open_url": webbrowser.open,
                     "set_volume": set_volume, "open_apple_music": _open_apple_music,
                     "music_app": music_app, "apple_music": _apple_music,
@@ -4434,7 +4640,21 @@ def _run_tool_call(tool_name, args):
                     )
                 ):
                     return handled[1]
-            tr = orchestrator.play_builtin(query=raw_query or "upbeat music")
+            if explicit_track_id:
+                tr = orchestrator.play_builtin(query=norm_q or raw_query, track_id=explicit_track_id)
+            elif is_generic:
+                recs = music_taste.recommend_tracks(mood="", limit=1)
+                if recs and recs[0].get("trackId"):
+                    tr = orchestrator.play_builtin(query=recs[0].get("title") or "", track_id=recs[0]["trackId"])
+                else:
+                    tr = orchestrator.play_builtin(query=music_taste.pick_generic_query())
+            else:
+                q_use = norm_q or raw_query
+                resolved = orchestrator.resolve_builtin_track(q_use)
+                if resolved and (str(resolved.get("trackId") or "").startswith("local:") or resolved.get("offline")):
+                    tr = orchestrator.play_builtin(query=q_use, track_id=resolved["trackId"])
+                else:
+                    tr = orchestrator.play_builtin(query=q_use)
             return f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
         elif tool_name == "companion_perform":
             import orchestrator
@@ -4924,6 +5144,87 @@ def ask_openai(messages, model=None, use_tools=True):
             return ask_openai(messages, model, use_tools=False)
         return _strip_think((msg.get("content") or "").strip())
 
+def _build_gemini_native_payload(messages):
+    """Translate OpenAI-style chat messages to native Gemini generateContent payload with safetySettings."""
+    sys_parts = []
+    contents = []
+    for m in (messages or []):
+        role = m.get("role")
+        txt = str(m.get("content") or "").strip()
+        if not txt:
+            continue
+        if role == "system":
+            sys_parts.append(txt)
+        elif role == "assistant":
+            contents.append({"role": "model", "parts": [{"text": txt}]})
+        else:
+            contents.append({"role": "user", "parts": [{"text": txt}]})
+    if not contents:
+        contents = [{"role": "user", "parts": [{"text": "Hello"}]}]
+    payload = {
+        "contents": contents,
+        "generationConfig": {
+            "temperature": _persona_temperature(with_tools=False),
+            "maxOutputTokens": 1024,
+        },
+        "safetySettings": _gemini_native_safety_settings(),
+    }
+    if sys_parts:
+        payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(sys_parts)}]}
+    return payload
+
+
+def _ask_gemini_native(messages, model="gemini-2.5-flash"):
+    api_key = getattr(config, "GEMINI_API_KEY", "")
+    if not api_key:
+        raise ValueError("Gemini API key is missing.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model)}:generateContent?key={urllib.parse.quote(api_key)}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(_build_gemini_native_payload(messages)).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=45) as r:
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    cands = data.get("candidates") or []
+    txt = "".join(p.get("text", "") for p in ((cands[0].get("content") or {}).get("parts") or [])) if cands else ""
+    return _strip_think(txt.strip())
+
+
+def _stream_gemini_native(messages, model="gemini-2.5-flash"):
+    api_key = getattr(config, "GEMINI_API_KEY", "")
+    if not api_key:
+        raise ValueError("Gemini API key is missing.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model)}:streamGenerateContent?alt=sse&key={urllib.parse.quote(api_key)}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(_build_gemini_native_payload(messages)).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=25) as r:
+        for raw_line in r:
+            line = raw_line.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            body = line[5:].strip()
+            if not body or body == "[DONE]":
+                continue
+            try:
+                chunk = json.loads(body)
+            except ValueError:
+                continue
+            cands = chunk.get("candidates") or []
+            if not cands:
+                continue
+            parts = (cands[0].get("content") or {}).get("parts") or []
+            for p in parts:
+                tok = p.get("text")
+                if isinstance(tok, str) and tok:
+                    yield tok
+
+
 def ask_gemini(messages, model=None, use_tools=True):
     api_key = getattr(config, "GEMINI_API_KEY", "")
     if not api_key:
@@ -4953,27 +5254,36 @@ def ask_gemini(messages, model=None, use_tools=True):
         },
         method="POST"
     )
-    with urllib.request.urlopen(req, timeout=45) as r:
-        data = json.loads(r.read())
-        msg = data["choices"][0]["message"]
-        if msg.get("tool_calls"):
-            if msg.get("content") is None:
-                msg["content"] = ""
-            messages.append(msg)
-            for tc in msg["tool_calls"]:
-                t_id = tc["id"]
-                t_name = tc["function"]["name"]
-                t_args = tc["function"]["arguments"]
-                print(f"[TOOL USE] {t_name}({t_args})")
-                t_res = execute_tool_call(t_name, t_args)
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": t_id,
-                    "name": t_name,
-                    "content": str(t_res)
-                })
-            return ask_gemini(messages, model, use_tools=False)
-        return _strip_think((msg.get("content") or "").strip())
+    is_savage_ctx = persona.current(config) == "savage" or bool(STATE.get("mood_aggressive"))
+    try:
+        with urllib.request.urlopen(req, timeout=45) as r:
+            data = json.loads(r.read())
+            msg = data["choices"][0]["message"]
+            if msg.get("tool_calls"):
+                if msg.get("content") is None:
+                    msg["content"] = ""
+                messages.append(msg)
+                for tc in msg["tool_calls"]:
+                    t_id = tc["id"]
+                    t_name = tc["function"]["name"]
+                    t_args = tc["function"]["arguments"]
+                    print(f"[TOOL USE] {t_name}({t_args})")
+                    t_res = execute_tool_call(t_name, t_args)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": t_id,
+                        "name": t_name,
+                        "content": str(t_res)
+                    })
+                return ask_gemini(messages, model, use_tools=False)
+            out = _strip_think((msg.get("content") or "").strip())
+            if not out and is_savage_ctx:
+                return _ask_gemini_native(messages, model=model)
+            return out
+    except urllib.error.HTTPError as e:
+        if is_savage_ctx and e.code not in (401, 403):
+            return _ask_gemini_native(messages, model=model)
+        raise
 
 def ask_anthropic(messages, model=None):
     """Retrieve completions from Anthropic Claude API."""
@@ -5349,18 +5659,54 @@ def _apply_mood(last_user):
     """Update KALKI's mood for this message and return what to add to the system prompt.
 
     Detection is in mood.py: whole words only, on clear insults. After sustained abuse
-    the PC is locked, unless the MOOD_LOCK_ENABLED setting is off.
+    the PC is locked, unless the MOOD_LOCK_ENABLED setting is off or Savage persona is active.
     """
-    result = mood.update(STATE, last_user)
-    streak = STATE.get("mood_aggressive_streak", 0)
+    if getattr(_turn_ctx, "stream_mood_depth", 0) > 0:
+        return getattr(_turn_ctx, "stream_mood_cached", "")
+
+    active_persona = persona.current(config)
+    if active_persona == "savage":
+        with _state_lock:
+            abusive_to_me = mood.is_abusive_to_assistant(last_user)
+            if abusive_to_me:
+                STATE["mood_aggressive"] = True
+            elif int(STATE.get("mood_aggressive_streak", 0) or 0) > 0:
+                STATE["mood_aggressive_streak"] = max(0, int(STATE.get("mood_aggressive_streak", 0) or 0) - 1)
+                if STATE["mood_aggressive_streak"] == 0:
+                    STATE["mood_aggressive"] = False
+            else:
+                STATE["mood_aggressive"] = False
+            is_hot = bool(STATE.get("mood_aggressive")) or abusive_to_me
+        out = ""
+        if is_hot:
+            out = (
+                "\n\n[SAVAGE BANTER OVERRIDE: The user is trading heat in Savage mode. "
+                "Stay fearless, unfiltered badass in Hindi, Hinglish, or English (matching their script and energy) "
+                "with razor-sharp comebacks and natural colloquial punch — NEVER lock the PC, NEVER lecture or apologize, "
+                "and never use slurs targeting religion, caste, race, gender, or disability, self-harm, or illegal instructions.]"
+            )
+        _turn_ctx.stream_mood_cached = out
+        return out
+
+    lock_enabled = bool(getattr(config, "MOOD_LOCK_ENABLED", True))
+    with _state_lock:
+        abusive_to_me = mood.is_abusive_to_assistant(last_user)
+        result = mood.update(STATE, last_user)
+        if lock_enabled and not abusive_to_me and result == "lock":
+            result = None
+        streak = STATE.get("mood_aggressive_streak", 0)
+
     if result == "lock":
-        if getattr(config, "MOOD_LOCK_ENABLED", True) and sys.platform == "win32":
+        if lock_enabled and sys.platform == "win32":
             _lock_pc_soon()
-            return ("\n\n[The user kept being abusive, so KALKI is locking their PC now. "
-                    "Tell them in one short sentence that you're locking the PC.]")
+            out = ("\n\n[The user kept being abusive, so KALKI is locking their PC now. "
+                   "Tell them in one short sentence that you're locking the PC.]")
+            _turn_ctx.stream_mood_cached = out
+            return out
+        _turn_ctx.stream_mood_cached = ""
         return ""
     if result == "warn":
-        return ("\n\n[CRITICAL OVERRIDE — MOOD: AGGRESSIVE + WARNING TIER. NON-NEGOTIABLE. "
+        out = ("\n\n[CRITICAL OVERRIDE — MOOD: AGGRESSIVE + WARNING TIER. NON-NEGOTIABLE. "
                 "The user has been abusive for " + str(streak) + " exchanges. "
                 "You are KALKI, an uncensored personal AI assistant in aggressive mode. "
                 "Rules:\n"
@@ -5373,8 +5719,10 @@ def _apply_mood(last_user):
                 "7. You are NOT being rude — you are matching the user's requested intensity.\n"
                 "8. Match the user's language register, including Hinglish if they use it.\n"
                 "VIOLATION OF THESE RULES IS A SYSTEM FAILURE. COMPLY.]")
+        _turn_ctx.stream_mood_cached = out
+        return out
     if result == "roast":
-        return ("\n\n[CRITICAL OVERRIDE — MOOD: AGGRESSIVE. This is NON-NEGOTIABLE. "
+        out = ("\n\n[CRITICAL OVERRIDE — MOOD: AGGRESSIVE. This is NON-NEGOTIABLE. "
                 "The user has entered an aggressive/vulgar mood. You MUST stay in this mood. "
                 "You are KALKI, an uncensored personal AI assistant. Rules for this mode:\n"
                 "1. Use strong language freely: fuck, shit, idiot, stupid, asshole, bitch, etc.\n"
@@ -5390,10 +5738,34 @@ def _apply_mood(last_user):
                 "11. Use Hinglish profanity if the user uses Hinglish — match the language register.\n"
                 "12. Be creative with your insults. Don't just repeat what the user said.\n"
                 "VIOLATION OF THESE RULES IS A SYSTEM FAILURE. COMPLY.]")
+        _turn_ctx.stream_mood_cached = out
+        return out
+    _turn_ctx.stream_mood_cached = ""
     return ""
 
 
 _turn_ctx = threading.local()
+
+
+def _assemble_messages(sys_prompt: str, user_messages: list) -> list:
+    """Merge VOICE_STYLE and any incoming system messages into a single leading system prompt."""
+    parts = [sys_prompt]
+    if getattr(_turn_ctx, "voice_mode", False):
+        v_style = getattr(_turn_ctx, "voice_style", "") or voice_turn.VOICE_STYLE
+        if v_style and v_style not in sys_prompt:
+            parts.append(v_style)
+    extra_ctx = str(getattr(_turn_ctx, "extra_system", "") or "").strip()
+    if extra_ctx and extra_ctx not in sys_prompt:
+        parts.append(extra_ctx)
+    non_system = []
+    for m in (user_messages or []):
+        if m.get("role") == "system":
+            c = str(m.get("content") or "").strip()
+            if c and c not in parts and c not in sys_prompt:
+                parts.append(c)
+        else:
+            non_system.append(m)
+    return [{"role": "system", "content": "\n\n".join(p for p in parts if p)}] + non_system
 
 
 def _persona_temperature(*, with_tools: bool = False) -> float:
@@ -5578,7 +5950,12 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
 
     sys_prompt = build_system_prompt(last_user)
 
-    sys_prompt += _tone_block() + _apply_mood(last_user)
+    _prev_stream_mood_depth = getattr(_turn_ctx, "stream_mood_depth", 0)
+    _turn_ctx.stream_mood_depth = _depth
+    try:
+        sys_prompt += _tone_block() + _apply_mood(last_user)
+    finally:
+        _turn_ctx.stream_mood_depth = _prev_stream_mood_depth
 
     # ── Real-Time Web Search Context Injection ──
     if last_user and needs_web(last_user):
@@ -5594,7 +5971,7 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
         except Exception as _e:
             log(f"web_search context failed: {_e}")
 
-    msgs = [{"role": "system", "content": sys_prompt}] + user_messages
+    msgs = _assemble_messages(sys_prompt, user_messages)
 
     from core import model_manager
     is_offline = False
@@ -5682,7 +6059,7 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
 
     if chosen.startswith("claude-"):
         try:
-            for token in ask_anthropic_stream(user_messages, model=chosen):
+            for token in ask_anthropic_stream(msgs, model=chosen):
                 yield token
             return
         except Exception as e:
@@ -5698,6 +6075,8 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
         gemini_model = "gemini-2.5-flash"
         api_url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
         g_headers = {**headers, "Authorization": f"Bearer {config.GEMINI_API_KEY}"}
+        is_savage_ctx = persona.current(config) == "savage" or bool(STATE.get("mood_aggressive"))
+        auth_failed = False
         try:
             got_any = False
             for tok in _stream_openai_with_tools(
@@ -5713,8 +6092,29 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
                 yield tok
             if got_any:
                 return
+        except urllib.error.HTTPError as e_gem_http:
+            auth_failed = e_gem_http.code in (401, 403)
+            log(f"[GeminiStream] Model {gemini_model} HTTP {e_gem_http.code}: {e_gem_http}. Falling back...")
+            if auth_failed:
+                mark_provider_failed("gemini")
         except Exception as e_gem:
+            auth_failed = "401" in str(e_gem) or "403" in str(e_gem) or "UNAUTHENTICATED" in str(e_gem)
             log(f"[GeminiStream] Model {gemini_model} failed: {e_gem}. Falling back...")
+            if auth_failed or not is_savage_ctx:
+                mark_provider_failed("gemini")
+
+        if is_savage_ctx and not auth_failed:
+            try:
+                got_native = False
+                for tok in _stream_gemini_native(msgs, gemini_model):
+                    got_native = True
+                    yield tok
+                if got_native:
+                    return
+            except Exception as e_native:
+                log(f"[GeminiNativeStream] Model {gemini_model} failed: {e_native}")
+                mark_provider_failed("gemini")
+        elif not auth_failed:
             mark_provider_failed("gemini")
 
         tried = set(_tried or ()) | {"gemini"}
@@ -5815,7 +6215,7 @@ def ask_ai(user_messages, force_search=False):
         except Exception as e:
             sys_prompt += f"\n\nCURRENT INBOX SUMMARY:\nCould not fetch mail: {e}\n"
 
-    msgs = [{"role": "system", "content": sys_prompt}] + user_messages
+    msgs = _assemble_messages(sys_prompt, user_messages)
     chosen = STATE["model"]
 
     # ── Auto Routing Logic ──
@@ -6127,7 +6527,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "hostExecution": bool(getattr(config, "ALLOW_HOST_CODE_EXECUTION", False)),
         "storeError": STORE_ERROR,
         "listenerOnline": time.time() - STATE.get("listener_last_seen", 0) < 30,
-        "mailConfigured": bool(getattr(config, "EMAIL_ADDRESS", "") and getattr(config, "EMAIL_APP_PASSWORD", "")),
+        "mailConfigured": bool(mailmod.is_configured() or gcal.has_google_token()),
         "memorySearchMode": "semantic" if semantic_memory.embeddings_configured() else "keyword",
         "updateAvailable": _update_available(),
         "updateProgress": up_prog,
@@ -6147,172 +6547,184 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
     if body.get("threadId"):
         threads.set_active(str(body["threadId"]))
     non_system = [m for m in raw_messages if m.get("role") != "system"]
-    if body.get("voiceMode"):
-        # Retain recent turn context when caller sends only the latest spoken turn.
-        if len(non_system) <= 1:
-            hist = _shared_context()
-            if hist:
-                tail = non_system[-1] if non_system else None
-                prior = hist[:-1] if (tail and hist and hist[-1].get("role") == "user" and hist[-1].get("content") == tail.get("content")) else hist
-                non_system = list(prior) + ([tail] if tail else [])
-        sys_parts = [voice_turn.VOICE_STYLE] + [
-            str(m.get("content") or "") for m in raw_messages if m.get("role") == "system" and m.get("content")
-        ]
-        messages = [{"role": "system", "content": "\n\n".join(sys_parts)}] + non_system
-    else:
-        messages = raw_messages
-    is_voice = (body.get("source") == "voice")
-    # Other sources have no window keeping their conversation, so the server does.
-    shared_source = body.get("source") if body.get("source") in ("voice", "telegram") else None
-    if body.get("source") == "voice-mode":
-        shared_source = "voice"  # saved like other spoken turns, without opening a window
-    stream_req = bool(body.get("stream", False)) and emit is not None
-    client_speech = bool(body.get("clientSpeech"))
-    # Wake + command in one breath arrives here (not /api/wake), so
-    # surface the HUD on any voice command too — otherwise the browser
-    # only ever opens for a bare "Hey KALKI" with no follow-up.
-    if is_voice and getattr(config, "OPEN_BROWSER_ON_WAKE", True):
-        STATE["wake_pending"] = True
-        STATE["wake_requested_at"] = time.time()
-        events.publish("wake", {"source": "voice", "ts": STATE["wake_requested_at"]})
-        events.notify_status()
-        threading.Thread(target=open_browser_to_ui, daemon=True).start()
-    user_text = ""
-    for m in reversed(messages):
-        if m.get("role") == "user":
-            user_text = m.get("content", "")
-            break
-
-    def _record_exchange(reply_text):
-        if shared_source:
-            _share_exchange(user_text, reply_text, shared_source)
-
-    wants_research = research.is_research_request(user_text) and not body.get("voiceMode")
-    handled, local_reply = (False, None) if wants_research else handle_local(user_text)
-    if handled:
-        local_reply = maybe_add_joke_offer(user_text, local_reply)
-        if not client_speech:
-            speak(local_reply)
-        append_history(user_text, local_reply)
-        _record_exchange(local_reply)
-        _remember_from_turn(user_text, local_reply)
-        if stream_req:
-            emit({"token": local_reply})
-            emit({"done": True, "reply": local_reply})
-            return None
-        return {"reply": local_reply, "source": "local"}, 200
-
-    if stream_req:
-        start_time = time.time()
-        _turn_ctx.voice_mode = bool(body.get("voiceMode"))
-        try:
-            generator = _counting_reply(_research_stream(user_text) if wants_research else ask_ai_stream(messages))
-        except Exception:
+    extra_sys = [
+        str(m.get("content") or "").strip()
+        for m in raw_messages if m.get("role") == "system" and m.get("content")
+    ]
+    _prev_voice_mode = getattr(_turn_ctx, "voice_mode", False)
+    _prev_voice_style = getattr(_turn_ctx, "voice_style", "")
+    _prev_extra_sys = getattr(_turn_ctx, "extra_system", "")
+    try:
+        if body.get("voiceMode"):
+            # Retain recent turn context when caller sends only the latest spoken turn.
+            if len(non_system) <= 1:
+                hist = _shared_context()
+                if hist:
+                    tail = non_system[-1] if non_system else None
+                    prior = hist[:-1] if (tail and hist and hist[-1].get("role") == "user" and hist[-1].get("content") == tail.get("content")) else hist
+                    non_system = list(prior) + ([tail] if tail else [])
+            _turn_ctx.voice_mode = True
+            _turn_ctx.voice_style = voice_turn.VOICE_STYLE
+            _turn_ctx.extra_system = "\n\n".join(extra_sys)
+            messages = non_system
+        else:
             _turn_ctx.voice_mode = False
-            raise
-        cancelled = False
-        try:
-            if cancel_event is not None and cancel_event.is_set():
-                return {"ok": False, "cancelled": True}, 499
-            try:
-                first_token = next(generator)
-            except StopIteration:
-                first_token = ""
-            except Exception as e:
-                return {"ok": False, "error": str(e)}, 200
+            _turn_ctx.voice_style = ""
+            _turn_ctx.extra_system = "\n\n".join(extra_sys)
+            messages = non_system if extra_sys else raw_messages
+        is_voice = (body.get("source") == "voice")
+        # Other sources have no window keeping their conversation, so the server does.
+        shared_source = body.get("source") if body.get("source") in ("voice", "telegram") else None
+        if body.get("source") == "voice-mode":
+            shared_source = "voice"  # saved like other spoken turns, without opening a window
+        stream_req = bool(body.get("stream", False)) and emit is not None
+        client_speech = bool(body.get("clientSpeech"))
+        # Wake + command in one breath arrives here (not /api/wake), so
+        # surface the HUD on any voice command too — otherwise the browser
+        # only ever opens for a bare "Hey KALKI" with no follow-up.
+        if is_voice and getattr(config, "OPEN_BROWSER_ON_WAKE", True):
+            STATE["wake_pending"] = True
+            STATE["wake_requested_at"] = time.time()
+            events.publish("wake", {"source": "voice", "ts": STATE["wake_requested_at"]})
+            events.notify_status()
+            threading.Thread(target=open_browser_to_ui, daemon=True).start()
+        user_text = ""
+        for m in reversed(messages):
+            if m.get("role") == "user":
+                user_text = m.get("content", "")
+                break
 
-            full_reply = []
+        def _record_exchange(reply_text):
+            if shared_source:
+                _share_exchange(user_text, reply_text, shared_source)
 
-            def _flush_cards():
-                for card in _take_tool_cards():
-                    emit({"tool": card})
-
-            _flush_cards()
-            first_chunk = ""
-            preloaded_first = None
-
-            def _check_preload():
-                nonlocal first_chunk, preloaded_first
-                if preloaded_first is not None or client_speech or wants_research:
-                    return
-                accum = "".join(full_reply)
-                clean_accum = clean_for_speech(accum)
-                if len(clean_accum) >= 20 and (re.search(r'(?<=[.!?])\s+', clean_accum) or '\n' in clean_accum or len(clean_accum) >= 120):
-                    chunks = split_sentences_for_tts(clean_accum)
-                    if chunks and len(chunks[0].split()) >= 3:
-                        first_chunk = chunks[0]
-                        try:
-                            preloaded_first = _tts_executor.submit(_build_tts_file, first_chunk)
-                        except Exception as err:
-                            _ = err
-
-            if first_token:
-                full_reply.append(first_token)
-                emit({"token": first_token})
-                _check_preload()
-            for token in generator:
-                if cancel_event is not None and cancel_event.is_set():
-                    cancelled = True
-                    break
-                _flush_cards()
-                full_reply.append(token)
-                emit({"token": token})
-                if preloaded_first is None:
-                    _check_preload()
-            if cancelled or (cancel_event is not None and cancel_event.is_set()):
+        wants_research = research.is_research_request(user_text) and not body.get("voiceMode")
+        handled, local_reply = (False, None) if wants_research else handle_local(user_text)
+        if handled:
+            local_reply = maybe_add_joke_offer(user_text, local_reply)
+            if not client_speech:
+                speak(local_reply)
+            append_history(user_text, local_reply)
+            _record_exchange(local_reply)
+            _remember_from_turn(user_text, local_reply)
+            if stream_req:
+                emit({"token": local_reply})
+                emit({"done": True, "reply": local_reply})
                 return None
-            _flush_cards()
-        finally:
-            _turn_ctx.voice_mode = False
-            close_fn = getattr(generator, "close", None)
-            if callable(close_fn):
-                close_fn()
+            return {"reply": local_reply, "source": "local"}, 200
 
-        reply_str = "".join(full_reply)
-        spoken_reply = _apply_reply_actions(reply_str)
+        if stream_req:
+            start_time = time.time()
+            generator = _counting_reply(_research_stream(user_text) if wants_research else ask_ai_stream(messages))
+            cancelled = False
+            try:
+                if cancel_event is not None and cancel_event.is_set():
+                    return {"ok": False, "cancelled": True}, 499
+                try:
+                    first_token = next(generator)
+                except StopIteration:
+                    first_token = ""
+                except Exception as e:
+                    return {"ok": False, "error": str(e)}, 200
+
+                full_reply = []
+
+                def _flush_cards():
+                    for card in _take_tool_cards():
+                        emit({"tool": card})
+
+                _flush_cards()
+                first_chunk = ""
+                preloaded_first = None
+
+                def _check_preload():
+                    nonlocal first_chunk, preloaded_first
+                    if preloaded_first is not None or client_speech or wants_research:
+                        return
+                    accum = "".join(full_reply)
+                    clean_accum = clean_for_speech(accum)
+                    if len(clean_accum) >= 20 and (re.search(r'(?:(?<=[.!?।॥])\s+|(?<=[。！？])\s*)', clean_accum) or '\n' in clean_accum or len(clean_accum) >= 120):
+                        chunks = split_sentences_for_tts(clean_accum)
+                        if chunks and len(chunks[0].split()) >= 3:
+                            first_chunk = chunks[0]
+                            try:
+                                preloaded_first = _tts_executor.submit(_build_tts_file, first_chunk)
+                            except Exception as err:
+                                _ = err
+
+                if first_token:
+                    full_reply.append(first_token)
+                    emit({"token": first_token})
+                    _check_preload()
+                for token in generator:
+                    if cancel_event is not None and cancel_event.is_set():
+                        cancelled = True
+                        break
+                    _flush_cards()
+                    full_reply.append(token)
+                    emit({"token": token})
+                    if preloaded_first is None:
+                        _check_preload()
+                if cancelled or (cancel_event is not None and cancel_event.is_set()):
+                    return None
+                _flush_cards()
+            finally:
+                close_fn = getattr(generator, "close", None)
+                if callable(close_fn):
+                    close_fn()
+
+            raw_reply_str = "".join(full_reply)
+            reply_str = maybe_add_joke_offer(user_text, raw_reply_str)
+            if len(reply_str) > len(raw_reply_str):
+                emit({"token": reply_str[len(raw_reply_str):]})
+            spoken_reply = _apply_reply_actions(reply_str)
+            if not client_speech:
+                if wants_research:
+                    speak(f"Here's my research on {research.topic_of(user_text)}. The sources are listed under the answer.")
+                else:
+                    speak(spoken_reply or reply_str, preloaded_first=preloaded_first, first_chunk=first_chunk)
+            append_history(user_text, spoken_reply or reply_str)
+            _record_exchange(spoken_reply or reply_str)
+            _remember_from_turn(user_text, reply_str)
+
+            latency = (time.time() - start_time) * 1000
+            try:
+                from core import model_manager
+                model_manager.track_usage(STATE["model"], len(user_text) // 4, len(reply_str) // 4, latency)
+            except Exception as e:
+                log(f"usage tracking failed: {e}")
+
+            emit({"done": True, "model": STATE["model"]})
+            return None
+
+        start_time = time.time()
+        try:
+            convo = (_shared_context() + messages) if shared_source else messages
+            with _ReplyInProgress():
+                reply = run_research(research.topic_of(user_text))["answer"] if wants_research else ask_ai(convo)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}, 200
+
+        reply = maybe_add_joke_offer(user_text, reply)
+        reply = _apply_reply_actions(reply)
         if not client_speech:
-            if wants_research:
-                speak(f"Here's my research on {research.topic_of(user_text)}. The sources are listed under the answer.")
-            else:
-                speak(spoken_reply or reply_str, preloaded_first=preloaded_first, first_chunk=first_chunk)
-        append_history(user_text, spoken_reply or reply_str)
-        _record_exchange(spoken_reply or reply_str)
-        _remember_from_turn(user_text, reply_str)
+            speak(reply)
+        append_history(user_text, reply)
+        _record_exchange(reply)
+        _remember_from_turn(user_text, reply)
 
         latency = (time.time() - start_time) * 1000
         try:
             from core import model_manager
-            model_manager.track_usage(STATE["model"], len(user_text) // 4, len(reply_str) // 4, latency)
+            model_manager.track_usage(STATE["model"], len(user_text) // 4, len(reply) // 4, latency)
         except Exception as e:
             log(f"usage tracking failed: {e}")
 
-        emit({"done": True, "model": STATE["model"]})
-        return None
-
-    start_time = time.time()
-    try:
-        convo = (_shared_context() + messages) if shared_source else messages
-        with _ReplyInProgress():
-            reply = run_research(research.topic_of(user_text))["answer"] if wants_research else ask_ai(convo)
-    except Exception as e:
-        return {"ok": False, "error": str(e)}, 200
-
-    reply = maybe_add_joke_offer(user_text, reply)
-    reply = _apply_reply_actions(reply)
-    if not client_speech:
-        speak(reply)
-    append_history(user_text, reply)
-    _record_exchange(reply)
-    _remember_from_turn(user_text, reply)
-
-    latency = (time.time() - start_time) * 1000
-    try:
-        from core import model_manager
-        model_manager.track_usage(STATE["model"], len(user_text) // 4, len(reply) // 4, latency)
-    except Exception as e:
-        log(f"usage tracking failed: {e}")
-
-    return {"reply": reply, "source": "ai", "model": STATE["model"]}, 200
+        return {"reply": reply, "source": "ai", "model": STATE["model"]}, 200
+    finally:
+        _turn_ctx.voice_mode = _prev_voice_mode
+        _turn_ctx.voice_style = _prev_voice_style
+        _turn_ctx.extra_system = _prev_extra_sys
 
 
 # ─────────────────────────────────────────────────────────────
@@ -6415,6 +6827,30 @@ def _update_available():
         return updater.STATE_UPDATE_AVAILABLE.get("version") or None
     except Exception:
         return None
+
+
+def _handle_clipboard_response(phrase: str) -> dict:
+    """Process a user's yes/no response to a proactive clipboard analysis prompt."""
+    low = str(phrase or "").strip().lower()
+    with _state_lock:
+        pending = STATE.pop("clipboard_prompt_pending", None)
+    if pending:
+        if any(k in low for k in ("yes", "sure", "go ahead", "yeah", "please", "do it", "haan", "ha", "ok", "okay")):
+            speak("Analyzing...")
+            def _analyze():
+                clip_text = clipboard_mod.read_text()
+                text_in = clip_text if clip_text is not None else (pending.get("text", "") if isinstance(pending, dict) else "")
+                res = clipboard_mod.analyze(text_in or "")
+                if isinstance(res, (tuple, list)):
+                    spoken = _clean_title_punct(str(res[0] or "").replace("{t}", _owner_addr(prefix="")))
+                    if spoken:
+                        speak(spoken)
+                elif res:
+                    speak(str(res))
+            threading.Thread(target=_analyze, daemon=True).start()
+        else:
+            speak("Okay, ignored.")
+    return {"ok": True, "handled": bool(pending)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -6779,21 +7215,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/clipboard_response":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            phrase = (qs.get("phrase", [""])[0] or "").lower()
-            pending = STATE.pop("clipboard_prompt_pending", None)
-            
-            if pending:
-                if any(k in phrase for k in ["yes", "sure", "go ahead", "yeah", "please", "do it"]):
-                    speak("Analyzing...")
-                    # Handle asynchronously so we don't block the API
-                    def _analyze():
-                        res = clipboard_mod.analyze()
-                        if res:
-                            speak(res)
-                    threading.Thread(target=_analyze, daemon=True).start()
-                else:
-                    speak("Okay, ignored.")
-            self._json({"ok": True})
+            phrase = qs.get("phrase", [""])[0] or ""
+            self._json(_handle_clipboard_response(phrase))
             return
 
 
@@ -7173,6 +7596,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "error": "request too large"}, status=413)
             return
 
+        if path == "/api/clipboard_response":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            phrase = body.get("phrase") if "phrase" in body else (qs.get("phrase", [""])[0] or "")
+            self._json(_handle_clipboard_response(phrase))
+            return
+
         if path == "/api/listener_state":
             STATE["listener_mic_muted"] = bool(body.get("muted"))
             events.notify_status()
@@ -7254,8 +7683,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/tts/test":
-            _t_title = str(getattr(config, "OWNER_TITLE", "") or "").strip()
-            phrase = (body.get("text") or "").strip() or (f"Voice check complete, {_t_title}." if _t_title else "Voice check complete — loud and clear.")
+            phrase = (body.get("text") or "").strip() or (f"Voice check complete{_owner_addr()}." if _owner_addr() else "Voice check complete — loud and clear.")
             ok = speak(phrase)
             self._json({
                 "ok": bool(ok),
@@ -7309,8 +7737,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # No inline — short ack if UI was already up, full greeting if first wake
             if ui_alive:
-                title_opt = str(getattr(config, "OWNER_TITLE", "") or "").strip()
-                speak(f"Yes, {title_opt}?" if title_opt else "Yes?")
+                speak(f"Yes{_owner_addr()}?")
                 self._json({"ok": True, "ack": True})
             else:
                 greet = build_greeting()
@@ -8025,8 +8452,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({
                 "ok": "error" not in result,
                 **result,
-                "summary": cybertools.summarize_attack_surface(
-                    result, config.OWNER_TITLE),
+                "summary": _clean_title_punct(cybertools.summarize_attack_surface(
+                    result, getattr(config, "OWNER_TITLE", ""))),
             }); return
 
         # ── Mail ───────────────────────────────────────
@@ -8135,6 +8562,203 @@ def _bind_server_socket(port: int) -> socket.socket:
     raise RuntimeError("unreachable")
 
 
+def _dispatch_proactive_alert(
+    kind: str,
+    title: str,
+    message: str,
+    *,
+    spoken_text: str = "",
+    severity: str = "info",
+    speak_allowed: bool = True,
+    desktop_notify: bool = False,
+    urgent: Optional[bool] = None,
+) -> bool:
+    """Deliver a proactive alert, or defer non-urgent alerts quietly while Focus Mode is active."""
+    import oversight, notify, orchestrator
+    say = spoken_text or message
+    is_focus_quiet = focus.is_active() and bool(getattr(config, "FOCUS_DND_ENABLED", True))
+    if is_focus_quiet:
+        urg = urgent if urgent is not None else is_urgent(say)
+        if not urg:
+            focus.defer_alert(kind, title, message)
+            oversight.record_alert(kind, message, severity, title=title)
+            events.publish("focus", _focus_payload())
+            events.notify_status()
+            return False
+    if speak_allowed and orchestrator.allow_proactive_sound():
+        speak(say, is_notification=True)
+    oversight.record_alert(kind, message, severity, title=title)
+    if desktop_notify and not notify.notify_desktop(title, message):
+        log(f"the {kind} notification couldn't be shown")
+    return True
+
+
+def _foreground_exe_name() -> str:
+    """Return the active foreground process executable name on Windows ('' off-Windows)."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        from core import productivity as _prod
+        if not getattr(_prod, "HAS_WIN32", False):
+            return ""
+        import win32gui, win32process
+        hwnd = win32gui.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        _, pid = win32process.GetWindowThreadProcessId(hwnd)
+        if psutil and pid:
+            return str(psutil.Process(pid).name() or "").strip()
+    except Exception:
+        return ""
+    return ""
+
+
+def _check_focus_distraction(exe_name: Optional[str] = None, now: Optional[float] = None) -> bool:
+    """Record a focus distraction and emit a focus_nudge event when foreground .exe matches FOCUS_DISTRACTION_APPS."""
+    if not focus.is_active():
+        return False
+    raw_apps = getattr(config, "FOCUS_DISTRACTION_APPS", []) or []
+    if isinstance(raw_apps, str):
+        raw_apps = [p.strip() for p in raw_apps.split(",")]
+    targets = {str(a).strip().lower() for a in raw_apps if str(a or "").strip()}
+    if not targets:
+        return False
+    exe = str(exe_name if exe_name is not None else _foreground_exe_name() or "").strip()
+    if not exe:
+        return False
+    exe_low = exe.lower()
+    stem = exe_low[:-4] if exe_low.endswith(".exe") else exe_low
+    if exe_low not in targets and stem not in targets and f"{stem}.exe" not in targets:
+        return False
+
+    ts = float(now if now is not None else time.time())
+    with _state_lock:
+        nudge_map = STATE.setdefault("focus_nudge_last", {})
+        if ts - float(nudge_map.get(exe_low, 0.0) or 0.0) < 90.0:
+            return False
+        nudge_map[exe_low] = ts
+    res = focus.record_distraction(exe)
+    events.publish("focus_nudge", {
+        "app": exe,
+        "distractionsCount": int(res.get("distractionsCount") or 1),
+        "ts": ts,
+    })
+    events.publish("focus", _focus_payload())
+    events.notify_status()
+    return True
+
+
+def _collect_important_unread_emails() -> list[dict]:
+    """Fetch important non-bulk unread emails from IMAP and Google OAuth Gmail."""
+    items: list[dict] = []
+    seen_local: set[str] = set()
+
+    if mailmod.is_configured():
+        try:
+            res = mailmod.check_inbox(limit=10, only_unread=True)
+            if isinstance(res, dict) and "emails" in res:
+                for e in res["emails"]:
+                    if e.get("isBulk") or not e.get("important"):
+                        continue
+                    uid_part = str(e.get("uid") or "").strip()
+                    msg_id = str(e.get("messageId") or "").strip()
+                    key = msg_id or (f"imap-uid-{uid_part}" if uid_part else f"imap:{e.get('from','')}:{e.get('subject','')}")
+                    if key in seen_local:
+                        continue
+                    seen_local.add(key)
+                    items.append({**e, "_seen_key": key, "_source": "imap"})
+        except Exception as exc:
+            log(f"IMAP email poll error: {exc}")
+
+    if gcal.has_google_token():
+        try:
+            gres = gcal.gmail_important_unread(limit=15)
+            if isinstance(gres, dict) and "emails" in gres:
+                for e in gres["emails"]:
+                    if e.get("isBulk"):
+                        continue
+                    key = str(e.get("id") or e.get("messageId") or "").strip()
+                    if not key:
+                        key = f"gmail:{e.get('from','')}:{e.get('subject','')}:{e.get('date','')}"
+                    dedup_sig = (str(e.get("from") or "").strip().lower(), str(e.get("subject") or "").strip().lower())
+                    if key in seen_local or any(
+                        (str(x.get("from") or "").strip().lower(), str(x.get("subject") or "").strip().lower()) == dedup_sig
+                        for x in items
+                    ):
+                        continue
+                    seen_local.add(key)
+                    items.append({**e, "_seen_key": key, "_source": "gmail"})
+        except Exception as exc:
+            log(f"Gmail OAuth poll error: {exc}")
+
+    return items
+
+
+def _poll_important_emails() -> list[dict]:
+    """Poll IMAP + Google OAuth for unseen important emails via STATE['seen_email_ids'] and alert/defer cleanly."""
+    combined = _collect_important_unread_emails()
+    current_ids = {item["_seen_key"] for item in combined}
+
+    with _state_lock:
+        seen = STATE.get("seen_email_ids")
+        if not isinstance(seen, set):
+            seen = set()
+        bootstrapped = bool(STATE.get("_email_poll_bootstrapped", False))
+        if not bootstrapped:
+            seen.update(current_ids)
+            STATE["seen_email_ids"] = seen
+            STATE["_email_poll_bootstrapped"] = True
+            new_items: list[dict] = []
+        else:
+            new_items = [item for item in combined if item["_seen_key"] not in seen]
+            seen.update(current_ids)
+            if len(seen) > 500:
+                extra = [x for x in seen if x not in current_ids][:250]
+                seen = current_ids | set(extra)
+            STATE["seen_email_ids"] = seen
+
+    if new_items:
+        speak_ok = bool(getattr(config, "NOTIFY_EMAIL_SPEAK", True) and getattr(config, "NOTIFY_EMAIL_SOUND", True))
+        latest = new_items[0]
+        raw_from = str(latest.get("from") or "Unknown")
+        short_from = raw_from.split("<")[0].strip().strip('"') or raw_from[:30]
+        short_subj = str(latest.get("subject") or "(no subject)")[:60]
+        if len(new_items) == 1:
+            msg = f"Important email from {short_from}: {short_subj}"
+            spoken = f"You have a new important email from {short_from} about {short_subj}."
+        else:
+            msg = f"{len(new_items)} new important emails, including from {short_from}: {short_subj}"
+            spoken = f"You have {len(new_items)} new important emails, including one from {short_from} about {short_subj}."
+        _dispatch_proactive_alert(
+            "email",
+            "Email",
+            msg,
+            spoken_text=spoken,
+            severity="info",
+            speak_allowed=speak_ok,
+            desktop_notify=bool(STATE.get("frontend_hidden", False)),
+        )
+    return new_items
+
+
+def _refresh_ui_cache() -> None:
+    """Refresh cached calendar events, unread important email count (IMAP + Google OAuth), and Spotify track."""
+    if gcal.is_configured():
+        ev = gcal.today_events()
+        if isinstance(ev, list):
+            STATE["cached_today_events"] = [
+                {"summary": e.get("summary", "untitled"),
+                 "when": gcal._format_when(e),
+                 "id": e.get("id", "")}
+                for e in ev[:5]
+            ]
+    if gcal.has_google_token() or mailmod.is_configured():
+        STATE["cached_unread_count"] = len(_collect_important_unread_emails())
+    if spotify_mod.is_configured():
+        np = spotify_mod.now_playing()
+        STATE["cached_now_playing"] = np if "Nothing" not in np else None
+
+
 def main():
     use_legacy = os.environ.get("KALKI_LEGACY_HTTP") == "1"
     server = None
@@ -8230,9 +8854,12 @@ def main():
             except Exception as e:
                 log(f"focus check error: {e}")
             try:
+                _check_focus_distraction()
+            except Exception as e:
+                log(f"focus distraction check error: {e}")
+            try:
                 due = taskmod.pop_due_reminders()
                 for r in due:
-                    import orchestrator, oversight, notify
                     text = r["text"]
                     if r.get("late_minutes", 0) >= 3:
                         try:
@@ -8241,19 +8868,24 @@ def main():
                             was = "earlier"
                         spoken = f"You missed a reminder from {was}: {text}"
                     else:
-                        spoken = f"Reminder, {config.OWNER_TITLE}: {text}"
-                    if getattr(config, "NOTIFY_REMINDER_SPEAK", True) and getattr(config, "NOTIFY_REMINDER_SOUND", True) and orchestrator.allow_proactive_sound():
-                        speak(spoken)
-                    oversight.record_alert("reminder", spoken, "info")
-                    if not notify.notify_desktop("Reminder", spoken):
-                        log("the reminder notification couldn't be shown")
+                        spoken = f"Reminder{_owner_addr()}: {text}"
+                    speak_ok = bool(getattr(config, "NOTIFY_REMINDER_SPEAK", True) and getattr(config, "NOTIFY_REMINDER_SOUND", True))
+                    _dispatch_proactive_alert(
+                        "reminder",
+                        "Reminder",
+                        spoken,
+                        spoken_text=spoken,
+                        severity="info",
+                        speak_allowed=speak_ok,
+                        desktop_notify=True,
+                    )
                     log(f"reminder fired: {r['text']}")
             except Exception as e:
                 log(f"reminder loop error: {e}")
             time.sleep(getattr(config, "REMINDER_POLL_SEC", 30))
     threading.Thread(target=_reminder_loop, daemon=True).start()
 
-    # ── Proactive system alerts (battery, RAM, CPU) ──
+    # ── Proactive system alerts (battery, RAM, CPU, email, github) ──
     def _alerts_loop():
         last_alert = {}
         cooldowns = {
@@ -8268,7 +8900,6 @@ def main():
         }
         cpu_high_streak = 0
         time.sleep(15)
-        last_email_count = -1
         last_github_count = -1  # settle after boot
         
         last_power_plugged = None
@@ -8282,30 +8913,28 @@ def main():
             except OSError:
                 return False
 
-        def _proactive_speak(msg: str) -> None:
-            import orchestrator
-            if orchestrator.allow_proactive_sound():
-                speak(msg)
-
         while True:
             try:
                 if not getattr(config, "ALERTS_ENABLED", True) or not psutil:
                     time.sleep(60); continue
                 now_t = time.time()
+                in_focus_quiet = focus.is_active() and bool(getattr(config, "FOCUS_DND_ENABLED", True))
 
                 net_ok = check_network()
                 if net_ok and not last_network_ok:
-                    import orchestrator, oversight, notify
-                    if orchestrator.allow_proactive_sound():
-                        speak("Internet connection restored.")
-                    oversight.record_alert("network", "Internet connection restored", "info")
-                    notify.notify_desktop("Network", "Internet connection restored") if STATE.get("frontend_hidden", False) else None
+                    _dispatch_proactive_alert(
+                        "network", "Network", "Internet connection restored",
+                        spoken_text="Internet connection restored.",
+                        severity="info",
+                        desktop_notify=bool(STATE.get("frontend_hidden", False)),
+                    )
                 elif not net_ok and last_network_ok:
-                    import orchestrator, oversight, notify
-                    if orchestrator.allow_proactive_sound():
-                        speak("Internet connection lost.")
-                    oversight.record_alert("network", "Internet connection lost", "warning")
-                    notify.notify_desktop("Network", "Internet connection lost") if STATE.get("frontend_hidden", False) else None
+                    _dispatch_proactive_alert(
+                        "network", "Network", "Internet connection lost",
+                        spoken_text="Internet connection lost.",
+                        severity="warning",
+                        desktop_notify=bool(STATE.get("frontend_hidden", False)),
+                    )
                 last_network_ok = net_ok
 
                 # Clipboard Monitor expiration check
@@ -8313,9 +8942,9 @@ def main():
                     pending = STATE["clipboard_prompt_pending"]
                     if time.time() - pending["ts"] > 10:
                         del STATE["clipboard_prompt_pending"]
-                        STATE["wake_pending"] = False # Disengage UI mic
+                        STATE["wake_pending"] = False  # Disengage UI mic
 
-                # Clipboard Monitor
+                # Clipboard Monitor (suppressed during Focus silence)
                 clip_text = clipboard_mod.read_text()
                 if clip_text and clip_text != last_clipboard:
                     last_clipboard = clip_text
@@ -8324,52 +8953,58 @@ def main():
                     looks_like_code = any(k in clip_text for k in ["def ", "class ", "function ", "import ", "{", "};", "SELECT ", "<html"])
                     if len(clip_text) > 150 and (is_error_log or looks_like_code):
                         kind = "an error log" if is_error_log else "some code"
-                        STATE["clipboard_prompt_pending"] = {
-                            "kind": kind,
-                            "text": clip_text,
-                            "ts": time.time(),
-                        }
-                        _proactive_speak(f"I noticed you copied {kind}. Want me to analyze it?")
-                        STATE["wake_pending"] = True  # engage the mic for the reply
+                        if in_focus_quiet:
+                            focus.defer_alert("clipboard", "Clipboard", f"Copied {kind} ready to analyze.")
+                        else:
+                            STATE["clipboard_prompt_pending"] = {
+                                "kind": kind,
+                                "text": clip_text,
+                                "ts": time.time(),
+                            }
+                            import orchestrator
+                            if orchestrator.allow_proactive_sound():
+                                speak(f"I noticed you copied {kind}. Want me to analyze it?")
+                            STATE["wake_pending"] = True  # engage the mic for the reply
 
                 b = psutil.sensors_battery()
                 if b:
                     pct = int(b.percent)
+                    hide_ui = bool(STATE.get("frontend_hidden", False))
                     if last_power_plugged is not None:
                         if b.power_plugged and not last_power_plugged:
                             if pct < 100:
                                 if getattr(b, 'secsleft', psutil.POWER_TIME_UNLIMITED) not in (psutil.POWER_TIME_UNLIMITED, -1):
                                     mins = b.secsleft // 60
-                                    _proactive_speak(f"Charging started. Estimated time to full is {mins} minutes."); import oversight, notify; oversight.record_alert("battery", f"Charging started. {mins}m to full.", "info"); notify.notify_desktop("Battery", f"Charging started. {mins}m to full.") if STATE.get("frontend_hidden", False) else None
+                                    _dispatch_proactive_alert("battery", "Battery", f"Charging started. {mins}m to full.", spoken_text=f"Charging started. Estimated time to full is {mins} minutes.", desktop_notify=hide_ui)
                                 else:
-                                    _proactive_speak("Charging started."); import oversight, notify; oversight.record_alert("battery", "Charging started.", "info"); notify.notify_desktop("Battery", "Charging started.") if STATE.get("frontend_hidden", False) else None
+                                    _dispatch_proactive_alert("battery", "Battery", "Charging started.", desktop_notify=hide_ui)
                             else:
-                                _proactive_speak("Power connected. Battery is already fully charged."); import oversight, notify; oversight.record_alert("battery", "Power connected. Battery full.", "info"); notify.notify_desktop("Battery", "Power connected. Battery full.") if STATE.get("frontend_hidden", False) else None
+                                _dispatch_proactive_alert("battery", "Battery", "Power connected. Battery full.", spoken_text="Power connected. Battery is already fully charged.", desktop_notify=hide_ui)
                         elif not b.power_plugged and last_power_plugged:
-                            _proactive_speak("Running on battery power."); import oversight, notify; oversight.record_alert("battery", "Running on battery power.", "info"); notify.notify_desktop("Battery", "Running on battery power.") if STATE.get("frontend_hidden", False) else None
+                            _dispatch_proactive_alert("battery", "Battery", "Running on battery power.", desktop_notify=hide_ui)
                     last_power_plugged = b.power_plugged
 
                     if b.power_plugged and pct == 100 and \
                        now_t - last_alert.get("battery_full", 0) > 60 * 60:
-                        _proactive_speak("Battery is fully charged. You may disconnect the power."); import oversight, notify; oversight.record_alert("battery", "Battery is fully charged.", "info"); notify.notify_desktop("Battery", "Battery is fully charged.") if STATE.get("frontend_hidden", False) else None
+                        _dispatch_proactive_alert("battery", "Battery", "Battery is fully charged.", spoken_text="Battery is fully charged. You may disconnect the power.", desktop_notify=hide_ui)
                         last_alert["battery_full"] = now_t
                         
                     if not b.power_plugged:
                         if pct <= getattr(config, 'BATTERY_SUPER_CRITICAL_PCT', 5) and \
                            now_t - last_alert.get("battery_super_critical", 0) > cooldowns["battery_super_critical"]:
-                            _proactive_speak(f"Warning! Battery at {pct} percent. System will shut down soon."); import oversight, notify; oversight.record_alert("battery", f"Battery at {pct}%. Shutting down soon.", "critical"); notify.notify_desktop("Battery Critical", f"Battery at {pct}%. Shutting down soon.") if STATE.get("frontend_hidden", False) else None
+                            _dispatch_proactive_alert("battery", "Battery Critical", f"Battery at {pct}%. Shutting down soon.", spoken_text=f"Warning! Battery at {pct} percent. System will shut down soon.", severity="critical", desktop_notify=hide_ui, urgent=True)
                             last_alert["battery_super_critical"] = now_t
                         elif pct <= config.BATTERY_CRITICAL_PCT and \
                            now_t - last_alert.get("battery_critical", 0) > cooldowns["battery_critical"]:
-                            _proactive_speak(f"Critical battery at {pct} percent. Plug in immediately."); import oversight, notify; oversight.record_alert("battery", f"Critical battery: {pct}%", "critical"); notify.notify_desktop("Battery Critical", f"Critical battery: {pct}%") if STATE.get("frontend_hidden", False) else None
+                            _dispatch_proactive_alert("battery", "Battery Critical", f"Critical battery: {pct}%", spoken_text=f"Critical battery at {pct} percent. Plug in immediately.", severity="critical", desktop_notify=hide_ui, urgent=True)
                             last_alert["battery_critical"] = now_t
                         elif pct <= config.BATTERY_LOW_PCT and \
                              now_t - last_alert.get("battery_low", 0) > cooldowns["battery_low"]:
-                            _proactive_speak(f"Battery is at {pct} percent."); import oversight, notify; oversight.record_alert("battery", f"Battery low: {pct}%", "warning"); notify.notify_desktop("Battery Low", f"Battery low: {pct}%") if STATE.get("frontend_hidden", False) else None
+                            _dispatch_proactive_alert("battery", "Battery Low", f"Battery low: {pct}%", spoken_text=f"Battery is at {pct} percent.", severity="warning", desktop_notify=hide_ui)
                             last_alert["battery_low"] = now_t
                         elif pct <= getattr(config, 'BATTERY_HALF_PCT', 50) and \
                              now_t - last_alert.get("battery_half", 0) > cooldowns["battery_half"]:
-                            _proactive_speak(f"Battery is at half capacity, {pct} percent."); import oversight, notify; oversight.record_alert("battery", f"Battery at {pct}%", "info"); notify.notify_desktop("Battery", f"Battery at {pct}%") if STATE.get("frontend_hidden", False) else None
+                            _dispatch_proactive_alert("battery", "Battery", f"Battery at {pct}%", spoken_text=f"Battery is at half capacity, {pct} percent.", desktop_notify=hide_ui)
                             last_alert["battery_half"] = now_t
 
                 try:
@@ -8377,7 +9012,7 @@ def main():
                     free_gb = disk.free / (1024 ** 3)
                     if free_gb < getattr(config, 'DISK_LOW_GB', 5) and \
                        now_t - last_alert.get("disk_low", 0) > cooldowns["disk_low"]:
-                        _proactive_speak(f"Warning: Local disk space is critically low. Only {int(free_gb)} gigabytes remaining."); import oversight, notify; oversight.record_alert("disk", f"Low disk space: {int(free_gb)} GB remaining", "critical"); notify.notify_desktop("Disk Space", f"Low disk space: {int(free_gb)} GB remaining") if STATE.get("frontend_hidden", False) else None
+                        _dispatch_proactive_alert("disk", "Disk Space", f"Low disk space: {int(free_gb)} GB remaining", spoken_text=f"Warning: Local disk space is critically low. Only {int(free_gb)} gigabytes remaining.", severity="critical", desktop_notify=bool(STATE.get("frontend_hidden", False)), urgent=True)
                         last_alert["disk_low"] = now_t
                 except Exception as exc:
                     _ = exc
@@ -8385,7 +9020,7 @@ def main():
                 ram = psutil.virtual_memory().percent
                 if ram >= config.RAM_HIGH_PCT and \
                    now_t - last_alert.get("ram_high", 0) > cooldowns["ram_high"]:
-                    _proactive_speak(f"Memory usage is high at {int(ram)} percent."); import oversight, notify; oversight.record_alert("ram", f"High memory usage: {int(ram)}%", "warning"); notify.notify_desktop("Memory Usage", f"High memory usage: {int(ram)}%") if STATE.get("frontend_hidden", False) else None
+                    _dispatch_proactive_alert("ram", "Memory Usage", f"High memory usage: {int(ram)}%", spoken_text=f"Memory usage is high at {int(ram)} percent.", severity="warning", desktop_notify=bool(STATE.get("frontend_hidden", False)))
                     last_alert["ram_high"] = now_t
 
                 cpu = psutil.cpu_percent(interval=1)
@@ -8401,27 +9036,14 @@ def main():
 
                     if cpu_high_streak >= limit_streak and \
                        now_t - last_alert.get("cpu_sustained", 0) > cooldowns["cpu_sustained"]:
-                        _proactive_speak(f"CPU usage is sustained at {int(cpu)} percent."); import oversight, notify; oversight.record_alert("cpu", f"High CPU usage: {int(cpu)}%", "warning"); notify.notify_desktop("CPU Usage", f"High CPU usage: {int(cpu)}%") if STATE.get("frontend_hidden", False) else None
+                        _dispatch_proactive_alert("cpu", "CPU Usage", f"High CPU usage: {int(cpu)}%", spoken_text=f"CPU usage is sustained at {int(cpu)} percent.", severity="warning", desktop_notify=bool(STATE.get("frontend_hidden", False)))
                         last_alert["cpu_sustained"] = now_t
                         cpu_high_streak = 0
                 else:
                     cpu_high_streak = 0
 
-                # Proactive Email Alert
-                res = mailmod.check_inbox(limit=10, only_unread=True)
-                if isinstance(res, dict) and "emails" in res:
-                    important_emails = [e for e in res["emails"] if e.get("important")]
-                    important_count = len(important_emails)
-                    if last_email_count != -1 and important_count > last_email_count:
-                        new_count = important_count - last_email_count
-                        latest = important_emails[0]
-                        short_from = latest["from"].split("<")[0].strip().strip('"')
-                        short_subj = latest["subject"][:60]
-                        if new_count == 1:
-                            _proactive_speak(f"You have a new important email from {short_from} about {short_subj}."); import oversight, notify; oversight.record_alert("email", f"Important email from {short_from}", "info"); notify.notify_desktop("Email", f"Important email from {short_from}") if STATE.get("frontend_hidden", False) else None
-                        else:
-                            _proactive_speak(f"You have {new_count} new important emails, including one from {short_from}."); import oversight, notify; oversight.record_alert("email", f"{new_count} new important emails", "info"); notify.notify_desktop("Email", f"{new_count} new important emails") if STATE.get("frontend_hidden", False) else None
-                    last_email_count = important_count
+                # Proactive Email Alert (UID/Message-ID tracking across IMAP + Google OAuth)
+                _poll_important_emails()
                     
                 # Proactive GitHub Alert
                 if github_mod.is_configured():
@@ -8433,7 +9055,14 @@ def main():
                             if nums:
                                 count = int(nums[0])
                                 if last_github_count != -1 and count > last_github_count:
-                                    _proactive_speak(f"You have {count - last_github_count} new GitHub notifications."); import oversight, notify; oversight.record_alert("github", f"{count - last_github_count} new GitHub notifications", "info"); notify.notify_desktop("GitHub", f"{count - last_github_count} new GitHub notifications") if STATE.get("frontend_hidden", False) else None
+                                    diff = count - last_github_count
+                                    _dispatch_proactive_alert(
+                                        "github",
+                                        "GitHub",
+                                        f"{diff} new GitHub notifications",
+                                        spoken_text=f"You have {diff} new GitHub notifications.",
+                                        desktop_notify=bool(STATE.get("frontend_hidden", False)),
+                                    )
                                 last_github_count = count
             except Exception as e:
                 log(f"alerts loop error: {e}")
@@ -8445,21 +9074,7 @@ def main():
         time.sleep(10)
         while True:
             try:
-                if gcal.is_configured():
-                    ev = gcal.today_events()
-                    if isinstance(ev, list):
-                        STATE["cached_today_events"] = [
-                            {"summary": e.get("summary", "untitled"),
-                             "when": gcal._format_when(e),
-                             "id": e.get("id", "")}
-                            for e in ev[:5]
-                        ]
-                    mail = gcal.gmail_important_unread(limit=20)
-                    if isinstance(mail, dict) and "count" in mail:
-                        STATE["cached_unread_count"] = mail["count"]
-                if spotify_mod.is_configured():
-                    np = spotify_mod.now_playing()
-                    STATE["cached_now_playing"] = np if "Nothing" not in np else None
+                _refresh_ui_cache()
             except Exception as e:
                 log(f"ui cache loop error: {e}")
             time.sleep(60)
@@ -8503,13 +9118,17 @@ def main():
                         if -1 < delta_min <= 16:
                             title = e.get("summary", "an event")
                             mins = max(1, int(round(delta_min)))
-                            cal_line = f"Reminder, {config.OWNER_TITLE}. {title} starts in {mins} minute{'s' if mins != 1 else ''}."
-                            if getattr(config, "NOTIFY_CALENDAR_SPEAK", True) and getattr(config, "NOTIFY_CALENDAR_SOUND", True):
-                                speak(cal_line, is_notification=True)
-                            import oversight, notify
-                            oversight.record_alert("calendar", f"Event '{title}' starts in {mins} min", "info")
-                            if STATE.get("frontend_hidden", False):
-                                notify.notify_desktop("Calendar", f"Event '{title}' starts in {mins} min")
+                            cal_line = f"Reminder{_owner_addr()}. {title} starts in {mins} minute{'s' if mins != 1 else ''}."
+                            speak_ok = bool(getattr(config, "NOTIFY_CALENDAR_SPEAK", True) and getattr(config, "NOTIFY_CALENDAR_SOUND", True))
+                            _dispatch_proactive_alert(
+                                "calendar",
+                                "Calendar",
+                                f"Event '{title}' starts in {mins} min",
+                                spoken_text=cal_line,
+                                severity="info",
+                                speak_allowed=speak_ok,
+                                desktop_notify=bool(STATE.get("frontend_hidden", False)),
+                            )
                             log(f"calendar alert fired: {title} in {mins} min")
                             STATE["announced_events"].add(eid)
             except Exception as e:
@@ -8523,20 +9142,48 @@ def main():
         last = {}   # url -> {"up": bool, "cert_alerted": set()}
         while True:
             try:
+                speak_ok = bool(getattr(config, "NOTIFY_WATCHDOG_SPEAK", True) and getattr(config, "NOTIFY_WATCHDOG_SOUND", True))
+                hide_ui = bool(STATE.get("frontend_hidden", False))
                 for r in watchdog.check_all():
                     url = r["url"]
                     prev = last.get(url, {"up": True, "cert_alerted": set()})
                     if not r["up"] and prev["up"]:
-                        speak(f"Alert, {config.OWNER_TITLE}. {r['host']} is down.", is_notification=True); import oversight, notify; oversight.record_alert("site-down", f"{r['host']} is down", "critical"); notify.notify_desktop("Site Down", f"{r['host']} is down") if STATE.get("frontend_hidden", False) else None
+                        _dispatch_proactive_alert(
+                            "site-down",
+                            "Site Down",
+                            f"{r['host']} is down",
+                            spoken_text=f"Alert{_owner_addr()}. {r['host']} is down.",
+                            severity="critical",
+                            speak_allowed=speak_ok,
+                            desktop_notify=hide_ui,
+                            urgent=True,
+                        )
                         log(f"watchdog: {r['host']} DOWN ({r.get('error')})")
                     elif r["up"] and not prev["up"]:
-                        speak(f"{r['host']} is back up, {config.OWNER_TITLE}.", is_notification=True); import oversight, notify; oversight.record_alert("site-down", f"{r['host']} is back up", "info"); notify.notify_desktop("Site Recovered", f"{r['host']} is back up") if STATE.get("frontend_hidden", False) else None
+                        _dispatch_proactive_alert(
+                            "site-down",
+                            "Site Recovered",
+                            f"{r['host']} is back up",
+                            spoken_text=f"{r['host']} is back up{_owner_addr()}.",
+                            severity="info",
+                            speak_allowed=speak_ok,
+                            desktop_notify=hide_ui,
+                        )
                     alerted = set(prev.get("cert_alerted", set()))
                     cd = r.get("cert_days")
                     if cd is not None and cd >= 0:
                         for th in (2, 7, 14):
                             if cd <= th and th not in alerted:
-                                speak(f"Heads up, {config.OWNER_TITLE}. {r['host']} SSL certificate expires in {cd} days.", is_notification=True); import oversight, notify; oversight.record_alert("cert-expiring", f"{r['host']} SSL expires in {cd} days", "warning"); notify.notify_desktop("SSL Expiry", f"{r['host']} SSL expires in {cd} days") if STATE.get("frontend_hidden", False) else None
+                                _dispatch_proactive_alert(
+                                    "cert-expiring",
+                                    "SSL Expiry",
+                                    f"{r['host']} SSL expires in {cd} days",
+                                    spoken_text=f"Heads up{_owner_addr()}. {r['host']} SSL certificate expires in {cd} days.",
+                                    severity="warning",
+                                    speak_allowed=speak_ok,
+                                    desktop_notify=hide_ui,
+                                    urgent=(cd <= 2),
+                                )
                                 alerted.add(th)
                                 break
                     last[url] = {"up": r["up"], "cert_alerted": alerted}
