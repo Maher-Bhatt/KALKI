@@ -47,19 +47,25 @@ let activeQueue: SpeechQueue | null = null
 let lastLevelSent = 0
 let activeVoiceId: string | null = null
 
-/** Extract first ready sentence or longer clause immediately for low-latency TTS start. */
+let activeLanguageHint = ''
+
+export function setVoiceLanguageHint(lang: string): void {
+  activeLanguageHint = String(lang || '').trim()
+}
+
+/** Extract first ready sentence or longer clause immediately for low-latency TTS start (Latin, Devanagari & CJK). */
 function popReadySentence(pending: string): { sentence: string; rest: string } | null {
   if (pending.length < MIN_STREAM_SENTENCE_CHARS) return null
-  const m = pending.match(/^([\s\S]*?(?:[.!?](?=\s|$)|\n+))(\s*[\s\S]*)$/)
+  const m = pending.match(/^([\s\S]*?(?:[.!?।॥](?=\s|$)|[。！？]\s*|\n+))(\s*[\s\S]*)$/)
   if (m) {
     const sentence = m[1].trim()
     if (sentence.length >= MIN_STREAM_SENTENCE_CHARS) return { sentence, rest: m[2] }
   }
   if (pending.length >= CLAUSE_SPLIT_MIN_CHARS) {
-    const c = pending.match(/^([\s\S]{24,}?[,;:]\s+)([\s\S]*)$/)
+    const c = pending.match(/^([\s\S]{24,}?[,;:]\s+|[\s\S]{18,}?[、，]\s*)([\s\S]*)$/)
     if (c) {
       const clause = c[1].trim()
-      if (clause.length >= 24) return { sentence: clause, rest: c[2] }
+      if (clause.length >= 18) return { sentence: clause, rest: c[2] }
     }
   }
   return null
@@ -335,7 +341,7 @@ function wav(samples: Float32Array[], sourceRate = micSampleRate): string {
   return btoa(binary)
 }
 
-export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text: string; error?: string }> {
+export async function stopMicCaptureAndTranscribe(opts?: { language?: string }): Promise<{ ok: boolean; text: string; error?: string }> {
   wantListening = false
   if (captureOpening) {
     return { ok: false, text: '', error: 'Mic waking up — hold button slightly longer.' }
@@ -362,7 +368,12 @@ export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text
     return failTurn("Didn't catch speech — check Windows mic volume or speak closer and try again.")
   }
   report({ phase: 'transcribing', level: 0 })
-  const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded, sampleRateSnap) })
+  const reqLanguage = opts && 'language' in opts
+    ? (opts.language ?? '').trim()
+    : (activeLanguageHint || String(useStore.getState().status?.sttLanguage ?? '').trim())
+  const body: { audio: string; language?: string } = { audio: wav(recorded, sampleRateSnap) }
+  if (reqLanguage) body.language = reqLanguage
+  const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', body)
   const text = heard.data?.text?.trim() ?? ''
   if (!heard.ok || !heard.data?.ok || !text) {
     return failTurn(heard.data?.error || "I didn't catch that. Try again or type below.")

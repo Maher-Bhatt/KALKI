@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown; tools?: unknown; tool_choice?: unknown; toolContinuation?: unknown };
+  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown; temperature?: unknown; tools?: unknown; tool_choice?: unknown; toolContinuation?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -102,9 +102,15 @@ export async function POST(request: Request) {
       : 1024;
   const tools = Array.isArray(body.tools) ? body.tools.slice(0, 32) : undefined;
 
+  const temperature =
+    typeof body.temperature === "number" && Number.isFinite(body.temperature)
+      ? Math.min(1.0, Math.max(0.2, body.temperature))
+      : undefined;
+
   const started = await startCloudChatStream(messages, {
     fast: body.fast === true,
     maxTokens,
+    temperature,
     tools,
     toolChoice: tools ? (body.tool_choice ?? "auto") : undefined,
     onDone: (tokens) => recordTokens(userId, tokens, day),

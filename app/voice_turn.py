@@ -28,9 +28,9 @@ import config
 
 Result = Tuple[Dict[str, Any], int]
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
-VOICE_STYLE = ("This is a spoken conversation in KALKI's voice mode. Reply the way a person talks: "
-               "usually one to three short sentences, no lists, no markdown, no code blocks unless asked. "
-               "Ask a short follow-up only when it really helps.")
+VOICE_STYLE = ("This is a spoken conversation in KALKI's voice mode. Reply the way a real human talks: "
+               "crisp natural sentences (usually one to three), no bullet lists, no markdown symbols, no code blocks unless asked, "
+               "and zero robotic customer-service phrasing. Match the active persona and language swagger effortlessly.")
 
 _build_tts_file: Optional[Callable[[str], Tuple[str, str]]] = None
 _build_tts_bytes: Optional[Callable[[str], Tuple[bytes, str, str]]] = None
@@ -63,10 +63,48 @@ def _multipart(fields: Dict[str, str], filename: str, data: bytes, mime: str) ->
     return out.getvalue(), f"multipart/form-data; boundary={boundary}"
 
 
-def _whisper(url: str, key: str, model: str, wav: bytes, prompt: str = "") -> str:
-    fields = {"model": model, "response_format": "json", "temperature": "0"}
+def whisper_stt_params(language: str = "", prompt: str = "KALKI") -> Tuple[str, str]:
+    """Return (whisper_iso_lang_or_empty, localized_prompt_hint) for configured STT_LANGUAGE."""
+    raw = str(language or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip().replace("_", "-")
+    low = raw.lower()
+    custom_prompt = str(prompt or "").strip()
+    is_default_prompt = custom_prompt.lower() in ("", "kalki", "hey kalki", "hey kalki.")
+
+    if low in ("hi-latn", "hinglish", "hi-en", "hi-rom"):
+        # Omit strict Whisper `language` so mixed Hindi + English stays Hinglish code-switched.
+        return "", (custom_prompt if not is_default_prompt else "KALKI, bhai, kya haal hai, scene kya hai, sab set hai.")
+    if low.startswith("hi"):
+        return "hi", (custom_prompt if not is_default_prompt else "कल्कि, नमस्ते, क्या हाल है? सब बढ़िया।")
+    if low.startswith("es"):
+        return "es", (custom_prompt if not is_default_prompt else "KALKI, hola, ¿qué tal?")
+    if low.startswith("fr"):
+        return "fr", (custom_prompt if not is_default_prompt else "KALKI, salut, ça va ?")
+    if low.startswith("de"):
+        return "de", (custom_prompt if not is_default_prompt else "KALKI, hallo, wie geht's?")
+    if low.startswith("ja"):
+        return "ja", (custom_prompt if not is_default_prompt else "KALKI、こんにちは、調子はどう？")
+    if low.startswith("en"):
+        hint = custom_prompt or "KALKI"
+        if low == "en-in" and is_default_prompt:
+            hint = "KALKI, yaar, acha, theek hai."
+        return "en", hint
+    base_iso = low.split("-", 1)[0][:3] if low else ""
+    return (base_iso if len(base_iso) in (2, 3) and base_iso.isalpha() else ""), (custom_prompt or "KALKI")
+
+
+def _google_lang(language: str = "") -> str:
+    raw = str(language or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip()
+    if raw.lower() in ("hi-latn", "hinglish", "hi-en", "hi-rom"):
+        return "en-IN"
+    return raw or "en-IN"
+
+
+def _whisper(url: str, key: str, model: str, wav: bytes, prompt: str = "", language: str = "") -> str:
+    fields: Dict[str, str] = {"model": model, "response_format": "json", "temperature": "0"}
+    if language:
+        fields["language"] = language
     if prompt:
-        fields["prompt"] = prompt  # helps spell names like KALKI
+        fields["prompt"] = prompt  # helps spell names like KALKI & keeps expected script
     body, ctype = _multipart(fields, "speech.wav", wav, "audio/wav")
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Authorization": f"Bearer {key}", "Content-Type": ctype,
@@ -75,33 +113,37 @@ def _whisper(url: str, key: str, model: str, wav: bytes, prompt: str = "") -> st
         return str(json.loads(r.read().decode("utf-8")).get("text", "")).strip()
 
 
-def _google(wav: bytes) -> str:
+def _google(wav: bytes, language: str = "") -> str:
     import speech_recognition as sr  # optional: also used by the background listener
     with wave.open(io.BytesIO(wav)) as w:
         audio = sr.AudioData(w.readframes(w.getnframes()), w.getframerate(), w.getsampwidth())
     try:
-        return sr.Recognizer().recognize_google(audio, language=getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN")
+        return sr.Recognizer().recognize_google(audio, language=_google_lang(language))
     except sr.UnknownValueError:
         return ""
 
 
-def transcribe(wav: bytes, prompt: str = "KALKI") -> Dict[str, Any]:
-    """Text for a short WAV recording, from the first engine that works. The prompt tells
-    Whisper how to spell the name, which it otherwise rarely gets right."""
+def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "") -> Dict[str, Any]:
+    """Text for a short WAV recording, from the first engine that works across the active language."""
+    raw_lang = str(language or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip()
+    w_lang, w_prompt = whisper_stt_params(raw_lang, prompt)
     tried = []
     engines = []
     if _key("GROQ_API_KEY"):
         engines.append(("groq-whisper", lambda: _whisper("https://api.groq.com/openai/v1/audio/transcriptions",
-                                                         _key("GROQ_API_KEY"), "whisper-large-v3-turbo", wav, prompt)))
+                                                         _key("GROQ_API_KEY"), "whisper-large-v3-turbo", wav, w_prompt, w_lang)))
     if _key("OPENAI_API_KEY"):
         engines.append(("openai-whisper", lambda: _whisper("https://api.openai.com/v1/audio/transcriptions",
-                                                           _key("OPENAI_API_KEY"), "whisper-1", wav, prompt)))
+                                                           _key("OPENAI_API_KEY"), "whisper-1", wav, w_prompt, w_lang)))
     if not _key("GROQ_API_KEY") and not _key("OPENAI_API_KEY") and cloud_ai.configured():
-        engines.append(("kalki-cloud", lambda: cloud_ai.transcribe(wav, prompt)))
-    engines.append(("google", lambda: _google(wav)))
-    for name, run in engines:
+        engines.append(("kalki-cloud", lambda: cloud_ai.transcribe(wav, w_prompt, language=raw_lang)))
+    engines.append(("google", lambda: _google(wav, raw_lang)))
+    for idx, (name, run) in enumerate(engines):
         try:
-            return {"ok": True, "text": run(), "engine": name}
+            text = str(run() or "").strip()
+            if text or idx == len(engines) - 1:
+                return {"ok": True, "text": text, "engine": name}
+            tried.append(f"{name}: empty transcript")
         except cloud_ai.QuotaExceededError as e:
             return {"ok": False, "error": str(e), "code": "QUOTA_EXCEEDED"}
         except ImportError:
@@ -181,7 +223,8 @@ def transcribe_route(body: Dict[str, Any]) -> Result:
     if wav[:4] != b"RIFF":
         return {"ok": False, "error": "audio must be WAV"}, 400
     prompt = str(body.get("prompt") or "KALKI")[:120]
-    return transcribe(wav, prompt), 200
+    language = str(body.get("language") or getattr(config, "STT_LANGUAGE", "") or "")[:20]
+    return transcribe(wav, prompt, language=language), 200
 
 
 def speak_route(body: Dict[str, Any]) -> Result:

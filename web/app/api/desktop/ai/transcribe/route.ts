@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { audio?: unknown; prompt?: unknown };
+  let body: { audio?: unknown; prompt?: unknown; language?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -56,7 +56,8 @@ export async function POST(request: Request) {
   }
 
   const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 120) : "KALKI";
-  const text = await cloudTranscribe(wav, prompt);
+  const language = typeof body.language === "string" ? body.language.trim().slice(0, 20) : "";
+  const text = await cloudTranscribe(wav, prompt, language);
   if (text === null) {
     await refundQuota(userId, "voice", day);
     return Response.json(

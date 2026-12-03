@@ -1105,20 +1105,82 @@ async def _collect_edge_bytes(communicate) -> bytes:
     return bytes(buf)
 
 
-async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
+def _text_script_tag(text: str) -> str:
+    s = str(text or "")
+    for ch in s:
+        o = ord(ch)
+        if 0x0900 <= o <= 0x097F:
+            return "deva"
+        if 0x3040 <= o <= 0x30FF or 0x4E00 <= o <= 0x9FFF:
+            return "ja"
+    return "latin"
+
+
+def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
     requested = str(voice or "").strip()
     if requested.lower() in ("", "david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
         requested = "en-US-AndrewNeural"
-    voices_to_try = [requested]
-    if "Multilingual" in requested:
-        alt = requested.replace("MultilingualNeural", "Neural")
-        if alt not in voices_to_try:
-            voices_to_try.append(alt)
-    for fallback_voice in ("en-US-AndrewNeural", "en-US-GuyNeural", "en-US-AriaNeural"):
-        if fallback_voice not in voices_to_try:
-            voices_to_try.append(fallback_voice)
+    script = _text_script_tag(text)
+    candidates: list[str] = []
 
-    cached_v = _EDGE_TTS_CACHE["voice"] if _EDGE_TTS_CACHE["requested"] == voice else None
+    if script == "deva":
+        # Monolingual en-US-AndrewNeural & en-IN-PrabhatNeural fail on Devanagari; Multilingual & hi-IN Swara work natively.
+        if "Multilingual" in requested or requested.startswith("hi-"):
+            candidates.append(requested)
+        candidates.extend([
+            "en-US-BrianMultilingualNeural",
+            "en-US-AvaMultilingualNeural",
+            "en-US-EmmaMultilingualNeural",
+            "hi-IN-SwaraNeural",
+        ])
+    elif script == "ja":
+        if requested.startswith("ja-") or ("Multilingual" in requested and requested != "en-US-AndrewMultilingualNeural"):
+            candidates.append(requested)
+        candidates.extend([
+            "ja-JP-KeitaNeural",
+            "ja-JP-NanamiNeural",
+            "en-US-BrianMultilingualNeural",
+            "en-US-AvaMultilingualNeural",
+        ])
+    else:
+        candidates.append(requested)
+        if "Multilingual" in requested:
+            alt = requested.replace("MultilingualNeural", "Neural")
+            if alt not in candidates:
+                candidates.append(alt)
+        low = requested.lower()
+        if low.startswith("es-"):
+            candidates.extend(["es-ES-AlvaroNeural", "es-MX-JorgeNeural", "es-ES-ElviraNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("fr-"):
+            candidates.extend(["fr-FR-YvesNeural", "fr-FR-YvetteNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("de-"):
+            candidates.extend(["de-DE-ChristophNeural", "de-DE-TanjaNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("ja-"):
+            candidates.extend(["ja-JP-KeitaNeural", "ja-JP-NanamiNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith(("hi-", "en-in")):
+            candidates.extend(["en-IN-NeerjaNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
+        elif low.startswith("en-gb"):
+            candidates.extend(["en-GB-RyanNeural", "en-GB-SoniaNeural", "en-US-AndrewNeural"])
+        for fallback_voice in ("en-US-AndrewNeural", "en-US-BrianMultilingualNeural", "en-US-GuyNeural", "en-US-AriaNeural"):
+            candidates.append(fallback_voice)
+
+    seen: set[str] = set()
+    out: list[str] = []
+    for c in candidates:
+        if c and c not in seen and c.lower() != "en-in-prabhatneural":
+            seen.add(c)
+            out.append(c)
+    if requested.lower() == "en-in-prabhatneural":
+        # Broken upstream on Bing Edge readaloud; prefer working Indian/Multilingual neural first.
+        out = [v for v in out]
+    return out
+
+
+async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
+    script = _text_script_tag(text)
+    voices_to_try = _edge_fallbacks_for(voice, text)
+    cache_key = (voice, script)
+    cached_v = _EDGE_TTS_CACHE.get("voice") if _EDGE_TTS_CACHE.get("requested") == cache_key else None
     if cached_v and cached_v in voices_to_try:
         voices_to_try = [cached_v] + [v for v in voices_to_try if v != cached_v]
 
@@ -1129,7 +1191,7 @@ async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
                 text, target_voice, rate=rate, volume=volume, pitch=pitch)
             audio = await asyncio.wait_for(_collect_edge_bytes(communicate), timeout=12)
             if audio:
-                _EDGE_TTS_CACHE["requested"] = voice
+                _EDGE_TTS_CACHE["requested"] = cache_key
                 _EDGE_TTS_CACHE["voice"] = target_voice
                 _EDGE_TTS_CACHE["no_ssl"] = False
                 return audio
@@ -1166,6 +1228,8 @@ _SPEECH_FILTERS = [
     (re.compile(r"~~([^~]+)~~"), r"\1"),                     # ~~strike~~
 ]
 
+_SENTENCE_SPLIT_RE = re.compile(r"(?:(?<=[.!?।॥])\s+|(?<=[。！？])\s*|\n+)")
+
 
 def clean_for_speech(text):
     """Strip markdown / code / list noise so TTS speaks naturally."""
@@ -1185,20 +1249,21 @@ def split_sentences_for_tts(text):
     clean = clean_for_speech(text)
     if not clean:
         return []
-    # If text is relatively short (under 120 chars or under 18 words), keep as 1 chunk
-    if len(clean) < 120 or len(clean.split()) < 18:
+    is_cjk = _text_script_tag(clean) == "ja"
+    # If text is relatively short (under 120 chars / 18 words, or < 55 CJK chars), keep as 1 chunk.
+    if len(clean) < (55 if is_cjk else 120) or (not is_cjk and len(clean.split()) < 18):
         return [clean]
-    parts = re.split(r'(?<=[.!?])\s+(?=[A-Z0-9"\'(\[])|\n+', clean)
-    parts = [p.strip() for p in parts if p.strip()]
+    parts = [p.strip() for p in _SENTENCE_SPLIT_RE.split(clean) if p.strip()]
     if len(parts) <= 1:
         return [clean]
     # First chunk should have at least 4 words / 20 chars for natural rhythm
     s0 = parts[0]
     idx = 1
-    while idx < len(parts) and (len(s0.split()) < 4 or len(s0) < 20):
-        s0 = s0 + " " + parts[idx]
+    while idx < len(parts) and ((not is_cjk and len(s0.split()) < 4) or len(s0) < 20):
+        s0 = s0 + ("" if is_cjk else " ") + parts[idx]
         idx += 1
-    s_rest = " ".join(parts[idx:]).strip()
+    joiner = "" if is_cjk else " "
+    s_rest = joiner.join(parts[idx:]).strip()
     return [s0, s_rest] if s_rest else [s0]
 
 
@@ -1209,7 +1274,7 @@ def extract_conversational_lead(text, max_sentences=25, max_chars=3000):
     clean = clean_for_speech(text)
     if len(clean) <= max_chars:
         return clean
-    parts = re.split(r'(?<=[.!?])\s+(?=[A-Z0-9"\'(\[])|\n+', clean)
+    parts = [p.strip() for p in _SENTENCE_SPLIT_RE.split(clean) if p.strip()]
     lead = []
     total = 0
     for s in parts:
@@ -1281,14 +1346,24 @@ DEFAULT_NEURAL_VOICE = "en-US-AndrewNeural"
 
 VOICE_CATALOG = (
     {"id": "en-US-AndrewNeural", "label": "Andrew", "accent": "US Warm", "tier": "free", "groq_voice": "troy", "sapi_voice": "david", "desc": "Warm, human, default KALKI voice across every PC."},
-    {"id": "en-US-AvaMultilingualNeural", "label": "Ava", "accent": "US Expressive", "tier": "pro", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Bright, conversational female voice."},
-    {"id": "en-US-BrianMultilingualNeural", "label": "Brian", "accent": "US Deep", "tier": "pro", "groq_voice": "daniel", "sapi_voice": "david", "desc": "Calm, grounded low-register studio voice."},
-    {"id": "en-US-EmmaMultilingualNeural", "label": "Emma", "accent": "US Clear", "tier": "pro", "groq_voice": "hannah", "sapi_voice": "zira", "desc": "Crisp, natural everyday companion voice."},
+    {"id": "en-US-AvaMultilingualNeural", "label": "Ava", "accent": "US Expressive", "tier": "pro", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Bright, conversational multilingual female voice."},
+    {"id": "en-US-BrianMultilingualNeural", "label": "Brian", "accent": "Multilingual Deep", "tier": "pro", "groq_voice": "daniel", "sapi_voice": "david", "desc": "Grounded multilingual studio voice for English, Hindi & Hinglish."},
+    {"id": "en-US-EmmaMultilingualNeural", "label": "Emma", "accent": "Multilingual Clear", "tier": "pro", "groq_voice": "hannah", "sapi_voice": "zira", "desc": "Crisp, natural multilingual companion voice."},
     {"id": "en-US-AriaNeural", "label": "Aria", "accent": "US Lively", "tier": "pro", "groq_voice": "diana", "sapi_voice": "zira", "desc": "Animated expressive voice for storytelling."},
-    {"id": "en-IN-PrabhatNeural", "label": "Prabhat", "accent": "IN Natural", "tier": "pro", "groq_voice": "austin", "sapi_voice": "david", "desc": "Natural Indian English pronunciation."},
+    {"id": "en-IN-NeerjaNeural", "label": "Neerja", "accent": "IN Natural", "tier": "pro", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Natural Indian English pronunciation."},
     {"id": "en-US-SteffanNeural", "label": "Steffan", "accent": "US Studio", "tier": "pro", "groq_voice": "troy", "sapi_voice": "david", "desc": "Clean, sharp broadcast voice."},
 )
 _VOICE_BY_ID = {item["id"]: item for item in VOICE_CATALOG}
+
+_LOCALE_DEFAULT_VOICES = {
+    "hi-Latn": "en-US-BrianMultilingualNeural",
+    "hi-IN": "en-US-BrianMultilingualNeural",
+    "es-ES": "es-ES-AlvaroNeural",
+    "fr-FR": "fr-FR-YvesNeural",
+    "de-DE": "de-DE-ChristophNeural",
+    "ja-JP": "ja-JP-KeitaNeural",
+    "en-GB": "en-GB-RyanNeural",
+}
 
 
 def _active_plan() -> str:
@@ -1297,10 +1372,10 @@ def _active_plan() -> str:
 
 
 def _resolve_tts_voice(plan: str | None = None) -> str:
-    """Resolve active neural voice, keeping one consistent free voice and Pro tier gate."""
+    """Resolve active neural voice, keeping one consistent free baseline and Pro tier gate."""
     raw = str(getattr(config, "TTS_VOICE", "") or "").strip()
     low = raw.lower()
-    if not raw or low in ("david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
+    if not raw or low in ("david", "zira", "sapi-female", "en-us-andrewmultilingualneural", "en-in-prabhatneural"):
         candidate = DEFAULT_NEURAL_VOICE
     else:
         candidate = raw
@@ -1309,6 +1384,24 @@ def _resolve_tts_voice(plan: str | None = None) -> str:
     if entry and entry["tier"] == "pro" and tier != "pro":
         return DEFAULT_NEURAL_VOICE
     return candidate
+
+
+def _select_speech_voice(text: str, base_voice: Optional[str] = None) -> str:
+    """Adapt the effective Edge voice automatically for non-Latin scripts or non-US active locales."""
+    voice = str(base_voice or _resolve_tts_voice() or DEFAULT_NEURAL_VOICE).strip()
+    script = _text_script_tag(text)
+    if script == "deva":
+        if "Multilingual" in voice or voice.lower().startswith("hi-"):
+            return voice
+        return "en-US-BrianMultilingualNeural"
+    if script == "ja":
+        if voice.lower().startswith("ja-") or ("Multilingual" in voice and voice.lower() != "en-us-andrewmultilingualneural"):
+            return voice
+        return "ja-JP-KeitaNeural"
+    lang = persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN"))
+    if voice == DEFAULT_NEURAL_VOICE and lang in _LOCALE_DEFAULT_VOICES:
+        return _LOCALE_DEFAULT_VOICES[lang]
+    return voice
 
 
 def tts_voices_payload() -> dict:
@@ -1338,7 +1431,7 @@ def _shift_percent(base_str: str, delta: int) -> str:
         base = int(str(base_str or "0").replace("%", "").replace("+", "").strip() or 0)
     except Exception:
         base = 0
-    val = max(-25, min(30, base + delta))
+    val = max(-25, min(35, base + delta))
     return f"+{val}%" if val >= 0 else f"{val}%"
 
 
@@ -1347,39 +1440,49 @@ def _shift_hz(base_str: str, delta: int) -> str:
         base = int(str(base_str or "0").lower().replace("hz", "").replace("+", "").strip() or 0)
     except Exception:
         base = 0
-    val = max(-12, min(12, base + delta))
+    val = max(-20, min(18, base + delta))
     return f"+{val}Hz" if val >= 0 else f"{val}Hz"
 
 
 def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[str, str, str]:
-    """Compute emotion-matched (rate, pitch, volume) strings for expressive neural delivery."""
+    """Compute persona- and emotion-matched (rate, pitch, volume) strings for expressive neural delivery."""
     base_rate = str(getattr(config, "TTS_RATE", "+0%") or "+0%")
     base_pitch = str(getattr(config, "TTS_PITCH", "+0Hz") or "+0Hz")
-    volume = str(getattr(config, "TTS_VOLUME", "+0%") or "+0%")
+    base_volume = str(getattr(config, "TTS_VOLUME", "+0%") or "+0%")
     if not getattr(config, "TTS_EMOTIONS", True):
-        return _shift_percent(base_rate, 0), _shift_hz(base_pitch, 0), volume
+        return _shift_percent(base_rate, 0), _shift_hz(base_pitch, 0), _shift_percent(base_volume, 0)
 
     low = str(text or "").strip().lower()
     active_persona = (persona_name or persona.current(config) or "buddy").lower()
+    is_savage = active_persona == "savage" or (persona_name is None and int(STATE.get("mood_aggressive_streak", 0) or 0) > 0)
     d_rate = 0
     d_pitch = 0
+    d_vol = 0
 
-    if any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "careful", "blocked")):
+    if is_savage:
+        # Badass Pro Max delivery: commanding chest-voice gravity, crisp attack, higher punch — never flattened by cheerful checks.
+        if any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "blocked", "चेतावनी", "खतरा", "लॉक")):
+            d_rate, d_pitch, d_vol = 11, -7, 10
+        elif "!" in low or low.count("?") >= 2 or any(w in low for w in ("bro", "bhai", "seriously", "roast", "dumbass", "shit", "fuck", "bakwaas")):
+            d_rate, d_pitch, d_vol = 11, -5, 10
+        elif low.endswith(("?", "？")):
+            d_rate, d_pitch, d_vol = 8, 3, 8
+        else:
+            d_rate, d_pitch, d_vol = 9, -9, 8
+    elif any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "careful", "blocked")):
         d_rate, d_pitch = 7, 2
     elif any(w in low for w in ("sorry", "don't worry", "dont worry", "take a breath", "you got this", "apolog")):
         d_rate, d_pitch = -4, -1
-    elif any(w in low for w in ("awesome", "let's go", "lets go", "boom", "nailed it", "hell yeah", "congrats")) or low.count("!") >= 2:
+    elif any(w in low for w in ("awesome", "let's go", "lets go", "boom", "nailed it", "hell yeah", "congrats", "माशाअल्लाह", "बढ़िया", "genial", "super")) or low.count("!") >= 2:
         d_rate, d_pitch = 6, 3
-    elif active_persona == "savage" or any(w in low for w in ("bro", "seriously", "roast", "dumbass", "shit", "fuck")):
-        d_rate, d_pitch = (5, 2) if "!" in low else (5, -1)
     elif active_persona == "calm":
         d_rate, d_pitch = -5, -2
-    elif low.endswith("?"):
+    elif low.endswith(("?", "？")):
         d_rate, d_pitch = 2, 3
-    elif low.endswith("!"):
+    elif low.endswith(("!", "！")):
         d_rate, d_pitch = 4, 2
 
-    return _shift_percent(base_rate, d_rate), _shift_hz(base_pitch, d_pitch), volume
+    return _shift_percent(base_rate, d_rate), _shift_hz(base_pitch, d_pitch), _shift_percent(base_volume, d_vol)
 
 
 def _tts_provider():
@@ -1513,7 +1616,7 @@ def _tts_timeout_seconds():
 def _build_edge_tts_file(text):
     if edge_tts is None:
         raise RuntimeError("edge-tts is not installed")
-    voice = _resolve_tts_voice()
+    voice = _select_speech_voice(text, _resolve_tts_voice())
     rate, pitch, volume = analyze_speech_emotion(text)
     return asyncio.run(_speak_async(
         text,
@@ -1528,7 +1631,7 @@ def _build_groq_tts_bytes(text: str) -> bytes:
     if not _groq_tts_available():
         raise RuntimeError("Groq API key is not configured")
     voice_meta = _VOICE_BY_ID.get(_resolve_tts_voice(), {})
-    groq_voice = voice_meta.get("groq_voice") or "troy"
+    groq_voice = voice_meta.get("groq_voice") or ("daniel" if persona.current(config) == "savage" else "troy")
     payload = json.dumps({
         "model": "canopylabs/orpheus-v1-english",
         "input": str(text or "").strip()[:1500],
@@ -1612,9 +1715,9 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
     if not clean_text:
         raise ValueError("empty text")
     provider = _tts_provider()
-    voice = _resolve_tts_voice()
+    voice = _select_speech_voice(clean_text, _resolve_tts_voice())
     rate, pitch, volume = analyze_speech_emotion(clean_text)
-    cache_key = (provider, voice, rate, pitch, clean_text) if len(clean_text) <= 160 else None
+    cache_key = (provider, voice, rate, pitch, volume, clean_text) if len(clean_text) <= 160 else None
     if cache_key is not None:
         with _TTS_BYTES_LOCK:
             hit = _tts_cache().get(cache_key)
@@ -1630,7 +1733,8 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
         except Exception as e_sapi:
             log(f"Fast Windows SAPI bytes failed, trying fallback: {e_sapi}")
 
-    if provider == "groq" and _groq_tts_available():
+    is_english_latin = _text_script_tag(clean_text) == "latin" and persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN")) in ("", "en-IN", "en-US", "en-GB")
+    if provider == "groq" and is_english_latin and _groq_tts_available():
         try:
             audio = _build_groq_tts_bytes(clean_text)
             _cache_tts_put(cache_key, audio, "audio/wav")
@@ -1647,7 +1751,7 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
         except Exception as e_edge:
             last_err = e_edge
 
-    if _groq_tts_available() and provider != "groq":
+    if _groq_tts_available() and provider != "groq" and _text_script_tag(clean_text) == "latin":
         try:
             audio = _build_groq_tts_bytes(clean_text)
             _cache_tts_put(cache_key, audio, "audio/wav")
@@ -1655,9 +1759,14 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
         except Exception as e_groq_fb:
             log(f"Groq TTS fallback failed: {e_groq_fb}")
 
-    if cloud_ai.configured():
+    if cloud_ai.configured() and _text_script_tag(clean_text) == "latin":
         try:
-            audio, mime, cloud_provider = cloud_ai.speak_bytes(clean_text)
+            audio, mime, cloud_provider = cloud_ai.speak_bytes(
+                clean_text,
+                voice=voice,
+                language=str(getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN"),
+                persona=persona.current(config),
+            )
             return audio, mime, cloud_provider
         except Exception as e_cloud:
             log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
@@ -1678,13 +1787,14 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
 
 def _build_tts_file(text):
     provider = _tts_provider()
+    is_english_latin = _text_script_tag(text) == "latin" and persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN")) in ("", "en-IN", "en-US", "en-GB")
     if provider == "sapi" and os.name == "nt":
         try:
             return _build_windows_sapi_wav(text), "windows-sapi"
         except Exception as e_sapi:
             STATE["last_tts_error"] = f"Windows SAPI failed, falling back to Edge: {e_sapi}"
             log(STATE["last_tts_error"])
-    if provider == "groq":
+    if provider == "groq" and is_english_latin:
         try:
             return _build_groq_tts_file(text), "groq"
         except Exception as e:
@@ -1694,14 +1804,18 @@ def _build_tts_file(text):
         return _build_edge_tts_file(text), "edge"
     except Exception as e_edge:
         STATE["last_tts_error"] = f"Edge TTS failed: {e_edge}"
-        if _groq_tts_available() and provider != "groq":
+        if _groq_tts_available() and provider != "groq" and _text_script_tag(text) == "latin":
             try:
                 return _build_groq_tts_file(text), "groq"
             except Exception as e_g:
                 log(f"Groq TTS fallback failed: {e_g}")
-        if cloud_ai.configured():
+        if cloud_ai.configured() and _text_script_tag(text) == "latin":
             try:
-                audio, mime, used_provider = cloud_ai.speak_bytes(text)
+                audio, mime, used_provider = cloud_ai.speak_bytes(
+                    text,
+                    language=str(getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN"),
+                    persona=persona.current(config),
+                )
                 suffix = ".wav" if "wav" in mime else ".mp3"
                 fd, tmp = tempfile.mkstemp(suffix=suffix)
                 with os.fdopen(fd, "wb") as f:
@@ -2116,7 +2230,7 @@ def fetch_online_joke():
                     return joke
             except Exception as e:
                 log(f"joke fetch failed: {e}")
-    return "Online joke supply is sulking, Sir. Try again in a minute."
+    return "Online joke supply is sulking right now. Try again in a minute."
 
 
 def _maybe_spicy(text, chance=None):
@@ -2126,12 +2240,25 @@ def _maybe_spicy(text, chance=None):
         chance = getattr(config, "SPICY_REPLY_CHANCE", 0.08)
     if _rnd.random() > float(chance):
         return text
-    line = _rnd.choice([
-        "Bro, what the fuck are we doing today?",
-        "Tiny chaos detected, Sir. Beautifully stupid, honestly.",
-        "Alright, menace mode noted. I am still with you.",
-        "Sir, respectfully, what the fuck was that plan?",
-    ])
+    lang = persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN"))
+    if lang == "hi-Latn":
+        line = _rnd.choice([
+            "Bhai, honestly kya scene bana rakha hai aaj?",
+            "Chhota sa chaos detected, par confidence full hai.",
+            "Menace mode noted. Chal aage badhte hain.",
+        ])
+    elif lang == "hi-IN":
+        line = _rnd.choice([
+            "बढ़िया प्लान है, बस थोड़ा कमाल का रिस्क भी है।",
+            "थोड़ा अराजक मूड दिख रहा है, पर मैं तैयार हूँ।",
+        ])
+    else:
+        line = _rnd.choice([
+            "Bro, what chaos are we unleashing today?",
+            "Tiny chaos detected. Beautifully questionable, honestly.",
+            "Alright, menace mode noted. I am still with you.",
+            "Respectfully, what on earth was that plan?",
+        ])
     return (text.rstrip() + " " + line).strip()
 
 
@@ -2157,7 +2284,16 @@ def maybe_add_joke_offer(user_text, reply):
         return reply
     STATE["last_joke_offer"] = time.time()
     STATE["joke_offer_pending"] = True
-    return (reply.rstrip() + " Want a joke?").strip()
+    lang = persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN"))
+    offer = {
+        "hi-Latn": " Ek joke sunega?",
+        "hi-IN": " एक मज़ेदार बात सुनोगे?",
+        "es-ES": " ¿Te cuento un chiste?",
+        "fr-FR": " Tu veux une vanne ?",
+        "de-DE": " Bock auf einen Spruch?",
+        "ja-JP": " 冗談も一つ聞く？",
+    }.get(lang, " Want a joke?")
+    return (reply.rstrip() + offer).strip()
 
 
 # ── TIME BUCKET UTILITY ──────────────────────────────────────
@@ -2177,24 +2313,28 @@ def build_greeting():
     """Create a concise local-time greeting without making a remote AI call."""
     now = datetime.now()
     hour = now.hour
-    title = getattr(config, "OWNER_TITLE", "Sir")
-    owner = getattr(config, "OWNER_NAME", "Maher")
+    title = str(getattr(config, "OWNER_TITLE", "") or "").strip()
+    owner = str(getattr(config, "OWNER_NAME", "") or "").strip()
+    if owner == "YourName":
+        owner = ""
+    who = title or owner
+    call = f", {who}" if who else ""
     clock = now.strftime("%I:%M %p").lstrip("0")
     if hour < 5:
         period = "late night"
-        lead = f"Still up at {clock}, {title}?"
+        lead = f"Still up at {clock}{call}?"
     elif hour < 12:
         period = "morning"
-        lead = f"Good morning, {title}."
+        lead = f"Good morning{call}."
     elif hour < 17:
         period = "afternoon"
-        lead = f"Good afternoon, {title}."
+        lead = f"Good afternoon{call}."
     elif hour < 21:
         period = "evening"
-        lead = f"Good evening, {title}."
+        lead = f"Good evening{call}."
     else:
         period = "night"
-        lead = f"Good night, {title}."
+        lead = f"Good night{call}."
     options = [
         f"{lead} It is {clock}. KALKI is online and ready to help.",
         f"{lead} {owner}, it is {clock}. I am here and standing by.",
@@ -2845,7 +2985,7 @@ def handle_local(text):
             return True, _rnd.choice([
                 "Alright, no joke.",
                 "Fine, serious mode.",
-                "Saved you from comedy, Sir.",
+                "Saved you from my comedy.",
             ])
 
     # ════════════════════════════════════════════════════
@@ -3102,7 +3242,7 @@ def handle_local(text):
         r = cybertools.subdomain_enum(domain, limit=30)
         if "error" in r:
             return True, f"Subdomain enum failed: {r['error']}"
-        return True, (f"Found {r['count']} subdomains for {domain}, Sir. "
+        return True, (f"Found {r['count']} subdomains for {domain}. "
                       f"Top: {', '.join(r['subdomains'][:6])}")
 
     # "reverse shell python 10.10.14.5 4444"
@@ -3208,7 +3348,7 @@ def handle_local(text):
                           f"Tried {result['tried']} words.")
         if "error" in result:
             return True, f"Crack failed: {result['error']}"
-        return True, f"Not in wordlist after {result.get('tried',0)} tries, Sir."
+        return True, f"Not in wordlist after {result.get('tried',0)} tries."
 
     # ════════════════════════════════════════════════════
     # ENCODE / DECODE
@@ -3250,7 +3390,7 @@ def handle_local(text):
         return True, f"DNS lookup failed: {r.get('error','unknown')}"
 
     if t in ("what's my ip", "what is my ip", "my ip", "my public ip", "public ip"):
-        return True, f"Your public IP is {cybertools.public_ip()}, Sir."
+        return True, f"Your public IP is {cybertools.public_ip()}."
 
     if t in ("ip info", "ipinfo", "where am i"):
         info = cybertools.ip_info()
@@ -3414,7 +3554,7 @@ def handle_local(text):
         # What comes after "open"
         after = _normalize_open_target(t.split("open", 1)[1])
         if not after:
-            return True, "Open what, Sir?"
+            return True, "Open what?"
 
         # 0) Direct URL / domain first
         if after.startswith(("http://", "https://", "www.")):
@@ -3423,7 +3563,7 @@ def handle_local(text):
             return True, "Opening that link."
         if "." in after and " " not in after and not after.endswith(".") and not after.endswith(".exe"):
             webbrowser.open("https://" + after)
-            return True, f"Opening {after}, {config.OWNER_TITLE}."
+            return True, f"Opening {after}."
 
         # 1) Known web apps (before launcher so "open the youtube" never stalls on desktop search)
         for name in sorted(WEB_APPS.keys(), key=len, reverse=True):
@@ -3502,14 +3642,15 @@ def handle_local(text):
     # ── Screenshot ──────────────────────────────────────
     if "screenshot" in t or "screen shot" in t:
         if ImageGrab is None:
-            return True, "Pillow is not installed, Sir."
+            return True, "Pillow is not installed yet."
         desktop = os.path.join(os.path.expanduser("~"), "Desktop")
         fname = "screenshot_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".png"
         path = os.path.join(desktop, fname)
         try:
             img = ImageGrab.grab()
             img.save(path)
-            return True, f"Screenshot saved to your desktop, {config.OWNER_TITLE}."
+            _t_sfx = f", {config.OWNER_TITLE}" if str(getattr(config, "OWNER_TITLE", "") or "").strip() else ""
+            return True, f"Screenshot saved to your desktop{_t_sfx}."
         except Exception as e:
             return True, f"Screenshot failed. {e}"
 
@@ -3544,13 +3685,13 @@ def handle_local(text):
     if _power_cmd(t, ("restart", "reboot")):
         def _restart_pc():
             subprocess.Popen(["shutdown.exe", "/r", "/t", "10"])
-            return True, "Restarting in ten seconds, Sir."
+            return True, "Restarting in ten seconds."
         return _queue_confirmation("Restart your PC", _restart_pc)
 
     if _power_cmd(t, ("shutdown", "shut down", "turn off", "power off")):
         def _shutdown_pc():
             subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
-            return True, "Shutting down in thirty seconds, Sir."
+            return True, "Shutting down in thirty seconds."
         return _queue_confirmation("Shut down your PC", _shutdown_pc)
 
     # ── Battery / System info ──────────────────────────
@@ -3670,7 +3811,7 @@ def handle_local(text):
     if "what do you remember" in t or "what do you know about me" in t or t == "memory":
         mems = load_memory()
         if not mems:
-            return True, "I have no memories saved yet, Sir."
+            return True, "I have no memories saved yet."
         last = mems[-1]["fact"]
         return True, f"I have {len(mems)} memories. The latest: {last}."
 
@@ -4562,8 +4703,8 @@ def ask_groq(messages, model=None, use_tools=True):
         "model": model,
         "messages": messages,
         "max_tokens": 1024,
-        "temperature": 0.7,
-        "top_p": 0.9,
+        "temperature": _persona_temperature(with_tools=bool(use_tools)),
+        "top_p": 0.92,
     }
     
     # We only inject tools if we're using a large reasoning model, 
@@ -4742,7 +4883,7 @@ def ask_openai(messages, model=None, use_tools=True):
         "model": model,
         "messages": messages,
         "max_tokens": 1024,
-        "temperature": 0.7,
+        "temperature": _persona_temperature(with_tools=bool(use_tools)),
     }
     
     if use_tools:
@@ -4793,7 +4934,7 @@ def ask_gemini(messages, model=None, use_tools=True):
         "model": model,
         "messages": messages,
         "max_tokens": 1024,
-        "temperature": 0.7,
+        "temperature": _persona_temperature(with_tools=bool(use_tools)),
     }
     
     if use_tools:
@@ -4885,7 +5026,7 @@ def ask_anthropic_stream(user_messages, model=None):
     """Yields AI tokens from Anthropic Claude streaming API."""
     api_key = getattr(config, "ANTHROPIC_API_KEY", "")
     if not api_key:
-        raise ValueError("Anthropic API key is missing, Sir.")
+        raise ValueError("Anthropic API key is missing.")
     model = model or "claude-3-5-sonnet-20241022"
     
     system_content = ""
@@ -5255,6 +5396,18 @@ def _apply_mood(last_user):
 _turn_ctx = threading.local()
 
 
+def _persona_temperature(*, with_tools: bool = False) -> float:
+    """Modulate sampling temperature by active persona & humour so Savage/High Humor aren't flattened."""
+    mood = persona.current(config)
+    humor = getattr(config, "HUMOR_LEVEL", 1)
+    h = humor if isinstance(humor, int) and not isinstance(humor, bool) else 1
+    if with_tools:
+        base = 0.72 if mood == "savage" else 0.55 if mood == "calm" else 0.65
+        return min(0.84, base + (0.06 if h >= 2 else 0.0))
+    base = 0.90 if mood == "savage" else 0.62 if mood == "calm" else 0.80
+    return min(0.95, base + (0.04 if h >= 2 else -0.06 if h == 0 else 0.0))
+
+
 def _active_tools_schema():
     from tools import TOOLS_SCHEMA
     all_schemas = list(TOOLS_SCHEMA)
@@ -5273,7 +5426,7 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
         "model": model,
         "messages": list(messages),
         "max_tokens": 1024,
-        "temperature": 0.45 if (tools and depth < max_depth) else 0.85,
+        "temperature": _persona_temperature(with_tools=bool(tools and depth < max_depth)),
         "stream": True,
     }
     if disable_thinking and ("gemini" in str(model).lower() or "qwen" in str(model).lower()):
@@ -5358,28 +5511,35 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
 
 def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_depth=2):
     tool_calls_acc = {}
-    for ev in cloud_ai.stream_chat_events(messages, fast=fast, tools=tools if depth < max_depth else None, tool_continuation=(depth > 0)):
-        tok = ev.get("token")
-        if isinstance(tok, str) and tok:
-            yield tok
-        raw_tcs = ev.get("tool_calls")
-        if isinstance(raw_tcs, list):
-            for tc in raw_tcs:
-                if not isinstance(tc, dict):
-                    continue
-                idx = int(tc.get("index") or 0)
-                slot = tool_calls_acc.setdefault(idx, {
-                    "id": "",
-                    "type": "function",
-                    "function": {"name": "", "arguments": ""},
-                })
-                if tc.get("id"):
-                    slot["id"] = str(tc["id"])
-                fn = tc.get("function") or {}
-                if fn.get("name"):
-                    slot["function"]["name"] += str(fn["name"])
-                if fn.get("arguments"):
-                    slot["function"]["arguments"] += str(fn["arguments"])
+    has_tools = bool(tools and depth < max_depth)
+    with cloud_ai.chat_temperature(_persona_temperature(with_tools=has_tools)):
+        for ev in cloud_ai.stream_chat_events(
+            messages,
+            fast=fast,
+            tools=tools if depth < max_depth else None,
+            tool_continuation=(depth > 0),
+        ):
+            tok = ev.get("token")
+            if isinstance(tok, str) and tok:
+                yield tok
+            raw_tcs = ev.get("tool_calls")
+            if isinstance(raw_tcs, list):
+                for tc in raw_tcs:
+                    if not isinstance(tc, dict):
+                        continue
+                    idx = int(tc.get("index") or 0)
+                    slot = tool_calls_acc.setdefault(idx, {
+                        "id": "",
+                        "type": "function",
+                        "function": {"name": "", "arguments": ""},
+                    })
+                    if tc.get("id"):
+                        slot["id"] = str(tc["id"])
+                    fn = tc.get("function") or {}
+                    if fn.get("name"):
+                        slot["function"]["name"] += str(fn["name"])
+                    if fn.get("arguments"):
+                        slot["function"]["arguments"] += str(fn["arguments"])
 
     if tool_calls_acc and depth < max_depth:
         ordered = [tool_calls_acc[k] for k in sorted(tool_calls_acc)]
@@ -5923,6 +6083,9 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "speaking": STATE["speaking"],
         "ttsProvider": _tts_provider(),
         "ttsVoice": getattr(config, "TTS_VOICE", "") or "en-US-AndrewNeural",
+        "sttLanguage": getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN",
+        "humorLevel": getattr(config, "HUMOR_LEVEL", 1),
+        "stylePreset": str(getattr(config, "STYLE_PRESET", "") or ""),
         "ttsLastProvider": STATE.get("last_tts_provider", ""),
         "ttsLastError": STATE.get("last_tts_error", ""),
         "ttsLastLatencyMs": STATE.get("last_tts_latency_ms", 0),
@@ -5937,7 +6100,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "batteryPct": batt_pct, "batteryPlugged": batt_plugged,
         "owner": config.OWNER_NAME, "title": config.OWNER_TITLE,
         "city": config.OWNER_CITY,
-        "persona": "savage" if getattr(config, "ROAST_MODE", False) else (str(getattr(config, "PERSONA", "") or "buddy").lower()),
+        "persona": persona.current(config),
         "roastMode": bool(getattr(config, "ROAST_MODE", False)),
         "hardware": getattr(config, "HARDWARE_PROFILE", {}),
         "wakeRequested": wake_req,
@@ -7091,7 +7254,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/tts/test":
-            phrase = (body.get("text") or "").strip() or f"Voice check complete, {getattr(config, 'OWNER_TITLE', 'Sir')}."
+            _t_title = str(getattr(config, "OWNER_TITLE", "") or "").strip()
+            phrase = (body.get("text") or "").strip() or (f"Voice check complete, {_t_title}." if _t_title else "Voice check complete — loud and clear.")
             ok = speak(phrase)
             self._json({
                 "ok": bool(ok),
@@ -7585,7 +7749,7 @@ class Handler(BaseHTTPRequestHandler):
         # ── Vision: screenshot ─────────────────────────
         if path == "/api/screen":
             question = (body.get("question") or "").strip()
-            result = vision.analyze_screen(question or "What is on screen, Sir?")
+            result = vision.analyze_screen(question or "What is on screen right now?")
             if result["mode"] == "ocr":
                 try:
                     result["reply"] = ask_ai([{

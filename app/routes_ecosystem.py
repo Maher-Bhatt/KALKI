@@ -419,8 +419,9 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
             str(body.get("persona") or getattr(config, "PERSONA", "buddy")),
             int(body.get("humor") if body.get("humor") is not None else getattr(config, "HUMOR_LEVEL", 1)),
             str(body.get("replyLength") or getattr(config, "REPLY_LENGTH", "normal")),
-            str(body.get("stylePreset") or getattr(config, "STYLE_PRESET", "")),
-            str(body.get("notes") or getattr(config, "BEHAVIOR_NOTES", "")),
+            str(body["stylePreset"] if "stylePreset" in body else getattr(config, "STYLE_PRESET", "")),
+            str(body["notes"] if "notes" in body else getattr(config, "BEHAVIOR_NOTES", "")),
+            str(body.get("language") or getattr(config, "STT_LANGUAGE", "")),
         )
         return JSONResponse({"ok": True, "preview": text})
 

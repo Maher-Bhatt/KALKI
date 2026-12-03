@@ -14,17 +14,35 @@ export interface SpeechOptions {
   volume?: number
   outputDeviceId?: string
   texture?: 'natural' | 'electronic'
+  playbackRate?: number
+  onError?: (reason: string) => void
 }
 
-/** Text that reads well aloud: no Markdown symbols or code. */
+/** Text that reads well aloud: no Markdown symbols, emojis, or code blocks. */
 export function speakable(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, ' (code is on screen) ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
     .replace(/[*_#>]+/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+let cachedSaturatorCurve: Float32Array<ArrayBuffer> | null = null
+function getWarmSaturatorCurve(): Float32Array<ArrayBuffer> {
+  if (cachedSaturatorCurve) return cachedSaturatorCurve
+  const n = 1024
+  const curve = new Float32Array(new ArrayBuffer(n * 4))
+  const k = 1.45
+  const norm = Math.tanh(k)
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1
+    curve[i] = Math.tanh(x * k) / norm
+  }
+  cachedSaturatorCurve = curve
+  return curve
 }
 
 /** Measure buffer RMS/peak and return safe makeup gain to reach ~ -14 dBFS RMS without clipping. */
@@ -121,49 +139,70 @@ function playBufferOnContext(
 ): Playback {
   const source = ctx.createBufferSource()
   source.buffer = buffer
+  if (typeof opts.playbackRate === 'number' && Number.isFinite(opts.playbackRate)) {
+    source.playbackRate.value = Math.max(0.85, Math.min(1.25, opts.playbackRate))
+  }
 
   // Makeup normalization brings quiet Edge/cloud neural voices up to comfortable speaking loudness.
   const normGain = ctx.createGain()
   normGain.gain.value = computeMakeupGain(buffer)
 
-  // Dynamics compressor smooths quiet syllables and prevents harsh peaks (matched to desktop clarity).
+  // Dynamics compressor smooths quiet syllables and adds broadcast chest punch without clipping.
   const compressor = ctx.createDynamicsCompressor()
-  compressor.threshold.value = -14
+  compressor.threshold.value = -16
   compressor.knee.value = 6
-  compressor.ratio.value = 5
-  compressor.attack.value = 0.003
-  compressor.release.value = 0.18
+  compressor.ratio.value = 5.5
+  compressor.attack.value = 0.0025
+  compressor.release.value = 0.16
 
   const masterGain = ctx.createGain()
-  masterGain.gain.value = Math.max(0, Math.min(1.5, ((opts.volume ?? 100) / 100) * 1.15))
+  masterGain.gain.value = Math.max(0, Math.min(1.5, ((opts.volume ?? 100) / 100) * 1.18))
 
   const analyser = ctx.createAnalyser()
   analyser.fftSize = 512
 
   if (opts.texture === 'electronic') {
-    // Normalized warm studio formant/presence contour (never hard-clips or pierces ears).
+    // Rich cyberpunk studio chain: warm chest body + crisp edge + gentle harmonic drive + clean metallic shimmer.
     const hp = ctx.createBiquadFilter()
     hp.type = 'highpass'
-    hp.frequency.value = 125
+    hp.frequency.value = 95
+
+    const body = ctx.createBiquadFilter()
+    body.type = 'lowshelf'
+    body.frequency.value = 185
+    body.gain.value = 3.0
 
     const presence = ctx.createBiquadFilter()
     presence.type = 'peaking'
-    presence.frequency.value = 2150
-    presence.Q.value = 1.4
-    presence.gain.value = 2.4
+    presence.frequency.value = 2300
+    presence.Q.value = 1.5
+    presence.gain.value = 3.8
+
+    const air = ctx.createBiquadFilter()
+    air.type = 'peaking'
+    air.frequency.value = 4900
+    air.Q.value = 1.1
+    air.gain.value = 2.0
+
+    const shaper = ctx.createWaveShaper()
+    shaper.curve = getWarmSaturatorCurve()
+    shaper.oversample = '2x'
 
     const delay = ctx.createDelay(0.05)
-    delay.delayTime.value = 0.0085
+    delay.delayTime.value = 0.0135
     const wetGain = ctx.createGain()
-    wetGain.gain.value = 0.14
+    wetGain.gain.value = 0.22
     const dryGain = ctx.createGain()
-    dryGain.gain.value = 0.86
+    dryGain.gain.value = 0.82
 
     source.connect(normGain)
     normGain.connect(hp)
-    hp.connect(presence)
-    presence.connect(dryGain)
-    presence.connect(delay)
+    hp.connect(body)
+    body.connect(presence)
+    presence.connect(air)
+    air.connect(shaper)
+    shaper.connect(dryGain)
+    shaper.connect(delay)
     delay.connect(wetGain)
     dryGain.connect(compressor)
     wetGain.connect(compressor)
@@ -304,7 +343,12 @@ export function createSpeechQueue(
       if (muted || stopped || closed) return
       const clean = speakable(text)
       if (!clean) return
-      const bufPromise = getCtx().then((ctx) => (stopped ? null : fetchDecodedSpeech(ctx, clean))).catch(() => null)
+      const bufPromise = getCtx()
+        .then((ctx) => (stopped ? null : fetchDecodedSpeech(ctx, clean)))
+        .catch((err) => {
+          opts.onError?.(err instanceof Error ? err.message : 'Speech playback unavailable.')
+          return null
+        })
       pending.push(bufPromise)
       ensurePump()
     },
@@ -342,9 +386,15 @@ export async function speak(
   if (!clean) return null
   soloPlayback?.stop()
   soloPlayback = null
-  const ctx = await getSharedSpeechContext(opts).catch(() => null)
+  const ctx = await getSharedSpeechContext(opts).catch((err) => {
+    opts.onError?.(err instanceof Error ? err.message : 'Speech playback unavailable.')
+    return null
+  })
   if (!ctx) return null
-  const buffer = await fetchDecodedSpeech(ctx, clean)
+  const buffer = await fetchDecodedSpeech(ctx, clean).catch((err) => {
+    opts.onError?.(err instanceof Error ? err.message : 'Speech synthesis failed.')
+    return null
+  })
   if (!buffer) return null
   const pb = playBufferOnContext(ctx, buffer, onLevel, opts, false)
   soloPlayback = pb

@@ -22,7 +22,7 @@ _REMIND = re.compile(r"^remind\s+(?:me\s+)?(?:to\s+)?(.+)$")
 _LIST_NOTES = {"show my notes", "list my notes", "recent notes", "what did i note", "show notes"}
 _YESTERDAY_NOTES = {"what did i note yesterday", "yesterday's notes", "notes from yesterday"}
 _WEEK_NOTES = {"notes this week", "this week's notes", "summarize this week's notes", "summarize my week"}
-_NOTED = ("Noted.", "Got it.", "Stored, Sir.", "Down in the book.", "Filed away.", "Logged that, Sir.")
+_NOTED = ("Noted.", "Got it.", "Stored cleanly.", "Down in the book.", "Filed away.", "Locked in.")
 
 _LIST_TASKS = {"show my tasks", "show tasks", "list tasks", "list my tasks", "what are my tasks", "what's on my list",
                "what's on my todo", "my tasks", "show todo", "todo list"}
@@ -70,7 +70,7 @@ def tasks_command(t: str, raw: str) -> Optional[str]:
     if t in _LIST_TASKS:
         open_tasks = tasks.list_tasks()
         if not open_tasks:
-            return "Your task list is clear, Sir."
+            return "Your task list is clear."
         lines = [f"{task['id']}: {task['text']}" for task in open_tasks[:8]]
         more = "" if len(open_tasks) <= 8 else f" Plus {len(open_tasks) - 8} more."
         return f"You have {len(open_tasks)} open. " + ". ".join(lines) + "." + more
@@ -81,7 +81,7 @@ def tasks_command(t: str, raw: str) -> Optional[str]:
         return f"Task done: {done['text']}." if done else tasks.explain_no_match(target, include_done=False)
     if t in _CLEAR_ALL_TASKS:
         tasks.clear_all_tasks()
-        return "All tasks cleared, Sir."
+        return "All tasks cleared."
     if t in _CLEAR_DONE_TASKS:
         return f"Cleared. {tasks.clear_completed()} tasks remain."
     match = _DELETE_TASK.match(t)
@@ -89,7 +89,7 @@ def tasks_command(t: str, raw: str) -> Optional[str]:
         target = match.group(1).strip()
         if target in _ALL_WORDS:
             tasks.clear_all_tasks()
-            return "All tasks cleared, Sir."
+            return "All tasks cleared."
         return "Task removed." if tasks.delete_task(target) else tasks.explain_no_match(target)
     return None
 

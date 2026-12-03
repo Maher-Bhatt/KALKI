@@ -28,6 +28,9 @@ export interface Status {
   title: string
   persona?: 'buddy' | 'savage' | 'calm' | string
   roastMode?: boolean
+  sttLanguage?: string
+  humorLevel?: number
+  stylePreset?: string
   storeError: string
   cpu?: number
   ram?: number

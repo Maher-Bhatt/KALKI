@@ -1325,6 +1325,9 @@ async function restoreLocalSettings(user: User): Promise<void> {
   if (p.foundVia) patch.ONBOARDING_SOURCE = p.foundVia
   if (p.workMode) patch.ONBOARDING_FOCUS = p.workMode
   if (p.ttsVoice) patch.TTS_VOICE = p.ttsVoice
+  if (typeof p.stylePreset === 'string') patch.STYLE_PRESET = p.stylePreset
+  if (typeof p.behaviorNotes === 'string') patch.BEHAVIOR_NOTES = p.behaviorNotes
+  if (typeof p.proactive === 'boolean') patch.PROACTIVE_INTERACTIONS = p.proactive
   await sidecar.request('POST', '/api/settings/save', patch)
 }
 
@@ -1344,6 +1347,9 @@ async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null>
     foundVia: String(v.ONBOARDING_SOURCE ?? ''),
     workMode: String(v.ONBOARDING_FOCUS ?? ''),
     ttsVoice: String(v.TTS_VOICE ?? 'en-US-AndrewNeural'),
+    stylePreset: String(v.STYLE_PRESET ?? ''),
+    behaviorNotes: String(v.BEHAVIOR_NOTES ?? ''),
+    proactive: v.PROACTIVE_INTERACTIONS !== false,
     appVersion: app.getVersion(),
     osInfo: `Windows ${os.release()} (${process.arch})`,
   }

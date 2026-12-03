@@ -101,7 +101,7 @@ THEME_MOTION = 0.78
 THEME_GLOW = True
 
 # ── WAKE WORDS ──────────────────────────────────────────────
-WAKE_WORDS = ["hey kalki", "kalki", "hey sir", "ok kalki"]
+WAKE_WORDS = ["hey kalki", "kalki", "ok kalki"]
 
 # ── LISTEN MODE ─────────────────────────────────────────────
 # "always" = hands-free always-on wake word (continuous mic).

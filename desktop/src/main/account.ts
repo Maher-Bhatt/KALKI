@@ -32,6 +32,9 @@ export interface Profile {
   foundVia?: string
   workMode?: string
   ttsVoice?: string
+  stylePreset?: string
+  behaviorNotes?: string
+  proactive?: boolean
   plan?: 'free' | 'pro'
   appVersion?: string
   osInfo?: string

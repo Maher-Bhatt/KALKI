@@ -231,6 +231,7 @@ export async function startCloudChatStream(
   opts: {
     fast?: boolean;
     maxTokens?: number;
+    temperature?: number;
     tools?: unknown[];
     toolChoice?: unknown;
     onDone?: (tokensUsed: number) => Promise<void> | void;
@@ -240,6 +241,9 @@ export async function startCloudChatStream(
   if (list.length === 0) return null;
 
   const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+  const temp = typeof opts.temperature === "number" && Number.isFinite(opts.temperature)
+    ? Math.min(1.0, Math.max(0.2, opts.temperature))
+    : 0.78;
 
   for (const cand of list) {
     const controller = new AbortController();
@@ -250,7 +254,7 @@ export async function startCloudChatStream(
         model: cand.model,
         messages,
         max_tokens: opts.maxTokens ?? 1024,
-        temperature: 0.7,
+        temperature: temp,
         stream: true,
       };
       if (cand.disableThinking) reqBody.reasoning_effort = "none";
@@ -379,8 +383,39 @@ export async function startCloudChatStream(
   return null;
 }
 
-export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI"): Promise<string | null> {
+function whisperParamsForLanguage(language: string, prompt: string): { lang: string; prompt: string } {
+  const raw = language.trim().replace(/_/g, "-").toLowerCase();
+  const cleanPrompt = prompt.trim();
+  const isDefaultPrompt = !cleanPrompt || cleanPrompt.toLowerCase() === "kalki";
+
+  if (raw === "hi-latn" || raw === "hinglish" || raw === "hi-en" || raw === "hi-rom") {
+    return { lang: "", prompt: isDefaultPrompt ? "KALKI, bhai, kya haal hai, scene kya hai, sab set hai." : cleanPrompt };
+  }
+  if (raw.startsWith("hi")) {
+    return { lang: "hi", prompt: isDefaultPrompt ? "कल्कि, नमस्ते, क्या हाल है? सब बढ़िया।" : cleanPrompt };
+  }
+  if (raw.startsWith("es")) {
+    return { lang: "es", prompt: isDefaultPrompt ? "KALKI, hola, ¿qué tal?" : cleanPrompt };
+  }
+  if (raw.startsWith("fr")) {
+    return { lang: "fr", prompt: isDefaultPrompt ? "KALKI, salut, ça va ?" : cleanPrompt };
+  }
+  if (raw.startsWith("de")) {
+    return { lang: "de", prompt: isDefaultPrompt ? "KALKI, hallo, wie geht's?" : cleanPrompt };
+  }
+  if (raw.startsWith("ja")) {
+    return { lang: "ja", prompt: isDefaultPrompt ? "KALKI、こんにちは、調子はどう？" : cleanPrompt };
+  }
+  if (raw.startsWith("en")) {
+    return { lang: "en", prompt: raw === "en-in" && isDefaultPrompt ? "KALKI, yaar, acha, theek hai." : (cleanPrompt || "KALKI") };
+  }
+  const iso = raw.split("-")[0] ?? "";
+  return { lang: /^[a-z]{2,3}$/.test(iso) ? iso : "", prompt: cleanPrompt || "KALKI" };
+}
+
+export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI", language = ""): Promise<string | null> {
   const keys = rotated(groqKeys());
+  const { lang: wLang, prompt: wPrompt } = whisperParamsForLanguage(language, prompt);
   for (const key of keys) {
     if (isCooling("groq", "whisper-large-v3-turbo", key)) continue;
     try {
@@ -391,7 +426,8 @@ export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI"): Promis
       form.append("model", "whisper-large-v3-turbo");
       form.append("response_format", "json");
       form.append("temperature", "0");
-      if (prompt) form.append("prompt", prompt.slice(0, 120));
+      if (wLang) form.append("language", wLang);
+      if (wPrompt) form.append("prompt", wPrompt.slice(0, 120));
 
       const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
@@ -412,7 +448,26 @@ export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI"): Promis
   return null;
 }
 
-export async function cloudSpeak(text: string): Promise<ArrayBuffer | null> {
+const GROQ_VOICE_BY_EDGE: Record<string, string> = {
+  "en-US-AndrewNeural": "troy",
+  "en-US-AvaMultilingualNeural": "autumn",
+  "en-US-BrianMultilingualNeural": "daniel",
+  "en-US-EmmaMultilingualNeural": "hannah",
+  "en-US-AriaNeural": "diana",
+  "en-IN-NeerjaNeural": "autumn",
+  "en-US-SteffanNeural": "troy",
+};
+
+export async function cloudSpeak(
+  text: string,
+  opts: { voice?: string; persona?: string; language?: string } = {},
+): Promise<ArrayBuffer | null> {
+  // Groq Orpheus is English-only; avoid garbling Devanagari/Japanese text if non-Latin characters exist.
+  if (/[\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) {
+    return null;
+  }
+  const requested = opts.voice?.trim() || "";
+  const voice = GROQ_VOICE_BY_EDGE[requested] ?? (opts.persona === "savage" || opts.persona === "calm" ? "daniel" : "troy");
   const keys = rotated(groqKeys());
   for (const key of keys) {
     if (isCooling("groq", "canopylabs/orpheus-v1-english", key)) continue;
@@ -425,7 +480,7 @@ export async function cloudSpeak(text: string): Promise<ArrayBuffer | null> {
         },
         body: JSON.stringify({
           model: "canopylabs/orpheus-v1-english",
-          voice: "troy",
+          voice,
           input: text,
           response_format: "wav",
         }),

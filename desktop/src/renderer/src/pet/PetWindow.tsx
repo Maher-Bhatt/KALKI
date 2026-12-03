@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type RageState, type Rect, type VoiceState } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
+import { speak, type Playback } from '@/audio/speech'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { FuturisticCompanion, type Pose } from './Mascot'
@@ -67,7 +68,7 @@ export function PetWindow() {
   const dragging = useRef(false)
   const hidingRef = useRef(false)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const petAudioRef = useRef<HTMLAudioElement | null>(null)
+  const petPlaybackRef = useRef<Playback | null>(null)
   const lastHabit = useRef(new Map<HabitKind, number>())
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -93,10 +94,8 @@ export function PetWindow() {
     if (hideTimer.current) clearTimeout(hideTimer.current)
     if (tapTimer.current) clearTimeout(tapTimer.current)
     if (tipTimer.current) clearTimeout(tipTimer.current)
-    if (petAudioRef.current) {
-      petAudioRef.current.pause()
-      petAudioRef.current = null
-    }
+    petPlaybackRef.current?.stop()
+    petPlaybackRef.current = null
   }, [])
 
   const speakPetLine = useCallback(async (text: string) => {
@@ -108,29 +107,29 @@ export function PetWindow() {
       return
     }
     try {
-      const bytes = await kalki().voice.speak?.(text)
-      if (!bytes || !bytes.length) {
+      petPlaybackRef.current?.stop()
+      const pb = await speak(
+        text,
+        (lvl) => {
+          setMouth(Math.min(1, lvl * 1.45))
+          kalki().voice.report({ ...IDLE_VOICE, phase: 'speaking', heard: '', reply: text, level: Math.min(1, lvl) })
+        },
+        {
+          muted: latestPrefs?.speechMuted,
+          volume: latestPrefs?.speechVolume ?? 100,
+          outputDeviceId: latestPrefs?.outputDeviceId || '',
+          texture: latestPrefs?.voiceTexture ?? 'natural',
+        },
+      )
+      if (!pb) {
+        setMouth(0)
         kalki().voice.report({ ...IDLE_VOICE, phase: 'idle', reply: text })
         return
       }
-      if (petAudioRef.current) petAudioRef.current.pause()
-      const copy = new Uint8Array(bytes.byteLength)
-      copy.set(bytes)
-      const url = URL.createObjectURL(new Blob([copy.buffer], { type: 'audio/wav' }))
-      const audio = new Audio(url)
-      audio.volume = Math.max(0, Math.min(1, (latestPrefs?.speechVolume ?? 100) / 100))
-      petAudioRef.current = audio
-      setMouth(0.65)
-      const cleanup = () => {
-        URL.revokeObjectURL(url)
-        setMouth(0)
-        if (petAudioRef.current === audio) petAudioRef.current = null
-        kalki().voice.report({ ...IDLE_VOICE, phase: 'idle', reply: text })
-      }
-      audio.addEventListener('ended', cleanup, { once: true })
-      audio.addEventListener('error', cleanup, { once: true })
-      await audio.play().catch(cleanup)
-    } catch {
+      petPlaybackRef.current = pb
+      await pb.done
+      if (petPlaybackRef.current === pb) petPlaybackRef.current = null
+    } finally {
       setMouth(0)
       kalki().voice.report({ ...IDLE_VOICE, phase: 'idle', reply: text })
     }

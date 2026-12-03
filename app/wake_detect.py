@@ -16,19 +16,22 @@ import re
 import struct
 from typing import Tuple
 
-# Clear spellings of the name, anywhere in what was said.
-_NAME = r"(?:kalki|kalky|kalkee|kalkie|kalkey|calki|calky|calkee|calkie|calkey|khalki|kalgi|kal\s?ki|cal\s?ki|ykal\s?ki)"
-_WAKE = re.compile(r"\b" + _NAME + r"\b", re.I)
+# Clear spellings of the name across Latin, Devanagari Hindi, and Japanese Katakana.
+_NAME = (
+    r"(?:kalki|kalky|kalkee|kalkie|kalkey|calki|calky|calkee|calkie|calkey|khalki|kalgi|kal\s?ki|cal\s?ki|ykal\s?ki"
+    r"|कल्कि|कल्की|कलकी|काल्कि|カルキ)"
+)
+_WAKE = re.compile(r"(?:^|[\s,.!?।॥。、？！・\-])(" + _NAME + r")(?=$|[\s,.!?।॥。、？！・\-])", re.I)
 
 # What comes before the name when people call it.
-_HEY = r"(?:hey|hay|hi|hai|hello|ok|okay|okey|o\.?\s?k\.?|ay|y)"
+_HEY = r"(?:hey|hay|hi|hai|hello|hola|salut|bonjour|hallo|namaste|namaskar|oye|ok|okay|okey|o\.?\s?k\.?|ay|y|हे|अरे|ओए|नमस्ते|ねえ|おい)"
 
 # Mishearings of the name that only count straight after "hey"/"okay" at the start.
 _SAFE_MISHEARD = r"(?:cookie|cookies|khaki|kaki|kyunki|kunki|cocky|kelki|kelky|kulki|gulki)"
 # Mishearings that are also everyday phrases: only with confirmation from Whisper.
 _RISKY_MISHEARD = r"(?:quality|kalgary|calgary|culkin|call\s+key|cal\s+key|kalpi|kelly|call\s+he)"
 
-_GREETING_ONLY = re.compile(r"^\W*(?:(?:" + _HEY + r"|high|please|so|oh|yo)[\s,.!-]*){0,2}$", re.I)
+_GREETING_ONLY = re.compile(r"^\W*(?:(?:" + _HEY + r"|high|please|so|oh|yo|bhai)[\s,.!?।॥。、？！・-]*){0,2}$", re.I)
 
 _START_SAFE = re.compile(r"^\W*" + _HEY + r"[\s,.!-]+" + _SAFE_MISHEARD + r"\b", re.I)
 _START_RISKY = re.compile(r"^\W*(?:" + _HEY + r"|high)[\s,.!-]+" + _RISKY_MISHEARD + r"\b", re.I)
@@ -36,7 +39,7 @@ _START_BARE = re.compile(r"^\W*(?:" + _SAFE_MISHEARD + r")\b", re.I)
 
 
 def _after(text: str, end: int) -> str:
-    return text[end:].strip(" \t,.:;!?-")
+    return text[end:].strip(" \t,.:;!?-।॥。、？！・")
 
 
 def classify(text: str) -> Tuple[str, str, bool]:
