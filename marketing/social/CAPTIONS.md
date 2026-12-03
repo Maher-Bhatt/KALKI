@@ -3,7 +3,7 @@
 All images are in this folder. Each post below names its image(s). Swap the link for the
 Microsoft Store link once the listing is live.
 
-Main link: https://github.com/Maher-Bhatt/KALKI · Website: https://kalki-marketing.vercel.app/
+Main link: https://github.com/Maher-Bhatt/KALKI · Account &amp; Cloud Portal: https://www.getkalki.xyz
 
 ---
 
@@ -74,8 +74,8 @@ Main link: https://github.com/Maher-Bhatt/KALKI · Website: https://kalki-market
 > 0:30 Safer with Windows Defender
 > 0:35 Get KALKI
 >
-> Download: https://github.com/Maher-Bhatt/KALKI/releases/latest
-> Website: https://kalki-marketing.vercel.app/
+> Download: https://github.com/Maher-Bhatt/KALKI/releases
+> Account & Cloud Portal: https://www.getkalki.xyz
 
 **YouTube Shorts:** upload `../video/kalki_promo_1080x1920.mp4` with the title "Talk to your PC like a person #shorts".
 

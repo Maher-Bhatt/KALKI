@@ -38,6 +38,17 @@ def is_trusted_download_url(url):
             and parsed.path.startswith(f"/{REPO}/releases/download/"))
 
 
+def _semver_key(ver: str):
+    """Parse vMAJOR.MINOR.PATCH[-beta.N] into a sortable tuple."""
+    clean = str(ver or "").lstrip("v").strip()
+    core, _, pre = clean.partition("-")
+    nums = tuple(int(p) for p in core.split(".") if p.isdigit()) or (0,)
+    if not pre:
+        return (nums, 1, 0)
+    pre_nums = tuple(int(p) for p in pre.replace("-", ".").split(".") if p.isdigit())
+    return (nums, 0, pre_nums or (0,))
+
+
 def check_for_updates():
     """
     Ping GitHub releases to see if a newer version is available.
@@ -51,28 +62,28 @@ def check_for_updates():
         with urllib.request.urlopen(req, timeout=10) as response:
             data = json.loads(response.read())
             latest = data.get("tag_name", "")
-            
-            # Simple version check (assumes format v1.0.x)
+
             if latest and latest.startswith("v"):
                 try:
-                    curr_parts = [int(x) for x in CURRENT_VERSION.lstrip('v').split('.')]
-                    latest_parts = [int(x) for x in latest.lstrip('v').split('.')]
-                    is_newer = latest_parts > curr_parts
+                    is_newer = _semver_key(latest) > _semver_key(CURRENT_VERSION)
                 except Exception:
                     is_newer = latest != CURRENT_VERSION
-                
+
                 if is_newer:
-                    # Use an exact release asset name. If GitHub supplies its
-                    # artifact digest, carry it through for verification.
-                    expected_name = f"KALKI_Setup_v{latest.lstrip('v')}.exe"
+                    ver_slug = latest.lstrip("v")
+                    expected_names = {
+                        f"KALKI-{ver_slug}-win-x64.exe",
+                        f"KALKI_Setup_v{ver_slug}.exe",
+                    }
                     for asset in data.get("assets", []):
-                        if asset.get("name") == expected_name:
+                        name = asset.get("name", "")
+                        if name in expected_names:
                             return True, latest, {
                                 "url": asset.get("browser_download_url"),
                                 "digest": asset.get("digest", ""),
-                                "name": expected_name,
+                                "name": name,
                             }
-                        
+
             return False, CURRENT_VERSION, None
     except Exception as e:
         print(f"[UPDATER] Failed to check for updates: {e}")

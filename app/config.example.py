@@ -8,7 +8,7 @@ import os
 import json
 from runtime_paths import prepare_runtime
 
-CURRENT_VERSION = "v1.5.0"
+CURRENT_VERSION = "v2.0.0-beta.10"
 
 # ── INTERNAL PATHS (do not change) ───────────────────────────
 # Where the Setup Wizard and hardware auto-detect persist their own data.
@@ -28,7 +28,7 @@ MANAGED_AI_URL = "http://api.kalki-managed.com/v1/chat/completions"
 
 # ── OWNER ───────────────────────────────────────────────────
 OWNER_NAME    = "YourName"
-OWNER_TITLE   = "Sir"          # or whatever KALKI should call you
+OWNER_TITLE   = ""             # optional honorific, e.g. blank or custom
 OWNER_CITY    = "YourCity"
 OWNER_STATE   = "YourState"
 OWNER_COUNTRY = "YourCountry"

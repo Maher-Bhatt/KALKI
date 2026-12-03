@@ -104,3 +104,5 @@ desktop/build/
 desktop/dist/
 desktop/out/
 .neon
+.serena/
+*.blend1

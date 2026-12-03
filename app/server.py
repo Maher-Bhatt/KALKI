@@ -1,8 +1,7 @@
 
 """
-KALKI v1.5.0 — Server
-Web server + AI + TTS + system commands
-Uses Python stdlib http.server only (no Flask, no FastAPI)
+KALKI v2.0 — Backend Core & Fallback HTTP Server
+Domain orchestrator, AI routing, TTS, media, hardware & fallback stdlib handler (served via FastAPI api_app.py)
 """
 
 import os
@@ -33,6 +32,8 @@ import shutil
 import asyncio
 import concurrent.futures
 import ctypes
+from collections import OrderedDict
+from typing import Optional, Tuple
 
 # Enable Per-Monitor DPI Awareness v2 on Windows so screen guide/vision pixel coordinates stay crisp at 125%/150% scaling
 if sys.platform == "win32":
@@ -1085,14 +1086,13 @@ def copy_scan_to_desktop(result):
 # TTS — edge-tts (non-blocking)
 # ─────────────────────────────────────────────────────────────
 _EDGE_TTS_CACHE = {"requested": None, "voice": None, "no_ssl": False}
-_TTS_BYTES_CACHE: "OrderedDict[Tuple[str, str, str], Tuple[bytes, str]]" = None
+_TTS_BYTES_CACHE: Optional[OrderedDict[Tuple[str, str, str], Tuple[bytes, str]]] = None
 _TTS_BYTES_LOCK = threading.Lock()
 
 
 def _tts_cache():
     global _TTS_BYTES_CACHE
     if _TTS_BYTES_CACHE is None:
-        from collections import OrderedDict
         _TTS_BYTES_CACHE = OrderedDict()
     return _TTS_BYTES_CACHE
 
@@ -3112,7 +3112,7 @@ def handle_local(text):
         t, _re_local.IGNORECASE,
     )
     if m:
-        return True, "Reverse shell payload generation is disabled in KALKI v1.5.0 for endpoint defense compliance."
+        return True, "Reverse shell payload generation is disabled in KALKI for endpoint defense compliance."
 
     # "github dorks for X"
     m = _re_local.search(
@@ -7846,7 +7846,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cyber/revshell":
             self._json({
                 "ok": False,
-                "error": "Reverse shell payload generation is disabled in KALKI v1.5.0."
+                "error": "Reverse shell payload generation is disabled in KALKI."
             }, status=403); return
         if path == "/api/cyber/dorks":
             self._json({"ok": True, "dorks": cybertools.github_dorks(

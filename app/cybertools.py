@@ -728,10 +728,10 @@ def github_dorks(target):
 # REVERSE SHELL PAYLOADS
 # ─────────────────────────────────────────────────────────────
 def reverse_shell(shell_type=None, lhost=None, lport=None):
-    """Offensive payload generation is permanently removed in KALKI v1.5.0 for security compliance."""
+    """Offensive payload generation is permanently removed in KALKI for security compliance."""
     return {
         "ok": False,
-        "error": "Reverse shell payload generation is disabled in KALKI v1.5.0. KALKI endpoint defense supports only defensive reconnaissance and security posture analysis."
+        "error": "Reverse shell payload generation is disabled in KALKI. Endpoint defense supports only defensive reconnaissance and security posture analysis."
     }
 
 

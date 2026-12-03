@@ -117,7 +117,7 @@ KALKI maintains two parallel release channels:
 
 | Channel | Format | Update Method | Output |
 |---|---|---|---|
-| GitHub / Direct | `KALKI_Setup.exe` | Built-in auto-updater | `Output/KALKI_Setup.exe` |
-| Microsoft Store | `KALKI.msix` | Windows Store | `microsoft_store/output/KALKI.msix` |
+| GitHub / Direct | `KALKI-<ver>-win-x64.exe` / `.msi` | `electron-updater` auto-updater | `desktop/dist/` |
+| Microsoft Store | `KALKI.msix` / Store MSI | Windows Store | `microsoft_store/output/` |
 
 Both use the same source code. The only difference is the presence of `store_build.txt` in the Store build.

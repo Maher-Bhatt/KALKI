@@ -1,13 +1,34 @@
-"""Fails if release version strings drift apart (version.py is the source of truth)."""
-import re, sys, pathlib
+"""Fails if release version strings drift apart (`app/version.py` & `desktop/package.json` are truth)."""
+import json
+import pathlib
+import re
+import sys
+
 R = pathlib.Path(__file__).resolve().parent.parent
-ver = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', (R/"app/version.py").read_text()).group(1)
+vtxt = (R / "app/version.py").read_text(encoding="utf-8")
+app_ver = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', vtxt).group(1)
+pre_match = re.search(r'PRERELEASE\s*=\s*"([^"]*)"', vtxt)
+pre = pre_match.group(1) if pre_match else ""
+display_ver = f"{app_ver}-{pre}" if pre else app_ver
+pre_num = (re.search(r"(\d+)$", pre).group(1) if pre and re.search(r"(\d+)$", pre) else "0")
+
+pkg_ver = json.loads((R / "desktop/package.json").read_text(encoding="utf-8"))["version"]
+
 checks = {
- "AppxManifest.xml": (R/"microsoft_store/AppxManifest.xml", rf'Version="{re.escape(ver)}\.0"'),
- "installer.iss": (R/"app/build_tools/installer.iss", rf'MyAppVersion "{re.escape(ver)}"'),
- "file_version_info.txt": (R/"app/build_tools/file_version_info.txt", rf"'FileVersion', '{re.escape(ver)}'"),
+    "desktop/package.json": (pkg_ver == display_ver),
+    "AppxManifest.xml": bool(
+        re.search(rf'Version="{re.escape(app_ver)}\.{re.escape(pre_num)}"', (R / "microsoft_store/AppxManifest.xml").read_text(encoding="utf-8"))
+    ),
+    "installer.iss": bool(
+        re.search(rf'MyAppVersion "{re.escape(display_ver)}"', (R / "app/build_tools/installer.iss").read_text(encoding="utf-8"))
+    ),
+    "file_version_info.txt": bool(
+        re.search(rf"'FileVersion', '{re.escape(display_ver)}'", (R / "app/build_tools/file_version_info.txt").read_text(encoding="utf-8"))
+    ),
 }
-bad = [n for n,(p,rx) in checks.items() if not re.search(rx, p.read_text(encoding="utf-8"))]
-print(f"version.py = {ver}")
-if bad: print("MISMATCH:", ", ".join(bad)); sys.exit(1)
+bad = [k for k, ok in checks.items() if not ok]
+print(f"version.py = {display_ver} (MSIX {app_ver}.{pre_num})")
+if bad:
+    print("MISMATCH:", ", ".join(bad))
+    sys.exit(1)
 print("all release files match")
