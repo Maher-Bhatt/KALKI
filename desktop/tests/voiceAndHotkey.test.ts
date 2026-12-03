@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { MOUSE_TO_VK, getHookDiagnostics, talkKeyToVk } from '../src/main/hotkey.ts'
-import { recordingRms, resampleToTarget, wavBytesFromSamples } from '../src/renderer/src/audio/pcmUtils.ts'
+import { peakChunkRms, recordingRms, resampleToTarget, wavBytesFromSamples } from '../src/renderer/src/audio/pcmUtils.ts'
 
 test('talkKeyToVk maps Mouse 5, Mouse 4, Middle mouse and F-keys accurately', () => {
   assert.equal(MOUSE_TO_VK[5], 0x06) // VK_XBUTTON2
@@ -46,4 +46,12 @@ test('resampleToTarget downsamples 48kHz PCM cleanly to 16kHz and emits valid WA
 test('recordingRms distinguishes speech amplitude from mic floor noise', () => {
   assert.ok(recordingRms([new Float32Array([0, 0.0001, -0.0002])]) < 0.004)
   assert.ok(recordingRms([new Float32Array([0.1, -0.1, 0.15, -0.15])]) > 0.05)
+})
+
+test('peakChunkRms detects brief spoken speech inside mostly silent long holds', () => {
+  const silence = new Float32Array(24_000).fill(0.0001)
+  const quietWord = new Float32Array(1_000).map((_, i) => Math.sin(i * 0.2) * 0.015)
+  assert.ok(recordingRms([silence, quietWord, silence]) < 0.003)
+  assert.ok(peakChunkRms([silence, quietWord, silence]) > 0.008)
+  assert.ok(peakChunkRms([silence]) < 0.001)
 })

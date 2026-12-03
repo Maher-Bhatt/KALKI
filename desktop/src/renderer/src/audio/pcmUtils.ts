@@ -74,3 +74,29 @@ export function recordingRms(samples: Float32Array[]): number {
   }
   return count > 0 ? Math.sqrt(sumSq / count) : 0
 }
+
+/** Max RMS across short speech windows so long PTT holds with pauses still trigger accurately. */
+export function peakChunkRms(samples: Float32Array[], windowSamples = 800): number {
+  const step = Math.max(64, windowSamples)
+  let peak = 0
+  let sumSq = 0
+  let count = 0
+  for (const chunk of samples) {
+    for (let i = 0; i < chunk.length; i++) {
+      const s = chunk[i]
+      sumSq += s * s
+      count++
+      if (count >= step) {
+        const rms = Math.sqrt(sumSq / count)
+        if (rms > peak) peak = rms
+        sumSq = 0
+        count = 0
+      }
+    }
+  }
+  if (count > 0) {
+    const rms = Math.sqrt(sumSq / count)
+    if (rms > peak) peak = rms
+  }
+  return peak
+}

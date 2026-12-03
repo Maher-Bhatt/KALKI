@@ -83,7 +83,7 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [ ] Full multi-monitor soak, physical `LockWorkStation()` screen-lock unlock verification, and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check, Cinema Quiet guard, and Playwright Notch/Glitch captures passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (`v2.0.0-beta.10` pre-release; commercial signing deferred to M9)
+## M7 · Packaging and updates (`v2.0.0-beta.11` pre-release; commercial signing deferred to M9)
 - [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers; lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
@@ -91,9 +91,8 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
 - [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and `v2.0.0-beta.10` pre-release), KALKI v2.0 Obsidian & Ember Ecosystem, Beta 9 security/Rage Lock/Notch,
-  and Beta 10 core hardware/voice/WinRT/Cat/Astra fixes (`koffi` M5 fallback, WinRT GSMTC & Bluetooth,
-  DDC/CI brightness, Desktop Cat glTF & SVG swap, atomic schedule claims, encrypted memory isolation).
+  and `v2.0.0-beta.10`/`beta.11` pre-releases), KALKI v2.0 Obsidian & Ember Ecosystem, Beta 9 security/Rage Lock/Notch,
+  Beta 10 hardware/voice/WinRT/Cat/Astra fixes, and Beta 11 mic-capture unblock + animated Music Notch.
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept

@@ -1,6 +1,6 @@
 # KALKI Privacy Notice
 
-**Version:** 2.0.0-beta.10  
+**Version:** 2.0.0-beta.11  
 **Last updated:** December 3, 2026
 
 KALKI is built as a local-first AI desktop companion for Windows. This Privacy Notice explains what data stays on your device, what can leave your device when you enable optional cloud or AI features, and how you control it.

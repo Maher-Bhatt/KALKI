@@ -12,7 +12,7 @@ import { IDLE_VOICE, kalki, type VoiceState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from './sfx'
 import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './speech'
-import { recordingRms, wavBytesFromSamples } from './pcmUtils'
+import { peakChunkRms, recordingRms, wavBytesFromSamples } from './pcmUtils'
 
 const RATE = 16000
 const MIN_MS = 350
@@ -20,15 +20,21 @@ const MAX_MS = 60_000
 const MIN_STREAM_SENTENCE_CHARS = 8
 const CLAUSE_SPLIT_MIN_CHARS = 24
 const MIC_STANDBY_MS = 45_000
-const SPEECH_RMS_MIN = 0.006
+const AVG_RMS_MIN = 0.0025
+const PEAK_RMS_MIN = 0.004
 
 let state: VoiceState = { ...IDLE_VOICE }
 let mic: MediaStream | null = null
 let micCtx: AudioContext | null = null
+let micSourceNode: MediaStreamAudioSourceNode | null = null
+let micWorkletNode: AudioWorkletNode | null = null
+let micScriptNode: ScriptProcessorNode | null = null
+let micZeroGain: GainNode | null = null
 let micSampleRate = RATE
 let micDeviceId = ''
 let capturing = false
 let captureOpening = false
+let openPromise: Promise<boolean> | null = null
 let wantListening = false
 let chunks: Float32Array[] = []
 let startedAt = 0
@@ -103,6 +109,16 @@ function closeMicHardware(): void {
   if (standbyTimer) clearTimeout(standbyTimer)
   standbyTimer = null
   capturing = false
+  try { micSourceNode?.disconnect() } catch { /* noop */ }
+  try { micWorkletNode?.disconnect() } catch { /* noop */ }
+  try { micScriptNode?.disconnect() } catch { /* noop */ }
+  try { micZeroGain?.disconnect() } catch { /* noop */ }
+  micSourceNode = null
+  if (micWorkletNode) micWorkletNode.port.onmessage = null
+  micWorkletNode = null
+  if (micScriptNode) micScriptNode.onaudioprocess = null
+  micScriptNode = null
+  micZeroGain = null
   mic?.getTracks().forEach((t) => t.stop())
   mic = null
   void micCtx?.close().catch(() => undefined)
@@ -133,98 +149,144 @@ async function openMicStream(wantDevice: string): Promise<MediaStream> {
 }
 
 export async function startMicCapture(onRms?: (level: number) => void): Promise<boolean> {
-  if (state.phase === 'listening' || captureOpening) return false
+  // Guard on actual capture hardware state (NOT UI state.phase, which startListening sets before calling here).
+  if (capturing || captureOpening) return false
   captureOpening = true
   wantListening = true
-  try {
-    await interrupt(false)
-    const p = await kalki().prefs.get().catch(() => null)
-    warmMicEnabled = p?.keepMicWarm !== false
-    const wantDevice = p?.inputDeviceId || ''
-    if (standbyTimer) {
-      clearTimeout(standbyTimer)
-      standbyTimer = null
-    }
-    const hasWarm = Boolean(
-      mic &&
-        micCtx &&
-        micCtx.state !== 'closed' &&
-        micDeviceId === wantDevice &&
-        mic.getTracks().some((t) => t.readyState === 'live'),
-    )
-    if (!hasWarm) {
-      closeMicHardware()
-      try {
-        mic = await openMicStream(wantDevice)
-      } catch (error) {
-        play('error')
-        const mine = turn
-        report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
-        scheduleErrorReset(mine)
-        return false
+  const run = (async (): Promise<boolean> => {
+    try {
+      await interrupt(false)
+      const p = await kalki().prefs.get().catch(() => null)
+      warmMicEnabled = p?.keepMicWarm !== false
+      const wantDevice = p?.inputDeviceId || ''
+      if (standbyTimer) {
+        clearTimeout(standbyTimer)
+        standbyTimer = null
       }
-      try {
-        micCtx = new AudioContext()
-        micSampleRate = micCtx.sampleRate || RATE
+      const hasWarm = Boolean(
+        mic &&
+          micCtx &&
+          micCtx.state !== 'closed' &&
+          micDeviceId === wantDevice &&
+          mic.getTracks().some((t) => t.readyState === 'live') &&
+          (micWorkletNode || micScriptNode),
+      )
+      if (!hasWarm) {
+        closeMicHardware()
+        try {
+          mic = await openMicStream(wantDevice)
+          const track = mic.getAudioTracks()[0]
+          if (track) {
+            track.addEventListener('ended', () => {
+              if (!capturing) closeMicHardware()
+            }, { once: true })
+          }
+        } catch (error) {
+          console.error('[kalki:voice] openMicStream failed:', error)
+          play('error')
+          const mine = turn
+          report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+          scheduleErrorReset(mine)
+          return false
+        }
+        try {
+          micCtx = new AudioContext()
+          micSampleRate = micCtx.sampleRate || RATE
+          if (micCtx.state === 'suspended') {
+            await micCtx.resume().catch(() => undefined)
+          }
+          const source = micCtx.createMediaStreamSource(mic)
+          const zeroGain = micCtx.createGain()
+          zeroGain.gain.value = 0
+          micSourceNode = source
+          micZeroGain = zeroGain
+
+          let attached = false
+          try {
+            await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
+            const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
+            tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+              if (!capturing) return
+              chunks.push(e.data.samples)
+              const lvl = Math.min(1, e.data.rms * 6)
+              reportLevel(lvl)
+              activeRmsCb?.(lvl)
+            }
+            source.connect(tap)
+            tap.connect(zeroGain)
+            micWorkletNode = tap
+            attached = true
+          } catch (workletErr) {
+            console.warn('[kalki:voice] AudioWorklet failed, using ScriptProcessor fallback:', workletErr)
+          }
+
+          if (!attached) {
+            const sp = micCtx.createScriptProcessor(2048, 1, 1)
+            sp.onaudioprocess = (ev) => {
+              if (!capturing) return
+              const inp = ev.inputBuffer.getChannelData(0)
+              if (!inp || !inp.length) return
+              const copy = new Float32Array(inp)
+              let sum = 0
+              for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i]
+              const rms = Math.sqrt(sum / copy.length)
+              chunks.push(copy)
+              const lvl = Math.min(1, rms * 6)
+              reportLevel(lvl)
+              activeRmsCb?.(lvl)
+            }
+            source.connect(sp)
+            sp.connect(zeroGain)
+            micScriptNode = sp
+          }
+
+          zeroGain.connect(micCtx.destination)
+          micDeviceId = wantDevice
+        } catch (error) {
+          console.error('[kalki:voice] audio pipeline setup failed:', error)
+          closeMicHardware()
+          play('error')
+          const mine = turn
+          report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+          scheduleErrorReset(mine)
+          return false
+        }
+      } else if (micCtx?.state === 'suspended') {
+        await micCtx.resume().catch(() => undefined)
         if (micCtx.state === 'suspended') {
-          await micCtx.resume().catch(() => undefined)
+          closeMicHardware()
+          play('error')
+          const mine = turn
+          report({ ...IDLE_VOICE, phase: 'error', error: 'Microphone stream suspended by Windows. Try again.' })
+          scheduleErrorReset(mine)
+          return false
         }
-        await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
-        const source = micCtx.createMediaStreamSource(mic)
-        const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
-        const zeroGain = micCtx.createGain()
-        zeroGain.gain.value = 0
-        tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
-          if (!capturing) return
-          chunks.push(e.data.samples)
-          const lvl = Math.min(1, e.data.rms * 6)
-          reportLevel(lvl)
-          activeRmsCb?.(lvl)
-        }
-        source.connect(tap)
-        tap.connect(zeroGain)
-        zeroGain.connect(micCtx.destination)
-        micDeviceId = wantDevice
-      } catch (error) {
-        closeMicHardware()
-        play('error')
+      }
+      if (!wantListening) {
+        releaseMic()
         const mine = turn
-        report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+        report({ ...IDLE_VOICE, phase: 'error', error: 'Hold Mouse 5 or Talk key a moment longer while the mic wakes.' })
         scheduleErrorReset(mine)
         return false
       }
-    } else if (micCtx?.state === 'suspended') {
-      await micCtx.resume().catch(() => undefined)
-      if (micCtx.state === 'suspended') {
-        closeMicHardware()
-        play('error')
-        const mine = turn
-        report({ ...IDLE_VOICE, phase: 'error', error: 'Microphone stream suspended by Windows. Try again.' })
-        scheduleErrorReset(mine)
-        return false
-      }
+      chunks = []
+      activeRmsCb = onRms
+      capturing = true
+      startedAt = performance.now()
+      play('listenStart')
+      report({ ...IDLE_VOICE, phase: 'listening' })
+      return true
+    } finally {
+      captureOpening = false
+      openPromise = null
     }
-    if (!wantListening) {
-      releaseMic()
-      const mine = turn
-      report({ ...IDLE_VOICE, phase: 'error', error: 'Hold Mouse 5 or Talk key a moment longer while the mic wakes.' })
-      scheduleErrorReset(mine)
-      return false
-    }
-    chunks = []
-    activeRmsCb = onRms
-    capturing = true
-    startedAt = performance.now()
-    play('listenStart')
-    report({ ...IDLE_VOICE, phase: 'listening' })
-    return true
-  } finally {
-    captureOpening = false
-  }
+  })()
+  openPromise = run
+  return await run
 }
 
 export async function startListening(): Promise<void> {
-  if (state.phase === 'listening' || captureOpening) return
+  if (capturing || captureOpening || state.phase === 'listening') return
   wantListening = true
   // Reflect wake immediately so the user knows the hold key was received while WASAPI warms up.
   report({ ...IDLE_VOICE, phase: 'listening', level: 0.05 })
@@ -234,14 +296,21 @@ export async function startListening(): Promise<void> {
     maxTimer = setTimeout(() => { void stopListening() }, MAX_MS)
   } else {
     wantListening = false
+    if (voiceState().phase === 'listening') report({ ...IDLE_VOICE })
   }
 }
 
 function micError(error: unknown): string {
-  const name = (error as DOMException)?.name
-  if (name === 'NotAllowedError') return 'KALKI isn\'t allowed to use the microphone. Turn it on in Windows Settings → Privacy → Microphone.'
-  if (name === 'NotFoundError') return 'No microphone was found.'
-  return 'The microphone couldn\'t start.'
+  const dom = error as DOMException
+  const name = dom?.name
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return "KALKI isn't allowed to use the microphone. Turn it on in Windows Settings → Privacy → Microphone."
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'No microphone was found.'
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Microphone is busy in another app or disabled in Windows Sound settings.'
+  }
+  return dom?.message ? `The microphone couldn't start (${dom.message}).` : "The microphone couldn't start."
 }
 
 function releaseMic(): void {
@@ -287,8 +356,10 @@ export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text
   if (heldMs < MIN_MS) {
     return failTurn('Hold the mic button a moment longer while speaking.')
   }
-  if (recordingRms(recorded) < SPEECH_RMS_MIN) {
-    return failTurn("Didn't catch speech — speak close to the mic and try again.")
+  const avgRms = recordingRms(recorded)
+  const peakRms = peakChunkRms(recorded)
+  if (recorded.length === 0 || (peakRms < PEAK_RMS_MIN && avgRms < AVG_RMS_MIN)) {
+    return failTurn("Didn't catch speech — check Windows mic volume or speak closer and try again.")
   }
   report({ phase: 'transcribing', level: 0 })
   const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', { audio: wav(recorded, sampleRateSnap) })
@@ -302,8 +373,10 @@ export async function stopMicCaptureAndTranscribe(): Promise<{ ok: boolean; text
 
 export async function stopListening(): Promise<void> {
   wantListening = false
-  if (captureOpening) return
-  if (state.phase !== 'listening') return
+  if (openPromise) {
+    await openPromise.catch(() => false)
+  }
+  if (!capturing && state.phase !== 'listening') return
   const mine = ++turn
   const res = await stopMicCaptureAndTranscribe()
   if (mine !== turn) return
