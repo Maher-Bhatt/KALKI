@@ -4,10 +4,14 @@ Step-by-step instructions for submitting KALKI to the Microsoft Store.
 
 ---
 
-## 1. Build the MSIX Package
+## 1. Build the Release or MSIX Package
 
 ```powershell
-cd "C:\Users\maher\Music\KALKI application"
+# Desktop EXE/MSI release bundle (recommended v2 flow):
+.\.venv\Scripts\python.exe tools\build_sidecar.py
+npm --prefix desktop run pack:win
+
+# Legacy MSIX wrapper (if packaging Store MSIX locally):
 powershell -ExecutionPolicy Bypass -File microsoft_store\build_msix.ps1
 ```
 
@@ -67,13 +71,14 @@ Powered by Python, edge-tts, and modern web technologies.
 - **Subcategory**: Personal Productivity
 
 ### Screenshots
-- **The `screenshots/` folder at the repository root predates the v2.0.0 rebuild** (`hud_models.png`, `hud_tactical.png`, `kalki-hud.png`, `settings_general.png`, `settings_integrations.png` all show the previous HUD interface). Do not reuse them for this or any future listing — capture fresh screenshots of the Filament interface (Ask, Today, Memory, the command palette) before submitting.
-- Upload at least 1 screenshot (1366x768 recommended)
-- Include a screenshot where the **Report this response** action is visible
-  below a generated answer.
+- Capture fresh screenshots of the **KALKI v2.0** Electron Obsidian & Ember interface (Home, 12-tile Notch, K+ Desktop Cat, Settings, Security Check-up) before submitting.
+- Upload at least 1 screenshot (1366x768 or 1920x1080 recommended).
+- Include a screenshot where the **Report this response** / feedback action is visible below an AI answer.
 
-### Privacy Policy
-- URL: `https://github.com/Maher-Bhatt/KALKI/blob/main/TERMS.md`
+### Privacy Policy & Website
+- Privacy Policy URL: `https://github.com/Maher-Bhatt/KALKI/blob/main/PRIVACY.md`
+- Terms URL: `https://github.com/Maher-Bhatt/KALKI/blob/main/TERMS.md`
+- Portal URL: `https://www.getkalki.xyz`
 
 ### Age Rating
 - Complete the IARC questionnaire

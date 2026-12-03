@@ -39,16 +39,15 @@ PRIVATE BY DESIGN
 
 Optional Savage mode makes KALKI blunt and witty, and it roasts insults back in your language.
 
-KALKI is free and open source (MIT): github.com/Maher-Bhatt/KALKI
+KALKI is source-available for Windows (see `LICENSE` EULA): github.com/Maher-Bhatt/KALKI
 
 ## What's new in this version (under 1,500 characters)
-• Voice mode is now a real conversation: it listens, answers and lets you interrupt.
-• Hands-free "Hey KALKI" with much better recognition of its name.
-• A new three-minute setup with a guide for every key.
-• Daily briefing with weather for where you are.
-• Apple Music support, and "open" works with Microsoft Store apps.
-• Security check-up that works with Windows Defender, with encrypted quarantine.
-• Many fixes, including KALKI going silent when Windows had its volume at zero.
+• Electron 45 obsidian-and-ember workstation backed by a fast local Python / FastAPI sidecar.
+• Hold Mouse 5 (or F9) anywhere for neural voice with instant barge-in and wake-word detection.
+• 12-tile Dynamic Island Notch with live WinRT source awareness for Apple Music, Spotify, YouTube, and video players.
+• Midnight-Obsidian & Warm-Amber Desktop Cat companion (`K+` / Riff 3D) that docks in the Notch and alerts on approvals.
+• Hardware, Bluetooth radio, and DDC/CI display brightness controls plus Windows Defender check-up.
+• Optional KALKI Account & encrypted sync at getkalki.xyz with local DPAPI key storage by default.
 
 ## Product features (up to 20, each under 200 characters; the Store adds the bullets)
 Talk naturally in voice mode: KALKI answers out loud and stops when you interrupt
@@ -86,7 +85,7 @@ Productivity (secondary: Utilities & tools)
 
 ## Support and privacy
 - Privacy policy URL: https://github.com/Maher-Bhatt/KALKI/blob/main/PRIVACY.md
-- Website: https://kalki-marketing.vercel.app/
+- Website: https://www.getkalki.xyz
 - Support: https://github.com/Maher-Bhatt/KALKI/issues
 
 ## Images to upload (all in marketing/store/)

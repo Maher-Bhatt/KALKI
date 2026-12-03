@@ -37,7 +37,7 @@ Use this checklist before uploading KALKI.msix to Partner Center.
 - [ ] At least 1 screenshot uploaded (1366x768 or similar)
 - [ ] Category selected (Productivity or Utilities)
 - [ ] Age rating questionnaire completed
-- [ ] Privacy policy URL provided (can link to GitHub TERMS.md)
+- [ ] Privacy policy URL provided (`https://github.com/Maher-Bhatt/KALKI/blob/main/PRIVACY.md`)
 - [ ] Pricing set (Free, or your chosen price tier)
 
 ## Functional Verification

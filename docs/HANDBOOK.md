@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-02 (KALKI Ecosystem Overhaul · New Brand Mark, 11-Tile Notch, Stream Panel, Designs Studio, Activities/Analytics, Discord/Telegram/Twitch/Kick/OBS/Gmail, 4-Mode Companion, Dependabot Fix) · branch `feat/phase-1-backend`
+Last updated: 2026-12-03 (`v2.0.0-beta.10` · Repository Cleanup, Documentation Alignment, Desktop Cat & Core Hardening) · branch `main`
 
 ---
 
@@ -38,9 +38,7 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
  └─ ?win=pet    pet overlay + pet-led setup                         personas, voice_turn, research…
 ```
 
-- **Python stays the brain.** 145+ routes, security, vault, AI routing, voice, research,
-  skills. Plan: move `server.py` to FastAPI (Phase 0, see `KALKI_V2_PLAN.md` §4) without
-  changing the API contract.
+- **Python stays the brain.** FastAPI + Uvicorn ASGI service (`app/api_app.py`) delegating to `app/server.py` (with `KALKI_LEGACY_HTTP=1` stdlib fallback), WebSocket pub/sub hub (`app/events.py`), SQLite persistence, DPAPI vault, tool policy/approvals, WinRT media & radio controls, WMI/DDC-CI brightness, personas, voice_turn, and research.
 - **Electron is the body.** One renderer bundle, three windows chosen by `?win=`.
   `index.html` (main, with boot splash) and `overlay.html` (notch/pet, transparent).
 - **Sidecar supervisor** (`desktop/src/main/sidecar.ts`) attaches to a running KALKI on the
@@ -76,27 +74,14 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 
 ## 3. Design language
 
-- **Surfaces:** plain near-black. `void #0a0a0a`, `base #0f0f0f`, `raised #141414`,
-  `overlay #1b1b1b`. Hairlines `#1c1c1c`/`#262626` or `inset 0 -1px rgba(255,255,255,.06)`.
-- **Text:** `#ededed` / `#c9c9c9` / muted `#8f8f8f` / faint `#6b6b6b`.
-- **One accent:** KALKI filament `#efe3cf` (on-accent `#141210`). Status: ok `#5fb87a`, warn
-  `#d99a4e`, danger `#e06a5f`. Tokens live in `desktop/src/renderer/src/styles.css` (`@theme`).
-- **Type:** Segoe UI Variable (UI), Cascadia Mono for labels, metrics and section headers
-  (uppercase, wide tracking).
-- **Layout grammar:** settings and lists are hairline-ruled rows (label + hint left, control
-  right), not stacked cards. Notch tiles are 18px-radius blocks on black.
-- **Motion:** purposeful and short; everything respects `prefers-reduced-motion`.
-- **Mascot (v2, chosen for the owner):** a small hovering companion bot. Warm-white shell,
-  dark glass visor whose glowing eyes carry every expression (open, happy, sleep, listen,
-  think dots, surprised, annoyed, sad, squint, talking equaliser), gamer headphones with
-  saffron rings, a saffron flame crest (KALKI's flame), floating mitts, thruster glow. Never
-  reuse another product's character. Art: `pet/Mascot.tsx`; motion: `pet/pet.css`.
-- **Glass:** the main window uses real Windows 11 acrylic (`backgroundMaterial`) with a
-  translucent base and saffron/teal blooms (`styles.css`, `.glass-panel`, `.glass-card`).
-  Overlays can't blur the desktop, so the notch uses smoked glass (gradients, lit edges).
-- **Sound:** synthesised in `sfx.ts`, quiet, never audio files from elsewhere.
-- **Honesty rule:** no fake UI. Every dot, number and state comes from the service, the
-  voice engine or prefs. If something isn't connected, say so.
+- **Surfaces:** Obsidian near-black (`#07080a` / `#090a0d` / `#111318`) with crisp `1 px` hairlines and warm Ember Orange (`#f97316` / `#ea580c`) + sky-blue telemetry (`#38bdf8`) calibration (`desktop/src/renderer/src/styles.css`).
+- **Type:** Segoe UI Variable (UI), Cascadia Mono / JetBrains Mono for metrics and section labels.
+- **Layout grammar:** settings and lists are hairline-ruled rows (label + hint left, control right). Notch tiles are 12 compact cards in a 4-row dynamic smoked-glass panel (`NotchWindow.tsx`).
+- **Motion:** purposeful and short; everything respects `prefers-reduced-motion` and pauses when docked/hidden/locked/Cinema Quiet.
+- **Mascot (v2, Desktop Cat & 3D Riff):** a Midnight-Obsidian & Warm-Amber **Desktop Cat** companion (`Mascot.tsx` `.mk-cat-coat`, Holo-Cat `FuturisticCompanion`, glTF `assets/companion/kalki_cat.glb`, 8-pose `companion_atlas.png`, plus Three.js `Riff3D.tsx` / `assets/companion/riff/riff.glb`) with gamer headphones, ember `+` crest, visor expressions (`happy`, `listen`, `think`, `speak`, `annoyed`, `rage`, `sleep`, `smirk`), idle habits, and beat reactivity. Never reuse another product's character.
+- **Glass:** main window uses Windows 11 acrylic (`backgroundMaterial`); transparent overlays (`NotchWindow`, `PetWindow`) use smoked-glass gradients and lit borders.
+- **Sound:** synthesised procedurally in `sfx.ts`, capped under sound governor controls, never copied audio files.
+- **Honesty rule:** no fake UI. Every dot, number, hardware capability, and protection state comes directly from the service, voice engine, or OS APIs.
 
 ---
 
@@ -115,19 +100,14 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 - Voice states: ears up while listening, dots while thinking, mouth follows real audio level.
 
 **Notch**
-- Resting 130×28 black tab (150×36 with the pet docked, its sleeping head peeking up from
-  inside); 320×32 with waveform + heard/reply while talking. Opens into a 540×288 smoked-glass
-  panel with a spring morph. Notch window is 600×340.
+- Collapsed dynamic tab at top-center (widens cleanly when the cat peeks inside or while speaking/playing media). Expands into a `600 px`+ smoked-glass command panel with dynamic `openHeight`.
 - Opens on hover; closes 380 ms after the cursor leaves (main process watches the cursor).
-- Tiles: Talk, Now playing (+controls), Focus 25:00, Next event, Approvals, This PC, Mail.
-  Chat tab: last exchange + typed question (takes focus only while typing).
-- Modes: Always / Only on hover / Off.
+- **12 customizable tiles** (AI Chat, Talk, Music with source-aware WinRT detection for Apple Music / Spotify / YouTube / Cinema, Focus 25:00, Next Up, This PC, Screen, Clipboard, Notifications, Tasks, Modes, Shortcuts) + Chat drawer tab.
+- Modes: Always / Only on hover / Off, plus `CINEMA_QUIET_ENABLED` calm behavior on video playback.
 
 **Voice**
-- Hold the talk key (any key except Esc/Enter/Backspace/Tab, or Middle/Mouse 4/Mouse 5).
-- 16 kHz mono via AudioWorklet → `/api/voice/transcribe` (Groq/OpenAI Whisper if keys, else
-  free Google STT) → `/api/chat` (`source: voice-mode`, `clientSpeech: true`) →
-  `/api/voice/speak` (edge-tts, free) → played with live level. Pressing again interrupts.
+- Hold the talk key (`Mouse 5`, `Mouse 4`, `Middle Mouse`, `F9`, or custom key via `uiohook-napi` + `koffi` Win32 `GetAsyncKeyState` `25ms` fallback poll and UIPI diagnostics).
+- Native-rate `AudioContext` -> `16 kHz` mono PCM (`pcmUtils.ts`) -> `/api/voice/transcribe` (Groq/OpenAI Whisper or hosted `kalki-cloud` or free Google STT) -> `/api/chat` (`source: voice-mode`, `clientSpeech: true`) -> `/api/voice/speak` (`edge-tts` / Electronic DSP) -> played with live level. Pressing again interrupts (`interrupt()`).
 
 **First run (pet-led)** hello → name → persona → talk key (captured live) → try it → done.
 No API keys asked. Replay from Settings → "Meet the pet again".
@@ -464,6 +444,10 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Hardware / Radios / Display & Desktop Cat Companion (`app/{hardware_detect.py,antivirus.py,persona.py,api_app.py,server.py}`, `tools/generate_companion_3d.py`, `assets/companion/kalki_cat.glb`, `desktop/src/renderer/src/{pet/{Mascot.tsx,PetWindow.tsx},components/Companion3DPreview.tsx,pages/{HelpPage.tsx,Settings.tsx,SystemPage.tsx}}`):** Added worker-thread COM init/uninit, `Win32_Processor`, display metrics, WMI + `dxva2.dll` DDC/CI brightness (`get_brightness()` + `get_brightness_details()`), WinRT Bluetooth radios (`/api/system/bluetooth`), `/api/system/{capabilities,power}`, and `protection_state` (`protected`/`disabled`/`unavailable`); replaced the Sentinel robot artwork, wireframe, persona copy, and removed `kalki_sentinel.glb` in favor of the Midnight-Obsidian & Warm-Amber Desktop Cat (`Mascot` `.mk-cat-coat`, Holo-Cat `FuturisticCompanion`, 16-mesh/4-material `kalki_cat.glb`, and 8-pose `companion_atlas.png`) alongside Three.js `Riff3D`.
   - **GPT Astra Audit (#1–#5) & Cross-App / Web Reliability (`app/{db.py,scheduler_mod.py,workflows.py,routes_ecosystem.py,routes_memory.py,semantic_memory.py}`, `desktop/src/{main/{sync,account}.ts,renderer/src/{state/store.ts,components/*,pages/{RoutinesPage,MemoryPage,IntegrationsPage,ActivitiesPage,PlanPage,OnboardingPage}.tsx}}`, `web/{lib/{chatStore,memoryStore,quota,cloudAi,desktopAuth}.ts,app/api/desktop/ai/*/route.ts}`):** Added DB migration `8` (`last_run_key`, index, `routine_schedule_claims`), strict schedule/prefix validation rejecting `99:99`/`24:00`/`nonsense 09:00` (`400`), atomic SQLite occurrence claims preventing same-minute/DST duplicate runs, wired `manual` (`/api/routines/schedules/run`), `voice`, and `app_open` triggers, surfaced DB persistence errors (`500`, `historyPersisted`/`persistError`), fixed `semantic_memory.update_memory` persistence ordering, per-account `sync-mem-owners.json` isolation, offline `pendingProfilePatch` queue, UI error/Retry banners & delete confirmations, single-use `redeemedCodes` exchange, UTC `recordTokens` upserts, `20s` SSE idle timeout, and `web/` decrypt-failure `503` protection so unreadable ciphertext never returns `deleted: true`.
   - **Verification & `v2.0.0-beta.10` Packaging (`desktop/package{,-lock}.json`, `app/build_tools/file_version_info.txt`, `desktop/dist/`):** Verified `.venv\Scripts\python.exe -m pytest --tb=short` (`717 passed, 1 skipped` in `tests/test_security_checkup.py`), `npm --prefix desktop run typecheck` (exit `0`), `npm --prefix desktop test` (`10 passed, 0 failed`: `6` `rageLockLogic.test.ts` + `4` `voiceAndHotkey.test.ts`), `web` TypeScript `tsc --noEmit` (exit `0`), `npm --prefix web run lint` (`0` errors, `2` pre-existing warnings in `web/app/admin/AdminClient.tsx`), live compiled `KALKI_Server.exe` checks (`/api/media/now_json`, `/api/system/capabilities`, `/api/system/bluetooth`, `/api/routines/schedules`), headless Playwright visual captures, and Windows packaging (`KALKI-2.0.0-beta.10-win-x64.exe`, `.msi`, `.blockmap`, `latest.yml`, `SHA256SUMS.txt`; `0` `.map` files in `app.asar`, `@electron/fuses` locked, `koffi.node` + `uiohook_napi.node` unpacked). Live interactive microphone/Mouse 5 across elevated windows, physical DDC/CI & Bluetooth toggles, real `LockWorkStation()` session lock transitions, and multi-day physical soak remain owner QA verification items.
+
+- **Round 24 — Repository Cleanup & v2.0 Documentation Alignment (`2026-12-03`):**
+  - **Removed Obsolete Root & Legacy Clutter (`42` files):** Removed legacy v1.4/v1.5/v2.1 root markdown dumps (`DESIGN_RESEARCH.md`, `KALKI_COMPLETE_SYSTEM_DOCUMENTATION.md`, `KALKI_DESIGN_SYSTEM.md`, `KALKI_FRONTEND_ARCHITECTURE.md`, `KALKI_FRONTEND_CAPABILITY_MAP.md`), checked-in site zip archives (`KALKI_Website_Vercel.zip`, `marketing/KALKI_Website_Vercel.zip`), stale release artifacts (`releases.json`, `release_notes.md`, `showcase.html`), unused mockup/image assets (`design/kalki-v2.html`, `app/assets/kalki-eye-background.png`, `app/assets/pets/*.png`, `marketing/assets/mascot3d.js`), dead v1.4 `linux/` & `mac/` wrappers, and one-off Aug–Oct patch/probe/legacy build scripts under `tools/` & `app/build_tools/{package.json,DEMO_AND_POST.md}`.
+  - **Updated Active Docs, Legal Notices, SVGs & Version Sync:** Updated [README.md](README.md), [INSTALLATION_GUIDE.md](INSTALLATION_GUIDE.md), [TERMS.md](TERMS.md), [PRIVACY.md](PRIVACY.md), [CHANGES.md](CHANGES.md), `marketing/` (`kalki_pet_live.svg` & `kalki_hero_live.svg` Desktop Cat visuals, `index.html`, `CAPTIONS.md`, `LISTING.md`), `app/{version.py,config.example.py,core/updater.py,server.py,cybertools.py,SANDBOX.md,build_tools/{build_installer.py,build_msix.py,installer.iss}}`, `microsoft_store/{AppxManifest.xml,docs/*}`, `tests/{version_check.py,WINDOWS_ACCEPTANCE.md}`, `docs/ANTIGRAVITY_PROMPT.md`, and `.gitignore` (`.serena/`, `*.blend1`) to match `v2.0.0-beta.10`.
 
 ## 7. Next (in order, unless the owner says otherwise)
 

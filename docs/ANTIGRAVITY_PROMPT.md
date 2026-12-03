@@ -5,8 +5,7 @@ Copy everything below the line into Antigravity, opened on the folder `E:\KALKI-
 ---
 
 You are taking over development of **KALKI v2** in `E:\KALKI-main` (git branch
-`feat/phase-1-backend`, remote `github.com/Maher-Bhatt/KALKI`). Another AI agent (Claude Code)
-built everything so far and stopped at a planned handoff point. Continue from exactly there.
+`main`, remote `github.com/Maher-Bhatt/KALKI`). Read `docs/HANDBOOK.md` first for current status (`v2.0.0-beta.10`), architecture, and the ordered Next list. Continue cleanly from there.
 
 ## 0. Read first (in this order, before touching anything)
 1. `docs/HANDBOOK.md` — the single source of truth: architecture, design rules, behaviour

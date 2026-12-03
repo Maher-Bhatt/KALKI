@@ -1,70 +1,53 @@
 # KALKI Terms and Conditions
 
-**Version:** 2.0.0
-**Last updated:** August 26, 2026
+**Version:** 2.0.0-beta.10  
+**Last updated:** December 3, 2026
 
-These Terms and Conditions govern the installation and use of **KALKI**, a local-first desktop intelligence companion for Windows and Linux. KALKI can support personal productivity, research, development, accessibility, local system workflows, and authorized security testing. By installing, copying, or using KALKI, you agree to these terms. If you do not agree, do not install or use the software.
+These Terms and Conditions govern the installation and use of **KALKI**, a local-first AI desktop companion for Windows built on Electron and Python/FastAPI, together with its optional web account and cloud-sync portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
 
 ## 1. Responsible and Authorized Use
 
-You may use KALKI only for lawful purposes and only with systems, accounts, devices, networks, data, files, applications, and services that you own or are explicitly authorized to access. This requirement applies especially to cybersecurity, vulnerability research, OSINT, browser automation, code generation, system controls, file operations, clipboard access, screen reading, and any action involving a third-party service.
+You may use KALKI only for lawful purposes and only with systems, accounts, devices, networks, data, files, applications, and services that you own or are explicitly authorized to access. This requirement applies especially to cybersecurity check-ups, network diagnostics, clipboard handling, screen analysis, routine automation, system/power controls, and any action involving a third-party service.
 
-You must not use KALKI to bypass access controls, compromise systems, deploy malware, harass or surveil people, send unauthorized messages, exfiltrate information, damage data, violate privacy, or evade the rules of a platform or service. You are responsible for obtaining consent, maintaining authorization, respecting rate limits, and complying with all applicable laws and third-party terms.
+You must not use KALKI to bypass access controls, compromise systems, deploy malware, harass or surveil people, send unauthorized messages, exfiltrate information, damage data, violate privacy, or violate third-party platform terms.
 
-## 2. Local-First Operation and Data
+## 2. Local-First Operation, Account Sync & Backups
 
-KALKI is designed to keep its ordinary runtime data on the local device. Depending on the enabled features, local data may include configuration, memories, conversation history, productivity records, screen-time summaries, logs, backups, temporary files, and secure-vault material. Windows and Linux builds use the platform’s user-data location rather than relying on the install directory for normal mutable state.
+KALKI stores local settings, SQLite conversation history, semantic memories, tasks, notes, reminders, routine schedules, logs, and encrypted secrets (protected with Windows DPAPI and AES-256-GCM) inside `%APPDATA%\KALKI\` and `%APPDATA%\KALKI\desktop\`.
 
-KALKI does not guarantee that local data will never be lost. You are responsible for maintaining backups of information you consider important and for protecting your operating-system account, device, API keys, tokens, and vault passphrases. Do not place secrets in chat messages, source files, public repositories, screenshots, logs, or configuration templates.
+Signing in to an optional **KALKI Account** at `getkalki.xyz` enables encrypted cloud backup/sync across your linked devices (stored via Neon Postgres and authenticated via Clerk) and access to managed **KALKI Cloud AI** quota failover. KALKI does not guarantee against data loss caused by operating-system corruption, hardware failure, key loss, or external outages; maintain independent backups of important information.
 
-## 3. Optional Network and Third-Party Services
+## 3. Optional AI Providers and External Integrations
 
-Some features are optional and may send information to a provider when you enable and configure them. Depending on your configuration, these services may include AI providers, speech and text-to-speech providers, weather or location services, calendar and mail providers, media services, GitHub, Shodan, telemetry or error-reporting services, and other APIs integrated into KALKI.
+When you choose **KALKI Cloud AI** or configure your own external provider keys/integrations (such as Groq, Google Gemini, OpenAI, Anthropic Claude, Edge TTS, Google Calendar, Gmail, Spotify, Telegram, GitHub, or Shodan), prompts, transcripts, files, images, or metadata needed for that feature are transmitted to the relevant provider.
 
-Before enabling an integration, review the provider’s current terms, privacy policy, retention policy, pricing, and security practices. KALKI is not responsible for the availability, accuracy, security, processing, retention, or terms of a third-party service. A provider may receive prompts, files, audio, metadata, credentials, or other content necessary for the feature you choose to use.
+Review each provider's current terms, privacy policy, and pricing before enabling it. KALKI is not responsible for the uptime, accuracy, rate limits, retention, or billing of third-party services.
 
-## 4. Voice, Microphone, and Background Features
+## 4. Voice, Microphone, Media & Hardware Features
 
-Voice recognition, wake-word detection, microphone capture, speech synthesis, background operation, and automatic startup depend on the operating system, permissions, audio drivers, selected devices, network services, and optional packages. You are responsible for checking the active microphone, speaker, permissions, and privacy settings before use.
+Push-to-talk (`Mouse 5`, `F9`, or custom shortcuts), wake-word detection, microphone audio resampling, speaker synthesis, WinRT media session monitoring, WMI/DDC-CI display brightness, Bluetooth radio toggling, and Windows workstation lock/sleep controls depend on OS permissions, hardware drivers, and user configuration.
 
-Do not use voice or background features where recording or processing would be unlawful or where people have not provided appropriate notice or consent. KALKI may remain available in the system tray or continue selected background services when the interface is hidden, depending on your configuration.
+- Do not record audio or activate wake-word listening where doing so violates local notice or consent laws.
+- Hardware controls (display brightness, Bluetooth radio, workstation lock/sleep) affect the host PC directly; opt-in companion interactions such as **Rage Lock** include explicit safety gates, confirmation, and abort controls (`Escape`).
 
-## 5. System, File, Browser, and Security Actions
+## 5. Approvals, System Actions & Diagnostic Scope
 
-KALKI may open applications, read selected local context, access files you select, interact with browsers, control media, inspect system status, process clipboard content, run local utilities, and perform authorized security or diagnostic actions. These capabilities can affect data, accounts, devices, networks, and services.
+KALKI includes explicit confirmation prompts for consequential local, file, power, and external actions. Confirmation gates are safeguards, not infallible guarantees. Always inspect commands, targets, and generated code before approving or running them.
 
-Review the target, scope, permissions, generated code, commands, files, and expected outcome before approving or relying on an action. Confirmation prompts are safeguards, not guarantees. You remain responsible for every action performed through KALKI and for restoring or protecting any affected system or data.
+Security check-up results rely on local tools (including Windows Defender exit codes and diagnostic probes) and are informational only — not a substitute for dedicated endpoint management or professional security audits.
 
-## 6. Accuracy and Human Review
+## 6. AI Accuracy & Disclaimer
 
-KALKI may use automated models and external services. Its responses, classifications, summaries, translations, code, security findings, screen-time records, and recommendations may be incomplete, inaccurate, stale, or misleading. Do not rely on KALKI as the sole source for emergency decisions, medical care, legal advice, financial decisions, employment decisions, safety-critical operation, or professional security assurance.
+Generative AI outputs, translations, summaries, code snippets, routine plans, and security explanations may be inaccurate, incomplete, or outdated. Do not rely on KALKI for medical, legal, financial, emergency, or safety-critical decisions. You are encouraged to use the in-app feedback/report controls whenever you encounter harmful or incorrect outputs.
 
-Verify important information independently and obtain qualified human advice where appropriate. Generated code and security results must be reviewed and tested in a controlled environment before deployment or operational use.
+## 7. Distribution & Updates
 
-## 7. Updates and Distribution
+KALKI **v2.0.0-beta.10** is distributed via [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) (Windows `.exe`/`.msi` with `electron-updater`) and the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (where Store policies govern delivery and updates). Pre-release beta builds may change rapidly or contain rough edges on untested hardware configurations.
 
-KALKI may be distributed through a standalone executable, portable archive, Linux package, or Microsoft Store package. The current release identified by these terms is **v1.3.4**. Update behavior, if enabled, may check release metadata or download an update asset from a configured source. Review release notes and confirm the package identity and version before installing an update.
+## 8. License, No Warranty & Limitation of Liability
 
-Microsoft Store distribution, package signing, Store availability, and Store policies are controlled by Microsoft. KALKI’s local package validation does not replace Microsoft Partner Center review or Store certification.
+Use of KALKI is governed by the [LICENSE](LICENSE) EULA (`Copyright (c) 2026 Maher Hardik Bhatt`). **THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.** To the maximum extent permitted by applicable law, the author and contributors are not liable for any direct, indirect, incidental, special, or consequential damages, loss of data, downtime, or system/account impacts arising from use or misuse of KALKI.
 
-## 8. Security and Credential Responsibilities
+## 9. Updates to These Terms
 
-You are responsible for securing the device where KALKI runs, maintaining current operating-system protections, limiting permissions, protecting local runtime data, and rotating credentials if you suspect exposure. Never publish API tokens, OAuth secrets, vault files, private certificates, or personal runtime data. If you discover a security issue, report it privately to the project maintainer rather than publicly exposing sensitive details.
-
-## 9. Availability and Compatibility
-
-KALKI may be unavailable or incompatible with a particular operating-system version, Python/runtime environment, WebView implementation, graphics driver, microphone, speaker, browser, API, package, account, or hardware configuration. Background services, integrations, Store packages, installers, and generated files may fail or require manual recovery. No feature is guaranteed to operate continuously or without interruption.
-
-## 10. No Warranty and Limitation of Liability
-
-KALKI is provided under the MIT License and on an **“as is”** and **“as available”** basis, without warranties of any kind, express or implied, including warranties of fitness for a particular purpose, merchantability, accuracy, availability, non-infringement, or security.
-
-To the maximum extent permitted by law, the project contributors are not liable for loss of data, loss of access, service interruption, device or software damage, unauthorized disclosure, missed reminders, inaccurate output, security incidents, indirect loss, or any consequence arising from installation, configuration, operation, misuse, or reliance on KALKI.
-
-## 11. Changes to These Terms
-
-These terms may be revised with future releases or when the project’s capabilities or distribution methods change. The version and update date at the top identify the terms applicable to this release. Continued use of KALKI after updated terms are published indicates acceptance of the revised terms, to the extent permitted by applicable law.
-
-## 12. Contact and Project License
-
-KALKI remains subject to the project’s `LICENSE` file. For project-specific questions, consult the repository documentation and release notes. Do not include private credentials, personal data, or confidential logs when requesting assistance.
+These terms may be updated as KALKI evolves. Continued use after updated terms are published constitutes acceptance of the revised terms where permitted by law.

@@ -1,8 +1,28 @@
 # KALKI Change History
 
-## Unreleased (next: 1.6.0)
+## 2.0.0-beta.10 (2026-12-03)
 
-**New**
+**Core Fixes**
+- **Mouse 5 Push-to-Talk & Mic Pipeline (`desktop/`):** Fixed `interrupt(clearWant=false)` canceling active Mouse 5 holds in `voiceEngine.ts`, extracted 16 kHz PCM/WAV resampling into `pcmUtils.ts`, added muted sink keepalive, default-mic fallback, `probeMicrophone()`, `koffi` Win32 `GetAsyncKeyState` 25ms fallback poll, UIPI elevation check, `voice.diag()`, and Settings **Live Mic & Hook Diagnostics**.
+- **WinRT Media & Source-Aware Notch (`app/media_mod.py`, `desktop/`):** Bundled `winrt-Windows.*` packages into the PyInstaller sidecar, replaced the COM/asyncio deadlock with a single-worker `ThreadPoolExecutor` + `asyncio.run`, added `_select_best_session()` and source classification (`Apple Music`, `Spotify`, `YouTube`, `Cinema`), and styled `.notch-stage` with dynamic `openHeight`.
+- **Hardware, Radios & Display (`app/hardware_detect.py`, `app/antivirus.py`, `SystemPage.tsx`):** Added worker-thread COM init/uninit (`CPU`, `GPU`, display metrics), WMI + `dxva2.dll` DDC/CI display brightness controls, WinRT Bluetooth radio toggle (`/api/system/bluetooth`), `/api/system/{capabilities,power}`, and explicit antivirus `protection_state`.
+- **Desktop Cat Companion (`Mascot.tsx`, `kalki_cat.glb`, `Riff3D.tsx`):** Replaced remaining Pearl-White Sentinel Robot artwork, wireframe, copy, and `kalki_sentinel.glb` with the Midnight-Obsidian & Warm-Amber Desktop Cat (`kalki_cat.glb`, 8-pose sprite atlas, Three.js `riff.glb`).
+
+**Audit & Reliability Improvements**
+- **Routines & Schedules (`app/db.py`, `app/scheduler_mod.py`, `RoutinesPage.tsx`):** Added SQLite migration `8` (`last_run_key`, `routine_schedule_claims`), strict schedule format and prefix rejection (`400`), atomic occurrence claims preventing same-minute/DST duplicate runs, connected `manual` (`/api/routines/schedules/run`), `voice`, and `app_open` triggers, and surfaced DB errors cleanly (`500`).
+- **Memory, Sync & Web (`app/semantic_memory.py`, `desktop/src/main/{sync,account}.ts`, `web/`):** Ordered SQLite updates before RAM mutation, per-account `sync-mem-owners.json` isolation, offline `pendingProfilePatch` queue, UI error/Retry states, single-use desktop auth `redeemedCodes`, UTC quota upserts, `20s` SSE idle timeout, and `503` decrypt-failure protection preventing false delete flags.
+
+## 2.0.0-beta.1 – 2.0.0-beta.9 (2026-11-30 – 2026-12-03)
+
+- **Electron 45 + FastAPI Workstation:** Replaced PyWebView with an Electron 45 + React 19 + Vite 8 + Tailwind 4 Obsidian & Ember workstation backed by FastAPI + Uvicorn (`api_app.py`) and WebSocket `/ws/events` hub.
+- **KALKI Account & Cloud AI (`web/`, `getkalki.xyz`):** Added Clerk authentication (`kalki://` handoff), Neon Postgres E2EE chat/memory sync, hosted `kalki-cloud` inference failover with daily quotas, and closed-beta bug reporting with redacted diagnostics.
+- **12-Tile Dynamic Island Notch & Companion:** Built top-edge smoked-glass Notch (`12` customizable tiles, Focus timer, Now Playing, Next Up, This PC), hybrid RRF semantic memory, LM Studio & ComfyUI support, Electronic DSP voice synthesis, opt-in Rage Lock safety controls, and signed/fused Windows NSIS `.exe` + `.msi` packaging.
+
+---
+
+## Archive: 1.6.0-dev & 1.5.0 Legacy History
+
+**New (1.6.0-dev)**
 - **Deep research with citations.** "Research <topic>" in Ask plans several web searches, reads the best page from each of several sites (public addresses only) plus matching notes, and writes an answer where every claim cites a numbered source. KALKI builds the source list itself, so the links are always the pages it read; progress shows while it works. Page text is passed to the AI as untrusted evidence, never as instructions.
 - **Installable skills** in the open Agent Skills format (a folder with a SKILL.md). Add one from a GitHub link or by pasting it; you see the whole skill and a plain list of anything risky first, and skills that try to override KALKI are refused. Only written instructions are used: a skill's scripts are never run, and approvals still apply. Matching skills are added to a request automatically; turn each on or off in Settings → Skills. Three come built in: trip planner, email writer, study buddy.
 - **KALKI learns from you.** Thumbs up or down on any reply (with an optional note). Every five ratings KALKI turns them into short lessons it follows from then on; read, edit, add or delete them in Settings → Learning. Lessons about approvals, secrets or safety are discarded.
