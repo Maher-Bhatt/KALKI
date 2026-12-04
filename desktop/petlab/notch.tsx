@@ -1,0 +1,79 @@
+// Dev-only: the notch with a stub bridge, so each state can be seen in a browser.
+// `npm --prefix desktop run petlab`, then open /notch.html
+import './lab.css'
+import { createRoot } from 'react-dom/client'
+
+type Fn = (...a: unknown[]) => unknown
+const subs: Record<string, Fn[]> = {}
+const on = (name: string) => (cb: Fn) => { (subs[name] ||= []).push(cb); return () => undefined }
+const emit = (name: string, v: unknown) => (subs[name] || []).forEach((cb) => cb(v))
+
+let prefs: Record<string, unknown> = { notchMode: 'always', sounds: false, petVisible: true, theme: 'dark', notchDeckTiles: [] }
+// A tiny warm gradient "album cover" as a data URL so the artwork tint can be sampled.
+const cover = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64
+  const g = c.getContext('2d')!; const gr = g.createLinearGradient(0, 0, 64, 64)
+  gr.addColorStop(0, '#2b1d5c'); gr.addColorStop(0.5, '#c2417a'); gr.addColorStop(1, '#f2a65a')
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c.toDataURL()
+})()
+let media: Record<string, unknown> = { status: 'NoMedia', title: '', artist: '', thumbnail: null, source: '' }
+const status = { cpu: 23, ram: 61, pendingApprovals: 0, focus: { active: false }, todayEvents: [], gcalConfigured: false, listenerOnline: true }
+
+const respond = (path: string) => {
+  if (path.startsWith('/api/status')) return { ok: true, data: status }
+  if (path.startsWith('/api/media/now_json')) return { ok: true, data: media }
+  if (path.startsWith('/api/tasks/list')) return { ok: true, data: { tasks: [{ id: '1', text: 'Finish physics notes' }] } }
+  return { ok: false, data: {} }
+}
+const noop: Fn = () => undefined
+// Anything not stubbed: callable, and the result works both as an unsubscribe function and as a
+// promise of a failed response.
+const settled = (): unknown => Object.assign(() => undefined, { then: (res: Fn) => res({ ok: false, data: {} }) })
+const fallback = (): unknown => new Proxy(noop, {
+  get: (_t, k) => (k === 'then' ? undefined : fallback()),
+  apply: () => settled(),
+})
+const loose = <T extends object>(o: T): T => new Proxy(o, { get: (t, k) => (k in t ? t[k as keyof T] : fallback()) })
+const bridge = {
+  prefs: loose({ get: () => Promise.resolve(prefs), set: (p: Record<string, unknown>) => { prefs = { ...prefs, ...p }; emit('prefs', prefs); return Promise.resolve(prefs) }, onChange: on('prefs') }),
+  voice: loose({ onState: on('voice'), toggle: noop, stop: noop }),
+  events: loose({ on: on('events') }),
+  notch: loose({ onPreview: on('preview'), onCursorOut: on('cursorOut'), open: noop }),
+  guide: loose({ onState: on('guide'), getState: () => Promise.resolve({ active: false }) }),
+  overlay: loose({ report: noop, lock: noop, focus: noop, hits: noop }),
+  sidecar: () => Promise.resolve({ phase: 'ready', port: 1, owned: true, detail: '' }),
+  onSidecar: on('sidecar'),
+  get: (p: string) => Promise.resolve(respond(p)),
+  post: (p: string) => Promise.resolve(respond(p)),
+  clipboard: loose({ read: () => Promise.resolve('Copied text sample') }),
+}
+;(window as unknown as { kalki: unknown }).kalki = new Proxy(bridge, { get: (t, k) => (k in t ? t[k as keyof typeof t] : fallback()) })
+
+const { NotchWindow } = await import('@/notch/NotchWindow')
+createRoot(document.getElementById('root')!).render(<NotchWindow />)
+
+let levelTimer: ReturnType<typeof setInterval> | undefined
+const voice = (phase: string, extra: Record<string, unknown> = {}) => {
+  clearInterval(levelTimer)
+  const send = () => emit('voice', { phase, level: 0.25 + Math.random() * 0.7, heard: 'what is the weather', reply: phase === 'speaking' ? 'It is 24 degrees and clear, perfect golden hour light.' : '', error: '', ...extra })
+  send()
+  if (phase === 'listening' || phase === 'speaking') levelTimer = setInterval(send, 110)
+}
+const actions: Record<string, () => void> = {
+  Open: () => emit('preview', { open: true, tab: 'grid' }),
+  Close: () => emit('preview', { open: false }),
+  Idle: () => { voice('idle'); media = { status: 'NoMedia', title: '' }; emit('events', { type: 'music', data: { status: 'NoMedia', title: '' } }) },
+  Music: () => { media = { status: 'Playing', title: 'Golden Hour', artist: 'JVKE', thumbnail: cover, source: 'Spotify', mediaKind: 'audio' }; emit('events', { type: 'music', data: media }) },
+  'Music no art': () => { media = { status: 'Playing', title: 'Night Drive', artist: 'Lo-fi', thumbnail: null, source: 'YouTube Music', mediaKind: 'audio' }; emit('events', { type: 'music', data: media }) },
+  Listening: () => voice('listening'),
+  Thinking: () => voice('thinking'),
+  Speaking: () => voice('speaking'),
+  Error: () => voice('error', { error: 'Mic not found' }),
+  Notice: () => emit('events', { type: 'reminder', data: { title: 'Stand up and stretch' } }),
+  Docked: () => bridge.prefs.set({ petDocked: !prefs.petDocked }),
+}
+const bar = document.getElementById('controls')!
+for (const [name, fn] of Object.entries(actions)) {
+  const b = document.createElement('button'); b.textContent = name; b.onclick = fn; bar.appendChild(b)
+}
+;(window as unknown as { lab: unknown }).lab = actions

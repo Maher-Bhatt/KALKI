@@ -8,6 +8,7 @@
  *   6. privacy   — Privacy & Security (Permissions & Safety, Data Retention & Screen Time, Real-Time Shields link)
  *   7. account   — Account, Backups & Diagnostics (Account & Cloud Sync, Full Profile Backup/Restore, JSON Export/Import, Cache, Reset, Diagnostics)
  */
+import { ACCENTS } from '@/lib/theme'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
   Archive, Bell, Bot, CheckCircle2, ChevronDown, ChevronRight, Download,
@@ -69,20 +70,6 @@ const BRIEFING_SECTIONS: Array<[string, string]> = [
   ['sites', 'Watched Sites'],
   ['screen_time', 'Screen Time'],
   ['weather', 'Weather'],
-]
-
-const THEME_PRESETS: Array<{
-  name: string
-  primary: string
-  peacock: string
-  indigo: string
-  saffron: string
-}> = [
-  { name: 'Obsidian K', primary: '#b6553f', peacock: '#1c6d70', indigo: '#263a63', saffron: '#db7d37' },
-  { name: 'Ember Slate', primary: '#f97316', peacock: '#14b8a6', indigo: '#1e293b', saffron: '#f59e0b' },
-  { name: 'Peacock Dusk', primary: '#0ea5e9', peacock: '#1c6d70', indigo: '#1e3a5f', saffron: '#f97316' },
-  { name: 'Indigo Night', primary: '#6366f1', peacock: '#06b6d4', indigo: '#263a63', saffron: '#f59e0b' },
-  { name: 'Saffron Dawn', primary: '#db7d37', peacock: '#0d9488', indigo: '#312e81', saffron: '#eab308' },
 ]
 
 
@@ -906,74 +893,37 @@ export function SettingsPage() {
                   }}
                 />
               </Row>
-              <Row title="Theme preset" hint="Select a curated accent palette or customize individual swatch tokens below.">
-                <select
-                  aria-label="Theme preset"
-                  value={String(values.THEME_PRESET || 'Obsidian K')}
-                  onChange={(e) => {
-                    const presetName = e.target.value
-                    const found = THEME_PRESETS.find((p) => p.name === presetName)
-                    if (found) {
-                      void save({
-                        THEME_PRESET: found.name,
-                        THEME_PRIMARY: found.primary,
-                        THEME_PEACOCK: found.peacock,
-                        THEME_INDIGO: found.indigo,
-                        THEME_SAFFRON: found.saffron,
-                      }, `Preset: ${found.name}`)
-                    } else {
-                      void save({ THEME_PRESET: presetName }, 'Preset saved')
-                    }
-                  }}
-                  className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
-                >
-                  {THEME_PRESETS.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
-                </select>
-              </Row>
-              <Row title="Accent palette tokens" hint="Primary, Peacock, Indigo, and Saffron filament colors.">
-                <div className="flex items-center gap-3">
-                  {([
-                    ['THEME_PRIMARY', 'Primary', '#b6553f'],
-                    ['THEME_PEACOCK', 'Peacock', '#1c6d70'],
-                    ['THEME_INDIGO', 'Indigo', '#263a63'],
-                    ['THEME_SAFFRON', 'Saffron', '#db7d37'],
-                  ] as const).map(([key, label, def]) => (
-                    <label key={key} className="flex flex-col items-center gap-1 text-[10px] text-mut">
-                      <input
-                        type="color"
-                        aria-label={`${label} color`}
-                        value={String(values[key] || def)}
-                        onChange={(e) => void save({ [key]: e.target.value }, `${label} color saved`)}
-                        className="size-7 cursor-pointer rounded-md border border-line bg-transparent p-0.5"
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
+              <Row title="Accent colour" hint="Golden hour is the default. The colour is used for buttons, highlights and the sidebar.">
+                <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Accent colour">
+                  {ACCENTS.map((a) => {
+                    const on = (prefs.accent ?? '') === a.id
+                    return (
+                      <button
+                        key={a.name}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        title={a.name}
+                        aria-label={a.name}
+                        onClick={() => void setPref({ accent: a.id }, `Accent: ${a.name}`)}
+                        className={`kl-btn-press grid size-7 place-items-center rounded-full ring-offset-2 ring-offset-[var(--color-panel)] ${on ? 'ring-2 ring-[var(--color-text)]' : 'ring-1 ring-line hover:ring-lst'}`}
+                        style={{ background: `radial-gradient(circle at 35% 30%, #fff6e6 0%, ${a.hex} 55%, ${a.hex} 100%)` }}
+                      >
+                        {on && <span className="size-1.5 rounded-full bg-[#1a1008]/70" aria-hidden="true" />}
+                      </button>
+                    )
+                  })}
+                  <label className="ml-1 flex items-center gap-1.5 text-[11px] text-mut" title="Custom colour">
+                    <input
+                      type="color"
+                      aria-label="Custom accent colour"
+                      value={prefs.accent || '#f0a24f'}
+                      onChange={(e) => void setPref({ accent: e.target.value }, 'Accent saved')}
+                      className="size-7 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
+                    />
+                    Custom
+                  </label>
                 </div>
-              </Row>
-              <Row title="Motion intensity" hint="Controls UI animation cadence (25% reduced motion to 100% fluid).">
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={0.25}
-                    max={1}
-                    step={0.05}
-                    aria-label="Motion intensity"
-                    value={Number(values.THEME_MOTION ?? 0.78)}
-                    onChange={(e) => void save({ THEME_MOTION: Number(e.target.value) }, 'Motion intensity saved')}
-                    className="w-32 accent-[var(--color-fil)]"
-                  />
-                  <span className="w-11 text-right font-mono text-[12px] text-t2">
-                    {Math.round(Number(values.THEME_MOTION ?? 0.78) * 100)}%
-                  </span>
-                </div>
-              </Row>
-              <Row title="Ambient filament glow" hint="Controls subtle ember presence glow on surfaces at rest.">
-                <Toggle
-                  label="Ambient filament glow"
-                  on={values.THEME_GLOW !== false}
-                  onChange={(v) => void save({ THEME_GLOW: v })}
-                />
               </Row>
             </Group>
 

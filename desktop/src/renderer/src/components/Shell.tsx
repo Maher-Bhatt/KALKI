@@ -353,7 +353,7 @@ export function Shell({
             {user?.imageUrl
               ? <img src={user.imageUrl} alt="" className="size-8 shrink-0 rounded-full object-cover" />
               : (
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f97316] to-[#ea580c] font-mono text-[12px] font-bold text-on-fil">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#ffd59a] to-fil font-mono text-[12px] font-bold text-on-fil">
                   {(name || 'K').slice(0, 1).toUpperCase()}
                 </span>
               )}

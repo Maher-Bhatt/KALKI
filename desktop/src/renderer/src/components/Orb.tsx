@@ -8,7 +8,7 @@
 import { useEffect, useRef } from 'react'
 import type { VoicePhase } from '@/lib/voicePhase'
 
-const AMBER = [249, 115, 22]
+const AMBER = [240, 162, 79]
 const CHAMPAGNE = [253, 186, 116]
 const OBSIDIAN_CORE = '#08090c'
 

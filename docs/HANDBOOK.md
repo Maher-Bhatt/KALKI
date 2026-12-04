@@ -74,10 +74,10 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 
 ## 3. Design language
 
-- **Surfaces:** Obsidian near-black (`#07080a` / `#090a0d` / `#111318`) with crisp `1 px` hairlines and warm Ember Orange (`#f97316` / `#ea580c`) + sky-blue telemetry (`#38bdf8`) calibration (`desktop/src/renderer/src/styles.css`).
+- **Surfaces ("golden hour"):** warm charcoal (`#0c0a09` / `#12100d` / `#1a1613`), hairlines `#2a2420`, champagne type (`#f8efe2`), low-sun gold accent (`#f0a24f`, `--accent-rgb`), sage ok, soft gold warn, coral danger, dusk lavender for "thinking". Light theme is warm porcelain with a deeper gold. The accent is a user pref (`prefs.accent`, Settings > Appearance, `lib/theme.ts`); never hardcode the old ember `#f97316`. Notch palette tokens live at the top of `notch/notch.css` (`--gh-*`); music tints from the album art (`--art`).
 - **Type:** Segoe UI Variable (UI), Cascadia Mono / JetBrains Mono for metrics and section labels.
 - **Layout grammar:** settings and lists are hairline-ruled rows (label + hint left, control right). Notch tiles are 12 compact cards in a 4-row dynamic smoked-glass panel (`NotchWindow.tsx`).
-- **Motion:** purposeful and short; everything respects `prefers-reduced-motion` and pauses when docked/hidden/locked/Cinema Quiet.
+- **Motion:** spring curves (`--spring-pop`, `--spring-soft`, notch `--spring-open/close` as CSS `linear()`): open with a small overshoot, close with none, blur-morph between states. Preview the notch states at `npm --prefix desktop run petlab` → `/notch.html`. Purposeful and short; everything respects `prefers-reduced-motion` and pauses when docked/hidden/locked/Cinema Quiet.
 - **Companion (Bolt):** an original flat 2D robot with bold outlines (`pet/Bolt.tsx`): cream shell, orange accents, a face screen whose eyes change shape per mood, springy antenna, 44 animated poses with props. `Mascot.tsx` holds only the shared `Pose` list and the holographic `FuturisticCompanion`. Preview every pose with `npm --prefix desktop run petlab`. Never reuse another product's character.
 - **Glass:** main window uses Windows 11 acrylic (`backgroundMaterial`); transparent overlays (`NotchWindow`, `PetWindow`) use smoked-glass gradients and lit borders.
 - **Sound:** synthesised procedurally in `sfx.ts`, capped under sound governor controls, never copied audio files.
@@ -156,6 +156,8 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **Golden-hour look + notch motion (2026-12-04, branch `feat/golden-hour-ui`):** One warm palette across the app and notch (no more per-app green/red/blue in the notch). The notch springs open with slight overshoot, folds back without dipping, blur-morphs between resting states, staggers tiles, glows with the live voice level, and tints the music pill/EQ/disc from the album art (sampled on a canvas, per-app tint fallback). Settings > Appearance now has a working accent picker (`prefs.accent`); the old theme preset / colour tokens / motion intensity / filament glow rows were removed because nothing read them. Notch lab with a stub bridge: `petlab/notch.html`. Verified: typecheck, desktop tests, pytest, notch states and frame-sampled open/close in the lab. Not yet seen on the physical desktop. Research list: `docs/upgrade/UPGRADE_LIST_2026-12.md`.
 
 - **Native voices per language + undock drag fix (2026-12-04):** `app/locale_voices.py` lists free Microsoft neural voices (Edge read-aloud, no key) native to every KALKI language: en-IN, en-GB, Hindi, Hinglish (multilingual voices), Spanish (Spain + Mexico), French, German, Japanese, plus Dutch (nl-NL/nl-BE) ready for when Dutch becomes an app language. Every catalog voice maps to the same-gender native voice, so a German reply is never read in an American accent; Settings > Voice has a "Voice for <language>" picker (remembered per language in `data/locale_voices.json`, API `POST /api/tts/language_voice`). All 28 voices were synthesized live; `en-US-AndrewMultilingualNeural` returns no audio upstream and is excluded. Fixed: the pet couldn't be dragged after being pulled out of the notch (dock cleared its hit rects in main). Offline voices (Piper) remain the previous agent's uncommitted WIP.
 
@@ -487,6 +489,7 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
+- **Upgrade list:** work through `docs/upgrade/UPGRADE_LIST_2026-12.md` (music seek/lyrics/library and tested voice commands first).
 - **Physical QA on `v2.0.0-beta.13`:** Test auto-update from `beta.12` -> `beta.13`, install and run `KALKI-2.0.0-beta.13-win-x64.exe` / `.msix`, verify Bolt drag/dock/undock re-drag, music dancing, 2+ min corner nap, natural `"shut down"`/`"yes"`/`"cancel"` flow, German/Hindi native voice switching, physical mixed-DPI Notch click-through, and live Windows Defender EICAR matrix (`AUDIT_2026-12-04.md`).
 
 - **Bolt companion:** run physical Windows drag/dock, music dance with Spotify/Apple Music/YouTube, corner nap after 2 min idle, rage lock (and lock-then-sleep), multi-monitor and quiet-state soak. Tune poses in `npm --prefix desktop run petlab`.
