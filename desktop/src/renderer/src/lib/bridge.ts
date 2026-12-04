@@ -87,6 +87,7 @@ export interface Prefs {
   accent?: string
   petName?: string
   cloudSync?: boolean
+  lyrics?: boolean
   voiceTexture?: 'natural' | 'electronic'
   cinemaQuietEnabled?: boolean
   focusDndEnabled?: boolean

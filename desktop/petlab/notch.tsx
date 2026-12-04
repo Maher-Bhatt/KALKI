@@ -22,6 +22,8 @@ const status = { cpu: 23, ram: 61, pendingApprovals: 0, focus: { active: false }
 const respond = (path: string) => {
   if (path.startsWith('/api/status')) return { ok: true, data: status }
   if (path.startsWith('/api/media/now_json')) return { ok: true, data: media }
+  if (path.startsWith('/api/media/lyrics')) return { ok: true, data: { synced: Array.from({ length: 40 }, (_, i) => ({ t: i * 3, line: `Golden light, line ${i + 1} of the chorus` })) } }
+  if (path.startsWith('/api/media/seek')) return { ok: true, data: { ok: true } }
   if (path.startsWith('/api/tasks/list')) return { ok: true, data: { tasks: [{ id: '1', text: 'Finish physics notes' }] } }
   return { ok: false, data: {} }
 }
@@ -63,7 +65,7 @@ const actions: Record<string, () => void> = {
   Open: () => emit('preview', { open: true, tab: 'grid' }),
   Close: () => emit('preview', { open: false }),
   Idle: () => { voice('idle'); media = { status: 'NoMedia', title: '' }; emit('events', { type: 'music', data: { status: 'NoMedia', title: '' } }) },
-  Music: () => { media = { status: 'Playing', title: 'Golden Hour', artist: 'JVKE', thumbnail: cover, source: 'Spotify', mediaKind: 'audio' }; emit('events', { type: 'music', data: media }) },
+  Music: () => { media = { status: 'Playing', title: 'Golden Hour', artist: 'JVKE', thumbnail: cover, source: 'Spotify', mediaKind: 'audio', position: 31, duration: 209 }; emit('events', { type: 'music', data: media }) },
   'Music no art': () => { media = { status: 'Playing', title: 'Night Drive', artist: 'Lo-fi', thumbnail: null, source: 'YouTube Music', mediaKind: 'audio' }; emit('events', { type: 'music', data: media }) },
   Listening: () => voice('listening'),
   Thinking: () => voice('thinking'),

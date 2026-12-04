@@ -223,6 +223,24 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
         return JSONResponse({"ok": True, "language": locale_voices.language_key(lang), "voice": voice})
 
+    @app.post("/api/media/seek")
+    async def media_seek(request: Request) -> JSONResponse:
+        """Jump the playing track to {"position": seconds}."""
+        try:
+            body = json.loads((await request.body()).decode("utf-8") or "{}")
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "request body must be a JSON object"}, status_code=400)
+        ok = await anyio.to_thread.run_sync(legacy_server.media_mod.seek, body.get("position"))
+        return JSONResponse({"ok": bool(ok), **({} if ok else {"error": "This player doesn't allow seeking."})})
+
+    @app.get("/api/media/lyrics")
+    async def media_lyrics(title: str = "", artist: str = "", duration: float = 0.0) -> Dict[str, Any]:
+        """Synced lyrics for a track (LRCLIB, cached locally)."""
+        import lyrics
+        return await anyio.to_thread.run_sync(lyrics.get, title, artist, duration)
+
     @app.post("/api/voice/speak_raw")
     async def voice_speak_raw(request: Request) -> Response:
         raw = await request.body()

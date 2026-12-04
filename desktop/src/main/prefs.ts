@@ -66,6 +66,8 @@ export interface Prefs {
   petName: string
   /** Mirror chats and memories to the signed-in account. Off keeps everything on this PC. */
   cloudSync: boolean
+  /** Show synced lyrics (looked up on lrclib.net by title and artist) in the notch. */
+  lyrics: boolean
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -116,6 +118,7 @@ const DEFAULTS: Prefs = {
   accent: '',
   petName: '',
   cloudSync: true,
+  lyrics: true,
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -197,6 +200,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
   if (typeof v.petName === 'string') out.petName = v.petName.replace(/[ -<>]/g, '').trim().slice(0, 40)
   if (typeof v.cloudSync === 'boolean') out.cloudSync = v.cloudSync
+  if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics
   if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled

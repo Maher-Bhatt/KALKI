@@ -28,7 +28,10 @@ interface NowPlaying {
   appId?: string
   mediaKind?: 'audio' | 'video' | 'cinema' | 'unknown'
   confidence?: 'high' | 'medium' | 'low'
+  position?: number
+  duration?: number
 }
+interface LyricRow { t: number; line: string }
 interface ApprovalItem { id: string; description: string }
 interface TaskItem { id: string; text: string; done?: boolean }
 interface AlertItem {
@@ -271,6 +274,10 @@ export function NotchWindow() {
   const [activeMode, setActiveMode] = useState<string | null>(null)
   const [restarting, setRestarting] = useState(false)
   const [focusSec, setFocusSec] = useState(0)
+  const [clock, setClock] = useState(() => Date.now())
+  const [lyricRows, setLyricRows] = useState<LyricRow[]>([])
+  const [seekDraft, setSeekDraft] = useState<number | null>(null)
+  const mediaAt = useRef(Date.now())
   const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastBurstAt = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -472,7 +479,7 @@ export function NotchWindow() {
         open ? kalki().post<{ tasks?: TaskItem[] }>('/api/tasks/list', {}) : Promise.resolve({ ok: false, data: {} as { tasks?: TaskItem[] } }),
         open ? kalki().get<{ alerts?: AlertItem[] }>('/api/alerts/list?limit=50') : Promise.resolve({ ok: false, data: null as { alerts?: AlertItem[] } | null }),
       ])
-      if (!stop && mRes.ok) setMedia(mRes.data)
+      if (!stop && mRes.ok) { mediaAt.current = Date.now(); setMedia(mRes.data) }
       if (!stop && aRes.ok && Array.isArray(aRes.data?.pending)) setApprovals(aRes.data.pending)
       if (!stop && tRes.ok && Array.isArray(tRes.data?.tasks)) setTasks(tRes.data.tasks.filter((t) => !t.done))
       if (!stop && alRes.ok && Array.isArray(alRes.data?.alerts)) {
@@ -623,9 +630,22 @@ export function NotchWindow() {
     setRestarting(false)
   }
 
-  const refreshMedia = () => void kalki().get<NowPlaying>('/api/media/now_json').then((r) => { if (r.ok) setMedia(r.data) })
+  const refreshMedia = () => void kalki().get<NowPlaying>('/api/media/now_json').then((r) => { if (r.ok) { mediaAt.current = Date.now(); setMedia(r.data) } })
+  const commitSeek = (to: number) => {
+    setSeekDraft(null)
+    void kalki().post<{ ok?: boolean; error?: string }>('/api/media/seek', { position: Math.round(to) }).then((r) => {
+      if (r.ok && r.data?.ok) refreshMedia()
+      else scheduleNormalize(r.data?.error || "This player doesn't allow seeking.")
+    })
+  }
 
   const isMusicPlaying = media?.status === 'Playing' && !!media.title && media.title !== 'Nothing playing'
+  const duration = Math.max(0, Number(media?.duration) || 0)
+  const elapsed = media?.status === 'Playing' ? (clock - mediaAt.current) / 1000 : 0
+  const position = Math.min(duration || Infinity, Math.max(0, (Number(media?.position) || 0) + elapsed))
+  const canSeek = isMusicPlaying && duration > 1 && media?.mediaKind !== 'cinema'
+  let lyricLine = ''
+  for (const row of lyricRows) { if (row.t <= position + 0.25) lyricLine = row.line; else break }
   const showRibbon = live || !!replyRibbon
   const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !docked && !status?.focus?.active
   const rest = showRibbon
@@ -652,6 +672,28 @@ export function NotchWindow() {
         ? Math.min(PANEL.height, computeDeckHeight(visibleTiles) + 52)
         : computeDeckHeight(visibleTiles)
   const size = open ? { width: PANEL.width, height: openHeight } : rest
+
+  // The position ticks locally between polls so the bar and lyrics move smoothly.
+  useEffect(() => {
+    if (!isMusicPlaying) return
+    const id = setInterval(() => setClock(Date.now()), open ? 250 : 500)
+    return () => clearInterval(id)
+  }, [isMusicPlaying, open])
+
+  const lyricsOn = prefs?.lyrics !== false
+  const lyricKey = isMusicPlaying && lyricsOn && media?.mediaKind !== 'cinema' && media?.mediaKind !== 'video'
+    ? `${media?.title} ${media?.artist}` : ''
+  useEffect(() => {
+    setLyricRows([])
+    if (!lyricKey || !media) return
+    let alive = true
+    const q = new URLSearchParams({ title: media.title, artist: media.artist || '', duration: String(Math.round(Number(media.duration) || 0)) })
+    void kalki().get<{ synced?: LyricRow[] }>(`/api/media/lyrics?${q}`).then((r) => {
+      if (alive && r.ok && Array.isArray(r.data?.synced)) setLyricRows(r.data.synced)
+    })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lyricKey])
 
   useEffect(() => {
     kalki().notch.open(open ? { open: true, width: PANEL.width, height: openHeight } : { open: false })
@@ -713,7 +755,9 @@ export function NotchWindow() {
                   )}
                 </div>
                 <p key={media?.title || 'none'} className="notch-track-enter m-0 truncate text-[12px] font-semibold leading-tight text-white">{playing ? media.title : 'Nothing playing'}</p>
-                <p className="m-0 truncate text-[10.5px] leading-tight text-white/55">{playing ? (media.artist || 'Ready') : 'Open Music or hit Play'}</p>
+                {lyricLine
+                  ? <p key={lyricLine} className="notch-lyric m-0 truncate text-[10.5px] italic leading-tight text-[#ffe6bf]/90">{lyricLine}</p>
+                  : <p className="m-0 truncate text-[10.5px] leading-tight text-white/55">{playing ? (media.artist || 'Ready') : 'Open Music or hit Play'}</p>}
               </div>
               <div className="relative flex shrink-0 items-center gap-0.5">
                 <IconButton label="Previous" onClick={() => void kalki().post('/api/media/prev', {}).then(refreshMedia)}><SkipBack size={10} /></IconButton>
@@ -724,7 +768,25 @@ export function NotchWindow() {
                 <IconButton label="Next" onClick={() => void kalki().post('/api/media/next', {}).then(refreshMedia)}><SkipForward size={10} /></IconButton>
               </div>
             </div>
-            {isMusicPlaying && media?.mediaKind !== 'cinema' && (
+            {canSeek ? (
+              <div className="relative mt-1.5 flex items-center gap-1.5 font-mono text-[8.5px] tabular-nums text-white/50">
+                <span className="w-7 text-right">{formatSeconds(seekDraft ?? position)}</span>
+                <input
+                  type="range"
+                  aria-label="Seek"
+                  className="notch-seek min-w-0 flex-1"
+                  min={0}
+                  max={Math.round(duration)}
+                  step={1}
+                  value={Math.round(seekDraft ?? position)}
+                  style={{ '--fill': `${((seekDraft ?? position) / duration) * 100}%` } as React.CSSProperties}
+                  onChange={(e) => setSeekDraft(Number(e.target.value))}
+                  onPointerUp={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+                  onKeyUp={(e) => { if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') commitSeek(Number((e.target as HTMLInputElement).value)) }}
+                />
+                <span className="w-7">{formatSeconds(duration)}</span>
+              </div>
+            ) : isMusicPlaying && media?.mediaKind !== 'cinema' && (
               <div className="notch-wave-line mt-1.5" aria-hidden="true" />
             )}
           </Tile>
@@ -1034,7 +1096,7 @@ export function NotchWindow() {
                   <p className="m-0 truncate text-[8.5px] text-[#b3a796]">
                     {cinemaQuiet && media?.mediaKind === 'cinema'
                       ? `${media?.source || 'Cinema'} · Quiet`
-                      : media.artist || media.source || 'Media'}
+                      : lyricLine || media.artist || media.source || 'Media'}
                   </p>
                 </div>
                 {media?.mediaKind !== 'cinema' && (
