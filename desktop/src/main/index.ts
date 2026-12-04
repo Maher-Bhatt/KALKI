@@ -721,7 +721,9 @@ function dockPet(): void {
   dragLockUntil = 0
   hitState.pet.locked = false
   hitState.pet.catching = false
-  hitState.pet.rects = []
+  // Keep the last reported hit rects: the pet only re-reports when its layout changes, and
+  // docking doesn't change it. Clearing them left the undocked pet click-through (undraggable).
+  // A hidden window never catches clicks anyway.
   const pet = windows.pet
   if (pet && !pet.isDestroyed()) {
     pet.setIgnoreMouseEvents(true, { forward: true })
@@ -735,6 +737,7 @@ function undockPet(): void {
   const pet = windows.pet
   dragLockUntil = 0
   hitState.pet.locked = false
+  hitState.pet.catching = false
   applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
   if (!pet || pet.isDestroyed()) return
   const n = notchBounds()
