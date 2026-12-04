@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Mail, Minus, X } from 'lucide-react'
 import { kalki, type AccountState, type Provider } from '@/lib/bridge'
 import { BrandMark } from '@/components/BrandMark'
-import { Mascot } from '@/pet/Mascot'
+import { Bolt } from '@/pet/Bolt'
 import { play } from '@/audio/sfx'
 import '@/pet/pet.css'
 
@@ -77,7 +77,7 @@ export function AuthWindow() {
 
       <div className="flex flex-1 flex-col px-8 pb-8">
         <div className="flex flex-col items-center text-center">
-          <Mascot pose={waiting ? 'think' : 'wave'} size={96} />
+          <Bolt pose={waiting ? 'think' : 'wave'} size={96} />
           <h1 className="m-0 mt-3 font-display text-[22px] font-semibold text-text">
             {waiting ? 'Finish in your browser' : 'Sign in to KALKI'}
           </h1>

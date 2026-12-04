@@ -1225,7 +1225,7 @@ def _pick_fresh_greeting(candidates: list[str]) -> str:
 _LOCALE_POKE: Dict[str, Dict[str, Dict[str, list[str]]]] = {
     "hi-Latn": {
         "savage": {
-            "notice": ["Oye, haath sambhal ke!", "Whiskers chhedna band kar bhai."],
+            "notice": ["Oye, haath sambhal ke!", "Antenna chhedna band kar bhai."],
             "annoyed": ["Dimag kharab mat kar — click kahin aur maar.", "Ek aur poke aur main tere saare tabs band kar dunga."],
             "warning": ["Aakhri warning hai bhai — ek aur tap aur tera Windows lock!", "Limit cross mat kar, seedha lock maarta hoon!"],
             "hide": ["Chal nikal, 60 second break le raha hoon. Apna scene khud sambhal!"],
@@ -1310,7 +1310,7 @@ def pet_poke_reply(
             if mood == "savage"
             else [
                 "Welcome back. Think we can call a truce on the poking?",
-                "Unlocked cleanly — keep your hands off my whiskers now.",
+                "Unlocked cleanly — keep your hands off my antenna now.",
             ]
             if mood == "buddy"
             else ["Back online. Standing by.", "System unlocked. Keeping it calm."]
@@ -1338,7 +1338,7 @@ def pet_poke_reply(
 
     if act == "return":
         pool = (
-            ["Missed me already, or are your fingers still looking for trouble?", "Alright, I'm back. Touch the ears again and watch."]
+            ["Missed me already, or are your fingers still looking for trouble?", "Alright, I'm back. Touch the antenna again and watch."]
             if mood == "savage"
             else ["Okay, my timeout's over. Hands to yourself now.", "Back from my corner. We cool?"]
             if mood == "buddy"
@@ -1381,7 +1381,7 @@ def pet_poke_reply(
             if mood == "buddy"
             else [
                 f"Final warning. Stop poking now.{tail}",
-                f"Keep your hands off the whiskers.{tail}",
+                f"Keep your hands off the antenna.{tail}",
             ]
         )
         return {"ok": True, "mood": mood, "stage": stage_key, "hideSec": 0, "text": random.choice(pool)}
@@ -1390,17 +1390,17 @@ def pet_poke_reply(
         pool = (
             ["Knock it off before I roast your entire browser history.", "Stop poking me or your focus timer stays on forever."]
             if mood == "savage"
-            else ["Ow! Hey, stop poking me!", "Seriously, quit pulling my ears!"]
+            else ["Ow! Hey, stop poking me!", "Seriously, quit tugging my antenna!"]
             if mood == "buddy"
-            else ["Please stop poking me.", "Hands off the whiskers."]
+            else ["Please stop poking me.", "Hands off the antenna."]
         )
         return {"ok": True, "mood": mood, "stage": "annoyed", "hideSec": 0, "text": random.choice(pool)}
 
     pool = (
-        ["Hands off, chief.", "Watch the whiskers!", "Quit poking me like a laser toy."]
+        ["Hands off, chief.", "Watch the antenna!", "Quit poking me like a reset button."]
         if mood == "savage"
-        else ["Hey! Easy on the pokes!", "Ow — watch the tail!", "Personal space, please!"]
+        else ["Hey! Easy on the pokes!", "Ow — mind the paint job!", "Personal space, please!"]
         if mood == "buddy"
-        else ["Easy there.", "Watch the whiskers."]
+        else ["Easy there.", "Mind the antenna."]
     )
     return {"ok": True, "mood": mood, "stage": "notice", "hideSec": 0, "text": random.choice(pool)}

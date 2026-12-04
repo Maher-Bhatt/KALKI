@@ -85,14 +85,6 @@ const THEME_PRESETS: Array<{
   { name: 'Saffron Dawn', primary: '#db7d37', peacock: '#0d9488', indigo: '#312e81', saffron: '#eab308' },
 ]
 
-const PET_SPECIES_OPTIONS: Array<[string, string]> = [
-  ['gobi', 'Gobi (Chibi)'],
-  ['kittu', 'Kittu (Obsidian Cat)'],
-  ['byte', 'Byte (Pup)'],
-  ['draco', 'Draco (Dragon)'],
-  ['kitsu', 'Kitsu (Fox)'],
-  ['nova', 'Nova (Drone)'],
-]
 
 const ALERT_ROWS: Array<[string, string, string]> = [
   ['REMINDER', 'Reminders', 'Chime or speak when a scheduled reminder triggers'],
@@ -1724,7 +1716,7 @@ export function SettingsPage() {
             </Group>
 
             <Group title="Floating 3D Companion">
-              <Companion3DPreview accentColor={prefs.companionAccentColor || '#f97316'} />
+              <Companion3DPreview name={String(values.PET_NAME || '') || 'Bolt'} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
               <Row title="Launch floating desktop pet with KALKI" hint="Controls whether the floating companion opens automatically on startup.">
                 <Toggle
                   label="Enable desktop pet"
@@ -1735,35 +1727,25 @@ export function SettingsPage() {
                   }}
                 />
               </Row>
-              <Row title="Companion species" hint="Character identity used across companion dialogues and status.">
-                <select
-                  aria-label="Companion species"
-                  value={String(values.PET_SPECIES || 'kittu')}
-                  onChange={(e) => void save({ PET_SPECIES: e.target.value }, 'Companion species saved')}
-                  className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
-                >
-                  {PET_SPECIES_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </select>
-              </Row>
               <TextInputRow
                 title="Companion name"
                 hint="Custom name for your floating companion."
                 label="Companion name"
                 value={String(values.PET_NAME ?? '')}
-                placeholder="Riff"
+                placeholder="Bolt"
                 maxLength={40}
                 onCommit={(v) => void save({ PET_NAME: v }, 'Companion name saved')}
               />
-              <Row title="Appearance style" hint="Choose animated Obsidian Cat, luminous orb, futuristic Holo-Cat, or custom-accented cat.">
+              <Row title="Appearance style" hint="Bolt the robot, a glowing orb, the holographic companion, or Bolt with your own eye colour.">
                 <Segmented
                   label="Companion style"
                   value={prefs.companionStyle ?? (prefs.companionMode === 'orb' ? 'orb' : 'pet')}
-                  options={[['pet', 'Desktop Cat'], ['orb', 'Orb'], ['futuristic', 'Holo-Cat'], ['custom', 'Custom Cat']]}
+                  options={[['pet', 'Bolt'], ['orb', 'Orb'], ['futuristic', 'Holo'], ['custom', 'Bolt, my colour']]}
                   onChange={(v) => void setPref({ companionStyle: v, companionMode: v === 'orb' ? 'orb' : 'pet' }, 'Appearance updated')}
                 />
               </Row>
               {(prefs.companionStyle === 'futuristic' || prefs.companionStyle === 'custom') && (
-                <Row title="Companion accent colour" hint="Used for the Holo-Cat wireframe, chest visualizer & ambient glow.">
+                <Row title="Companion accent colour" hint="Bolt's eye colour, or the holographic companion's glow.">
                   <input
                     type="color"
                     aria-label="Companion accent colour"
@@ -1888,6 +1870,17 @@ export function SettingsPage() {
                   </Row>
                   <Row title="Countdown & safety guards" hint="Drag, active voice turns, Escape key, or the Cancel Lock button abort immediately.">
                     <span className="font-mono text-[12px] text-mut">Fixed 3s · Esc to abort</span>
+                  </Row>
+                  <Row title="When it snaps" hint="Lock only, or lock Windows and then put the PC to sleep.">
+                    <select
+                      aria-label="Rage action"
+                      value={prefs.rageLockAction ?? 'lock'}
+                      onChange={(e) => void setPref({ rageLockAction: e.target.value === 'sleep' ? 'sleep' : 'lock' }, 'Rage action updated')}
+                      className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                    >
+                      <option value="lock">Lock the PC</option>
+                      <option value="sleep">Lock, then sleep</option>
+                    </select>
                   </Row>
                   <Row title="Warning & glitch sound" hint="Play volume-capped feedback tones during escalation (respects global Sound toggle).">
                     <Toggle

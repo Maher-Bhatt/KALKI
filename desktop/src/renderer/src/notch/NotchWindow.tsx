@@ -16,7 +16,7 @@ import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type 
 import { computeFocusRemainingSec, startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
-import { Riff3D } from '@/pet/Riff3D'
+import { Bolt } from '@/pet/Bolt'
 import './notch.css'
 
 interface NowPlaying {
@@ -923,7 +923,7 @@ export function NotchWindow() {
                 title="Drag companion out"
                 aria-label="Drag companion out of the notch"
                 className="notch-dock-pet flex items-center gap-1.5 px-2">
-                {!open && <Riff3D pose="sleep" size={24} headOnly paused />}
+                {!open && <Bolt pose="sleep" size={24} headOnly paused />}
                 <span className="font-mono text-[9.5px] tracking-wider text-[#ffe3b8]/85">Docked · drag</span>
               </button>
             ) : isMusicPlaying ? (
@@ -1002,7 +1002,7 @@ export function NotchWindow() {
               {docked && open && (
                 <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
                   title="Drag companion out" className="flex h-6 items-center gap-1 overflow-hidden rounded-full bg-[#f59e0b]/18 pl-1 pr-2 text-[10px] font-medium text-[#ffe3b8] hover:bg-[#f59e0b]/28">
-                  <Riff3D pose="sleep" size={20} headOnly paused />Pop out
+                  <Bolt pose="sleep" size={20} headOnly paused />Pop out
                 </button>
               )}
               <div className="ml-auto flex items-center gap-1">

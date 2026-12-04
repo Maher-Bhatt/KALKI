@@ -15,7 +15,7 @@ import { play } from '@/audio/sfx'
 import { say } from '@/audio/voiceEngine'
 import { BrandMark } from './BrandMark'
 import { NotificationsPopover } from './NotificationsPopover'
-import { Mascot } from '@/pet/Mascot'
+import { Bolt } from '@/pet/Bolt'
 
 export type Page =
   | 'home'
@@ -433,7 +433,7 @@ export function Shell({
                   : 'border-subtle bg-raised opacity-60 hover:opacity-100'
               }`}
             >
-              <Mascot pose="happy" size={20} headOnly />
+              <Bolt pose="happy" size={20} headOnly paused />
             </button>
           </div>
         </header>

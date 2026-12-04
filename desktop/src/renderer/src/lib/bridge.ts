@@ -83,6 +83,7 @@ export interface Prefs {
   rageLockConsentVersion?: number
   rageLockThreshold?: number
   rageLockSound?: boolean
+  rageLockAction?: 'lock' | 'sleep'
   voiceTexture?: 'natural' | 'electronic'
   cinemaQuietEnabled?: boolean
   focusDndEnabled?: boolean
