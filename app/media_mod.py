@@ -409,6 +409,34 @@ async def _async_action(action_name: str):
     return True
 
 
+async def _async_seek(seconds: float):
+    manager = await _get_manager()
+    if not manager:
+        return False
+    session = _select_best_session(manager)
+    if not session:
+        return False
+    ticks = int(max(0.0, float(seconds)) * 10_000_000)  # WinRT positions are 100 ns ticks
+    ok = await asyncio.wait_for(session.try_change_playback_position_async(ticks), timeout=1.5)
+    return bool(ok)
+
+
+def seek(seconds) -> bool:
+    """Jump the current track to `seconds`. False when the player doesn't allow seeking."""
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return False
+    if value != value or value < 0 or value > 24 * 3600:  # NaN or absurd
+        return False
+    if not _winrt_available:
+        return False
+    try:
+        return bool(_run_coro(_async_seek(value)))
+    except Exception:
+        return False
+
+
 def play():
     if _winrt_available:
         try:

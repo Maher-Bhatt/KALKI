@@ -565,3 +565,28 @@
 /* On the light gold Talk tile the bars need to be dark to read. */
 .notch-talk .notch-waveform .notch-waveform-bar { background: #4a2c12; animation-name: none; }
 .notch-talk .notch-waveform.is-thinking .notch-waveform-bar { animation-name: notch-think-wave; }
+
+/* Seek bar: thin track filled with the artwork tint; the thumb appears on hover. */
+.notch-seek {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgb(var(--art)) 0 var(--fill, 0%), rgba(255, 240, 220, 0.12) var(--fill, 0%) 100%);
+  cursor: pointer;
+  transition: height 160ms var(--ease-glide);
+}
+.notch-seek:hover { height: 5px; }
+.notch-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--gh-champagne);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transform: scale(0);
+  transition: transform 220ms var(--spring-pop);
+}
+.notch-seek:hover::-webkit-slider-thumb,
+.notch-seek:focus-visible::-webkit-slider-thumb { transform: scale(1); }
+.notch-lyric { animation: notch-track-slide 380ms var(--ease-glide) both; }

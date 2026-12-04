@@ -142,6 +142,7 @@ import tool_policy
 import activity
 import approvals
 import locale_voices
+import lyrics
 import action_registry
 import integrations_hub
 import image_gen
@@ -269,6 +270,7 @@ else:
 
 os.makedirs(DATA_DIR, exist_ok=True)
 locale_voices.configure(DATA_DIR)
+lyrics.configure(DATA_DIR)
 WORKSPACE_DIR = os.path.join(DATA_DIR, 'workspace')
 os.makedirs(WORKSPACE_DIR, exist_ok=True)
 

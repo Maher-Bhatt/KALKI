@@ -1610,6 +1610,10 @@ export function SettingsPage() {
                   onChange={(v) => void setPref({ notchPositionMode: v }, 'Notch position updated')}
                 />
               </Row>
+              <Row title="Show lyrics" hint="Shows the line being sung under the song in the notch. Looks up the song title and artist on lrclib.net (free) and keeps the lyrics on this PC.">
+                <Toggle label="Show lyrics" on={prefs.lyrics !== false}
+                  onChange={(v) => void setPref({ lyrics: v }, v ? 'Lyrics on' : 'Lyrics off')} />
+              </Row>
               <Row title="Hide overlays from screen share" hint="Hides the notch and floating companion from OBS, Discord and screen capture apps.">
                 <Toggle label="Hide overlays from screen share" on={prefs.notchContentProtected}
                   onChange={(v) => void setPref({ notchContentProtected: v })} />
