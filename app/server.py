@@ -740,7 +740,7 @@ def add_memory(fact):
         semantic_memory.memory.migrate_simple_memories()
         existing = {str(d.get("text") or "").strip().lower() for d in semantic_memory.memory.list_all()}
         if clean.lower() not in existing:
-            semantic_memory.memory.add_memory(clean, tags=["Personal"], importance=5, memory_type="fact")
+            semantic_memory.memory.add_memory(clean, tags=["Personal"], importance=5, memory_type="fact", metadata={"source": "asked"})
     memories = load_memory()
     try:
         from core import cloud_sync
@@ -1097,6 +1097,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
             meta = {
                 "topic": clean_topic,
                 "auto_extracted": True,
+                "source": "conversation",
                 "extracted_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "context_user": user_text[:200]
             }
@@ -3242,6 +3243,13 @@ def handle_local(text):
     if t in ("what needs my attention", "attention brief", "what needs attention", "anything urgent"):
         return True, _attention_reply()
 
+    # Timers come before Focus and music: "how much time is left" means the timer when one is running,
+    # and "stop the timer" isn't a music command.
+    import timers as _timers
+    result = _timers.timer_command(t)
+    if result is not None:
+        return result
+
     reply = focus.command(t)
     if reply is not None:
         return True, reply
@@ -4973,7 +4981,7 @@ def _run_tool_call(tool_name, args):
             fact = args.get("fact", "")
             importance = args.get("importance", 5)
             if fact:
-                semantic_memory.memory.add_memory(fact, importance=importance, memory_type="fact")
+                semantic_memory.memory.add_memory(fact, importance=importance, memory_type="fact", metadata={"source": "assistant"})
                 return "Preference stored to persistent memory bank."
             return "Failed: empty fact."
         elif tool_name == "discord_action":
@@ -6520,6 +6528,14 @@ def _media_now_payload():
     return data
 
 
+def _active_timers() -> list:
+    try:
+        import timers as _timers
+        return _timers.active()
+    except Exception:
+        return []
+
+
 def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: bool = True) -> dict:
     """Assemble the /api/status snapshot and register UI/listener heartbeats."""
     with _state_lock:
@@ -6624,6 +6640,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "unreadImportant": STATE.get("cached_unread_count", 0),
         "nowPlaying": STATE.get("cached_now_playing"),
         "focus": _focus_payload(),
+        "timers": _active_timers(),
         "pendingApprovals": pending_count,
         "hostExecution": bool(getattr(config, "ALLOW_HOST_CODE_EXECUTION", False)),
         "storeError": STORE_ERROR,
@@ -8945,6 +8962,16 @@ def main():
         )
     )
     app_launcher.warm()  # the list of installed apps, so "open spotify" finds Store apps too
+
+    # Voice timers ring through the same alert path as reminders, even in Focus (you set them).
+    import timers as _timers
+
+    def _timer_done(timer):
+        what = f"Your {timer['label']} timer" if timer.get("label") else "Your timer"
+        said = f"{what} is done{_owner_addr()}."
+        _dispatch_proactive_alert("timer", "Timer done", said, spoken_text=said, severity="info",
+                                  speak_allowed=True, desktop_notify=True, urgent=True)
+    _timers.configure(on_done=_timer_done, on_change=events.notify_status)
 
     # Reminder firing loop
     def _reminder_loop():

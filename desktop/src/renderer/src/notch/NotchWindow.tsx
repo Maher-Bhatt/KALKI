@@ -247,8 +247,9 @@ function useArtTint(thumbnail: string | null | undefined, source: string): strin
 }
 
 function formatSeconds(s: number): string {
-  const m = Math.floor(s / 60)
-  return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+  const sec = String(Math.floor(s % 60)).padStart(2, '0')
+  if (s >= 3600) return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${sec}`
+  return `${Math.floor(s / 60)}:${sec}`
 }
 
 export function NotchWindow() {
@@ -277,6 +278,10 @@ export function NotchWindow() {
   const [clock, setClock] = useState(() => Date.now())
   const [lyricRows, setLyricRows] = useState<LyricRow[]>([])
   const [seekDraft, setSeekDraft] = useState<number | null>(null)
+  // Scroll on the music pill changes only the playing app's volume; shown briefly in the pill.
+  const [appVol, setAppVol] = useState<{ text: string; until: number } | null>(null)
+  const wheelSteps = useRef(0)
+  const wheelTimer = useRef<number | null>(null)
   const mediaAt = useRef(Date.now())
   const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastBurstAt = useRef(0)
@@ -639,6 +644,28 @@ export function NotchWindow() {
     })
   }
 
+  const onMusicWheel = (e: React.WheelEvent) => {
+    if (!isMusicPlaying || e.deltaY === 0) return
+    wheelSteps.current += e.deltaY < 0 ? 4 : -4
+    if (wheelTimer.current) return
+    wheelTimer.current = window.setTimeout(() => {
+      const step = Math.max(-40, Math.min(40, wheelSteps.current))
+      wheelSteps.current = 0
+      wheelTimer.current = null
+      void kalki().post<{ ok?: boolean; app?: string; volume?: number; error?: string }>('/api/media/app_volume', { step }).then((r) => {
+        const d = r.data
+        const text = r.ok && d?.ok ? `${media?.source || d.app || 'Volume'} · ${d.volume}%` : (d?.error || "Couldn't change the volume")
+        setAppVol({ text, until: Date.now() + 1400 })
+      })
+    }, 120)
+  }
+  useEffect(() => () => { if (wheelTimer.current) window.clearTimeout(wheelTimer.current) }, [])
+  useEffect(() => {
+    if (!appVol) return
+    const t = window.setTimeout(() => setAppVol(null), Math.max(0, appVol.until - Date.now()))
+    return () => window.clearTimeout(t)
+  }, [appVol])
+
   const isMusicPlaying = media?.status === 'Playing' && !!media.title && media.title !== 'Nothing playing'
   const duration = Math.max(0, Number(media?.duration) || 0)
   const elapsed = media?.status === 'Playing' ? (clock - mediaAt.current) / 1000 : 0
@@ -647,7 +674,8 @@ export function NotchWindow() {
   let lyricLine = ''
   for (const row of lyricRows) { if (row.t <= position + 0.25) lyricLine = row.line; else break }
   const showRibbon = live || !!replyRibbon
-  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !docked && !status?.focus?.active
+  const hasTimer = !!status?.timers?.length
+  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !docked && !status?.focus?.active && !hasTimer
   const rest = showRibbon
     ? { width: 312, height: 26 }
     : guide.active
@@ -656,6 +684,8 @@ export function NotchWindow() {
         ? { width: 248, height: 24 }
         : status?.focus?.active
           ? { width: 236, height: 28 }
+          : hasTimer && !isMusicPlaying
+            ? { width: 200, height: 28 }
           : docked
             ? { width: 156, height: 24 }
             : isHoverGhost
@@ -673,16 +703,19 @@ export function NotchWindow() {
         : computeDeckHeight(visibleTiles)
   const size = open ? { width: PANEL.width, height: openHeight } : rest
 
-  // The position ticks locally between polls so the bar and lyrics move smoothly.
+  // The position ticks locally between polls so the bar and lyrics move smoothly; timers tick each second.
+  const nextTimer = status?.timers?.[0]
   useEffect(() => {
-    if (!isMusicPlaying) return
-    const id = setInterval(() => setClock(Date.now()), open ? 250 : 500)
+    if (!isMusicPlaying && !nextTimer) return
+    const id = setInterval(() => setClock(Date.now()), isMusicPlaying ? (open ? 250 : 500) : 1000)
     return () => clearInterval(id)
-  }, [isMusicPlaying, open])
+  }, [isMusicPlaying, open, nextTimer])
+  const timerLeft = nextTimer ? Math.max(0, Math.ceil((nextTimer.endsAt - clock) / 1000)) : 0
+  const timerText = nextTimer ? `${formatSeconds(timerLeft)}${nextTimer.label ? ` · ${nextTimer.label}` : ''}` : ''
 
   const lyricsOn = prefs?.lyrics !== false
   const lyricKey = isMusicPlaying && lyricsOn && media?.mediaKind !== 'cinema' && media?.mediaKind !== 'video'
-    ? `${media?.title} ${media?.artist}` : ''
+    ? `${media?.title}\u0000${media?.artist}` : ''
   useEffect(() => {
     setLyricRows([])
     if (!lyricKey || !media) return
@@ -729,7 +762,7 @@ export function NotchWindow() {
         return (
           <Tile key="music" className="col-span-6 justify-center">
             {media?.thumbnail && <img src={media.thumbnail} alt="" className={`notch-ambient-art pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-20 blur-xl ${isMusicPlaying ? 'notch-art-ambient' : ''}`} />}
-            <div className="relative flex items-center gap-2">
+            <div className="relative flex items-center gap-2" onWheel={onMusicWheel} title={isMusicPlaying ? "Scroll to change this app's volume" : undefined}>
               {media?.thumbnail
                 ? (
                   <div className={`notch-disc size-8 shrink-0 ${media?.mediaKind !== 'cinema' ? `notch-art-spin ${isMusicPlaying ? '' : 'is-paused'}` : 'rounded-lg'}`}>
@@ -755,7 +788,9 @@ export function NotchWindow() {
                   )}
                 </div>
                 <p key={media?.title || 'none'} className="notch-track-enter m-0 truncate text-[12px] font-semibold leading-tight text-white">{playing ? media.title : 'Nothing playing'}</p>
-                {lyricLine
+                {appVol
+                  ? <p role="status" className="m-0 truncate font-mono text-[10.5px] leading-tight text-[#ffe6bf]">{appVol.text}</p>
+                  : lyricLine
                   ? <p key={lyricLine} className="notch-lyric m-0 truncate text-[10.5px] italic leading-tight text-[#ffe6bf]/90">{lyricLine}</p>
                   : <p className="m-0 truncate text-[10.5px] leading-tight text-white/55">{playing ? (media.artist || 'Ready') : 'Open Music or hit Play'}</p>}
               </div>
@@ -1001,14 +1036,14 @@ export function NotchWindow() {
             ? 'is-speaking'
             : ''
   const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : burst ? 'burst' : focusActive ? 'focus'
-    : docked ? 'docked' : isMusicPlaying ? 'music' : playing ? 'paused' : 'idle'
+    : nextTimer && !isMusicPlaying ? 'timer' : docked ? 'docked' : isMusicPlaying ? 'music' : playing ? 'paused' : 'idle'
   const focusPillClass = focusActive && !open && !showRibbon && !guide.active && !burst
     ? `is-focus ${focus?.paused ? 'is-paused' : ''}`
     : ''
 
   return (
     <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
-      <div data-hit onMouseEnter={enter} onMouseLeave={leave} onClick={() => { if (!open) enter() }}
+      <div data-hit onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ '--art': artTint, '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
@@ -1070,6 +1105,14 @@ export function NotchWindow() {
                   {formatSeconds(focusSec)}
                 </span>
               </div>
+            ) : nextTimer && !isMusicPlaying ? (
+              <div className="flex w-full min-w-0 items-center justify-between gap-2 px-0.5" role="timer" aria-label={`${nextTimer.label ? `${nextTimer.label} timer` : 'Timer'}, ${formatSeconds(timerLeft)} left`}>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Timer size={12} className="shrink-0 text-[#f3b968]" aria-hidden="true" />
+                  <span className="truncate text-[10px] font-medium text-white/80">{nextTimer.label || 'Timer'}</span>
+                </div>
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-[#ffe6bf]">{formatSeconds(timerLeft)}</span>
+              </div>
             ) : docked ? (
               <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
                 title="Drag companion out"
@@ -1096,7 +1139,7 @@ export function NotchWindow() {
                   <p className="m-0 truncate text-[8.5px] text-[#b3a796]">
                     {cinemaQuiet && media?.mediaKind === 'cinema'
                       ? `${media?.source || 'Cinema'} · Quiet`
-                      : lyricLine || media.artist || media.source || 'Media'}
+                      : appVol?.text || (nextTimer ? `Timer ${timerText}` : '') || lyricLine || media.artist || media.source || 'Media'}
                   </p>
                 </div>
                 {media?.mediaKind !== 'cinema' && (

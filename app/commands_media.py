@@ -62,6 +62,11 @@ _INTENTS = (
                                   r"^what(?:'s| is)\s+(?:this\s+)?(?:song|playing)(?:\s+now)?$|^song name$|"
                                   r"^(?:ye\s+)?(?:kaunsa|konsa|kaun sa)\s+(?:gaana|gana|song)\s+(?:hai|chal raha hai)$|^ये\s+कौन\s*सा\s+गाना\s+है$")),
     ("shuffle", re.compile(r"^shuffle(?:\s+(?:my|the))?(?:\s+(?:music|songs|playlist))?$")),
+    ("play similar", re.compile(r"^(?:play\s+)?(?:something|more|songs?|music)\s+(?:like|similar to)\s+(?:this|that|this one|this song|the current song)$|"
+                                r"^play\s+(?:something\s+)?similar(?:\s+(?:songs?|music))?$|^more\s+(?:of\s+)?(?:this|songs like this)$|"
+                                r"^(?:iske|is|isi)\s+(?:jaisa|jaise|tarah ka|tarah ke)\s+(?:aur\s+)?(?:gaana|gaane|gana|gane|song|songs)(?:\s+(?:chalao|bajao|lagao|sunao))?$|"
+                                r"^(?:aise|aisa)\s+(?:aur\s+)?(?:gaane|gaana|songs)(?:\s+(?:chalao|bajao|lagao|sunao))?$|"
+                                r"^(?:इसके|इस)\s+जैसे?\s+(?:और\s+)?गाने?(?:\s+(?:चलाओ|बजाओ|लगाओ|सुनाओ))?$")),
 )
 _VOLUME_STEPS = (
     (+10, re.compile(r"^(?:volume\s+up|turn\s+(?:it|the volume|the music|music|volume)\s+up|louder|increase(?:\s+the)?\s+volume|"
@@ -176,6 +181,15 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
         return (True, spotify.prev_track()) if linked else windows(media.prev_track, "I couldn't go back a track")
     if t in _NOW:
         return (True, spotify.now_playing()) if linked else (True, f"Now playing: {media.now_playing()}.")
+    if t == "play similar":
+        playing = (media.now_playing_json() or {}) if hasattr(media, "now_playing_json") else {}
+        title = str(playing.get("title") or "").strip()
+        artist = str(playing.get("artist") or "").strip()
+        if not title or title in ("Unknown", "Nothing playing"):
+            return True, "Nothing is playing, so I don't know what to match. Play a song first, then ask again."
+        seed = artist or title
+        handled, reply = music_command(f"play {seed}", deps) or (True, "")
+        return True, f"More like {title}: {reply}"
     if t in _SHUFFLE:
         return (True, spotify.shuffle_on()) if linked else (True, "Shuffle needs Spotify connected in Settings.")
 

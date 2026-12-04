@@ -91,6 +91,7 @@ def add_memory(body: Dict[str, Any]) -> Result:
     fields.setdefault("importance", 5)
     fields.setdefault("memory_type", "fact")
     fields.setdefault("tags", [])
+    fields["metadata"] = {"source": "memory_page"}
     try:
         doc_id = semantic_memory.memory.add_memory(text, **fields)
         return {"ok": True, "id": doc_id}, 200

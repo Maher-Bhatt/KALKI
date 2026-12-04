@@ -83,7 +83,7 @@ def capture_command(t: str, text: str, state: Dict[str, Any], deps: Dict[str, An
     def save(content: str) -> None:
         notes.add_note(content)
         try:
-            memory.add_memory(content, tags=["Personal"], importance=4)
+            memory.add_memory(content, tags=["Personal"], importance=4, metadata={"source": "note"})
         except Exception as exc:
             log(f"couldn't save note to memory: {exc}")
 

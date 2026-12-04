@@ -76,3 +76,22 @@ def test_volume_steps_clamp_and_unmute():
     assert handled and "100" in reply
     setv.assert_called_once_with(100)
     unmute.assert_called_once_with(False)
+
+
+@pytest.mark.parametrize("phrase", ["play something like this", "more like this", "play similar songs", "songs like this one",
+                                    "iske jaisa gaana chalao", "aise aur gaane bajao", "इसके जैसे गाने चलाओ"])
+def test_play_something_like_this_is_understood(phrase):
+    assert commands_media.canonical_music(phrase) == "play similar"
+
+
+def test_play_something_like_this_plays_the_current_artist(calls):
+    with mock.patch.object(media_mod, "now_playing_json", lambda: {"title": "Golden Hour", "artist": "JVKE", "status": "Playing"}):
+        handled, reply = server.handle_local("play something like this")
+    assert handled and calls == ["apple"], reply
+    assert reply.startswith("More like Golden Hour")
+
+
+def test_play_something_like_this_with_nothing_playing(calls):
+    with mock.patch.object(media_mod, "now_playing_json", lambda: {"title": "Nothing playing"}):
+        handled, reply = server.handle_local("more like this")
+    assert handled and calls == [] and "Nothing is playing" in reply
