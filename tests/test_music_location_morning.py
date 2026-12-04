@@ -36,6 +36,13 @@ def deps(app):
 
 
 class Music(unittest.TestCase):
+    def setUp(self):
+        # Never touch the real Windows media session: nothing loaded, and no real play/UIA clicks.
+        for name, value in (("now_playing_json", {}), ("play", "Played."), ("uia_play_app", False)):
+            p = mock.patch.object(server.media_mod, name, return_value=value, create=True)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_without_spotify_apple_music_plays(self):
         d = deps("apple_music")
         for text in ("play some music", "play music", "play a song", "resume"):
