@@ -19,6 +19,8 @@ import {
   accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
+import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
+import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
 import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
@@ -1082,6 +1084,10 @@ function registerIpc(): void {
       if (next.cloudSync) startSync()
       else stopSync()
     }
+    if (typeof rawPatch.clipboardHistory === 'boolean') {
+      if (next.clipboardHistory && inApp) startClipHistory(clipChanged)
+      else { stopClipHistory(); clipChanged() }
+    }
     if (sidecar.state.phase === 'ready' && ('inputDeviceId' in rawPatch || 'outputDeviceId' in rawPatch || 'cinemaQuietEnabled' in rawPatch)) {
       void sidecar.request('POST', '/api/settings/save', {
         ...(typeof rawPatch.inputDeviceId === 'string' ? { STT_INPUT_DEVICE: rawPatch.inputDeviceId } : {}),
@@ -1092,6 +1098,16 @@ function registerIpc(): void {
     return { ...next, hotkeyAvailable: hotkeyAvailable(), ...(shortcutWarning ? { shortcutWarning } : {}) }
   })
   ipcMain.handle('kalki:clipboard:read', () => clipboard.readText())
+  ipcMain.handle('kalki:clipHistory:list', () => (prefs().clipboardHistory === false ? [] : clipHistory()))
+  ipcMain.handle('kalki:clipHistory:copy', async (_e, id: unknown) => { const ok = await copyClip(id); if (ok) clipChanged(); return ok })
+  ipcMain.handle('kalki:clipHistory:clear', () => { clearClipHistory(); clipChanged(); return true })
+  // File shelf (notch): only dropped paths, in memory; drags out only what's on the shelf.
+  ipcMain.handle('kalki:shelf:list', () => shelfItems())
+  ipcMain.handle('kalki:shelf:add', (_e, paths: unknown) => addToShelf(paths))
+  ipcMain.handle('kalki:shelf:remove', (_e, path: unknown) => removeFromShelf(path))
+  ipcMain.handle('kalki:shelf:clear', () => clearShelf())
+  ipcMain.handle('kalki:shelf:reveal', (_e, path: unknown) => revealShelfItem(path))
+  ipcMain.on('kalki:shelf:drag', (event, path: unknown) => { void dragFromShelf(event.sender, path) })
   ipcMain.handle('kalki:clipboard:write', (_e, text: unknown) => {
     if (typeof text !== 'string') return false
     clipboard.writeText(text)
@@ -1328,11 +1344,10 @@ const hitState: Record<'notch' | 'pet' | 'glitch', { rects: Electron.Rectangle[]
 }
 
 /** 25 times a second: does the cursor sit on an interactive overlay region? Only then take the mouse. */
-function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch'): void {
+function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch', cursor = screen.getCursorScreenPoint()): void {
   const win = windows[kind]
   if (!win || win.isDestroyed()) return
   const state = hitState[kind]
-  const cursor = screen.getCursorScreenPoint()
   const b = win.getBounds()
   const catching = win.isVisible() && (state.locked || overlayContains(
     state.rects, cursor.x - b.x, cursor.y - b.y, win.webContents.getZoomFactor(),
@@ -1344,20 +1359,43 @@ function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch'): void {
 }
 
 function watchOverlayHits(): void {
+  // Idle CPU: when the mouse is still and no overlay moved, resized, changed its hit areas or
+  // lock, nothing can change, so the tick reads one cursor position and stops there.
+  const kinds = ['notch', 'pet', 'glitch'] as const
+  const watched = new WeakSet<BrowserWindow>()
+  let geometry = 0
+  const bump = (): void => { geometry++ }
+  let lastSig = ''
   let lastPoll = 0
   setInterval(() => {
     const interval = prefs().lowEndMode ? 100 : 40
     const now = Date.now()
     if (now - lastPoll < interval - 5) return
     lastPoll = now
-    if (hitState.pet.locked && dragLockUntil > 0 && Date.now() > dragLockUntil) {
+    if (hitState.pet.locked && dragLockUntil > 0 && now > dragLockUntil) {
       hitState.pet.locked = false
       dragLockUntil = 0
     }
-    for (const kind of ['notch', 'pet', 'glitch'] as const) {
-      updateOverlayHit(kind)
+    let sig = ''
+    const rects: unknown[] = []
+    for (const kind of kinds) {
+      const win = windows[kind]
+      if (win && !win.isDestroyed() && !watched.has(win)) {
+        watched.add(win)
+        for (const ev of ['move', 'resize', 'show', 'hide'] as const) win.on(ev as 'move', bump)
+        bump()
+      }
+      sig += `${win && !win.isDestroyed() ? 'w' : '-'}${hitState[kind].locked ? 'L' : ''};`
+      rects.push(hitState[kind].rects) // replaced, never mutated, when a window reports new hit areas
     }
+    const cursor = screen.getCursorScreenPoint()
+    sig += `${cursor.x},${cursor.y}|${geometry}`
+    if (sig === lastSig && rects.every((r, i) => r === lastRects[i])) return
+    lastSig = sig
+    lastRects = rects
+    for (const kind of kinds) updateOverlayHit(kind, cursor)
   }, 40)
+  let lastRects: unknown[] = []
 }
 
 function watchIdle(): void {
@@ -1482,12 +1520,18 @@ function showForAccount(): void {
   }
 }
 
+function clipChanged(): void {
+  send('notch', 'kalki:clipHistory', prefs().clipboardHistory === false ? [] : clipHistory())
+}
+
 function leaveApp(): void {
   inApp = false
   lockController.dispose()
   for (const controller of chats.values()) controller.abort()
   chats.clear()
   stopSync()
+  stopClipHistory() // the next account must not see this one's copies
+  clearShelf()
   void pushCloudSession()
   for (const kind of ['main', 'notch', 'pet', 'pointer', 'glitch'] as const) {
     const win = windows[kind]
@@ -1515,6 +1559,7 @@ function enterApp(user: User): void {
   windows.main = createMain()
   applyPrefs(prefs())
   startSync()
+  if (prefs().clipboardHistory !== false) startClipHistory(clipChanged)
 }
 
 function onAccount(state: AccountState): void {

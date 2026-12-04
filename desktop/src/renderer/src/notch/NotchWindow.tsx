@@ -6,13 +6,13 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AppWindow, ArrowLeft, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
-  Cpu, Eye, EyeOff, Film, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
+  AppWindow, ArrowLeft, BatteryCharging, BatteryMedium, Bluetooth, BluetoothOff, Wifi, WifiOff, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
+  Cpu, Eye, EyeOff, File as FileIcon, Film, Folder, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
   Mic, MicOff, MonitorOff, MousePointerClick, MoveLeft, MoveRight, Pause, Play, Plus,
   RotateCcw, RotateCw, ScanEye, SkipBack, SkipForward, SlidersHorizontal, Sparkles,
   Square, Sun, Timer, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
-import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type VoiceState } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, trackOverlayHits, type ClipEntry, type GuideState, type Prefs, type ShelfItem, type VoiceState } from '@/lib/bridge'
 import { computeFocusRemainingSec, startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
@@ -55,6 +55,8 @@ const TILE_SPANS: Record<string, number> = {
   modes: 4,
   screen: 4,
   clipboard: 4,
+  shelf: 4,
+  toggles: 4,
   pc: 4,
 }
 
@@ -73,6 +75,14 @@ function computeDeckHeight(tiles: string[]): number {
   return Math.min(PANEL.height, Math.max(228, 58 + rows * 78))
 }
 
+interface QuickSys {
+  volume?: { supported?: boolean; level?: number | null; muted?: boolean | null }
+  brightness?: { supported?: boolean; level?: number | null; reason?: string }
+  radios?: { bluetoothOn?: boolean | null }
+  wifi?: { ssid?: string }
+  battery?: { present?: boolean; percent?: number; plugged?: boolean }
+}
+
 export const NOTCH_TILE_CATALOG: Array<{ id: string; label: string; desc: string }> = [
   { id: 'chat', label: 'AI Chat', desc: 'Quick chat & last reply' },
   { id: 'talk', label: 'Voice Assistant', desc: 'Hold/tap to speak' },
@@ -80,6 +90,8 @@ export const NOTCH_TILE_CATALOG: Array<{ id: string; label: string; desc: string
   { id: 'pc', label: 'System Performance', desc: 'CPU & RAM telemetry' },
   { id: 'screen', label: 'Screen Analysis', desc: 'Inspect active screen' },
   { id: 'clipboard', label: 'Clipboard', desc: 'Latest copied text' },
+  { id: 'shelf', label: 'File Shelf', desc: 'Park files, drag them out' },
+  { id: 'toggles', label: 'Quick Toggles', desc: 'Volume, brightness, Bluetooth, battery' },
   { id: 'notifications', label: 'Notifications', desc: 'Alerts & approvals' },
   { id: 'tasks', label: 'Tasks', desc: 'Open planner items' },
   { id: 'modes', label: 'Quick Actions', desc: 'Modes & routines' },
@@ -265,6 +277,74 @@ export function NotchWindow() {
   const [alerts, setAlerts] = useState<AlertItem[]>([])
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [clipText, setClipText] = useState('')
+  const [clips, setClips] = useState<ClipEntry[]>([])
+  const [copiedId, setCopiedId] = useState('')
+  useEffect(() => {
+    const api = kalki().clipHistory
+    if (!api) return
+    void api.list().then(setClips).catch(() => undefined)
+    return api.onChange(setClips)
+  }, [])
+  const copyClip = (id: string) => {
+    void kalki().clipHistory?.copy(id).then((ok) => {
+      if (!ok) return
+      setCopiedId(id)
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? '' : cur)), 1200)
+    })
+  }
+  // File shelf: drop files on the notch to park them, drag them back out into any app.
+  const [shelf, setShelf] = useState<ShelfItem[]>([])
+  const [fileDrag, setFileDrag] = useState(false)
+  useEffect(() => {
+    void kalki().shelf?.list().then(setShelf).catch(() => undefined)
+  }, [open])
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
+    let depth = 0
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      depth++
+      setFileDrag(true)
+      setOpen(true)
+    }
+    const onLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      depth = Math.max(0, depth - 1)
+      if (!depth) setFileDrag(false)
+    }
+    // Never let a stray drop navigate the notch window to the file.
+    const onOver = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault() }
+    const onDrop = (e: DragEvent) => { e.preventDefault(); depth = 0; setFileDrag(false) }
+    window.addEventListener('dragenter', onEnter)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragenter', onEnter)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
+  const dropOnShelf = (e: React.DragEvent) => {
+    e.preventDefault()
+    setFileDrag(false)
+    const files = Array.from(e.dataTransfer.files ?? [])
+    if (files.length) void kalki().shelf?.add(files).then(setShelf).catch(() => undefined)
+  }
+  // Quick toggles: read once each time the panel opens (only if the tile is shown), and after a change.
+  const [sys, setSys] = useState<QuickSys | null>(null)
+  const [sysBusy, setSysBusy] = useState('')
+  const loadSys = () => {
+    void kalki().get<QuickSys>('/api/system/capabilities').then((r) => { if (r.ok && r.data) setSys(r.data) }).catch(() => undefined)
+  }
+  const sysAction = async (key: string, path: string, body: Record<string, unknown>) => {
+    if (sysBusy) return
+    setSysBusy(key)
+    try { await kalki().post(path, body) } catch { /* the reload shows the real state */ }
+    setSysBusy('')
+    loadSys()
+  }
   const [question, setQuestion] = useState('')
   const [newShortLabel, setNewShortLabel] = useState('')
   const [newShortTarget, setNewShortTarget] = useState('')
@@ -406,6 +486,8 @@ export function NotchWindow() {
           appId?: string
           mediaKind?: 'audio' | 'video' | 'cinema' | 'unknown'
           confidence?: 'high' | 'medium' | 'low'
+          position?: number
+          duration?: number
         }
         const st =
           d.action === 'pause' || d.action === 'stop'
@@ -422,7 +504,11 @@ export function NotchWindow() {
           appId: d.appId !== undefined ? d.appId : prev?.appId,
           mediaKind: d.mediaKind !== undefined ? d.mediaKind : prev?.mediaKind,
           confidence: d.confidence !== undefined ? d.confidence : prev?.confidence,
+          // Pushed updates carry the timeline too, so the seek bar and lyrics stay in step without polling.
+          position: d.position !== undefined ? d.position : (d.title === undefined || d.title === prev?.title ? prev?.position : 0),
+          duration: d.duration !== undefined ? d.duration : (d.title === undefined || d.title === prev?.title ? prev?.duration : 0),
         }))
+        mediaAt.current = Date.now()
         return
       }
       let msg = ''
@@ -493,7 +579,8 @@ export function NotchWindow() {
       }
     }
     void load()
-    const id = setInterval(load, open ? 2200 : 3200)
+    // Closed, now-playing arrives as pushed 'music' events; this slow poll is only a safety net.
+    const id = setInterval(load, open ? 2200 : 30_000)
     return () => { stop = true; clearInterval(id) }
   }, [open, sidecar.phase, status?.pendingApprovals])
 
@@ -542,7 +629,14 @@ export function NotchWindow() {
 
   const allowedSet = new Set(NOTCH_TILE_CATALOG.map((t) => t.id))
   const savedTiles = Array.from(new Set((prefs?.notchDeckTiles ?? []).filter((id) => allowedSet.has(id))))
-  const visibleTiles = savedTiles.length ? savedTiles : [...DEFAULT_TILES]
+  const baseTiles = savedTiles.length ? savedTiles : [...DEFAULT_TILES]
+  // The shelf shows up by itself while files are dragged in or parked, even if it isn't pinned.
+  const visibleTiles = (fileDrag || shelf.length > 0) && !baseTiles.includes('shelf') ? [...baseTiles, 'shelf'].slice(-12) : baseTiles
+  const togglesShown = visibleTiles.includes('toggles')
+  useEffect(() => {
+    if (open && togglesShown && sidecar.phase === 'ready') loadSys()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, togglesShown, sidecar.phase])
   const pendingCount = approvals.length || status?.pendingApprovals || 0
   const unackedAlerts = open && alerts.length > 0 ? alerts.filter((a) => !a.acknowledged).length : unreadAlertsCount
   const customShortcuts = prefs?.notchCustomShortcuts ?? []
@@ -925,23 +1019,117 @@ export function NotchWindow() {
             <span className="text-[9.5px] text-white/55">Tap to analyze active window</span>
           </Tile>
         )
-      case 'clipboard':
+      case 'clipboard': {
+        const latest = clips[0]?.text || clipText
         return (
           <Tile key="clipboard" className="col-span-4 justify-between">
             <div className="flex items-center justify-between">
-              <Label>Clipboard</Label>
-              <Chip tone="bg-white/12 text-white/80"><Clipboard size={10} /></Chip>
+              <Label>{clips.length > 1 ? `Clipboard · ${clips.length}` : 'Clipboard'}</Label>
+              <button type="button" disabled={!latest} title="Ask KALKI about the latest copy" aria-label="Ask KALKI about the latest copy"
+                onClick={() => { setTab('chat'); void ask(`Summarize or help with this clipboard text:\n\n${latest.slice(0, 600)}`) }}
+                className="rounded bg-white/10 p-1 text-white/80 hover:bg-white/18 disabled:opacity-40"><Sparkles size={10} /></button>
             </div>
-            <p className="m-0 line-clamp-1 text-[10.5px] text-white/80">{clipText || 'Clipboard is empty'}</p>
-            <div className="flex items-center gap-1">
-              <button type="button" disabled={!clipText}
-                onClick={() => { setTab('chat'); void ask(`Summarize or help with this clipboard text:\n\n${clipText.slice(0, 600)}`) }}
-                className="rounded bg-white/10 px-1.5 py-0.5 text-[9.5px] text-white/85 hover:bg-white/18 disabled:opacity-40">
-                Ask KALKI
+            {clips.length > 0 ? (
+              <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label="Recent copies, newest first. Click one to copy it again.">
+                {clips.slice(0, 3).map((c) => (
+                  <li key={c.id}>
+                    <button type="button" onClick={() => copyClip(c.id)} title={c.text.slice(0, 300)}
+                      className="flex w-full items-center gap-1 rounded px-1 py-px text-left text-[10px] text-white/80 hover:bg-white/10">
+                      <span className="min-w-0 flex-1 truncate">{c.text.replace(/\s+/g, ' ')}</span>
+                      {copiedId === c.id && <span className="shrink-0 text-[9px] text-[#ffe6bf]/85" role="status">Copied</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m-0 line-clamp-2 text-[10.5px] text-white/60">{clipText || 'Copy some text and it shows up here.'}</p>
+            )}
+          </Tile>
+        )
+      }
+      case 'shelf':
+        return (
+          <Tile key="shelf" className={`col-span-4 justify-between ${fileDrag ? 'ring-1 ring-[#ffe6bf]/60' : ''}`}>
+            <div className="flex h-full min-h-0 flex-col justify-between" onDragOver={(e) => e.preventDefault()} onDrop={dropOnShelf}>
+              <div className="flex items-center justify-between">
+                <Label>{shelf.length ? `Shelf · ${shelf.length}` : 'Shelf'}</Label>
+                {shelf.length > 0 && (
+                  <button type="button" title="Clear the shelf (files stay where they are)" aria-label="Clear the shelf"
+                    onClick={() => void kalki().shelf?.clear().then(setShelf)}
+                    className="rounded bg-white/10 p-1 text-white/80 hover:bg-white/18"><Trash2 size={10} /></button>
+                )}
+              </div>
+              {shelf.length > 0 && !fileDrag ? (
+                <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label="Parked files. Drag one into any app; double-click to show it in Explorer.">
+                  {shelf.slice(0, 3).map((f) => (
+                    <li key={f.path} className="group flex items-center gap-1 rounded px-1 py-px hover:bg-white/10">
+                      <span draggable title={f.path}
+                        onDragStart={(e) => { e.preventDefault(); kalki().shelf?.drag(f.path) }}
+                        onDoubleClick={() => void kalki().shelf?.reveal(f.path)}
+                        className="flex min-w-0 flex-1 cursor-grab items-center gap-1 text-[10px] text-white/80">
+                        {f.isDir ? <Folder size={10} className="shrink-0 text-[#f6cf96]" /> : <FileIcon size={10} className="shrink-0 text-white/55" />}
+                        <span className="min-w-0 truncate">{f.name}</span>
+                      </span>
+                      <button type="button" aria-label={`Remove ${f.name} from the shelf`}
+                        onClick={() => void kalki().shelf?.remove(f.path).then(setShelf)}
+                        className="shrink-0 rounded p-px text-white/40 opacity-0 hover:text-white/80 group-hover:opacity-100 focus:opacity-100"><X size={9} /></button>
+                    </li>
+                  ))}
+                  {shelf.length > 3 && <li className="px-1 text-[9px] text-white/45">+{shelf.length - 3} more</li>}
+                </ul>
+              ) : (
+                <p className="m-0 text-[10.5px] text-white/60">{fileDrag ? 'Drop to park it here' : 'Drop files here, drag them out later.'}</p>
+              )}
+            </div>
+          </Tile>
+        )
+      case 'toggles': {
+        const vol = sys?.volume
+        const bri = sys?.brightness
+        const bt = sys?.radios?.bluetoothOn
+        const bat = sys?.battery
+        const btn = 'flex h-7 items-center justify-center rounded-lg text-white/85 transition-colors disabled:opacity-35'
+        const on = 'bg-[#ffe6bf]/20 text-[#ffe6bf] hover:bg-[#ffe6bf]/28'
+        const off = 'bg-white/8 hover:bg-white/14'
+        return (
+          <Tile key="toggles" className="col-span-4 justify-between">
+            <div className="flex items-center justify-between">
+              <Label>Quick toggles</Label>
+              {bat?.present ? (
+                <span className="flex items-center gap-0.5 font-mono text-[9.5px] text-white/70 tabular-nums" title={bat.plugged ? 'Plugged in' : 'On battery'}>
+                  {bat.plugged ? <BatteryCharging size={11} className="text-[#94d3a8]" /> : <BatteryMedium size={11} />}{bat.percent}%
+                </span>
+              ) : sys?.wifi?.ssid ? (
+                <span className="flex min-w-0 items-center gap-0.5 text-[9.5px] text-white/60" title={`Wi-Fi: ${sys.wifi.ssid}`}><Wifi size={10} /><span className="max-w-[70px] truncate">{sys.wifi.ssid}</span></span>
+              ) : sys ? <WifiOff size={10} className="text-white/40" aria-label="No Wi-Fi connection" /> : null}
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              <button type="button" className={`${btn} ${vol?.muted ? on : off}`} disabled={!vol?.supported || !!sysBusy}
+                aria-label={vol?.muted ? 'Unmute the PC' : 'Mute the PC'} aria-pressed={!!vol?.muted}
+                title={vol?.level != null ? `Volume ${vol.level}%${vol.muted ? ' (muted)' : ''}` : 'Volume'}
+                onClick={() => void sysAction('mute', '/api/system/volume', { muted: !vol?.muted })}>
+                {vol?.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+              </button>
+              <button type="button" className={`${btn} ${off}`} disabled={!bri?.supported || !!sysBusy}
+                aria-label="Brightness down" title={bri?.level != null ? `Brightness ${bri.level}%` : (bri?.reason || 'Brightness')}
+                onClick={() => void sysAction('bri', '/api/system/brightness', { level: Math.max(0, (bri?.level ?? 50) - 10) })}>
+                <Sun size={10} className="opacity-60" />
+              </button>
+              <button type="button" className={`${btn} ${off}`} disabled={!bri?.supported || !!sysBusy}
+                aria-label="Brightness up" title={bri?.level != null ? `Brightness ${bri.level}%` : (bri?.reason || 'Brightness')}
+                onClick={() => void sysAction('bri', '/api/system/brightness', { level: Math.min(100, (bri?.level ?? 50) + 10) })}>
+                <Sun size={13} />
+              </button>
+              <button type="button" className={`${btn} ${bt ? on : off}`} disabled={bt == null || !!sysBusy}
+                aria-label={bt ? 'Turn Bluetooth off' : 'Turn Bluetooth on'} aria-pressed={!!bt}
+                title={bt == null ? 'Bluetooth not available' : `Bluetooth ${bt ? 'on' : 'off'}`}
+                onClick={() => void sysAction('bt', '/api/system/bluetooth', { enabled: !bt })}>
+                {bt === false ? <BluetoothOff size={12} /> : <Bluetooth size={12} />}
               </button>
             </div>
           </Tile>
         )
+      }
       case 'notifications':
         return (
           <Tile key="notifications" label="Notifications" onClick={() => setTab('approvals')} className="col-span-4 justify-between">

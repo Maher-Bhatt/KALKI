@@ -590,3 +590,8 @@
 .notch-seek:hover::-webkit-slider-thumb,
 .notch-seek:focus-visible::-webkit-slider-thumb { transform: scale(1); }
 .notch-lyric { animation: notch-track-slide 380ms var(--ease-glide) both; }
+
+/* Idle CPU: the open panel is invisible while the notch is closed, so its spinning disc, EQ bars
+   and art glow must not keep repainting the window. They resume the moment it opens. */
+.notch-panel:not(.is-shown),
+.notch-panel:not(.is-shown) * { animation-play-state: paused !important; }

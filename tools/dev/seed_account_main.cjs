@@ -17,5 +17,7 @@ app.whenReady().then(() => {
     writeFileSync(join(dir, 'desktop.json'), JSON.stringify({ onboarded: true, petVisible: true }, null, 2))
   }
   console.log('seeded account into', dir)
-  app.exit(0)
+  // quit(), not exit(): Chromium must flush 'Local State', which holds the key safeStorage just
+  // created. exit() skips that, and the app can then never decrypt account.bin.
+  app.quit()
 })
