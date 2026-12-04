@@ -15,6 +15,23 @@ interface MemoryDoc {
   importance?: number
   tags?: string[]
   created_at?: string
+  metadata?: { source?: string; auto_extracted?: boolean; context_user?: string }
+}
+
+const SOURCES: Record<string, string> = {
+  conversation: 'Learned from a chat',
+  asked: 'You asked KALKI to remember this',
+  assistant: 'Saved by KALKI during a chat',
+  note: 'From a note you dictated',
+  screen: 'Read from your screen',
+  memory_page: 'Added by you here',
+}
+
+/** Where a memory came from, so nothing is remembered without a reason you can see. */
+function memorySource(m: MemoryDoc): { label: string; quote: string } {
+  const meta = m.metadata || {}
+  const key = meta.source || (meta.auto_extracted ? 'conversation' : m.type === 'vision' ? 'screen' : '')
+  return { label: SOURCES[key] || 'Source not recorded (saved before sources were kept)', quote: key === 'conversation' ? (meta.context_user || '').trim() : '' }
 }
 
 export function MemoryPage() {
@@ -162,7 +179,7 @@ export function MemoryPage() {
           </div>
           <div className="flex items-center gap-3 text-[12px] text-mut">
             <span>Importance:</span>
-            <input type="range" min={1} max={10} value={importance} onChange={(e) => setImportance(Number(e.target.value))} className="accent-[#efe3cf]" />
+            <input type="range" min={1} max={10} value={importance} onChange={(e) => setImportance(Number(e.target.value))} aria-label="Importance" className="accent-fil" />
             <span className="font-mono text-t2">{importance}/10</span>
           </div>
         </form>
@@ -200,6 +217,11 @@ export function MemoryPage() {
                 ) : (
                   <>
                     <div className="text-[13.5px] leading-6 text-text">{m.text}</div>
+                    {(() => { const src = memorySource(m); return (
+                      <div className="mt-1 text-[12px] text-mut">
+                        {src.label}{src.quote && <span className="text-faint"> · you said “{src.quote.length > 140 ? `${src.quote.slice(0, 140)}…` : src.quote}”</span>}
+                      </div>
+                    ) })()}
                     <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-faint">
                       <span>{m.type || 'fact'}</span>
                       <span>· priority {m.importance ?? 5}</span>

@@ -79,3 +79,19 @@ def test_seek_sends_100ns_ticks():
             mock.patch.object(media_mod, "_select_best_session", return_value=session):
         assert media_mod.seek(12.5) is True
     assert seen["ticks"] == 125_000_000
+
+
+def test_app_volume_finds_the_playing_apps_process():
+    cases = {
+        "Spotify.exe": "spotify", "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App": "applemusic", "MSEdge": "msedge",
+        "Chrome": "chrome", "308046B0AF4A39CB": "firefox", r"C:\Program Files\foobar2000\foobar2000.exe": "foobar2000", "": "",
+    }
+    for aumid, key in cases.items():
+        assert media_mod._process_key(aumid) == key, aumid
+
+
+def test_app_volume_rejects_bad_steps_and_no_media():
+    assert media_mod.app_volume_step("loud")["ok"] is False
+    with mock.patch.object(media_mod, "_winrt_available", True), \
+            mock.patch.object(media_mod, "_run_coro", return_value={"aumid": ""}):
+        assert media_mod.app_volume_step(5) == {"ok": False, "error": "Nothing is playing."}

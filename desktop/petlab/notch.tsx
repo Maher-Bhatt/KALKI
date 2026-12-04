@@ -17,9 +17,13 @@ const cover = (() => {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c.toDataURL()
 })()
 let media: Record<string, unknown> = { status: 'NoMedia', title: '', artist: '', thumbnail: null, source: '' }
-const status = { cpu: 23, ram: 61, pendingApprovals: 0, focus: { active: false }, todayEvents: [], gcalConfigured: false, listenerOnline: true }
+const status = { cpu: 23, ram: 61, pendingApprovals: 0, focus: { active: false }, todayEvents: [], gcalConfigured: false, listenerOnline: true,
+  // ?timer=1 shows a running voice timer.
+  timers: new URLSearchParams(location.search).has('timer') ? [{ id: 't1', label: 'pasta', seconds: 300, endsAt: Date.now() + 272_000 }] : [] }
 
-const respond = (path: string) => {
+let labVolume = 40
+const respond = (path: string, body?: { step?: number }) => {
+  if (path.startsWith('/api/media/app_volume')) { labVolume = Math.max(0, Math.min(100, labVolume + (body?.step || 0))); return { ok: true, data: { ok: true, app: 'spotify', volume: labVolume } } }
   if (path.startsWith('/api/status')) return { ok: true, data: status }
   if (path.startsWith('/api/media/now_json')) return { ok: true, data: media }
   if (path.startsWith('/api/media/lyrics')) return { ok: true, data: { synced: Array.from({ length: 40 }, (_, i) => ({ t: i * 3, line: `Golden light, line ${i + 1} of the chorus` })) } }
@@ -46,7 +50,7 @@ const bridge = {
   sidecar: () => Promise.resolve({ phase: 'ready', port: 1, owned: true, detail: '' }),
   onSidecar: on('sidecar'),
   get: (p: string) => Promise.resolve(respond(p)),
-  post: (p: string) => Promise.resolve(respond(p)),
+  post: (p: string, b?: { step?: number }) => Promise.resolve(respond(p, b)),
   clipboard: loose({ read: () => Promise.resolve('Copied text sample') }),
 }
 ;(window as unknown as { kalki: unknown }).kalki = new Proxy(bridge, { get: (t, k) => (k in t ? t[k as keyof typeof t] : fallback()) })

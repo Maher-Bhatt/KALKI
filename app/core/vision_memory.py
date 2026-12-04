@@ -38,7 +38,7 @@ def _vision_loop():
                 # 3. Store in semantic memory with timestamp tag
                 now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 memory_text = f"[SCREENSHOT {now_str}]\n{text}"
-                semantic_memory.memory.add_memory(memory_text, tags=["vision"], memory_type="vision")
+                semantic_memory.memory.add_memory(memory_text, tags=["vision"], memory_type="vision", metadata={"source": "screen"})
                 
                 # 4. Cleanup old memories based on retention policy
                 retention_days = getattr(config, "VISION_RETENTION_DAYS", 7)

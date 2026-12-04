@@ -2,6 +2,7 @@ import asyncio
 import base64
 import concurrent.futures
 import json
+import re
 import threading
 import urllib.parse
 import urllib.request
@@ -794,6 +795,75 @@ def wasapi_active_sessions() -> list[dict]:
     except Exception as exc:
         _ = exc
     return out
+
+
+_BROWSER_PROCESSES = ("chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc")
+
+
+def _process_key(aumid: str) -> str:
+    """The process name (lower case, no .exe) behind a media session's app id.
+    'Spotify.exe' -> 'spotify', 'AppleInc.AppleMusicWin_nzyj5cx40ttqa!App' -> 'applemusic',
+    'MSEdge' -> 'msedge', 'Chrome' -> 'chrome'."""
+    low = str(aumid or "").lower()
+    if not low:
+        return ""
+    if "applemusic" in low:
+        return "applemusic"
+    if low == "308046b0af4a39cb":  # Firefox's media session id
+        return "firefox"
+    if "zunemusic" in low or "media player" in low:
+        return "microsoft.media.player"
+    for browser in _BROWSER_PROCESSES:
+        if browser in low:
+            return browser
+    tail = re.split(r"[\\/]", low)[-1]
+    tail = tail.split("!")[0]
+    if tail.endswith(".exe"):
+        tail = tail[:-4]
+    if "_" in tail and "." in tail:  # packaged app family name: Publisher.AppName_hash
+        tail = tail.split("_")[0].split(".")[-1]
+    return tail
+
+
+def app_volume_step(step: int) -> dict:
+    """Raise or lower only the playing app's volume, leaving the rest of the PC alone."""
+    try:
+        step = int(step)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "step must be a whole number"}
+    step = max(-50, min(50, step))
+    if not _winrt_available:
+        return {"ok": False, "error": "Windows media controls aren't available."}
+    try:
+        info = _run_coro(_async_get_all_info()) or {}
+    except Exception as exc:
+        return {"ok": False, "error": f"Couldn't read what's playing ({exc})."}
+    key = _process_key(info.get("aumid", ""))
+    if not key:
+        return {"ok": False, "error": "Nothing is playing."}
+    try:
+        from pycaw.pycaw import AudioUtilities
+        import comtypes
+        try:
+            comtypes.CoInitialize()
+        except Exception as exc:
+            _ = exc
+        for session in AudioUtilities.GetAllSessions() or []:
+            proc = session.Process
+            name = ((proc.name() if proc else "") or "").lower()
+            if name.endswith(".exe"):
+                name = name[:-4]
+            if not name or key not in name or not session.SimpleAudioVolume:
+                continue
+            vol = session.SimpleAudioVolume
+            level = max(0, min(100, round(float(vol.GetMasterVolume()) * 100) + step))
+            vol.SetMasterVolume(level / 100.0, None)
+            if level > 0 and vol.GetMute():
+                vol.SetMute(0, None)
+            return {"ok": True, "app": name, "volume": level}
+    except Exception as exc:
+        return {"ok": False, "error": f"Couldn't change the app's volume ({exc})."}
+    return {"ok": False, "error": "The playing app has no audio session right now."}
 
 
 async def _async_sessions_summary() -> list[dict]:
