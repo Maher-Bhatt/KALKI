@@ -69,3 +69,9 @@ def test_cancel_shutdown_aborts_countdown_instead_of_queueing_one():
     assert handled and "Cancelled" in text
     assert run.call_args[0][0] == ["shutdown.exe", "/a"]
     assert approvals.count() == 0
+
+
+def test_commands_that_start_with_a_no_word_do_not_cancel_approvals():
+    # "stop the music" while a shutdown waits must pause the music, not answer the shutdown.
+    for text in ("stop the music", "don't play this song", "wait for me", "cancel my alarm for tomorrow"):
+        assert not approvals.is_negative(text), text

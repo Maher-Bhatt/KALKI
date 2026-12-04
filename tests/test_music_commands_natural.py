@@ -50,7 +50,7 @@ def calls():
 def test_natural_phrases_reach_the_right_control(calls, phrase, expected):
     handled, _reply = server.handle_local(phrase)
     assert handled
-    assert calls == [expected]
+    assert calls == [expected], _reply
 
 
 def test_play_the_next_song_is_not_a_search():

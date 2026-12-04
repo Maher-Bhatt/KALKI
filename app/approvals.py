@@ -68,10 +68,25 @@ def is_affirmative(text: str) -> bool:
     return all(w in _YES_WORDS for w in words)
 
 
+# Words that can sit around a "no" without changing what it's about ("no, don't do it").
+_NO_FILLERS = {
+    "it", "that", "this", "do", "please", "pls", "now", "the", "but", "yes", "ok", "okay", "thanks", "thank", "you", "just", "i", "said",
+    "changed", "my", "mind", "not", "yet", "later", "go", "ahead", "with", "a", "sec", "second", "minute",
+    "karo", "kar", "na", "ji", "yaar", "abhi", "rehne", "de", "do", "bhai", "isko", "ise", "use",
+    "करो", "कर", "अभी", "रहने", "दो",
+}
+
+
 def is_negative(text: str) -> bool:
-    """A short no ("no", "nahi", "mat karo", "wait") said while something is waiting."""
+    """A short no ("no", "nahi", "mat karo", "wait", "no don't do it") said while something is waiting.
+
+    Every word must belong to a "no" reply, so "stop the music" or "don't play this song" stay
+    commands of their own instead of cancelling whatever is waiting for approval.
+    """
     words = _words(text)
-    return bool(words) and len(words) <= _MAX_SHORT_REPLY_WORDS and any(w in _NO_WORDS for w in words)
+    if not words or len(words) > _MAX_SHORT_REPLY_WORDS:
+        return False
+    return any(w in _NO_WORDS for w in words) and all(w in _NO_WORDS or w in _NO_FILLERS for w in words)
 
 
 def queue(description: str, action: Callable[[], Any], source: str = "chat", ttl: Optional[int] = None) -> str:
