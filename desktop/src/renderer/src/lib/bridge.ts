@@ -88,6 +88,7 @@ export interface Prefs {
   petName?: string
   cloudSync?: boolean
   lyrics?: boolean
+  clipboardHistory?: boolean
   voiceTexture?: 'natural' | 'electronic'
   cinemaQuietEnabled?: boolean
   focusDndEnabled?: boolean
@@ -142,6 +143,12 @@ export interface VoiceState {
   reply: string
   error: string
 }
+
+/** A file parked on the notch shelf. */
+export interface ShelfItem { path: string; name: string; size: number; isDir: boolean; at: number }
+
+/** One copied text in the notch's clipboard history. */
+export interface ClipEntry { id: string; text: string; at: number }
 
 export interface Rect { x: number; y: number; width: number; height: number }
 
@@ -346,6 +353,22 @@ interface KalkiBridge {
     read(): Promise<string>
     write(text: string): Promise<boolean>
   }
+  /** Files parked on the notch shelf (paths only, in memory) and dragged back out. */
+  shelf?: {
+    list(): Promise<ShelfItem[]>
+    add(files: File[]): Promise<ShelfItem[]>
+    remove(path: string): Promise<ShelfItem[]>
+    clear(): Promise<ShelfItem[]>
+    reveal(path: string): Promise<boolean>
+    drag(path: string): void
+  }
+  /** The last 10 copied texts (notch), kept in memory by the main process only. */
+  clipHistory?: {
+    list(): Promise<ClipEntry[]>
+    copy(id: string): Promise<boolean>
+    clear(): Promise<boolean>
+    onChange(fn: (entries: ClipEntry[]) => void): () => void
+  }
   updates?: {
     get(): Promise<UpdateState>
     check(): Promise<UpdateState>
@@ -411,11 +434,16 @@ export function trackOverlayHits(): () => void {
       kalki().overlay.rects(rects)
     }
   }
-  const mutObs = new MutationObserver(() => { requestAnimationFrame(report) })
+  // Idle CPU: sample every 75ms only for a moment after something changed (a DOM change, a
+  // mouse move, a CSS animation or transition starting); otherwise every 500ms is enough.
+  let busyUntil = 0
+  const wake = (): void => { busyUntil = performance.now() + 1500 }
+  const mutObs = new MutationObserver(() => { wake(); requestAnimationFrame(report) })
   mutObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-hit'] })
   const onVis = () => { last = ''; requestAnimationFrame(report) }
   let moveFrame = 0
   const onMove = () => {
+    wake()
     if (moveFrame) return
     moveFrame = requestAnimationFrame(() => { moveFrame = 0; last = ''; report() })
   }
@@ -424,10 +452,18 @@ export function trackOverlayHits(): () => void {
   // Forwarded movement arrives even while the native window is click-through.
   // Sample animated geometry immediately instead of waiting up to 75ms.
   window.addEventListener('mousemove', onMove, true)
+  for (const ev of ['transitionrun', 'animationstart'] as const) document.addEventListener(ev, wake, true)
   report()
-  const id = setInterval(report, 75)
+  wake()
+  let id = 0
+  const tick = (): void => {
+    report()
+    id = window.setTimeout(tick, performance.now() < busyUntil ? 75 : 500)
+  }
+  id = window.setTimeout(tick, 75)
   return () => {
-    clearInterval(id)
+    clearTimeout(id)
+    for (const ev of ['transitionrun', 'animationstart'] as const) document.removeEventListener(ev, wake, true)
     mutObs.disconnect()
     document.removeEventListener('visibilitychange', onVis)
     window.removeEventListener('resize', onVis)

@@ -95,3 +95,15 @@ def test_app_volume_rejects_bad_steps_and_no_media():
     with mock.patch.object(media_mod, "_winrt_available", True), \
             mock.patch.object(media_mod, "_run_coro", return_value={"aumid": ""}):
         assert media_mod.app_volume_step(5) == {"ok": False, "error": "Nothing is playing."}
+
+
+def test_watcher_pushes_when_you_scrub_in_the_player():
+    import time as _t
+    now = _t.monotonic()
+    playing = {"status": "Playing"}
+    assert media_mod._position_jumped((40.0, now - 1.0), {**playing, "position": 41.2}) is False  # normal play
+    assert media_mod._position_jumped((40.0, now - 1.0), {**playing, "position": 90.0}) is True  # scrubbed ahead
+    assert media_mod._position_jumped((40.0, now - 1.0), {**playing, "position": 5.0}) is True  # scrubbed back
+    assert media_mod._position_jumped((40.0, now - 1.0), {**playing, "position": 0.0}) is False  # no timeline
+    assert media_mod._position_jumped(None, {**playing, "position": 90.0}) is False
+    assert media_mod._position_jumped((40.0, now - 1.0), {"status": "Paused", "position": 90.0}) is False

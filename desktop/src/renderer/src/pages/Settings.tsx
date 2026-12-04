@@ -1614,6 +1614,10 @@ export function SettingsPage() {
                 <Toggle label="Show lyrics" on={prefs.lyrics !== false}
                   onChange={(v) => void setPref({ lyrics: v }, v ? 'Lyrics on' : 'Lyrics off')} />
               </Row>
+              <Row title="Clipboard history" hint="The notch keeps your last 10 copied texts so you can copy them again. Kept in memory only, never saved or synced, and cleared when you quit. Copies that password managers mark as private are skipped.">
+                <Toggle label="Clipboard history" on={prefs.clipboardHistory !== false}
+                  onChange={(v) => void setPref({ clipboardHistory: v }, v ? 'Clipboard history on' : 'Clipboard history off and cleared')} />
+              </Row>
               <Row title="Hide overlays from screen share" hint="Hides the notch and floating companion from OBS, Discord and screen capture apps.">
                 <Toggle label="Hide overlays from screen share" on={prefs.notchContentProtected}
                   onChange={(v) => void setPref({ notchContentProtected: v })} />

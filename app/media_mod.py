@@ -4,6 +4,8 @@ import concurrent.futures
 import json
 import re
 import threading
+import time
+from typing import Optional, Tuple
 import urllib.parse
 import urllib.request
 
@@ -315,6 +317,9 @@ def _select_best_session(manager):
     return session
 
 
+_THUMB_CACHE: dict = {}
+
+
 async def _async_get_all_info():
     """Retrieve best active session summary without performing synchronous HTTP inside WinRT thread."""
     manager = await _get_manager()
@@ -330,13 +335,19 @@ async def _async_get_all_info():
     except Exception:
         props = None
 
-    thumb = None
-    if props and getattr(props, "thumbnail", None):
-        thumb = await _read_thumbnail(props.thumbnail)
-
     title = props.title if props and props.title else "Unknown"
     artist = props.artist if props and props.artist else ""
     aumid = getattr(session, "source_app_user_model_id", "") or ""
+
+    # Album art is read and base64-encoded once per track, not on every 1 s watcher tick.
+    thumb = None
+    art_key = (aumid, title, artist)
+    if _THUMB_CACHE.get("key") == art_key:
+        thumb = _THUMB_CACHE.get("thumb")
+    elif props and getattr(props, "thumbnail", None):
+        thumb = await _read_thumbnail(props.thumbnail)
+        if thumb:  # apps often publish the art a moment after the title; retry until it arrives
+            _THUMB_CACHE.update(key=art_key, thumb=thumb)
     status_num = 0
     try:
         info = session.get_playback_info()
@@ -1048,6 +1059,18 @@ def _log_external_media_transition(prev_audio: dict, cur: dict, now_ts: float | 
     }
 
 
+def _position_jumped(last: Optional[Tuple[float, float]], cur: dict, slack: float = 2.5) -> bool:
+    """True when a playing track's position moved by more than the time that passed:
+    you scrubbed in the player itself, so open windows need the new position."""
+    if not last or cur.get("status") != "Playing":
+        return False
+    pos = float(cur.get("position") or 0.0)
+    if pos <= 0:  # many players don't publish a timeline at all
+        return False
+    expected = last[0] + (time.monotonic() - last[1])
+    return abs(pos - expected) > slack
+
+
 def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
     """Publish instant UI updates whenever playback status, track, or source changes."""
     global _watcher_started
@@ -1058,7 +1081,9 @@ def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
 
     def _poll():
         last_sig = None
+        last_pos: Optional[Tuple[float, float]] = None  # (position, monotonic time) while playing
         active_ext_audio: dict = {}
+        cur: dict = {}
         while True:
             try:
                 cur = now_playing_json()
@@ -1070,12 +1095,16 @@ def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
                     cur.get("source"),
                     cur.get("mediaKind"),
                     cur.get("confidence"),
+                    bool(cur.get("thumbnail")),  # art often lands a moment after the title
                 )
-                if sig != last_sig:
+                if _position_jumped(last_pos, cur) or sig != last_sig:
                     last_sig = sig
                     on_change_cb(cur)
+                playing = cur.get("status") == "Playing"
+                last_pos = (float(cur.get("position") or 0.0), time.monotonic()) if playing else None
             except Exception as exc:
                 _ = exc
-            threading.Event().wait(interval_sec)
+            # Nothing playing: check half as often.
+            threading.Event().wait(interval_sec if cur.get("status") in ("Playing", "Paused") else interval_sec * 2)
 
     threading.Thread(target=_poll, daemon=True, name="media-watcher").start()

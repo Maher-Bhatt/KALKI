@@ -51,6 +51,13 @@ const HABITS: Habit[] = [
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo)
 
+/** 'music' or 'movie' while something plays, else null. */
+function mediaMoodOf(status: unknown, source: unknown): 'music' | 'movie' | null {
+  if (String(status ?? '') !== 'Playing') return null
+  const movie = /netflix|prime video|disney|hotstar|vlc|mpc-hc|potplayer|movies & tv|films/.test(String(source ?? '').toLowerCase())
+  return movie ? 'movie' : 'music'
+}
+
 export function PetWindow() {
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [pose, setPose] = useState<Pose>('enter')
@@ -248,7 +255,9 @@ export function PetWindow() {
         const d = ev.data as { active?: boolean }
         if (d.active) void act('work', 2400)
       } else if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
-        const d = ev.data as { action?: string }
+        const d = ev.data as { action?: string; status?: string; source?: string }
+        // The sidecar pushes every play/pause/track change, so the pet needn't poll for it.
+        if (d.status !== undefined) setMediaMood(mediaMoodOf(d.status, d.source))
         if (d.action === 'play' && !busy.current) {
           void act('dance', 3800)
         }
@@ -369,14 +378,12 @@ export function PetWindow() {
     const check = () => {
       void kalki().get<{ status?: string; source?: string }>('/api/media/now_json').then((r) => {
         if (!alive || !r.ok) return
-        const playing = String(r.data?.status ?? '') === 'Playing'
-        const source = String(r.data?.source ?? '').toLowerCase()
-        const movie = /netflix|prime video|disney|hotstar|vlc|mpc-hc|potplayer|movies & tv|films/.test(source)
-        setMediaMood(playing ? (movie ? 'movie' : 'music') : null)
+        setMediaMood(mediaMoodOf(r.data?.status, r.data?.source))
       }).catch(() => {})
     }
     check()
-    const id = setInterval(check, 5000)
+    // Changes arrive as pushed 'music' events; this is only a safety net.
+    const id = setInterval(check, 60_000)
     return () => { alive = false; clearInterval(id) }
   }, [paused])
 

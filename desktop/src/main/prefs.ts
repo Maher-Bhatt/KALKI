@@ -12,7 +12,7 @@ export interface TalkKey {
 export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc'] as const
 export const ALL_NOTCH_TILES = [
   'chat', 'talk', 'music', 'pc', 'screen', 'clipboard', 'notifications', 'tasks', 'modes', 'shortcuts',
-  'focus', 'next',
+  'focus', 'next', 'shelf', 'toggles',
 ] as const
 
 export interface NotchShortcut {
@@ -68,6 +68,8 @@ export interface Prefs {
   cloudSync: boolean
   /** Show synced lyrics (looked up on lrclib.net by title and artist) in the notch. */
   lyrics: boolean
+  /** Keep the last 10 copied texts in memory for the notch (never saved to disk). */
+  clipboardHistory: boolean
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -119,6 +121,7 @@ const DEFAULTS: Prefs = {
   petName: '',
   cloudSync: true,
   lyrics: true,
+  clipboardHistory: true,
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -198,9 +201,10 @@ function valid(value: unknown): Partial<Prefs> {
   }
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
   if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
-  if (typeof v.petName === 'string') out.petName = v.petName.replace(/[ -<>]/g, '').trim().slice(0, 40)
+  if (typeof v.petName === 'string') out.petName = v.petName.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 40)
   if (typeof v.cloudSync === 'boolean') out.cloudSync = v.cloudSync
   if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics
+  if (typeof v.clipboardHistory === 'boolean') out.clipboardHistory = v.clipboardHistory
   if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled
