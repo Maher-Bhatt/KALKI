@@ -593,12 +593,17 @@ const lockController = new LockController({
       confirmed: true,
     })
     const data = (res.data && typeof res.data === 'object' ? res.data : {}) as Record<string, unknown>
-    return {
+    const result = {
       ok: Boolean(res.ok && data.ok),
       initiated: Boolean(data.initiated),
       winError: typeof data.winError === 'number' ? data.winError : undefined,
       error: typeof data.error === 'string' ? data.error : undefined,
     }
+    // "Lock and sleep": Windows is locked first, so waking the PC lands on the lock screen.
+    if (result.ok && prefs().rageLockAction === 'sleep') {
+      setTimeout(() => { void sidecar.request('POST', '/api/system/power', { action: 'sleep', confirmed: true }) }, 1500)
+    }
+    return result
   },
   openOverlay: openGlitchOverlay,
   closeOverlay: closeGlitchOverlay,

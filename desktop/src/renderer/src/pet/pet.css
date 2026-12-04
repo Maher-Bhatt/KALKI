@@ -263,3 +263,30 @@
 @media (prefers-reduced-motion: reduce) {
   .mascot *, .mascot { animation: none !important; transition: none !important; }
 }
+
+/* ── Bolt (robot companion) effect loops ───────────────────────────── */
+.bolt-zzz text { animation: bolt-float 2.6s ease-in-out infinite; }
+.bolt-zzz text:nth-child(2) { animation-delay: .5s; }
+.bolt-zzz text:nth-child(3) { animation-delay: 1s; }
+.bolt-notes text { animation: bolt-float 1.6s ease-in-out infinite; }
+.bolt-notes text:nth-child(2) { animation-delay: .8s; }
+@keyframes bolt-float { 0% { transform: translateY(6px); opacity: 0 } 30% { opacity: 1 } 100% { transform: translateY(-14px); opacity: 0 } }
+.bolt-puff circle { animation: bolt-puff 1.1s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.bolt-puff circle:nth-child(2) { animation-delay: .35s; }
+.bolt-puff circle:nth-child(3) { animation-delay: .7s; }
+@keyframes bolt-puff { 0% { transform: scale(.3) translateY(6px); opacity: 0 } 40% { opacity: 1 } 100% { transform: scale(1.25) translateY(-10px); opacity: 0 } }
+.bolt-pop { animation: bolt-pop .9s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center bottom; }
+@keyframes bolt-pop { from { transform: scale(.85) } to { transform: scale(1.1) translateY(-3px) } }
+.bolt-loading { animation: bolt-spin 1s linear infinite; }
+@keyframes bolt-spin { to { transform: rotate(360deg) } }
+.bolt-led { animation: bolt-led 2.4s ease-in-out infinite; }
+@keyframes bolt-led { 50% { opacity: .55 } }
+.bolt-boot { animation: bolt-boot .18s steps(2) infinite; }
+@keyframes bolt-boot { 50% { opacity: .2 } }
+.bolt-steam { animation: bolt-float 2s ease-in-out infinite; }
+.bolt-confetti rect { animation: bolt-confetti 1.4s ease-in infinite; transform-box: fill-box; transform-origin: center; }
+.bolt-confetti rect:nth-child(odd) { animation-delay: .4s; }
+@keyframes bolt-confetti { 0% { transform: translateY(-6px) rotate(0) ; opacity: 0 } 20% { opacity: 1 } 100% { transform: translateY(34px) rotate(260deg); opacity: 0 } }
+.bolt-portal { animation: bolt-portal .5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes bolt-portal { from { transform: scaleX(.85) } to { transform: scaleX(1.08) } }
+@media (prefers-reduced-motion: reduce) { .bolt * { animation: none !important; } }
