@@ -3887,6 +3887,17 @@ def handle_local(text):
         return True, "Process control unavailable."
 
     # ── Volume ──────────────────────────────────────────
+    step = commands_media.volume_step(t)
+    if step:
+        current = get_volume()
+        if current is None:
+            return True, "I couldn't read the volume on this PC."
+        lvl = max(0, min(100, current + step))
+        if get_mute() and step > 0:
+            set_mute(False)
+        if set_volume(lvl):
+            return True, f"Volume {'up' if step > 0 else 'down'} to {lvl} percent{_owner_addr()}."
+        return True, "I couldn't change the volume."
     if t.startswith("volume") or "set volume" in t:
         digits = "".join(c for c in t if c.isdigit())
         if digits:

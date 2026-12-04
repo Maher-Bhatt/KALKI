@@ -39,6 +39,64 @@ _PLAY_ON_APPLE = re.compile(r"^play\s+(.+?)\s+on\s+apple(?:\s+music)?$")
 _CONTACTS = ("list contacts", "list my contacts", "show contacts", "show my contacts", "my contacts")
 
 
+_POLITE = re.compile(r"^(?:(?:hey|ok|okay|hi)\s+)?(?:kalki[\s,]+)?(?:please\s+|can you\s+|could you\s+|would you\s+)*|"
+                     r"(?:\s+(?:please|for me|now|right now|na|yaar|plz))+$")
+_SONG = r"(?:music|song|track|songs|gaana|gana|playback|it|this)"
+# Natural phrasings (English, Hinglish, Hindi) -> the canonical command music_command knows.
+_INTENTS = (
+    ("pause", re.compile(rf"^pause(?:\s+(?:the|this|my))?(?:\s+{_SONG})?$|"
+                         r"^stop(?:\s+(?:the|this|my))?\s+(?:music|song|track|songs|gaana|gana|playback)$|"
+                         r"^(?:gaana|gana)\s+(?:band|roko|ruko|rok)(?:\s+(?:karo|kar do|do))?$|^(?:music\s+)?band\s+karo$|"
+                         r"^गाना\s+(?:बंद|रोको|रोक)(?:\s+(?:करो|कर दो|दो))?$")),
+    ("resume", re.compile(rf"^(?:resume|continue|unpause)(?:\s+(?:the|my))?(?:\s+(?:playing|{_SONG}))?$|^play$|"
+                          r"^(?:gaana|gana|music)\s+(?:chalao|bajao|chala do|baja do|play karo)$|"
+                          r"^गाना\s+(?:चलाओ|बजाओ|चला दो|बजा दो)$")),
+    ("next", re.compile(rf"^(?:next|skip)(?:\s+(?:one|this|the|this one))?(?:\s+{_SONG})?$|"
+                        r"^(?:play|go to)\s+(?:the\s+)?next(?:\s+(?:one|song|track))?$|"
+                        r"^(?:agla|agla wala)\s+(?:gaana|gana|song)(?:\s+(?:chalao|bajao|lagao))?$|^अगला\s+गाना(?:\s+(?:चलाओ|बजाओ|लगाओ))?$")),
+    ("previous", re.compile(r"^previous(?:\s+(?:one|song|track))?$|^(?:go\s+)?back\s+(?:one\s+)?(?:song|track)$|"
+                            r"^(?:play|go to)\s+(?:the\s+)?(?:previous|last)(?:\s+(?:one|song|track))?$|"
+                            r"^(?:pichla|pichhla|pichla wala)\s+(?:gaana|gana|song)(?:\s+(?:chalao|bajao|lagao))?$|"
+                            r"^पिछला\s+गाना(?:\s+(?:चलाओ|बजाओ|लगाओ))?$")),
+    ("what's playing", re.compile(r"^(?:what|which)(?:'s| is)?\s+(?:song|track|music)\s+(?:is\s+)?(?:this|playing|on)(?:\s+now)?$|"
+                                  r"^what(?:'s| is)\s+(?:this\s+)?(?:song|playing)(?:\s+now)?$|^song name$|"
+                                  r"^(?:ye\s+)?(?:kaunsa|konsa|kaun sa)\s+(?:gaana|gana|song)\s+(?:hai|chal raha hai)$|^ये\s+कौन\s*सा\s+गाना\s+है$")),
+    ("shuffle", re.compile(r"^shuffle(?:\s+(?:my|the))?(?:\s+(?:music|songs|playlist))?$")),
+)
+_VOLUME_STEPS = (
+    (+10, re.compile(r"^(?:volume\s+up|turn\s+(?:it|the volume|the music|music|volume)\s+up|louder|increase(?:\s+the)?\s+volume|"
+                     r"raise(?:\s+the)?\s+volume|(?:awaaz|awaz|volume)\s+(?:badhao|tez karo|badha do|zyada karo)|आवाज़?\s+बढ़ाओ)$")),
+    (-10, re.compile(r"^(?:volume\s+down|turn\s+(?:it|the volume|the music|music|volume)\s+down|quieter|softer|lower(?:\s+the)?\s+volume|"
+                     r"decrease(?:\s+the)?\s+volume|reduce(?:\s+the)?\s+volume|(?:awaaz|awaz|volume)\s+(?:kam karo|dheere karo|ghatao|kam kar do)|"
+                     r"आवाज़?\s+(?:कम|धीमी)\s+करो)$")),
+)
+
+
+def _clean_phrase(t: str) -> str:
+    s = re.sub(r"[.!?]+$", "", str(t or "").strip().lower())
+    for _ in range(2):
+        s = _POLITE.sub("", s).strip()
+    return re.sub(r"\s+", " ", s)
+
+
+def canonical_music(t: str) -> Optional[str]:
+    """'skip this song please' -> 'next', 'gaana band karo' -> 'pause'; None if it isn't a control."""
+    s = _clean_phrase(t)
+    for name, rx in _INTENTS:
+        if rx.match(s):
+            return name
+    return None
+
+
+def volume_step(t: str) -> Optional[int]:
+    """+10 for 'turn it up' / 'awaaz badhao', -10 for 'quieter' / 'आवाज़ कम करो'."""
+    s = _clean_phrase(t)
+    for step, rx in _VOLUME_STEPS:
+        if rx.match(s):
+            return step
+    return None
+
+
 def _strip_music_fillers(raw_q: str) -> str:
     cleaned = str(raw_q or "").strip()
     while True:
@@ -73,6 +131,8 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
     app = deps.get("music_app", lambda: "spotify" if spotify.is_configured() else "youtube")()
     linked = app == "spotify"
     apple = app == "apple_music" and "apple_music" in deps
+
+    t = canonical_music(t) or t
 
     def windows(action: Callable[[], str], failed: str) -> Tuple[bool, str]:
         try:
