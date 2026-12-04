@@ -108,6 +108,8 @@ const AI_SECRET_ROWS: Array<[string, string, string]> = [
   ['SHODAN_API_KEY', 'Shodan API key', 'Optional network & exposure lookup integration'],
 ]
 
+type LanguageVoice = { id: string; label: string; gender: 'm' | 'f'; note: string; native: boolean }
+
 const LANGUAGES = [
   ['en-IN', 'English (India)'],
   ['en-US', 'English (US)'],
@@ -470,6 +472,7 @@ export function SettingsPage() {
   const [testingVoice, setTestingVoice] = useState(false)
   const [voiceCatalog, setVoiceCatalog] = useState<VoiceCatalogItem[]>(DEFAULT_VOICE_CATALOG)
   const [voicePlan, setVoicePlan] = useState<string>('free')
+  const [langVoices, setLangVoices] = useState<{ language: string; picked: string; auto: string; options: LanguageVoice[] }>({ language: '', picked: '', auto: '', options: [] })
   const [connResult, setConnResult] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
   const backupRef = useRef<HTMLInputElement>(null)
@@ -558,6 +561,16 @@ export function SettingsPage() {
       }
     }).catch(() => undefined)
   }, [sidecar.phase])
+
+  // Native voices for the selected language; refreshed when the language or main voice changes.
+  useEffect(() => {
+    if (sidecar.phase !== 'ready') return
+    void kalki().get<{ language?: string; languageVoice?: string; languageVoiceAuto?: string; languageVoices?: LanguageVoice[] }>('/api/tts/voices').then((vr) => {
+      if (vr.ok && vr.data) {
+        setLangVoices({ language: vr.data.language ?? '', picked: vr.data.languageVoice ?? '', auto: vr.data.languageVoiceAuto ?? '', options: vr.data.languageVoices ?? [] })
+      }
+    }).catch(() => undefined)
+  }, [sidecar.phase, values?.STT_LANGUAGE, values?.TTS_VOICE])
 
   useEffect(() => {
     if (sidecar.phase === 'ready') void reloadSettings()
@@ -1258,6 +1271,32 @@ export function SettingsPage() {
                   })}
                 </div>
               </div>
+              {langVoices.options.length > 0 && (
+                <Row
+                  title={`Voice for ${LANGUAGES.find(([c]) => c === langVoices.language)?.[1] ?? langVoices.language}`}
+                  hint={`Free native voices for this language. Automatic uses ${langVoices.options.find((o) => o.id === langVoices.auto)?.label ?? 'the native voice'}, matching your KALKI voice. Each language remembers its own pick.`}
+                >
+                  <select
+                    aria-label="Voice for this language"
+                    value={langVoices.picked}
+                    onChange={(e) => {
+                      const voice = e.target.value
+                      void kalki().post<{ ok?: boolean; error?: string }>('/api/tts/language_voice', { language: langVoices.language, voice }).then((r) => {
+                        if (r.ok && r.data?.ok) {
+                          setLangVoices((cur) => ({ ...cur, picked: voice }))
+                          flash(voice ? `Voice set to ${langVoices.options.find((o) => o.id === voice)?.label ?? voice}` : 'Voice set to automatic')
+                        } else flash(r.data?.error || "Couldn't change the voice")
+                      })
+                    }}
+                    className="max-w-[260px] rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                  >
+                    <option value="">Automatic</option>
+                    {langVoices.options.map((o) => (
+                      <option key={o.id} value={o.id}>{o.label} · {o.gender === 'f' ? 'female' : 'male'} · {o.note}</option>
+                    ))}
+                  </select>
+                </Row>
+              )}
               <Row title="Emotional voice expression" hint="Automatically inflects tone, pacing, and pitch for excitement, humor, questions, calm, and urgent alerts.">
                 <Toggle label="Emotional voice expression" on={values.TTS_EMOTIONS !== false}
                   onChange={(v) => void save({ TTS_EMOTIONS: v }, 'Voice emotion setting saved')} />
