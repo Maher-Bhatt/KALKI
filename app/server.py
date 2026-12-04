@@ -2861,7 +2861,8 @@ def get_system_capabilities() -> dict:
             pass
     try:
         import wifi_security
-        wifi = wifi_security.wifi_overview()
+        # Only the current connection is needed here; the full profile export is slow.
+        wifi = {"connection": wifi_security.current_connection()} if wifi_security.is_supported() else {}
     except Exception as exc:
         wifi = {"ok": False, "error": str(exc)}
     bat = None
@@ -6478,6 +6479,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "clipboardPromptPending": "clipboard_prompt_pending" in STATE,
         "groqConfigured": bool(config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE"),
         "cloudConfigured": cloud_ai.configured(),
+        "cloudHealth": cloud_ai.health(),
         "aiConfigured": _has_own_cloud_key() or cloud_ai.configured() or ollama_ok,
         "ollamaOnline": ollama_ok,
         "speaking": STATE["speaking"],
@@ -6757,7 +6759,10 @@ def get_hardware_stats():
             with _hw_lock:
                 if now - _hw_cache["ts"] >= 0.85 or _hw_cache["ts"] == 0.0:
                     sample = psutil.cpu_percent(interval=None)
-                    if _hw_cache["ts"] == 0.0 and sample == 0.0:
+                    # Other code also calls cpu_percent(interval=None), which resets psutil's
+                    # shared baseline; a call right after reads 0.0. A busy PC is never exactly
+                    # 0%, so take a short real sample instead of showing a false zero.
+                    if sample == 0.0:
                         sample = psutil.cpu_percent(interval=0.08)
                     _hw_cache["cpu"] = round(float(sample), 1)
                     _hw_cache["ram"] = round(float(psutil.virtual_memory().percent), 1)

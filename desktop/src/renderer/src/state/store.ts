@@ -44,6 +44,8 @@ export interface Status {
   pendingApprovals: number
   groqConfigured: boolean
   cloudConfigured?: boolean
+  /** Whether KALKI Cloud can actually answer: true, false, or null when not checked yet. */
+  cloudHealth?: { ready: boolean | null; detail: string }
   aiConfigured?: boolean
   ollamaOnline: boolean
   gcalConfigured: boolean

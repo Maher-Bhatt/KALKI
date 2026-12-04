@@ -84,7 +84,7 @@ export function AuthWindow() {
           <p className="m-0 mt-1.5 text-[13px] leading-5 text-mut">
             {waiting
               ? `We opened ${label ?? 'the KALKI sign-in page'} in your browser. Come back here when you're done.`
-              : 'Pick the account you want to sign in with.'}
+              : 'Choose how you’d like to sign in.'}
           </p>
         </div>
 
