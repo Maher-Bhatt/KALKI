@@ -58,6 +58,8 @@ export interface Prefs {
   rageLockConsentVersion: number
   rageLockThreshold: number
   rageLockSound: boolean
+  /** What the angry pet does after the countdown: lock Windows, or lock and then sleep. */
+  rageLockAction: 'lock' | 'sleep'
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -104,6 +106,7 @@ const DEFAULTS: Prefs = {
   rageLockConsentVersion: 1,
   rageLockThreshold: 6,
   rageLockSound: true,
+  rageLockAction: 'lock',
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -182,6 +185,7 @@ function valid(value: unknown): Partial<Prefs> {
     out.rageLockThreshold = Math.max(5, Math.min(10, Math.round(v.rageLockThreshold)))
   }
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
+  if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled
   if (typeof v.focusDndEnabled === 'boolean') out.focusDndEnabled = v.focusDndEnabled

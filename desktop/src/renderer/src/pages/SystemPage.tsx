@@ -521,40 +521,36 @@ export function SystemPage() {
 
   const load = useCallback(async () => {
     if (!ready) return
-    const [telRes, procRes, avRes, apRes, wfRes, capRes, ovRes, vRes] = await Promise.all([
-      kalki().get<Telemetry>('/api/system/telemetry'),
-      kalki().get<{ processes?: Proc[] }>('/api/system/processes'),
-      kalki().get<AvStatus>('/api/antivirus/status'),
-      kalki().post<{ pending?: ApprovalItem[]; approvals?: ApprovalItem[] }>('/api/approvals/list', {}),
-      kalki().get<WifiOverview>('/api/wifi/overview'),
-      kalki().get<SystemCapabilities>('/api/system/capabilities'),
-      kalki().get<{ ok?: boolean; watchedSites?: WatchedSite[] }>('/api/oversight/status'),
-      kalki().get<{ ok?: boolean; entries?: VaultEntryMeta[] }>('/api/vault/list'),
+    // Each section shows as soon as its own data arrives: the slow ones (process list,
+    // antivirus, Wi-Fi) no longer hold back telemetry and the hardware controls.
+    const apply = <T,>(p: Promise<{ ok: boolean; data: T }>, use: (data: T) => void) =>
+      p.then((r) => { if (r.ok && r.data) use(r.data) }).catch(() => undefined)
+    await Promise.all([
+      apply(kalki().get<Telemetry>('/api/system/telemetry'), (tel) => {
+        setTelemetry(tel)
+        if (typeof tel.cpu_percent === 'number') setCpuHist((h) => [...h.slice(-23), tel.cpu_percent!])
+        if (typeof tel.memory?.percent === 'number') setRamHist((h) => [...h.slice(-23), tel.memory!.percent])
+        if (tel.volume && typeof tel.volume.level === 'number' && Date.now() > volDirtyUntilRef.current) {
+          setVol(tel.volume.level!)
+          setMuted(Boolean(tel.volume.muted))
+        }
+        if (typeof tel.brightness === 'number' && Date.now() > brightDirtyUntilRef.current) setBright(tel.brightness!)
+      }),
+      apply(kalki().get<SystemCapabilities>('/api/system/capabilities'), setCaps),
+      apply(kalki().get<{ processes?: Proc[] }>('/api/system/processes'), (d) => { if (Array.isArray(d.processes)) setProcs(d.processes) }),
+      apply(kalki().get<AvStatus>('/api/antivirus/status'), setAvStatus),
+      apply(kalki().post<{ pending?: ApprovalItem[]; approvals?: ApprovalItem[] }>('/api/approvals/list', {}), (d) => {
+        const list = d.pending ?? d.approvals
+        if (Array.isArray(list)) setApprovals(list)
+      }),
+      apply(kalki().get<WifiOverview>('/api/wifi/overview'), setWifiOverview),
+      apply(kalki().get<{ ok?: boolean; watchedSites?: WatchedSite[] }>('/api/oversight/status'), (d) => {
+        if (Array.isArray(d.watchedSites)) setWatchedSites(d.watchedSites)
+      }),
+      apply(kalki().get<{ ok?: boolean; entries?: VaultEntryMeta[] }>('/api/vault/list'), (d) => {
+        if (Array.isArray(d.entries)) setVaultEntries(d.entries)
+      }),
     ])
-    if (telRes.ok && telRes.data) {
-      setTelemetry(telRes.data)
-      if (typeof telRes.data.cpu_percent === 'number') {
-        setCpuHist((h) => [...h.slice(-23), telRes.data.cpu_percent!])
-      }
-      if (typeof telRes.data.memory?.percent === 'number') {
-        setRamHist((h) => [...h.slice(-23), telRes.data.memory!.percent])
-      }
-      if (telRes.data.volume && typeof telRes.data.volume.level === 'number' && Date.now() > volDirtyUntilRef.current) {
-        setVol(telRes.data.volume.level!)
-        setMuted(Boolean(telRes.data.volume.muted))
-      }
-      if (typeof telRes.data.brightness === 'number' && Date.now() > brightDirtyUntilRef.current) {
-        setBright(telRes.data.brightness!)
-      }
-    }
-    if (procRes.ok && Array.isArray(procRes.data?.processes)) setProcs(procRes.data.processes)
-    if (avRes.ok && avRes.data) setAvStatus(avRes.data)
-    const appList = apRes.data?.pending ?? apRes.data?.approvals
-    if (apRes.ok && Array.isArray(appList)) setApprovals(appList)
-    if (wfRes.ok && wfRes.data) setWifiOverview(wfRes.data)
-    if (capRes.ok && capRes.data) setCaps(capRes.data)
-    if (ovRes.ok && Array.isArray(ovRes.data?.watchedSites)) setWatchedSites(ovRes.data.watchedSites)
-    if (vRes.ok && Array.isArray(vRes.data?.entries)) setVaultEntries(vRes.data.entries)
   }, [ready])
 
   useEffect(() => {

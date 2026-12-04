@@ -15,7 +15,7 @@ import { play } from '@/audio/sfx'
 import { say } from '@/audio/voiceEngine'
 import { BrandMark } from './BrandMark'
 import { NotificationsPopover } from './NotificationsPopover'
-import { Mascot } from '@/pet/Mascot'
+import { Bolt } from '@/pet/Bolt'
 
 export type Page =
   | 'home'
@@ -206,8 +206,15 @@ export function Shell({
   else if (sidecar.phase === 'ready' && (status?.pendingApprovals ?? 0) > 0) {
     connState = { dot: 'bg-warn', text: `${status!.pendingApprovals} waiting` }
   } else if (sidecar.phase === 'ready') {
+    // Signed in to KALKI Cloud is not the same as it answering: show what the last real
+    // check or call found (cloudHealth.ready: true / false / null = not checked yet).
+    const cloudReady = status?.cloudHealth?.ready
     connState = status?.cloudConfigured
-      ? { dot: 'bg-ok', text: 'KALKI Cloud Online' }
+      ? cloudReady === true
+        ? { dot: 'bg-ok', text: 'KALKI Cloud Online' }
+        : cloudReady === false
+          ? { dot: 'bg-warn', text: 'KALKI Cloud unavailable' }
+          : { dot: 'bg-lst', text: 'Connecting to KALKI Cloud' }
       : status?.ollamaOnline
         ? { dot: 'bg-ok', text: 'Local AI Online' }
         : { dot: 'bg-ok', text: 'Ready' }
@@ -426,7 +433,7 @@ export function Shell({
                   : 'border-subtle bg-raised opacity-60 hover:opacity-100'
               }`}
             >
-              <Mascot pose="happy" size={20} headOnly />
+              <Bolt pose="happy" size={20} headOnly paused />
             </button>
           </div>
         </header>

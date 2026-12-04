@@ -141,6 +141,7 @@ import threads
 import tool_policy
 import activity
 import approvals
+import locale_voices
 import action_registry
 import integrations_hub
 import image_gen
@@ -267,6 +268,7 @@ else:
     DATA_DIR = os.path.join(_runtime.user_data_dir, "data")
 
 os.makedirs(DATA_DIR, exist_ok=True)
+locale_voices.configure(DATA_DIR)
 WORKSPACE_DIR = os.path.join(DATA_DIR, 'workspace')
 os.makedirs(WORKSPACE_DIR, exist_ok=True)
 
@@ -503,7 +505,7 @@ def _queue_confirmation(description, action, source="chat", always=False, ttl=No
     cnt = approvals.count()
     events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
     events.notify_status()
-    return True, f"{description}. Say confirm within {ttl} seconds, or approve it in Activity."
+    return True, f"{description}? Say yes to go ahead or no to cancel (within {ttl} seconds), or approve it in Activity."
 
 
 def ask_native_permission(description, always=False):
@@ -1168,7 +1170,7 @@ def copy_scan_to_desktop(result):
 # TTS — edge-tts (non-blocking)
 # ─────────────────────────────────────────────────────────────
 _EDGE_TTS_CACHE = {"requested": None, "voice": None, "no_ssl": False}
-_TTS_BYTES_CACHE: Optional[OrderedDict[Tuple[str, str, str], Tuple[bytes, str]]] = None
+_TTS_BYTES_CACHE: Optional[OrderedDict[tuple, Tuple[bytes, str, str]]] = None
 _TTS_BYTES_LOCK = threading.Lock()
 
 
@@ -1189,13 +1191,33 @@ async def _collect_edge_bytes(communicate) -> bytes:
 
 def _text_script_tag(text: str) -> str:
     s = str(text or "")
+    # Kana takes precedence over Han in mixed Japanese sentences.
+    if any(0x3040 <= ord(ch) <= 0x30FF for ch in s):
+        return "ja"
     for ch in s:
         o = ord(ch)
         if 0x0900 <= o <= 0x097F:
             return "deva"
-        if 0x3040 <= o <= 0x30FF or 0x4E00 <= o <= 0x9FFF:
-            return "ja"
+        if 0x4E00 <= o <= 0x9FFF:
+            return "zh"
+        for start, end, tag in ((0x0600, 0x06FF, "ar"), (0x0980, 0x09FF, "bn"),
+                                (0x0A80, 0x0AFF, "gu"), (0x0B80, 0x0BFF, "ta"),
+                                (0x0C00, 0x0C7F, "te"), (0x0C80, 0x0CFF, "kn"),
+                                (0x0D00, 0x0D7F, "ml"), (0xAC00, 0xD7AF, "ko"),
+                                (0x0400, 0x04FF, "ru")):
+            if start <= o <= end:
+                return tag
+        if ch.isalpha() and o > 0x024F:
+            return "other"
     return "latin"
+
+
+_SCRIPT_VOICES = {
+    "zh": "zh-CN-YunxiNeural", "ar": "ar-SA-HamedNeural", "bn": "bn-IN-BashkarNeural",
+    "gu": "gu-IN-NiranjanNeural", "ta": "ta-IN-ValluvarNeural", "te": "te-IN-MohanNeural",
+    "kn": "kn-IN-GaganNeural", "ml": "ml-IN-MidhunNeural", "ko": "ko-KR-InJoonNeural",
+    "ru": "ru-RU-DmitryNeural",
+}
 
 
 def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
@@ -1205,11 +1227,15 @@ def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
     script = _text_script_tag(text)
     candidates: list[str] = []
 
-    if script == "deva":
+    if script in _SCRIPT_VOICES:
+        candidates.append(requested if requested.lower().startswith(script + "-") else _SCRIPT_VOICES[script])
+    elif script == "deva":
         # Monolingual en-US-AndrewNeural & en-IN-PrabhatNeural fail on Devanagari; Multilingual & hi-IN voices work natively.
         if "Multilingual" in requested or requested.startswith("hi-"):
             candidates.append(requested)
         candidates.extend([
+            "hi-IN-MadhurNeural",
+            "hi-IN-SwaraNeural",
             "en-US-BrianMultilingualNeural",
             "en-US-AvaMultilingualNeural",
             "en-US-EmmaMultilingualNeural",
@@ -1475,15 +1501,27 @@ def _select_speech_voice(text: str, base_voice: Optional[str] = None) -> str:
     """Adapt the effective Edge voice automatically for non-Latin scripts or non-US active locales."""
     voice = str(base_voice or _resolve_tts_voice() or DEFAULT_NEURAL_VOICE).strip()
     script = _text_script_tag(text)
+    if script in _SCRIPT_VOICES:
+        return voice if voice.lower().startswith(script + "-") else _SCRIPT_VOICES[script]
     if script == "deva":
+        picked = locale_voices.chosen("hi-IN")
+        if picked:
+            return picked
         if "Multilingual" in voice or voice.lower().startswith("hi-"):
             return voice
-        return "en-US-BrianMultilingualNeural"
+        return locale_voices.voice_for("hi-IN", voice)
     if script == "ja":
+        picked = locale_voices.chosen("ja-JP")
+        if picked:
+            return picked
         if voice.lower().startswith("ja-") or ("Multilingual" in voice and voice.lower() != "en-us-andrewmultilingualneural"):
             return voice
-        return "ja-JP-KeitaNeural"
+        return locale_voices.voice_for("ja-JP", voice)
     lang = persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN"))
+    # Latin-script text while Hindi is selected is Hinglish: the multilingual voices read it best.
+    native = locale_voices.voice_for("hi-Latn" if lang == "hi-IN" else lang, voice)
+    if native != voice:
+        return native
     if voice == DEFAULT_NEURAL_VOICE and lang in _LOCALE_DEFAULT_VOICES:
         return _LOCALE_DEFAULT_VOICES[lang]
     return voice
@@ -1497,6 +1535,11 @@ def tts_voices_payload() -> dict:
         "plan": plan,
         "activeVoice": active,
         "defaultVoice": DEFAULT_NEURAL_VOICE,
+        # Native voices for the current language (all free), and the one picked for it ("" = auto).
+        "language": locale_voices.language_key(getattr(config, "STT_LANGUAGE", "en-IN")),
+        "languageVoice": locale_voices.chosen(getattr(config, "STT_LANGUAGE", "en-IN")),
+        "languageVoiceAuto": locale_voices.voice_for(getattr(config, "STT_LANGUAGE", "en-IN"), active),
+        "languageVoices": locale_voices.options(getattr(config, "STT_LANGUAGE", "en-IN")),
         "voices": [
             {
                 "id": v["id"],
@@ -1572,7 +1615,7 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
 
 def _tts_provider():
     raw = str(getattr(config, "TTS_PROVIDER", "edge") or "edge").strip().lower()
-    if raw in ("edge", "hybrid", "sapi", "groq", "elevenlabs"):
+    if raw in ("edge", "hybrid", "sapi", "groq", "elevenlabs", "openai", "piper"):
         return raw
     return "edge"
 
@@ -1784,12 +1827,12 @@ def _build_windows_sapi_wav(text):
     return tmp
 
 
-def _cache_tts_put(cache_key, audio: bytes, mime: str) -> None:
+def _cache_tts_put(cache_key, audio: bytes, mime: str, provider: str = "edge") -> None:
     if cache_key is None or not audio:
         return
     with _TTS_BYTES_LOCK:
         c = _tts_cache()
-        c[cache_key] = (audio, mime)
+        c[cache_key] = (audio, mime, provider)
         while len(c) > 48:
             c.popitem(last=False)
 
@@ -1800,6 +1843,21 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
     if not clean_text:
         raise ValueError("empty text")
     provider = _tts_provider()
+    if provider == "piper":
+        import piper_speech
+        script = _text_script_tag(clean_text)
+        language = str(getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN")
+        if script == "deva":
+            language = language if language.startswith(("hi", "mr", "ne")) else "hi-IN"
+        elif script != "latin":
+            language = script
+        return piper_speech.synthesize(clean_text, language, getattr(config, "TTS_PIPER_MODEL_DIR", ""))
+    if provider in ("elevenlabs", "openai"):
+        # Explicit paid providers never silently send speech to another vendor.
+        from speech_providers import synthesize
+        key_name = "ELEVENLABS_API_KEY" if provider == "elevenlabs" else "OPENAI_API_KEY"
+        key = getattr(config, key_name, "") or api_vault.get_secret(key_name)
+        return synthesize(provider, clean_text, key, timeout=_tts_timeout_seconds())
     voice = _select_speech_voice(clean_text, _resolve_tts_voice())
     rate, pitch, volume = analyze_speech_emotion(clean_text)
     cache_key = (provider, voice, rate, pitch, volume, clean_text) if len(clean_text) <= 160 else None
@@ -1808,12 +1866,12 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
             hit = _tts_cache().get(cache_key)
             if hit:
                 _tts_cache().move_to_end(cache_key)
-                return hit[0], hit[1], f"{provider}-cache"
+                return hit[0], hit[1], f"{hit[2]}-cache"
 
     if provider == "sapi" and os.name == "nt":
         try:
             audio = _build_fast_sapi_bytes(clean_text)
-            _cache_tts_put(cache_key, audio, "audio/wav")
+            _cache_tts_put(cache_key, audio, "audio/wav", "windows-sapi")
             return audio, "audio/wav", "windows-sapi"
         except Exception as e_sapi:
             log(f"Fast Windows SAPI bytes failed, trying fallback: {e_sapi}")
@@ -1822,7 +1880,7 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
     if provider == "groq" and is_english_latin and _groq_tts_available():
         try:
             audio = _build_groq_tts_bytes(clean_text)
-            _cache_tts_put(cache_key, audio, "audio/wav")
+            _cache_tts_put(cache_key, audio, "audio/wav", "groq")
             return audio, "audio/wav", "groq"
         except Exception as e_groq:
             log(f"Groq Orpheus bytes failed, falling back to Edge Neural: {e_groq}")
@@ -1836,10 +1894,10 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
         except Exception as e_edge:
             last_err = e_edge
 
-    if _groq_tts_available() and provider != "groq" and _text_script_tag(clean_text) == "latin":
+    if _groq_tts_available() and provider != "groq" and is_english_latin:
         try:
             audio = _build_groq_tts_bytes(clean_text)
-            _cache_tts_put(cache_key, audio, "audio/wav")
+            _cache_tts_put(cache_key, audio, "audio/wav", "groq")
             return audio, "audio/wav", "groq"
         except Exception as e_groq_fb:
             log(f"Groq TTS fallback failed: {e_groq_fb}")
@@ -1856,7 +1914,7 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
         except Exception as e_cloud:
             log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
 
-    if _fallback_voice_allowed() and os.name == "nt":
+    if _fallback_voice_allowed() and os.name == "nt" and is_english_latin:
         path = _build_windows_sapi_wav(clean_text)
         try:
             with open(path, "rb") as f:
@@ -1872,6 +1930,12 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
 
 def _build_tts_file(text):
     provider = _tts_provider()
+    if provider in ("elevenlabs", "openai", "piper"):
+        audio, mime, used_provider = _build_tts_bytes(text)
+        fd, tmp = tempfile.mkstemp(suffix=".wav" if mime == "audio/wav" else ".mp3")
+        with os.fdopen(fd, "wb") as f:
+            f.write(audio)
+        return tmp, used_provider
     is_english_latin = _text_script_tag(text) == "latin" and persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN")) in ("", "en-IN", "en-US", "en-GB")
     if provider == "sapi" and os.name == "nt":
         try:
@@ -1889,7 +1953,7 @@ def _build_tts_file(text):
         return _build_edge_tts_file(text), "edge"
     except Exception as e_edge:
         STATE["last_tts_error"] = f"Edge TTS failed: {e_edge}"
-        if _groq_tts_available() and provider != "groq" and _text_script_tag(text) == "latin":
+        if _groq_tts_available() and provider != "groq" and is_english_latin:
             try:
                 return _build_groq_tts_file(text), "groq"
             except Exception as e_g:
@@ -1908,7 +1972,7 @@ def _build_tts_file(text):
                 return tmp, used_provider
             except Exception as e_cloud:
                 log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
-        if _fallback_voice_allowed() and os.name == "nt":
+        if _fallback_voice_allowed() and os.name == "nt" and is_english_latin:
             return _build_windows_sapi_wav(text), "windows-sapi"
         raise e_edge
 
@@ -2217,6 +2281,7 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
                 # (TTS_WINDOWS_FALLBACK), the Windows voice says it instead.
                 configured_voice = (getattr(config, "TTS_VOICE", "") or "").lower()
                 use_sapi = configured_voice in ("sapi", "windows", "david", "zira") or _fallback_voice_allowed()
+                use_sapi = use_sapi and _tts_provider() not in ("elevenlabs", "openai", "piper") and _text_script_tag(text) == "latin"
                 if use_sapi and not _stop_speaking_flag.is_set():
                     try:
                         if os.name != "nt" and temp_files:
@@ -2861,7 +2926,8 @@ def get_system_capabilities() -> dict:
             pass
     try:
         import wifi_security
-        wifi = wifi_security.wifi_overview()
+        # Only the current connection is needed here; the full profile export is slow.
+        wifi = {"connection": wifi_security.current_connection()} if wifi_security.is_supported() else {}
     except Exception as exc:
         wifi = {"ok": False, "error": str(exc)}
     bat = None
@@ -3860,6 +3926,16 @@ def handle_local(text):
         if t in verbs:
             return True
         return any(v in t for v in verbs) and any(n in t for n in _PC_NOUNS)
+
+    # "Cancel shutdown" must be checked first: it contains "shutdown" too.
+    if _re_local.search(r"\b(cancel|abort|stop|undo)\b.*\b(shut ?down|restart|reboot|turn(?:ing)? off|power(?:ing)? off)\b", t):
+        try:
+            r = subprocess.run(["shutdown.exe", "/a"], capture_output=True, timeout=10)
+        except Exception:
+            return True, "I couldn't reach Windows to cancel it."
+        if r.returncode == 0:
+            return True, "Cancelled. Your PC is staying on."
+        return True, "There's no shutdown or restart counting down right now."
 
     if _power_cmd(t, ("lock", "lock screen")):
         return _queue_confirmation(
@@ -6478,6 +6554,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "clipboardPromptPending": "clipboard_prompt_pending" in STATE,
         "groqConfigured": bool(config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE"),
         "cloudConfigured": cloud_ai.configured(),
+        "cloudHealth": cloud_ai.health(),
         "aiConfigured": _has_own_cloud_key() or cloud_ai.configured() or ollama_ok,
         "ollamaOnline": ollama_ok,
         "speaking": STATE["speaking"],
@@ -6757,7 +6834,10 @@ def get_hardware_stats():
             with _hw_lock:
                 if now - _hw_cache["ts"] >= 0.85 or _hw_cache["ts"] == 0.0:
                     sample = psutil.cpu_percent(interval=None)
-                    if _hw_cache["ts"] == 0.0 and sample == 0.0:
+                    # Other code also calls cpu_percent(interval=None), which resets psutil's
+                    # shared baseline; a call right after reads 0.0. A busy PC is never exactly
+                    # 0%, so take a short real sample instead of showing a false zero.
+                    if sample == 0.0:
                         sample = psutil.cpu_percent(interval=0.08)
                     _hw_cache["cpu"] = round(float(sample), 1)
                     _hw_cache["ram"] = round(float(psutil.virtual_memory().percent), 1)

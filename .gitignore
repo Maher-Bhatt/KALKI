@@ -106,3 +106,6 @@ desktop/out/
 .neon
 .serena/
 *.blend1
+/app/models/piper/
+/audit-test-results.txt
+/audit-focused-results.txt

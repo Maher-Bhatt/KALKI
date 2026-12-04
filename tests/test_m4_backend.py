@@ -281,17 +281,25 @@ class TestWebSockets(unittest.TestCase):
             pong = ws.receive_json()
             self.assertEqual(pong["type"], "pong")
 
+            # Periodic "status" pushes may interleave with other events at any time.
+            def next_event(kind):
+                for _ in range(20):
+                    ev = ws.receive_json()
+                    if ev["type"] != "status" or kind == "status":
+                        return ev
+                self.fail(f"no {kind} event arrived")
+
             events.publish("speaking", {"speaking": True})
-            ev = ws.receive_json()
+            ev = next_event("speaking")
             self.assertEqual(ev["type"], "speaking")
             self.assertEqual(ev["data"], {"speaking": True})
 
             server._focus_changed(True)
-            focus_ev = ws.receive_json()
+            focus_ev = next_event("focus")
             self.assertEqual(focus_ev["type"], "focus")
 
             server._focus_changed(False)
-            _ = ws.receive_json()
+            _ = next_event("focus")
 
     def test_ws_events_preserves_hidden_and_wake_flags(self):
         client = make_client()
@@ -363,7 +371,8 @@ class TestWebSockets(unittest.TestCase):
             yield "Maher."
 
         with mock.patch.object(server, "ask_ai_stream", side_effect=fake_voice_stream), \
-                mock.patch.object(server, "speak", return_value=True):
+                mock.patch.object(server, "speak", return_value=True), \
+                mock.patch.object(server.config, "JOKE_OFFERS_ENABLED", False, create=True):
             with client.websocket_connect(f"{ws_base}/ws/voice?token={TOKEN}") as ws:
                 ready = ws.receive_json()
                 self.assertEqual(ready["type"], "ready")

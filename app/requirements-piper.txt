@@ -1,0 +1,2 @@
+# Optional offline engine. Review GPL-3.0 and each voice model's license before redistribution.
+piper-tts==1.4.1

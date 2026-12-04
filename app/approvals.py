@@ -7,6 +7,7 @@ the web server. Routes take the request body and return (payload, status).
 
 import threading
 import time
+import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 Result = Tuple[Dict[str, Any], int]
@@ -19,6 +20,58 @@ _next_id = 0
 
 _CANCEL_WORDS = ("cancel", "never mind", "nevermind")
 _CONFIRM_WORDS = ("confirm", "yes confirm", "confirm it", "do it")
+
+# People answer "Shut down your PC?" with "yes", "okay", "haan kar do"... not only "confirm".
+# A short reply made only of these words approves the single waiting action; any
+# negative word anywhere means it is never treated as a yes.
+_YES_WORDS = {
+    "yes", "yeah", "yea", "yep", "yup", "ya", "yah", "sure", "ok", "okay", "okey", "k", "confirm",
+    "confirmed", "approve", "approved", "proceed", "go", "ahead", "do", "it", "please", "pls", "now",
+    "right", "absolutely", "definitely", "correct", "affirmative", "fine",
+    # Hindi / Hinglish
+    "haan", "han", "haa", "ha", "haanji", "ji", "jee", "kar", "karo", "kardo", "do", "de", "dedo",
+    "theek", "thik", "hai", "bilkul", "chalo", "chal", "hmm", "accha", "acha", "sahi",
+    "हाँ", "हां", "जी", "करो", "कर", "दो", "ठीक", "है", "बिल्कुल",
+    # Naming the action itself: "yes shut it down", "haan restart karo"
+    "shut", "down", "shutdown", "restart", "reboot", "sleep", "lock", "turn", "off", "power", "the", "my",
+    "pc", "computer", "laptop", "send", "run", "open", "delete", "that", "this",
+}
+_NO_WORDS = {
+    "no", "nope", "nah", "not", "dont", "don't", "stop", "wait", "cancel", "never", "abort", "hold",
+    "nahi", "nahin", "na", "mat", "ruko", "ruk", "रुको", "नहीं", "मत",
+}
+_MAX_SHORT_REPLY_WORDS = 6
+
+
+def _words(text: str) -> List[str]:
+    # Keep letters, digits, combining marks (Devanagari vowel signs) and apostrophes.
+    clean = "".join(
+        c if (c.isspace() or c == "'" or unicodedata.category(c)[0] in "LMN") else " "
+        for c in (text or "").lower()
+    )
+    return [w for w in clean.split() if w]
+
+
+def is_affirmative(text: str) -> bool:
+    """A short yes ("yes please", "okay do it", "haan kar do") with no negative word in it."""
+    words = _words(text)
+    if not words or len(words) > _MAX_SHORT_REPLY_WORDS:
+        return False
+    if any(w in _NO_WORDS for w in words):
+        return False
+    if not any(w in {"yes", "yeah", "yea", "yep", "yup", "ya", "yah", "sure", "ok", "okay", "okey", "k",
+                     "confirm", "confirmed", "approve", "approved", "proceed", "go", "absolutely",
+                     "definitely", "correct", "affirmative", "fine", "haan", "han", "haa", "ha",
+                     "haanji", "ji", "theek", "thik", "bilkul", "chalo", "accha", "acha", "sahi",
+                     "हाँ", "हां", "जी", "ठीक", "बिल्कुल", "do", "kar", "karo", "kardo", "dedo"} for w in words):
+        return False
+    return all(w in _YES_WORDS for w in words)
+
+
+def is_negative(text: str) -> bool:
+    """A short no ("no", "nahi", "mat karo", "wait") said while something is waiting."""
+    words = _words(text)
+    return bool(words) and len(words) <= _MAX_SHORT_REPLY_WORDS and any(w in _NO_WORDS for w in words)
 
 
 def queue(description: str, action: Callable[[], Any], source: str = "chat", ttl: Optional[int] = None) -> str:
@@ -75,12 +128,15 @@ def decide(approval_id: Any, decision: Any) -> Result:
 def answer_spoken(command: str) -> Optional[Tuple[bool, str]]:
     """Handle "confirm" or "cancel" said or typed in chat. None if it's neither."""
     clean = "".join(c for c in (command or "") if c not in ".,!?").strip().lower()
-    if clean in _CANCEL_WORDS:
+    with lock:
+        _drop_expired(time.time())
+        waiting_now = len(pending)
+    if clean in _CANCEL_WORDS or (waiting_now and is_negative(clean)):
         with lock:
             had_any = bool(pending)
             pending.clear()
         return (True, "Cancelled.") if had_any else None
-    if clean not in _CONFIRM_WORDS:
+    if clean not in _CONFIRM_WORDS and not (waiting_now and is_affirmative(clean)):
         return None
     with lock:
         _drop_expired(time.time())

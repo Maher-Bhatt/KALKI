@@ -85,14 +85,6 @@ const THEME_PRESETS: Array<{
   { name: 'Saffron Dawn', primary: '#db7d37', peacock: '#0d9488', indigo: '#312e81', saffron: '#eab308' },
 ]
 
-const PET_SPECIES_OPTIONS: Array<[string, string]> = [
-  ['gobi', 'Gobi (Chibi)'],
-  ['kittu', 'Kittu (Obsidian Cat)'],
-  ['byte', 'Byte (Pup)'],
-  ['draco', 'Draco (Dragon)'],
-  ['kitsu', 'Kitsu (Fox)'],
-  ['nova', 'Nova (Drone)'],
-]
 
 const ALERT_ROWS: Array<[string, string, string]> = [
   ['REMINDER', 'Reminders', 'Chime or speak when a scheduled reminder triggers'],
@@ -115,6 +107,8 @@ const AI_SECRET_ROWS: Array<[string, string, string]> = [
   ['GITHUB_TOKEN', 'GitHub token', 'Personal access token for repo & notification tools'],
   ['SHODAN_API_KEY', 'Shodan API key', 'Optional network & exposure lookup integration'],
 ]
+
+type LanguageVoice = { id: string; label: string; gender: 'm' | 'f'; note: string; native: boolean }
 
 const LANGUAGES = [
   ['en-IN', 'English (India)'],
@@ -478,6 +472,7 @@ export function SettingsPage() {
   const [testingVoice, setTestingVoice] = useState(false)
   const [voiceCatalog, setVoiceCatalog] = useState<VoiceCatalogItem[]>(DEFAULT_VOICE_CATALOG)
   const [voicePlan, setVoicePlan] = useState<string>('free')
+  const [langVoices, setLangVoices] = useState<{ language: string; picked: string; auto: string; options: LanguageVoice[] }>({ language: '', picked: '', auto: '', options: [] })
   const [connResult, setConnResult] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
   const backupRef = useRef<HTMLInputElement>(null)
@@ -566,6 +561,16 @@ export function SettingsPage() {
       }
     }).catch(() => undefined)
   }, [sidecar.phase])
+
+  // Native voices for the selected language; refreshed when the language or main voice changes.
+  useEffect(() => {
+    if (sidecar.phase !== 'ready') return
+    void kalki().get<{ language?: string; languageVoice?: string; languageVoiceAuto?: string; languageVoices?: LanguageVoice[] }>('/api/tts/voices').then((vr) => {
+      if (vr.ok && vr.data) {
+        setLangVoices({ language: vr.data.language ?? '', picked: vr.data.languageVoice ?? '', auto: vr.data.languageVoiceAuto ?? '', options: vr.data.languageVoices ?? [] })
+      }
+    }).catch(() => undefined)
+  }, [sidecar.phase, values?.STT_LANGUAGE, values?.TTS_VOICE])
 
   useEffect(() => {
     if (sidecar.phase === 'ready') void reloadSettings()
@@ -1210,11 +1215,17 @@ export function SettingsPage() {
                   </button>
                 </div>
               </Row>
-              <Row title="Voice synthesis engine" hint="Neural HD keeps one humanized voice online across every device; falls back offline automatically.">
+              <Row title="Voice synthesis engine" hint="AI-generated speech. Neural HD selects regional voices. ElevenLabs (Multilingual v2 / George) and OpenAI (mini TTS / Marin) send text to the selected provider and require its API key and billing. Quality varies by language; test your language before choosing.">
                 <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'edge')}
-                  options={[['edge', 'Neural HD'], ['hybrid', 'Hybrid'], ['sapi', 'Offline Fast'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs']]}
+                  options={[['edge', 'Neural HD · no key'], ['piper', 'Piper · offline'], ['hybrid', 'Hybrid'], ['sapi', 'Offline Fast'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
                   onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
               </Row>
+              {values.TTS_PROVIDER === 'piper' && <TextInputRow
+                title="Offline Piper voices" label="Piper model directory"
+                hint="No account or API key. Install the optional Piper runtime and download language-specific .onnx + .onnx.json voices once. Speech stays on this PC. Blank uses app/models/piper. Each language needs a matching pack."
+                value={String(values.TTS_PIPER_MODEL_DIR || '')} placeholder="Default model directory"
+                maxLength={1024} onCommit={(v) => void save({ TTS_PIPER_MODEL_DIR: v }, 'Offline voice folder saved')}
+              />}
               <div className="rule-b py-3.5">
                 <div className="flex items-center justify-between gap-4">
                   <div>
@@ -1266,6 +1277,32 @@ export function SettingsPage() {
                   })}
                 </div>
               </div>
+              {langVoices.options.length > 0 && (
+                <Row
+                  title={`Voice for ${LANGUAGES.find(([c]) => c === langVoices.language)?.[1] ?? langVoices.language}`}
+                  hint={`Free native voices for this language. Automatic uses ${langVoices.options.find((o) => o.id === langVoices.auto)?.label ?? 'the native voice'}, matching your KALKI voice. Each language remembers its own pick.`}
+                >
+                  <select
+                    aria-label="Voice for this language"
+                    value={langVoices.picked}
+                    onChange={(e) => {
+                      const voice = e.target.value
+                      void kalki().post<{ ok?: boolean; error?: string }>('/api/tts/language_voice', { language: langVoices.language, voice }).then((r) => {
+                        if (r.ok && r.data?.ok) {
+                          setLangVoices((cur) => ({ ...cur, picked: voice }))
+                          flash(voice ? `Voice set to ${langVoices.options.find((o) => o.id === voice)?.label ?? voice}` : 'Voice set to automatic')
+                        } else flash(r.data?.error || "Couldn't change the voice")
+                      })
+                    }}
+                    className="max-w-[260px] rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                  >
+                    <option value="">Automatic</option>
+                    {langVoices.options.map((o) => (
+                      <option key={o.id} value={o.id}>{o.label} · {o.gender === 'f' ? 'female' : 'male'} · {o.note}</option>
+                    ))}
+                  </select>
+                </Row>
+              )}
               <Row title="Emotional voice expression" hint="Automatically inflects tone, pacing, and pitch for excitement, humor, questions, calm, and urgent alerts.">
                 <Toggle label="Emotional voice expression" on={values.TTS_EMOTIONS !== false}
                   onChange={(v) => void save({ TTS_EMOTIONS: v }, 'Voice emotion setting saved')} />
@@ -1724,7 +1761,7 @@ export function SettingsPage() {
             </Group>
 
             <Group title="Floating 3D Companion">
-              <Companion3DPreview accentColor={prefs.companionAccentColor || '#f97316'} />
+              <Companion3DPreview name={String(values.PET_NAME || '') || 'Bolt'} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
               <Row title="Launch floating desktop pet with KALKI" hint="Controls whether the floating companion opens automatically on startup.">
                 <Toggle
                   label="Enable desktop pet"
@@ -1735,35 +1772,25 @@ export function SettingsPage() {
                   }}
                 />
               </Row>
-              <Row title="Companion species" hint="Character identity used across companion dialogues and status.">
-                <select
-                  aria-label="Companion species"
-                  value={String(values.PET_SPECIES || 'kittu')}
-                  onChange={(e) => void save({ PET_SPECIES: e.target.value }, 'Companion species saved')}
-                  className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
-                >
-                  {PET_SPECIES_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </select>
-              </Row>
               <TextInputRow
                 title="Companion name"
                 hint="Custom name for your floating companion."
                 label="Companion name"
                 value={String(values.PET_NAME ?? '')}
-                placeholder="Riff"
+                placeholder="Bolt"
                 maxLength={40}
                 onCommit={(v) => void save({ PET_NAME: v }, 'Companion name saved')}
               />
-              <Row title="Appearance style" hint="Choose animated Obsidian Cat, luminous orb, futuristic Holo-Cat, or custom-accented cat.">
+              <Row title="Appearance style" hint="Bolt the robot, a glowing orb, the holographic companion, or Bolt with your own eye colour.">
                 <Segmented
                   label="Companion style"
                   value={prefs.companionStyle ?? (prefs.companionMode === 'orb' ? 'orb' : 'pet')}
-                  options={[['pet', 'Desktop Cat'], ['orb', 'Orb'], ['futuristic', 'Holo-Cat'], ['custom', 'Custom Cat']]}
+                  options={[['pet', 'Bolt'], ['orb', 'Orb'], ['futuristic', 'Holo'], ['custom', 'Bolt, my colour']]}
                   onChange={(v) => void setPref({ companionStyle: v, companionMode: v === 'orb' ? 'orb' : 'pet' }, 'Appearance updated')}
                 />
               </Row>
               {(prefs.companionStyle === 'futuristic' || prefs.companionStyle === 'custom') && (
-                <Row title="Companion accent colour" hint="Used for the Holo-Cat wireframe, chest visualizer & ambient glow.">
+                <Row title="Companion accent colour" hint="Bolt's eye colour, or the holographic companion's glow.">
                   <input
                     type="color"
                     aria-label="Companion accent colour"
@@ -1888,6 +1915,17 @@ export function SettingsPage() {
                   </Row>
                   <Row title="Countdown & safety guards" hint="Drag, active voice turns, Escape key, or the Cancel Lock button abort immediately.">
                     <span className="font-mono text-[12px] text-mut">Fixed 3s · Esc to abort</span>
+                  </Row>
+                  <Row title="When it snaps" hint="Lock only, or lock Windows and then put the PC to sleep.">
+                    <select
+                      aria-label="Rage action"
+                      value={prefs.rageLockAction ?? 'lock'}
+                      onChange={(e) => void setPref({ rageLockAction: e.target.value === 'sleep' ? 'sleep' : 'lock' }, 'Rage action updated')}
+                      className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
+                    >
+                      <option value="lock">Lock the PC</option>
+                      <option value="sleep">Lock, then sleep</option>
+                    </select>
                   </Row>
                   <Row title="Warning & glitch sound" hint="Play volume-capped feedback tones during escalation (respects global Sound toggle).">
                     <Toggle

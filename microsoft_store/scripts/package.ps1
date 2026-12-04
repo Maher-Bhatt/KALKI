@@ -10,8 +10,7 @@ $ErrorActionPreference = "Stop"
 $ScriptDir    = $PSScriptRoot
 if (-not $ScriptDir) { $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $ProjectRoot  = (Get-Item (Split-Path -Parent (Split-Path -Parent $ScriptDir))).FullName
-$AppDir       = Join-Path $ProjectRoot "app"
-$DistDir      = Join-Path $AppDir "dist"
+$UnpackedDir  = Join-Path $ProjectRoot "desktop\dist\win-unpacked"
 $StoreDir     = Join-Path $ProjectRoot "microsoft_store"
 $PackageRoot  = Join-Path $StoreDir "packaging\AppFiles"
 $AssetsOut    = Join-Path $PackageRoot "Assets"
@@ -44,8 +43,10 @@ if (-not (Test-Path $MakeAppx)) {
     exit 1
 }
 
-if (-not (Test-Path $DistDir)) {
-    Log "ERROR: dist/ not found. Run build.ps1 first."
+$desktopExe = Join-Path $UnpackedDir "KALKI.exe"
+$serverExe  = Join-Path $UnpackedDir "resources\sidecar\KALKI_Server.exe"
+if (-not (Test-Path $desktopExe) -or -not (Test-Path $serverExe)) {
+    Log "ERROR: desktop/dist/win-unpacked is incomplete (missing KALKI.exe or resources/sidecar/KALKI_Server.exe). Run tools/build_sidecar.py and npm --prefix desktop run pack:win first."
     exit 1
 }
 
@@ -56,74 +57,8 @@ if (Test-Path $PackageRoot) {
 New-Item -ItemType Directory -Path $PackageRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $AssetsOut -Force | Out-Null
 
-Log "Copying isolated PyInstaller runtimes..."
-# Each one-dir application has its own _internal directory. Flattening them
-# overwrites DLLs and Python modules, which creates an MSIX that validates but
-# whose EXEs fail at launch. Keep the desktop shell at the root required by
-# AppxManifest and put helper programs in named service directories.
-$distFolders = [ordered]@{
-    "KALKI" = ""
-    "KALKI_Pet" = "services\pet"
-    "KALKI_Server" = "services\server"
-    "KALKI_Listener" = "services\listener"
-    "KALKI_Setup_Wizard" = "services\setup_wizard"
-    "KALKI_Setup_Google" = "services\setup_google"
-    "KALKI_Setup_Spotify" = "services\setup_spotify"
-}
-foreach ($folder in $distFolders.Keys) {
-    $src = Join-Path $DistDir $folder
-    if (-not (Test-Path $src)) {
-        Log "ERROR: Required dist/$folder is missing. Run build.ps1 first."
-        exit 1
-    }
-    $destination = if ($distFolders[$folder]) { Join-Path $PackageRoot $distFolders[$folder] } else { $PackageRoot }
-    New-Item -ItemType Directory -Path $destination -Force | Out-Null
-    Log "  Copying $folder to $destination..."
-    Copy-Item -Path "$src\*" -Destination $destination -Recurse -Force
-}
-
-$browsersDir = Join-Path $ProjectRoot "browsers"
-if (Test-Path $browsersDir) {
-    Log "Copying browsers..."
-    Copy-Item -Path $browsersDir -Destination (Join-Path $PackageRoot "browsers") -Recurse -Force
-}
-
-$appAssets = Join-Path $ProjectRoot "assets"
-if (Test-Path $appAssets) {
-    Log "Copying app assets..."
-    $destAssets = Join-Path $PackageRoot "assets"
-    New-Item -ItemType Directory -Path $destAssets -Force | Out-Null
-    Copy-Item -Path "$appAssets\*" -Destination $destAssets -Recurse -Force
-}
-
-Log "Copying web files..."
-# Frontend application bundle. index.html alone renders a blank window.
-$uiDir = Join-Path $AppDir "ui"
-if (Test-Path $uiDir) {
-    Copy-Item -Path $uiDir -Destination (Join-Path $PackageRoot "ui") -Recurse -Force
-} else {
-    Log "ERROR: app/ui is missing - the frontend bundle must be packaged."
-    exit 1
-}
-
-foreach ($webFile in @("index.html", "manifest.json", "service-worker.js", "config.example.py")) {
-    $src = Join-Path $AppDir $webFile
-    if (Test-Path $src) {
-        Copy-Item $src -Destination $PackageRoot -Force
-    }
-}
-
-$pluginsDir = Join-Path $AppDir "plugins"
-if (Test-Path $pluginsDir) {
-    Log "Copying plugins..."
-    Copy-Item -Path $pluginsDir -Destination (Join-Path $PackageRoot "plugins") -Recurse -Force
-}
-
-$skillsDir = Join-Path $AppDir "skills_builtin"
-if (Test-Path $skillsDir) {
-    Log "Copying built-in skills..."
-    Copy-Item -Path $skillsDir -Destination (Join-Path $PackageRoot "skills_builtin") -Recurse -Force
-}
+Log "Copying KALKI v2 Electron + FastAPI sidecar payload from desktop/dist/win-unpacked..."
+Copy-Item -Path "$UnpackedDir\*" -Destination $PackageRoot -Recurse -Force
 
 foreach ($docFile in @("LICENSE", "TERMS.md")) {
     $src = Join-Path $ProjectRoot $docFile
@@ -132,11 +67,13 @@ foreach ($docFile in @("LICENSE", "TERMS.md")) {
     }
 }
 
-New-Item -ItemType Directory -Path (Join-Path $PackageRoot "data") -Force | Out-Null
-
 Log "Copying store_build.txt marker..."
 $markerSrc = Join-Path $StoreDir "packaging\store_build.txt"
-Copy-Item $markerSrc -Destination $PackageRoot -Force
+if (Test-Path $markerSrc) {
+    Copy-Item $markerSrc -Destination $PackageRoot -Force
+} else {
+    Set-Content -Path (Join-Path $PackageRoot "store_build.txt") -Value "packaged" -Encoding UTF8
+}
 
 Log "Copying Store visual assets..."
 if (Test-Path $StoreAssets) {
