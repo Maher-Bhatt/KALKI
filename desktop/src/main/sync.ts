@@ -13,6 +13,7 @@ import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { accountFetch, accountState } from './account'
+import { prefs } from './prefs'
 import type { Sidecar } from './sidecar'
 
 export type SyncPhase = 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
@@ -266,6 +267,8 @@ export function startSync(): void {
   activeSession++
   const acc = accountState()
   if (acc.phase !== 'signedIn') return
+  // The person turned sync off in Settings: nothing leaves this PC.
+  if (prefs().cloudSync === false) return
   const saved = loadSyncFile(acc.user.id)
   setState({ phase: 'idle', lastSyncedAt: saved.lastSyncedAt })
   intervalId = setInterval(() => { void syncNow() }, SYNC_EVERY_MS)
@@ -282,6 +285,7 @@ export function stopSync(): void {
 }
 
 export function syncNow(): Promise<SyncState> {
+  if (prefs().cloudSync === false) return Promise.resolve(state)
   if (running) {
     rerun = true
     return running

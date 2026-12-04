@@ -238,6 +238,33 @@ function isOwnPage(url: string): boolean {
   return url.startsWith('file://') && /\/renderer\/(index|overlay)\.html/.test(url)
 }
 
+/**
+ * Defence in depth: IPC is only answered for KALKI's own pages, in their top frame. An embedded
+ * frame (say, a YouTube player) or a page that somehow got navigated elsewhere gets nothing.
+ */
+function trustedSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame
+  if (!frame || frame !== event.sender.mainFrame) return false
+  return isOwnPage(frame.url)
+}
+{
+  const rawHandle = ipcMain.handle.bind(ipcMain)
+  const rawOn = ipcMain.on.bind(ipcMain)
+  ipcMain.handle = ((channel: string, listener: (e: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
+    rawHandle(channel, (e, ...args) => {
+      if (!trustedSender(e)) throw new Error('untrusted sender')
+      return listener(e, ...args)
+    })) as typeof ipcMain.handle
+  ipcMain.on = ((channel: string, listener: (e: Electron.IpcMainEvent, ...args: unknown[]) => void) =>
+    rawOn(channel, (e, ...args) => {
+      if (trustedSender(e)) listener(e, ...args)
+    })) as typeof ipcMain.on
+}
+app.on('web-contents-created', (_e, contents) => {
+  // KALKI never uses <webview>; refuse any attempt to attach one.
+  contents.on('will-attach-webview', (event) => event.preventDefault())
+})
+
 /** No popups, no navigating away; http(s) links open in the user's browser. */
 function lockDown(win: BrowserWindow): void {
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -1051,6 +1078,10 @@ function registerIpc(): void {
       }
     }
     applyPrefs(next)
+    if (typeof rawPatch.cloudSync === 'boolean') {
+      if (next.cloudSync) startSync()
+      else stopSync()
+    }
     if (sidecar.state.phase === 'ready' && ('inputDeviceId' in rawPatch || 'outputDeviceId' in rawPatch || 'cinemaQuietEnabled' in rawPatch)) {
       void sidecar.request('POST', '/api/settings/save', {
         ...(typeof rawPatch.inputDeviceId === 'string' ? { STT_INPUT_DEVICE: rawPatch.inputDeviceId } : {}),

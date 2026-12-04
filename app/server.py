@@ -5510,7 +5510,11 @@ def resolve_auto_model(last_user):
     has_anthropic = bool(getattr(config, "ANTHROPIC_API_KEY", "") and not getattr(config, "ANTHROPIC_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("anthropic")
     
     low_prompt = (last_user or "").lower()
-    
+
+    # "Local" in Settings > Models keeps every chat on this PC.
+    if str(getattr(config, "MODEL_CHAT", "auto") or "auto").strip().lower() == "local":
+        return "ollama"
+
     if not (has_gemini or has_openai or has_groq or has_anthropic):
         return "kalki-cloud" if cloud_ai.configured() else "ollama"
     
@@ -5525,12 +5529,19 @@ def resolve_auto_model(last_user):
     elif ("groq" in low_prompt or "llama" in low_prompt) and has_groq:
         return best_groq
     else:
-        is_complex = any(k in low_prompt for k in _HARD_HINTS) or "```" in (last_user or "") or len(low_prompt.split()) > 14
+        # Settings > Models: "fast" and "smart" (Reasoning) force a tier; "auto" decides per message.
+        route = str(getattr(config, "MODEL_CHAT", "auto") or "auto").strip().lower()
+        if route == "smart":
+            is_complex = True
+        elif route == "fast":
+            is_complex = False
+        else:
+            is_complex = any(k in low_prompt for k in _HARD_HINTS) or "```" in (last_user or "") or len(low_prompt.split()) > 14
         # Smarter Auto: prefer what scored best in the latest benchmark, and skip an AI that keeps failing.
         candidates = (["gemini-2.5-flash"] if has_gemini else []) + ([best_groq] if has_groq else []) \
             + (["gpt-4o-mini"] if has_openai else []) + ([fast_groq] if has_groq and not is_complex and fast_groq != best_groq else [])
         try:
-            learned = learning.preferred_model(candidates, is_complex)
+            learned = learning.preferred_model(candidates, is_complex) if route not in ("fast", "smart") else None
         except Exception as e:
             learned = None
             log(f"learned routing skipped: {e}")
