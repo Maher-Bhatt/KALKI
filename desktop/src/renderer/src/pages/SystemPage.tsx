@@ -1091,13 +1091,13 @@ export function SystemPage() {
                     <span className="font-mono text-[11px] text-mut">{(telemetry.cpu_freq_mhz / 1000).toFixed(1)} GHz</span>
                   )}
                 </div>
-                <div className="mt-2"><Sparkline data={cpuHist} stroke="#f59e0b" /></div>
+                <div className="mt-2"><Sparkline data={cpuHist} stroke="var(--color-honey)" /></div>
               </div>
 
               <div className="glass-card p-4">
                 <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-faint">
                   <span>Memory</span>
-                  <Activity size={13} className="text-[#a78bfa]" />
+                  <Activity size={13} className="text-dusk" />
                 </div>
                 <div className="mt-2 flex items-baseline justify-between">
                   <span className="font-mono text-[26px] font-semibold text-text">
@@ -1109,14 +1109,14 @@ export function SystemPage() {
                     </span>
                   )}
                 </div>
-                <div className="mt-2"><Sparkline data={ramHist} stroke="#a78bfa" /></div>
+                <div className="mt-2"><Sparkline data={ramHist} stroke="var(--color-dusk)" /></div>
               </div>
 
               <div className="glass-card flex flex-col justify-between p-4">
                 <div>
                   <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-faint">
                     <span>Storage &amp; Network</span>
-                    <HardDrive size={13} className="text-[#34d399]" />
+                    <HardDrive size={13} className="text-sage" />
                   </div>
                   <div className="mt-2 font-mono text-[22px] font-semibold text-text">
                     {Number.isFinite(telemetry?.disk?.used_gb) && Number.isFinite(telemetry?.disk?.total_gb)
@@ -1212,7 +1212,7 @@ export function SystemPage() {
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="surface-soft flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Bluetooth size={14} className={caps?.radios?.bluetoothOn ? 'text-[#38bdf8]' : 'text-mut'} />
+                    <Bluetooth size={14} className={caps?.radios?.bluetoothOn ? 'text-sea' : 'text-mut'} />
                     <div className="min-w-0">
                       <div className="text-[12px] font-medium text-text">Bluetooth</div>
                       <div className="truncate font-mono text-[10.5px] text-mut">
@@ -1274,7 +1274,7 @@ export function SystemPage() {
                       <button
                         type="button"
                         onClick={() => void runPower('sleep')}
-                        className="rounded-lg bg-warn px-2.5 py-1 text-[11px] font-semibold text-[#09090b]"
+                        className="rounded-lg bg-warn px-2.5 py-1 text-[11px] font-semibold text-on-fil"
                       >
                         Confirm Sleep
                       </button>
@@ -1629,7 +1629,7 @@ export function SystemPage() {
                     {/* URL Scan */}
                     <form onSubmit={(e) => void runUrlScan(e)} className="surface-soft flex flex-col gap-2 rounded-xl p-3">
                       <div className="flex items-center gap-1.5 text-[12px] font-medium text-text">
-                        <Globe size={13} className="text-[#a78bfa]" /> Scan URL Reputation
+                        <Globe size={13} className="text-dusk" /> Scan URL Reputation
                       </div>
                       <input
                         value={urlScanInput}
@@ -1672,7 +1672,7 @@ export function SystemPage() {
                     <div className="surface-soft flex flex-col gap-2 rounded-xl p-3">
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="flex items-center gap-1.5 text-[12px] font-medium text-text">
-                          <Clipboard size={13} className="text-[#34d399]" /> Inspect Clipboard
+                          <Clipboard size={13} className="text-sage" /> Inspect Clipboard
                         </span>
                         <button
                           type="button"
@@ -1884,7 +1884,7 @@ export function SystemPage() {
                   <section className="glass-card p-5 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Radar size={15} className="text-[#38bdf8]" />
+                        <Radar size={15} className="text-sea" />
                         <span className="text-[14px] font-medium text-text">Nearby &amp; Evil-Twin Check</span>
                       </div>
                       <button
@@ -2092,7 +2092,7 @@ export function SystemPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Globe size={15} className="text-[#34d399]" />
+                        <Globe size={15} className="text-sage" />
                         <span className="text-[14px] font-medium text-text">Website Uptime &amp; SSL Certificate Watchdog</span>
                       </div>
                       <p className="m-0 mt-0.5 text-[12px] text-mut">
@@ -2213,7 +2213,7 @@ export function SystemPage() {
                 {/* Passive Link Safety Inspector */}
                 <section className="glass-card p-5">
                   <div className="mb-2 flex items-center gap-2">
-                    <Globe size={15} className="text-[#a78bfa]" />
+                    <Globe size={15} className="text-dusk" />
                     <span className="text-[14px] font-medium text-text">Passive Link Safety Inspector</span>
                     <span className="ml-auto font-mono text-[10.5px] text-faint">DNS · TLS · headers</span>
                   </div>
@@ -2436,7 +2436,7 @@ export function SystemPage() {
                 <section className="glass-card p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Wrench size={15} className="text-[#a78bfa]" />
+                      <Wrench size={15} className="text-dusk" />
                       <span className="text-[14px] font-medium text-text">Cyber &amp; Network Toolkit</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
