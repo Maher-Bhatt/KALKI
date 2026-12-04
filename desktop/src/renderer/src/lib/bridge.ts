@@ -264,6 +264,13 @@ interface KalkiBridge {
     onEnd(fn: (e: ChatEnd) => void): () => void
   }
   openExternal?(url: string): Promise<boolean>
+  /** Open one of a few Windows Settings pages (bluetooth, display, sound, privacy-microphone, network-status). */
+  openWindowsSettings?(page: string): Promise<boolean>
+  /** The first-minute tour (notch, Bolt, talk key): replay it, or follow its steps in an overlay. */
+  tour?: {
+    start(): Promise<boolean>
+    onStep(fn: (s: { step: 'notch' | 'notch-open' | 'bolt' | 'talk' | 'done' | string; text: string }) => void): () => void
+  }
   showMain(route?: string): Promise<boolean>
   onRoute(fn: (route: string) => void): () => void
   onAppOpened?(fn: (info: { reason: 'boot' | 'reopen'; hiddenDurationSec: number }) => void): () => void

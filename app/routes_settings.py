@@ -265,6 +265,11 @@ def save_settings(body: Dict[str, Any]) -> Result:
         if not ask("stop asking before risky actions", always=True):
             return {"ok": False, "kind": "denied", "error": "You declined the change."}, 403
 
+    # What these settings were before, so the change can be undone (never secrets).
+    before = {
+        k: getattr(config, k) for k, v in updates.items()
+        if k not in SECRET_SETTING_KEYS and getattr(config, k, None) is not None and getattr(config, k) != v
+    }
     path = _config["user_config_path"]
     applied = {}
     try:
@@ -302,7 +307,24 @@ def save_settings(body: Dict[str, Any]) -> Result:
             write_google_credentials(os.path.join(_config["data_dir"], "credentials.json"), client_id, client_secret, project_id)
         except OSError as exc:
             return {"ok": False, "error": f"Saved, but Google's sign-in file couldn't be written: {exc}"}, 200
+    if before and not body.get("fromUndo"):
+        _offer_settings_undo(before)
     return {"ok": True, "secretStatus": secret_status()}, 200
+
+
+def _offer_settings_undo(before: Dict[str, Any]) -> None:
+    try:
+        import undo
+    except Exception:
+        return
+
+    def _restore(prev: Dict[str, Any]) -> None:
+        result, _code = save_settings({"updates": dict(prev), "fromUndo": True})
+        if not result.get("ok"):
+            raise RuntimeError(result.get("error") or "The old settings couldn't be saved.")
+
+    names = ", ".join(sorted(before))[:120]
+    undo.offer("settings", "Changed settings", _restore, before, source="user", detail=names)
 
 
 def persist_user_settings(updates: Dict[str, Any]) -> Result:

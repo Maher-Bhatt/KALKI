@@ -617,15 +617,20 @@ def create_app() -> FastAPI:
             body = json.loads(raw.decode("utf-8")) if raw else {}
         except Exception:
             body = {}
+        before = await anyio.to_thread.run_sync(legacy_server._volume_snapshot)
         if isinstance(body, dict) and ("muted" in body or "mute" in body):
             mute_val = body["muted"] if "muted" in body else body["mute"]
             ok = await anyio.to_thread.run_sync(legacy_server.set_mute, bool(mute_val))
+            if ok:
+                legacy_server._offer_volume_undo(before, "Muted the PC" if mute_val else "Unmuted the PC")
             return JSONResponse({"ok": ok, "muted": legacy_server.get_mute(), "level": legacy_server.get_volume()})
         try:
             level = max(0, min(100, int((body or {}).get("level", 50))))
         except (TypeError, ValueError):
             return JSONResponse({"ok": False, "error": "level must be 0..100"}, status_code=400)
         ok = await anyio.to_thread.run_sync(legacy_server.set_volume, level)
+        if ok:
+            legacy_server._offer_volume_undo(before, f"Set the volume to {level}%")
         cur = await anyio.to_thread.run_sync(legacy_server.get_volume)
         muted = await anyio.to_thread.run_sync(legacy_server.get_mute)
         return JSONResponse({"ok": ok, "level": cur if cur is not None else level, "muted": muted}, status_code=200 if ok else 500)
@@ -649,7 +654,10 @@ def create_app() -> FastAPI:
             level = max(0, min(100, int((body or {}).get("level", 50))))
         except (TypeError, ValueError):
             return JSONResponse({"ok": False, "error": "level must be 0..100"}, status_code=400)
+        before = await anyio.to_thread.run_sync(legacy_server.get_brightness)
         ok, msg = await anyio.to_thread.run_sync(legacy_server.set_brightness, level)
+        if ok:
+            legacy_server._offer_brightness_undo(before, f"Set the brightness to {level}%")
         return JSONResponse({"ok": ok, "level": level, "message": msg}, status_code=200 if ok else 400)
 
     @app.get("/api/system/capabilities")
@@ -677,7 +685,10 @@ def create_app() -> FastAPI:
             body = {}
         if not isinstance(body, dict) or "enabled" not in body:
             return JSONResponse({"ok": False, "error": "enabled boolean required"}, status_code=400)
+        before = (await anyio.to_thread.run_sync(legacy_server.get_radios_status)).get("bluetoothOn")
         ok, msg = await anyio.to_thread.run_sync(legacy_server.set_bluetooth_enabled, bool(body["enabled"]))
+        if ok and before is not None and bool(before) != bool(body["enabled"]):
+            legacy_server._offer_bluetooth_undo(before, f"Turned Bluetooth {'on' if body['enabled'] else 'off'}")
         radios = await anyio.to_thread.run_sync(legacy_server.get_radios_status)
         return JSONResponse({"ok": ok, "message": msg, **radios}, status_code=200 if ok else 400)
 

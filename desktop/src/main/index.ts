@@ -370,6 +370,30 @@ function raiseOverlays(): void {
   }
 }
 
+/**
+ * The first-minute tour: about 15 seconds that point at the real notch, Bolt and the talk key.
+ * The notch shows each caption in its pill (and opens once to show the tiles); Bolt waves and
+ * listens on cue. Runs once after onboarding, and again from Settings on request.
+ */
+let tourTimers: NodeJS.Timeout[] = []
+function runTour(): void {
+  tourTimers.forEach(clearTimeout)
+  const key = prefs().talkKey?.label
+  const steps: Array<{ at: number; step: string; text: string }> = [
+    { at: 0, step: 'notch', text: 'This is the notch. Hover it any time.' },
+    { at: 3600, step: 'notch-open', text: '' },
+    { at: 7600, step: 'bolt', text: "That's Bolt. Drag him, or dock him up here." },
+    { at: 11800, step: 'talk', text: key ? `Hold ${key} and talk to me.` : 'Open the notch and tap Talk to speak.' },
+    { at: 16000, step: 'done', text: '' },
+  ]
+  tourTimers = steps.map((s) => setTimeout(() => {
+    for (const w of [windows.notch, windows.pet]) {
+      if (w && !w.isDestroyed()) w.webContents.send('kalki:tour', { step: s.step, text: s.text })
+    }
+    if (s.step === 'done') updatePrefs({ tourDone: true })
+  }, s.at))
+}
+
 function showMain(route?: string): void {
   const created = !windows.main || windows.main.isDestroyed()
   if (created) windows.main = createMain()
@@ -1057,6 +1081,13 @@ function registerIpc(): void {
     void shell.openExternal(url)
     return true
   })
+  // Fix-it buttons: only these Windows Settings pages can be opened.
+  const WINDOWS_SETTINGS = new Set(['bluetooth', 'display', 'sound', 'privacy-microphone', 'network-status'])
+  ipcMain.handle('kalki:openWindowsSettings', (_e, page: unknown) => {
+    if (typeof page !== 'string' || !WINDOWS_SETTINGS.has(page)) return false
+    void shell.openExternal(`ms-settings:${page}`)
+    return true
+  })
   ipcMain.handle('kalki:showMain', (_e, route: unknown) => {
     showMain(typeof route === 'string' && /^[a-z-]{0,32}$/.test(route) ? route : undefined)
     return true
@@ -1259,7 +1290,10 @@ function registerIpc(): void {
     void syncProfileFromLocal(true)
     applyPrefs(updatePrefs({ onboarded: true }))
     windows.pet?.setFocusable(false)
+    // Right after onboarding, once: a short tour of the real notch, Bolt and the talk key.
+    if (!prefs().tourDone) setTimeout(runTour, 1500)
   })
+  ipcMain.handle('kalki:tour:start', () => { runTour(); return true })
 
   // Account.
   ipcMain.handle('kalki:account', () => accountState())

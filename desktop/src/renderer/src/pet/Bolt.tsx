@@ -47,7 +47,19 @@ interface Frame {
 
 const { sin, cos, abs, max, min, PI, exp } = Math
 const TAU = PI * 2
-const beat = (t: number, bpm = 120) => t * (bpm / 60) * TAU
+/**
+ * The song's real tempo, sent by the sidecar's beat tracker while music plays. When it's fresh,
+ * dance moves land on the actual beats: half a turn of `b` per beat, so |sin(b)| touches 0 (feet
+ * down) exactly on each beat. Otherwise each move keeps its own built-in tempo.
+ */
+let liveBeat: { period: number; at: number; seen: number } | null = null
+export function setLiveBeat(bpm: number, beatAtMs: number): void {
+  liveBeat = bpm > 0 && Number.isFinite(beatAtMs) ? { period: 60_000 / bpm, at: beatAtMs, seen: Date.now() } : null
+}
+const beat = (t: number, bpm = 120) => {
+  if (liveBeat && Date.now() - liveBeat.seen < 6000) return ((Date.now() - liveBeat.at) / liveBeat.period) * PI
+  return t * (bpm / 60) * TAU
+}
 const pos = (v: number) => max(0, v)
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 

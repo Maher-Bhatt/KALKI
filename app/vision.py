@@ -25,6 +25,7 @@ if BASE_DIR not in sys.path:
 import cloud_ai
 import config
 import persona
+import screen_log
 
 try:
     from PIL import Image, ImageGrab
@@ -92,6 +93,7 @@ def take_screenshot(display_bounds: Optional[Dict[str, Any]] = None) -> Optional
                 img = None
         if img is None:
             img = ImageGrab.grab(all_screens=False)
+        screen_log.note_capture()
         max_w = 1440
         if img.width > max_w:
             ratio = max_w / img.width

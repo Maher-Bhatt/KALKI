@@ -140,6 +140,8 @@ import learning
 import threads
 import tool_policy
 import activity
+import undo
+import screen_log
 import approvals
 import locale_voices
 import lyrics
@@ -494,6 +496,9 @@ activity.log = log
 _activity_log = activity.items
 _activity_lock = activity.lock
 add_activity = activity.record
+undo.publish = lambda event_type, data: events.publish(event_type, data)
+screen_log.publish = lambda event_type, data: events.publish(event_type, data)
+screen_log.window_title = lambda: __import__("orchestrator").active_window_title()
 _public_activity = activity.public
 
 
@@ -2844,6 +2849,68 @@ def set_brightness(level_0_100):
     return False, "Display brightness unavailable (monitor may have DDC/CI disabled in its OSD)."
 
 
+def _analyze_screen_asked(question: str = ""):
+    with screen_log.reason(f"you asked \"{(question or 'about the screen')[:60]}\"", "voice"):
+        return vision.analyze_screen(question)
+
+
+# ── Undo for PC changes (see undo.py) ─────────────────────────
+def _volume_snapshot() -> dict:
+    return {"level": get_volume(), "muted": get_mute()}
+
+
+def _restore_volume(prev: dict) -> None:
+    if prev.get("muted") is not None:
+        set_mute(bool(prev["muted"]))
+    if prev.get("level") is not None and not set_volume(int(prev["level"])):
+        raise RuntimeError("Windows didn't accept the volume change.")
+
+
+def _offer_volume_undo(before: dict, action: str, source: str = "user") -> None:
+    if before.get("level") is None and before.get("muted") is None:
+        return
+    undo.offer("volume", action, _restore_volume, before, source=source)
+
+
+def _offer_brightness_undo(before, action: str, source: str = "user") -> None:
+    if before is None:
+        return
+
+    def _restore(prev: dict) -> None:
+        ok, msg = set_brightness(int(prev["level"]))
+        if not ok:
+            raise RuntimeError(msg)
+
+    undo.offer("brightness", action, _restore, {"level": before}, source=source)
+
+
+def _offer_bluetooth_undo(before, action: str, source: str = "user") -> None:
+    if before is None:
+        return
+
+    def _restore(prev: dict) -> None:
+        ok, msg = set_bluetooth_enabled(bool(prev["on"]))
+        if not ok:
+            raise RuntimeError(msg)
+
+    undo.offer("bluetooth", action, _restore, {"on": bool(before)}, source=source)
+
+
+def _proc_exe(p) -> str:
+    try:
+        return p.exe() or ""
+    except Exception:
+        return ""
+
+
+def _offer_reopen(name: str, paths: list, source: str = "user") -> None:
+    paths = [x for x in paths if x]
+    if not paths:
+        return
+    undo.offer(f"close:{name.lower()}", f"Closed {name}", lambda prev: undo.relaunch(prev["paths"]),
+               {"paths": paths}, source=source)
+
+
 def get_radios_status() -> dict:
     """Inspect real Windows Wi-Fi and Bluetooth radio states via WinRT Radios API."""
     if os.name != "nt":
@@ -3245,6 +3312,11 @@ def handle_local(text):
 
     # Timers come before Focus and music: "how much time is left" means the timer when one is running,
     # and "stop the timer" isn't a music command.
+    # "Undo that" puts back the most recent change KALKI made (volume, brightness, closed app...).
+    undo_reply = undo.voice_undo(t)
+    if undo_reply is not None:
+        return True, undo_reply
+
     import timers as _timers
     result = _timers.timer_command(t)
     if result is not None:
@@ -3552,7 +3624,7 @@ def handle_local(text):
         return result
 
     result = commands_private.screen_command(t, raw, {
-        "analyze_screen": vision.analyze_screen, "ask": lambda messages: ask_ai(messages)})
+        "analyze_screen": _analyze_screen_asked, "ask": lambda messages: ask_ai(messages)})
     if result is not None:
         return result
 
@@ -3882,14 +3954,17 @@ def handle_local(text):
         exe = APP_MAP.get(target, target if target.endswith(".exe") else target + ".exe")
         if psutil:
             killed = 0
+            paths = []
             for p in psutil.process_iter(["name"]):
                 try:
                     if p.info["name"] and p.info["name"].lower() == exe.lower():
+                        paths.append(_proc_exe(p))
                         p.kill()
                         killed += 1
                 except Exception:
                     pass
             if killed:
+                _offer_reopen(target, paths, "voice")
                 return True, f"Closed {target}{_owner_addr()}."
             return True, f"{target} was not running."
         return True, "Process control unavailable."
@@ -3901,24 +3976,32 @@ def handle_local(text):
         if current is None:
             return True, "I couldn't read the volume on this PC."
         lvl = max(0, min(100, current + step))
+        before = _volume_snapshot()
         if get_mute() and step > 0:
             set_mute(False)
         if set_volume(lvl):
+            _offer_volume_undo(before, f"Turned the volume {'up' if step > 0 else 'down'} to {lvl}%", "voice")
             return True, f"Volume {'up' if step > 0 else 'down'} to {lvl} percent{_owner_addr()}."
         return True, "I couldn't change the volume."
     if t.startswith("volume") or "set volume" in t:
         digits = "".join(c for c in t if c.isdigit())
         if digits:
             lvl = int(digits)
+            before = _volume_snapshot()
             if 0 <= lvl <= 100 and set_volume(lvl):
+                _offer_volume_undo(before, f"Set the volume to {lvl}%", "voice")
                 return True, f"Volume set to {lvl} percent{_owner_addr()}."
         return True, "Please specify a volume between zero and one hundred."
 
     if t == "mute" or "mute audio" in t or "mute the volume" in t:
+        before = _volume_snapshot()
         set_mute(True)
+        _offer_volume_undo(before, "Muted the PC", "voice")
         return True, "Muted."
     if t == "unmute" or "unmute audio" in t:
+        before = _volume_snapshot()
         set_mute(False)
+        _offer_volume_undo(before, "Unmuted the PC", "voice")
         return True, "Unmuted."
 
     # ── Screenshot ──────────────────────────────────────
@@ -3930,6 +4013,8 @@ def handle_local(text):
         path = os.path.join(desktop, fname)
         try:
             img = ImageGrab.grab()
+            with screen_log.reason("you asked for a screenshot", "voice"):
+                screen_log.note_capture(kind="file")
             img.save(path)
             return True, f"Screenshot saved to your desktop{_owner_addr()}."
         except Exception as e:
@@ -4856,13 +4941,18 @@ def _run_tool_call(tool_name, args):
                 return f"I couldn't find '{clean_target}' installed on this PC."
             elif action == "volume_set":
                 level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
+                before = _volume_snapshot()
                 if set_volume(level):
+                    _offer_volume_undo(before, f"Set the volume to {level}%", "ai")
                     return f"System volume set to {level}%."
                 return "Couldn't adjust Windows audio volume."
             elif action == "brightness_set":
                 level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
+                before = get_brightness()
                 ok, msg = set_brightness(level)
-                return msg if ok else msg
+                if ok:
+                    _offer_brightness_undo(before, f"Set the brightness to {level}%", "ai")
+                return msg
             elif action == "media_control":
                 cmd = str(target).lower().strip()
                 vk_map = {
@@ -4891,14 +4981,17 @@ def _run_tool_call(tool_name, args):
                 if not psutil:
                     return "psutil library is required to kill processes natively. Please install it."
                 killed = 0
+                paths = []
                 for p in psutil.process_iter(['name', 'pid']):
                     try:
                         if proc_name.lower() in p.info['name'].lower():
+                            paths.append(_proc_exe(p))
                             p.kill()
                             killed += 1
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         pass
                 if killed > 0:
+                    _offer_reopen(proc_name, paths, "ai")
                     return f"Terminated {killed} instance(s) of '{proc_name}'."
                 return f"No running process matching '{proc_name}' found."
             elif action == "battery_status":
@@ -8297,7 +8390,8 @@ class Handler(BaseHTTPRequestHandler):
         # ── Vision: screenshot ─────────────────────────
         if path == "/api/screen":
             question = (body.get("question") or "").strip()
-            result = vision.analyze_screen(question or "What is on screen right now?")
+            with screen_log.reason("the screen tile or a screen question"):
+                result = vision.analyze_screen(question or "What is on screen right now?")
             if result["mode"] == "ocr":
                 try:
                     result["reply"] = ask_ai([{
@@ -8312,7 +8406,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/screen/capture":
             try:
-                img_b64 = vision.screenshot_b64()
+                with screen_log.reason("you attached the screen to a chat"):
+                    img_b64 = vision.screenshot_b64()
                 if img_b64:
                     self._json({"ok": True, "image": f"data:image/jpeg;base64,{img_b64}"})
                 else:
@@ -9420,13 +9515,18 @@ def main():
     # It is telemetry only, so it must never delay the desktop shell.
     threading.Thread(target=_detect_hardware_after_startup, daemon=True).start()
     threading.Thread(target=_prewarm_tts, daemon=True, name="kalki-tts-prewarm").start()
+    import beat
     media_mod.start_media_watcher(
         lambda snap: (
+            beat.set_playing((snap or {}).get("status") == "Playing" and (snap or {}).get("mediaKind") not in ("video", "cinema")),
             events.publish("music", _media_now_payload()),
             events.notify_status(),
         ),
         interval_sec=1.0,
     )
+    # Bolt dances in time: tempo from the speaker level, only while music plays.
+    if getattr(config, "BEAT_SYNC_ENABLED", True):
+        beat.start_beat_watcher(lambda d: events.publish("beat", d))
     events.start_status_loop(build_status_payload)
 
     try:

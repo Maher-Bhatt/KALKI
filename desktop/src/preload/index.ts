@@ -29,6 +29,11 @@ const kalki = {
     onEnd: (fn: Listener<unknown>) => subscribe('kalki:chat:end', fn),
   },
   openExternal: (url: string) => ipcRenderer.invoke('kalki:openExternal', url),
+  openWindowsSettings: (page: string) => ipcRenderer.invoke('kalki:openWindowsSettings', page),
+  tour: {
+    start: () => ipcRenderer.invoke('kalki:tour:start'),
+    onStep: (fn: Listener<{ step: string; text: string }>) => subscribe('kalki:tour', fn),
+  },
   showMain: (route?: string) => ipcRenderer.invoke('kalki:showMain', route ?? ''),
   onRoute: (fn: Listener<string>) => subscribe('kalki:route', fn),
   onAppOpened: (fn: Listener<{ reason: 'boot' | 'reopen'; hiddenDurationSec: number }>) => subscribe('kalki:appOpened', fn),
