@@ -145,7 +145,7 @@ function IconButton({ label, onClick, children, active = false, badge = 0 }: { l
       className={`notch-icon relative grid size-6.5 place-items-center rounded-full ${active ? 'bg-white/16 text-white' : 'bg-white/6 text-white/65 hover:bg-white/12 hover:text-white'}`}>
       {children}
       {badge > 0 && (
-        <span key={badge} className="notch-badge absolute -right-0.5 -top-0.5 grid size-3.5 place-items-center rounded-full bg-[#f3bf70] text-[8.5px] font-bold text-[#140f08]">
+        <span key={badge} className="notch-badge absolute -right-0.5 -top-0.5 grid size-3.5 place-items-center rounded-full bg-[#f3b968] text-[8.5px] font-bold text-[#140f08]">
           {badge > 9 ? '9+' : badge}
         </span>
       )}
@@ -164,6 +164,85 @@ function voiceWords(v: VoiceState): string {
   }
 }
 
+/** Golden-hour gold, used when there's no artwork to borrow a colour from. */
+const GOLD_RGB = '243 185 104'
+const SOURCE_TINT: Array<[string, string]> = [
+  ['spotify', '132 205 150'],
+  ['apple', '240 128 140'],
+  ['youtube', '236 112 98'],
+]
+const artTintCache = new Map<string, string>()
+
+/** A legible accent ("r g b") sampled from the album art, kept warm-bright for a dark shell. */
+function sampleArtTint(src: string): Promise<string | null> {
+  const cached = artTintCache.get(src)
+  if (cached) return Promise.resolve(cached)
+  return new Promise((resolve) => {
+    const img = new Image()
+    if (!src.startsWith('data:')) img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = 20
+        c.height = 20
+        const ctx = c.getContext('2d', { willReadFrequently: true })
+        if (!ctx) return resolve(null)
+        ctx.drawImage(img, 0, 0, 20, 20)
+        const px = ctx.getImageData(0, 0, 20, 20).data
+        let r = 0, g = 0, b = 0, wsum = 0
+        for (let i = 0; i < px.length; i += 4) {
+          const max = Math.max(px[i], px[i + 1], px[i + 2])
+          const min = Math.min(px[i], px[i + 1], px[i + 2])
+          const w = 0.15 + (max - min) / 255 // favour colourful pixels over greys
+          r += px[i] * w; g += px[i + 1] * w; b += px[i + 2] * w; wsum += w
+        }
+        if (!wsum) return resolve(null)
+        const [h, s] = rgbToHsl(r / wsum, g / wsum, b / wsum)
+        const tint = hslToRgb(h, Math.min(0.78, Math.max(0.42, s * 1.25)), 0.66).join(' ')
+        artTintCache.set(src, tint)
+        resolve(tint)
+      } catch {
+        resolve(null) // cross-origin artwork can't be read; fall back to gold
+      }
+    }
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255; g /= 255; b /= 255
+  const max = Math.max(r, g, b), min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h / 6, s, l]
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const f = (n: number) => {
+    const k = (n + h * 12) % 12
+    const a = s * Math.min(l, 1 - l)
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+  }
+  return [f(0), f(8), f(4)]
+}
+
+function useArtTint(thumbnail: string | null | undefined, source: string): string {
+  const fallback = SOURCE_TINT.find(([key]) => source.includes(key))?.[1] ?? GOLD_RGB
+  const [tint, setTint] = useState<string | null>(null)
+  useEffect(() => {
+    setTint(thumbnail ? artTintCache.get(thumbnail) ?? null : null)
+    if (!thumbnail) return
+    let alive = true
+    void sampleArtTint(thumbnail).then((t) => { if (alive) setTint(t) })
+    return () => { alive = false }
+  }, [thumbnail])
+  return tint ?? fallback
+}
+
 function formatSeconds(s: number): string {
   const m = Math.floor(s / 60)
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -171,6 +250,8 @@ function formatSeconds(s: number): string {
 
 export function NotchWindow() {
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const wasOpen = useRef(false)
   const [tab, setTab] = useState<'grid' | 'chat' | 'approvals'>('grid')
   const [customizing, setCustomizing] = useState(false)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
@@ -358,6 +439,20 @@ export function NotchWindow() {
   }, [])
 
   useEffect(() => {
+    // Folding back up uses a no-bounce curve so the pill never dips below its resting size.
+    if (open) {
+      wasOpen.current = true
+      setClosing(false)
+      return
+    }
+    if (!wasOpen.current) return
+    wasOpen.current = false
+    setClosing(true)
+    const t = setTimeout(() => setClosing(false), 420)
+    return () => clearTimeout(t)
+  }, [open])
+
+  useEffect(() => {
     if (!open) {
       setCustomizing(false)
       return
@@ -421,11 +516,12 @@ export function NotchWindow() {
   const hoverOnly = prefs?.notchMode === 'hover'
   const talkLabel = prefs?.talkKey ? `Hold ${prefs.talkKey.label}` : 'Click to talk'
 
-  let badge = { text: sidecar.phase === 'starting' ? 'Starting' : 'Offline', dot: sidecar.phase === 'starting' ? 'bg-[#e8a95a] animate-pulse' : 'bg-[#e06a5f]', tone: sidecar.phase === 'starting' ? 'text-[#f0c58d]' : 'text-[#f6a59c]' }
-  if (ready) badge = { text: 'Ready', dot: 'bg-[#5fd38a]', tone: 'text-[#9be3b4]' }
-  if (ready && status.pendingApprovals) badge = { text: `${status.pendingApprovals} waiting`, dot: 'bg-[#e8a95a]', tone: 'text-[#f0c58d]' }
-  if (watchingScreen) badge = { text: 'Watching screen', dot: 'bg-[#5b8def] animate-pulse', tone: 'text-[#9dbcf7]' }
-  if (live && voice.phase !== 'error') badge = { text: voiceWords(voice), dot: 'bg-[#ffe3b8] animate-pulse', tone: 'text-[#ffe3b8]' }
+  // Status colours come from the golden-hour set: sage = fine, gold = waiting, dusk = watching, coral = down.
+  let badge = { text: sidecar.phase === 'starting' ? 'Starting' : 'Offline', dot: sidecar.phase === 'starting' ? 'bg-[#f3b968] text-[#f3b968] is-live' : 'bg-[#e5735f]', tone: sidecar.phase === 'starting' ? 'text-[#f6cf96]' : 'text-[#f2a596]' }
+  if (ready) badge = { text: 'Ready', dot: 'bg-[#94d3a8]', tone: 'text-[#b5e2c2]' }
+  if (ready && status.pendingApprovals) badge = { text: `${status.pendingApprovals} waiting`, dot: 'bg-[#f3b968] text-[#f3b968] is-live', tone: 'text-[#f6cf96]' }
+  if (watchingScreen) badge = { text: 'Watching screen', dot: 'bg-[#b9a5e8] text-[#b9a5e8] is-live', tone: 'text-[#d2c5f2]' }
+  if (live && voice.phase !== 'error') badge = { text: voiceWords(voice), dot: 'bg-[#ffe6bf] text-[#ffe6bf] is-live', tone: 'text-[#ffe6bf]' }
 
   const micMuted = !!(status?.listenerPaused || status?.listenerMicMuted)
   const focus = status?.focus
@@ -561,25 +657,15 @@ export function NotchWindow() {
     kalki().notch.open(open ? { open: true, width: PANEL.width, height: openHeight } : { open: false })
   }, [open, openHeight])
   const mediaSrcLow = (media?.source || '').toLowerCase()
-  const eqSourceClass = mediaSrcLow.includes('apple')
-    ? 'is-apple'
-    : mediaSrcLow.includes('spotify')
-      ? 'is-spotify'
-      : mediaSrcLow.includes('youtube')
-        ? 'is-youtube'
-        : ''
-  const mediaSrcClass = isMusicPlaying && !open
-    ? media?.mediaKind === 'cinema'
-      ? 'is-cinema'
-      : eqSourceClass
-    : ''
+  const artTint = useArtTint(media?.thumbnail, mediaSrcLow)
+  const mediaSrcClass = isMusicPlaying && !open && media?.mediaKind === 'cinema' ? 'is-cinema' : ''
   if (prefs?.notchMode === 'off') return null
 
   const renderTile = (id: string) => {
     switch (id) {
       case 'talk':
         return (
-          <Tile key="talk" label="Talk to KALKI" onClick={() => kalki().voice.toggle()} className="notch-talk col-span-3 items-center justify-center gap-0.5 text-[#1a140d]">
+          <Tile key="talk" label="Talk to KALKI" onClick={() => kalki().voice.toggle()} className="notch-talk col-span-3 items-center justify-center gap-0.5 text-[#1a120a]">
             {live ? <Waveform level={voice.level} phase={voice.phase} bars={10} /> : <AudioLines size={16} />}
             <span className="text-[12px] font-semibold leading-tight">{live && voice.phase !== 'error' ? voiceWords(voice) : 'Talk'}</span>
             <span className="truncate text-[9.5px] opacity-75">{talkLabel}</span>
@@ -590,7 +676,7 @@ export function NotchWindow() {
           <Tile key="chat" label="Open AI Chat" onClick={() => setTab('chat')} className="col-span-3 justify-between">
             <div className="flex items-center justify-between">
               <Label>AI Chat</Label>
-              <Chip tone="bg-[#f59e0b]/20 text-[#f8d48b]"><MessageSquare size={10} /></Chip>
+              <Chip tone="bg-[#f3b968]/16 text-[#f6cf96]"><MessageSquare size={10} /></Chip>
             </div>
             <p className="m-0 line-clamp-2 text-[10.5px] leading-3.5 text-white/80">
               {voice.reply || replyRibbon || 'Ask a question or run an action…'}
@@ -608,13 +694,13 @@ export function NotchWindow() {
                     <img src={media.thumbnail} alt="" className="size-full object-cover" />
                   </div>
                 )
-                : <div className={`grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#3b2a55] to-[#1b2a3f] text-white/75 ring-1 ring-white/15 ${isMusicPlaying && media?.mediaKind !== 'cinema' ? 'notch-art-spin' : ''}`}><Play size={12} /></div>}
+                : <div className={`grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#3a2a1e] to-[#1d1511] text-white/75 ring-1 ring-white/15 ${isMusicPlaying && media?.mediaKind !== 'cinema' ? 'notch-art-spin' : ''}`}><Play size={12} /></div>}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <Label>{media?.source || 'Now playing'}</Label>
                   {isMusicPlaying && media?.mediaKind !== 'cinema' && (
                     <span
-                      className={`notch-eq notch-eq-5 ${eqSourceClass}`}
+                      className="notch-eq notch-eq-5"
                       aria-hidden="true"
                     >
                       <span className="notch-eq-bar" />
@@ -639,7 +725,7 @@ export function NotchWindow() {
               </div>
             </div>
             {isMusicPlaying && media?.mediaKind !== 'cinema' && (
-              <div className={`notch-wave-line mt-1.5 ${eqSourceClass}`} aria-hidden="true" />
+              <div className="notch-wave-line mt-1.5" aria-hidden="true" />
             )}
           </Tile>
         )
@@ -656,7 +742,7 @@ export function NotchWindow() {
                       : 'Focus'
                   : 'focus'}
               </Label>
-              <Chip tone="bg-[#e2843a]/20 text-[#f3b47a]"><Timer size={10} /></Chip>
+              <Chip tone="bg-[#ec9651]/18 text-[#f4b783]"><Timer size={10} /></Chip>
             </div>
             <button
               type="button"
@@ -666,7 +752,7 @@ export function NotchWindow() {
                 else void pauseFocus()
               }}
               title={focus?.active ? (focus.paused ? 'Resume focus' : 'Pause focus') : 'Start 25m focus'}
-              className="text-left font-mono text-[15px] font-semibold leading-none tabular-nums text-white hover:text-[#ffe3b8]"
+              className="text-left font-mono text-[15px] font-semibold leading-none tabular-nums text-white hover:text-[#ffe6bf]"
             >
               {focus?.active ? formatSeconds(focusSec) : '25:00'}
             </button>
@@ -690,7 +776,7 @@ export function NotchWindow() {
                   <button
                     type="button"
                     onClick={() => void stopFocus()}
-                    className="ml-auto rounded bg-[#e06a5f]/25 px-1.5 py-0.5 text-[9px] font-medium text-[#f6a59c] hover:bg-[#e06a5f]/35"
+                    className="ml-auto rounded bg-[#e5735f]/22 px-1.5 py-0.5 text-[9px] font-medium text-[#f2a596] hover:bg-[#e5735f]/32"
                   >
                     Stop
                   </button>
@@ -711,7 +797,7 @@ export function NotchWindow() {
           <Tile key="modes" className="col-span-4 justify-between">
             <div className="flex items-center justify-between">
               <Label>Quick Actions</Label>
-              <Chip tone="bg-[#f59e0b]/20 text-[#f8d48b]"><Zap size={10} /></Chip>
+              <Chip tone="bg-[#f3b968]/16 text-[#f6cf96]"><Zap size={10} /></Chip>
             </div>
             <div className="grid grid-cols-2 gap-1">
               {[
@@ -722,7 +808,7 @@ export function NotchWindow() {
               ].map(({ id: modeId, name, Icon }) => (
                 <button key={modeId} type="button" onClick={() => void triggerMode(modeId)}
                   className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
-                    activeMode === modeId ? 'bg-[#ffe3b8] text-[#1a140d]' : 'bg-white/7 text-white/80 hover:bg-white/14'
+                    activeMode === modeId ? 'bg-[#ffe6bf] text-[#1a120a]' : 'bg-white/7 text-white/80 hover:bg-white/14'
                   }`}>
                   <Icon size={10} className="shrink-0" />
                   <span className="truncate">{name}</span>
@@ -736,7 +822,7 @@ export function NotchWindow() {
           <Tile key="screen" label="Analyze screen" onClick={() => { setTab('chat'); void ask("What's on my screen right now?") }} className="col-span-4 justify-between">
             <div className="flex items-center justify-between">
               <Label>Screen</Label>
-              <Chip tone="bg-[#5b8def]/20 text-[#9dbcf7]"><ScanEye size={10} /></Chip>
+              <Chip tone="bg-[#b9a5e8]/16 text-[#d2c5f2]"><ScanEye size={10} /></Chip>
             </div>
             <p className="m-0 truncate text-[11px] font-medium text-white">{watchingScreen || 'Screen ready'}</p>
             <span className="text-[9.5px] text-white/55">Tap to analyze active window</span>
@@ -764,7 +850,7 @@ export function NotchWindow() {
           <Tile key="notifications" label="Notifications" onClick={() => setTab('approvals')} className="col-span-4 justify-between">
             <div className="flex items-center justify-between">
               <Label>Notifications</Label>
-              <Chip tone={pendingCount + unackedAlerts > 0 ? 'bg-[#f59e0b]/25 text-[#ffe3b8]' : 'bg-white/10 text-white/60'}><Bell size={10} /></Chip>
+              <Chip tone={pendingCount + unackedAlerts > 0 ? 'bg-[#f3b968]/22 text-[#ffe6bf]' : 'bg-white/10 text-white/60'}><Bell size={10} /></Chip>
             </div>
             <p className="m-0 text-[11px] font-medium text-white">
               {pendingCount} approvals · {unackedAlerts} alerts
@@ -777,7 +863,7 @@ export function NotchWindow() {
           <Tile key="tasks" label="Open Tasks" onClick={() => kalki().showMain('planner')} className="col-span-4 justify-between">
             <div className="flex items-center justify-between">
               <Label>Tasks ({tasks.length})</Label>
-              <Chip tone="bg-[#5fd38a]/20 text-[#9be3b4]"><CheckSquare size={10} /></Chip>
+              <Chip tone="bg-[#94d3a8]/16 text-[#b5e2c2]"><CheckSquare size={10} /></Chip>
             </div>
             <p className="m-0 line-clamp-2 text-[10.5px] leading-3.5 text-white/85">
               {tasks[0]?.text || 'No open tasks'}
@@ -805,7 +891,7 @@ export function NotchWindow() {
       case 'next':
         return (
           <Tile key="next" label="Open Planner" onClick={() => kalki().showMain('planner')} className="col-span-4 justify-between">
-            <div className="flex items-center justify-between"><Label>next up</Label><Chip tone="bg-[#5b8def]/20 text-[#9dbcf7]"><CalendarDays size={10} /></Chip></div>
+            <div className="flex items-center justify-between"><Label>next up</Label><Chip tone="bg-[#b9a5e8]/16 text-[#d2c5f2]"><CalendarDays size={10} /></Chip></div>
             {status?.gcalConfigured
               ? nextEvent
                 ? <><p className="m-0 line-clamp-2 text-[11px] font-medium leading-3.5 text-white">{nextEvent.summary}</p><span className="truncate text-[9.5px] text-white/55">{nextEvent.when}</span></>
@@ -816,7 +902,7 @@ export function NotchWindow() {
       case 'pc':
         return (
           <Tile key="pc" label="Open System & Security" onClick={() => kalki().showMain('system')} className="col-span-4 justify-between">
-            <div className="flex items-center justify-between"><Label>this pc</Label><Chip tone="bg-[#3fbfae]/18 text-[#86ddd1]"><Cpu size={10} /></Chip></div>
+            <div className="flex items-center justify-between"><Label>this pc</Label><Chip tone="bg-[#ec9651]/18 text-[#f4b783]"><Cpu size={10} /></Chip></div>
             <div className="space-y-1">
               {([['CPU', status?.cpu], ['RAM', status?.ram]] as Array<[string, number | undefined]>).map(([name, value]) => (
                 <div key={name}>
@@ -825,7 +911,7 @@ export function NotchWindow() {
                     <span>{value != null ? `${Math.round(value)}%` : '–'}</span>
                   </div>
                   <div className="mt-1 h-1 rounded-full bg-white/10">
-                    <div className="h-1 rounded-full bg-gradient-to-r from-[#3fbfae] to-[#9be3b4]" style={{ width: `${Math.min(100, value ?? 0)}%` }} />
+                    <div className="h-1 rounded-full bg-gradient-to-r from-[#ec9651] to-[#ffe6bf]" style={{ width: `${Math.min(100, value ?? 0)}%` }} />
                   </div>
                 </div>
               ))}
@@ -852,6 +938,8 @@ export function NotchWindow() {
           : showRibbon
             ? 'is-speaking'
             : ''
+  const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : burst ? 'burst' : focusActive ? 'focus'
+    : docked ? 'docked' : isMusicPlaying ? 'music' : playing ? 'paused' : 'idle'
   const focusPillClass = focusActive && !open && !showRibbon && !guide.active && !burst
     ? `is-focus ${focus?.paused ? 'is-paused' : ''}`
     : ''
@@ -859,32 +947,34 @@ export function NotchWindow() {
   return (
     <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
       <div data-hit onMouseEnter={enter} onMouseLeave={leave} onClick={() => { if (!open) enter() }}
-        className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
-        style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10) }}>
+        className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
+        style={{ '--art': artTint, '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
           <span className="notch-light" aria-hidden="true" />
           {/* At rest */}
           <div aria-hidden={open} className={`notch-face absolute inset-0 flex items-center justify-center gap-1.5 px-2.5 ${open ? 'is-hidden' : ''}`}>
+            {/* Keyed by state so each change re-runs the blur-morph entrance. */}
+            <div key={restKind} className="notch-morph flex w-full min-w-0 items-center justify-center gap-1.5">
             {showRibbon ? (
               <>
                 {live
                   ? <Waveform level={voice.level} phase={voice.phase} bars={8} />
-                  : <span className={`size-1.5 shrink-0 rounded-full ${voice.phase === 'error' ? 'bg-[#e06a5f]' : 'bg-[#f59e0b]'}`} aria-hidden="true" />}
+                  : <span className={`size-1.5 shrink-0 rounded-full ${voice.phase === 'error' ? 'bg-[#e5735f]' : 'bg-[#f3b968]'}`} aria-hidden="true" />}
                 <span className="truncate text-[10.5px] font-medium text-white/90" role="status">
                   {replyRibbon || (voice.phase === 'speaking' && voice.reply ? voice.reply : voice.heard || voiceWords(voice))}
                 </span>
               </>
             ) : guide.active ? (
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="notch-guide-dot size-1.5 shrink-0 rounded-full bg-[#f2bd66]" aria-hidden="true" />
-                <span className="truncate text-[10.5px] font-medium text-[#ffe3b8]" role="status">
+                <span className="notch-guide-dot size-1.5 shrink-0 rounded-full bg-[#f3b968]" aria-hidden="true" />
+                <span className="truncate text-[10.5px] font-medium text-[#ffe6bf]" role="status">
                   Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` · ${guide.targetLabel}` : ' · Scanning…'}
                 </span>
               </div>
             ) : burst ? (
               <div key={`${burst.count}:${burst.text}`} className="notch-notice flex min-w-0 items-center gap-1.5">
-                <span className="size-1.5 shrink-0 rounded-full bg-[#e8a95a]" aria-hidden="true" />
-                <span className="truncate text-[10.5px] text-[#f0c58d]" role="status">
+                <span className="size-1.5 shrink-0 rounded-full bg-[#f3b968]" aria-hidden="true" />
+                <span className="truncate text-[10.5px] text-[#f6cf96]" role="status">
                   {burst.count > 1 ? `${burst.count} notices · ${burst.text}` : burst.text}
                 </span>
               </div>
@@ -899,7 +989,7 @@ export function NotchWindow() {
                       cy="8"
                       r={focusRingR}
                       fill="none"
-                      stroke={focus?.paused ? 'rgba(255,255,255,0.45)' : focus?.phase === 'break' ? '#3fbfae' : '#f59e0b'}
+                      stroke={focus?.paused ? 'rgba(255,255,255,0.45)' : focus?.phase === 'break' ? '#94d3a8' : '#f3b968'}
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeDasharray={focusRingCirc}
@@ -914,7 +1004,7 @@ export function NotchWindow() {
                         : focus?.label || 'Focus'}
                   </span>
                 </div>
-                <span className={`font-mono text-[11px] font-semibold tabular-nums ${focus?.paused ? 'text-white/60' : 'text-[#ffe3b8]'}`}>
+                <span className={`font-mono text-[11px] font-semibold tabular-nums ${focus?.paused ? 'text-white/60' : 'text-[#ffe6bf]'}`}>
                   {formatSeconds(focusSec)}
                 </span>
               </div>
@@ -924,7 +1014,7 @@ export function NotchWindow() {
                 aria-label="Drag companion out of the notch"
                 className="notch-dock-pet flex items-center gap-1.5 px-2">
                 {!open && <Bolt pose="sleep" size={24} headOnly paused />}
-                <span className="font-mono text-[9.5px] tracking-wider text-[#ffe3b8]/85">Docked · drag</span>
+                <span className="font-mono text-[9.5px] tracking-wider text-[#ffe6bf]/85">Docked · drag</span>
               </button>
             ) : isMusicPlaying ? (
               <div className="flex w-full min-w-0 items-center gap-2 px-0.5">
@@ -934,29 +1024,21 @@ export function NotchWindow() {
                       <img src={media.thumbnail} alt="" className="size-full object-cover" />
                     </div>
                   )
-                  : <span className={`grid size-5 shrink-0 place-items-center rounded-full text-white ring-1 ring-white/20 ${
-                      media?.mediaKind === 'cinema'
-                        ? 'bg-[#26262d] text-[#f97316]'
-                        : mediaSrcLow.includes('apple')
-                          ? 'notch-art-spin bg-[#e11d48]/85'
-                          : mediaSrcLow.includes('spotify')
-                            ? 'notch-art-spin bg-[#16a34a]/85'
-                            : mediaSrcLow.includes('youtube')
-                              ? 'notch-art-spin bg-[#ef4444]/85'
-                              : 'notch-art-spin bg-[#f97316]/85 text-[#09090b]'
-                    }`} aria-hidden="true">
+                  : <span className={`grid size-5 shrink-0 place-items-center rounded-full ring-1 ring-white/20 ${
+                      media?.mediaKind === 'cinema' ? 'bg-[#211a15] text-[#f3b968]' : 'notch-art-spin text-[#1a120a]'
+                    }`} style={media?.mediaKind === 'cinema' ? undefined : { background: `rgb(${artTint})` }} aria-hidden="true">
                       {media?.mediaKind === 'cinema' ? <Film size={9} /> : <Play size={8} fill="currentColor" />}
                     </span>}
                 <div key={`${media.title}|${media.artist}`} className="notch-track-enter min-w-0 flex-1 leading-tight">
-                  <p className="m-0 truncate text-[10.5px] font-medium text-[#f4f0e8]">{media.title}</p>
-                  <p className="m-0 truncate text-[8.5px] text-[#a6a4a0]">
+                  <p className="m-0 truncate text-[10.5px] font-medium text-[#f8efe2]">{media.title}</p>
+                  <p className="m-0 truncate text-[8.5px] text-[#b3a796]">
                     {cinemaQuiet && media?.mediaKind === 'cinema'
                       ? `${media?.source || 'Cinema'} · Quiet`
                       : media.artist || media.source || 'Media'}
                   </p>
                 </div>
                 {media?.mediaKind !== 'cinema' && (
-                  <span className={`notch-eq-5 ${eqSourceClass}`} aria-hidden="true">
+                  <span className="notch-eq-5" aria-hidden="true">
                     <span className="notch-eq-bar" />
                     <span className="notch-eq-bar" />
                     <span className="notch-eq-bar" />
@@ -972,8 +1054,9 @@ export function NotchWindow() {
                 <span className="truncate text-[10px] font-medium text-white/65">{media.title}</span>
               </div>
             ) : (
-              <span className={`size-1.5 rounded-full ${badge.dot} opacity-90`} aria-label={badge.text} />
+              <span className={`notch-status-dot size-1.5 rounded-full ${badge.dot}`} aria-label={badge.text} />
             )}
+            </div>
           </div>
 
           {/* Open command deck */}
@@ -985,11 +1068,11 @@ export function NotchWindow() {
           >
             <div className="mb-2 flex items-center gap-1">
               <span className={`inline-flex items-center gap-1 rounded-full bg-white/6 px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider ${badge.tone}`}>
-                <span className={`size-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />{badge.text}
+                <span className={`notch-status-dot size-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />{badge.text}
               </span>
               {sidecar.phase === 'failed' && (
                 <button type="button" onClick={() => void handleRestartService()} disabled={restarting}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#e06a5f]/20 px-2 py-0.5 text-[9.5px] font-medium text-[#f6a59c] hover:bg-[#e06a5f]/30">
+                  className="inline-flex items-center gap-1 rounded-full bg-[#e5735f]/20 px-2 py-0.5 text-[9.5px] font-medium text-[#f2a596] hover:bg-[#e5735f]/30">
                   <RotateCw size={9} className={restarting ? 'animate-spin' : ''} /> {restarting ? 'Restarting…' : 'Restart'}
                 </button>
               )}
@@ -1001,7 +1084,7 @@ export function NotchWindow() {
               )}
               {docked && open && (
                 <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
-                  title="Drag companion out" className="flex h-6 items-center gap-1 overflow-hidden rounded-full bg-[#f59e0b]/18 pl-1 pr-2 text-[10px] font-medium text-[#ffe3b8] hover:bg-[#f59e0b]/28">
+                  title="Drag companion out" className="flex h-6 items-center gap-1 overflow-hidden rounded-full bg-[#f3b968]/16 pl-1 pr-2 text-[10px] font-medium text-[#ffe6bf] hover:bg-[#f3b968]/26">
                   <Bolt pose="sleep" size={20} headOnly paused />Pop out
                 </button>
               )}
@@ -1051,25 +1134,25 @@ export function NotchWindow() {
 
             {guide.active && (
               <div className="notch-tile notch-tab-in mb-1.5 flex items-center gap-1.5 rounded-xl px-2.5 py-1">
-                <MousePointerClick size={12} className="shrink-0 text-[#f2bd66]" aria-hidden="true" />
+                <MousePointerClick size={12} className="shrink-0 text-[#f3b968]" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <span className="font-mono text-[9.5px] uppercase tracking-wider text-[#f2bd66]">
+                  <span className="font-mono text-[9.5px] uppercase tracking-wider text-[#f3b968]">
                     Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` · ${guide.targetLabel}` : ''}
                   </span>
                   <p className="m-0 truncate text-[10.5px] text-white/90">{guide.instruction || 'Scanning…'}</p>
                 </div>
                 {guide.status === 'pointing' && (
                   <button type="button" onClick={() => void kalki().guide?.clickStep?.()}
-                    className="rounded-md bg-[#ffe3b8] px-2 py-0.5 text-[9.5px] font-semibold text-[#1a140d] hover:opacity-90">Click</button>
+                    className="rounded-md bg-[#ffe6bf] px-2 py-0.5 text-[9.5px] font-semibold text-[#1a120a] hover:opacity-90">Click</button>
                 )}
                 <button type="button" onClick={() => void kalki().guide?.setAutoRun?.(!guide.autoRun)}
-                  className={`rounded-md px-2 py-0.5 text-[9.5px] font-medium ${guide.autoRun ? 'bg-[#5fd38a]/25 text-[#9be3b4]' : 'bg-white/10 text-white/80'}`}>
+                  className={`rounded-md px-2 py-0.5 text-[9.5px] font-medium ${guide.autoRun ? 'bg-[#94d3a8]/22 text-[#b5e2c2]' : 'bg-white/10 text-white/80'}`}>
                   {guide.autoRun ? 'Auto ON' : 'Auto'}
                 </button>
                 <button type="button" onClick={() => void kalki().guide?.next()}
                   className="rounded-md bg-white/10 px-1.5 py-0.5 text-[9.5px] font-medium text-white hover:bg-white/18">Next</button>
                 <button type="button" onClick={() => void kalki().guide?.stop()}
-                  className="rounded-md bg-[#e06a5f]/20 px-1.5 py-0.5 text-[9.5px] font-medium text-[#f6a59c] hover:bg-[#e06a5f]/30">Stop</button>
+                  className="rounded-md bg-[#e5735f]/20 px-1.5 py-0.5 text-[9.5px] font-medium text-[#f2a596] hover:bg-[#e5735f]/30">Stop</button>
               </div>
             )}
 
@@ -1082,7 +1165,7 @@ export function NotchWindow() {
                   <span className="font-mono text-[10px] uppercase tracking-wider text-white/50">
                     Approvals ({approvals.length}) · Alerts ({unackedAlerts})
                   </span>
-                  <button type="button" onClick={() => void kalki().showMain('alerts')} className="text-[10px] text-[#ffe3b8] hover:underline">
+                  <button type="button" onClick={() => void kalki().showMain('alerts')} className="text-[10px] text-[#ffe6bf] hover:underline">
                     All alerts →
                   </button>
                 </div>
@@ -1096,7 +1179,7 @@ export function NotchWindow() {
                           <span className="min-w-0 flex-1 text-[11px] leading-4 text-white">{a.description}</span>
                           <div className="flex shrink-0 gap-1">
                             <button type="button" onClick={() => void decideApproval(a.id, 'approve')}
-                              className="inline-flex items-center gap-1 rounded-md bg-[#ffe3b8] px-2 py-0.5 text-[10px] font-semibold text-[#1a140d]">
+                              className="inline-flex items-center gap-1 rounded-md bg-[#ffe6bf] px-2 py-0.5 text-[10px] font-semibold text-[#1a120a]">
                               <Check size={10} /> Allow
                             </button>
                             <button type="button" onClick={() => void decideApproval(a.id, 'deny')}
@@ -1115,7 +1198,7 @@ export function NotchWindow() {
                           <div className="flex shrink-0 gap-1">
                             {!al.acknowledged && (
                               <button type="button" onClick={() => void ackAlert(al.id)} title="Acknowledge"
-                                className="inline-flex items-center gap-1 rounded-md bg-[#ffe3b8] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#1a140d]">
+                                className="inline-flex items-center gap-1 rounded-md bg-[#ffe6bf] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#1a120a]">
                                 <Check size={9} /> Ack
                               </button>
                             )}
@@ -1151,7 +1234,7 @@ export function NotchWindow() {
                         <RotateCcw size={9} /> Reset
                       </button>
                       <button type="button" onClick={() => setCustomizing(false)}
-                        className="rounded-md bg-[#ffe3b8] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#1a140d]">Done</button>
+                        className="rounded-md bg-[#ffe6bf] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#1a120a]">Done</button>
                     </div>
                   </div>
                   <div className="scroll-quiet flex-1 space-y-2 overflow-y-auto pr-1">
@@ -1229,8 +1312,8 @@ export function NotchWindow() {
                   <label htmlFor="notch-ask" className="sr-only">Ask KALKI</label>
                   <input id="notch-ask" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask KALKI anything…"
                     onMouseDown={() => kalki().overlay.focus(true)} onFocus={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
-                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1 text-[11.5px] text-white outline-none placeholder:text-white/35 focus:border-[#ffe3b8]/50" />
-                  <button type="submit" disabled={!question.trim() || !ready} className="rounded-lg bg-[#ffe3b8] px-3 text-[11px] font-semibold text-[#1a140d] disabled:opacity-40">Ask</button>
+                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1 text-[11.5px] text-white outline-none placeholder:text-white/35 focus:border-[#ffe6bf]/50" />
+                  <button type="submit" disabled={!question.trim() || !ready} className="rounded-lg bg-[#ffe6bf] px-3 text-[11px] font-semibold text-[#1a120a] disabled:opacity-40">Ask</button>
                 </form>
               </div>
             )}

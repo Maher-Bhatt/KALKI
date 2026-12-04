@@ -1,4 +1,5 @@
 /** One bundle, multiple windows: ?win=main (default), ?win=notch, ?win=pet, ?win=pointer. */
+import { applyAccent } from '@/lib/theme'
 import { Component, StrictMode, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
@@ -94,6 +95,7 @@ function MainApp() {
       setPrefs(p)
       document.documentElement.dataset.theme = p.theme === 'light' ? 'light' : 'dark'
       document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
+      applyAccent(p.accent, p.theme === 'light' ? 'light' : 'dark')
     }
     void k.prefs.get().then(syncPrefs)
     const offPrefs = k.prefs.onChange(syncPrefs)
@@ -185,9 +187,9 @@ class RootErrorBoundary extends Component<
   render() {
     if (!this.state.hasError) return this.props.children
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090b] p-6 text-[#f4f0e8]">
-        <div className="w-full max-w-[440px] space-y-4 rounded-2xl border border-white/10 bg-[#101014] p-6">
-          <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#f97316]">
+      <div className="flex min-h-screen items-center justify-center bg-[#0c0a09] p-6 text-[#f8efe2]">
+        <div className="w-full max-w-[440px] space-y-4 rounded-2xl border border-white/10 bg-[#12100d] p-6">
+          <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#f0a24f]">
             KALKI Recovery · {this.state.diagId}
           </div>
           <h1 className="m-0 text-[18px] font-semibold">Something hit a snag</h1>
@@ -196,7 +198,7 @@ class RootErrorBoundary extends Component<
             <button
               type="button"
               onClick={() => location.reload()}
-              className="rounded-xl bg-[#f97316] px-4 py-2 text-[13px] font-semibold text-[#09090b]"
+              className="rounded-xl bg-[#f0a24f] px-4 py-2 text-[13px] font-semibold text-[#1a1008]"
             >
               Reload view
             </button>

@@ -60,6 +60,8 @@ export interface Prefs {
   rageLockSound: boolean
   /** What the angry pet does after the countdown: lock Windows, or lock and then sleep. */
   rageLockAction: 'lock' | 'sleep'
+  /** App accent colour as #rrggbb; '' keeps the golden-hour default. */
+  accent: string
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -107,6 +109,7 @@ const DEFAULTS: Prefs = {
   rageLockThreshold: 6,
   rageLockSound: true,
   rageLockAction: 'lock',
+  accent: '',
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -186,6 +189,7 @@ function valid(value: unknown): Partial<Prefs> {
   }
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
   if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
+  if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled
   if (typeof v.focusDndEnabled === 'boolean') out.focusDndEnabled = v.focusDndEnabled
