@@ -9,9 +9,10 @@ import {
   AppWindow, ArrowLeft, BatteryCharging, BatteryMedium, Bluetooth, BluetoothOff, Wifi, WifiOff, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
   Cpu, Eye, EyeOff, File as FileIcon, Film, Folder, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
   Mic, MicOff, MonitorOff, MousePointerClick, MoveLeft, MoveRight, Pause, Play, Plus,
-  RotateCcw, RotateCw, ScanEye, SkipBack, SkipForward, SlidersHorizontal, Sparkles,
+  RotateCcw, RotateCw, Undo2, ScanEye, SkipBack, SkipForward, SlidersHorizontal, Sparkles,
   Square, Sun, Timer, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
+import { FixButton } from '@/components/FixButton'
 import { IDLE_VOICE, kalki, trackOverlayHits, type ClipEntry, type GuideState, type Prefs, type ShelfItem, type VoiceState } from '@/lib/bridge'
 import { computeFocusRemainingSec, startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
@@ -292,6 +293,43 @@ export function NotchWindow() {
       window.setTimeout(() => setCopiedId((cur) => (cur === id ? '' : cur)), 1200)
     })
   }
+  // Undo chip: right after KALKI changes something (volume, an app it closed, a setting...).
+  const [undoOffer, setUndoOffer] = useState<{ id: string; action: string; until: number } | null>(null)
+  useEffect(() => {
+    if (!undoOffer) return
+    const t = setTimeout(() => setUndoOffer(null), Math.max(0, undoOffer.until - Date.now()))
+    return () => clearTimeout(t)
+  }, [undoOffer])
+  const [undoNote, setUndoNote] = useState('')
+  const undoNow = async (id: string) => {
+    setUndoOffer(null)
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/undo', { id }).catch(() => null)
+    setUndoNote(r?.ok && r.data?.ok !== false ? 'Undone' : (r?.data?.error || "Couldn't undo that"))
+    window.setTimeout(() => setUndoNote(''), 2200)
+  }
+  // First-minute tour: captions in the pill, and the panel opens once to show the real tiles.
+  // While it runs, greetings don't take over the pill and the open panel isn't auto-closed.
+  const touringRef = useRef(false)
+  const tourOpenRef = useRef(false)
+  useEffect(() => {
+    return kalki().tour?.onStep(({ step, text }) => {
+      touringRef.current = step !== 'done'
+      if (normalizeTimer.current) { clearTimeout(normalizeTimer.current); normalizeTimer.current = null }
+      if (step === 'notch-open') {
+        setTab('grid')
+        tourOpenRef.current = true
+        setOpen(true)
+        window.setTimeout(() => {
+          tourOpenRef.current = false
+          if (!hoveringRef.current) setOpen(false)
+        }, 3600)
+        return
+      }
+      if (step === 'done') { setReplyRibbon(''); return }
+      if (text) { setOpen(false); setReplyRibbon(text) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // File shelf: drop files on the notch to park them, drag them back out into any app.
   const [shelf, setShelf] = useState<ShelfItem[]>([])
   const [fileDrag, setFileDrag] = useState(false)
@@ -467,7 +505,7 @@ export function NotchWindow() {
     const offEvents = k.events.on((ev) => {
       if (ev.type === 'greeting' && ev.data && typeof ev.data === 'object') {
         const g = ev.data as { text?: string }
-        if (g.text) scheduleNormalize(g.text)
+        if (g.text && !touringRef.current) scheduleNormalize(g.text)
         return
       }
       if (ev.type === 'screen_watch' && ev.data && typeof ev.data === 'object') {
@@ -512,6 +550,13 @@ export function NotchWindow() {
         return
       }
       let msg = ''
+      if (ev.type === 'undo_offer' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { id?: string; action?: string; until?: number }
+        if (d.id && d.action) setUndoOffer({ id: String(d.id), action: String(d.action), until: Number(d.until) || Date.now() + 15000 })
+      } else if (ev.type === 'undo_done' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { id?: string }
+        setUndoOffer((cur) => (cur && cur.id === d.id ? null : cur))
+      }
       if (ev.type === 'approvals' && ev.data && typeof ev.data === 'object') {
         const cnt = Number((ev.data as { count?: unknown }).count ?? 0)
         if (cnt > 0) msg = cnt === 1 ? '1 approval waiting' : `${cnt} approvals waiting`
@@ -525,7 +570,10 @@ export function NotchWindow() {
           play('tick')
         }
       }
-      if (!msg || cinemaQuietRef.current) return
+      // Every screen capture shows, even in cinema quiet: you should always see when KALKI looks.
+      const screenShot = ev.type === 'screen_capture' && !!ev.data && typeof ev.data === 'object'
+      if (screenShot) msg = `Screen captured · ${String((ev.data as { reason?: unknown }).reason || 'on request')}`
+      if (!msg || (cinemaQuietRef.current && !screenShot)) return
       const now = Date.now()
       const within6s = now - lastBurstAt.current < 6000
       lastBurstAt.current = now
@@ -595,7 +643,7 @@ export function NotchWindow() {
     if (closeTimer.current) return
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null
-      if (hoveringRef.current || document.activeElement?.tagName === 'INPUT') return
+      if (hoveringRef.current || tourOpenRef.current || document.activeElement?.tagName === 'INPUT') return
       setOpen(false)
     }, CLOSE_DELAY_MS)
   }
@@ -774,6 +822,8 @@ export function NotchWindow() {
     ? { width: 312, height: 26 }
     : guide.active
       ? { width: 256, height: 24 }
+      : undoOffer || undoNote
+        ? { width: 260, height: 26 }
       : burst
         ? { width: 248, height: 24 }
         : status?.focus?.active
@@ -1223,7 +1273,7 @@ export function NotchWindow() {
           : showRibbon
             ? 'is-speaking'
             : ''
-  const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : burst ? 'burst' : focusActive ? 'focus'
+  const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : undoOffer || undoNote ? 'undo' : burst ? 'burst' : focusActive ? 'focus'
     : nextTimer && !isMusicPlaying ? 'timer' : docked ? 'docked' : isMusicPlaying ? 'music' : playing ? 'paused' : 'idle'
   const focusPillClass = focusActive && !open && !showRibbon && !guide.active && !burst
     ? `is-focus ${focus?.paused ? 'is-paused' : ''}`
@@ -1255,6 +1305,20 @@ export function NotchWindow() {
                 <span className="truncate text-[10.5px] font-medium text-[#ffe6bf]" role="status">
                   Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` · ${guide.targetLabel}` : ' · Scanning…'}
                 </span>
+              </div>
+            ) : undoOffer || undoNote ? (
+              <div className="flex w-full min-w-0 items-center justify-between gap-2 px-0.5">
+                <span className="flex min-w-0 items-center gap-1.5 truncate text-[10.5px] text-white/85" role="status">
+                  <span className="size-1.5 shrink-0 rounded-full bg-[#94d3a8]" aria-hidden="true" />
+                  <span className="truncate">{undoNote || undoOffer?.action}</span>
+                </span>
+                {undoOffer && !undoNote && (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); void undoNow(undoOffer.id) }}
+                    aria-label={`Undo: ${undoOffer.action}`}
+                    className="flex shrink-0 items-center gap-1 rounded-full bg-[#ffe6bf]/18 px-2 py-0.5 text-[10px] font-semibold text-[#ffe6bf] hover:bg-[#ffe6bf]/28">
+                    <Undo2 size={10} /> Undo
+                  </button>
+                )}
               </div>
             ) : burst ? (
               <div key={`${burst.count}:${burst.text}`} className="notch-notice flex min-w-0 items-center gap-1.5">
@@ -1594,6 +1658,7 @@ export function NotchWindow() {
                     <>
                       {voice.heard && <p className="m-0 ml-auto w-fit max-w-[82%] rounded-xl bg-white/10 px-2.5 py-1 text-white">{voice.heard}</p>}
                       {(voice.reply || replyRibbon) && <p className="m-0 max-w-[92%] text-white/85">{voice.reply || replyRibbon}</p>}
+                      {!live && <FixButton text={voice.reply || replyRibbon} onRetry={voice.heard ? () => void ask(voice.heard || '') : undefined} className="!px-2 !py-0.5 !text-[10.5px]" />}
                     </>
                   ) : (
                     <div className="grid h-full place-items-center text-center text-white/40">

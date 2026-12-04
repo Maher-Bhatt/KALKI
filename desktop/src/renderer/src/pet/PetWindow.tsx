@@ -15,7 +15,7 @@ import { speak, type Playback } from '@/audio/speech'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { FuturisticCompanion, type Pose } from './Mascot'
-import { Bolt } from './Bolt'
+import { Bolt, setLiveBeat } from './Bolt'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -261,11 +261,20 @@ export function PetWindow() {
         if (d.action === 'play' && !busy.current) {
           void act('dance', 3800)
         }
+      } else if (ev.type === 'beat' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { bpm?: number; beatAt?: number }
+        setLiveBeat(Number(d.bpm) || 0, Number(d.beatAt))
       } else if (ev.type === 'alert') {
         void act('annoyed', 2200)
       }
     })
     let lean = 0
+    // First-minute tour: wave when introduced, listen when the talk key is explained.
+    const offTour = k.tour?.onStep(({ step }) => {
+      if (dragging.current) return
+      if (step === 'bolt') void act('wave', 3800)
+      else if (step === 'talk') void act('listen', 3800)
+    }) ?? (() => {})
     const offCarry = k.pet.onCarry(({ carrying, vx }) => {
       if (carrying) {
         dragging.current = true
@@ -283,7 +292,7 @@ export function PetWindow() {
     })
     play('whooshIn')
     const settle = setTimeout(() => setPose('idle'), 900)
-    return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); clearTimeout(settle) }
+    return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); offTour(); clearTimeout(settle) }
   }, [act, dashToTarget, onboarding, prefs?.screenGuidePointer])
 
   // ── Voice reactions (pure animation, zero speech cloud bubble!) ────────────

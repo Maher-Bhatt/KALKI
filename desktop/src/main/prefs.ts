@@ -70,6 +70,8 @@ export interface Prefs {
   lyrics: boolean
   /** Keep the last 10 copied texts in memory for the notch (never saved to disk). */
   clipboardHistory: boolean
+  /** The first-minute tour has been shown (it runs once, right after onboarding). */
+  tourDone: boolean
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -122,6 +124,7 @@ const DEFAULTS: Prefs = {
   cloudSync: true,
   lyrics: true,
   clipboardHistory: true,
+  tourDone: false,
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -205,6 +208,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.cloudSync === 'boolean') out.cloudSync = v.cloudSync
   if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics
   if (typeof v.clipboardHistory === 'boolean') out.clipboardHistory = v.clipboardHistory
+  if (typeof v.tourDone === 'boolean') out.tourDone = v.tourDone
   if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled

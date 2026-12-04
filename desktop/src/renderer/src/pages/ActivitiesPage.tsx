@@ -38,6 +38,7 @@ export function ActivitiesPage() {
   const [query, setQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [kindFilter, setKindFilter] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -55,13 +56,14 @@ export function ActivitiesPage() {
         q: query.trim() || undefined,
         source: sourceFilter || undefined,
         status: statusFilter || undefined,
+        kind: kindFilter || undefined,
       }),
       kalki().get<{ executions?: ActionExec[] }>(`/api/actions/history?limit=40${statusFilter ? `&status=${encodeURIComponent(statusFilter)}` : ''}`),
     ])
     if (actRes.ok && Array.isArray(actRes.data?.items)) setItems(actRes.data.items)
     if (execRes.ok && Array.isArray(execRes.data?.executions)) setActions(execRes.data.executions)
     setLoading(false)
-  }, [ready, query, sourceFilter, statusFilter])
+  }, [ready, query, sourceFilter, statusFilter, kindFilter])
 
   useEffect(() => {
     void refresh()
@@ -109,6 +111,13 @@ export function ActivitiesPage() {
             <option value="workflow">Routines</option>
             <option value="system">System</option>
             <option value="user">User</option>
+          </select>
+          <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} aria-label="Kind filter"
+            className="surface-pill rounded-xl bg-raised px-3 py-2 text-[12.5px] text-t2 outline-none">
+            <option value="">Everything</option>
+            <option value="screen">Screen captures</option>
+            <option value="undoable">Changes you can undo</option>
+            <option value="security">Security</option>
           </select>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status filter"
             className="surface-pill rounded-xl bg-raised px-3 py-2 text-[12.5px] text-t2 outline-none">

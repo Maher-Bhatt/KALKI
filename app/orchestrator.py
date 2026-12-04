@@ -717,7 +717,9 @@ def inspect_screen_context(question: str = "", ask_ai_fn: Optional[Callable[[Any
     win = active_window_title()
     events.publish("screen_watch", {"active": True, "window": win})
     try:
-        res = vision.analyze_screen(question or "Describe what is currently on the user's screen and answer concisely.")
+        import screen_log
+        with screen_log.reason(f"you asked \"{(question or 'what is on screen')[:60]}\""):
+            res = vision.analyze_screen(question or "Describe what is currently on the user's screen and answer concisely.")
         mode = res.get("mode")
         if mode == "vision" and res.get("reply"):
             prefix = f"Active window: {win}\n" if win else ""

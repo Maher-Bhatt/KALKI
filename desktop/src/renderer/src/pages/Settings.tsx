@@ -1614,6 +1614,10 @@ export function SettingsPage() {
                 <Toggle label="Show lyrics" on={prefs.lyrics !== false}
                   onChange={(v) => void setPref({ lyrics: v }, v ? 'Lyrics on' : 'Lyrics off')} />
               </Row>
+              <Row title="First-minute tour" hint="A 15-second look at the notch, Bolt and your talk key, using the real windows.">
+                <button type="button" onClick={() => void kalki().tour?.start()}
+                  className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">Show me around again</button>
+              </Row>
               <Row title="Clipboard history" hint="The notch keeps your last 10 copied texts so you can copy them again. Kept in memory only, never saved or synced, and cleared when you quit. Copies that password managers mark as private are skipped.">
                 <Toggle label="Clipboard history" on={prefs.clipboardHistory !== false}
                   onChange={(v) => void setPref({ clipboardHistory: v }, v ? 'Clipboard history on' : 'Clipboard history off and cleared')} />
