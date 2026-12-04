@@ -115,7 +115,7 @@ export function FuturisticCompanion({
         <polygon points="112,51 115,29 97,42" fill={alertColor} opacity="0.28" />
         {/* Head dome */}
         <ellipse cx="80" cy="64" rx="39" ry="30" fill="url(#holoCatBody)" stroke={alertColor} strokeWidth="2.4" />
-        {/* Holo whiskers */}
+        {/* Holo side antennae */}
         <g stroke={alertColor} strokeWidth="1.5" strokeLinecap="round" opacity="0.72">
           <line x1="28" y1="62" x2="46" y2="65" />
           <line x1="26" y1="71" x2="46" y2="71" />

@@ -139,7 +139,7 @@ class TestMultilingualAndSavageBackend(unittest.TestCase):
                 mock.patch.object(server.config, "TTS_VOICE", "en-US-AndrewNeural", create=True), \
                 mock.patch.object(server.config, "STT_LANGUAGE", "en-IN", create=True):
             deva_voice = server._select_speech_voice("नमस्ते भाई, सब सेट है।")
-            self.assertIn("Multilingual", deva_voice)
+            self.assertTrue(deva_voice.startswith("hi-"), deva_voice)
             self.assertNotIn("AndrewMultilingual", deva_voice)
 
             ja_voice = server._select_speech_voice("こんにちは、準備完了です。")

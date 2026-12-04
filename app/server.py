@@ -141,6 +141,7 @@ import threads
 import tool_policy
 import activity
 import approvals
+import locale_voices
 import action_registry
 import integrations_hub
 import image_gen
@@ -267,6 +268,7 @@ else:
     DATA_DIR = os.path.join(_runtime.user_data_dir, "data")
 
 os.makedirs(DATA_DIR, exist_ok=True)
+locale_voices.configure(DATA_DIR)
 WORKSPACE_DIR = os.path.join(DATA_DIR, 'workspace')
 os.makedirs(WORKSPACE_DIR, exist_ok=True)
 
@@ -1476,14 +1478,24 @@ def _select_speech_voice(text: str, base_voice: Optional[str] = None) -> str:
     voice = str(base_voice or _resolve_tts_voice() or DEFAULT_NEURAL_VOICE).strip()
     script = _text_script_tag(text)
     if script == "deva":
+        picked = locale_voices.chosen("hi-IN")
+        if picked:
+            return picked
         if "Multilingual" in voice or voice.lower().startswith("hi-"):
             return voice
-        return "en-US-BrianMultilingualNeural"
+        return locale_voices.voice_for("hi-IN", voice)
     if script == "ja":
+        picked = locale_voices.chosen("ja-JP")
+        if picked:
+            return picked
         if voice.lower().startswith("ja-") or ("Multilingual" in voice and voice.lower() != "en-us-andrewmultilingualneural"):
             return voice
-        return "ja-JP-KeitaNeural"
+        return locale_voices.voice_for("ja-JP", voice)
     lang = persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN"))
+    # Latin-script text while Hindi is selected is Hinglish: the multilingual voices read it best.
+    native = locale_voices.voice_for("hi-Latn" if lang == "hi-IN" else lang, voice)
+    if native != voice:
+        return native
     if voice == DEFAULT_NEURAL_VOICE and lang in _LOCALE_DEFAULT_VOICES:
         return _LOCALE_DEFAULT_VOICES[lang]
     return voice
@@ -1497,6 +1509,11 @@ def tts_voices_payload() -> dict:
         "plan": plan,
         "activeVoice": active,
         "defaultVoice": DEFAULT_NEURAL_VOICE,
+        # Native voices for the current language (all free), and the one picked for it ("" = auto).
+        "language": locale_voices.language_key(getattr(config, "STT_LANGUAGE", "en-IN")),
+        "languageVoice": locale_voices.chosen(getattr(config, "STT_LANGUAGE", "en-IN")),
+        "languageVoiceAuto": locale_voices.voice_for(getattr(config, "STT_LANGUAGE", "en-IN"), active),
+        "languageVoices": locale_voices.options(getattr(config, "STT_LANGUAGE", "en-IN")),
         "voices": [
             {
                 "id": v["id"],

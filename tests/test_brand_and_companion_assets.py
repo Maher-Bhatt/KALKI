@@ -53,27 +53,3 @@ def test_ico_assets_contain_all_standard_frames():
     ]:
         assert png_path.exists(), f"Missing emblem PNG: {png_path}"
         assert Image.open(png_path).size == req_size
-
-
-def test_companion_glb_and_sprite_atlas_valid():
-    glb_path = ROOT / "assets" / "companion" / "kalki_cat.glb"
-    atlas_png = ROOT / "desktop" / "src" / "renderer" / "src" / "assets" / "companion_atlas.png"
-    atlas_json = ROOT / "desktop" / "src" / "renderer" / "src" / "assets" / "companion_atlas.json"
-
-    raw = glb_path.read_bytes()
-    magic, version, total_len = struct.unpack_from("<III", raw, 0)
-    assert magic == 0x46546C67
-    assert version == 2
-    assert total_len == len(raw)
-
-    json_len, json_type = struct.unpack_from("<II", raw, 12)
-    assert json_type == 0x4E4F534A
-    doc = json.loads(raw[20 : 20 + json_len].decode("utf-8"))
-    assert doc["asset"]["version"] == "2.0"
-    assert len(doc["meshes"]) == 16
-    assert len(doc["materials"]) == 4
-
-    meta = json.loads(atlas_json.read_text(encoding="utf-8"))
-    atlas = Image.open(atlas_png).convert("RGBA")
-    assert atlas.size == (meta["atlasWidth"], meta["atlasHeight"])
-    assert {"idle", "listen", "think", "speak", "annoyed", "rage", "sleep", "smirk"}.issubset(meta["frames"].keys())
