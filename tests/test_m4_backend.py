@@ -277,10 +277,6 @@ class TestWebSockets(unittest.TestCase):
             self.assertEqual(first["type"], "status")
             self.assertTrue(first["data"]["ok"])
 
-            ws.send_json({"type": "ping"})
-            pong = ws.receive_json()
-            self.assertEqual(pong["type"], "pong")
-
             # Periodic "status" pushes may interleave with other events at any time.
             def next_event(kind):
                 for _ in range(20):
@@ -288,6 +284,10 @@ class TestWebSockets(unittest.TestCase):
                     if ev["type"] != "status" or kind == "status":
                         return ev
                 self.fail(f"no {kind} event arrived")
+
+            ws.send_json({"type": "ping"})
+            pong = next_event("pong")
+            self.assertEqual(pong["type"], "pong")
 
             events.publish("speaking", {"speaking": True})
             ev = next_event("speaking")
@@ -419,6 +419,12 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         self.assertFalse(got["NOTIFY_CALENDAR_SPEAK"])
 
     def test_music_playlists_play_and_compound_orchestration(self):
+        # Don't read the real Windows media session: whatever the developer has playing would win.
+        from unittest import mock as _mock
+        import media_mod as _media_mod
+        p = _mock.patch.object(_media_mod, "now_playing_json", return_value={"status": "NoMedia", "title": "Nothing playing", "source": ""})
+        p.start()
+        self.addCleanup(p.stop)
         client = make_client()
         pls = client.get("/api/music/playlists", headers=AUTH_HEADERS)
         self.assertEqual(pls.status_code, 200)
