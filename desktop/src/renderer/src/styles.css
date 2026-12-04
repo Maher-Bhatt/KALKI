@@ -24,6 +24,12 @@
   --color-ok: #8fd0a4;
   --color-warn: #f3c15e;
   --color-dng: #e5675a;
+  /* Golden-hour companions for charts, icons and states (instead of stock sky/teal/purple). */
+  --color-honey: #f3b968;
+  --color-sun: #ec9651;
+  --color-dusk: #b9a5e8;
+  --color-sage: #94d3a8;
+  --color-sea: #86bcd6;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
@@ -233,6 +239,11 @@ body {
   --color-fil: #b8651a;
   --color-on-fil: #ffffff;
   --accent-rgb: 184 101 26;
+  --color-honey: #b07a1e;
+  --color-sun: #b8601f;
+  --color-dusk: #6f58b8;
+  --color-sage: #3d8a57;
+  --color-sea: #2f7799;
   --color-ok: #059669;
   --color-warn: #d97706;
   --color-dng: #dc2626;

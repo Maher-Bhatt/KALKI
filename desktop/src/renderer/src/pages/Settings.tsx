@@ -2239,7 +2239,7 @@ export function SettingsPage() {
                         type="button"
                         disabled={backupBusy}
                         onClick={() => void restoreFullBackup()}
-                        className="rounded-lg bg-warn px-3 py-1 text-[12px] font-semibold text-[#09090b] hover:opacity-90 disabled:opacity-40"
+                        className="rounded-lg bg-warn px-3 py-1 text-[12px] font-semibold text-on-fil hover:opacity-90 disabled:opacity-40"
                       >
                         {backupBusy ? 'Restoring…' : 'Confirm Restore'}
                       </button>
@@ -2424,7 +2424,7 @@ export function SettingsPage() {
                     'Companion rage lock armed',
                   )
                 }}
-                className="min-h-[40px] rounded-xl bg-warn px-4 py-2 text-[13px] font-semibold text-[#09090b] hover:opacity-90"
+                className="min-h-[40px] rounded-xl bg-warn px-4 py-2 text-[13px] font-semibold text-on-fil hover:opacity-90"
               >
                 I understand — Enable
               </button>

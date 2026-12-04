@@ -126,10 +126,10 @@ const CORE_CATEGORIES = ['Coding', 'Terminal / DevOps', 'Browsing', 'Communicati
 
 const CATEGORY_COLORS: Record<string, string> = {
   Coding: 'bg-fil',
-  'Terminal / DevOps': 'bg-sky-400',
-  Browsing: 'bg-amber-400',
+  'Terminal / DevOps': 'bg-sea',
+  Browsing: 'bg-honey',
   Communication: 'bg-ok',
-  Media: 'bg-purple-400',
+  Media: 'bg-dusk',
   Other: 'bg-mut',
 }
 
@@ -594,7 +594,7 @@ export function AnalyticsPage() {
                   <span className="size-2 rounded-sm bg-fil" /> Messages ({totalMessagesSeries})
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rounded-sm bg-sky-400" /> Actions ({totalActionsSeries})
+                  <span className="size-2 rounded-sm bg-sea" /> Actions ({totalActionsSeries})
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2 rounded-sm bg-ok" /> Routines ({totalRoutinesSeries})
@@ -622,7 +622,7 @@ export function AnalyticsPage() {
                           <div className="w-full bg-ok transition-all" style={{ height: `${Math.max(3, rtnH)}%` }} />
                         )}
                         {d.actions > 0 && (
-                          <div className="w-full bg-sky-400 transition-all" style={{ height: `${Math.max(3, actH)}%` }} />
+                          <div className="w-full bg-sea transition-all" style={{ height: `${Math.max(3, actH)}%` }} />
                         )}
                         {d.messages > 0 && (
                           <div className="w-full bg-fil transition-all" style={{ height: `${Math.max(3, msgH)}%` }} />
@@ -733,7 +733,7 @@ export function AnalyticsPage() {
                   <span>Completion {100 - promptPct}%</span>
                 </div>
                 <div className="flex h-2 w-full overflow-hidden rounded-full bg-overlay/70">
-                  <div className="bg-sky-400" style={{ width: `${promptPct}%` }} />
+                  <div className="bg-sea" style={{ width: `${promptPct}%` }} />
                   <div className="bg-fil" style={{ width: `${100 - promptPct}%` }} />
                 </div>
               </div>
@@ -794,7 +794,7 @@ export function AnalyticsPage() {
                       <span className="font-mono text-[11px] text-mut tabular-nums">{cnt}</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-overlay/70">
-                      <div className="h-full rounded-full bg-sky-400" style={{ width: `${Math.max(6, Math.round((cnt / maxStt) * 100))}%` }} />
+                      <div className="h-full rounded-full bg-sea" style={{ width: `${Math.max(6, Math.round((cnt / maxStt) * 100))}%` }} />
                     </div>
                   </div>
                 ))
