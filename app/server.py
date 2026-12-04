@@ -503,7 +503,7 @@ def _queue_confirmation(description, action, source="chat", always=False, ttl=No
     cnt = approvals.count()
     events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
     events.notify_status()
-    return True, f"{description}. Say confirm within {ttl} seconds, or approve it in Activity."
+    return True, f"{description}? Say yes to go ahead or no to cancel (within {ttl} seconds), or approve it in Activity."
 
 
 def ask_native_permission(description, always=False):
@@ -3861,6 +3861,16 @@ def handle_local(text):
         if t in verbs:
             return True
         return any(v in t for v in verbs) and any(n in t for n in _PC_NOUNS)
+
+    # "Cancel shutdown" must be checked first: it contains "shutdown" too.
+    if _re_local.search(r"\b(cancel|abort|stop|undo)\b.*\b(shut ?down|restart|reboot|turn(?:ing)? off|power(?:ing)? off)\b", t):
+        try:
+            r = subprocess.run(["shutdown.exe", "/a"], capture_output=True, timeout=10)
+        except Exception:
+            return True, "I couldn't reach Windows to cancel it."
+        if r.returncode == 0:
+            return True, "Cancelled. Your PC is staying on."
+        return True, "There's no shutdown or restart counting down right now."
 
     if _power_cmd(t, ("lock", "lock screen")):
         return _queue_confirmation(
