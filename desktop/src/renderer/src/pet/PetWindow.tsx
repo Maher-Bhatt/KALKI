@@ -753,7 +753,7 @@ export function PetWindow() {
       )}
       {visibleNow && (
         <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null } if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
-          className="cursor-grab p-1 active:cursor-grabbing" aria-label="KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu." role="button" tabIndex={-1}>
+          className="cursor-grab p-1 active:cursor-grabbing" aria-label={`${prefs?.petName || 'Bolt'}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={-1}>
           {compStyle === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} tilt={tilt} facing={facing} size={116} /></div>
             : compStyle === 'futuristic'

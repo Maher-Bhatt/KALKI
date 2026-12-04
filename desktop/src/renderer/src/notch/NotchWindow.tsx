@@ -1014,7 +1014,7 @@ export function NotchWindow() {
                 aria-label="Drag companion out of the notch"
                 className="notch-dock-pet flex items-center gap-1.5 px-2">
                 {!open && <Bolt pose="sleep" size={24} headOnly paused />}
-                <span className="font-mono text-[9.5px] tracking-wider text-[#ffe6bf]/85">Docked · drag</span>
+                <span className="font-mono text-[9.5px] tracking-wider text-[#ffe6bf]/85">{prefs?.petName || 'Bolt'} · drag out</span>
               </button>
             ) : isMusicPlaying ? (
               <div className="flex w-full min-w-0 items-center gap-2 px-0.5">

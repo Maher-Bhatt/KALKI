@@ -889,7 +889,6 @@ export function SettingsPage() {
                   options={[['dark', 'Dark'], ['light', 'Light']]}
                   onChange={(v) => {
                     void setPref({ theme: v }, `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)
-                    void save({ THEME_MODE: v }, `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)
                   }}
                 />
               </Row>
@@ -925,26 +924,6 @@ export function SettingsPage() {
                   </label>
                 </div>
               </Row>
-            </Group>
-
-            <Group title="Screensaver">
-              <Row title="Idle screensaver" hint="Show a calm ambient visual when KALKI stays idle.">
-                <Toggle
-                  label="Idle screensaver"
-                  on={values.SCREENSAVER_ENABLED !== false}
-                  onChange={(v) => void save({ SCREENSAVER_ENABLED: v })}
-                />
-              </Row>
-              <NumberInputRow
-                title="Screensaver idle timeout"
-                hint="Minutes of inactivity before the screensaver activates (1–1440)."
-                label="Screensaver idle minutes"
-                value={Number(values.SCREENSAVER_IDLE_MINS ?? 5)}
-                min={1}
-                max={1440}
-                suffix="min"
-                onCommit={(v) => { if (v !== null) void save({ SCREENSAVER_IDLE_MINS: v }, 'Idle timeout saved') }}
-              />
             </Group>
 
             <Group title="Startup & Morning Flow">
@@ -1403,29 +1382,11 @@ export function SettingsPage() {
             </Group>
 
             <Group title="Models & Routing">
-              <Row title="Chat model route" hint="Choose automatic smart routing or force a specific tier.">
+              <Row title="Chat model route" hint="Auto picks per message. Fast favours quick replies, Reasoning favours the strongest model, Local uses Ollama on this PC.">
                 <Segmented label="Chat model route" value={String(values.MODEL_CHAT || 'auto')}
                   options={[['auto', 'Auto'], ['fast', 'Fast'], ['smart', 'Reasoning'], ['local', 'Local Ollama']]}
                   onChange={(v) => void save({ MODEL_CHAT: v }, 'Chat model route saved')} />
               </Row>
-              {([
-                ['MODEL_VISION', 'Vision model route', 'Model tier or ID used for screen & image analysis.'],
-                ['MODEL_CODING', 'Coding model route', 'Model tier or ID used for code generation & debugging.'],
-                ['MODEL_VOICE', 'Voice model route', 'Low-latency model tier or ID used during live voice turns.'],
-              ] as const).map(([key, title, hint]) => (
-                <Row key={key} title={title} hint={hint}>
-                  <select
-                    aria-label={title}
-                    value={String(values[key] || 'auto')}
-                    onChange={(e) => void save({ [key]: e.target.value }, `${title} saved`)}
-                    className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
-                  >
-                    {MODEL_ROUTE_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>{opt === 'local' ? 'Local Ollama' : opt.charAt(0).toUpperCase() + opt.slice(1)}</option>
-                    ))}
-                  </select>
-                </Row>
-              ))}
               <TextInputRow
                 title="Local Ollama URL"
                 hint="Local Ollama endpoint used when routing to Local Ollama."
@@ -1710,8 +1671,8 @@ export function SettingsPage() {
               />
             </Group>
 
-            <Group title="Floating 3D Companion">
-              <Companion3DPreview name={String(values.PET_NAME || '') || 'Bolt'} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
+            <Group title="Desktop companion">
+              <Companion3DPreview name={prefs.petName || 'Bolt'} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
               <Row title="Launch floating desktop pet with KALKI" hint="Controls whether the floating companion opens automatically on startup.">
                 <Toggle
                   label="Enable desktop pet"
@@ -1726,10 +1687,10 @@ export function SettingsPage() {
                 title="Companion name"
                 hint="Custom name for your floating companion."
                 label="Companion name"
-                value={String(values.PET_NAME ?? '')}
+                value={prefs.petName ?? ''}
                 placeholder="Bolt"
                 maxLength={40}
-                onCommit={(v) => void save({ PET_NAME: v }, 'Companion name saved')}
+                onCommit={(v) => void setPref({ petName: v }, 'Companion name saved')}
               />
               <Row title="Appearance style" hint="Bolt the robot, a glowing orb, the holographic companion, or Bolt with your own eye colour.">
                 <Segmented
@@ -2135,10 +2096,6 @@ export function SettingsPage() {
                 suffix="days"
                 onCommit={(v) => { if (v !== null) void save({ VISION_RETENTION_DAYS: v }, 'Vision retention saved') }}
               />
-              <Row title="Log voice & chat transcripts" hint="Write detailed turn transcripts to local diagnostic logs.">
-                <Toggle label="Log transcripts" on={Boolean(values.LOG_TRANSCRIPTS)}
-                  onChange={(v) => void save({ LOG_TRANSCRIPTS: v })} />
-              </Row>
               <Row title="Anonymous telemetry" hint="Local performance and usage counters only — never conversation content or keys.">
                 <Toggle label="Anonymous telemetry" on={Boolean(values.TELEMETRY_ENABLED)}
                   onChange={(v) => void save({ TELEMETRY_ENABLED: v })} />
@@ -2181,9 +2138,9 @@ export function SettingsPage() {
                   </button>
                 </Row>
               )}
-              <Row title="Cloud sync" hint="Encrypt and mirror chats, memory, and profile state when signed in.">
-                <Toggle label="Cloud sync" on={Boolean(values.CLOUD_SYNC_ENABLED)}
-                  onChange={(v) => void save({ CLOUD_SYNC_ENABLED: v }, v ? 'Cloud sync enabled' : 'Cloud sync disabled')} />
+              <Row title="Sync chats and memories" hint="When on and signed in, chats and memories are encrypted and kept in your account so a new PC gets them. When off, nothing leaves this PC.">
+                <Toggle label="Sync chats and memories" on={prefs.cloudSync !== false}
+                  onChange={(v) => void setPref({ cloudSync: v }, v ? 'Sync turned on' : 'Sync turned off. Everything stays on this PC')} />
               </Row>
               <SecretRow
                 secretKey="CLOUD_SYNC_PASSPHRASE"

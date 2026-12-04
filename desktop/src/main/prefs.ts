@@ -62,6 +62,10 @@ export interface Prefs {
   rageLockAction: 'lock' | 'sleep'
   /** App accent colour as #rrggbb; '' keeps the golden-hour default. */
   accent: string
+  /** Name shown for the desktop companion (Bolt by default). */
+  petName: string
+  /** Mirror chats and memories to the signed-in account. Off keeps everything on this PC. */
+  cloudSync: boolean
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -110,6 +114,8 @@ const DEFAULTS: Prefs = {
   rageLockSound: true,
   rageLockAction: 'lock',
   accent: '',
+  petName: '',
+  cloudSync: true,
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -189,6 +195,8 @@ function valid(value: unknown): Partial<Prefs> {
   }
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
   if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
+  if (typeof v.petName === 'string') out.petName = v.petName.replace(/[ -<>]/g, '').trim().slice(0, 40)
+  if (typeof v.cloudSync === 'boolean') out.cloudSync = v.cloudSync
   if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled

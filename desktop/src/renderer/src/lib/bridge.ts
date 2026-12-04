@@ -85,6 +85,8 @@ export interface Prefs {
   rageLockSound?: boolean
   rageLockAction?: 'lock' | 'sleep'
   accent?: string
+  petName?: string
+  cloudSync?: boolean
   voiceTexture?: 'natural' | 'electronic'
   cinemaQuietEnabled?: boolean
   focusDndEnabled?: boolean
