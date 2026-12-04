@@ -1,6 +1,6 @@
 #define MyAppName "KALKI"
 
-#define MyAppVersion "2.0.0-beta.12"
+#define MyAppVersion "2.0.0-beta.13"
 
 #define MyAppPublisher "Maher Hardik Bhatt"
 
@@ -26,7 +26,7 @@ PrivilegesRequired=lowest
 
 OutputDir=..\..\Output
 
-OutputBaseFilename=KALKI_Setup_v2.0.0-beta.11
+OutputBaseFilename=KALKI_Setup_v2.0.0-beta.13
 
 LicenseFile=..\..\LICENSE
 

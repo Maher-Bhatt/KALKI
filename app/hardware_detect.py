@@ -29,6 +29,7 @@ def detect_hardware():
 
     if platform.system() == "Windows":
         com_inited = False
+        w = None
         try:
             try:
                 import pythoncom
@@ -56,6 +57,12 @@ def detect_hardware():
         except Exception as exc:
             _log.debug("WMI hardware probe failed: %s", exc)
         finally:
+            # Release WMI's COM wrappers while the apartment is still alive.
+            # Otherwise later garbage collection can call IUnknown.Release after
+            # CoUninitialize (observed as native access violations during imports).
+            w = None
+            import gc
+            gc.collect()
             if com_inited:
                 try:
                     import pythoncom

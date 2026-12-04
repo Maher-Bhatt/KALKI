@@ -151,7 +151,7 @@ class DefenderHonesty(TempCase):
         self.assertIn("defender_error", result)
 
     def test_defender_detection_is_flagged(self):
-        result = self._scan(return_value=subprocess.CompletedProcess([], 2, stdout="found 1 threats"))
+        result = self._scan(return_value=subprocess.CompletedProcess([], 2, stdout="Threat : Virus:DOS/Test_Fixture"))
         self.assertFalse(result["clean"])
         self.assertTrue(result["defender_checked"])
 

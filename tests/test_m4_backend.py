@@ -371,7 +371,8 @@ class TestWebSockets(unittest.TestCase):
             yield "Maher."
 
         with mock.patch.object(server, "ask_ai_stream", side_effect=fake_voice_stream), \
-                mock.patch.object(server, "speak", return_value=True):
+                mock.patch.object(server, "speak", return_value=True), \
+                mock.patch.object(server.config, "JOKE_OFFERS_ENABLED", False, create=True):
             with client.websocket_connect(f"{ws_base}/ws/voice?token={TOKEN}") as ws:
                 ready = ws.receive_json()
                 self.assertEqual(ready["type"], "ready")

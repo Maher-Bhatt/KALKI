@@ -41,6 +41,7 @@ PLACEHOLDER_VALUES = {"", "PASTE_YOUR_GROQ_KEY_HERE", "your_personal_access_toke
 
 # What the Settings screen shows, with the value used when it isn't set.
 SHOWN_SETTINGS = {
+    "TTS_PIPER_MODEL_DIR": "",
     "GROQ_API_KEY": "", "OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": "", "GEMINI_API_KEY": "", "ELEVENLABS_API_KEY": "",
     "OWNER_NAME": "", "OWNER_TITLE": "", "SPOTIFY_CLIENT_ID": "", "SPOTIFY_CLIENT_SECRET": "",
     "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "GOOGLE_PROJECT_ID": "",

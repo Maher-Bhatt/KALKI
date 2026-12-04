@@ -1,7 +1,7 @@
 {
   "name": "kalki-desktop",
   "productName": "KALKI",
-  "version": "2.0.0-beta.12",
+  "version": "2.0.0-beta.13",
   "description": "KALKI desktop shell: Electron + React, backed by KALKI's local Python service.",
   "private": true,
   "author": "Maher Bhatt",
@@ -11,7 +11,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "test": "node --test tests/rageLockLogic.test.ts tests/voiceAndHotkey.test.ts",
+    "test": "node --test tests/rageLockLogic.test.ts tests/voiceAndHotkey.test.ts tests/overlayHitTest.test.ts",
     "pack:win": "electron-vite build && electron-builder --win --x64 --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "petlab": "vite --config petlab/vite.config.mjs"

@@ -98,6 +98,9 @@ HIDDEN_IMPORTS = [
     "yt_resolver",
     "music_library",
     "music_taste",
+    "speech_providers",
+    "piper_speech",
+    "locale_voices",
 ]
 
 EXCLUDES = [

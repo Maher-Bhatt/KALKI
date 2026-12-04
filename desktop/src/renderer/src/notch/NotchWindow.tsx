@@ -858,7 +858,7 @@ export function NotchWindow() {
 
   return (
     <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
-      <div data-hit onMouseEnter={enter} onMouseLeave={leave}
+      <div data-hit onMouseEnter={enter} onMouseLeave={leave} onClick={() => { if (!open) enter() }}
         className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10) }}>
         <div className="notch-clip">
