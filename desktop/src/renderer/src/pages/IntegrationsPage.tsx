@@ -351,7 +351,7 @@ export function IntegrationsPage() {
     } else setErr(r.data?.error || 'Could not send email')
   }
 
-  const aiReady = Boolean(status?.aiConfigured || status?.groqConfigured || status?.cloudConfigured || status?.ollamaOnline)
+  const aiReady = Boolean(status?.aiConfigured || status?.groqConfigured || (status?.cloudConfigured && status?.cloudHealth?.ready !== false) || status?.ollamaOnline)
   const calReady = Boolean(status?.gcalConfigured || icalFeed.trim())
   const emailHub = hubStatus.gmail ?? hubStatus.email
   const imapReady = Boolean(status?.mailConfigured || (form.EMAIL_ADDRESS.trim() && secretStatus.EMAIL_APP_PASSWORD))

@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 0, 0, 12),
-    prodvers=(2, 0, 0, 12),
+    filevers=(2, 0, 0, 13),
+    prodvers=(2, 0, 0, 13),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -16,12 +16,12 @@ VSVersionInfo(
         '040904B0',
         [StringStruct('CompanyName', 'KALKI Technologies'),
         StringStruct('FileDescription', 'KALKI AI Desktop Assistant'),
-        StringStruct('FileVersion', '2.0.0-beta.12'),
+        StringStruct('FileVersion', '2.0.0-beta.13'),
         StringStruct('InternalName', 'kalki_assistant'),
         StringStruct('LegalCopyright', '© 2026 KALKI Technologies. All rights reserved.'),
         StringStruct('OriginalFilename', 'KALKI.exe'),
         StringStruct('ProductName', 'KALKI AI Assistant'),
-        StringStruct('ProductVersion', '2.0.0-beta.12')])
+        StringStruct('ProductVersion', '2.0.0-beta.13')])
       ]), 
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]

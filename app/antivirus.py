@@ -225,15 +225,13 @@ def _calculate_entropy(data: bytes) -> float:
 
 
 def _defender_threat_name(output: str) -> str:
-    """The threat name Defender printed, if any (e.g. "Virus:DOS/EICAR_Test_File"). Only used for
-    display: whether something was detected comes from the exit code."""
+    """The threat name Defender printed, if any (e.g. "Virus:DOS/EICAR_Test_File")."""
     m = re.search(r"Threat\s*:\s*(\S[^\r\n]*)", output or "")
     return m.group(1).strip() if m else ""
 
 
 def defender_scan(file_path: str, timeout: int = 120) -> Dict[str, Any]:
-    """Ask Windows Defender about one file. MpCmdRun's documented exit codes: 0 means no
-    threat, 2 means a threat was found, anything else means the scan didn't complete."""
+    """Scan without remediation. Exit 2 is ambiguous (threat or scan error)."""
     path = _find_mpcmdrun()
     if not path:
         return {"checked": False, "detected": False, "error": "Windows Defender isn't available on this PC."}
@@ -247,7 +245,7 @@ def defender_scan(file_path: str, timeout: int = 120) -> Dict[str, Any]:
         return {"checked": False, "detected": False, "error": f"Windows Defender couldn't be started ({type(e).__name__})."}
     if res.returncode == 0:
         return {"checked": True, "detected": False}
-    if res.returncode == 2:
+    if res.returncode == 2 and _defender_threat_name(res.stdout):
         return {"checked": True, "detected": True, "name": _defender_threat_name(res.stdout)}
     return {"checked": False, "detected": False, "error": f"Windows Defender couldn't check this file (exit code {res.returncode})."}
 
@@ -408,7 +406,8 @@ def _run_defender_quick_scan() -> Dict[str, Any]:
     except (OSError, subprocess.SubprocessError) as exc:
         return {"ran": False, "exit_code": None, "detected": False, "error": f"Windows Defender quick scan failed ({type(exc).__name__})."}
 
-    detected = res.returncode == 2
+    # Exit 2 also covers scan errors; only a named detection is threat evidence.
+    detected = res.returncode == 2 and bool(_defender_threat_name(res.stdout or ""))
     threat_name = _defender_threat_name(res.stdout or "") if detected else ""
     out: Dict[str, Any] = {
         "ran": True,
@@ -417,7 +416,7 @@ def _run_defender_quick_scan() -> Dict[str, Any]:
     }
     if threat_name:
         out["threat_name"] = threat_name
-    if res.returncode not in (0, 2):
+    if res.returncode != 0 and not detected:
         out["error"] = f"Windows Defender quick scan exited with code {res.returncode}."
     return out
 
@@ -456,10 +455,14 @@ def scan_quick() -> Dict[str, Any]:
     threats_found: List[Dict[str, Any]] = []
     scanned_per_dir: Dict[str, int] = {}
 
+    def walk_error(_error):
+        nonlocal skipped_folders
+        skipped_folders += 1
+
     for folder in targets:
         dir_scanned = 0
         try:
-            for root, _, files in os.walk(folder):
+            for root, _, files in os.walk(folder, onerror=walk_error):
                 for f in files:
                     if dir_scanned >= QUICK_SCAN_DIR_BUDGET:
                         limit_reached = True
@@ -523,6 +526,12 @@ def scan_quick() -> Dict[str, Any]:
         f"Checked {scanned_files} high-risk files across user folders in {duration_ms}ms: "
         f"{len(threats_found)} issues found."
     )
+    complete = bool(defender_quick.get("ran") and defender_quick.get("exit_code") == 0
+                    and not defender_quick.get("error") and not unreadable_files
+                    and not defender_unchecked and not skipped_folders and not limit_reached
+                    and proc_res.get("ok"))
+    if not threats_found and not complete:
+        summary_text += " Coverage incomplete; this is not a clean bill of health."
     summary = {
         "ok": True,
         "summary": summary_text,
@@ -537,7 +546,9 @@ def scan_quick() -> Dict[str, Any]:
         "threats": threats_found,
         "duration_ms": duration_ms,
         "timestamp": time.time(),
-        "clean": len(threats_found) == 0,
+        "clean": not threats_found and complete,
+        "scan_status": "completed" if complete else "partial",
+        "verdict": "suspicious" if threats_found else ("clean" if complete else "unchecked"),
     }
 
     _record_scan_event(summary)
@@ -908,6 +919,8 @@ def resolve_quarantine(threat_id: str, action: str) -> Dict[str, Any]:
 
         elif action == "restore":
             try:
+                if not qpath or not os.path.isfile(qpath):
+                    return {"ok": False, "error": "Quarantined file is missing; nothing was restored."}
                 if os.path.exists(qpath):
                     if os.path.exists(orig):
                         return {"ok": False, "error": "A file already exists at the original location. Move it first."}

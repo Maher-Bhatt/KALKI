@@ -1,12 +1,11 @@
-import { Riff3D } from './Riff3D'
 /**
  * The pet on the desktop. It lives in its own transparent, always-on-top window that is
  * click-through everywhere except the companion itself.
  *
  * - Conversational captions & transcripts live cleanly in the Notch (zero speech clouds here).
- * - Spontaneous habits: teleporting across screen edges, lounging in its cyber chair sipping coffee,
- *   perching atop active application windows (avoiding window close/min controls), cleaning glasses,
- *   stretching, walking, dancing with headphones when music plays, and dashing to target apps.
+ * - Bolt, the robot: dances while music plays, walks to a screen corner to nap when you're away,
+ *   portals across the screen, sips coffee on its stool, perches on the active window (clear of its
+ *   close/minimise buttons), polishes its face screen, and gets angry if you keep poking it.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { IDLE_VOICE, kalki, lockOverlayHit, trackOverlayHits, type Prefs, type RageState, type Rect, type VoiceState } from '@/lib/bridge'
@@ -16,6 +15,7 @@ import { speak, type Playback } from '@/audio/speech'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { FuturisticCompanion, type Pose } from './Mascot'
+import { Bolt } from './Bolt'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -302,17 +302,106 @@ export function PetWindow() {
     setMouth(voice.phase === 'speaking' ? voice.level : 0)
   }, [voice.level, voice.phase])
 
+  /** Walk somewhere close, or portal there if it's far. */
+  const travelTo = useCallback(async (destX: number, destY: number) => {
+    const sx = window.screenX
+    const sy = window.screenY
+    const dist = Math.hypot(destX - sx, destY - sy)
+    if (dist < 8) return
+    busy.current = true
+    if (dist > 520) {
+      setPose('teleport-out')
+      play('whooshOut')
+      await sleep(380)
+      if (!dragging.current) {
+        kalki().pet.moveTo(destX, destY)
+        setFacing(destX > sx ? 1 : -1)
+        setPose('teleport-in')
+        play('whooshIn')
+        await sleep(520)
+      }
+    } else {
+      setFacing(destX >= sx ? 1 : -1)
+      setPose('walk')
+      const dur = (dist / 85) * 1000
+      const t0 = performance.now()
+      let stepAt = t0
+      await new Promise<void>((resolve) => {
+        const frame = (now: number) => {
+          if (dragging.current) return resolve()
+          const k = Math.min(1, (now - t0) / dur)
+          kalki().pet.moveTo(Math.round(sx + (destX - sx) * k), Math.round(sy + (destY - sy) * k))
+          if (now - stepAt > 500) { stepAt = now; play('step') }
+          if (k >= 1) resolve()
+          else requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      })
+    }
+    busy.current = false
+    if (!dragging.current) kalki().pet.savePosition()
+  }, [])
+
+  /** You've been away: yawn, wander to the nearest bottom corner and power down there. */
+  const napInCorner = useCallback(async () => {
+    const where = await kalki().pet.position()
+    if (!where) { setPose('sleep'); return }
+    const { area } = where
+    const left = window.screenX + PET_W / 2 < area.x + area.width / 2
+    const destX = left ? area.x + 8 : area.x + area.width - PET_W - 8
+    const destY = area.y + area.height - PET_H + 18
+    busy.current = true
+    setPose('yawn')
+    await sleep(1800)
+    busy.current = false
+    if (!asleep.current || dragging.current) return
+    await travelTo(destX, destY)
+    if (asleep.current && !dragging.current) {
+      setFacing(left ? 1 : -1)
+      setPose('sleep')
+    }
+  }, [travelTo])
+
+  // ── Music & movies: dance for as long as something is actually playing ──────
+  useEffect(() => {
+    if (paused) { setMediaMood(null); return }
+    let alive = true
+    const check = () => {
+      void kalki().get<{ status?: string; source?: string }>('/api/media/now_json').then((r) => {
+        if (!alive || !r.ok) return
+        const playing = String(r.data?.status ?? '') === 'Playing'
+        const source = String(r.data?.source ?? '').toLowerCase()
+        const movie = /netflix|prime video|disney|hotstar|vlc|mpc-hc|potplayer|movies & tv|films/.test(source)
+        setMediaMood(playing ? (movie ? 'movie' : 'music') : null)
+      }).catch(() => {})
+    }
+    check()
+    const id = setInterval(check, 5000)
+    return () => { alive = false; clearInterval(id) }
+  }, [paused])
+
+  useEffect(() => {
+    if (mediaMood !== 'music' || busy.current || dragging.current || voiceActive || onboarding) return
+    if (asleep.current) {
+      asleep.current = false
+      void act('wake', 900).then(() => act('dance', 6000))
+      return
+    }
+    void act('dance', 6000)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaMood])
+
   // ── Naps ──────────────────────────────────────────────────────────────────
   useEffect(() => kalki().onIdle((seconds) => {
     if (onboarding || voiceActive || dragging.current || paused) return
-    if (seconds >= SLEEP_AFTER_S && !asleep.current && !busy.current) {
+    if (seconds >= SLEEP_AFTER_S && !asleep.current && !busy.current && mediaMood !== 'music') {
       asleep.current = true
-      setPose('sleep')
+      void napInCorner()
     } else if (seconds < 5 && asleep.current) {
       asleep.current = false
       void act('wake', 1300)
     }
-  }), [onboarding, voiceActive, act])
+  }), [onboarding, voiceActive, act, mediaMood, napInCorner, paused])
 
   // ── Spontaneous Habits: Teleport, Chair, Window Perch, Walk ───────────────
   const walk = useCallback(async () => {
@@ -422,7 +511,7 @@ export function PetWindow() {
     const maxGap = autonomy === 'lively' ? 11_000 : 24_000
     const loop = async () => {
       while (!stop) {
-        await sleep(rand(minGap, maxGap))
+        await sleep(mediaMood ? rand(600, 1600) : rand(minGap, maxGap))
         if (stop || paused || busy.current || asleep.current || dragging.current || hidingRef.current || voiceActive || onboarding) continue
         if (mediaMood === 'music') {
           const moves: Pose[] = ['dance', 'head-bob', 'air-guitar']
@@ -441,7 +530,7 @@ export function PetWindow() {
         lastHabit.current.set(habit.kind, now)
         if (habit.kind === 'walk') await walk()
         else if (habit.kind === 'teleport') {
-          if (autonomy === 'lively') await teleportOpposite()
+          if (autonomy === 'lively' || Math.random() < 0.5) await teleportOpposite()
           else await act('look-left', 2200)
         }
         else if (habit.kind === 'perch') {
@@ -631,10 +720,10 @@ export function PetWindow() {
     })
     const fallbackLine =
       res.stage === 'rage' && !res.blocked
-        ? 'That is it. Locking Windows in three seconds.'
+        ? (prefs?.rageLockAction === 'sleep' ? 'That is it. Lock and nap time in three seconds.' : 'That is it. Locking Windows in three seconds.')
         : res.stage === 'warning'
-          ? (armed ? 'Two more pokes and I lock your desktop.' : 'Seriously, watch the whiskers.')
-          : 'Hey! Hands off the ears!'
+          ? (armed ? 'Two more pokes and I lock your desktop.' : 'Seriously, mind the antenna.')
+          : 'Hey! Hands off the antenna!'
     void speakPetLine(reply.ok && reply.data?.text ? reply.data.text : fallbackLine)
   }
 
@@ -669,9 +758,8 @@ export function PetWindow() {
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} tilt={tilt} facing={facing} size={116} /></div>
             : compStyle === 'futuristic'
               ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#38bdf8'} />
-              : compStyle === 'custom'
-                ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#f59e0b'} />
-                : <Riff3D pose={cinemaQuiet && !voiceActive && !dragging.current ? 'watch-movie' : pose} mouth={mouth} tilt={tilt} facing={facing} size={156} paused={paused} />}
+              : <Bolt pose={cinemaQuiet && !voiceActive && !dragging.current ? 'watch-movie' : pose} mouth={mouth} tilt={tilt} facing={facing} size={176} paused={paused}
+                  eyeColor={compStyle === 'custom' ? prefs?.companionAccentColor || '#62f3ff' : undefined} />}
         </div>
       )}
     </div>

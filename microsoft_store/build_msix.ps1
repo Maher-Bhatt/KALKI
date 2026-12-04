@@ -8,31 +8,45 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$ProjectRoot = (Get-Item (Split-Path -Parent $MyInvocation.MyCommand.Path)).FullName
-$ScriptsDir  = Join-Path $ProjectRoot "scripts"
+$StoreDir    = (Get-Item (Split-Path -Parent $MyInvocation.MyCommand.Path)).FullName
+$ProjectRoot = (Get-Item (Split-Path -Parent $StoreDir)).FullName
+$ScriptsDir  = Join-Path $StoreDir "scripts"
 
 Write-Host ""
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "  KALKI -- Microsoft Store MSIX Build Pipeline" -ForegroundColor Cyan
+Write-Host "  KALKI -- Microsoft Store MSIX Build Pipeline (v2)" -ForegroundColor Cyan
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Pipeline:"
-Write-Host "    Python Source -> PyInstaller -> Windows EXE" -ForegroundColor DarkGray
-Write-Host "    -> Create MSIX Layout -> Generate AppxManifest" -ForegroundColor DarkGray
+Write-Host "    Sidecar + Electron v2 (win-unpacked)" -ForegroundColor DarkGray
+Write-Host "    -> Create MSIX Layout -> AppxManifest" -ForegroundColor DarkGray
 Write-Host "    -> Package MSIX -> Validate Package" -ForegroundColor DarkGray
 Write-Host ""
 
 $startTime = Get-Date
 
 if (-not $SkipBuild) {
-    Write-Host "Pipeline 1 of 4: Building executables..." -ForegroundColor Yellow
-    & powershell -ExecutionPolicy Bypass -File (Join-Path $ScriptsDir "build.ps1")
-    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $null) {
-        Write-Host "WARNING: Build step had issues (may be non-critical)" -ForegroundColor DarkYellow
+    Write-Host "Pipeline 1 of 4: Building Python sidecar and Electron v2 unpacked app..." -ForegroundColor Yellow
+    $py = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+    if (-not (Test-Path $py)) { $py = "python" }
+    & $py (Join-Path $ProjectRoot "tools\build_sidecar.py")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: Sidecar build failed." -ForegroundColor Red
+        exit 1
+    }
+    npm --prefix (Join-Path $ProjectRoot "desktop") run build
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: Electron Vite build failed." -ForegroundColor Red
+        exit 1
+    }
+    npx --prefix (Join-Path $ProjectRoot "desktop") electron-builder --win --x64 --dir --publish never
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: electron-builder unpacked directory build failed." -ForegroundColor Red
+        exit 1
     }
     Write-Host ""
 } else {
-    Write-Host "Pipeline 1 of 4: Skipped (using existing dist/)." -ForegroundColor DarkGray
+    Write-Host "Pipeline 1 of 4: Skipped (reusing desktop/dist/win-unpacked)." -ForegroundColor DarkGray
     Write-Host ""
 }
 

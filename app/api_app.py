@@ -204,6 +204,25 @@ def create_app() -> FastAPI:
     async def tts_voices_route() -> Dict[str, Any]:
         return await anyio.to_thread.run_sync(legacy_server.tts_voices_payload)
 
+    @app.post("/api/tts/language_voice")
+    async def tts_language_voice(request: Request) -> JSONResponse:
+        """Pick the voice used for one language ("" = automatic, same gender as the main voice)."""
+        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        try:
+            body = json.loads((await request.body()).decode("utf-8") or "{}")
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "request body must be a JSON object"}, status_code=400)
+        import locale_voices
+        lang = str(body.get("language") or getattr(legacy_server.config, "STT_LANGUAGE", "en-IN"))
+        try:
+            voice = locale_voices.choose(lang, str(body.get("voice") or ""))
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        return JSONResponse({"ok": True, "language": locale_voices.language_key(lang), "voice": voice})
+
     @app.post("/api/voice/speak_raw")
     async def voice_speak_raw(request: Request) -> Response:
         raw = await request.body()

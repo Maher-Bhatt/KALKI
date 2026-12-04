@@ -44,10 +44,11 @@ def client() -> TestClient:
 
 class TestDesktopCatMigration(unittest.TestCase):
     def test_cat_assets_and_persona_no_sentinel_references(self):
-        self.assertTrue((ROOT / "assets" / "companion" / "kalki_cat.glb").is_file())
+        # Bolt (2D robot) replaced every cat asset; none of the old models may come back.
+        self.assertFalse((ROOT / "assets" / "companion" / "kalki_cat.glb").exists())
         self.assertFalse((ROOT / "assets" / "companion" / "kalki_sentinel.glb").exists())
+        self.assertTrue((ROOT / "desktop" / "src" / "renderer" / "src" / "pet" / "Bolt.tsx").is_file())
         mascot = (ROOT / "desktop" / "src" / "renderer" / "src" / "pet" / "Mascot.tsx").read_text(encoding="utf-8")
-        self.assertIn("mk-cat-coat", mascot)
         self.assertNotIn("mk-bot-visor", mascot)
         pet_win = (ROOT / "desktop" / "src" / "renderer" / "src" / "pet" / "PetWindow.tsx").read_text(encoding="utf-8")
         self.assertNotIn("watch the visor", pet_win.lower())

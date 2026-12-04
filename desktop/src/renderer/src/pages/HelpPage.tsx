@@ -32,7 +32,7 @@ const GUIDES = [
 ]
 
 const RELEASE_NOTES = [
-  'Beta 10 Release Highlights: Expressive Obsidian Desktop Cat companion + 3D kalki_cat.glb & sprite atlas, rock-solid Mouse 5 Win32 fallback + zero-abort hold-to-talk, instant Windows WinRT Media Notch controls, DDC/CI & Bluetooth hardware capabilities, strict schedule validation & atomic trigger dispatch (manual/voice/app-open/schedule), and hardened encrypted memory & cloud sync.',
+  'Beta 10 Release Highlights: Expressive desktop companion, rock-solid Mouse 5 Win32 fallback + zero-abort hold-to-talk, instant Windows WinRT Media Notch controls, DDC/CI & Bluetooth hardware capabilities, strict schedule validation & atomic trigger dispatch (manual/voice/app-open/schedule), and hardened encrypted memory & cloud sync.',
   'Note: Live physical hardware checks (microphone audio pickup, Mouse 5 across elevated apps, Sleep/Lock Power, and external monitor DDC/CI) depend on host Windows permissions and connected display hardware.',
 ]
 

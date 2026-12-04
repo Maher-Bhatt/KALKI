@@ -1,4 +1,6 @@
 /** Auto-updates for packaged builds via GitHub Releases (electron-updater). */
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
 
@@ -42,10 +44,25 @@ export function updateState(): UpdateState {
   return { ...state, currentVersion: app.getVersion() }
 }
 
+function isStoreBuild(): boolean {
+  if (!app.isPackaged) return false
+  if (process.windowsStore) return true
+  try {
+    return existsSync(join(dirname(process.execPath), 'store_build.txt'))
+  } catch {
+    return false
+  }
+}
+
 export function initUpdater(onChange?: (next: UpdateState) => void, beforeQuit?: () => void): void {
   if (onChange) notify = onChange
   if (beforeQuit) beforeQuitHook = beforeQuit
   if (!app.isPackaged || started) return
+  if (isStoreBuild()) {
+    started = true
+    setState({ phase: 'unavailable', progress: null, detail: 'Managed by Microsoft Store' })
+    return
+  }
   started = true
   try {
     autoUpdater.autoDownload = true
@@ -108,6 +125,9 @@ export function initUpdater(onChange?: (next: UpdateState) => void, beforeQuit?:
 export async function checkForUpdatesNow(): Promise<UpdateState> {
   if (!app.isPackaged) {
     return setState({ phase: 'unavailable', detail: 'Updates run only in packaged builds' })
+  }
+  if (isStoreBuild()) {
+    return setState({ phase: 'unavailable', progress: null, detail: 'Updates are delivered by Microsoft Store' })
   }
   try {
     setState({ phase: 'checking', progress: null, detail: 'Checking GitHub Releases…' })

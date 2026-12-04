@@ -16,7 +16,7 @@ import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type 
 import { computeFocusRemainingSec, startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
-import { Riff3D } from '@/pet/Riff3D'
+import { Bolt } from '@/pet/Bolt'
 import './notch.css'
 
 interface NowPlaying {
@@ -858,7 +858,7 @@ export function NotchWindow() {
 
   return (
     <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
-      <div data-hit onMouseEnter={enter} onMouseLeave={leave}
+      <div data-hit onMouseEnter={enter} onMouseLeave={leave} onClick={() => { if (!open) enter() }}
         className={`notch-shell ${open ? 'is-open' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ width: size.width, height: size.height, borderBottomLeftRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 18 : (isMusicPlaying || focusActive ? 14 : 10) }}>
         <div className="notch-clip">
@@ -923,7 +923,7 @@ export function NotchWindow() {
                 title="Drag companion out"
                 aria-label="Drag companion out of the notch"
                 className="notch-dock-pet flex items-center gap-1.5 px-2">
-                {!open && <Riff3D pose="sleep" size={24} headOnly paused />}
+                {!open && <Bolt pose="sleep" size={24} headOnly paused />}
                 <span className="font-mono text-[9.5px] tracking-wider text-[#ffe3b8]/85">Docked · drag</span>
               </button>
             ) : isMusicPlaying ? (
@@ -1002,7 +1002,7 @@ export function NotchWindow() {
               {docked && open && (
                 <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
                   title="Drag companion out" className="flex h-6 items-center gap-1 overflow-hidden rounded-full bg-[#f59e0b]/18 pl-1 pr-2 text-[10px] font-medium text-[#ffe3b8] hover:bg-[#f59e0b]/28">
-                  <Riff3D pose="sleep" size={20} headOnly paused />Pop out
+                  <Bolt pose="sleep" size={20} headOnly paused />Pop out
                 </button>
               )}
               <div className="ml-auto flex items-center gap-1">

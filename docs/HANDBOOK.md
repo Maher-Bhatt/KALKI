@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-03 (`v2.0.0-beta.12` · Shorts-Free Taste/Offline Music Studio, Hindi Savage & Voice Prosody, Focus DND + Notch, Email/ScreenTime/Analytics, Security & 7-Tab Settings) · branch `main`
+Last updated: 2026-12-04 (`v2.0.0-beta.13` · Bolt 2D robot companion, per-language native voices, natural power approvals, security/COM/DPI-Notch audit fixes & v2 EXE/MSIX release) · branch `main`
 
 ---
 
@@ -59,10 +59,10 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 | Page bridge (typed) | `desktop/src/preload/index.ts`, `desktop/src/renderer/src/lib/bridge.ts` |
 | Voice engine (record → transcribe → chat → speak) | `desktop/src/renderer/src/audio/voiceEngine.ts` |
 | Procedural sounds | `desktop/src/renderer/src/audio/sfx.ts` |
-| Pet art + animations | `desktop/src/renderer/src/pet/Mascot.tsx`, `pet.css` |
+| Pet art + animations | `desktop/src/renderer/src/pet/Bolt.tsx`, `Mascot.tsx`, `pet.css` |
 | Pet behaviour, drag, dock, poke | `desktop/src/renderer/src/pet/PetWindow.tsx` |
 | Pet-led first run | `desktop/src/renderer/src/pet/Onboarding.tsx` |
-| Notch | `desktop/src/renderer/src/notch/NotchWindow.tsx` |
+| Notch | `desktop/src/renderer/src/notch/NotchWindow.tsx`, `desktop/src/main/overlayHitTest.ts` |
 | Main window shell / Home / Settings | `components/Shell.tsx`, `pages/Home.tsx`, `pages/Settings.tsx` |
 | Personas (Buddy/Savage/Calm) | `app/persona.py`, `app/ui/lib/persona.js` |
 | Account (desktop): browser sign-in, kalki://, encrypted token | `desktop/src/main/account.ts` |
@@ -78,7 +78,7 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 - **Type:** Segoe UI Variable (UI), Cascadia Mono / JetBrains Mono for metrics and section labels.
 - **Layout grammar:** settings and lists are hairline-ruled rows (label + hint left, control right). Notch tiles are 12 compact cards in a 4-row dynamic smoked-glass panel (`NotchWindow.tsx`).
 - **Motion:** purposeful and short; everything respects `prefers-reduced-motion` and pauses when docked/hidden/locked/Cinema Quiet.
-- **Mascot (v2, Desktop Cat & 3D Riff):** a Midnight-Obsidian & Warm-Amber **Desktop Cat** companion (`Mascot.tsx` `.mk-cat-coat`, Holo-Cat `FuturisticCompanion`, glTF `assets/companion/kalki_cat.glb`, 8-pose `companion_atlas.png`, plus Three.js `Riff3D.tsx` / `assets/companion/riff/riff.glb`) with gamer headphones, ember `+` crest, visor expressions (`happy`, `listen`, `think`, `speak`, `annoyed`, `rage`, `sleep`, `smirk`), idle habits, and beat reactivity. Never reuse another product's character.
+- **Companion (Bolt):** an original flat 2D robot with bold outlines (`pet/Bolt.tsx`): cream shell, orange accents, a face screen whose eyes change shape per mood, springy antenna, 44 animated poses with props. `Mascot.tsx` holds only the shared `Pose` list and the holographic `FuturisticCompanion`. Preview every pose with `npm --prefix desktop run petlab`. Never reuse another product's character.
 - **Glass:** main window uses Windows 11 acrylic (`backgroundMaterial`); transparent overlays (`NotchWindow`, `PetWindow`) use smoked-glass gradients and lit borders.
 - **Sound:** synthesised procedurally in `sfx.ts`, capped under sound governor controls, never copied audio files.
 - **Honesty rule:** no fake UI. Every dot, number, hardware capability, and protection state comes directly from the service, voice engine, or OS APIs.
@@ -100,7 +100,7 @@ desktop/  (Electron 45 + React 19 + TS + Tailwind 4 + Zustand)      app/  (Pytho
 - Voice states: ears up while listening, dots while thinking, mouth follows real audio level.
 
 **Notch**
-- Collapsed dynamic tab at top-center (widens cleanly when the cat peeks inside or while speaking/playing media). Expands into a `600 px`+ smoked-glass command panel with dynamic `openHeight`.
+- Collapsed dynamic tab at top-center (widens cleanly when Bolt peeks inside or while speaking/playing media). Expands into a `600 px`+ smoked-glass command panel with dynamic `openHeight`.
 - Opens on hover; closes 380 ms after the cursor leaves (main process watches the cursor).
 - **12 customizable tiles** (AI Chat, Talk, Music with source-aware WinRT detection for Apple Music / Spotify / YouTube / Cinema, Focus 25:00, Next Up, This PC, Screen, Clipboard, Notifications, Tasks, Modes, Shortcuts) + Chat drawer tab.
 - Modes: Always / Only on hover / Off, plus `CINEMA_QUIET_ENABLED` calm behavior on video playback.
@@ -157,13 +157,19 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **Native voices per language + undock drag fix (2026-12-04):** `app/locale_voices.py` lists free Microsoft neural voices (Edge read-aloud, no key) native to every KALKI language: en-IN, en-GB, Hindi, Hinglish (multilingual voices), Spanish (Spain + Mexico), French, German, Japanese, plus Dutch (nl-NL/nl-BE) ready for when Dutch becomes an app language. Every catalog voice maps to the same-gender native voice, so a German reply is never read in an American accent; Settings > Voice has a "Voice for <language>" picker (remembered per language in `data/locale_voices.json`, API `POST /api/tts/language_voice`). All 28 voices were synthesized live; `en-US-AndrewMultilingualNeural` returns no audio upstream and is excluded. Fixed: the pet couldn't be dragged after being pulled out of the notch (dock cleared its hit rects in main). Offline voices (Piper) remain the previous agent's uncommitted WIP.
+
+- **Bolt robot companion + shutdown fix (2026-12-04):** The 3D cat (`Riff3D`, three.js) is replaced by **Bolt**, an original flat 2D robot (`desktop/src/renderer/src/pet/Bolt.tsx`): SVG rig with eased joint targets, antenna spring, blinks, wandering gaze, face-screen expressions and props for all 44 poses; ~30 fps rAF writing transforms directly, fully stopped while paused. Pet window now polls `/api/media/now_json` so it keeps dancing while music actually plays (the old `mediaMood` was never set), walks to the nearest bottom corner to nap when idle, portals across the screen in calm mode too, and the rage lock can optionally "lock, then sleep" (`rageLockAction`, Settings > Companion). The fake "Companion species" setting was removed. Visual gallery: `npm --prefix desktop run petlab` (port 10060). Spoken approvals now accept natural yes/no (English, Hinglish, Hindi), so "shut down the PC" → "yes" actually shuts down; "cancel the shutdown" runs `shutdown /a`. Verified: typecheck, desktop tests, pytest, petlab screenshots, Bolt rendering in the sandboxed pet window. Not yet verified on a physical desktop: corner-nap walk, music dance with a real player, lock-then-sleep.
+
 - **Notch motion (2026-12-04):** The matte deck now opens with an amber highlight and staged tile entry. Listening, thinking, speaking, errors, music, focus and notices have distinct visual cues. Panel motion anchors to center or right according to the window position. Reduced motion stops the animations and low-end mode trims decorative motion. The built renderer passed a browser smoke check with simulated events.
+
+- **2026-12-04 reliability audit:** Notch capture timing/zoom/recreation fixes; honest partial security scan verdicts; missing-payload quarantine restore failure; regional speech routing and cache provenance fixes; real ElevenLabs/OpenAI adapters plus optional **Piper offline (no API key)**. Hindi/English local WAV synthesis verified. Removed COM/WMI probing from config imports; existing post-startup detection remains. See [audit, evidence and release gates](upgrade/AUDIT_2026-12-04.md). Piper test models are local evaluation assets, not cleared commercial redistribution packs.
 
 - Master plan consolidated (2026-12-03): `docs/upgrade/MASTER_PLAN.md` is the active whole-application improvement backlog. It defines production behavior and acceptance for every retained feature, shared action/data contracts, resource optimization, cross-feature journeys and release gates. Older audits remain historical evidence.
 
 - Project review (2026-12-03): current whole-app assessment, researched improvement priorities, feature acceptance criteria and phased estimates are in `docs/upgrade/PROJECT_REPORT_AND_PLAN_2026-12-03.md`. Latest focused regression run completed with 18 passes, but emitted native access-violation diagnostics during imports; investigate before treating the baseline as reliable. Scheduler validation and memory error feedback now exist in the working tree, superseding those portions of the earlier audit.
 
-- Riff 3D companion (2026-12-03): original Blender model in `assets/companion/riff/riff.blend` and animated `riff.glb`, rebuilt in charcoal/black with matte toon rendering, hoodie, goggles, watch, sneakers and headphones. Desktop, docked Notch and Settings load the same GLB through `Riff3D.tsx`. Includes 44 pose clips, facial sleep/anger/blink overlays, laptop/chair props, expanded random habits and metadata-based music/movie reactions. Typecheck/build, 10 desktop tests and asset validation pass; eight browser-rendered poses inspected. Physical Windows interaction/soak remains unverified.
+- Riff 3D companion (2026-12-03): original Blender model in `assets/companion/riff/riff.blend` and animated `riff.glb`, rebuilt in charcoal/black with matte toon rendering, hoodie, goggles, watch, sneakers and headphones. Desktop, docked Notch and Settings loaded the same GLB through `Riff3D.tsx`. *(Superseded 2026-12-04 by Bolt; cat assets deleted.)* Includes 44 pose clips, facial sleep/anger/blink overlays, laptop/chair props, expanded random habits and metadata-based music/movie reactions. Typecheck/build, 10 desktop tests and asset validation pass; eight browser-rendered poses inspected. Physical Windows interaction/soak remains unverified.
 
 - Whole-application Phase 0 (2026-12-03): documented the beta.9 checkout, feature matrix and work queue in `docs/upgrade/BASELINE_AUDIT.md`. Desktop build, typecheck and six tests passed. Web typecheck/lint passed with two warnings. Python exposed a native Windows media isolation gap and a playlist assertion affected by running Apple Music. Visual, physical and runtime performance evidence remain open.
 
@@ -472,9 +478,18 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 - Verify the new Notch motion in the native Windows window at mixed DPI, including fast hover and click during expansion and collapse.
 
-**Active multi-part cycle toward next beta:** Rounds 26 & 27 landed multilingual Savage voice, Shorts-free taste-driven & offline Intl+Hindi Music Studio, unfiltered Hindi Savage & humanized voice/greetings, Focus Windows DND + Notch animations, reliable Email alerts, surfaced Screen Time & Analytics, System/Security overhaul, Daily-Life utilities, and 7-tab Settings. Run full live Windows + PyInstaller/NSIS packaging QA before cutting the next GitHub release tag.
+- **Dec 4 audit release gate:** complete physical Notch interaction/DPI/recreation tests, Defender/quarantine failure matrix, fresh-install offline voice setup and model/runtime licensing review, native COM lifecycle soak, and whole-app acceptance matrix. See [ordered next-build work](upgrade/AUDIT_2026-12-04.md#next-build-order); unit tests alone do not establish release readiness.
 
-**Riff companion:** run physical Windows drag/dock, music/video, multi-monitor and quiet-state soak with the new GLB. Use `tools/build_riff_blender.py` to regenerate the editable scene and packaged model together.
+- Round 28 — `v2.0.0-beta.13` Companion Overhaul, Native Per-Language Voices, Power Approvals & Audit Hardening (`2026-12-04`):
+  - **Bolt 2D Robot Companion & Undock Drag Fix (`desktop/src/renderer/src/pet/{Bolt,Mascot,PetWindow}.tsx`, `desktop/petlab/`):** Replaced all cat companion assets (`kalki_cat.glb`, `riff.glb`, sprite atlas, generators) and removed `three.js` in favor of original SVG robot **Bolt** (`44` animated poses + `petlab` harness) and fixed dragging Bolt again cleanly after pulling out of the Notch (`43cfa47`, `0203a78`, `239e41b`, `1d19139`).
+  - **Native Per-Language Voice Picker, Power Approvals & Telemetry Fixes (`app/{locale_voices,approvals,cloud_ai,persona,server}.py`, `Settings.tsx`, `SystemPage.tsx`, `Shell.tsx`):** Added `app/locale_voices.py` with native free neural voices per language + Settings picker (`cde395d`), natural yes/no & `"cancel the shutdown"` (`shutdown /a`) handling (`3897540`), fixed Wi-Fi status crash, CPU 0% reading, System capabilities & Cloud status accuracy (`43cfa47`), and stabilized `test_ws_voice_turn_streaming_and_stop` (`JOKE_OFFERS_ENABLED=False`).
+  - **Audit Hardening, Speech Adapters, Packaging & Docs Sync (`tools/build_sidecar.py`, `microsoft_store/{build_msix.ps1,scripts/package.ps1}`, `desktop/src/main/updater.ts`, `README.md`, `INSTALLATION_GUIDE.md`, `CHANGES.md`, `marketing/`):** Landed Dec 4 reliability fixes (COM/WMI teardown crash removal, DPI/zoom `overlayContains`, immediate Notch IPC hit-testing & golden-hour motion, honest partial Quick Scan & Defender Exit 2 evidence checks, missing-payload quarantine guard, ElevenLabs/OpenAI/Piper speech adapters + sidecar `HIDDEN_IMPORTS`), upgraded `microsoft_store/` MSIX packaging to wrap the real v2 Electron + FastAPI layout (`2.0.0.13` with `store_build.txt` updater guard), updated `marketing/` + `README.md` + `INSTALLATION_GUIDE.md` + `CHANGES.md` to `v2.0.0-beta.13`, and released EXE/MSI/MSIX artifacts.
+
+## 7. Next (in order, unless the owner says otherwise)
+
+- **Physical QA on `v2.0.0-beta.13`:** Test auto-update from `beta.12` -> `beta.13`, install and run `KALKI-2.0.0-beta.13-win-x64.exe` / `.msix`, verify Bolt drag/dock/undock re-drag, music dancing, 2+ min corner nap, natural `"shut down"`/`"yes"`/`"cancel"` flow, German/Hindi native voice switching, physical mixed-DPI Notch click-through, and live Windows Defender EICAR matrix (`AUDIT_2026-12-04.md`).
+
+- **Bolt companion:** run physical Windows drag/dock, music dance with Spotify/Apple Music/YouTube, corner nap after 2 min idle, rage lock (and lock-then-sleep), multi-monitor and quiet-state soak. Tune poses in `npm --prefix desktop run petlab`.
 
 0. **Audit follow-through (`docs/AUDIT_2026-12-03.md`):** Automated routine triggers, schedule validation, atomic claim deduplication, routine/memory error reporting, and decrypt safety are landed and covered in unit/integration tests; add sandboxed two-account sync conflict and full-journey Playwright E2E coverage next.
 1. **Physical Hardware Beta Verification (Owner QA):** Install `v2.0.0-beta.11` (or auto-update from `v2.0.0-beta.10`) on physical Windows hardware to test live Mouse 5 push-to-talk + real microphone speech-to-text, active WinRT media apps with spinning Notch animations, DDC/CI brightness & Bluetooth toggles, real `LockWorkStation()` unlock recovery, and multi-day multi-monitor / fullscreen soak.

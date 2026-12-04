@@ -65,11 +65,61 @@ def clear_session() -> None:
     with _lock:
         _account_url = ""
         _token = ""
+        _health.update(ready=None, detail="", checked=0.0)
 
 
 def configured() -> bool:
     with _lock:
         return bool(_account_url and _token)
+
+
+# Whether the hosted AI can actually answer right now, not just whether we're signed in.
+# None = not checked yet. Refreshed in the background from /api/desktop/ai/usage (which
+# reports `configured`) at most every HEALTH_TTL seconds, and updated by real call outcomes.
+HEALTH_TTL = 120.0
+_health: Dict[str, Any] = {"ready": None, "detail": "", "checked": 0.0, "checking": False}
+
+
+def note_outcome(ok: bool, detail: str = "") -> None:
+    """Record what a real cloud call just did, so the status chip tells the truth."""
+    import time as _time
+    with _lock:
+        _health.update(ready=bool(ok), detail="" if ok else str(detail)[:160], checked=_time.time())
+
+
+def _check_health() -> None:
+    import time as _time
+    url, token = _session()
+    ready: Any = None
+    detail = ""
+    try:
+        req = urllib.request.Request(f"{url}/api/desktop/ai/usage", headers=_headers(token))
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8") or "{}")
+        ready = bool(data.get("configured"))
+        detail = "" if ready else "KALKI Cloud AI isn't configured on the server yet."
+    except urllib.error.HTTPError as exc:
+        ready, detail = False, str(_parse_http_error(exc))
+    except Exception:
+        ready, detail = False, "Can't reach KALKI Cloud."
+    with _lock:
+        _health.update(ready=ready, detail=detail, checked=_time.time(), checking=False)
+
+
+def health() -> Dict[str, Any]:
+    """{'ready': True|False|None, 'detail': str}. Never blocks: refreshes in the background."""
+    import time as _time
+    if not configured():
+        return {"ready": None, "detail": ""}
+    with _lock:
+        stale = _time.time() - _health["checked"] > HEALTH_TTL
+        start = stale and not _health["checking"]
+        if start:
+            _health["checking"] = True
+        snapshot = {"ready": _health["ready"], "detail": _health["detail"]}
+    if start:
+        threading.Thread(target=_check_health, name="cloud-health", daemon=True).start()
+    return snapshot
 
 
 def _session() -> Tuple[str, str]:
@@ -151,6 +201,7 @@ def stream_chat_events(
     payload = json.dumps(body_dict).encode("utf-8")
     req = urllib.request.Request(f"{url}/api/desktop/ai/chat", data=payload, headers=_headers(token), method="POST")
 
+    answered = False
     try:
         with urllib.request.urlopen(req, timeout=45) as resp:
             for raw_line in resp:
@@ -171,9 +222,22 @@ def stream_chat_events(
                     yield {"tool_calls": tool_calls}
                 token_text = chunk.get("token")
                 if isinstance(token_text, str) and token_text:
+                    if not answered:
+                        answered = True
+                        note_outcome(True)
                     yield {"token": token_text}
     except urllib.error.HTTPError as exc:
-        raise _parse_http_error(exc) from exc
+        err = _parse_http_error(exc)
+        # Quota and sign-in problems don't mean the service is down.
+        if not isinstance(err, (QuotaExceededError, CloudAuthError)):
+            note_outcome(False, str(err))
+        raise err from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        note_outcome(False, "Can't reach KALKI Cloud.")
+        raise RuntimeError("Can't reach KALKI Cloud. Check your internet and try again.") from exc
+    except RuntimeError as exc:
+        note_outcome(False, str(exc))
+        raise
 
 
 def stream_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 1024) -> Iterator[str]:
