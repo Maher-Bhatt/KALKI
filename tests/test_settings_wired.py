@@ -1,11 +1,11 @@
 """Every Settings control must change real behaviour; a value nothing reads is a bug."""
-import glob
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolation  # noqa: F401,E402
+import glob  # noqa: E402
+import re  # noqa: E402
 from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
