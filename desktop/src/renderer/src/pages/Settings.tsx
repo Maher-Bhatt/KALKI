@@ -1215,11 +1215,17 @@ export function SettingsPage() {
                   </button>
                 </div>
               </Row>
-              <Row title="Voice synthesis engine" hint="Neural HD keeps one humanized voice online across every device; falls back offline automatically.">
+              <Row title="Voice synthesis engine" hint="AI-generated speech. Neural HD selects regional voices. ElevenLabs (Multilingual v2 / George) and OpenAI (mini TTS / Marin) send text to the selected provider and require its API key and billing. Quality varies by language; test your language before choosing.">
                 <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'edge')}
-                  options={[['edge', 'Neural HD'], ['hybrid', 'Hybrid'], ['sapi', 'Offline Fast'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs']]}
+                  options={[['edge', 'Neural HD · no key'], ['piper', 'Piper · offline'], ['hybrid', 'Hybrid'], ['sapi', 'Offline Fast'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
                   onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
               </Row>
+              {values.TTS_PROVIDER === 'piper' && <TextInputRow
+                title="Offline Piper voices" label="Piper model directory"
+                hint="No account or API key. Install the optional Piper runtime and download language-specific .onnx + .onnx.json voices once. Speech stays on this PC. Blank uses app/models/piper. Each language needs a matching pack."
+                value={String(values.TTS_PIPER_MODEL_DIR || '')} placeholder="Default model directory"
+                maxLength={1024} onCommit={(v) => void save({ TTS_PIPER_MODEL_DIR: v }, 'Offline voice folder saved')}
+              />}
               <div className="rule-b py-3.5">
                 <div className="flex items-center justify-between gap-4">
                   <div>

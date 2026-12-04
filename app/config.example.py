@@ -8,7 +8,7 @@ import os
 import json
 from runtime_paths import prepare_runtime
 
-CURRENT_VERSION = "v2.0.0-beta.12"
+CURRENT_VERSION = "v2.0.0-beta.13"
 
 # ── INTERNAL PATHS (do not change) ───────────────────────────
 # Where the Setup Wizard and hardware auto-detect persist their own data.
@@ -38,6 +38,7 @@ AUTO_IP_LOCATION = False  # Explicit opt-in only; never sends IP to 3rd party by
 # Edge neural TTS is the primary humanized voice path in the desktop build so
 # every connected user hears the same natural expressive voice across devices.
 TTS_PROVIDER = "edge"
+TTS_PIPER_MODEL_DIR = ""
 TTS_GROQ_TIMEOUT_SEC = 3
 # Signature expressive neural voice used across Free / Closed Beta (Pro unlocks more later).
 TTS_VOICE  = "en-US-AndrewNeural"
@@ -79,11 +80,9 @@ JOKE_MIN_INTERVAL_MINUTES = 45
 
 # Hardware-aware limits. Tune these to your machine so KALKI stays dramatic
 # without pinning CPU/GPU.
-try:
-    from hardware_detect import detect_hardware
-    HARDWARE_PROFILE = detect_hardware()
-except Exception:
-    HARDWARE_PROFILE = {"gpu": "Integrated Graphics", "cpu": "System CPU", "ram_gb": 8, "display": "standard"}
+# Native hardware probing runs after server startup. Importing configuration must
+# not initialize COM/WMI or delay every CLI, test and helper process.
+HARDWARE_PROFILE = {"gpu": "Integrated Graphics", "cpu": "System CPU", "ram_gb": 8, "display": "standard"}
 LOCAL_AI_MAX_MODEL_B = 9
 CYBER_SCAN_TIMEOUT_SEC = 0.45
 CYBER_SCAN_PORT_LIMIT = 64
@@ -196,7 +195,7 @@ try:
         "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "ELEVENLABS_API_KEY",
         "OWNER_NAME", "OWNER_TITLE", "OWNER_CITY", "OWNER_STATE", "OWNER_COUNTRY",
         "LATITUDE", "LONGITUDE", "AUTO_IP_LOCATION",
-        "TTS_PROVIDER", "TTS_VOICE", "TTS_RATE", "TTS_PITCH", "TTS_VOLUME", "TTS_OUTPUT_DEVICE",
+        "TTS_PROVIDER", "TTS_PIPER_MODEL_DIR", "TTS_VOICE", "TTS_RATE", "TTS_PITCH", "TTS_VOLUME", "TTS_OUTPUT_DEVICE",
         "PORT", "BROWSER", "DEFAULT_MODEL", "GROQ_MODEL", "OLLAMA_URL", "MAX_HISTORY",
         "REQUIRE_DANGEROUS_CONFIRMATION", "ALLOW_HOST_CODE_EXECUTION", "LOG_TRANSCRIPTS",
         "PERSONALITY_SPICE", "SPICY_REPLY_CHANCE", "JOKE_OFFERS_ENABLED", "JOKE_OFFER_CHANCE",

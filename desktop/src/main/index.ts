@@ -25,6 +25,7 @@ import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, 
 import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
+import { overlayContains } from './overlayHitTest'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
 
@@ -399,6 +400,7 @@ function createNotch(): BrowserWindow {
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.setIgnoreMouseEvents(true, { forward: true })
+  hitState.notch = { rects: [], locked: false, catching: false }
   lockDown(win)
   win.webContents.on('did-finish-load', () => {
     if (pendingPttDown) {
@@ -1075,6 +1077,9 @@ function registerIpc(): void {
       .filter((r): r is number[] => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))
       .slice(0, 16)
       .map(([x, y, w, h]) => ({ x, y, width: w, height: h }))
+    // Apply the new shape immediately; waiting for the next poll loses fast clicks
+    // while the notch is expanding, especially in low-end mode.
+    updateOverlayHit(kind)
   })
   ipcMain.on('overlay:lock', (event, on: unknown) => {
     const kind = windowOf(event.sender)
@@ -1292,6 +1297,21 @@ const hitState: Record<'notch' | 'pet' | 'glitch', { rects: Electron.Rectangle[]
 }
 
 /** 25 times a second: does the cursor sit on an interactive overlay region? Only then take the mouse. */
+function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch'): void {
+  const win = windows[kind]
+  if (!win || win.isDestroyed()) return
+  const state = hitState[kind]
+  const cursor = screen.getCursorScreenPoint()
+  const b = win.getBounds()
+  const catching = win.isVisible() && (state.locked || overlayContains(
+    state.rects, cursor.x - b.x, cursor.y - b.y, win.webContents.getZoomFactor(),
+  ))
+  if (catching !== state.catching) {
+    win.setIgnoreMouseEvents(!catching, { forward: true })
+    state.catching = catching
+  }
+}
+
 function watchOverlayHits(): void {
   let lastPoll = 0
   setInterval(() => {
@@ -1299,26 +1319,12 @@ function watchOverlayHits(): void {
     const now = Date.now()
     if (now - lastPoll < interval - 5) return
     lastPoll = now
-    const cursor = screen.getCursorScreenPoint()
     if (hitState.pet.locked && dragLockUntil > 0 && Date.now() > dragLockUntil) {
       hitState.pet.locked = false
       dragLockUntil = 0
     }
     for (const kind of ['notch', 'pet', 'glitch'] as const) {
-      const win = windows[kind]
-      if (!win || win.isDestroyed()) continue
-      const state = hitState[kind]
-      let catching = state.locked
-      if (!catching && win.isVisible()) {
-        const b = win.getBounds()
-        const x = cursor.x - b.x
-        const y = cursor.y - b.y
-        catching = state.rects.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
-      }
-      if (catching !== state.catching) {
-        state.catching = catching
-        win.setIgnoreMouseEvents(!catching, { forward: true })
-      }
+      updateOverlayHit(kind)
     }
   }, 40)
 }

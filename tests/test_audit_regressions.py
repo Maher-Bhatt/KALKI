@@ -1,0 +1,139 @@
+"""Isolated regressions for the December 4 security, overlay and speech audit."""
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _isolation  # noqa: F401,E402
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import antivirus
+import server
+import speech_providers
+import pytest
+import piper_speech
+
+
+@pytest.mark.parametrize("text,tag,prefix", [
+    ("你好世界", "zh", "zh-"), ("今日はいい天気です", "ja", "ja-"),
+    ("नमस्ते दुनिया", "deva", "hi-"), ("مرحبا", "ar", "ar-"),
+    ("வணக்கம்", "ta", "ta-"), ("안녕하세요", "ko", "ko-"),
+])
+def test_native_voice_routing(text, tag, prefix):
+    assert server._text_script_tag(text) == tag
+    assert server._select_speech_voice(text, "en-US-AndrewNeural").startswith(prefix)
+    assert server._edge_fallbacks_for("en-US-AndrewNeural", text)[0].startswith(prefix)
+
+
+@pytest.mark.parametrize("provider", ["elevenlabs", "openai"])
+def test_cloud_provider_used_for_both_paths(provider, tmp_path):
+    key_name = "ELEVENLABS_API_KEY" if provider == "elevenlabs" else "OPENAI_API_KEY"
+    with mock.patch.object(server.config, "TTS_PROVIDER", provider), \
+         mock.patch.object(server.config, key_name, "test-key", create=True), \
+         mock.patch.object(speech_providers, "synthesize", return_value=(b"audio", "audio/mpeg", provider)) as synth:
+        assert server._build_tts_bytes("नमस्ते") == (b"audio", "audio/mpeg", provider)
+        path, used = server._build_tts_file("नमस्ते")
+        try:
+            assert Path(path).read_bytes() == b"audio"
+            assert used == provider
+            assert synth.call_count == 2
+        finally:
+            Path(path).unlink()
+
+
+def test_missing_key_never_sends_request():
+    with mock.patch.object(speech_providers.urllib.request, "urlopen") as send:
+        with pytest.raises(ValueError, match="API key"):
+            speech_providers.synthesize("elevenlabs", "hello", "")
+        send.assert_not_called()
+
+
+@pytest.mark.parametrize("provider", ["openai", "elevenlabs"])
+def test_provider_request_and_response_validation(provider):
+    response = mock.MagicMock()
+    response.__enter__.return_value = response
+    response.headers = {"Content-Type": "audio/mpeg"}
+    response.read.return_value = b"MP3"
+    with mock.patch.object(speech_providers.urllib.request, "urlopen", return_value=response) as send:
+        assert speech_providers.synthesize(provider, "नमस्ते", "secret")[0] == b"MP3"
+        request = send.call_args.args[0]
+        assert request.full_url.startswith("https://")
+        assert "secret" not in request.full_url
+        response.headers = {"Content-Type": "application/json"}
+        with pytest.raises(RuntimeError, match="invalid speech"):
+            speech_providers.synthesize(provider, "hello", "secret")
+
+
+def test_cache_reports_actual_fallback_provider():
+    with mock.patch.object(server, "_TTS_BYTES_CACHE", None), \
+         mock.patch.object(server.config, "TTS_PROVIDER", "hybrid"), \
+         mock.patch.object(server, "_select_speech_voice", return_value="voice"), \
+         mock.patch.object(server, "analyze_speech_emotion", return_value=("rate", "pitch", "volume")):
+        server._cache_tts_put(("hybrid", "voice", "rate", "pitch", "volume", "hello"), b"audio", "audio/mpeg", "edge")
+        assert server._build_tts_bytes("hello")[2] == "edge-cache"
+
+
+def test_incomplete_security_scan_does_not_claim_clean():
+    with mock.patch.object(antivirus.os.path, "exists", return_value=False), \
+         mock.patch.object(antivirus, "scan_processes", return_value={"ok": True, "suspicious": []}), \
+         mock.patch.object(antivirus, "_run_defender_quick_scan", return_value={"ran": False}), \
+         mock.patch.object(antivirus, "_record_scan_event"):
+        report = antivirus.scan_quick()
+    assert report["clean"] is False
+    assert report["verdict"] == "unchecked"
+    assert "incomplete" in report["summary"]
+
+
+def test_unreadable_directories_make_scan_partial_even_if_defender_completes():
+    def walk(_folder, onerror):
+        onerror(PermissionError("Access denied"))
+        return iter(())
+    with mock.patch.object(antivirus.os.path, "exists", return_value=True), \
+         mock.patch.object(antivirus.os, "walk", side_effect=walk), \
+         mock.patch.object(antivirus, "scan_processes", return_value={"ok": True, "suspicious": []}), \
+         mock.patch.object(antivirus, "_run_defender_quick_scan", return_value={"ran": True, "exit_code": 0}), \
+         mock.patch.object(antivirus, "_record_scan_event"):
+        report = antivirus.scan_quick()
+    assert report["skipped_folders"] > 0
+    assert not report["clean"]
+    assert report["scan_status"] == "partial"
+
+
+def test_defender_exit_two_without_evidence_is_not_a_detection():
+    with mock.patch.object(antivirus, "_find_mpcmdrun", return_value="fake.exe"), \
+         mock.patch.object(antivirus.subprocess, "run", return_value=mock.Mock(returncode=2, stdout="Scan failed", stderr="")):
+        report = antivirus._run_defender_quick_scan()
+    assert not report["detected"]
+    assert report["error"]
+
+
+def test_missing_quarantine_payload_preserves_record(tmp_path):
+    with mock.patch.object(antivirus, "_get_data_dir", return_value=str(tmp_path)), \
+         mock.patch.object(antivirus.os.path, "exists", return_value=True), \
+         mock.patch.object(antivirus.os.path, "isfile", return_value=False), \
+         mock.patch.object(antivirus.safe_json, "read_json", return_value=[{"id": "test", "quarantine_path": "missing", "original_path": "original"}]), \
+         mock.patch.object(antivirus.safe_json, "write_json") as write:
+        result = antivirus.resolve_quarantine("test", "restore")
+    assert not result["ok"]
+    write.assert_not_called()
+
+
+def test_piper_missing_language_does_not_use_english(tmp_path):
+    (tmp_path / "en_US-test-medium.onnx").touch()
+    with pytest.raises(RuntimeError, match="No Piper voice installed for hi_IN"):
+        piper_speech.synthesize("नमस्ते", "hi-IN", str(tmp_path))
+
+
+def test_piper_routes_hindi_locally_and_file_is_wav():
+    with mock.patch.object(server.config, "TTS_PROVIDER", "piper"), \
+         mock.patch.object(server.config, "STT_LANGUAGE", "en-IN"), \
+         mock.patch.object(piper_speech, "synthesize", return_value=(b"RIFFaudio", "audio/wav", "piper")) as synth, \
+         mock.patch.object(speech_providers, "synthesize") as cloud:
+        path, provider = server._build_tts_file("नमस्ते")
+        try:
+            assert path.endswith(".wav")
+            assert provider == "piper"
+            assert synth.call_args.args[1] == "hi-IN"
+            cloud.assert_not_called()
+        finally:
+            Path(path).unlink()

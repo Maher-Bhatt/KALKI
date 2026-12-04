@@ -410,8 +410,16 @@ export function trackOverlayHits(): () => void {
   const mutObs = new MutationObserver(() => { requestAnimationFrame(report) })
   mutObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-hit'] })
   const onVis = () => { last = ''; requestAnimationFrame(report) }
+  let moveFrame = 0
+  const onMove = () => {
+    if (moveFrame) return
+    moveFrame = requestAnimationFrame(() => { moveFrame = 0; last = ''; report() })
+  }
   document.addEventListener('visibilitychange', onVis)
   window.addEventListener('resize', onVis)
+  // Forwarded movement arrives even while the native window is click-through.
+  // Sample animated geometry immediately instead of waiting up to 75ms.
+  window.addEventListener('mousemove', onMove, true)
   report()
   const id = setInterval(report, 75)
   return () => {
@@ -419,5 +427,7 @@ export function trackOverlayHits(): () => void {
     mutObs.disconnect()
     document.removeEventListener('visibilitychange', onVis)
     window.removeEventListener('resize', onVis)
+    window.removeEventListener('mousemove', onMove, true)
+    cancelAnimationFrame(moveFrame)
   }
 }

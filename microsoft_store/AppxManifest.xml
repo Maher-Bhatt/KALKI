@@ -10,7 +10,7 @@
   <Identity
     Name="MaherBhatt.Kalki"
     Publisher="CN=5077752A-5182-4523-A5DB-4EBB2626926D"
-    Version="2.0.0.12"
+    Version="2.0.0.13"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -42,8 +42,8 @@
 
       <uap:VisualElements
         DisplayName="Kalki"
-        Description="KALKI - AI Desktop Assistant with voice control, smart automation, cybersecurity tools, Spotify, email, calendar, and more."
-        BackgroundColor="#1a1a2e"
+        Description="KALKI v2 — Local-first AI desktop companion for Windows with Dynamic Island Notch, Bolt companion, neural voice, Focus DND, music studio, and local security."
+        BackgroundColor="#090a0d"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
 
@@ -54,7 +54,7 @@
 
         <uap:SplashScreen
           Image="Assets\SplashScreen.png"
-          BackgroundColor="#1a1a2e" />
+          BackgroundColor="#090a0d" />
 
       </uap:VisualElements>
     </Application>

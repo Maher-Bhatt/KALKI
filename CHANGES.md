@@ -1,5 +1,20 @@
 # KALKI Change History
 
+## 2.0.0-beta.13 (2026-12-04)
+
+**Bolt Companion Overhaul**
+- **Bolt 2D Robot Companion (`desktop/src/renderer/src/pet/Bolt.tsx`, `PetWindow.tsx`, `Mascot.tsx`, `desktop/petlab/`):** Replaced all legacy cat assets (`kalki_cat.glb`, `riff.glb`, sprite atlas, generators) and removed `three.js` with **Bolt**, an original flat 2D procedural robot companion featuring 44 animated poses, music-reactive dancing, idle corner naps, portal transitions, dock-into-Notch / pull-out undock carry fixes (`1d19139`), playful poke anger reactions, and a dedicated `npm --prefix desktop run petlab` previewer.
+
+**Native Per-Language Voices, Multi-Engine Speech & Natural Power Approvals**
+- **Per-Language Native Voice Picker & Script Routing (`app/locale_voices.py`, `app/server.py`, `Settings.tsx`):** Added native free Edge Neural voice catalogs for every supported language (`en-IN`, `en-GB`, `hi-IN`, `hi-Latn`, `es`, `fr`, `de`, `ja`, `nl`), remembered per language in `locale_voices.json` and exposed via a **Voice for &lt;language&gt;** selector in **Settings → Voice** (`cde395d`). Added script-aware routing (`zh`, `ar`, `bn`, `gu`, `ta`, `te`, `kn`, `ml`, `ko`, `ru`, kana-precedence `ja`, Devanagari `hi-IN`), English-Latin-only Groq/SAPI fallback guards, and accurate `_tts_cache()` provider provenance.
+- **Opt-in Cloud & Local Offline Neural Speech (`app/speech_providers.py`, `app/piper_speech.py`, `app/requirements-piper.txt`, `tools/build_sidecar.py`):** Added direct HTTPS adapters for ElevenLabs (`eleven_multilingual_v2` / George) and OpenAI (`gpt-4o-mini-tts` / Marin) with zero silent third-party fallbacks, plus optional local no-key **Piper** WAV synthesis (`app/piper_speech.py`) and sidecar `HIDDEN_IMPORTS` packaging fixes.
+- **Natural Power Approval & Cancel Commands (`app/approvals.py`, `tests/test_approvals_natural.py`):** Pending shutdown, restart, and sleep actions now respond to natural confirmations (`"yes"`, `"ok"`, `"haan kar do"`, `"हाँ"`) and denials, and `"cancel the shutdown"` executes `shutdown /a`.
+
+**Reliability, Security, Telemetry & Packaging Hardening**
+- **Notch Golden-Hour Motion & DPI Hit-Testing (`desktop/src/main/{index,overlayHitTest}.ts`, `bridge.ts`, `NotchWindow.tsx`, `notch.css`):** Added `overlayContains()` CSS-to-DIP zoom scaling, immediate `updateOverlayHit()` IPC updates, Notch recreate hit-state reset, click-through `mousemove` sampling, golden-hour amber sheen, staggered tile reveals, and reduced-motion / low-end rules.
+- **Antivirus Honesty, Telemetry Fixes & Sidecar COM Fix (`app/antivirus.py`, `app/hardware_detect.py`, `SystemPage.tsx`, `Shell.tsx`):** Eliminated Python 3.13 COM/WMI import teardown access violations by deferring `hardware_detect` out of `config.py` imports and running `gc.collect()` before `CoUninitialize()`; fixed Wi-Fi status crashes, CPU 0% reading, System page capabilities, and truthful Cloud status; prevented incomplete Defender/directory scans from reporting `"clean": True`; required explicit threat-name evidence on Defender Exit 2; and protected missing quarantine payloads during restore.
+- **v2 Electron MSIX Pipeline (`microsoft_store/build_msix.ps1`, `microsoft_store/scripts/package.ps1`, `desktop/src/main/updater.ts`):** Updated MSIX packaging to bundle the real v2 Electron + FastAPI sidecar layout (`2.0.0.13`) with root `store_build.txt` auto-update isolation, alongside updated NSIS `.exe` / `.msi` installers and locked Electron security fuses.
+
 ## 2.0.0-beta.12 (2026-12-03)
 
 **Music Studio, Shorts-Free YouTube & Offline Library**

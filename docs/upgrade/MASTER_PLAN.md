@@ -1,5 +1,7 @@
 # KALKI master plan
 
+**4 December 2026 execution update:** [Reliability/security/Notch/TTS audit](AUDIT_2026-12-04.md) records implemented fixes, actual offline Hindi/English speech, no-key Piper setup, test evidence and next-build gates. Prioritize those release gates while preserving the entire feature roadmap below. This update supersedes the older baseline claims where explicitly noted.
+
 Updated 3 December 2026. This is the active whole-application improvement plan. The Handbook remains the source of truth for architecture and working rules. Earlier audits and dated plans provide evidence and history; execution priorities come from this document.
 
 ## 1. Outcome and scope
