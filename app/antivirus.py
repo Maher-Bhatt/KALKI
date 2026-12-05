@@ -743,7 +743,11 @@ def scan_url(url: str) -> Dict[str, Any]:
         "ok": True,
         "url": url,
         "clean": is_clean,
-        "threat_level": "Clean" if is_clean else ("High" if len(threats) > 1 else "Medium"),
+        # KSEC-09: these are string heuristics only (no reputation lookup, no redirects followed),
+        # so a pass is "no flags found", never a promise that the destination is clean.
+        "threat_level": "No flags" if is_clean else ("High" if len(threats) > 1 else "Medium"),
+        "verdict": "no_flags" if is_clean else "suspicious",
+        "coverage": "Checks the link's shape: raw IP hosts, script links, lookalike brand spellings and direct program downloads. It does not look up the site's reputation.",
         "findings": threats,
     }
 

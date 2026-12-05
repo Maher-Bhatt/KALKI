@@ -55,6 +55,7 @@ const kalki = {
     cancel: () => ipcRenderer.invoke('kalki:account:cancel'),
     signOut: () => ipcRenderer.invoke('kalki:account:signOut'),
     sync: () => ipcRenderer.invoke('kalki:account:sync'),
+    refresh: () => ipcRenderer.invoke('kalki:account:refresh'),
   },
   sync: {
     get: () => ipcRenderer.invoke('kalki:sync:get'),

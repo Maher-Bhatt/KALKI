@@ -34,7 +34,8 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
     const primary = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId);
-    if (primary?.verification?.status === "verified" || primary?.emailAddress) {
+    // KSEC-02: only a verified primary address can match the email allowlist.
+    if (primary?.verification?.status === "verified" && primary.emailAddress) {
       email = primary.emailAddress;
     }
     displayName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email;

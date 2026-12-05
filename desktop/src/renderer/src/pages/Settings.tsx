@@ -8,6 +8,7 @@
  *   6. privacy   — Privacy & Security (Permissions & Safety, Data Retention & Screen Time, Real-Time Shields link)
  *   7. account   — Account, Backups & Diagnostics (Account & Cloud Sync, Full Profile Backup/Restore, JSON Export/Import, Cache, Reset, Diagnostics)
  */
+import { hasPlan, normalizePlan, PLAN_LABEL } from '../../../shared/entitlement'
 import { ACCENTS } from '@/lib/theme'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
@@ -1154,13 +1155,13 @@ export function SettingsPage() {
                   <div>
                     <div className="text-[13.5px] text-text">KALKI voice</div>
                     <div className="mt-0.5 text-[12px] leading-5 text-mut">
-                      {voicePlan === 'pro'
-                        ? 'Pro unlocked — choose any neural voice across your devices.'
+                      {hasPlan(voicePlan, 'pro')
+                        ? `${PLAN_LABEL[normalizePlan(voicePlan)]} unlocked — choose any neural voice across your devices.`
                         : 'Signature voice on Free / Closed Beta (auto-switches to native regional neural voices when you pick Hindi, Hinglish, Spanish, French, German, or Japanese).'}
                     </div>
                   </div>
                   <span className="shrink-0 rounded-full bg-overlay px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-fil">
-                    {voicePlan === 'pro' ? 'Pro' : 'Closed Beta · 1 Voice'}
+                    {hasPlan(voicePlan, 'pro') ? PLAN_LABEL[normalizePlan(voicePlan)] : 'Free · 1 Voice'}
                   </span>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
