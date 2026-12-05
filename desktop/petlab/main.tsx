@@ -23,7 +23,16 @@ function Cell({ pose }: { pose: Pose }) {
 }
 const params = new URLSearchParams(location.search)
 const only = params.get('pose') as Pose | null
+const SPECIES = ['bolt', 'cat', 'dog', 'fox', 'bunny', 'panda']
+const OUTFIT_POSES: Pose[] = ['idle', 'wave', 'dance', 'check-watch', 'sleep']
+// ?outfits: every animal in its default outfit across a few poses (and bare, for comparison).
+const outfits = params.has('outfits')
 createRoot(document.getElementById('root')!).render(
-  only ? <div style={{ padding: 30 }}><Bolt pose={only} size={420} /></div>
+  outfits ? <div className="grid">{SPECIES.flatMap((s) => [
+    ...OUTFIT_POSES.map((p) => <div key={s + p} className="cell"><Bolt pose={p} size={150} species={s} /><span>{s} · {p}</span></div>),
+    <div key={s + 'bare'} className="cell"><Bolt pose="idle" size={150} species={s} outfit={null} /><span>{s} · bare</span></div>,
+    <div key={s + 'head'} className="cell"><Bolt pose="idle" size={150} species={s} headOnly /><span>{s} · head</span></div>,
+  ])}</div>
+  : only ? <div style={{ padding: 30 }}><Bolt pose={only} size={420} species={params.get('species') ?? undefined} /></div>
     : <div className="grid">{POSES.map((p) => <Cell key={p} pose={p} />)}</div>,
 )
