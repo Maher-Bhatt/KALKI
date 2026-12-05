@@ -7,8 +7,8 @@
 <br />
 <br />
 
-[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0--beta.13-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
-[![MSIX](https://img.shields.io/badge/MSIX-2.0.0.13-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![MSIX](https://img.shields.io/badge/MSIX-2.0.0.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -16,8 +16,8 @@
 
 <h3>Your local-first AI desktop companion &amp; command center for Windows.</h3>
 <p>
-  Meet <strong>Bolt</strong> — a 44-pose 2D robot companion paired with a 12-tile Dynamic Island notch,<br />
-  native per-language neural voice, Shorts-free Music Studio, Focus DND, and Windows Defender controls.
+  <strong>Bolt</strong> (44-pose 2D robot companion), a compact beat-synced <strong>Dynamic Island Notch</strong> with app scenes,<br />
+  natural English/Hinglish/Hindi voice control, Windows power &amp; Focus automation, and Free / Pro / Ultra cloud sync.
 </p>
 
 <p>
@@ -25,7 +25,7 @@
   &nbsp;&middot;&nbsp;
   <a href="https://apps.microsoft.com/detail/9P6HJPQZBGFQ">Microsoft Store</a>
   &nbsp;&middot;&nbsp;
-  <a href="https://www.getkalki.xyz">Account Portal</a>
+  <a href="https://www.getkalki.xyz">Account &amp; Plans</a>
   &nbsp;&middot;&nbsp;
   <a href="INSTALLATION_GUIDE.md">Install Guide</a>
   &nbsp;&middot;&nbsp;
@@ -40,13 +40,14 @@
 
 ---
 
-## What's New in `v2.0.0-beta.13`
+## What's in KALKI `v2.0.0`
 
-- **Bolt 2D Robot Companion (`desktop/src/renderer/src/pet/Bolt.tsx`):** Replaces legacy 3D cat assets and Three.js with an original procedural SVG robot supporting **44 animated poses**, Notch docking/undocking with seamless pull-out re-dragging, music-reactive dancing, idle corner naps, and opt-in poke/lock interactions (`npm --prefix desktop run petlab` pose previewer).
-- **Native Per-Language Voice & Multi-Engine Speech (`app/locale_voices.py`, `app/speech_providers.py`, `app/piper_speech.py`):** Automatically selects native-accent Neural HD voices for every locale (`hi-IN`, `hi-Latn`, `en-IN/GB/US`, `es`, `fr`, `de`, `ja`, `nl`) plus regional script routing (`zh`, `ar`, `bn`, `gu`, `ta`, `te`, `kn`, `ml`, `ko`, `ru`) and a per-language **Voice for &lt;language&gt;** picker in **Settings → Voice**—alongside opt-in ElevenLabs (`eleven_multilingual_v2`), OpenAI (`gpt-4o-mini-tts`), Groq Orpheus, and optional offline Piper neural WAV synthesis.
-- **Natural Power Approvals (`app/approvals.py`):** Confirm shutdown, restart, or sleep naturally (`"yes"`, `"ok"`, `"haan kar do"`, `"हाँ"`) or abort an active timer anytime with `"cancel the shutdown"` (`shutdown /a`).
-- **Notch Precision, System Accuracy & Security Hardening (`desktop/src/main/overlayHitTest.ts`, `app/antivirus.py`, `app/hardware_detect.py`):** Added CSS-zoom DPI conversion and zero-lag click-through updates for fast Notch clicks, eliminated Python 3.13 COM/WMI import teardown faults, enforced honest partial/unchecked Quick Scan and Defender Exit-2 threat evidence verdicts, verified quarantine payload integrity on restore, and fixed Wi-Fi/CPU/System/Cloud telemetry reporting.
-- **Native Windows Store `.msix` + Installer Packaging (`desktop/dist/`, `microsoft_store/`):** Rebuilt `v2.0.0-beta.13` sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`), NSIS `.exe` / `.msi` installers with locked Electron security fuses, and Electron-based `2.0.0.13` `.msix` packaging with `store_build.txt` auto-update isolation.
+- **Golden-Hour Desktop Shell & Guided Start:** Obsidian charcoal and golden-hour amber UI across every page, working custom accent color picker in **Settings**, actionable recovery buttons (`FixButton`) on common errors, and a live interactive first-minute tour after onboarding.
+- **Compact Dynamic Island Notch & App Scenes (`desktop/src/renderer/src/notch/`, `appScene.ts`, `fullscreen.ts`):** Cuts idle CPU down to `~0.85%`, hides cleanly when games/video/slides enter fullscreen, shows original color-matched scenes when switching apps (cinema, code, terminal, chat, music, design, games, office, AI), packs tiles cleanly without clipping, and includes **Clipboard History** (last 10 items), **Drag-and-Drop File Shelf**, **Quick Toggles** (inline volume, brightness, Wi-Fi, Bluetooth), **Voice Timers & Countdowns**, **Synced Lyrics** (`app/lyrics.py`), **Seek Bar**, and **Per-App Volume Scroll**.
+- **Bolt 2D Robot Companion (`desktop/src/renderer/src/pet/Bolt.tsx`, `petDragLogic.ts`):** 44 procedural SVG poses with real-audio beat dancing (`app/beat.py`), reliable drag after pulling out of the Notch, idle corner naps, opt-in welcome-back line, and `npm --prefix desktop run petlab` interactive pose preview.
+- **Multilingual Voice & Music Studio (`app/locale_voices.py`, `app/commands_media.py`, `app/music_lists.py`):** Automatic free native Neural HD voices per language with a Settings picker, Shorts-free YouTube resolution, offline International + Hindi/Indian starter library, Liked Songs, playlists by voice (`"add this to my study playlist"`), `"what was that song?"` recall, similar song recommendations, and natural commands in English, Hinglish, and Hindi.
+- **Windows Power Control, Transparent Memory, Screen Log & Undo (`app/power.py`, `app/undo.py`, `app/screen_log.py`):** Voice and chat `shutdown` / `restart` / `sleep` / `lock` through `System32\shutdown.exe` with natural approval (`"yes"`, `"haan kar do"`) and `"cancel the shutdown"` (`shutdown /a`), undoable file/setting/app actions, a queryable Screen Capture Log, editable memories showing where each fact came from, and clean app names in Screen Time.
+- **Free, Pro & Ultra Subscriptions (`PlanPage.tsx`, `web/lib/billing/`):** Local desktop features (Notch, Bolt, music control, screen time, undo, timers, offline voice, clipboard, file shelf) stay **free forever**, paired with server-enforced Free, Pro, and Ultra cloud tiers in INR (`₹`) or USD (`$`).
 
 ---
 
@@ -54,13 +55,13 @@
 
 | Surface | Capabilities |
 | :--- | :--- |
-| **Workstation Home & Chat** | Obsidian-and-ember desktop workstation with localized Focus timer, Today Smart Digest, live CPU/RAM/GPU telemetry, Spotify/Apple/Offline media bar, calendar upcoming items, Markdown chat, file/vision attachments, and inline approval cards. |
-| **Bolt 2D Robot Companion** | Click-through transparent overlay robot with 44 procedural poses (`dance`, `head-bob`, `air-guitar`, `sleep`, `wave`, `celebrate`, and more), Notch docking/undocking carry, music beat sync, idle corner napping, and opt-in rage-lock guards. |
-| **Dynamic Island Notch & Focus DND** | Top-edge command center with **12 customizable tiles**, live WinRT media animations, resting Focus countdown pill + radial ring, reversible Windows 11 Do Not Disturb (`NOC_GLOBAL_SETTING_TOASTS_ENABLED`), Pomodoro cycles, and coalesced notification bursts. |
-| **Multilingual Voice & Savage Mode** | Hold-to-talk capture (`Mouse 5`, `Mouse 4`, `Middle Mouse`, `F9`, or custom hotkey with `koffi` Win32 fallback polling) across 9 languages (`en-IN`/`US`/`GB`, `hi-Latn`, `hi-IN`, `es`, `fr`, `de`, `ja`, `nl`), per-language native voice picker, Electronic DSP chain, and Badass Pro Max Savage mode. |
-| **Music Studio & Taste Engine** | Shorts-free YouTube resolution (`&sp=EgIQAQ%3D%3D` + `ytInitialData` filtering out `/shorts/` & short clips), SQLite play/skip/like taste learning (`"For You"`), bundled offline International + Hindi/Indian starter library with HTTP `206` range streaming, and offline pack manager. |
-| **Planner, Screen Time & Analytics** | Tasks, repeating reminders, tagged notes with FTS5 search, Today Digest, Meeting Recorder (`llama-3.3-70b-versatile`) action-item extraction, privacy-controlled Screen Time & App Activity, AI token/cost/latency metrics, and voice latency tracking. |
-| **Security, Shields & 7-Tab Settings** | Windows Defender posture & Quick Scan verdicts, Quarantine Vault restore protection, Threat Shields, Wi-Fi Nearby & Password Audit, Site/SSL Watchdog, DPAPI + AES-256-GCM Secret Vault, IMAP/OAuth VIP email alerts, and 7-tab Settings with `.zip` backups. |
+| **Home, Chat & Plans** | Golden-hour workstation with Focus timer, Today Smart Digest, CPU/RAM/GPU telemetry, Markdown chat, file/vision attachments, inline approval cards, and daily cloud usage meters (`PlanPage`). |
+| **Bolt 2D Robot Companion** | Click-through transparent overlay robot with 44 procedural poses (`dance`, `head-bob`, `air-guitar`, `sleep`, `wave`, `celebrate`), beat-synced motion, Notch docking/pull-out drag, idle corner naps, and opt-in rage-lock guards. |
+| **Dynamic Island Notch & Widgets** | Compact multi-row smoked-glass deck with App Scenes, Hide-in-Fullscreen, album-art accent tinting, live beat equalizer, synced lyrics, seek bar, per-app volume scroll, 10-item clipboard history, file shelf, inline quick toggles, voice timers, and Focus DND ring. |
+| **Voice & Native Regional Speech** | Hold-to-talk capture (`Mouse 5`, `Mouse 4`, `Middle Mouse`, `F9`, or custom hotkey with `koffi` Win32 fallback polling) across 9 languages (`en-IN`/`US`/`GB`, `hi-Latn`, `hi-IN`, `es`, `fr`, `de`, `ja`, `nl`), per-language free native Edge Neural voices, opt-in ElevenLabs/OpenAI/Piper synthesis, Electronic DSP, and Badass Pro Max Savage mode. |
+| **Music Studio & Taste Engine** | Shorts-free YouTube resolution, liked songs, voice playlists, play queue, history recall (`"what was that song?"`), similar tracks, Apple Music / Spotify / built-in routing without opening unwanted background players, and bundled offline tracks with HTTP `206` range streaming. |
+| **Planner, Activity, Screen Time & Memory** | Tasks, repeating reminders, FTS5 notes search, Meeting Recorder action-item extraction, Screen Time with resolved Microsoft Store app names, Screen Capture Log, Action Undo history, and editable Memories with source tags. |
+| **Security & 7-Tab Settings** | Windows Defender Quick Scan verdicts & Exit-2 threat verification, Quarantine Vault restore safety, Threat Shields, Wi-Fi audit, Site/SSL Watchdog, DPAPI + AES-256-GCM Secret Vault, IMAP/OAuth VIP email alerts, accessibility focus rings, and `.zip` profile backups. |
 
 ---
 
@@ -74,16 +75,28 @@
 
 ---
 
+## Plans & Cloud Quotas
+
+Every local feature on your Windows PC is **free forever** (Notch, Bolt, music controls, timers, screen time, undo, offline voice commands, clipboard history, and file shelf). Paid plans on [getkalki.xyz/upgrade](https://www.getkalki.xyz/upgrade) unlock higher daily cloud AI/voice quotas, premium voices, cross-PC memory sync, and priority models (INR in India, USD elsewhere):
+
+| Plan | India (INR) | International (USD) | Cloud AI / Day | Voice Turns / Day | Highlights |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Free** | `₹0` | `$0` | `40` | `20` | All local features + Chat sync + Free neural voices |
+| **Pro** | `₹299/mo` · `₹2,999/yr` | `$6.99/mo` · `$69.99/yr` | `400` | `200` | Screen understanding, Research mode, Chat & Memory sync, Premium voices |
+| **Ultra** | `₹799/mo` · `₹7,999/yr` | `$24.99/mo` · `$249.99/yr` | `1,500` | `800` | Flagship models first, everything in Pro, early feature access |
+
+---
+
 ## Install & Distribution Channels
 
 | Package | Audience | Update Channel | Where to Get It |
 | :--- | :--- | :--- | :--- |
-| **`KALKI-2.0.0-beta.13-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.0.0-beta.13-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.0.0-beta.13-win-x64.msix`** (`2.0.0.13`) | Microsoft Store & Store sideloading | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.0.0-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.0.0-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.0.0-win-x64.msix`** (`2.0.0.0`) | Microsoft Store & Windows App Installer | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
 
 > [!NOTE]
-> Every beta release ships with `SHA256SUMS.txt` on [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases). Pre-release installers are not yet EV code-signed (Azure Trusted Signing is scheduled for public commercial launch); verify checksums before clicking **More info → Run anyway** on Windows SmartScreen.
+> Every release ships with `SHA256SUMS.txt` on [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases). Direct GitHub installers are not yet EV code-signed (Azure Trusted Signing is planned after Store rollout); verify checksums before choosing **More info → Run anyway** on Windows SmartScreen.
 
 ---
 
@@ -92,29 +105,27 @@
 ```text
 KALKI/
 ├── desktop/                # Electron 45 + React 19 + Vite 8 + Tailwind CSS 4 + Zustand
-│   ├── src/main/           # Window orchestration, hotkey/koffi fallback, Focus DND, overlayHitTest, updater
-│   ├── src/preload/        # Context-isolated IPC bridge
-│   ├── src/renderer/       # Obsidian + Ember workstation UI, Eclipse Orb, Bolt 2D Robot, Dynamic Island Notch
-│   └── petlab/             # Local Vite harness for previewing all 44 Bolt poses (`npm --prefix desktop run petlab`)
+│   ├── src/main/           # Windows, hotkeys, Focus DND, appScene, fullscreen, clipHistory, fileShelf, overlayHitTest, updater
+│   ├── src/preload/        # Context-isolated IPC bridge (`kalki` API)
+│   ├── src/renderer/       # Golden-Hour UI, Bolt 2D Robot, Compact Notch, Music Studio, Plan & Settings
+│   └── petlab/             # Local Vite harness (`petlab`: Bolt poses, Notch & Main window previews)
 ├── app/                    # Local Python / FastAPI loopback service (127.0.0.1)
-│   ├── api_app.py          # FastAPI + Uvicorn ASGI server & `/ws/events`, `/ws/voice` WebSocket hubs
-│   ├── server.py           # Core orchestrator, regional TTS routing, vision, tool dispatch & legacy bridge
-│   ├── locale_voices.py    # Free native Edge neural voice catalog + per-language persistence
-│   ├── speech_providers.py # Opt-in ElevenLabs (`eleven_multilingual_v2`) & OpenAI (`gpt-4o-mini-tts`) HTTPS clients
-│   ├── piper_speech.py     # Optional 100% local offline Piper neural WAV synthesis (no API key)
-│   ├── approvals.py        # Natural yes/no/cancel approval state machine for OS power & tool gates
-│   ├── antivirus.py        # Windows Defender exit-code & threat-evidence checks + Quarantine Vault
-│   ├── media_mod.py        # WinRT GlobalSystemMediaTransportControls + session selector
-│   ├── hardware_detect.py  # Safe worker-thread COM/WMI telemetry, DDC/CI brightness & WinRT Bluetooth
-│   ├── scheduler_mod.py    # Scheduled, voice, manual & app-open routine triggers
-│   ├── listener.py         # Single-instance wake-word background listener
-│   └── vault.py            # Windows DPAPI secret storage & AES-256-GCM encryption
-├── web/                    # Next.js 16 + Clerk + Neon Postgres account, E2EE sync & hosted AI portal
+│   ├── api_app.py          # FastAPI + Uvicorn ASGI app & `/ws/events`, `/ws/voice` WebSocket hubs
+│   ├── server.py           # Core orchestrator, TTS routing, tool dispatch & legacy HTTP fallback
+│   ├── power.py            # Windows shutdown/restart/sleep/lock countdowns + abort (`shutdown /a`)
+│   ├── beat.py / lyrics.py / music_lists.py # Real-time beat pulse, LRCLIB synced lyrics, likes/playlists/history
+│   ├── timers.py / undo.py / screen_log.py  # Voice timers, undo stack, screen capture audit log
+│   ├── locale_voices.py / speech_providers.py / piper_speech.py # Regional Edge, ElevenLabs/OpenAI & offline Piper TTS
+│   ├── approvals.py        # Natural English/Hinglish/Hindi approval & cancellation gate
+│   ├── antivirus.py        # Honest Defender Quick Scan verdicts + Quarantine restore checks
+│   ├── media_mod.py / hardware_detect.py # WinRT GSMTC + radios + COM/WMI + DDC/CI brightness
+│   └── vault.py            # Windows DPAPI secret sealing & AES-256-GCM storage
+├── web/                    # Next.js 16 + Clerk + Neon Postgres + Razorpay subscriptions, E2EE sync & legal pages
 ├── marketing/              # Static showcase site (Overview, Companion, Security, Docs, Downloads)
-├── microsoft_store/        # Windows Store identity manifest (`AppxManifest.xml`), Store assets & MSIX scripts
-├── tests/                  # Automated Python pytest suite + Node desktop tests (`version_check.py`)
-├── tools/                  # PyInstaller `--onedir` sidecar builder & dev/audit harnesses
-└── docs/                   # Single-source-of-truth `HANDBOOK.md`, `ROADMAP.md` & upgrade audits
+├── microsoft_store/        # Partner Center `AppxManifest.xml` (`2.0.0.0`), Store assets & MSIX scripts
+├── tests/                  # Automated Python pytest suite, Node desktop & billing tests (`version_check.py`)
+├── tools/                  # PyInstaller `--onedir` sidecar builder & sandbox dev helpers
+└── docs/                   # Single-source-of-truth `HANDBOOK.md`, `KALKI_PLAN_V3.md` & `ROADMAP.md`
 ```
 
 ---
@@ -142,7 +153,7 @@ npm --prefix desktop install
 npm --prefix desktop run dev
 ```
 
-*(Preview Bolt's 44 poses interactively anytime with `npm --prefix desktop run petlab`.)*
+*(Preview Bolt, the Notch, and Main views interactively with `npm --prefix desktop run petlab`.)*
 
 ---
 
@@ -179,19 +190,21 @@ npm --prefix desktop run typecheck
 npm --prefix desktop test
 npm --prefix desktop run build
 
-# Web portal TypeScript & ESLint check
+# Web portal TypeScript, ESLint & Razorpay billing unit tests
 .\web\node_modules\.bin\tsc.cmd -p web\tsconfig.json --noEmit
 npm --prefix web run lint
+npm --prefix web test
 ```
 
 ---
 
 ## Privacy & Security Architecture
 
-- **Local-First Storage:** Chats, memories, tasks, music taste history, and preferences stay locally in `%APPDATA%\KALKI\` (`SQLite`). Optional KALKI Account sign-in ([getkalki.xyz](https://www.getkalki.xyz)) adds end-to-end encrypted cross-device thread sync and metered Cloud AI failover.
+- **Local-First Storage:** Chats, memories, tasks, clipboard history, screen capture logs, and music taste stay locally in `%APPDATA%\KALKI\` (`SQLite`). Optional KALKI Account sign-in ([getkalki.xyz](https://www.getkalki.xyz)) adds end-to-end encrypted cross-device thread/memory sync and metered Cloud AI quotas.
 - **OS-Backed Key Protection:** API keys and secrets are sealed with **Windows DPAPI** and **AES-256-GCM** (`app/vault.py`) before touching disk.
-- **Explicit Confirmation Gates:** Destructive actions, system power transitions (`shutdown` / `restart` / `sleep`), and external sends wait for natural approval and support immediate cancellation.
-- **Process Isolation:** Renderers run sandboxed with `contextIsolation: true`, `nodeIntegration: false`, strict CSP, and communicate with the FastAPI sidecar exclusively over loopback (`127.0.0.1`) with an ephemeral per-session token.
+- **Server-Verified Billing:** Subscription plans live in Clerk server metadata (`kalkiBilling`) and are updated only after Razorpay checkout/webhook HMAC signature verification—desktop clients cannot self-promote plans.
+- **Explicit Confirmation & Undo:** Destructive actions and Windows power transitions wait for explicit approval with active cancellation (`"cancel the shutdown"`) and undo tracking.
+- **Process Isolation:** Renderers run sandboxed with `contextIsolation: true`, `nodeIntegration: false`, strict CSP, and talk exclusively to the loopback FastAPI sidecar (`127.0.0.1`) using an ephemeral per-session token.
 
 ---
 
@@ -200,5 +213,5 @@ npm --prefix web run lint
 - [Installation & Troubleshooting Guide](INSTALLATION_GUIDE.md)
 - [Release Changelog (`CHANGES.md`)](CHANGES.md)
 - [Architecture Handbook (`docs/HANDBOOK.md`)](docs/HANDBOOK.md)
-- [Product Roadmap (`docs/ROADMAP.md`)](docs/ROADMAP.md)
+- [Product Plan (`docs/KALKI_PLAN_V3.md`)](docs/KALKI_PLAN_V3.md) · [Roadmap (`docs/ROADMAP.md`)](docs/ROADMAP.md)
 - [Privacy Policy](PRIVACY.md) · [Terms of Service](TERMS.md) · [EULA License](LICENSE)

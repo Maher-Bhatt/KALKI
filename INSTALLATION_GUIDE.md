@@ -1,6 +1,6 @@
 # KALKI v2.0 — Installation & Developer Guide
 
-Official setup guide for **KALKI v2.0** (current release: **v2.0.0-beta.13**), pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
+Official setup guide for **KALKI v2.0.0**, pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
 
 ---
 
@@ -23,15 +23,15 @@ Download the latest Windows installer directly from [GitHub Releases](https://gi
 
 | Artifact | Purpose |
 |---|---|
-| `KALKI-2.0.0-beta.13-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` auto-updates |
-| `KALKI-2.0.0-beta.13-win-x64.msi` | Windows MSI enterprise / per-machine installer |
-| `KALKI-2.0.0-beta.13-win-x64.msix` | Microsoft Store / Windows App Installer package (`2.0.0.13`, `store_build.txt` enabled) |
+| `KALKI-2.0.0-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` auto-updates |
+| `KALKI-2.0.0-win-x64.msi` | Windows MSI enterprise / per-machine installer |
+| `KALKI-2.0.0-win-x64.msix` | Microsoft Store / Windows App Installer package (`2.0.0.0`, `store_build.txt` enabled) |
 | `SHA256SUMS.txt` | Cryptographic verification checksums |
 
 ### First-Run Setup
 1. Launch **KALKI** after installation.
-2. Optionally sign in through your browser at [getkalki.xyz](https://www.getkalki.xyz) (`kalki://` deep-link handoff) to enable end-to-end encrypted thread/memory sync and **KALKI Cloud AI** fallback quotas, or continue with local keys/Ollama.
-3. Choose your preferred name, language (`en-IN`/`US`/`GB`, Hinglish, Hindi, Spanish, French, German, Japanese, Dutch), persona preset (`Buddy`, `Savage`, `Calm`), native voice selection, and hold-to-talk key (`Mouse 5`, `F9`, or custom).
+2. Sign in through your browser at [getkalki.xyz](https://www.getkalki.xyz) (`kalki://` deep-link handoff) to activate your Free cloud AI quota (`40` messages / `20` voice turns per day) and cross-device chat sync—or upgrade anytime to **Pro** (`₹299/mo` or `$6.99/mo`) / **Ultra** (`₹799/mo` or `$24.99/mo`) on [getkalki.xyz/upgrade](https://www.getkalki.xyz/upgrade). All local PC features remain free forever.
+3. Choose your preferred name, language (`en-IN`/`US`/`GB`, Hinglish, Hindi, Spanish, French, German, Japanese, Dutch), persona preset (`Buddy`, `Savage`, `Calm`), native voice selection, and hold-to-talk key (`Mouse 5`, `F9`, or custom), followed by the interactive first-minute tour.
 4. Verify your microphone in **Settings → Voice → Live Mic & Hook Diagnostics**.
 
 ---
@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File microsoft_store\build_msix.ps1 -SkipBui
 
 ### Optional: Local Web Portal (`web/`)
 
-The account and cloud-sync site runs on Next.js 16 + Clerk + Neon Postgres inside `web/`:
+The account, E2EE sync, and Razorpay billing site runs on Next.js 16 + Clerk + Neon Postgres inside `web/`:
 
 ```powershell
 npm --prefix web install
@@ -96,11 +96,11 @@ Place matching `<lang>_<REGION>-<voice>.onnx` and `.onnx.json` files inside `app
 
 ## 4. Core Capabilities & Configuration
 
-- **AI Providers:** Use **KALKI Cloud Online** (zero local keys required) or configure your own **Groq**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, **LM Studio** (`http://localhost:1234/v1`), **Ollama**, or **ComfyUI** (`http://127.0.0.1:8188`) endpoints under **Settings → AI & Keys**. API keys are sealed locally with Windows DPAPI + AES-256-GCM.
-- **Voice & Per-Language Native Synthesis:** Supports `Mouse 5`, `Mouse 4`, `Middle Mouse`, and keyboard shortcuts via `uiohook-napi` plus a Win32 `GetAsyncKeyState` (`koffi`) fallback poll (`25 ms`), native-rate `AudioContext` downsampling to `16 kHz` WAV, per-language native Neural HD voices (`app/locale_voices.py`), opt-in ElevenLabs/OpenAI adapters, and optional local Piper WAV synthesis.
-- **12-Tile Dynamic Island Notch & Focus DND:** Reads active Windows media playback via bundled `winrt-Windows.*` sessions (`Apple Music`, `Spotify`, `YouTube`, Cinema Quiet mode) without reading browser history, supports DPI/zoom-accurate hit testing, reversible Windows 11 Do Not Disturb, Focus Pomodoro timers, calendar Next Up, PC telemetry, tasks, clipboard, and custom modes.
-- **Bolt 2D Robot Companion (`Bolt.tsx`):** Transparent overlay robot with 44 procedural SVG poses, Notch docking/undocking pull-out drag, music dancing, idle corner napping, and opt-in Rage Lock safety confirmation (`Escape` aborts cleanly before workstation lock).
-- **Hardware, Radios & Security:** Deferred worker-thread COM/WMI + `dxva2.dll` DDC/CI display brightness control, WinRT Bluetooth radio toggle, honest Windows Defender Quick Scan & quarantine verification, and DPAPI credential vault.
+- **Cloud Plans & AI Access:** **KALKI Cloud** provides built-in Free (`40` messages / `20` voice turns/day), Pro (`400` / `200`), and Ultra (`1,500` / `800`) quotas with server-verified Razorpay subscriptions on [getkalki.xyz/upgrade](https://www.getkalki.xyz/upgrade), alongside optional local Ollama/LM Studio/ComfyUI support.
+- **Voice & Natural Commands:** Supports `Mouse 5`, `Mouse 4`, `Middle Mouse`, and keyboard shortcuts via `uiohook-napi` plus a Win32 `GetAsyncKeyState` (`koffi`) fallback poll (`25 ms`), per-language native Neural HD voices (`app/locale_voices.py`), natural music/volume/timer commands in English, Hinglish, and Hindi, plus opt-in ElevenLabs/OpenAI/Piper synthesis.
+- **Compact Dynamic Island Notch & App Scenes:** Idles at `~0.85%` CPU, hides automatically in fullscreen games/video (`Hide in fullscreen`), renders custom color-matched scenes for active apps, shows album-art glow + beat-synced equalizer + LRCLIB synced lyrics + seek bar + per-app volume scroll, and includes a 10-item Clipboard History, File Shelf, Inline Quick Toggles, Voice Timers, and Focus DND.
+- **Bolt 2D Robot Companion (`Bolt.tsx`):** 44 procedural SVG poses, live beat-synced dancing, pull-out undock drag persistence, idle corner naps, and opt-in Rage Lock safety confirmation (`Escape` aborts before workstation lock).
+- **Windows Power, Undo & Security:** Real `System32\shutdown.exe` / lock / sleep controls (`app/power.py`) with natural yes/no confirmation and `"cancel the shutdown"` abort, action undo stack (`app/undo.py`), queryable Screen Capture Log (`app/screen_log.py`), resolved Windows Store app names in Screen Time, Defender Quick Scan & quarantine verification, and DPAPI secret storage.
 
 ---
 
@@ -110,20 +110,19 @@ Place matching `<lang>_<REGION>-<voice>.onnx` and `.onnx.json` files inside `app
 # Version consistency across Electron, Python, Inno Setup & MSIX
 .\.venv\Scripts\python.exe tests\version_check.py
 
-# Full Python suite
+# Full Python suite & lint
 .\.venv\Scripts\python.exe -m pytest --tb=short
+.\.venv\Scripts\python.exe -m ruff check app tests
 
 # Desktop checks
 npm --prefix desktop run typecheck
 npm --prefix desktop test
 npm --prefix desktop run build
 
-# Web portal checks
+# Web portal checks (TypeScript, ESLint & Razorpay billing tests)
 .\web\node_modules\.bin\tsc.cmd -p web\tsconfig.json --noEmit
 npm --prefix web run lint
-
-# Static lint
-.\.venv\Scripts\python.exe -m ruff check app tests
+npm --prefix web test
 ```
 
 ---
@@ -131,5 +130,5 @@ npm --prefix web run lint
 ## 6. Troubleshooting
 
 - **Mouse 5 not triggering over an Admin window:** Windows UIPI blocks standard hooks across elevated windows; **Settings → Voice → Live Mic & Hook Diagnostics** reports elevation status, and KALKI automatically runs the Win32 `GetAsyncKeyState` fallback poll for standard desktop windows. Run KALKI with matching elevation if talking while an administrator console has focus.
-- **Media Notch stays blank:** Verify **Settings → Notch → Media Sensor** shows WinRT available and play audio from a WinRT-registered player (Apple Music, Spotify, Edge/Chrome).
+- **Media Notch stays blank:** Verify **Settings → Notch → Media Sensor** shows WinRT available and play audio from a WinRT-registered player (Spotify, built-in Music Studio, Edge/Chrome, or Apple Music when explicitly chosen).
 - **Missing audio / silent replies:** Check Windows Volume Mixer (`KALKI` app volume), verify language-specific voice selection under **Settings → Voice**, and test microphone capture using **Live Mic & Hook Diagnostics**.

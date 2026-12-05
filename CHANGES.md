@@ -1,5 +1,19 @@
 # KALKI Change History
 
+## 2.0.0 (2026-12-05)
+
+**Subscriptions, Country Pricing & Legal Pages (`web/`, `PlanPage.tsx`)**
+- **Free, Pro & Ultra Tiers with Razorpay (`web/lib/{plans.ts,billing/core.ts,billing/razorpay.ts}`, `web/app/api/billing/*`, `web/app/upgrade/`):** Added server-enforced Free (`40` msgs / `20` voice turns/day), Pro (`₹299/mo` or `$6.99/mo`; `400` / `200` + Screen understanding, Research mode, cross-PC chat & memory sync, premium voices), and Ultra (`₹799/mo` or `$24.99/mo`; `1,500` / `800` + priority models) plans billed via Razorpay Checkout & verified webhooks in INR (India) or USD elsewhere, with strict Clerk `privateMetadata.kalkiBilling` trust isolation, grace/cancel/halt lifecycle handling, simplified key-free Cloud AI settings, and published Privacy, Terms, Refunds, Delivery & Contact legal pages (`web/app/(legal)/`).
+
+**Golden-Hour Design System, Notch Widgets & `~0.85%` Idle CPU**
+- **Golden-Hour UI & Guides (`styles.css`, `notch.css`, `Settings.tsx`, `FixButton.tsx`):** Unified golden-hour surface tokens, working accent color picker, clickable error recovery buttons (`FixButton`), first-minute interactive tour after onboarding, and `petlab` Notch/Main window previews (`desktop/petlab/`).
+- **Compact Notch, Fullscreen Auto-Hide & App Scenes (`NotchWindow.tsx`, `deckLayout.ts`, `appScene.ts`, `fullscreen.ts`, `foreground.ts`):** Cut idle Notch CPU to `~0.85%`, packed deck tiles tightly without clipping, stepped overlays aside automatically during fullscreen games/movies/presentations, and added original color-matched scenes for active apps and browser cinema tabs.
+- **Clipboard History, File Shelf, Quick Toggles & Voice Timers (`clipLogic.ts`, `clipHistory.ts`, `shelfLogic.ts`, `fileShelf.ts`, `app/timers.py`):** Added 10-entry clipboard history drawer, drag-and-drop file shelf, inline volume/brightness/connectivity toggles, and voice timers & live countdowns shown in the Notch pill.
+
+**Music Studio, Beat-Synced Bolt & Multilingual Natural Voice**
+- **Live Beat Dance, Lyrics, Seek & Playlists (`app/beat.py`, `app/lyrics.py`, `app/music_lists.py`, `MusicPage.tsx`, `Bolt.tsx`):** Added real-audio beat detection driving Notch equalizer bars and Bolt dancing, LRCLIB synced lyrics, SMTC seek bar + per-app volume scroll, liked songs, voice-managed playlists, `"what was that song?"` recall, queue view, similar-song picks, and prevented `"auto"` playback from unexpectedly launching Apple Music.
+- **Natural Commands, Power Control, Undo & Memory Provenance (`app/power.py`, `app/command_normalize.py`, `app/undo.py`, `app/screen_log.py`, `petDragLogic.ts`):** Added English/Hinglish/Hindi natural music, volume & OS power command routing (`System32\shutdown.exe` countdowns + `"cancel the shutdown"` + lock/sleep), undoable actions stack, transparent Screen Capture Log, editable Memories with learned source attribution, resolved Store app names in Screen Time, fixed Bolt pull-out drag persistence, and made `"Welcome back"` roast opt-in by default.
+
 ## 2.0.0-beta.13 (2026-12-04)
 
 **Bolt Companion Overhaul**

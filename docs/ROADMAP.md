@@ -83,15 +83,14 @@ Legend — **Owner:** things only Maher can do (accounts, payments, legal, signi
 - [ ] Full multi-monitor soak, physical `LockWorkStation()` screen-lock unlock verification, and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check, Cinema Quiet guard, and Playwright Notch/Glitch captures passed headless).
 - **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
 
-## M7 · Packaging and updates (`v2.0.0-beta.13` pre-release; commercial signing deferred to M9)
-- [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers and Microsoft Store `.msix` (`2.0.0.13`); lean PyInstaller `--onedir`
+## M7 · Packaging and updates (`v2.0.0` general release shipped)
+- [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers and Microsoft Store `.msix` (`2.0.0.0`); lean PyInstaller `--onedir`
   multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
   `%APPDATA%\KALKI` runtime isolation.
 - [x] Installer registers `kalki://`, desktop/start-menu shortcuts, clean uninstall; Store MSIX disables GitHub auto-updater via `store_build.txt`.
 - [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
   only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
-- [x] Auto-update via GitHub Releases (`electron-updater` with `allowPrerelease` + sidebar/Settings UI
-  and `v2.0.0-beta.10`–`beta.13` pre-releases): Beta 12 Music Studio/Focus DND/Security/7-tab Settings, followed by Beta 13 Bolt 2D robot companion, native per-language voice picker, natural power approvals, Defender/COM/DPI-Notch reliability fixes, and v2 MSIX packaging.
+- [x] Auto-update via GitHub Releases (`electron-updater` channel promoted from `v2.0.0-beta.10`–`beta.13` to stable `v2.0.0`): includes Bolt 2D robot companion, compact golden-hour Notch (`~0.85%` idle CPU, fullscreen hide, app scenes, clipboard history, file shelf, quick toggles, timers), beat-synced music/lyrics/playlists, natural English/Hinglish/Hindi commands & `app/power.py`, undo, screen log, and Free/Pro/Ultra Razorpay billing.
 - [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
   `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
 - [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
