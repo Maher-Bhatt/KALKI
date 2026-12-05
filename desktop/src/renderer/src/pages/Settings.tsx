@@ -9,7 +9,8 @@
  *   7. account   — Account, Backups & Diagnostics (Account & Cloud Sync, Full Profile Backup/Restore, JSON Export/Import, Cache, Reset, Diagnostics)
  */
 import { hasPlan, normalizePlan, PLAN_LABEL } from '../../../shared/entitlement'
-import { ACCENTS } from '@/lib/theme'
+import { ACCENTS, PALETTES, paletteAllowed, type PaletteId } from '@/lib/theme'
+import { usePlan } from '@/lib/plan'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
   Archive, Bell, Bot, CheckCircle2, ChevronDown, ChevronRight, Download,
@@ -468,6 +469,7 @@ export function SettingsPage() {
   const [previewBusy, setPreviewBusy] = useState(false)
   const [shortcutDraft, setShortcutDraft] = useState('Alt+Shift+K')
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  const { plan } = usePlan()
   const [sync, setSync] = useState<SyncState>({ phase: 'idle', lastSyncedAt: null })
   const [updates, setUpdates] = useState<UpdateState | null>(null)
   const [diagnostics, setDiagnostics] = useState<DiagnosticsState | null>(null)
@@ -877,15 +879,57 @@ export function SettingsPage() {
             </Group>
 
             <Group title="Theme & Motion">
-              <Row title="Appearance mode" hint="Choose dark near-black or warm light interface.">
+              <Row title="Appearance mode" hint="Dark, light, or follow Windows (System) and switch when Windows does.">
                 <Segmented
                   label="Appearance theme"
                   value={prefs.theme}
-                  options={[['dark', 'Dark'], ['light', 'Light']]}
+                  options={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]}
                   onChange={(v) => {
-                    void setPref({ theme: v }, `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)
+                    void setPref({ theme: v }, v === 'system' ? 'Following Windows' : `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)
                   }}
                 />
+              </Row>
+              <Row
+                title="Dark palette"
+                hint={prefs.theme === 'light'
+                  ? 'Palettes change the dark theme. Switch to Dark or System to see them.'
+                  : 'The surfaces behind everything in dark mode. Extra palettes come with Pro; Ultra adds True black and Aurora.'}
+              >
+                <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Dark palette">
+                  {PALETTES.map((pal) => {
+                    const allowed = paletteAllowed(pal.id, plan)
+                    const on = allowed && (prefs.palette ?? '') === pal.id
+                    const tier = pal.plan === 'free' ? '' : PLAN_LABEL[pal.plan]
+                    return (
+                      <button
+                        key={pal.name}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={allowed ? pal.name : `${pal.name}, included with ${tier}`}
+                        title={allowed ? pal.name : `${pal.name}: included with ${tier}`}
+                        onClick={async () => {
+                          if (!allowed) {
+                            flash(`${pal.name} is included with ${tier}. See Plan to upgrade.`)
+                            return
+                          }
+                          const next = await kalki().prefs.set({ palette: pal.id as PaletteId })
+                          setPrefs(next)
+                          flash((next.palette ?? '') === pal.id ? `Palette: ${pal.name}` : `${pal.name} isn't included in your plan yet.`)
+                        }}
+                        className={`kl-btn-press flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11.5px] ${on ? 'border-fil/70 text-text' : 'border-line text-t2 hover:border-lst'} ${allowed ? '' : 'opacity-60'}`}
+                      >
+                        <span
+                          className="size-5 rounded-md ring-1 ring-white/10"
+                          style={{ background: `linear-gradient(135deg, ${pal.swatch[0]} 0 50%, ${pal.swatch[1]} 50% 100%)` }}
+                          aria-hidden="true"
+                        />
+                        {pal.name}
+                        {tier && !allowed && <span className="rounded bg-fil/15 px-1 font-mono text-[9.5px] uppercase tracking-wider text-accent">{tier}</span>}
+                      </button>
+                    )
+                  })}
+                </div>
               </Row>
               <Row title="Accent colour" hint="Golden hour is the default. The colour is used for buttons, highlights and the sidebar.">
                 <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Accent colour">

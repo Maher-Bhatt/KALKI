@@ -11,7 +11,7 @@ export const LEGAL = {
   brand: "KALKI",
   /** Who sells it: the legal name on the Razorpay account (sole proprietor). */
   operator: process.env.KALKI_LEGAL_OPERATOR || "Maher Hardik Bhatt",
-  site: "https://getkalki.xyz",
+  site: "https://www.getkalki.xyz",
   email: process.env.KALKI_LEGAL_EMAIL || "maherbhatt01@gmail.com",
   phone: process.env.KALKI_LEGAL_PHONE || "",
   /** Full postal address for the Contact page (Razorpay needs one). */
