@@ -550,3 +550,30 @@ body {
   .kl-btn-press:active, .glass-card-press:hover, .glass-card-press:active { transform: none; }
   .kl-skeleton { animation: none; }
 }
+
+/* Theme pickers (Settings > Theme & Motion): scene cards with the name over the art, palette mini-windows. */
+.kl-scene-card {
+  --card-accent: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-line), 0 6px 18px -10px rgb(0 0 0 / 0.6);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s ease;
+}
+.kl-scene-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-accent) 45%, transparent), 0 16px 34px -14px color-mix(in srgb, var(--card-accent) 55%, black); }
+.kl-scene-card.is-on { box-shadow: 0 0 0 2px var(--card-accent), 0 0 0 5px color-mix(in srgb, var(--card-accent) 22%, transparent), 0 16px 36px -14px color-mix(in srgb, var(--card-accent) 60%, black); }
+.kl-scene-card:focus-visible { outline: 2px solid var(--card-accent); outline-offset: 3px; }
+.kl-scene-shade { background: linear-gradient(180deg, rgb(0 0 0 / 0) 42%, rgb(0 0 0 / 0.72) 100%); pointer-events: none; }
+.kl-scene-plain { background: radial-gradient(120% 90% at 30% 20%, var(--color-panel-2, #1a1613), var(--color-inset, #0a0807)); }
+.kl-scene-check { background: var(--card-accent, var(--color-accent)); color: #0b0a10; box-shadow: 0 2px 8px rgb(0 0 0 / 0.45); }
+@keyframes kl-live { 0%, 100% { box-shadow: 0 0 0 0 currentColor; opacity: 1; } 50% { box-shadow: 0 0 0 3px transparent; opacity: 0.55; } }
+.kl-live-dot { animation: kl-live 2s ease-in-out infinite; }
+.kl-pal-card {
+  box-shadow: 0 0 0 1px var(--color-line);
+  background: var(--color-inset);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease;
+}
+.kl-pal-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--color-lst, rgb(255 255 255 / 0.2)), 0 10px 22px -12px rgb(0 0 0 / 0.7); }
+.kl-pal-card.is-on { box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 5px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .kl-scene-card, .kl-pal-card { transition: none; }
+  .kl-scene-card:hover, .kl-pal-card:hover { transform: none; }
+  .kl-live-dot { animation: none; }
+}
