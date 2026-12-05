@@ -19,7 +19,8 @@ import {
   accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, refreshAccount, registerProtocol,
   saveProfile, signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
-import { normalizePlan } from '../shared/entitlement'
+import { normalizePlan, type Plan } from '../shared/entitlement'
+import { paletteAllowed } from '../shared/theme'
 import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
 import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
@@ -1180,7 +1181,9 @@ function registerIpc(): void {
   // Preferences.
   ipcMain.handle('kalki:prefs', () => ({ ...prefs(), hotkeyAvailable: hotkeyAvailable(), ...(shortcutWarning ? { shortcutWarning } : {}) }))
   ipcMain.handle('kalki:prefs:set', (_e, patch: unknown) => {
-    const rawPatch = patch && typeof patch === 'object' ? (patch as Record<string, unknown>) : {}
+    const rawPatch = patch && typeof patch === 'object' ? { ...(patch as Record<string, unknown>) } : {}
+    // Palettes are a Pro/Ultra benefit: the plan comes from the server, never from the page.
+    if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
     const next = updatePrefs(rawPatch)
     const pet = windows.pet
     if (pet && !pet.isDestroyed()) {
@@ -1683,6 +1686,12 @@ function enterApp(user: User): void {
 }
 
 let lastPlan = ''
+
+/** The signed-in account's plan as the server reported it; Free when signed out or unknown. */
+function currentPlan(): Plan {
+  const s = accountState()
+  return s.phase === 'signedIn' ? normalizePlan(s.user.profile.plan) : 'free'
+}
 
 function onAccount(state: AccountState): void {
   broadcast('kalki:account', state)

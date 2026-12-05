@@ -2,6 +2,8 @@
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { isPalette, isThemeMode, type PaletteId, type ThemeMode } from '../shared/theme'
+
 
 export interface TalkKey {
   kind: 'mouse' | 'key'
@@ -53,7 +55,10 @@ export interface Prefs {
   wakeWordEnabled: boolean
   keepMicWarm: boolean
   screenGuidePointer: boolean
-  theme: 'dark' | 'light'
+  /** dark, light, or follow Windows. */
+  theme: ThemeMode
+  /** Dark-surface palette id ('' = default). Pro/Ultra only; gated in index.ts. */
+  palette: PaletteId
   lowEndMode: boolean
   disableGpu: boolean
   crashReporting: boolean
@@ -116,6 +121,7 @@ const DEFAULTS: Prefs = {
   keepMicWarm: true,
   screenGuidePointer: true,
   theme: 'dark',
+  palette: '',
   lowEndMode: false,
   disableGpu: false,
   crashReporting: false,
@@ -195,7 +201,8 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
   if (typeof v.keepMicWarm === 'boolean') out.keepMicWarm = v.keepMicWarm
   if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
-  if (v.theme === 'dark' || v.theme === 'light') out.theme = v.theme
+  if (isThemeMode(v.theme)) out.theme = v.theme
+  if (isPalette(v.palette)) out.palette = v.palette
   if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
   if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting

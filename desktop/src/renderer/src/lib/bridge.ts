@@ -77,7 +77,8 @@ export interface Prefs {
   wakeWordEnabled: boolean
   keepMicWarm?: boolean
   screenGuidePointer?: boolean
-  theme: 'dark' | 'light'
+  theme: 'dark' | 'light' | 'system'
+  palette?: '' | 'graphite' | 'midnight' | 'forest' | 'oled' | 'aurora'
   lowEndMode?: boolean
   disableGpu?: boolean
   crashReporting: boolean

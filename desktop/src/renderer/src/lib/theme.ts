@@ -1,4 +1,5 @@
-/** Accent colour presets and the code that applies the chosen one to a window. */
+/** Accent colour presets, palettes and the code that applies the chosen appearance to a window. */
+import { effectivePalette, resolveMode } from '../../../shared/theme'
 
 export const ACCENTS: Array<{ id: string; name: string; hex: string }> = [
   { id: '', name: 'Golden hour', hex: '#f0a24f' },
@@ -34,4 +35,37 @@ export function applyAccent(accent: string | undefined, theme: 'dark' | 'light' 
   root.setProperty('--color-accent', `rgb(${r} ${g} ${b})`)
   root.setProperty('--color-fil', `rgb(${r} ${g} ${b})`)
   root.setProperty('--accent-rgb', `${r} ${g} ${b}`)
+}
+
+export { PALETTES, THEME_MODES, paletteAllowed, type PaletteId, type ThemeMode } from '../../../shared/theme'
+
+interface ThemeInput { theme?: string; accent?: string; palette?: string }
+
+let last: { p: ThemeInput; plan: unknown } | null = null
+let watching = false
+
+const systemDark = (): boolean => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
+
+/**
+ * Apply mode (dark / light / system), palette and accent to this window. The one place that
+ * sets data-theme, so every window resolves 'system' and gates palettes the same way.
+ * `plan` is the account's plan: a saved palette the plan no longer includes shows as the default.
+ */
+export function applyTheme(p: ThemeInput, plan: unknown = 'free'): void {
+  last = { p, plan }
+  const mode = resolveMode(p.theme, systemDark())
+  const root = document.documentElement
+  root.dataset.theme = mode
+  root.dataset.themeMode = p.theme === 'light' || p.theme === 'system' ? p.theme : 'dark'
+  const palette = effectivePalette(p.palette, plan)
+  if (palette) root.dataset.palette = palette
+  else delete root.dataset.palette
+  applyAccent(p.accent, mode)
+  if (!watching && window.matchMedia) {
+    watching = true
+    // Follow Windows when it switches between light and dark while the app is open.
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (last?.p.theme === 'system') applyTheme(last.p, last.plan)
+    })
+  }
 }

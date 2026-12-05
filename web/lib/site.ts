@@ -7,7 +7,7 @@
  */
 export const SITE = {
   name: "KALKI",
-  url: "https://getkalki.xyz",
+  url: "https://www.getkalki.xyz",
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
     "KALKI is a desktop AI assistant for Windows 10 and 11: a voice assistant you hold-to-talk to, a notch with your music, timers and quick toggles, Bolt the desktop pet, a planner, screen time and Shield security checks. Free on your PC, with Pro and Ultra for more cloud AI.",
