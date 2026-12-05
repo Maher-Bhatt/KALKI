@@ -13,6 +13,12 @@ export const SITE = {
     "KALKI is a desktop AI assistant for Windows 10 and 11: a voice assistant you hold-to-talk to, a notch with your music, timers and quick toggles, desktop pets, live scenes, a planner, screen time and Shield security checks. Free on your PC, with Pro and Ultra for more cloud AI, pets and scenes.",
   version: "2.2",
   downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
+  /**
+   * KALKI's Microsoft Store page, e.g. https://apps.microsoft.com/detail/<product id>. Empty until
+   * Partner Center publishes the listing: then set NEXT_PUBLIC_KALKI_STORE_URL on Vercel (or fill
+   * it in here) and every Store button turns on.
+   */
+  storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "").trim(),
   repoUrl: "https://github.com/Maher-Bhatt/KALKI",
   os: "Windows 10, Windows 11",
 } as const;
@@ -31,6 +37,7 @@ export const FOOTER = [
       { href: "/features", label: "Features" },
       { href: "/pricing", label: "Pricing" },
       { href: "/download", label: "Download" },
+      ...(SITE.storeUrl ? [{ href: SITE.storeUrl, label: "Microsoft Store" }] : []),
       { href: "/changelog", label: "Changelog" },
     ],
   },
