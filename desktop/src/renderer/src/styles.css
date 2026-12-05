@@ -106,9 +106,20 @@ body {
 .auth-option:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05)); }
 .auth-option:active { transform: scale(0.985); }
 
-/* Motion system: quintic ease-out curves & micro-interactions. */
+/* Motion system v2.1 (docs/design/ANIMATION_SYSTEM_V2_1.md). Use these tokens, not raw numbers.
+ * Durations: instant = press feedback, fast = hover/colour, base = things appearing,
+ * slow = panels and layout, scene = ambient backdrops. Easing: out for entering and settling,
+ * in-out for things that move across, spring for small playful pops (never on layout). */
 :root {
+  --dur-instant: 110ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-scene: 600ms;
   --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: var(--ease-out-quint);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes klContentIn {
@@ -136,25 +147,25 @@ body {
   to { opacity: 1; transform: none; }
 }
 
-.kl-content-in { animation: klContentIn 150ms var(--ease-out-quint) both; }
-.kl-popover-in { animation: klPopoverIn 160ms var(--ease-out-quint) both; }
-.kl-modal-rise { animation: klModalRise 200ms var(--ease-out-quint) both; }
-.kl-word-in { animation: klWordIn 220ms var(--ease-out-quint) both; }
-.kl-toast-in { animation: klToastIn 220ms var(--ease-out-quint) both; }
+.kl-content-in { animation: klContentIn var(--dur-fast) var(--ease-out) both; }
+.kl-popover-in { animation: klPopoverIn var(--dur-fast) var(--ease-out) both; }
+.kl-modal-rise { animation: klModalRise var(--dur-base) var(--ease-out) both; }
+.kl-word-in { animation: klWordIn var(--dur-base) var(--ease-out) both; }
+.kl-toast-in { animation: klToastIn var(--dur-base) var(--ease-spring) both; }
 .kl-skeleton {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.04) 75%);
   background-size: 200% 100%;
   animation: klSkeleton 1.4s ease-in-out infinite;
 }
 .kl-btn-press {
-  transition: background 140ms var(--ease-out-quint), border-color 140ms var(--ease-out-quint), transform 110ms var(--ease-out-quint), color 140ms ease;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out), color var(--dur-fast) ease;
 }
 .kl-btn-press:active { transform: scale(0.97); }
 .kl-sidebar-motion {
-  transition: width 210ms var(--ease-out-quint);
+  transition: width var(--dur-base) var(--ease-out);
 }
 .glass-card-press {
-  transition: transform 200ms var(--ease-out-quint), box-shadow 200ms var(--ease-out-quint), background 180ms ease;
+  transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), background var(--dur-fast) ease;
 }
 .glass-card-press:hover { transform: translateY(-2px); }
 .glass-card-press:active { transform: translateY(0) scale(0.985); }
@@ -165,7 +176,7 @@ body {
 }
 .kl-nav-indicator {
   transform-origin: center;
-  animation: klNavBarIn 180ms var(--ease-out-quint) both;
+  animation: klNavBarIn var(--dur-base) var(--ease-spring) both;
 }
 
 @keyframes klCardIn {
@@ -458,4 +469,12 @@ body {
 .kl-sc-petal { animation: kl-sc-petal 14s linear infinite; transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) {
   .kl-scene *, .kl-scene-mini * { animation: none !important; }
+}
+
+/* Reduced motion (Windows: Settings > Accessibility > Visual effects > Animation effects off):
+ * entrances become instant fades, nothing loops, presses don't scale. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-instant: 1ms; --dur-fast: 1ms; --dur-base: 1ms; --dur-slow: 1ms; --dur-scene: 1ms; }
+  .kl-btn-press:active, .glass-card-press:hover, .glass-card-press:active { transform: none; }
+  .kl-skeleton { animation: none; }
 }
