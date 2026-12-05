@@ -1859,7 +1859,7 @@ export function SettingsPage() {
             <Group title="Desktop companion">
               {(() => {
                 const out = petsForPlan(rosterOf(prefs.pets, prefs.petName), prefs.activePet ?? '', plan).active
-                return <Companion3DPreview name={out.name} species={out.species} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
+                return <Companion3DPreview name={out.name} species={out.species} outfit={out.outfit} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
               })()}
               <Searchable keywords="your pets companion bolt name look skin colour add pet send out active">
                 <PetRoster

@@ -37,10 +37,59 @@ export const PET_SPECIES: readonly PetSpecies[] = [
   { id: 'panda', name: 'Panda', plan: 'ultra', blurb: 'Calm, round, and very good at sitting still.', fur: '#fbfbf7', shade: '#e3e3dc', belly: '#ffffff', inner: '#26262a', limb: '#26262a', eye: '#ffffff' },
 ]
 
+/** Hoodie colours a pet can wear: main cloth, the shaded side and the drawstrings/trim. */
+export interface HoodieColor { id: string; name: string; main: string; shade: string; trim: string }
+
+export const HOODIE_COLORS: readonly HoodieColor[] = [
+  { id: 'midnight', name: 'Midnight', main: '#2b3350', shade: '#1d2238', trim: '#62f3ff' },
+  { id: 'crimson', name: 'Crimson', main: '#e0435a', shade: '#b52e44', trim: '#ffd34e' },
+  { id: 'forest', name: 'Forest', main: '#2f8f6b', shade: '#1f6b4f', trim: '#f5f0e6' },
+  { id: 'sky', name: 'Sky', main: '#3b82f6', shade: '#2563c9', trim: '#ffffff' },
+  { id: 'lilac', name: 'Lilac', main: '#a78bfa', shade: '#8466e0', trim: '#fff3b0' },
+  { id: 'sunny', name: 'Sunny', main: '#f5b83d', shade: '#d9972a', trim: '#1c1e2b' },
+  { id: 'blush', name: 'Blush', main: '#ff8fbf', shade: '#e66d9f', trim: '#ffffff' },
+]
+
+/** What a pet wears. `hoodie` is a HOODIE_COLORS id, or 'none'. Every pet may dress up, on any plan. */
+export interface PetOutfit {
+  hoodie: string
+  goggles: boolean
+  watch: boolean
+  kicks: boolean
+}
+
+const DEFAULT_HOODIE: Record<string, string> = {
+  bolt: 'midnight', cat: 'sky', dog: 'crimson', fox: 'midnight', bunny: 'lilac', panda: 'forest',
+}
+
+/** The outfit a pet starts with: a hoodie that suits the animal, goggles, a watch and sneakers. */
+export function defaultOutfit(species: unknown): PetOutfit {
+  return { hoodie: DEFAULT_HOODIE[speciesOf(species).id] ?? 'midnight', goggles: true, watch: true, kicks: true }
+}
+
+export function hoodieOf(id: unknown): HoodieColor | null {
+  return HOODIE_COLORS.find((h) => h.id === id) ?? null
+}
+
+/** A well-formed outfit, or null when there is nothing usable (the pet then wears its default). */
+export function cleanOutfit(v: unknown): PetOutfit | null {
+  if (!v || typeof v !== 'object') return null
+  const r = v as Record<string, unknown>
+  const hoodie = r.hoodie === 'none' || hoodieOf(r.hoodie) ? (r.hoodie as string) : 'none'
+  return { hoodie, goggles: r.goggles === true, watch: r.watch === true, kicks: r.kicks === true }
+}
+
 export interface PetProfile {
   id: string
   name: string
   species: string
+  /** Missing on pets made before 2.3: they wear defaultOutfit(species). */
+  outfit?: PetOutfit
+}
+
+/** What this pet wears now. */
+export function outfitOf(p: Pick<PetProfile, 'species' | 'outfit'> | null | undefined): PetOutfit {
+  return cleanOutfit(p?.outfit) ?? defaultOutfit(p?.species)
 }
 
 export const DEFAULT_PET: PetProfile = { id: 'bolt', name: 'Bolt', species: 'bolt' }
@@ -72,7 +121,8 @@ export function cleanPets(value: unknown): PetProfile[] {
     const name = cleanName(r.name)
     if (!id || !name || seen.has(id)) continue
     seen.add(id)
-    out.push({ id, name, species: speciesOf(r.species).id })
+    const outfit = cleanOutfit(r.outfit)
+    out.push({ id, name, species: speciesOf(r.species).id, ...(outfit ? { outfit } : {}) })
     if (out.length >= 6) break
   }
   return out

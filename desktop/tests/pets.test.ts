@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyPetsPatch, cleanPets, petLimit, petsForPlan, rosterOf, speciesAllowed } from '../src/shared/pets.ts'
+import { applyPetsPatch, cleanPets, defaultOutfit, outfitOf, petLimit, petsForPlan, rosterOf, speciesAllowed } from '../src/shared/pets.ts'
 
 const pet = (id: string, species = 'bolt') => ({ id, name: id.toUpperCase(), species })
 
@@ -60,4 +60,22 @@ test('removing every pet leaves the default one', () => {
   const r = applyPetsPatch([pet('a')], [], undefined, 'a', 'pro')
   assert.deepEqual(r.pets, [{ id: 'bolt', name: 'Bolt', species: 'bolt' }])
   assert.equal(r.activePet, 'bolt')
+})
+
+test('pets without an outfit wear their species default', () => {
+  assert.deepEqual(outfitOf({ species: 'cat' }), defaultOutfit('cat'))
+  assert.equal(defaultOutfit('cat').goggles, true)
+  assert.notEqual(defaultOutfit('cat').hoodie, 'none')
+})
+
+test('outfits survive cleaning and bad hoodie colours become none', () => {
+  const out = cleanPets([{ id: 'a', name: 'A', species: 'dog', outfit: { hoodie: 'crimson', goggles: false, watch: true, kicks: 'yes' } },
+    { id: 'b', name: 'B', species: 'cat', outfit: { hoodie: '<script>' } }])
+  assert.deepEqual(out[0].outfit, { hoodie: 'crimson', goggles: false, watch: true, kicks: false })
+  assert.equal(out[1].outfit?.hoodie, 'none')
+})
+
+test('a pets patch keeps the chosen outfit', () => {
+  const r = applyPetsPatch([pet('bolt')], [{ ...pet('bolt'), outfit: { hoodie: 'sky', goggles: true, watch: false, kicks: true } }], undefined, 'bolt', 'free')
+  assert.equal(r.pets[0].outfit?.hoodie, 'sky')
 })

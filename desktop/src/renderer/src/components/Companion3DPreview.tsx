@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Bolt } from '../pet/Bolt'
-import { speciesOf } from '../../../shared/pets'
+import { speciesOf, type PetOutfit } from '../../../shared/pets'
 import type { Pose } from '../pet/Mascot'
 
 const poses: Pose[] = ['idle', 'wave', 'dance', 'head-bob', 'air-guitar', 'walk', 'sleep', 'wake', 'yawn', 'stretch', 'listen', 'think', 'speak',
@@ -9,12 +9,12 @@ const poses: Pose[] = ['idle', 'wave', 'dance', 'head-bob', 'air-guitar', 'walk'
   'teleport-out', 'teleport-in']
 
 /** Settings preview of the desktop companion: every animation, on demand. */
-export function Companion3DPreview({ name = 'Bolt', eyeColor, species }: { name?: string; eyeColor?: string; species?: string }) {
+export function Companion3DPreview({ name = 'Bolt', eyeColor, species, outfit }: { name?: string; eyeColor?: string; species?: string; outfit?: PetOutfit }) {
   const [pose, setPose] = useState<Pose>('wave')
   const [paused, setPaused] = useState(false)
   return <div className="mb-4 rounded-xl border border-line bg-inset p-4">
     <div className="flex flex-wrap items-center gap-5">
-      <Bolt pose={pose} size={200} paused={paused} eyeColor={eyeColor} species={species} />
+      <Bolt pose={pose} size={200} paused={paused} eyeColor={eyeColor} species={species} outfit={outfit} />
       <div className="flex-1 space-y-3">
         <div className="text-lg font-semibold">{name}</div>
         <p className="text-sm text-mut">{speciesOf(species).blurb} Every pet dances to your music, naps in a corner when you're away, and gets grumpy if you keep poking it.</p>
