@@ -53,11 +53,13 @@ export const longDate = (ms: number) =>
   new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
 export function money(amount: number, currency: string): string {
-  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
+  const cur = /^[A-Za-z]{3}$/.test(currency || "") ? currency.toUpperCase() : "INR";
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  return new Intl.NumberFormat(cur === "INR" ? "en-IN" : "en-US", {
     style: "currency",
-    currency,
-    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-  }).format(amount);
+    currency: cur,
+    minimumFractionDigits: Number.isInteger(safeAmount) ? 0 : 2,
+  }).format(safeAmount);
 }
 
 /** One plain sentence about where the plan stands. */

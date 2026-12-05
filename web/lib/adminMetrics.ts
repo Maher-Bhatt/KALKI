@@ -68,7 +68,7 @@ export interface AdminMetrics {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const isoDay = (ms: number) => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString().slice(0, 10) : "1970-01-01");
 
 function lastDays(n: number, now: number): string[] {
   return Array.from({ length: n }, (_, i) => isoDay(now - (n - 1 - i) * DAY_MS));

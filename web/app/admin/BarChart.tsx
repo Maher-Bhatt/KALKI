@@ -4,6 +4,19 @@ import { useState } from "react";
 
 export interface Point { day: string; value: number }
 
+const formatters = {
+  number: (n: number) => n.toLocaleString("en-IN"),
+  inr: (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n),
+} as const;
+
+const labelers = {
+  day: (d: string) => d.slice(5),
+  month: (m: string) => {
+    const dt = new Date(`${m}-01T00:00:00Z`);
+    return Number.isNaN(dt.getTime()) ? m : dt.toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
+  },
+} as const;
+
 /**
  * One series of bars over time. The title names the series (no legend for one series), each bar
  * shows its exact value on hover or keyboard focus, and the same numbers are one click away as a
@@ -12,16 +25,18 @@ export interface Point { day: string; value: number }
 export function BarChart({
   title,
   points,
-  format = (n) => n.toLocaleString("en-IN"),
-  labelFor = (d) => d.slice(5),
+  valueKind = "number",
+  labelKind = "day",
   height = 160,
 }: {
   title: string;
   points: Point[];
-  format?: (n: number) => string;
-  labelFor?: (day: string) => string;
+  valueKind?: keyof typeof formatters;
+  labelKind?: keyof typeof labelers;
   height?: number;
 }) {
+  const format = formatters[valueKind] ?? formatters.number;
+  const labelFor = labelers[labelKind] ?? labelers.day;
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...points.map((p) => p.value));
   const nice = niceMax(max);
