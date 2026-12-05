@@ -31,8 +31,8 @@ import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
 import { dragShouldEnd } from './petDragLogic'
-import { otherAppFullscreen } from './fullscreen'
-import { foregroundApp } from './foreground'
+import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
+import { foregroundApp, foregroundGeometry } from './foreground'
 import { sceneFor, shouldPlay } from './appScene'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
@@ -966,7 +966,11 @@ function watchFullscreen(): void {
         }
       }
     }
-    const want = prefs().hideInFullscreen !== false && otherAppFullscreen()
+    const want = prefs().hideInFullscreen !== false && isRealFullscreen({
+      busy: otherAppFullscreen(),
+      exe: foregroundApp()?.exe,
+      geometry: foregroundGeometry(),
+    })
     if (want === fullscreenAside) return
     fullscreenAside = want
     if (want) {

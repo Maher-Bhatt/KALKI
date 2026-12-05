@@ -241,7 +241,7 @@ export function BugReportModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Closed Beta Bug Report"
+        aria-label="Bug report"
         onClick={(e) => e.stopPropagation()}
         className="surface-popover kl-modal-rise flex max-h-[88vh] w-full max-w-[660px] flex-col overflow-hidden rounded-2xl shadow-2xl"
       >
@@ -252,12 +252,12 @@ export function BugReportModal({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h2 className="m-0 font-display text-[17px] font-semibold text-text">Closed Beta Bug Reporter</h2>
+              <h2 className="m-0 font-display text-[17px] font-semibold text-text">Report a bug</h2>
               <span className="rounded-full bg-fil/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-fil">
-                Earn Beta Points
+                Earn contributor points
               </span>
             </div>
-            <p className="m-0 text-[12px] text-mut">Reports & screenshots save to your KALKI account for upcoming Closed Beta rewards.</p>
+            <p className="m-0 text-[12px] text-mut">Reports & screenshots save to your KALKI account for upcoming contributor rewards.</p>
           </div>
           <button
             type="button"
@@ -293,7 +293,7 @@ export function BugReportModal({
             </div>
           ) : (
             <div className="flex items-center justify-between gap-2 text-[12px] text-mut">
-              <span>{dashboard?.error || 'Sign in under Settings → Account so your Beta Points are saved to your account.'}</span>
+              <span>{dashboard?.error || 'Sign in under Settings → Account so your contributor points are saved to your account.'}</span>
               <span className="shrink-0 font-mono text-[11px] text-fil">Up to +75 pts/report</span>
             </div>
           )}
@@ -345,7 +345,7 @@ export function BugReportModal({
               </div>
             ) : (
               <div className="py-10 text-center text-[13px] text-mut">
-                No bug reports submitted from this account yet. Submit your first bug to earn +25 to +75 Beta Points!
+                No bug reports submitted from this account yet. Submit your first bug to earn +25 to +75 contributor points!
               </div>
             )
           ) : (
@@ -354,7 +354,7 @@ export function BugReportModal({
                 <div className="flex items-center gap-2.5 rounded-xl border border-ok/40 bg-ok/10 px-4 py-3 text-[13px] text-text">
                   <CheckCircle2 size={18} className="shrink-0 text-ok" />
                   <span>
-                    Saved to your KALKI account! Earned <strong className="text-fil">+{rewardBanner.points} Beta Points</strong> (Total: {rewardBanner.total} pts · {rewardBanner.tier}).
+                    Saved to your KALKI account! Earned <strong className="text-fil">+{rewardBanner.points} contributor points</strong> (Total: {rewardBanner.total} pts · {rewardBanner.tier}).
                   </span>
                 </div>
               )}
@@ -534,7 +534,7 @@ export function BugReportModal({
         {tab === 'submit' && (
           <div className="flex items-center justify-between border-t border-subtle px-5 py-3.5">
             <span className="flex items-center gap-1.5 text-[11.5px] text-mut">
-              <Sparkles size={13} className="text-fil" /> Saved to your account for Beta rewards
+              <Sparkles size={13} className="text-fil" /> Saved to your account for contributor rewards
             </span>
             <div className="flex items-center gap-2">
               <button type="button" onClick={onClose} className="surface-pill rounded-xl px-3.5 py-2 text-[12.5px] text-t2">

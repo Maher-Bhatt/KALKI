@@ -4,7 +4,7 @@ import type { DesktopProfile } from "./profile";
 
 /**
  * Structured Neon directory mirroring onboarding answers, account choices,
- * acquisition source, and active plan so founders can inspect Closed Beta users
+ * acquisition source, and active plan so founders can inspect users
  * without digging inside opaque Clerk metadata blobs.
  */
 
