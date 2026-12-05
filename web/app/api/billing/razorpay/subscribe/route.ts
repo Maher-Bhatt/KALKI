@@ -1,6 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
-import { effectivePlan } from "@/lib/billing/core";
-import { createSubscription, parseChoice, razorpayConfig, readBilling } from "@/lib/billing/razorpay";
+import { currencyFor, effectivePlan } from "@/lib/billing/core";
+import { createSubscription, openCurrencies, parseChoice, razorpayConfig, readBilling } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
 
 /** Start a Razorpay subscription for the signed-in account; the page then opens Checkout with it. */
@@ -14,6 +14,12 @@ export async function POST(request: Request) {
   const choice = parseChoice(await request.json().catch(() => null));
   if (!choice) return Response.json({ error: "Pick a plan." }, { status: 400 });
 
+  // The page sends the currency the buyer saw; without one, India pays in rupees and everyone else in dollars.
+  const currency = choice.currency ?? currencyFor(request.headers.get("x-vercel-ip-country"));
+  if (!openCurrencies(cfg).includes(currency)) {
+    return Response.json({ error: currency === "USD" ? "Payments in dollars open soon." : "Payments in rupees open soon." }, { status: 503 });
+  }
+
   const current = await readBilling(userId).catch(() => null);
   const now = effectivePlan(current);
   if (current && now !== "free" && current.status !== "cancelled") {
@@ -24,7 +30,7 @@ export async function POST(request: Request) {
     );
   }
   try {
-    const sub = await createSubscription(cfg, userId, choice.plan, choice.period);
+    const sub = await createSubscription(cfg, userId, choice.plan, choice.period, currency);
     return Response.json({ ok: true, subscriptionId: sub.id, keyId: cfg.keyId, test: !cfg.live });
   } catch (err) {
     console.error("[billing] subscribe failed:", (err as Error).message);

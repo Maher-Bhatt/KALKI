@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 import {
-  applySubscription, cleanBilling, effectivePlan, GRACE_MS, subscriptionOwner,
+  applySubscription, cleanBilling, currencyFor, effectivePlan, PRICES, GRACE_MS, subscriptionOwner,
   verifyRazorpayCheckout, verifyRazorpayWebhook, type Billing, type PlanIdMap,
 } from "../lib/billing/core.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 5);
 const S = (ms: number) => Math.floor(ms / 1000);
-const IDS: PlanIdMap = { plan_pro_m: { plan: "pro", period: "monthly" }, plan_ultra_y: { plan: "ultra", period: "yearly" } };
+const IDS: PlanIdMap = { plan_pro_m: { plan: "pro", period: "monthly", currency: "INR" }, plan_ultra_y: { plan: "ultra", period: "yearly", currency: "USD" } };
 const sub = (over: Record<string, unknown> = {}) => ({
   id: "sub_A1", plan_id: "plan_pro_m", status: "active", current_end: S(NOW + 30 * DAY), notes: { kalki_user: "user_abc" }, ...over,
 });
@@ -83,4 +83,15 @@ test("stored billing is validated before use", () => {
   const ok: Billing = { plan: "ultra", period: "yearly", status: "active", until: NOW, provider: "manual", subscriptionId: "", eventAt: 0 };
   assert.deepEqual(cleanBilling(ok), ok);
   assert.equal(effectivePlan(null), "free");
+});
+
+test("India pays in rupees, everyone else in dollars, same plans everywhere", () => {
+  assert.equal(currencyFor("IN"), "INR");
+  assert.equal(currencyFor("in"), "INR");
+  assert.equal(currencyFor(null), "INR");
+  assert.equal(currencyFor("US"), "USD");
+  assert.equal(currencyFor("AE"), "USD");
+  assert.equal(PRICES.USD.pro.monthly, 6.99);
+  assert.equal(PRICES.USD.ultra.monthly, 24.99);
+  assert.deepEqual(Object.keys(PRICES.INR), Object.keys(PRICES.USD));
 });

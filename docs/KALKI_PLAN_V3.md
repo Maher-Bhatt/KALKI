@@ -47,7 +47,8 @@ screen time, undo, timers, offline voice commands, clipboard, file shelf.
 
 | | **Free** | **Pro** | **Ultra** |
 |---|---|---|---|
-| Price | ₹0 | ₹299/month or ₹2,999/year | ₹799/month or ₹7,999/year |
+| Price in India (UPI, cards) | ₹0 | ₹299/month or ₹2,999/year | ₹799/month or ₹7,999/year |
+| Price elsewhere (cards, USD) | $0 | $6.99/month or $69.99/year | $24.99/month or $249.99/year |
 | Cloud AI messages a day | 40 | 400 | 1,500 |
 | Voice turns a day (cloud STT/TTS) | 20 | 200 | 800 |
 | Tokens a day | 100k | 1M | 4M |
@@ -96,10 +97,14 @@ rate-limited (`web/lib/cloudAi.ts`). Users never see or add a key.
    `RAZORPAY_PLAN_PRO_YEARLY`, `RAZORPAY_PLAN_ULTRA_MONTHLY`, `RAZORPAY_PLAN_ULTRA_YEARLY`.
 5. Buy each plan with Razorpay's test cards and UPI, then go live after your yes.
 
-**International: not chosen yet.** The billing core is provider-neutral (`applySubscription` and
-`Billing.provider`), so a second provider is one more webhook route. Until then the page says
-international checkout is coming soon. Options to pick from: Lemon Squeezy or Paddle (merchant of
-record: they handle foreign tax) or Stripe (cheaper, but you handle tax).
+**International: Razorpay in US dollars, by card.** Every plan has the same features in every country;
+only the price changes. The page picks rupees for visitors in India and dollars elsewhere (Vercel's
+`x-vercel-ip-country`), and buyers can switch. Razorpay settles dollar payments to you in rupees.
+To open it: ask Razorpay to enable international payments (and international card subscriptions),
+then create the four dollar plans and add their ids as `RAZORPAY_PLAN_PRO_MONTHLY_USD`,
+`RAZORPAY_PLAN_PRO_YEARLY_USD`, `RAZORPAY_PLAN_ULTRA_MONTHLY_USD`, `RAZORPAY_PLAN_ULTRA_YEARLY_USD`.
+A currency's buttons switch on by themselves once all four of its plans are set. Foreign sales tax
+is yours to handle with Razorpay; Lemon Squeezy or Paddle would handle it for a higher fee if needed later.
 
 **Not built yet:** switching plan mid-period (today: cancel, then buy the other plan when it ends),
 invoices/GST receipts beyond Razorpay's own emails, and refunds (from the Razorpay dashboard).

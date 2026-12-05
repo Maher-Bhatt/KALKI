@@ -26,11 +26,11 @@ const PLANS: Array<{ id: Plan; name: string; price: string; note: string; featur
     features: ['Notch, Bolt, music, timers, screen time', 'Offline voice commands', '40 AI messages and 20 voice turns a day'],
   },
   {
-    id: 'pro', name: 'Pro', price: '₹299', note: 'a month',
+    id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
     features: ['400 AI messages and 200 voice turns a day', 'Screen understanding and research mode', 'Chats and memories synced across PCs', 'Premium voices'],
   },
   {
-    id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month',
+    id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
     features: ['1,500 AI messages and 800 voice turns a day', 'The most capable models first', 'Everything in Pro', 'New features first'],
   },
 ]
