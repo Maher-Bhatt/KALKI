@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { applySubscription, effectivePlan, subscriptionOwner, verifyRazorpayCheckout } from "@/lib/billing/core";
 import { fetchSubscription, razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
+import { withBillingLock } from "@/lib/billing/ledger";
 
 /**
  * Checkout finished in the browser. Check Razorpay's signature, then read the subscription from
@@ -26,9 +27,12 @@ export async function POST(request: Request) {
   try {
     const sub = await fetchSubscription(cfg, subscriptionId);
     if (subscriptionOwner(sub) !== userId) return Response.json({ error: "That payment belongs to another account." }, { status: 403 });
-    const current = await readBilling(userId);
-    const next = applySubscription(current, sub, cfg.planIds, Date.now());
-    if (next && next !== current) await writeBilling(userId, next);
+    const next = await withBillingLock(userId, async () => {
+      const current = await readBilling(userId);
+      const applied = applySubscription(current, sub, cfg.planIds, Date.now());
+      if (applied && applied !== current) await writeBilling(userId, applied);
+      return applied;
+    });
     const plan = effectivePlan(next);
     return Response.json({ ok: true, plan, until: next?.until ?? null, pending: plan === "free" });
   } catch (err) {
