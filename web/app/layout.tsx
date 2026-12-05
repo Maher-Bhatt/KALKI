@@ -64,7 +64,7 @@ const structuredData = {
       url: SITE.url,
       logo: `${SITE.url}/icon.png`,
       email: LEGAL.email,
-      sameAs: [SITE.repoUrl],
+      sameAs: [SITE.repoUrl, SITE.storeUrl].filter(Boolean),
     },
     {
       "@type": "SoftwareApplication",
