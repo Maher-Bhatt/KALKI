@@ -62,3 +62,44 @@ export function resolveMode(mode: unknown, systemDark: boolean): 'dark' | 'light
   if (mode === 'system') return systemDark ? 'dark' : 'light'
   return 'dark'
 }
+
+/**
+ * Scenes: an illustrated, animated backdrop behind the whole main window, with the panels
+ * turned to frosted glass so the art shows through, and the scene's own accent colour.
+ * Pro and Ultra only (Ultra adds three more). A scene is dark art, so it shows in dark mode;
+ * choosing one in light mode switches the window to dark while the scene is on.
+ */
+export type SceneId = '' | 'campfire' | 'synthwave' | 'aurora' | 'space' | 'sakura'
+
+export interface SceneInfo {
+  id: SceneId
+  name: string
+  plan: Plan
+  blurb: string
+  /** Accent colour the scene brings (buttons, highlights). */
+  accent: string
+}
+
+export const SCENES: readonly SceneInfo[] = [
+  { id: '', name: 'None', plan: 'free', blurb: 'Plain surfaces.', accent: '' },
+  { id: 'campfire', name: 'Campfire Night', plan: 'pro', blurb: 'Pixel-art night, a full moon and a crackling fire.', accent: '#f59e42' },
+  { id: 'synthwave', name: 'Neon Drive', plan: 'pro', blurb: 'A striped sun setting over an endless neon grid.', accent: '#ff4fd8' },
+  { id: 'aurora', name: 'Northern Lights', plan: 'ultra', blurb: 'Aurora ribbons drifting over snowy peaks.', accent: '#5eead4' },
+  { id: 'space', name: 'Deep Space', plan: 'ultra', blurb: 'Nebula clouds, a ringed planet and shooting stars.', accent: '#a78bfa' },
+  { id: 'sakura', name: 'Sakura Dusk', plan: 'ultra', blurb: 'Pink dusk, a quiet mountain and falling petals.', accent: '#ff8fab' },
+]
+
+export function isScene(v: unknown): v is SceneId {
+  return typeof v === 'string' && SCENES.some((s) => s.id === v)
+}
+
+/** True when `plan` includes this scene. Unknown scenes are never allowed. */
+export function sceneAllowed(id: unknown, plan: unknown): boolean {
+  const s = SCENES.find((x) => x.id === id)
+  return !!s && hasPlan(plan, s.plan)
+}
+
+/** The scene to actually show: the saved one if the plan includes it, else none. */
+export function effectiveScene(id: unknown, plan: unknown): SceneId {
+  return isScene(id) && sceneAllowed(id, plan) ? id : ''
+}

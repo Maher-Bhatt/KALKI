@@ -9,7 +9,8 @@
  *   7. account   — Account, Backups & Diagnostics (Account & Cloud Sync, Full Profile Backup/Restore, JSON Export/Import, Cache, Reset, Diagnostics)
  */
 import { hasPlan, normalizePlan, PLAN_LABEL } from '../../../shared/entitlement'
-import { ACCENTS, PALETTES, paletteAllowed, type PaletteId } from '@/lib/theme'
+import { ACCENTS, PALETTES, SCENES, paletteAllowed, sceneAllowed, type PaletteId, type SceneId } from '@/lib/theme'
+import { SceneArt } from '@/components/SceneBackdrop'
 import { usePlan } from '@/lib/plan'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
@@ -962,6 +963,54 @@ export function SettingsPage() {
                   }}
                 />
               </Row>
+              <Searchable keywords="scene scenes theme themes backdrop background wallpaper premium campfire neon synthwave aurora northern lights space sakura">
+                <div className="kl-set-row rule-b py-4">
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                      <div className="text-[13.5px] text-text">Scene</div>
+                      <div className="mt-0.5 text-[12px] leading-5 text-mut">An illustrated, animated backdrop behind the whole app, with glass panels and its own accent. Pro includes 2 scenes; Ultra includes all 5.</div>
+                    </div>
+                    {prefs.scene && sceneAllowed(prefs.scene, plan) && (
+                      <span className="text-[11.5px] text-mut">Scenes use dark mode and their own accent while on.</span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Scene">
+                    {SCENES.map((sc) => {
+                      const allowed = sceneAllowed(sc.id, plan)
+                      const on = allowed && (prefs.scene ?? '') === sc.id
+                      const tier = sc.plan === 'free' ? '' : PLAN_LABEL[sc.plan]
+                      return (
+                        <button
+                          key={sc.id || 'none'}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          aria-label={allowed ? sc.name : `${sc.name}, included with ${tier}`}
+                          onClick={async () => {
+                            if (!allowed) { flash(`${sc.name} is included with ${tier}. See Plan to upgrade.`); return }
+                            const next = await kalki().prefs.set({ scene: sc.id as SceneId })
+                            setPrefs(next)
+                            flash((next.scene ?? '') === sc.id ? (sc.id ? `Scene: ${sc.name}` : 'Scene off') : `${sc.name} isn't included in your plan yet.`)
+                          }}
+                          className={`kl-btn-press group relative overflow-hidden rounded-xl border text-left transition ${on ? 'border-fil ring-2 ring-fil/40' : 'border-line hover:border-lst'}`}
+                        >
+                          <div className="kl-scene-mini relative aspect-[16/9] w-full overflow-hidden bg-inset">
+                            {sc.id
+                              ? <SceneArt scene={sc.id} className={`size-full transition-transform duration-500 group-hover:scale-105 ${allowed ? '' : 'opacity-60 saturate-50'}`} />
+                              : <div className="grid size-full place-items-center text-[11px] text-mut">Plain</div>}
+                            {!allowed && <span className="absolute right-1.5 top-1.5 rounded bg-fil px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-on-fil">{tier}</span>}
+                            {sc.accent && <span className="absolute bottom-1.5 left-1.5 size-3 rounded-full ring-2 ring-black/40" style={{ background: sc.accent }} aria-hidden="true" />}
+                          </div>
+                          <div className="px-2.5 py-2">
+                            <div className={`text-[12.5px] ${on ? 'font-medium text-text' : 'text-t2'}`}>{sc.name}</div>
+                            <div className="line-clamp-1 text-[11px] text-mut">{sc.blurb}</div>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </Searchable>
               <Row
                 title="Dark palette"
                 hint={prefs.theme === 'light'

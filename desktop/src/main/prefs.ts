@@ -2,7 +2,7 @@
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPalette, isThemeMode, type PaletteId, type ThemeMode } from '../shared/theme'
+import { isPalette, isScene, isThemeMode, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
 import { cleanPets, type PetProfile } from '../shared/pets'
 
 
@@ -60,6 +60,8 @@ export interface Prefs {
   theme: ThemeMode
   /** Dark-surface palette id ('' = default). Pro/Ultra only; gated in index.ts. */
   palette: PaletteId
+  /** Illustrated backdrop ('' = none). Pro/Ultra only; gated in index.ts. */
+  scene: SceneId
   lowEndMode: boolean
   disableGpu: boolean
   crashReporting: boolean
@@ -127,6 +129,7 @@ const DEFAULTS: Prefs = {
   screenGuidePointer: true,
   theme: 'dark',
   palette: '',
+  scene: '',
   lowEndMode: false,
   disableGpu: false,
   crashReporting: false,
@@ -210,6 +213,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
   if (isThemeMode(v.theme)) out.theme = v.theme
   if (isPalette(v.palette)) out.palette = v.palette
+  if (isScene(v.scene)) out.scene = v.scene
   if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
   if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting

@@ -1,5 +1,5 @@
 /** Accent colour presets, palettes and the code that applies the chosen appearance to a window. */
-import { effectivePalette, resolveMode } from '../../../shared/theme'
+import { effectivePalette, effectiveScene, resolveMode } from '../../../shared/theme'
 
 export const ACCENTS: Array<{ id: string; name: string; hex: string }> = [
   { id: '', name: 'Golden hour', hex: '#f0a24f' },
@@ -37,9 +37,9 @@ export function applyAccent(accent: string | undefined, theme: 'dark' | 'light' 
   root.setProperty('--accent-rgb', `${r} ${g} ${b}`)
 }
 
-export { PALETTES, THEME_MODES, paletteAllowed, type PaletteId, type ThemeMode } from '../../../shared/theme'
+export { PALETTES, SCENES, THEME_MODES, paletteAllowed, sceneAllowed, type PaletteId, type SceneId, type ThemeMode } from '../../../shared/theme'
 
-interface ThemeInput { theme?: string; accent?: string; palette?: string }
+interface ThemeInput { theme?: string; accent?: string; palette?: string; scene?: string }
 
 let last: { p: ThemeInput; plan: unknown } | null = null
 let watching = false
@@ -53,14 +53,20 @@ const systemDark = (): boolean => window.matchMedia?.('(prefers-color-scheme: da
  */
 export function applyTheme(p: ThemeInput, plan: unknown = 'free'): void {
   last = { p, plan }
-  const mode = resolveMode(p.theme, systemDark())
   const root = document.documentElement
+  // Scenes are dark art and only dress the main window (overlays stay as they are).
+  const win = new URLSearchParams(location.search).get('win') ?? 'main'
+  const scene = win === 'main' ? effectiveScene(p.scene, plan) : ''
+  const mode = scene ? 'dark' : resolveMode(p.theme, systemDark())
   root.dataset.theme = mode
+  if (scene) root.dataset.scene = scene
+  else delete root.dataset.scene
   root.dataset.themeMode = p.theme === 'light' || p.theme === 'system' ? p.theme : 'dark'
   const palette = effectivePalette(p.palette, plan)
   if (palette) root.dataset.palette = palette
   else delete root.dataset.palette
-  applyAccent(p.accent, mode)
+  // A scene brings its own accent (set in CSS); your accent comes back when the scene is off.
+  applyAccent(scene ? undefined : p.accent, mode)
   if (!watching && window.matchMedia) {
     watching = true
     // Follow Windows when it switches between light and dark while the app is open.
