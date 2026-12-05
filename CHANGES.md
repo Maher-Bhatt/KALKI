@@ -1,5 +1,22 @@
 # KALKI Change History
 
+## 2.3.0 (2026-12-05)
+
+**Pets, Scenes & Notch**
+- **Pet Outfits (`desktop/src/shared/pets.ts`, `Bolt.tsx`, `PetRoster.tsx`):** Hoodies in 7 colours, goggles, a watch and sneakers for every species, saved per pet (`PetProfile.outfit`; older pets get a species default).
+- **Pop Out From the Notch (`desktop/src/main/{index,petDragLogic}.ts`):** A pull that is released before leaving the dock zone now pops the pet out instead of re-docking it (`dropAction`).
+- **Scenes & Theme Picker (`SceneBackdrop.tsx`, `Settings.tsx`, `styles.css`):** Northern Lights, Deep Space and Sakura Dusk redrawn; shared bloom/vignette/grain finish; live preview cards for scenes and palettes.
+- **Scene Notch (`NotchWindow.tsx`, `notch.css`):** The active scene plays behind frosted notch tiles (off in low-end mode).
+
+**Website, Billing & Admin (`web/`)**
+- **Invoices & PDF Receipts:** `/account/invoices`, numbered receipts (`kalki_receipts` in Neon), a dependency-free PDF writer, and customer and admin PDF downloads. Receipts are not GST tax invoices.
+- **Admin Graphs:** line, share and ranked-bar charts across the overview, users, payments and bug reports.
+- **Microsoft Store link and site redesign** (golden-hour palette, motion, live scene art).
+
+## 2.2.0 (2026-12-05)
+
+- **Faster speech, themes for every plan, notch colours, Smart App Control crash fix.** See the 2.2 entry in `docs/HANDBOOK.md`.
+
 ## 2.1.0 (2026-12-05)
 
 **Animal Companions, System Themes, Dark Palettes & Illustrated Scenes**
