@@ -51,4 +51,4 @@ publish:
   provider: github
   owner: Maher-Bhatt
   repo: KALKI
-  releaseType: prerelease
+  releaseType: release

@@ -101,6 +101,14 @@ HIDDEN_IMPORTS = [
     "speech_providers",
     "piper_speech",
     "locale_voices",
+    "beat",
+    "command_normalize",
+    "lyrics",
+    "music_lists",
+    "power",
+    "screen_log",
+    "timers",
+    "undo",
 ]
 
 EXCLUDES = [
