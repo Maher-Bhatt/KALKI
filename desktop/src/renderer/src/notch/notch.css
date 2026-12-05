@@ -790,3 +790,34 @@
 .is-beat-synced.is-music { box-shadow: 0 0 0 0.5px rgb(var(--art) / 0.35), 0 4px 18px -6px rgb(var(--art) / 0.55); }
 @media (prefers-reduced-motion: reduce) { .is-beat-synced .notch-eq-bar { animation: none; } }
 [data-low-end='true'] .is-beat-synced .notch-eq-bar { animation: none; }
+
+/* With a live scene on, the notch carries the scene's own art: faint at rest, richer when open,
+   fading to the shell colour where text sits. Paused at rest so the closed notch costs nothing. */
+.notch-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.34;
+  transition: opacity 420ms var(--ease-glide);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.75) 45%, rgb(0 0 0 / 0.35) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.75) 45%, rgb(0 0 0 / 0.35) 100%);
+}
+.notch-scene.is-open { opacity: 0.9; }
+/* Frosted tiles over the scene, like the main window's glass panels. */
+:root[data-scene] .notch-shell.is-open .notch-tile:not(.notch-talk) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%),
+    color-mix(in srgb, rgb(var(--scene-tint)) 58%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+  backdrop-filter: blur(12px) saturate(1.25);
+}
+.notch-scene:not(.is-open) * { animation-play-state: paused !important; }
+.notch-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--n-bg-bot) 55%, transparent) 100%);
+}
+.notch-shell.is-ghost .notch-scene { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .notch-scene * { animation-play-state: paused !important; } }
