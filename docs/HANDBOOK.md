@@ -157,6 +157,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **Admin: give a plan (2026-12-05, `feat/admin-grant-plan`):** `/admin/users` has a "Give plan" button per row (`app/admin/users/GiftPlan.tsx`): Pro or Ultra for 1, 3, 6 or 12 months, or remove a gift. `POST`/`DELETE /api/admin/users/[id]/plan` (admin only) writes a `provider: "manual"`, `status: "cancelled"` billing record (`lib/billing/grant.ts`, tested in `tests/grant.test.ts`): no charge, no renewal, no grace, back to Free at the end; giving the same plan again extends it. Active Razorpay plans are never replaced or removed. Gifts show as "Gift" in admin (not counted as paying or MRR), on `/account/billing` and in the desktop Plan page (next app release).
+
 - **v2.3.0 (2026-12-05, branch `feat/v2.3-pets-billing`, merged to main and released):** includes the `feat/v2.2-site` redesign.
   - **Pet outfits:** `PetOutfit {hoodie, goggles, watch, kicks}` in `shared/pets.ts` (`HOODIE_COLORS`, `defaultOutfit`, `outfitOf`, `cleanOutfit`); drawn in `Bolt.tsx` through `OutfitCtx` (`Hoodie`, `Sleeve`, `Watch`, `Sneaker`, `Goggles`). `outfit` undefined = species default, null = bare. Picker: `OutfitPicker` in `PetRoster.tsx`. Preview: petlab `?outfits`.
   - **Pop out fix:** releasing a pulled pet inside the dock zone re-docked it at once. `trackCursorPetDrag(..., fromNotch)` tracks `leftDock`; pure `dropAction()` in `petDragLogic.ts` decides dock / popOut / stay (tested).

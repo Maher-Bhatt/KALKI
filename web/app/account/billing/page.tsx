@@ -27,9 +27,9 @@ async function Billing() {
         <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
           <Fact label="Plan" value={`KALKI ${PLAN_NAME[a.plan]}`} />
           <Fact label="Status" value={STATE_LABEL[a.state]} />
-          <Fact label="Billing" value={b && a.plan !== "free" ? (b.period === "yearly" ? "Yearly" : "Monthly") : "—"} />
+          <Fact label="Billing" value={a.state === "gift" ? "Gift, no charge" : b && a.plan !== "free" ? (b.period === "yearly" ? "Yearly" : "Monthly") : "—"} />
           <Fact
-            label={a.state === "cancelling" ? "Ends on" : "Next billing date"}
+            label={a.state === "cancelling" || a.state === "gift" ? "Ends on" : "Next billing date"}
             value={b && a.plan !== "free" ? longDate(b.until) : "—"}
           />
         </dl>
@@ -42,7 +42,7 @@ async function Billing() {
           )}
           {canCancel && b && <CancelSubscription planName={PLAN_NAME[a.plan]} until={longDate(b.until)} />}
         </div>
-        {a.plan !== "free" && <ChangeNote a={a} />}
+        {a.plan !== "free" && a.state !== "gift" && <ChangeNote a={a} />}
       </section>
 
       <section id="history" aria-labelledby="history-title" className="pt-8">
@@ -58,6 +58,7 @@ async function Billing() {
 const STATE_LABEL: Record<AccountView["state"], string> = {
   free: "Free",
   active: "Active",
+  gift: "Gift from KALKI",
   cancelling: "Cancelled, active until end of period",
   retrying: "Payment retrying",
   grace: "Payment failed, grace period",

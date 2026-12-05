@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { PlanBadge } from "../PlanBadge";
+import { GiftPlan } from "./GiftPlan";
 
 export interface UserRow {
   id: string;
   email: string;
   name: string;
   plan: "free" | "pro" | "ultra";
-  state: "paid" | "cancelling" | "free" | "lapsed";
+  state: "paid" | "cancelling" | "gift" | "free" | "lapsed";
   period: "monthly" | "yearly" | null;
   until: number | null;
   createdAt: number;
@@ -22,19 +23,20 @@ const SEGMENTS = [
   { id: "all", label: "All" },
   { id: "paid", label: "Paying" },
   { id: "cancelling", label: "Cancelling" },
+  { id: "gift", label: "Gifted" },
   { id: "free", label: "Free" },
   { id: "lapsed", label: "Lapsed" },
 ] as const;
 type Segment = (typeof SEGMENTS)[number]["id"];
 
-const STATE_TEXT: Record<UserRow["state"], string> = { paid: "Renewing", cancelling: "Cancelling", free: "Free", lapsed: "Lapsed" };
+const STATE_TEXT: Record<UserRow["state"], string> = { paid: "Renewing", cancelling: "Cancelling", gift: "Gift", free: "Free", lapsed: "Lapsed" };
 const date = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 export function UsersTable({ rows }: { rows: UserRow[] }) {
   const [segment, setSegment] = useState<Segment>("all");
   const [q, setQ] = useState("");
   const counts = useMemo(() => {
-    const c: Record<Segment, number> = { all: rows.length, paid: 0, cancelling: 0, free: 0, lapsed: 0 };
+    const c: Record<Segment, number> = { all: rows.length, paid: 0, cancelling: 0, gift: 0, free: 0, lapsed: 0 };
     for (const r of rows) c[r.state] += 1;
     return c;
   }, [rows]);
@@ -89,17 +91,18 @@ export function UsersTable({ rows }: { rows: UserRow[] }) {
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-white/[0.07]">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-white/[0.03] text-left text-[11px] uppercase tracking-[0.12em] text-neutral-500">
             <tr>
               <th scope="col" className="px-4 py-3 font-medium">User</th>
               <th scope="col" className="px-4 py-3 font-medium">Plan</th>
               <th scope="col" className="px-4 py-3 font-medium">Status</th>
-              <th scope="col" className="px-4 py-3 font-medium">Paid until</th>
+              <th scope="col" className="px-4 py-3 font-medium">Active until</th>
               <th scope="col" className="px-4 py-3 font-medium">Signed up</th>
               <th scope="col" className="px-4 py-3 font-medium">Last active</th>
               <th scope="col" className="px-4 py-3 text-right font-medium">Messages · 30d</th>
               <th scope="col" className="px-4 py-3 text-right font-medium">Voice · 30d</th>
+              <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.05]">
@@ -116,10 +119,13 @@ export function UsersTable({ rows }: { rows: UserRow[] }) {
                 <td className="px-4 py-3 text-neutral-400">{r.lastActiveDay || (r.lastSignInAt ? `Signed in ${date(r.lastSignInAt)}` : "—")}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.messages30.toLocaleString("en-IN")}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.voice30.toLocaleString("en-IN")}</td>
+                <td className="px-4 py-3 text-right">
+                  <GiftPlan id={r.id} who={r.name || r.email || r.id} gifted={r.state === "gift"} paid={r.state === "paid" || r.state === "cancelling"} />
+                </td>
               </tr>
             ))}
             {!shown.length && (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-neutral-500">No users match.</td></tr>
+              <tr><td colSpan={9} className="px-4 py-10 text-center text-neutral-500">No users match.</td></tr>
             )}
           </tbody>
         </table>
