@@ -92,6 +92,62 @@ export function cancelSubscription(cfg: RazorpayConfig, id: string) {
   return call<RazorpaySubscription>(cfg, "POST", `/subscriptions/${id}/cancel`, { cancel_at_cycle_end: 1 });
 }
 
+/** A Razorpay invoice, as far as KALKI reads it (amounts in the smallest unit: paise or cents). */
+export interface RazorpayInvoice {
+  id: string;
+  subscription_id?: string | null;
+  payment_id?: string | null;
+  status: string;
+  amount: number;
+  amount_paid?: number;
+  currency: string;
+  date?: number | null;
+  paid_at?: number | null;
+  billing_start?: number | null;
+  billing_end?: number | null;
+  customer_details?: { name?: string | null; email?: string | null } | null;
+}
+
+/** One payment row as the account page shows it. Nothing here is secret. */
+export interface PaymentRow {
+  id: string;
+  status: "paid" | "failed" | "pending" | "other";
+  amount: number;
+  currency: string;
+  paidAt: number | null;
+  periodStart: number | null;
+  periodEnd: number | null;
+  paymentId: string;
+}
+
+export function toPaymentRow(inv: RazorpayInvoice): PaymentRow {
+  const s = inv.status === "paid" ? "paid" : inv.status === "expired" || inv.status === "cancelled" ? "failed" : inv.status === "issued" ? "pending" : "other";
+  return {
+    id: inv.id,
+    status: s,
+    amount: (inv.amount_paid || inv.amount || 0) / 100,
+    currency: (inv.currency || "INR").toUpperCase(),
+    paidAt: inv.paid_at ? inv.paid_at * 1000 : null,
+    periodStart: inv.billing_start ? inv.billing_start * 1000 : null,
+    periodEnd: inv.billing_end ? inv.billing_end * 1000 : null,
+    paymentId: inv.payment_id || "",
+  };
+}
+
+/** Every invoice of one subscription (newest first). The caller passes the account's own id. */
+export async function listInvoices(cfg: RazorpayConfig, subscriptionId: string): Promise<RazorpayInvoice[]> {
+  if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId)) return [];
+  const data = await call<{ items?: RazorpayInvoice[] }>(cfg, "GET", `/invoices?subscription_id=${subscriptionId}&count=100`);
+  return (data.items ?? []).sort((a, b) => (b.date ?? 0) - (a.date ?? 0));
+}
+
+/** One invoice, only if it belongs to the given subscription (so nobody can open someone else's). */
+export async function invoiceFor(cfg: RazorpayConfig, subscriptionId: string, invoiceId: string): Promise<RazorpayInvoice | null> {
+  if (!/^inv_[A-Za-z0-9]+$/.test(invoiceId) || !/^sub_[A-Za-z0-9]+$/.test(subscriptionId)) return null;
+  const inv = await call<RazorpayInvoice>(cfg, "GET", `/invoices/${invoiceId}`).catch(() => null);
+  return inv && inv.subscription_id === subscriptionId ? inv : null;
+}
+
 export async function readBilling(userId: string): Promise<Billing | null> {
   const client = await clerkClient();
   const user = await client.users.getUser(userId);

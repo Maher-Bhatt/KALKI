@@ -1,7 +1,24 @@
 import type { NextConfig } from "next";
 
+/**
+ * Security headers for every response. A full script CSP isn't set yet: Clerk and Razorpay
+ * Checkout load their own scripts and frames, so a strict policy needs testing against both
+ * (tracked in docs/upgrade/SECURITY_REMEDIATION_V2_1.md). frame-ancestors stops clickjacking now.
+ */
+const SECURITY_HEADERS = [
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

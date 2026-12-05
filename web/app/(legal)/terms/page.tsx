@@ -4,7 +4,7 @@ import { LEGAL } from "@/lib/legal";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
 export const metadata: Metadata = {
-  title: "Terms & Conditions · KALKI",
+  title: "Terms & Conditions",
   description: "The terms for using KALKI and its paid plans.",
 };
 
@@ -32,7 +32,7 @@ export default function TermsPage() {
 
       <Section title="Paid plans">
         <List items={[
-          "Pro and Ultra are subscriptions, billed monthly or yearly in advance through Razorpay. Prices in India include GST; outside India they are in US dollars.",
+          "Pro and Ultra are subscriptions, billed monthly or yearly in advance through Razorpay. Prices in India are in rupees; outside India they are in US dollars. The price shown at checkout is the full amount charged, with nothing added on top.",
           "They renew automatically until you cancel. You can cancel any time from the plans page; you keep the plan until the end of the period you paid for.",
           "If a renewal payment fails, we keep your plan for a few days while it's retried, then move you to Free.",
           <>Refunds are covered by the <Link href="/refunds" className="text-orange-300 underline-offset-4 hover:underline">Cancellation & Refunds policy</Link>.</>,

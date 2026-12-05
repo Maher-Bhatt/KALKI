@@ -3,7 +3,7 @@ import { LEGAL } from "@/lib/legal";
 import { LegalPage, Mail, Section } from "../LegalPage";
 
 export const metadata: Metadata = {
-  title: "Contact · KALKI",
+  title: "Contact",
   description: "How to reach the people behind KALKI.",
 };
 
