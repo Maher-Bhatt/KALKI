@@ -1,5 +1,6 @@
 /** Types for what the preload script exposes, and small helpers over it. */
 import type { PetProfile } from '../../../shared/pets'
+import type { PaletteId, ThemeMode } from '../../../shared/theme'
 
 export interface SidecarState {
   phase: 'starting' | 'ready' | 'failed' | 'stopped'
@@ -78,8 +79,8 @@ export interface Prefs {
   wakeWordEnabled: boolean
   keepMicWarm?: boolean
   screenGuidePointer?: boolean
-  theme: 'dark' | 'light' | 'system'
-  palette?: '' | 'graphite' | 'midnight' | 'forest' | 'oled' | 'aurora'
+  theme: ThemeMode
+  palette?: PaletteId
   lowEndMode?: boolean
   disableGpu?: boolean
   crashReporting: boolean

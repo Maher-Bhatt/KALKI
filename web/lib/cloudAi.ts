@@ -49,6 +49,11 @@ function markFailure(provider: string, model: string, key: string, status: numbe
     badUntil.set(slotId(provider, model, key), now + 15 * 60_000);
     return;
   }
+  if (status === 400) {
+    // Model rejected schema/tools (e.g., 8B tool_use_failed); cool down this model slot briefly so failover picks the next one cleanly.
+    badUntil.set(slotId(provider, model, key), now + 60_000);
+    return;
+  }
   if (status === 429 || status >= 500) {
     const retrySec = Number(retryAfterHdr);
     const ms = Number.isFinite(retrySec) && retrySec > 0 ? Math.min(120_000, retrySec * 1000) : status === 429 ? 45_000 : 12_000;
@@ -107,11 +112,14 @@ export function cloudAiConfigured(): boolean {
   );
 }
 
-function candidates(fast: boolean): Candidate[] {
+function candidates(fast: boolean, hasTools = false): Candidate[] {
   const out: Candidate[] = [];
+  // Tool-calling & multi-turn conversations choke small 8B models quickly; keep 70B/20B ahead whenever tools are active.
   const groqModels = fast
-    ? ["llama-3.1-8b-instant", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile"]
-    : ["llama-3.3-70b-versatile", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"];
+    ? (hasTools
+        ? ["llama-3.3-70b-versatile", "openai/gpt-oss-20b", "qwen/qwen3-32b", "llama-3.1-8b-instant"]
+        : ["llama-3.1-8b-instant", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "qwen/qwen3-32b"])
+    : ["llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"];
   const rGroq = rotated(groqKeys());
   for (const model of groqModels) {
     for (const key of rGroq) {
@@ -126,7 +134,7 @@ function candidates(fast: boolean): Candidate[] {
     }
   }
 
-  const cerebrasModels = fast ? ["llama3.1-8b", "llama-3.3-70b"] : ["llama-3.3-70b", "llama3.1-8b"];
+  const cerebrasModels = fast && !hasTools ? ["llama3.1-8b", "llama-3.3-70b"] : ["llama-3.3-70b", "llama3.1-8b"];
   const rCerebras = rotated(cerebrasKeys());
   for (const model of cerebrasModels) {
     for (const key of rCerebras) {
@@ -413,7 +421,8 @@ export async function startCloudChatStream(
     onDone?: (tokensUsed: number) => Promise<void> | void;
   },
 ): Promise<{ model: string; stream: ReadableStream<Uint8Array> } | null> {
-  const list = candidates(!!opts.fast);
+  const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
+  const list = candidates(!!opts.fast, hasTools);
   if (list.length === 0) return null;
 
   const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
@@ -424,7 +433,7 @@ export async function startCloudChatStream(
 
   for (const cand of list) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25_000);
+    const timeout = setTimeout(() => controller.abort(), opts.fast ? 12_000 : 22_000);
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
       const useGeminiNative = cand.provider === "gemini" && savageMode;
@@ -480,8 +489,8 @@ export async function startCloudChatStream(
       let upstreamDone = false;
       let reportedTokens: number | undefined;
 
-      // Read until we get our first real token or tool call so provider failovers stay invisible.
-      while (!firstToken && firstTools.length === 0 && !upstreamDone) {
+      // Read until we get real non-whitespace content or tool calls so silent/whitespace completions fail over cleanly.
+      while (!firstToken.trim() && firstTools.length === 0 && !upstreamDone) {
         const { value, done } = await reader.read();
         if (done) {
           upstreamDone = true;
@@ -500,7 +509,8 @@ export async function startCloudChatStream(
         }
       }
 
-      if (!firstToken && firstTools.length === 0) {
+      if (!firstToken.trim() && firstTools.length === 0) {
+        markFailure(cand.provider, cand.model, cand.key, 502, null);
         clearTimeout(timeout);
         await reader.cancel().catch(() => {});
         continue;

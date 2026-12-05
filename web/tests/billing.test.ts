@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 import {
-  applySubscription, cleanBilling, currencyFor, effectivePlan, PRICES, GRACE_MS, subscriptionOwner,
+  applySubscription, buildSubscriptionSummary, cleanBilling, currencyFor, effectivePlan, PRICES, GRACE_MS, subscriptionOwner,
   verifyRazorpayCheckout, verifyRazorpayWebhook, type Billing, type PlanIdMap,
 } from "../lib/billing/core.ts";
 
@@ -94,4 +94,32 @@ test("India pays in rupees, everyone else in dollars, same plans everywhere", ()
   assert.equal(PRICES.USD.pro.monthly, 6.99);
   assert.equal(PRICES.USD.ultra.monthly, 24.99);
   assert.deepEqual(Object.keys(PRICES.INR), Object.keys(PRICES.USD));
+});
+
+test("buildSubscriptionSummary computes monthsPaid, totalPaid, dates and payment history accurately", () => {
+  const b = applySubscription(null, sub({ paid_count: 3, total_count: 120, start_at: S(NOW - 60 * DAY) }), IDS, NOW, NOW)!;
+  const summary = buildSubscriptionSummary(b, {
+    paidCount: 3,
+    totalCount: 120,
+    startedAt: NOW - 60 * DAY,
+    currentStart: NOW - 1 * DAY,
+    invoices: [
+      { id: "inv_3", status: "paid", amount: 299, currency: "INR", paidAt: NOW - 1 * DAY, periodStart: NOW - 1 * DAY, periodEnd: NOW + 29 * DAY, paymentId: "pay_3" },
+      { id: "inv_2", status: "paid", amount: 299, currency: "INR", paidAt: NOW - 31 * DAY, periodStart: NOW - 31 * DAY, periodEnd: NOW - 1 * DAY, paymentId: "pay_2" },
+      { id: "inv_1", status: "paid", amount: 299, currency: "INR", paidAt: NOW - 60 * DAY, periodStart: NOW - 60 * DAY, periodEnd: NOW - 31 * DAY, paymentId: "pay_1" },
+    ],
+  })!;
+  assert.equal(summary.monthsPaid, 3);
+  assert.equal(summary.paidCycles, 3);
+  assert.equal(summary.totalCycles, 120);
+  assert.equal(summary.planAmount, 299);
+  assert.equal(summary.totalPaid, 897);
+  assert.equal(summary.startedAt, NOW - 60 * DAY);
+  assert.equal(summary.payments.length, 3);
+
+  const yearly = applySubscription(null, sub({ id: "sub_Y1", plan_id: "plan_ultra_y", paid_count: 2 }), IDS, NOW, NOW)!;
+  const yearlySummary = buildSubscriptionSummary(yearly, { paidCount: 2 })!;
+  assert.equal(yearlySummary.monthsPaid, 24);
+  assert.equal(yearlySummary.currency, "USD");
+  assert.equal(yearlySummary.totalPaid, 499.98);
 });

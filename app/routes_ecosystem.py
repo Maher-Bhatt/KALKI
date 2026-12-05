@@ -534,7 +534,7 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         if isinstance(quota, dict) and quota.get("plan") in ("free", "pro", "ultra"):
             plan = quota["plan"]
             plan_source = "cloud"
-        defaults = {"free": (40, 20), "pro": (400, 200), "ultra": (1500, 800)}[plan]
+        defaults = {"free": (40, 20, 100_000), "pro": (400, 200, 1_000_000), "ultra": (1500, 800, 4_000_000)}[plan]
         q = quota if isinstance(quota, dict) else {}
         return JSONResponse({
             "ok": True,
@@ -544,10 +544,12 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
             "limits": {
                 "dailyMessages": int(q.get("messagesLimit") or defaults[0]),
                 "dailyVoiceTurns": int(q.get("voiceLimit") or defaults[1]),
+                "dailyTokens": int(q.get("tokensLimit") or defaults[2]),
             },
             "usage": {
                 "messagesToday": int(q.get("messagesUsed") or 0),
                 "voiceToday": int(q.get("voiceUsed") or 0),
+                "tokensToday": int(q.get("tokensUsed") or 0),
                 "resetsAt": q.get("resetsAt") or "",
             },
             "billing": cloud.get("billing") if isinstance(cloud, dict) else None,

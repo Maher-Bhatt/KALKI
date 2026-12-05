@@ -3,6 +3,7 @@ import { cloudAiConfigured } from "@/lib/cloudAi";
 import { getQuota } from "@/lib/quota";
 import { billingOf } from "@/lib/plans";
 import { effectivePlan } from "@/lib/billing/core";
+import { fetchSubscriptionSummary } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
 
 export async function GET(request: Request) {
@@ -15,13 +16,16 @@ export async function GET(request: Request) {
   if (limited) return limited;
 
   try {
-    const quota = await getQuota(userId, plan);
+    const [quota, billingSummary] = await Promise.all([
+      getQuota(userId, plan),
+      fetchSubscriptionSummary(billing),
+    ]);
     return Response.json(
       {
         ok: true,
         configured: cloudAiConfigured(),
         quota,
-        billing: billing && { plan: billing.plan, period: billing.period, status: billing.status, until: billing.until },
+        billing: billingSummary,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

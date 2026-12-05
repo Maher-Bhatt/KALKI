@@ -101,6 +101,42 @@ export interface Billing {
   subscriptionId: string;
   /** Time of the newest event applied (ms), so an older, replayed or out-of-order event can't win. */
   eventAt: number;
+  /** First verified activation timestamp (ms since epoch), when recorded. */
+  startedAt?: number;
+  /** Total paid cycles observed on the subscription, when recorded. */
+  cyclesPaid?: number;
+  /** Plan currency (INR or USD), when recorded. */
+  currency?: Currency;
+}
+
+export interface SubscriptionPaymentSummary {
+  id: string;
+  status: "paid" | "failed" | "pending" | "other";
+  amount: number;
+  currency: string;
+  paidAt: number | null;
+  periodStart: number | null;
+  periodEnd: number | null;
+  paymentId: string;
+}
+
+export interface SubscriptionSummary {
+  plan: PaidPlan;
+  period: Period;
+  status: BillingStatus;
+  provider: "razorpay" | "manual";
+  subscriptionId: string;
+  until: number;
+  startedAt: number | null;
+  currentPeriodStart: number | null;
+  chargeAt: number | null;
+  paidCycles: number;
+  monthsPaid: number;
+  totalCycles: number | null;
+  currency: Currency;
+  planAmount: number;
+  totalPaid: number;
+  payments: SubscriptionPaymentSummary[];
 }
 
 /** A failed renewal keeps the plan this long past the paid-through time while the card is retried. */
@@ -115,7 +151,7 @@ export function cleanBilling(value: unknown): Billing | null {
   if (!isPaidPlan(v.plan) || !isPeriod(v.period) || !STATUSES.has(v.status as BillingStatus)) return null;
   if (typeof v.until !== "number" || !Number.isFinite(v.until)) return null;
   if (v.provider !== "razorpay" && v.provider !== "manual") return null;
-  return {
+  const out: Billing = {
     plan: v.plan,
     period: v.period,
     status: v.status as BillingStatus,
@@ -124,6 +160,16 @@ export function cleanBilling(value: unknown): Billing | null {
     subscriptionId: typeof v.subscriptionId === "string" ? v.subscriptionId.slice(0, 64) : "",
     eventAt: typeof v.eventAt === "number" && Number.isFinite(v.eventAt) ? v.eventAt : 0,
   };
+  if (typeof v.startedAt === "number" && Number.isFinite(v.startedAt) && v.startedAt > 0) {
+    out.startedAt = v.startedAt;
+  }
+  if (typeof v.cyclesPaid === "number" && Number.isInteger(v.cyclesPaid) && v.cyclesPaid >= 0) {
+    out.cyclesPaid = v.cyclesPaid;
+  }
+  if (isCurrency(v.currency)) {
+    out.currency = v.currency;
+  }
+  return out;
 }
 
 /** The plan the account gets right now. */
@@ -157,8 +203,14 @@ export interface RazorpaySubscription {
   id: string;
   plan_id: string;
   status: string;
+  start_at?: number | null;
+  created_at?: number | null;
+  current_start?: number | null;
   current_end?: number | null;
+  charge_at?: number | null;
   ended_at?: number | null;
+  paid_count?: number | null;
+  total_count?: number | null;
   notes?: Record<string, unknown> | unknown[] | null;
 }
 
@@ -214,5 +266,102 @@ export function applySubscription(
   if (status === "active" && until <= now) return current;
   // A new subscription doesn't replace a different one that's still paid for, unless it's being bought now.
   if (current && !sameSub && status !== "active" && effectivePlan(current, now) !== "free") return current;
-  return { plan: meta.plan, period: meta.period, status, until, provider: "razorpay", subscriptionId: sub.id, eventAt };
+  const subStartMs = sub.start_at ? sub.start_at * 1000 : sub.created_at ? sub.created_at * 1000 : sub.current_start ? sub.current_start * 1000 : 0;
+  const startedAt = (sameSub && current?.startedAt) || (subStartMs > 0 ? subStartMs : now);
+  const cyclesPaid = typeof sub.paid_count === "number" && Number.isFinite(sub.paid_count) && sub.paid_count > 0
+    ? Math.floor(sub.paid_count)
+    : (sameSub && typeof current?.cyclesPaid === "number" ? current.cyclesPaid : 1);
+  return {
+    plan: meta.plan,
+    period: meta.period,
+    status,
+    until,
+    provider: "razorpay",
+    subscriptionId: sub.id,
+    eventAt,
+    startedAt,
+    cyclesPaid,
+    currency: meta.currency,
+  };
+}
+
+/** Build a complete desktop-ready subscription summary from stored billing + optional live Razorpay data. */
+export function buildSubscriptionSummary(
+  billing: Billing | null,
+  opts?: {
+    paidCount?: number | null;
+    totalCount?: number | null;
+    startedAt?: number | null;
+    currentStart?: number | null;
+    chargeAt?: number | null;
+    currency?: Currency | null;
+    invoices?: SubscriptionPaymentSummary[];
+  },
+): SubscriptionSummary | null {
+  if (!billing) return null;
+  const invoices = Array.isArray(opts?.invoices) ? opts.invoices.slice(0, 8) : [];
+  const paidInvoices = invoices.filter((r) => r.status === "paid");
+  const paidCycles =
+    paidInvoices.length > 0
+      ? paidInvoices.length
+      : typeof opts?.paidCount === "number" && Number.isFinite(opts.paidCount) && opts.paidCount > 0
+        ? Math.floor(opts.paidCount)
+        : typeof billing.cyclesPaid === "number" && billing.cyclesPaid > 0
+          ? billing.cyclesPaid
+          : billing.status === "halted"
+            ? 0
+            : 1;
+  const monthsPaid = billing.period === "yearly" ? paidCycles * 12 : paidCycles;
+  const invCurr = paidInvoices[0]?.currency?.toUpperCase();
+  const currency: Currency = isCurrency(invCurr)
+    ? invCurr
+    : isCurrency(opts?.currency)
+      ? opts.currency
+      : billing.currency ?? "INR";
+  const catalogPrice = PRICES[currency][billing.plan][billing.period];
+  const latestPaidAmount = paidInvoices[0]?.amount;
+  const planAmount = typeof latestPaidAmount === "number" && latestPaidAmount > 0 ? latestPaidAmount : catalogPrice;
+  const totalPaid = paidInvoices.length > 0
+    ? Number(paidInvoices.reduce((acc, r) => acc + (Number.isFinite(r.amount) ? r.amount : 0), 0).toFixed(2))
+    : Number((paidCycles * planAmount).toFixed(2));
+  const invoiceStarts = paidInvoices
+    .map((r) => r.periodStart ?? r.paidAt)
+    .filter((n): n is number => typeof n === "number" && n > 0);
+  const startedAt =
+    (invoiceStarts.length > 0 ? Math.min(...invoiceStarts) : null) ??
+    (opts?.startedAt && opts.startedAt > 0 ? opts.startedAt : null) ??
+    billing.startedAt ??
+    (billing.eventAt > 0 ? billing.eventAt : null);
+  const currentPeriodStart =
+    paidInvoices[0]?.periodStart ??
+    (opts?.currentStart && opts.currentStart > 0 ? opts.currentStart : null);
+  const totalCycles =
+    typeof opts?.totalCount === "number" && Number.isFinite(opts.totalCount) && opts.totalCount > 0
+      ? Math.floor(opts.totalCount)
+      : null;
+  const chargeAt =
+    opts?.chargeAt && opts.chargeAt > 0
+      ? opts.chargeAt
+      : billing.status === "active"
+        ? billing.until
+        : null;
+
+  return {
+    plan: billing.plan,
+    period: billing.period,
+    status: billing.status,
+    provider: billing.provider,
+    subscriptionId: billing.subscriptionId,
+    until: billing.until,
+    startedAt,
+    currentPeriodStart,
+    chargeAt,
+    paidCycles,
+    monthsPaid,
+    totalCycles,
+    currency,
+    planAmount,
+    totalPaid,
+    payments: invoices,
+  };
 }

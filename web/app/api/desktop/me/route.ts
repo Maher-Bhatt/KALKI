@@ -17,8 +17,9 @@ export async function GET(request: Request) {
     const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0];
     const meta = user.privateMetadata as Record<string, unknown>;
+    const billing = cleanBilling(meta?.kalkiBilling);
     // The plan comes from billing (written only after a verified payment), never from the profile.
-    const profile = { ...cleanProfile(meta?.kalki), plan: effectivePlan(cleanBilling(meta?.kalkiBilling)) };
+    const profile = { ...cleanProfile(meta?.kalki), plan: effectivePlan(billing) };
     void upsertUserProfile({ userId, email, displayName: name }, profile).catch(() => undefined);
     return Response.json(
       {
@@ -28,6 +29,16 @@ export async function GET(request: Request) {
         email,
         imageUrl: user.imageUrl,
         profile,
+        billing: billing && {
+          plan: billing.plan,
+          period: billing.period,
+          status: billing.status,
+          until: billing.until,
+          startedAt: billing.startedAt ?? null,
+          cyclesPaid: billing.cyclesPaid ?? null,
+          currency: billing.currency ?? null,
+          provider: billing.provider,
+        },
       },
       { headers: { "Cache-Control": "no-store" } },
     );
