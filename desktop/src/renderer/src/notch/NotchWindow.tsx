@@ -1399,7 +1399,7 @@ export function NotchWindow() {
                 title="Drag companion out"
                 aria-label="Drag companion out of the notch"
                 className="notch-dock-pet flex items-center gap-1.5 px-2">
-                {!open && <Bolt pose="sleep" size={24} headOnly paused skin={pet.skin} />}
+                {!open && <Bolt pose="sleep" size={24} headOnly paused species={pet.species} />}
                 <span className="font-mono text-[9.5px] tracking-wider text-[#ffe6bf]/85">{pet.name} · drag out</span>
               </button>
             ) : showMediaPill && media ? (
@@ -1466,7 +1466,7 @@ export function NotchWindow() {
               {docked && open && (
                 <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
                   title="Drag companion out" className="flex h-6 items-center gap-1 overflow-hidden rounded-full bg-[#f3b968]/16 pl-1 pr-2 text-[10px] font-medium text-[#ffe6bf] hover:bg-[#f3b968]/26">
-                  <Bolt pose="sleep" size={20} headOnly paused skin={pet.skin} />Pop out
+                  <Bolt pose="sleep" size={20} headOnly paused species={pet.species} />Pop out
                 </button>
               )}
               <div className="ml-auto flex items-center gap-1">

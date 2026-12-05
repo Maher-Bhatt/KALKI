@@ -777,7 +777,7 @@ export function PetWindow() {
             : compStyle === 'futuristic'
               ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#38bdf8'} />
               : <Bolt pose={cinemaQuiet && !voiceActive && !dragging.current ? 'watch-movie' : pose} mouth={mouth} tilt={tilt} facing={facing} size={176} paused={paused}
-                  eyeColor={compStyle === 'custom' ? prefs?.companionAccentColor || '#62f3ff' : undefined} skin={pet.skin} />}
+                  eyeColor={compStyle === 'custom' ? prefs?.companionAccentColor || '#62f3ff' : undefined} species={pet.species} />}
         </div>
       )}
     </div>

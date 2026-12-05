@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PLAN_LABEL } from '../../../shared/entitlement'
-import { PET_SKINS, petLimit, petsForPlan, rosterOf, skinAllowed, skinOf, type PetProfile } from '../../../shared/pets'
+import { PET_SPECIES, petLimit, petsForPlan, rosterOf, speciesAllowed, speciesOf, type PetProfile } from '../../../shared/pets'
 import { Bolt } from '../pet/Bolt'
 
 interface Props {
@@ -17,7 +17,10 @@ const newId = (taken: Set<string>): string => {
   for (let i = 2; i < 100; i++) if (!taken.has(`pet-${i}`)) return `pet-${i}`
   return `pet-${Date.now().toString(36)}`
 }
-const SUGGESTED = ['Pixel', 'Nova', 'Echo', 'Sprocket', 'Juno']
+const SUGGESTED: Record<string, string[]> = {
+  bolt: ['Bolt', 'Sprocket', 'Pixel'], cat: ['Mochi', 'Luna', 'Biscuit'], dog: ['Buddy', 'Coco', 'Max'],
+  fox: ['Ember', 'Rusty', 'Kit'], bunny: ['Clover', 'Snow', 'Pip'], panda: ['Bao', 'Momo', 'Dumpling'],
+}
 
 /** Settings > Companion: the pets you keep, which one is out, their names and looks. */
 export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props) {
@@ -28,12 +31,12 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
   const [names, setNames] = useState<Record<string, string>>({})
   useEffect(() => setNames({}), [pets])
 
-  // A look the plan no longer includes shows as Classic; write the stored look back so it isn't lost.
+  // An animal the plan no longer includes shows as Bolt; write the stored one back so it isn't lost.
   const stored = new Map(all.map((p) => [p.id, p]))
   const write = (list: PetProfile[], message: string, nextActive?: string) => {
     const keep = list.map((p) => {
       const old = stored.get(p.id)
-      return old && p.skin === 'classic' && !skinAllowed(old.skin, plan) ? { ...p, skin: old.skin } : p
+      return old && p.species === 'bolt' && !speciesAllowed(old.species, plan) ? { ...p, species: old.species } : p
     })
     return save({ pets: keep.concat(all.slice(shown.length)), ...(nextActive ? { activePet: nextActive } : {}) }, message)
   }
@@ -44,8 +47,10 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
       return
     }
     const id = newId(new Set(all.map((p) => p.id)))
-    const name = SUGGESTED.find((n) => !all.some((p) => p.name === n)) ?? 'Bolt'
-    void write([...shown, { id, name, skin: 'classic' }], `${name} joined`)
+    // Start with an animal the plan includes that you don't have yet.
+    const species = PET_SPECIES.find((s) => speciesAllowed(s.id, plan) && !shown.some((p) => p.species === s.id))?.id ?? 'bolt'
+    const name = SUGGESTED[species].find((n) => !all.some((p) => p.name === n)) ?? speciesOf(species).name
+    void write([...shown, { id, name, species }], `${name} joined`)
   }
 
   return (
@@ -53,9 +58,9 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
       <div className="flex items-baseline justify-between gap-3">
         <div>
           <div className="text-[13px] font-medium text-text">Your pets</div>
-          <p className="text-[11.5px] text-mut">One is out on your desktop at a time. Free keeps 1, Pro 3, Ultra 6.</p>
+          <p className="text-[11.5px] text-mut">One is out on your desktop at a time. Free: Bolt. Pro: 3 pets, adds the cat and dog. Ultra: 6 pets, adds the fox, bunny and panda.</p>
         </div>
-        <span className="font-mono text-[11px] tabular-nums text-t2">{shown.length} / {limit}</span>
+        <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-t2">{shown.length} / {limit}</span>
       </div>
       <ul className="grid gap-2 sm:grid-cols-2" aria-label="Your pets">
         {shown.map((p) => {
@@ -64,7 +69,7 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
           return (
             <li key={p.id} className={`rounded-xl border p-3 transition-colors ${isActive ? 'border-fil/60 bg-fil/[0.06]' : 'border-line bg-inset'}`}>
               <div className="flex items-center gap-3">
-                <Bolt pose={isActive ? 'wave' : 'idle'} size={56} headOnly paused={!isActive} skin={p.skin} />
+                <Bolt pose={isActive ? 'wave' : 'idle'} size={56} headOnly paused={!isActive} species={p.species} />
                 <div className="min-w-0 flex-1">
                   <input
                     aria-label={`Name of ${p.name}`}
@@ -98,26 +103,29 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
                   </div>
                 </div>
               </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Look for ${p.name}`}>
-                {PET_SKINS.map((s) => {
-                  const allowed = skinAllowed(s.id, plan)
-                  const on = skinOf(p.skin).id === s.id
-                  const tier = s.plan === 'free' ? '' : PLAN_LABEL[s.plan]
+              <div className="mt-3 grid grid-cols-6 gap-1.5" role="radiogroup" aria-label={`Animal for ${p.name}`}>
+                {PET_SPECIES.map((sp) => {
+                  const allowed = speciesAllowed(sp.id, plan)
+                  const on = speciesOf(p.species).id === sp.id
+                  const tier = sp.plan === 'free' ? '' : PLAN_LABEL[sp.plan]
                   return (
                     <button
-                      key={s.id}
+                      key={sp.id}
                       type="button"
                       role="radio"
                       aria-checked={on}
-                      aria-label={allowed ? s.name : `${s.name}, included with ${tier}`}
-                      title={allowed ? s.name : `${s.name}: included with ${tier}`}
+                      aria-label={allowed ? sp.name : `${sp.name}, included with ${tier}`}
+                      title={allowed ? sp.name : `${sp.name}: included with ${tier}`}
                       onClick={() => {
-                        if (!allowed) { flash(`The ${s.name} look is included with ${tier}. See Plan to upgrade.`); return }
-                        if (!on) void write(shown.map((x) => (x.id === p.id ? { ...x, skin: s.id } : x)), `${p.name}: ${s.name}`)
+                        if (!allowed) { flash(`The ${sp.name} comes with ${tier}. See Plan to upgrade.`); return }
+                        if (!on) void write(shown.map((x) => (x.id === p.id ? { ...x, species: sp.id } : x)), `${p.name} is now a ${sp.name.toLowerCase()}`)
                       }}
-                      className={`relative size-6 rounded-full ring-offset-2 ring-offset-[var(--color-inset,transparent)] transition ${on ? 'ring-2 ring-fil' : 'ring-1 ring-white/15 hover:ring-white/40'} ${allowed ? '' : 'opacity-45'}`}
-                      style={{ background: `linear-gradient(135deg, ${s.shell} 0 55%, ${s.accent} 55% 100%)` }}
-                    />
+                      className={`kl-btn-press relative flex flex-col items-center rounded-lg border pb-1 pt-1.5 transition-colors ${on ? 'border-fil/70 bg-fil/10' : 'border-line hover:border-lst'}`}
+                    >
+                      <span className={allowed ? '' : 'opacity-40 grayscale'}><Bolt pose="idle" size={30} headOnly paused species={sp.id} /></span>
+                      <span className="mt-0.5 text-[10px] text-t2">{sp.name}</span>
+                      {!allowed && <span className="absolute -right-1 -top-1.5 rounded bg-fil px-1 font-mono text-[8.5px] font-semibold uppercase text-on-fil">{tier}</span>}
+                    </button>
                   )
                 })}
               </div>

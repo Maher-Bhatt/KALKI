@@ -378,3 +378,11 @@ body {
   --color-ls: rgba(225, 210, 255, 0.06); --color-lst: rgba(225, 210, 255, 0.16);
   --color-text: #f3effa; --color-t2: #d8d1e6; --color-mut: #a39bb5; --color-faint: #7b738c;
 }
+
+/* Settings search: show only rows that match; hide blocks and groups left with none. */
+.kl-set-searching .kl-set-group > :not(h2):not(:has(.kl-set-row)):not(.kl-set-row) { display: none; }
+.kl-set-searching .kl-set-group:not(:has(.kl-set-row)) { display: none; }
+.kl-set-searching .kl-set-row { animation: kl-set-hit 220ms var(--ease-out, ease-out); }
+@keyframes kl-set-hit { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .kl-set-searching .kl-set-row { animation: none; } }
+.kl-set-searching > div > :not(.kl-set-group):not(:has(.kl-set-row)):not(.kl-set-row) { display: none; }
