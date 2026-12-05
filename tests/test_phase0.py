@@ -1275,13 +1275,13 @@ class NoProvider(unittest.TestCase):
 
     def test_stream_explains_what_to_do(self):
         reply = "".join(_real_ask_ai_stream(self.messages))
-        self.assertIn("Settings", reply)
-        self.assertIn("Ollama", reply)
+        self.assertIn("Sign in", reply)
+        self.assertNotIn("API key", reply)  # users never add their own keys
 
     def test_plain_reply_explains_what_to_do(self):
         with self.assertRaises(RuntimeError) as caught:
             _real_ask_ai(self.messages)
-        self.assertIn("Settings", str(caught.exception))
+        self.assertIn("Sign in", str(caught.exception))
         self.assertNotIn("DeepSeek", str(caught.exception))
 
     def test_g4f_is_gone(self):

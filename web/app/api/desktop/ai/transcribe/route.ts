@@ -1,7 +1,7 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudTranscribe, groqKeys } from "@/lib/cloudAi";
 import { consumeQuota, refundQuota, todayKey } from "@/lib/quota";
-import { planOf } from "@/lib/plans";
+import { limitMessage, planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   if (!quota.ok) {
     return Response.json(
       {
-        error: `You've reached today's ${plan === "pro" ? "Pro" : "free"} voice limit (${quota.quota.voiceLimit} turns). Add your own Groq key in Settings, or come back tomorrow.`,
+        error: limitMessage(plan, quota.quota.voiceLimit, "voice turns"),
         code: "QUOTA_EXCEEDED",
         quota: quota.quota,
       },

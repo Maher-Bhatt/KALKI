@@ -20,12 +20,13 @@ export interface Fix {
 }
 
 /** Words that mark a reply as a failure; a fix is only offered when one of these is present. */
-const FAILED = /\b(couldn'?t|could not|can'?t|cannot|unable|isn'?t|aren'?t|not (?:configured|connected|set|available|found|reachable)|no (?:ai|api key|provider|internet|connection|bluetooth radio|active)|failed|missing|disabled|unavailable|offline|blocked|busy|denied|requires|need(?:s)? (?:a|an|to))\b/i
+const FAILED = /\b(used today'?s|limit reached|couldn'?t|could not|can'?t|cannot|unable|isn'?t|aren'?t|not (?:configured|connected|set|available|found|reachable)|no (?:ai|api key|provider|internet|connection|bluetooth radio|active)|failed|missing|disabled|unavailable|offline|blocked|busy|denied|requires|need(?:s)? (?:a|an|to))\b/i
 
 const RULES: Array<{ test: RegExp; fix: Fix }> = [
   // A turned-off skill is fixed by turning it on, whatever it's for.
   { test: /\bskill\b.*\bdisabled\b/i, fix: { label: 'Turn the skill on', action: { kind: 'route', route: 'settings' } } },
-  { test: /\b(api key|ai provider|no ai could answer|free groq|gemini api key|openai api key|anthropic api key)\b/i, fix: { label: 'Add an AI key', action: { kind: 'route', route: 'integrations' } } },
+  { test: /\bused today'?s\b|\blimit reached\b/i, fix: { label: 'See plans', action: { kind: 'route', route: 'plan' } } },
+  { test: /\b(api key|ai provider|no ai could answer|free groq|gemini api key|openai api key|anthropic api key|kalki cloud)\b/i, fix: { label: 'Open account', action: { kind: 'route', route: 'plan' } } },
   { test: /\b(calendar|google oauth|ical|\.ics)\b/i, fix: { label: 'Connect calendar', action: { kind: 'route', route: 'integrations' } } },
   { test: /\b(spotify)\b/i, fix: { label: 'Connect Spotify', action: { kind: 'route', route: 'integrations' } } },
   { test: /\b(e-?mail|imap|gmail)\b/i, fix: { label: 'Set up email', action: { kind: 'route', route: 'integrations' } } },

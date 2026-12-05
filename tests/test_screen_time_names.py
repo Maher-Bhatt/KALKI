@@ -53,3 +53,15 @@ def test_store_apps_resolve_to_the_real_app():
     got = productivity.resolve_uwp_exe(1, 500, enum_children, pids.get, names.__getitem__)
     assert got == "Netflix.exe"
     assert productivity.resolve_uwp_exe(1, 500, lambda h, cb, e: None, pids.get, names.__getitem__) is None
+
+
+def test_daily_summary_uses_real_names_and_categories():
+    yesterday = "2026-12-04"
+    data = {yesterday: {
+        "categories": {"Other": 3000, "Browsing": 2400},
+        "category_apps": {"Other": {"claude.exe": 3000}, "Browsing": {"msedge.exe": 2400}},
+    }}
+    with mock.patch.object(productivity, "_load_data", return_value=data):
+        text = productivity.get_daily_summary()
+    assert "msedge" not in text and "Microsoft Edge" in text
+    assert "ai assistants" in text and "other" not in text

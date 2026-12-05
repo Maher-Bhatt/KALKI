@@ -162,7 +162,7 @@ SCHEMA: Dict[str, Spec] = {
     "TTS_VOICE": Spec(_text(100), "en-US-AndrewNeural"),
     "TTS_SAPI_VOICE": Spec(_choice("david", "zira"), "david"),
     "TTS_EMOTIONS": Spec(_bool, True),
-    "ACCOUNT_PLAN": Spec(_choice("free", "pro"), "free"),
+    "ACCOUNT_PLAN": Spec(_choice("free", "pro", "ultra"), "free"),
     "ONBOARDING_SOURCE": Spec(_text(80), ""),
     "ONBOARDING_FOCUS": Spec(_text(40), ""),
     "TTS_RATE": Spec(_SIGNED_PERCENT, "+0%"),

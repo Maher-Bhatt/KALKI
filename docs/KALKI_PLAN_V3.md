@@ -39,66 +39,70 @@ Status key: **Done** (shipped on `feat/pro-phase-1`), **Next** (the order we bui
 
 ---
 
-## 1. Plans and pricing (Owner: confirm the numbers)
+## 1. Plans and pricing (Done in code, 2026-12-05)
 
-All local features stay free forever: notch, Bolt, music control, screen time, undo, timers,
-offline voice commands, clipboard, file shelf. The cloud is the part that costs money, so that's
-what the plans limit.
+Owner decision: three plans, no "bring your own key" (the AI key fields are gone from Settings;
+the cloud is how everyone gets AI). Local features stay free forever: notch, Bolt, music control,
+screen time, undo, timers, offline voice commands, clipboard, file shelf.
 
-| | **Free** | **Pro** | **Bring your own key** |
+| | **Free** | **Pro** | **Ultra** |
 |---|---|---|---|
-| Price (proposal) | ₹0 | ₹299/month or ₹2,499/year (about $4.99 / $39 abroad) | ₹0 |
-| Cloud AI messages a day | 60 | 1,000 (fair use) | Unlimited, on your key |
-| Voice turns a day (cloud STT/TTS) | 40 | 600 | Unlimited, on your key |
-| Voices | Free neural voices | Premium voices (ElevenLabs / OpenAI) | Whatever key you add |
-| Screen understanding (vision) | Counts as messages | Yes | Yes |
-| Chat and memory sync across PCs | Chats only | Chats and memories | Chats only |
-| Research mode, longer replies | Limited | Yes | Yes |
-| Early features | No | Yes | No |
+| Price | ₹0 | ₹299/month or ₹2,999/year | ₹799/month or ₹7,999/year |
+| Cloud AI messages a day | 40 | 400 | 1,500 |
+| Voice turns a day (cloud STT/TTS) | 20 | 200 | 800 |
+| Tokens a day | 100k | 1M | 4M |
+| Voices | Free neural voices | Premium voices | Premium voices |
+| Sync | Chats | Chats and memories | Chats and memories |
+| Extras | | Screen understanding, research mode | Most capable models first, early features |
 
-Env vars (on Vercel): `KALKI_FREE_DAILY_MESSAGES`, `KALKI_FREE_DAILY_VOICE`,
-`KALKI_FREE_DAILY_TOKENS`, and the same with `KALKI_PRO_`. Defaults are in the table.
+Limits and copy live in `web/lib/billing/core.ts`. Each limit can be changed on Vercel without a
+deploy: `KALKI_FREE_DAILY_MESSAGES`, `_VOICE`, `_TOKENS`, and the same for `KALKI_PRO_` and `KALKI_ULTRA_`.
 
-**Owner decisions:** the price, whether to add a yearly-only discount, and whether students get Pro
-for less.
+## 2. Free AI for everyone (needs your keys on Vercel)
 
-## 2. Free AI without the user's own key (works today, needs your keys on Vercel)
+The account site rotates across several free provider keys and skips a key while it's
+rate-limited (`web/lib/cloudAi.ts`). Users never see or add a key.
 
-The account site already rotates across several free provider keys and skips a key while it's
-rate-limited (`web/lib/cloudAi.ts`). To give every user free AI with no setup:
-
-1. Create free API keys. More keys means more free capacity, but stay within each provider's terms:
-   - Groq: console.groq.com
-   - Google AI Studio (Gemini): aistudio.google.com
-   - Cerebras: cloud.cerebras.ai
-   - OpenRouter, free models: openrouter.ai
-2. In Vercel → `kalki-account` → Settings → Environment Variables, add them comma-separated:
-   - `GROQ_API_KEYS=key1,key2`
-   - `GEMINI_API_KEYS=...`
-   - `CEREBRAS_API_KEYS=...`
-   - `OPENROUTER_API_KEYS=...`
-
+1. Create free API keys: Groq (console.groq.com), Google AI Studio (aistudio.google.com),
+   Cerebras (cloud.cerebras.ai), OpenRouter free models (openrouter.ai). Stay within each provider's terms.
+2. Vercel → `kalki-account` → Settings → Environment Variables, comma-separated:
+   `GROQ_API_KEYS=key1,key2`, `GEMINI_API_KEYS=...`, `CEREBRAS_API_KEYS=...`, `OPENROUTER_API_KEYS=...`.
    Never commit them.
-3. Redeploy. The desktop app uses KALKI Cloud automatically when the user has no key of their own.
-4. Watch usage in the admin page. Raise or lower the free limits with the env vars above.
+3. Redeploy. Once paid users arrive, add one paid key as the last fallback so Pro and Ultra never hit a wall.
 
-Free provider tiers change often, so check each provider's current limits before relying on them.
-When paid users arrive, add one paid key as the last fallback so Pro never hits a wall.
+## 3. Payments (Done in code, test mode; Owner for the account)
 
-## 3. Payments (Next, then Owner for live keys)
+**India: Razorpay subscriptions** (UPI, cards, netbanking, auto-renew).
 
-1. **Razorpay (India) and Lemon Squeezy (everywhere else).** Test mode only until you approve going live.
-2. **Checkout.** The Plan page in the app opens `getkalki.xyz/upgrade` in the browser (never inside
-   Electron). That page creates the checkout for the signed-in account.
-3. **Webhooks.** A webhook route (`/api/billing/razorpay`, `/api/billing/lemonsqueezy`) verifies
-   the signature and sets `privateMetadata.kalki.plan = "pro"` with the renewal date. Cancelled or
-   failed renewals go back to free at period end.
-4. **In the app.** The Plan page shows the plan, today's usage and the renewal date, with Manage and
-   Cancel links.
-5. **Tests.** Webhook signature checks, upgrade, renewal, cancel, refund, and a replayed or forged
-   webhook.
+- Upgrade page: `getkalki.xyz/upgrade` (`web/app/upgrade/`). The app's Plan page opens it in the
+  browser; payment never happens inside Electron.
+- `POST /api/billing/razorpay/subscribe` creates the subscription for the signed-in account (the
+  account id goes into the subscription notes). `POST /api/billing/razorpay/verify` checks
+  Checkout's signature, then reads the subscription from Razorpay itself and unlocks the plan at once.
+- `POST /api/billing/razorpay/webhook` checks the signature on the raw body and applies every
+  `subscription.*` event. Older or replayed events can't undo newer ones. A failed renewal keeps
+  the plan for 3 days of retries, a halted one drops to Free, and a cancelled one lasts to the end of the paid period.
+- `POST /api/billing/cancel` cancels at the end of the period. `GET /api/billing/status` feeds the page.
+- The plan is stored in Clerk `privateMetadata.kalkiBilling`, apart from the profile the app writes, so
+  the app can never set its own plan.
+- Live keys (`rzp_live_...`) are refused unless `KALKI_BILLING_LIVE=1`.
+- Tests: `npm --prefix web test` (signatures, replay, cancel, halt, grace, forged owner).
 
-**Owner:** create the Razorpay and Lemon Squeezy accounts (KYC needs you), and give me test keys only.
+**To switch it on (Owner):**
+1. Create the Razorpay account (KYC is yours) and stay in Test Mode.
+2. Dashboard → Subscriptions → Plans: create Pro monthly ₹299, Pro yearly ₹2,999, Ultra monthly ₹799, Ultra yearly ₹7,999.
+3. Dashboard → Webhooks: URL `https://getkalki.xyz/api/billing/razorpay/webhook`, events `subscription.*`, and a secret.
+4. Add these on Vercel: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_MONTHLY`,
+   `RAZORPAY_PLAN_PRO_YEARLY`, `RAZORPAY_PLAN_ULTRA_MONTHLY`, `RAZORPAY_PLAN_ULTRA_YEARLY`.
+5. Buy each plan with Razorpay's test cards and UPI, then go live after your yes.
+
+**International: not chosen yet.** The billing core is provider-neutral (`applySubscription` and
+`Billing.provider`), so a second provider is one more webhook route. Until then the page says
+international checkout is coming soon. Options to pick from: Lemon Squeezy or Paddle (merchant of
+record: they handle foreign tax) or Stripe (cheaper, but you handle tax).
+
+**Not built yet:** switching plan mid-period (today: cancel, then buy the other plan when it ends),
+invoices/GST receipts beyond Razorpay's own emails, and refunds (from the Razorpay dashboard).
 
 ## 4. Notch and animation (Next)
 
@@ -107,6 +111,10 @@ The bar is "premium", which means quiet and precise, not flashy:
 - One motion language: spring in, glide out, nothing that loops forever unless it carries information.
 - No generic gradients or glows for decoration. Colour comes from the app or the album art.
 - Every animation respects reduced motion and low-end mode.
+
+Done: the open panel packs its tiles with no gaps and is only as tall as its rows
+(`notch/deckLayout.ts`). The default deck went from about 300 px to 226 px, and Quick Toggles
+shows volume and brightness inside its buttons instead of extra rows.
 
 Work list:
 1. **Scenes, part 2.**
@@ -122,15 +130,21 @@ Work list:
 4. **Polish pass.**
    - Pixel-level review of every pill state at 100%, 125% and 150% DPI, side by side with reference screenshots.
 
-## 5. PC control that actually works (Next)
+## 5. PC control that actually works (Started)
 
-An audit of every command KALKI says it can do. Each one gets a real test on this PC (sandboxed,
-side effects only where safe) and a regression test with the side effect faked:
+Done: shutdown, restart, sleep and lock now run through one module (`app/power.py`) from typed
+and spoken commands, the AI's tool and workflows. It uses the real `System32\shutdown.exe`, checks
+Windows' answer instead of assuming success, sleeps without blocking, and understands Hinglish
+and Hindi ("pc band kar do", "laptop ko sula do", "कंप्यूटर बंद करो"). Every one asks first; shutdown
+counts down 20 s and "cancel the shutdown" stops it. Tests: `tests/test_power.py`.
+
+Still to audit:
+
+Each one gets a real test on this PC (sandboxed, side effects only where safe) and a regression test with the side effect faked:
 
 - Volume, mute, per-app volume, brightness (laptop and DDC/CI), Bluetooth, Wi-Fi status.
 - Open and close apps (Store apps included), files and folders, settings pages.
 - Media: play, pause, next, seek, in Spotify, Apple Music, YouTube and the built-in player.
-- Power: lock, sleep, restart, shutdown, always with a confirmation and a cancel window.
 - Screenshots and screen reading, with the capture log.
 
 Anything that fails gets fixed, or is removed from the AI's tool list so it never promises what it
@@ -142,7 +156,8 @@ can't do.
 `main/index.ts` (1,770) and `NotchWindow.tsx` (1,740).
 
 1. **Remove what isn't used.**
-   - Local leftovers: `Output/`, `build/`, `dist/`, `linux/`, `mac/`, `audit-*.txt`, `riff-build.log`.
+   - Done: local leftovers (`Output/`, `build/`, `dist/`, `app/build`, `app/dist`, `linux/`, `mac/`,
+     `audit-*.txt`, `riff-build.log`, about 3.2 GB of v1.5 builds) went to the Recycle Bin.
    - Dead modules: anything no import reaches, checked with `vulture` for Python and `knip` for TypeScript.
    - Old assets.
    - Duplicate docs.

@@ -27,6 +27,7 @@ DO = r"(?:kar\s*do|kar\s*dijiye|kar\s*de|karo|kardo|kijiye|करो|कर\s*�
 NUM = r"(\d{1,3})\s*(?:%|percent|pratishat|प्रतिशत|पर्सेंट|परसेंट)?"
 
 _VOLUME_WORD = r"(?:awaaz|aawaz|awaz|aawaaz|awaaj|aavaaz|volume|sound|आवाज|वॉल्यूम|वोल्यूम|साउंड)"
+_PC_WORD = r"(?:pc|computer|laptop|system|kampyutar|पीसी|कंप्यूटर|कम्प्यूटर|लैपटॉप|सिस्टम)"
 _BRIGHT_WORD = r"(?:brightness|roshni|screen\s+brightness|ब्राइटनेस|रोशनी|चमक)"
 _UP = r"(?:badhao|badha\s*do|badhaao|tez\s*karo|tez\s*kar\s*do|zyada\s*karo|upar\s*karo|बढ़ाओ|बढ़ा\s*दो|तेज़\s*करो|तेज़\s*कर\s*दो|ज़्यादा\s*करो)"
 _DOWN = r"(?:kam\s*karo|kam\s*kar\s*do|ghatao|ghata\s*do|dheere\s*karo|dheemi\s*karo|neeche\s*karo|कम\s*करो|कम\s*कर\s*दो|घटाओ|घटा\s*दो|धीमी\s*करो|धीमा\s*करो)"
@@ -84,6 +85,11 @@ _RULES: list[tuple[re.Pattern, str]] = [
     (re.compile(rf"^{_BRIGHT_WORD}\s+(?:ko\s+|को\s+)?{NUM}\s*(?:par|pe|पर|पे)?\s*{DO}?$"), "brightness {0}"),
     (re.compile(rf"^{_BRIGHT_WORD}\s+{_UP}$"), "brightness up"),
     (re.compile(rf"^{_BRIGHT_WORD}\s+{_DOWN}$"), "brightness down"),
+    # Power: "pc band kar do", "laptop restart karo", "computer ko sula do", "कंप्यूटर बंद करो"
+    (re.compile(rf"^{_PC_WORD}\s+(?:ko\s+|को\s+)?(?:band|shut\s*down|बंद|शटडाउन)\s*{DO}$"), "shut down the pc"),
+    (re.compile(rf"^{_PC_WORD}\s+(?:ko\s+|को\s+)?(?:restart|reboot|रीस्टार्ट)\s*{DO}$"), "restart the pc"),
+    (re.compile(rf"^{_PC_WORD}\s+(?:ko\s+|को\s+)?(?:sula\s*do|sleep\s*{DO}|सुला\s*दो|स्लीप\s*{DO})$"), "put the pc to sleep"),
+    (re.compile(rf"^{_PC_WORD}\s+(?:ko\s+|को\s+)?(?:lock|लॉक)\s*{DO}$"), "lock the pc"),
     # Focus on ("focus mode chalu karo" was asking to run the "focus mode" workflow)
     (re.compile(rf"^(?:focus|फोकस)(?:\s+(?:mode|मोड|session|सेशन))?\s+(?:chalu|shuru|start|on|चालू|शुरू|ऑन)\s*{DO}?$"), "start focus mode"),
     # Notes: "note karo doodh lana hai", "doodh lana hai note kar lo", "नोट करो दूध लाना है"

@@ -1,7 +1,7 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudAiConfigured, cloudVision } from "@/lib/cloudAi";
 import { consumeQuota, recordTokens, refundQuota, todayKey } from "@/lib/quota";
-import { planOf } from "@/lib/plans";
+import { limitMessage, planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_IMAGE_B64_CHARS = 8_000_000;
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   if (!quota.ok) {
     return Response.json(
       {
-        error: `You've reached today's ${plan === "pro" ? "Pro" : "free"} limit (${quota.quota.messagesLimit} messages). Add your own Gemini or Groq key in Settings, or come back tomorrow.`,
+        error: limitMessage(plan, quota.quota.messagesLimit, "messages"),
         code: "QUOTA_EXCEEDED",
         quota: quota.quota,
       },

@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 import action_registry
+import cloud_ai
 import analytics_mod
 import config
 import db
@@ -522,31 +523,31 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
     # ── Plan, Billing & Redacted Diagnostics ─────────────────────────────────
     @app.get("/api/plan/status")
     async def api_plan_status(request: Request) -> JSONResponse:
+        """The account's plan and today's cloud usage, as the account site reports them."""
         if not _auth(request):
             return _unauth()
         plan = str(getattr(config, "ACCOUNT_PLAN", "free") or "free").lower()
-        usage = {}
-        try:
-            ai_path = os.path.join(legacy_server.DATA_DIR, "ai_usage.json")
-            if os.path.isfile(ai_path):
-                with open(ai_path, "r", encoding="utf-8") as f:
-                    usage = json.load(f)
-        except Exception as exc:
-            _log.debug("plan usage read error: %s", exc)
-        if not isinstance(usage, dict):
-            usage = {}
-        today_calls = int(((usage.get("daily") or {}).get(datetime.now().strftime("%Y-%m-%d")) or {}).get("calls", 0) or 0)
-        usage = {**usage, "messagesToday": today_calls}
+        plan = plan if plan in ("pro", "ultra") else "free"
+        cloud = await anyio.to_thread.run_sync(cloud_ai.usage) if cloud_ai.configured() else {}
+        quota = cloud.get("quota") if isinstance(cloud, dict) else None
+        if isinstance(quota, dict) and quota.get("plan") in ("free", "pro", "ultra"):
+            plan = quota["plan"]
+        defaults = {"free": (40, 20), "pro": (400, 200), "ultra": (1500, 800)}[plan]
+        q = quota if isinstance(quota, dict) else {}
         return JSONResponse({
             "ok": True,
             "plan": plan,
+            "signedIn": cloud_ai.configured(),
             "limits": {
-                "dailyMessages": 60 if plan == "free" else 500,
-                "dailyVoiceTurns": 40 if plan == "free" else 300,
-                "voicesUnlocked": 1 if plan == "free" else 7,
+                "dailyMessages": int(q.get("messagesLimit") or defaults[0]),
+                "dailyVoiceTurns": int(q.get("voiceLimit") or defaults[1]),
             },
-            "usage": usage,
-            "billingConfigured": bool(os.environ.get("RAZORPAY_KEY_ID") or os.environ.get("LEMONSQUEEZY_CHECKOUT_URL")),
+            "usage": {
+                "messagesToday": int(q.get("messagesUsed") or 0),
+                "voiceToday": int(q.get("voiceUsed") or 0),
+                "resetsAt": q.get("resetsAt") or "",
+            },
+            "billing": cloud.get("billing") if isinstance(cloud, dict) else None,
         })
 
     @app.get("/api/diagnostics/export")
