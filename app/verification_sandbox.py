@@ -48,7 +48,7 @@ class VerificationSandbox:
     """Runs deterministic checks against an isolated real KALKI server."""
 
     SAFE_GET = {
-        "/", "/manifest.json", "/service-worker.js", "/api/health",
+        "/", "/api/health",
         "/api/status", "/api/models", "/api/settings/get", "/api/metrics",
         "/api/github/status", "/api/focus",
         "/api/dashboard", "/api/memories", "/api/memory/list",
@@ -222,11 +222,11 @@ class VerificationSandbox:
         return f"exercised {len(checks)} safe API reads"
 
     def _check_static_http_assets(self) -> str:
-        for path, content_type in (("/", "text/html"), ("/manifest.json", "application/manifest+json"), ("/service-worker.js", "application/javascript")):
+        for path, content_type in (("/", "text/html"),):
             status, headers, raw = self._request("GET", path)
             if status != 200 or content_type not in headers.get("Content-Type", "") or not raw:
                 raise AssertionError(f"{path} asset contract failed")
-        return "served UI shell, web manifest, and service worker"
+        return "served the local status page"
 
     def _check_safe_post_routes(self) -> str:
         status, _, raw = self._request("POST", "/api/listener_state", {"muted": True})
