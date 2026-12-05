@@ -2,7 +2,7 @@ import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { forgetPlan } from "@/lib/plans";
 import {
-  cleanBilling, isCurrency, isPaidPlan, isPeriod, PAID_PLANS,
+  cleanBilling, isPaidPlan, isPeriod, PAID_PLANS,
   type Billing, type Currency, type PaidPlan, type Period, type PlanIdMap, type RazorpaySubscription,
 } from "@/lib/billing/core";
 
@@ -105,8 +105,8 @@ export async function writeBilling(userId: string, billing: Billing | null): Pro
   forgetPlan(userId);
 }
 
-export function parseChoice(body: unknown): { plan: PaidPlan; period: Period; currency: Currency | null } | null {
+/** Plan and period from the page. The currency is never taken from the page (see subscribe). */
+export function parseChoice(body: unknown): { plan: PaidPlan; period: Period } | null {
   const v = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  if (!isPaidPlan(v.plan) || !isPeriod(v.period)) return null;
-  return { plan: v.plan, period: v.period, currency: isCurrency(v.currency) ? v.currency : null };
+  return isPaidPlan(v.plan) && isPeriod(v.period) ? { plan: v.plan, period: v.period } : null;
 }
