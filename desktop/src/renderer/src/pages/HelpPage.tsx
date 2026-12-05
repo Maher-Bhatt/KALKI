@@ -161,7 +161,7 @@ export function HelpPage() {
 
         <div className="grid gap-3 md:grid-cols-2">
           <section className="glass-card p-5 space-y-2.5">
-            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Closed-Beta v2.0.0-beta.9 Notes</h2>
+            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">What's new in KALKI 2.1</h2>
             <ul className="m-0 list-disc space-y-1.5 pl-4 text-[12.5px] leading-5 text-t2">
               {RELEASE_NOTES.map((note, idx) => <li key={idx}>{note}</li>)}
             </ul>

@@ -133,7 +133,7 @@ def _client_ip_from_scope(scope: Dict[str, Any]) -> str:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="KALKI Sidecar API", version="2.0.0")
+    app = FastAPI(title="KALKI Sidecar API", version="2.1.0")
     legacy_server.events.set_status_builder(legacy_server.build_status_payload)
 
     @app.middleware("http")
