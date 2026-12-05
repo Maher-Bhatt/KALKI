@@ -9,6 +9,18 @@ export const metadata: Metadata = {
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.2",
+    date: "December 2026",
+    items: [
+      "Faster speech: KALKI gets its voice ready while you're still talking, so spoken replies start sooner, and every sentence is spoken.",
+      "Themes for every plan: Free now includes the Campfire Night scene and the Graphite and Rose Quartz palettes.",
+      "A new Pookie Pink scene, and seven scenes redrawn.",
+      "The notch follows your palette, accent and scene, and always shows the song that's playing.",
+      "The Plan page shows your subscription: months paid, total paid, start date, current period, next billing date and every payment.",
+      "KALKI no longer fails to start on PCs with Smart App Control on.",
+    ],
+  },
+  {
     version: "2.1",
     date: "December 2026",
     items: [

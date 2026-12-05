@@ -15,7 +15,7 @@ export default function RefundsPage() {
     >
       <Section title="Cancelling">
         <List items={[
-          <>Sign in at getkalki.xyz, open <a href="/account/billing" className="text-orange-300 hover:underline">Account → Plan &amp; billing</a> and choose <strong className="text-neutral-100">Cancel subscription</strong>. The page shows exactly when your plan ends before you confirm.</>,
+          <>Sign in at getkalki.xyz, open <a href="/account/billing" className="text-sun-soft hover:underline">Account → Plan &amp; billing</a> and choose <strong className="text-neutral-100">Cancel subscription</strong>. The page shows exactly when your plan ends before you confirm.</>,
           "Cancelling stops future payments. You keep Pro or Ultra until the end of the period you already paid for, then move to Free.",
           "There's no cancellation fee.",
         ]} />
