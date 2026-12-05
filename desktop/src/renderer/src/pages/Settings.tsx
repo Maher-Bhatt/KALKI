@@ -11,10 +11,10 @@
 import { hasPlan, normalizePlan, PLAN_LABEL } from '../../../shared/entitlement'
 import { ACCENTS, PALETTES, paletteAllowed, type PaletteId } from '@/lib/theme'
 import { usePlan } from '@/lib/plan'
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
   Archive, Bell, Bot, CheckCircle2, ChevronDown, ChevronRight, Download,
-  FolderOpen, KeyRound, Lock, LogIn, LogOut, Mic, RefreshCw, Shield,
+  FolderOpen, KeyRound, Lock, LogIn, LogOut, Mic, RefreshCw, Search, Shield, X,
   ShieldAlert, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX,
 } from 'lucide-react'
 import {
@@ -56,15 +56,26 @@ const DEFAULT_VOICE_CATALOG: VoiceCatalogItem[] = [
   { id: 'en-US-SteffanNeural', label: 'Steffan', accent: 'US Studio', tier: 'pro', locked: true },
 ]
 
-const TABS: Array<[SettingsTab, string, typeof Sliders]> = [
-  ['general', 'General', Sliders],
-  ['voice', 'Voice', Mic],
-  ['ai', 'AI & Providers', KeyRound],
-  ['companion', 'Companion', Bot],
-  ['alerts', 'Alerts', Bell],
-  ['privacy', 'Privacy', Shield],
-  ['account', 'Account', UserCircle2],
+const TABS: Array<[SettingsTab, string, typeof Sliders, string]> = [
+  ['general', 'General', Sliders, 'Profile, appearance, briefing'],
+  ['voice', 'Voice', Mic, 'Talk key, wake word, voices'],
+  ['ai', 'AI & Providers', KeyRound, 'Models and your own keys'],
+  ['companion', 'Companion', Bot, 'Pets, notch, focus'],
+  ['alerts', 'Alerts', Bell, 'Mail, sites, reminders'],
+  ['privacy', 'Privacy', Shield, 'Data, sync, Shield'],
+  ['account', 'Account', UserCircle2, 'Plan, sign-in, updates'],
 ]
+
+/**
+ * Settings search. While there's a query every category is rendered, and each Row shows only
+ * if its title or hint has every word of the query (or its group's title does). Groups with
+ * nothing left hide themselves with CSS (:has), so custom blocks need no wiring.
+ */
+const SearchCtx = createContext<string[]>([])
+const matches = (words: string[], ...text: (string | undefined)[]) => {
+  const hay = text.filter(Boolean).join(' ').toLowerCase()
+  return words.every((w) => hay.includes(w))
+}
 
 const BRIEFING_SECTIONS: Array<[string, string]> = [
   ['calendar', 'Calendar'],
@@ -149,22 +160,33 @@ const STYLE_PRESETS = ['professional', 'casual', 'friendly', 'playful', 'technic
 const MODEL_ROUTE_OPTIONS = ['auto', 'fast', 'smart', 'local'] as const
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  const words = useContext(SearchCtx)
+  if (words.length && !matches(words, title, hint)) return null
   return (
-    <div className="rule-b flex flex-wrap items-center justify-between gap-4 py-3.5">
+    <div className="kl-set-row rule-b flex flex-wrap items-center justify-between gap-4 py-3.5">
       <div className="min-w-0 flex-1">
         <div className="text-[13.5px] text-text">{title}</div>
         {hint && <div className="mt-0.5 text-[12px] leading-5 text-mut">{hint}</div>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="max-w-full shrink-0">{children}</div>
     </div>
   )
 }
 
+/** A custom block (not a Row) that search can still find, by its keywords. */
+function Searchable({ keywords, children }: { keywords: string; children: ReactNode }) {
+  const words = useContext(SearchCtx)
+  if (words.length && !matches(words, keywords)) return null
+  return <div className="kl-set-row">{children}</div>
+}
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
+  const words = useContext(SearchCtx)
+  const whole = words.length > 0 && matches(words, title)
   return (
-    <section className="mb-8">
-      <h2 className="mb-1 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-faint">{title}</h2>
-      {children}
+    <section className="kl-set-group mb-9">
+      <h2 className="mb-1 text-[12px] font-semibold uppercase tracking-[0.12em] text-t2">{title}</h2>
+      <SearchCtx.Provider value={whole ? [] : words}>{children}</SearchCtx.Provider>
     </section>
   )
 }
@@ -449,6 +471,15 @@ function stringList(raw: unknown, fallback: string[] = []): string[] {
 export function SettingsPage() {
   const sidecar = useStore((s) => s.sidecar)
   const [tab, setTab] = useState<SettingsTab>('general')
+  const [query, setQuery] = useState('')
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const show = (id: SettingsTab) => (words.length ? true : tab === id)
+  const resultsRef = useRef<HTMLDivElement>(null)
+  const [hits, setHits] = useState(-1)
+  useEffect(() => {
+    if (!words.length) { setHits(-1); return }
+    setHits(resultsRef.current?.querySelectorAll('.kl-set-row').length ?? 0)
+  })
   const [values, setValues] = useState<Values | null>(null)
   const [restarting, setRestarting] = useState(false)
   const [secretStatus, setSecretStatus] = useState<Record<string, boolean>>({})
@@ -752,40 +783,80 @@ export function SettingsPage() {
 
   return (
     <div className="scroll-quiet flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-[840px] px-8 py-8 kl-content-in">
+      <div className="mx-auto flex max-w-[1100px] gap-8 px-8 py-8 kl-content-in">
+        <nav aria-label="Settings" className="sticky top-0 hidden w-[230px] shrink-0 self-start md:block">
+          <h1 className="m-0 mb-4 font-display text-[24px] font-semibold text-text">Settings</h1>
+          <label className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-inset px-3 py-2 focus-within:border-lst">
+            <Search size={14} className="text-mut" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') setQuery('') }}
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-faint"
+            />
+            {query && (
+              <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="text-mut hover:text-text"><X size={13} /></button>
+            )}
+          </label>
+          <div
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label="Settings categories"
+            className="flex flex-col gap-0.5"
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+              e.preventDefault()
+              const ids = TABS.map(([id]) => id)
+              const cur = ids.indexOf(tab)
+              const next = ids[(cur + (e.key === 'ArrowDown' ? 1 : ids.length - 1)) % ids.length]
+              play('tick')
+              setQuery('')
+              setTab(next)
+            }}
+          >
+            {TABS.map(([id, label, Icon, blurb]) => {
+              const on = !words.length && tab === id
+              return (
+                <button key={id} type="button" role="tab" aria-selected={on} tabIndex={tab === id ? 0 : -1}
+                  onClick={() => { play('tick'); setQuery(''); setTab(id) }}
+                  className={`kl-btn-press flex items-start gap-2.5 rounded-xl px-3 py-2 text-left transition-colors ${on ? 'bg-fil/12 text-text' : 'text-t2 hover:bg-white/[0.04] hover:text-text'}`}>
+                  <Icon size={15} aria-hidden="true" className={`mt-0.5 shrink-0 ${on ? 'text-accent' : 'text-mut'}`} />
+                  <span className="min-w-0">
+                    <span className={`block text-[13px] ${on ? 'font-medium' : ''}`}>{label}</span>
+                    <span className="block truncate text-[11px] text-mut">{blurb}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </nav>
+
+        <div className="min-w-0 flex-1" ref={resultsRef}>
         <div className="mb-5 flex items-end justify-between">
-          <h1 className="m-0 font-display text-[26px] font-semibold text-text">Settings</h1>
+          <h2 className="m-0 font-display text-[20px] font-semibold text-text">
+            {words.length ? `Results for “${query.trim()}”` : TABS.find(([id]) => id === tab)?.[1]}
+          </h2>
           <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{saved}</span>
         </div>
-
-        <div
-          role="tablist"
-          aria-label="Settings categories"
-          className="rule-b mb-7 flex flex-wrap gap-1"
-          onKeyDown={(e) => {
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-            e.preventDefault()
-            const ids = TABS.map(([id]) => id)
-            const cur = ids.indexOf(tab)
-            const next = ids[(cur + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length]
-            play('tick')
-            setTab(next)
-          }}
-        >
-          {TABS.map(([id, label, Icon]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1}
-              onClick={() => { play('tick'); setTab(id) }}
-              className={`relative inline-flex items-center gap-1.5 px-3 py-2.5 text-[12.5px] whitespace-nowrap transition-colors ${tab === id ? 'text-text font-medium' : 'text-mut hover:text-t2'}`}>
-              <Icon size={14} aria-hidden="true" />
-              {label}
-              {tab === id && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-fil" />}
-            </button>
-          ))}
+        {/* Narrow windows: the rail is hidden, so keep a compact picker. */}
+        <div className="mb-5 flex flex-wrap gap-2 md:hidden">
+          <input type="search" aria-label="Search settings" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-line bg-inset px-3 py-1.5 text-[13px] text-text outline-none" />
+          <select aria-label="Settings category" value={tab} onChange={(e) => { setQuery(''); setTab(e.target.value as SettingsTab) }}
+            className="rounded-lg border border-line bg-inset px-2 py-1.5 text-[13px] text-text">
+            {TABS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
         </div>
+        {hits === 0 && <p className="mb-6 rounded-xl border border-line px-4 py-6 text-center text-[13px] text-mut">No settings match “{query.trim()}”. Try a shorter word, like “voice” or “theme”.</p>}
+        <SearchCtx.Provider value={words}>
+        <div className={words.length ? 'kl-set-searching' : ''}>
 
         {problem && <p role="alert" className="mb-6 rounded-lg border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">{problem}</p>}
 
-        {tab === 'general' && (
+        {show('general') && (
           <div className="kl-content-in">
             <Group title="Owner Profile">
               <TextInputRow
@@ -1036,7 +1107,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {tab === 'voice' && (
+        {show('voice') && (
           <div className="kl-content-in">
             <Group title="Microphone & Activation">
               <Row title="Microphone" hint="Used when you hold your talk button or use wake word.">
@@ -1312,7 +1383,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {tab === 'ai' && (
+        {show('ai') && (
           <div className="kl-content-in">
             <Group title="Personality & Conversation">
               <Row title="Persona" hint={persona === 'savage' ? 'Badass Pro Max — fearless swagger, lethal wit, zero fluff across every language.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
@@ -1640,7 +1711,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {tab === 'companion' && (
+        {show('companion') && (
           <div className="kl-content-in">
             <Group title="Dynamic Notch & Overlay">
               <Row title="Notch visibility" hint="The pill at the top of your screen. Expands on hover.">
@@ -1739,16 +1810,18 @@ export function SettingsPage() {
             <Group title="Desktop companion">
               {(() => {
                 const out = petsForPlan(rosterOf(prefs.pets, prefs.petName), prefs.activePet ?? '', plan).active
-                return <Companion3DPreview name={out.name} skin={out.skin} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
+                return <Companion3DPreview name={out.name} species={out.species} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
               })()}
-              <PetRoster
-                plan={plan}
-                pets={prefs.pets}
-                activePet={prefs.activePet}
-                petName={prefs.petName}
-                save={(patch, message) => setPref(patch, message)}
-                flash={flash}
-              />
+              <Searchable keywords="your pets companion bolt name look skin colour add pet send out active">
+                <PetRoster
+                  plan={plan}
+                  pets={prefs.pets}
+                  activePet={prefs.activePet}
+                  petName={prefs.petName}
+                  save={(patch, message) => setPref(patch, message)}
+                  flash={flash}
+                />
+              </Searchable>
               <Row title="Launch floating desktop pet with KALKI" hint="Controls whether the floating companion opens automatically on startup.">
                 <Toggle
                   label="Enable desktop pet"
@@ -1952,7 +2025,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {tab === 'alerts' && (
+        {show('alerts') && (
           <div className="kl-content-in">
             <Group title="Master & Quiet Hours">
               <Row title="Proactive alerts & notifications" hint="Master switch for background chimes, spoken alerts, and oversight notices.">
@@ -2083,7 +2156,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {tab === 'privacy' && (
+        {show('privacy') && (
           <div className="kl-content-in">
             <Group title="Permissions & Safety">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised px-4 py-3">
@@ -2170,7 +2243,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {tab === 'account' && (
+        {show('account') && (
           <div className="kl-content-in">
             <Group title="Account & Cloud Sync">
               {account.phase === 'signedIn' ? (
@@ -2446,6 +2519,9 @@ export function SettingsPage() {
             </Group>
           </div>
         )}
+        </div>
+        </SearchCtx.Provider>
+        </div>
       </div>
 
       {rageConsentOpen && (

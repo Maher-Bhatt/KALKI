@@ -9,7 +9,8 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Pose } from './Mascot'
-import { skinOf, type PetSkin } from '../../../shared/pets.ts'
+import './pet.css'
+import { speciesOf, type PetSpecies } from '../../../shared/pets.ts'
 
 type Expr =
   | 'normal' | 'happy' | 'angry' | 'sleep' | 'sleepy' | 'wide' | 'sad' | 'loading' | 'dizzy'
@@ -268,8 +269,8 @@ function frameFor(pose: Pose, t: number): Frame {
 
 // ── Drawing ────────────────────────────────────────────────────────────────────
 const INK = '#1c1e2b'
-/** The pet's look (shell, shade, accent, screen, eyes); see shared/pets.ts. */
-const SkinCtx = createContext<PetSkin>(skinOf('classic'))
+/** Which animal is drawn, with its colours; see shared/pets.ts. Bolt is the robot. */
+const SpeciesCtx = createContext<PetSpecies>(speciesOf('bolt'))
 const SW = 3.4
 
 function Eyes({ expr, color }: { expr: Expr; color: string }) {
@@ -338,12 +339,23 @@ function Mouth({ kind, mouthRef, color }: { kind: MouthKind; mouthRef: RefObject
 
 /** Arm drawn hanging from its shoulder at (0,0). Props in the hand ride along. */
 function Arm({ side, children }: { side: 1 | -1; children?: ReactNode }) {
-  const C = useContext(SkinCtx)
+  const C = useContext(SpeciesCtx)
+  if (C.id !== 'bolt') {
+    return (
+      <g>
+        <path d="M0 0 L0 26" stroke={INK} strokeWidth={13} strokeLinecap="round" />
+        <path d="M0 0 L0 26" stroke={C.limb} strokeWidth={7.4} strokeLinecap="round" />
+        <ellipse cx={0} cy={31} rx={7.6} ry={7} fill={C.limb} stroke={INK} strokeWidth={SW} />
+        <ellipse cx={0} cy={33} rx={3.6} ry={2.8} fill={C.id === 'panda' ? '#4a4a52' : C.belly} />
+        {children}
+      </g>
+    )
+  }
   return (
     <g>
       <path d="M0 0 L0 26" stroke={INK} strokeWidth={10.5} strokeLinecap="round" />
-      <path d="M0 0 L0 26" stroke={C.shell} strokeWidth={4.6} strokeLinecap="round" />
-      <circle cx={0} cy={31} r={7.4} fill={C.accent} stroke={INK} strokeWidth={SW} />
+      <path d="M0 0 L0 26" stroke={C.fur} strokeWidth={4.6} strokeLinecap="round" />
+      <circle cx={0} cy={31} r={7.4} fill={C.inner} stroke={INK} strokeWidth={SW} />
       <path d={`M${-3 * side} 28.5 a3 3 0 0 1 ${3 * side} -2`} stroke="#fff" strokeOpacity={0.55} strokeWidth={1.6} fill="none" strokeLinecap="round" />
       {children}
     </g>
@@ -351,14 +363,118 @@ function Arm({ side, children }: { side: 1 | -1; children?: ReactNode }) {
 }
 
 function Leg() {
-  const C = useContext(SkinCtx)
+  const C = useContext(SpeciesCtx)
+  if (C.id !== 'bolt') {
+    return (
+      <g>
+        <path d="M0 0 L0 18" stroke={INK} strokeWidth={14} strokeLinecap="round" />
+        <path d="M0 0 L0 18" stroke={C.limb} strokeWidth={8.4} strokeLinecap="round" />
+        <ellipse cx={0} cy={23} rx={10} ry={6.4} fill={C.limb} stroke={INK} strokeWidth={SW} />
+        <path d="M-4 22 V25 M0 22 V25.5 M4 22 V25" stroke={INK} strokeOpacity={0.35} strokeWidth={1.4} strokeLinecap="round" />
+      </g>
+    )
+  }
   return (
     <g>
       <path d="M0 0 L0 20" stroke={INK} strokeWidth={11} strokeLinecap="round" />
       <path d="M0 0 L0 20" stroke={C.shade} strokeWidth={5} strokeLinecap="round" />
-      <path d="M-9 26 Q-9 18 0 18 Q9 18 9 26 Z" fill={C.shell} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+      <path d="M-9 26 Q-9 18 0 18 Q9 18 9 26 Z" fill={C.fur} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
     </g>
   )
+}
+
+/** Animal ears behind the head (the bunny's long ears ride the antenna spring instead). */
+function Ears({ C }: { C: PetSpecies }) {
+  switch (C.id) {
+    case 'cat':
+      return <g strokeLinejoin="round">
+        <path d="M63 70 L67 34 L92 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M137 70 L133 34 L108 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M70 62 L72 44 L85 55 Z" fill={C.inner} />
+        <path d="M130 62 L128 44 L115 55 Z" fill={C.inner} />
+      </g>
+    case 'fox':
+      return <g strokeLinejoin="round">
+        <path d="M60 74 L60 26 L94 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M140 74 L140 26 L106 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M60 26 L60 40 L71 36 Z" fill={C.inner} />
+        <path d="M140 26 L140 40 L129 36 Z" fill={C.inner} />
+        <path d="M67 64 L66 42 L84 56 Z" fill={C.belly} opacity={0.9} />
+        <path d="M133 64 L134 42 L116 56 Z" fill={C.belly} opacity={0.9} />
+      </g>
+    case 'panda':
+      return <g>
+        <circle cx={66} cy={57} r={12} fill={C.inner} stroke={INK} strokeWidth={SW} />
+        <circle cx={134} cy={57} r={12} fill={C.inner} stroke={INK} strokeWidth={SW} />
+      </g>
+    case 'bunny':
+      return <g>
+        <circle cx={76} cy={60} r={6} fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <circle cx={124} cy={60} r={6} fill={C.fur} stroke={INK} strokeWidth={SW} />
+      </g>
+    default:
+      return null
+  }
+}
+
+/** Face details drawn over the head, under the eyes. */
+function Face({ C }: { C: PetSpecies }) {
+  return (
+    <g>
+      {C.id === 'panda' && (
+        <g fill={C.inner}>
+          <ellipse cx={85} cy={83} rx={11} ry={13.5} transform="rotate(18 85 83)" />
+          <ellipse cx={115} cy={83} rx={11} ry={13.5} transform="rotate(-18 115 83)" />
+        </g>
+      )}
+      {C.id === 'fox' && <path d="M60 86 Q72 112 100 114 Q128 112 140 86 Q122 98 100 98 Q78 98 60 86 Z" fill={C.belly} />}
+      {C.id === 'dog' && <ellipse cx={100} cy={100} rx={17} ry={11} fill={C.belly} />}
+      {(C.id === 'cat' || C.id === 'bunny') && <ellipse cx={100} cy={101} rx={13} ry={8} fill={C.belly} opacity={0.85} />}
+      <path d="M95.5 90.5 H104.5 Q104 94 100 95 Q96 94 95.5 90.5 Z" fill={C.id === 'bunny' || C.id === 'cat' ? C.inner : INK} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" />
+      {C.id === 'cat' && (
+        <g stroke={INK} strokeOpacity={0.55} strokeWidth={1.4} strokeLinecap="round">
+          <path d="M80 96 L64 93 M80 100 L64 102 M120 96 L136 93 M120 100 L136 102" />
+        </g>
+      )}
+      {C.id === 'cat' && <path d="M92 54 L95 62 M100 52 V61 M108 54 L105 62" stroke={C.shade} strokeWidth={2.6} strokeLinecap="round" />}
+    </g>
+  )
+}
+
+/** Floppy dog ears hang over the sides of the head. */
+function DogEars({ C }: { C: PetSpecies }) {
+  if (C.id !== 'dog') return null
+  return <g fill="#7a4f2c" stroke={INK} strokeWidth={SW} strokeLinejoin="round">
+    <path d="M66 60 Q46 62 47 94 Q50 110 62 104 Q68 88 74 64 Z" />
+    <path d="M134 60 Q154 62 153 94 Q150 110 138 104 Q132 88 126 64 Z" />
+  </g>
+}
+
+/** The tail sits behind the body and wags (CSS, so it rests with reduced motion). */
+function Tail({ C }: { C: PetSpecies }) {
+  switch (C.id) {
+    case 'cat':
+      return <g className="pet-tail" style={{ transformOrigin: '122px 152px' }}>
+        <path d="M120 152 Q150 152 148 128 Q147 114 156 108" stroke={INK} strokeWidth={11} fill="none" strokeLinecap="round" />
+        <path d="M120 152 Q150 152 148 128 Q147 114 156 108" stroke={C.fur} strokeWidth={6} fill="none" strokeLinecap="round" />
+      </g>
+    case 'dog':
+      return <g className="pet-tail pet-tail-fast" style={{ transformOrigin: '122px 146px' }}>
+        <path d="M120 146 Q140 140 142 120" stroke={INK} strokeWidth={11} fill="none" strokeLinecap="round" />
+        <path d="M120 146 Q140 140 142 120" stroke={C.fur} strokeWidth={6} fill="none" strokeLinecap="round" />
+      </g>
+    case 'fox':
+      return <g className="pet-tail" style={{ transformOrigin: '122px 150px' }} strokeLinejoin="round">
+        <path d="M118 154 Q166 160 164 122 Q162 102 146 108 Q154 136 120 140 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M164 122 Q162 102 146 108 Q150 116 151 124 Q158 126 164 122 Z" fill={C.belly} />
+      </g>
+    case 'bunny':
+      return <circle cx={126} cy={154} r={8} fill={C.belly} stroke={INK} strokeWidth={SW} />
+    case 'panda':
+      return <circle cx={124} cy={156} r={6} fill={C.inner} stroke={INK} strokeWidth={SW} />
+    default:
+      return null
+  }
 }
 
 export interface BoltProps {
@@ -370,12 +486,13 @@ export interface BoltProps {
   paused?: boolean
   headOnly?: boolean
   eyeColor?: string
-  /** A look from shared/pets.ts; Classic when missing or unknown. */
-  skin?: string
+  /** An animal from shared/pets.ts; Bolt when missing or unknown. */
+  species?: string
 }
 
-export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor, skin }: BoltProps) {
-  const C = skinOf(skin)
+export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor, species }: BoltProps) {
+  const C = speciesOf(species)
+  const robot = C.id === 'bolt'
   const live = useRef({ pose, mouth, tilt, facing, paused })
   live.current = { pose, mouth, tilt, facing, paused }
   const [look, setLook] = useState<Pick<Frame, 'expr' | 'mouth' | 'props' | 'led'>>(() => {
@@ -512,10 +629,10 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
   const has = (p: Prop) => props.has(p)
   const ledColor = look.led === 'hot' ? '#ff5a4e' : look.led === 'dim' ? '#4a6a7a' : look.led === 'party' ? '#ffd34e' : '#5ff0a0'
   const eyes = look.expr === 'angry' ? '#ff5a4e' : (eyeColor ?? C.eye)
-  const label = `KALKI robot companion, ${pose}`
+  const label = `KALKI ${robot ? 'robot' : C.name.toLowerCase()} companion, ${pose}`
 
   return (
-    <SkinCtx.Provider value={C}>
+    <SpeciesCtx.Provider value={C}>
     <svg
       width={size}
       height={size}
@@ -533,7 +650,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         </radialGradient>
         <linearGradient id="bolt-screen" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#1d2742" />
-          <stop offset="100%" stopColor={C.screen} />
+          <stop offset="100%" stopColor={C.belly} />
         </linearGradient>
       </defs>
 
@@ -545,7 +662,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       <g ref={n.root}>
         {!headOnly && has('stool') && (
           <g>
-            <rect x={76} y={166} width={48} height={8} rx={4} fill={C.accent} stroke={INK} strokeWidth={SW} />
+            <rect x={76} y={166} width={48} height={8} rx={4} fill={C.inner} stroke={INK} strokeWidth={SW} />
             <path d="M82 174 L78 190 M118 174 L122 190" stroke={INK} strokeWidth={4} strokeLinecap="round" />
           </g>
         )}
@@ -554,13 +671,24 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
             <>
               <g ref={n.legL}><Leg /></g>
               <g ref={n.legR}><Leg /></g>
+              {robot ? (
+                <>
               {/* Torso */}
-              <path d="M74 118 Q74 112 80 112 H120 Q126 112 126 118 V152 Q126 162 116 162 H84 Q74 162 74 152 Z" fill={C.shell} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+              <path d="M74 118 Q74 112 80 112 H120 Q126 112 126 118 V152 Q126 162 116 162 H84 Q74 162 74 152 Z" fill={C.fur} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
               <path d="M112 113 H120 Q125 113 125 118 V152 Q125 160 117 161 H108 Q118 150 112 113 Z" fill={C.shade} />
-              <rect x={87} y={124} width={26} height={20} rx={6} fill={C.screen} stroke={INK} strokeWidth={2.6} />
+              <rect x={87} y={124} width={26} height={20} rx={6} fill={C.belly} stroke={INK} strokeWidth={2.6} />
               <circle cx={100} cy={134} r={4.6} fill={ledColor} className="bolt-led" />
               <path d="M82 150 H90 M82 155 H90" stroke={INK} strokeOpacity={0.35} strokeWidth={2} strokeLinecap="round" />
               <path d="M79 118 Q80 115 84 115" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" fill="none" />
+                </>
+              ) : (
+                <>
+                  <Tail C={C} />
+                  <path d="M76 124 Q74 110 88 110 H112 Q126 110 124 124 V150 Q124 162 110 162 H90 Q76 162 76 150 Z" fill={C.fur} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+                  {C.id === 'panda' && <path d="M77 122 Q78 112 90 112 H110 Q122 112 123 122 V128 H77 Z" fill={C.inner} />}
+                  <ellipse cx={100} cy={142} rx={15} ry={15} fill={C.belly} />
+                </>
+              )}
               {has('guitar') && (
                 <g transform="translate(100 140) rotate(-28)">
                   <path d="M-8 -8 L44 -8" stroke={INK} strokeWidth={6} strokeLinecap="round" />
@@ -581,25 +709,48 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
 
           {/* Head */}
           <g ref={n.head}>
+            {robot ? (
+              <>
             <g ref={n.ant}>
               <path d="M100 54 Q99 46 100 38" stroke={INK} strokeWidth={3.2} fill="none" strokeLinecap="round" />
-              <circle cx={100} cy={35} r={6} fill={look.led === 'hot' ? '#ff5a4e' : C.accent} stroke={INK} strokeWidth={SW} />
+              <circle cx={100} cy={35} r={6} fill={look.led === 'hot' ? '#ff5a4e' : C.inner} stroke={INK} strokeWidth={SW} />
               <circle cx={98} cy={33} r={1.8} fill="#fff" opacity={0.8} />
             </g>
-            <circle cx={57} cy={84} r={9} fill={C.accent} stroke={INK} strokeWidth={SW} />
-            <circle cx={143} cy={84} r={9} fill={C.accent} stroke={INK} strokeWidth={SW} />
-            <rect x={60} y={53} width={80} height={62} rx={24} fill={C.shell} stroke={INK} strokeWidth={SW} />
+            <circle cx={57} cy={84} r={9} fill={C.inner} stroke={INK} strokeWidth={SW} />
+            <circle cx={143} cy={84} r={9} fill={C.inner} stroke={INK} strokeWidth={SW} />
+            <rect x={60} y={53} width={80} height={62} rx={24} fill={C.fur} stroke={INK} strokeWidth={SW} />
             <path d="M120 56 Q138 60 138 84 Q138 108 118 113 Q132 96 128 72 Q126 62 120 56 Z" fill={C.shade} />
             <rect x={68} y={62} width={64} height={44} rx={15} fill="url(#bolt-screen)" stroke={INK} strokeWidth={2.8} />
             <path d="M74 70 Q76 66 82 66" stroke="#fff" strokeOpacity={0.35} strokeWidth={2.6} fill="none" strokeLinecap="round" />
             <path d="M68 60 Q70 56 76 56" stroke="#fff" strokeWidth={2.4} fill="none" strokeLinecap="round" />
+              </>
+            ) : (
+              <>
+                <Ears C={C} />
+                <g ref={n.ant}>
+                  {C.id === 'bunny' && (
+                    <g strokeLinejoin="round">
+                      <path d="M88 58 Q76 22 85 6 Q98 12 97 56 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+                      <path d="M112 58 Q124 22 115 6 Q102 12 103 56 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+                      <path d="M89 50 Q82 26 87 14 Q93 18 93 50 Z" fill={C.inner} />
+                      <path d="M111 50 Q118 26 113 14 Q107 18 107 50 Z" fill={C.inner} />
+                    </g>
+                  )}
+                </g>
+                <ellipse cx={100} cy={85} rx={42} ry={34} fill={C.fur} stroke={INK} strokeWidth={SW} />
+                <path d="M124 58 Q142 70 141 88 Q138 110 116 118 Q132 100 130 80 Q128 66 124 58 Z" fill={C.shade} opacity={0.7} />
+                <DogEars C={C} />
+                <Face C={C} />
+                <path d="M68 70 Q72 60 82 57" stroke="#fff" strokeOpacity={0.6} strokeWidth={2.4} fill="none" strokeLinecap="round" />
+              </>
+            )}
             <g ref={n.eyes}>
               <Eyes expr={look.expr} color={eyes} />
             </g>
             {(look.expr === 'happy' || look.expr === 'star' || look.expr === 'closed') && (
               <g fill="#ff7aa8" opacity={0.55}><ellipse cx={77} cy={96} rx={5} ry={2.6} /><ellipse cx={123} cy={96} rx={5} ry={2.6} /></g>
             )}
-            <Mouth kind={look.mouth} mouthRef={n.mouth} color={eyes} />
+            <Mouth kind={look.mouth} mouthRef={n.mouth} color={robot ? eyes : INK} />
             {has('headphones') && (
               <g>
                 <path d="M56 80 Q56 44 100 44 Q144 44 144 80" stroke={INK} strokeWidth={8} fill="none" strokeLinecap="round" />
@@ -687,6 +838,6 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         </g>
       )}
     </svg>
-    </SkinCtx.Provider>
+    </SpeciesCtx.Provider>
   )
 }
