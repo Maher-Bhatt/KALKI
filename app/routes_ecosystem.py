@@ -611,6 +611,50 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         payload = await anyio.to_thread.run_sync(_collect_recs)
         return JSONResponse(payload)
 
+    # ── Library and queue (Music page): liked songs, recent plays, the live queue ──────────
+    @app.get("/api/music/library")
+    async def api_music_library(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        import music_lists
+        import orchestrator
+
+        def _collect() -> Dict[str, Any]:
+            return {"ok": True, "liked": music_lists.liked_tracks(50), "recent": music_lists.recent_tracks(20),
+                    **orchestrator.current_queue_state()}
+
+        return JSONResponse(await anyio.to_thread.run_sync(_collect))
+
+    @app.post("/api/music/queue")
+    async def api_music_queue(request: Request) -> JSONResponse:
+        """{"action": "play_liked" | "play_recent" | "jump" | "remove", "index": n}"""
+        if not _auth(request):
+            return _unauth()
+        import music_lists
+        import orchestrator
+        body = await _json_body(request)
+        action = str(body.get("action") or "").strip()
+        try:
+            index = int(body.get("index") or 0)
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": "index must be a number"}, status_code=400)
+
+        def _run() -> Dict[str, Any]:
+            if action == "play_liked":
+                return orchestrator.play_list(music_lists.liked_tracks(50), index)
+            if action == "play_recent":
+                return orchestrator.play_list(music_lists.recent_tracks(20), index)
+            if action == "jump":
+                return orchestrator.jump_in_queue(index)
+            if action == "remove":
+                return orchestrator.remove_from_queue(index)
+            return {"ok": False, "error": "Unknown queue action."}
+
+        result = await anyio.to_thread.run_sync(_run)
+        if result.get("ok"):
+            result = {**result, **orchestrator.current_queue_state()}
+        return JSONResponse(result, status_code=200 if result.get("ok") else 400)
+
     @app.post("/api/music/feedback")
     async def api_music_feedback(request: Request) -> JSONResponse:
         if not _auth(request):

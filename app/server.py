@@ -3351,6 +3351,17 @@ def handle_local(text):
         "music_app": music_app, "apple_music": _apple_music,
         "play_builtin": _orch_local.play_builtin,
     }
+    # Liked songs, playlists by name, "what was that song?" and the queue come before "play <anything>".
+    import music_lists
+    import music_taste as _taste_local
+    lib = music_lists.library_command(t, {
+        "now_playing": lambda: (lambda b: b if b and b.get("status") == "Playing" else media_mod.now_playing_json())(_orch_local.current_builtin_track()),
+        "play_list": _orch_local.play_list, "playlists": _orch_local.load_playlists,
+        "save_playlists": _orch_local.save_playlists, "resolve": _orch_local.resolve_builtin_track,
+        "set_feedback": _taste_local.set_feedback, "queue": _orch_local.current_queue_state,
+    })
+    if lib is not None:
+        return lib
     result = (commands_media.music_command(t, _media_deps)
               or commands_media.whatsapp_command(t, raw, whatsapp_mod, _queue_confirmation))
     if result is not None:
