@@ -11,14 +11,10 @@ export const SITE = {
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
     "KALKI is a desktop AI assistant for Windows 10 and 11: a voice assistant you hold-to-talk to, a notch with your music, timers and quick toggles, desktop pets, live scenes, a planner, screen time and Shield security checks. Free on your PC, with Pro and Ultra for more cloud AI, pets and scenes.",
-  version: "2.2",
+  version: "2.3",
   downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
-  /**
-   * KALKI's Microsoft Store page, e.g. https://apps.microsoft.com/detail/<product id>. Empty until
-   * Partner Center publishes the listing: then set NEXT_PUBLIC_KALKI_STORE_URL on Vercel (or fill
-   * it in here) and every Store button turns on.
-   */
-  storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "").trim(),
+  /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
+  storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "https://apps.microsoft.com/detail/9P6HJPQZBGFQ").trim(),
   repoUrl: "https://github.com/Maher-Bhatt/KALKI",
   os: "Windows 10, Windows 11",
 } as const;
