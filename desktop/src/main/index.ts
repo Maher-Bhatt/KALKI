@@ -31,7 +31,7 @@ import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
-import { dragShouldEnd } from './petDragLogic'
+import { dragShouldEnd, dropAction } from './petDragLogic'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { sceneFor, shouldPlay } from './appScene'
@@ -814,7 +814,13 @@ function undockPet(): void {
 /** Ends the cursor-following drag in progress, if any (drops the pet where it is). */
 let endPetDrag: (() => void) | null = null
 
-function trackCursorPetDrag(offX: number, offY: number): void {
+/** The notch's dock zone: near the top edge, within 140 px of the centre. */
+function inDockZone(c: { x: number; y: number }): boolean {
+  const area = screen.getDisplayNearestPoint(c).workArea
+  return c.y <= area.y + 46 && Math.abs(c.x - (area.x + area.width / 2)) < 140
+}
+
+function trackCursorPetDrag(offX: number, offY: number, fromNotch = false): void {
   const pet = windows.pet
   if (!pet || pet.isDestroyed() || !hotkeyAvailable()) return
   // One drag at a time: a new one used to leave the old loop running, glued to the cursor.
@@ -824,8 +830,10 @@ function trackCursorPetDrag(offX: number, offY: number): void {
   lockController.cancel('Cancelled by drag')
   hitState.pet.locked = true
   dragLockUntil = Date.now() + 12_000
+  let leftDock = false
   const move = () => {
     const c = screen.getCursorScreenPoint()
+    if (!inDockZone(c)) leftDock = true
     const p = clampToDisplay(c.x - offX, c.y - offY)
     placePet(pet, p.x, p.y)
     return c.x
@@ -865,11 +873,15 @@ function trackCursorPetDrag(offX: number, offY: number): void {
     dragLockUntil = 0
     hitState.pet.locked = false
     if (!pet || pet.isDestroyed() || superseded) return
-    const c = screen.getCursorScreenPoint()
-    const area = screen.getDisplayNearestPoint(c).workArea
-    if (c.y <= area.y + 46 && Math.abs(c.x - (area.x + area.width / 2)) < 140) {
+    const action = dropAction({ inDock: inDockZone(screen.getCursorScreenPoint()), fromNotch, leftDock })
+    if (action === 'dock') {
       pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
       dockPet()
+      return
+    }
+    if (action === 'popOut') {
+      pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+      undockPet()
       return
     }
     const [x, y] = pet.getPosition()
@@ -1390,7 +1402,7 @@ function registerIpc(): void {
     }
     hitState.pet.locked = false
     applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
-    trackCursorPetDrag(PET.width / 2, PET.height - PET_FIGURE + 24)
+    trackCursorPetDrag(PET.width / 2, PET.height - PET_FIGURE + 24, true)
   })
   ipcMain.on('pet:onboarded', () => {
     void syncProfileFromLocal(true)

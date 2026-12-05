@@ -1,7 +1,7 @@
 {
   "name": "kalki-desktop",
   "productName": "KALKI",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "KALKI desktop shell: Electron + React, backed by KALKI's local Python service.",
   "private": true,
   "author": "Maher Bhatt",

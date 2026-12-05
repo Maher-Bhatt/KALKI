@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import type { AdminOverviewData } from "@/lib/adminOverview";
+import { BarChart } from "./BarChart";
+import { perDay, RankBars, SERIES, ShareBar, tallyBy } from "./Charts";
+
+const CATEGORY_LABEL: Record<string, string> = { voice: "Voice", music: "Music", notch_pet: "Notch & pet", ai: "AI answers", crash: "Crash", ui: "Look & layout" };
 
 type Tab = "bugs" | "users" | "leaderboard";
 
@@ -126,28 +130,18 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
         ))}
       </div>
 
-      {/* Discovery & Usage Funnel Breakdown */}
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-          <div className="font-mono text-[10.5px] uppercase tracking-wider text-neutral-400">How testers found KALKI</div>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {data.stats.foundViaBreakdown.length > 0 ? data.stats.foundViaBreakdown.map((item) => (
-              <span key={item.label} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-neutral-200">
-                {item.label} <strong className="ml-1 text-amber-300">{item.count}</strong>
-              </span>
-            )) : <span className="text-xs text-neutral-500">No onboarding answers synced yet.</span>}
-          </div>
-        </div>
-        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-          <div className="font-mono text-[10.5px] uppercase tracking-wider text-neutral-400">Primary PC use cases</div>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {data.stats.workModeBreakdown.length > 0 ? data.stats.workModeBreakdown.map((item) => (
-              <span key={item.label} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-neutral-200">
-                {item.label} <strong className="ml-1 text-amber-300">{item.count}</strong>
-              </span>
-            )) : <span className="text-xs text-neutral-500">No onboarding answers synced yet.</span>}
-          </div>
-        </div>
+      {/* Bugs over time and where they come from; how testers found KALKI and what they use it for. */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <BarChart title="Bug reports per day (30 days)" points={perDay(data.reports.map((r) => r.createdAt))} />
+        <ShareBar title="Bug reports by status" unit="reports" parts={[
+          { label: "Open", value: data.reports.filter((r) => r.status === "submitted" || r.status === "reviewing").length, color: SERIES.orange },
+          { label: "Fixed", value: data.reports.filter((r) => r.status === "fixed").length, color: SERIES.blue },
+          { label: "Won't fix", value: data.reports.filter((r) => r.status === "wontfix").length, color: SERIES.rest },
+        ]} />
+        <RankBars title="Bug reports by area" items={tallyBy(data.reports, (r) => CATEGORY_LABEL[r.category] ?? r.category)} />
+        <RankBars title="Bug reports by severity" items={["critical", "high", "medium", "low"].map((sev) => ({ label: sev[0].toUpperCase() + sev.slice(1), value: data.reports.filter((r) => r.severity === sev).length }))} color={SERIES.orange} />
+        <RankBars title="How testers found KALKI" items={data.stats.foundViaBreakdown.map((i) => ({ label: i.label, value: i.count }))} empty="No onboarding answers synced yet." />
+        <RankBars title="Primary PC use cases" items={data.stats.workModeBreakdown.map((i) => ({ label: i.label, value: i.count }))} empty="No onboarding answers synced yet." />
       </div>
 
       {/* Tabs + Search */}

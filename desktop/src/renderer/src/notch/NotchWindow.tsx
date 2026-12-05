@@ -5,6 +5,19 @@
  * - Add/remove/reorder tiles, edit custom shortcuts, switch Notch vs Desktop mode & restore defaults
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+
+/** The live scene applyTheme set on this window ('' for none), kept current as it changes. */
+function useRootScene(): SceneId {
+  const read = () => (document.documentElement.dataset.scene ?? '') as SceneId
+  const [scene, setScene] = useState<SceneId>(read)
+  useEffect(() => {
+    const mo = new MutationObserver(() => setScene(read()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-scene'] })
+    setScene(read())
+    return () => mo.disconnect()
+  }, [])
+  return scene
+}
 import { AppSceneArt, SCENE_MS, type AppSceneData } from './AppScenes'
 import { deckHeight, deckRowHeight, packDeck } from './deckLayout'
 import {
@@ -24,6 +37,8 @@ import { computeFocusRemainingSec, startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
 import { Bolt } from '@/pet/Bolt'
+import { SceneArt } from '@/components/SceneBackdrop'
+import type { SceneId } from '../../../shared/theme'
 import './notch.css'
 
 interface NowPlaying {
@@ -261,6 +276,7 @@ export function NotchWindow() {
   const { plan } = usePlan()
   useEffect(() => { if (prefs) applyTheme(prefs, plan) }, [prefs, plan])
   const pet = useActivePet(prefs)
+  const themeScene = useRootScene()
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [alerts, setAlerts] = useState<AlertItem[]>([])
@@ -1319,6 +1335,11 @@ export function NotchWindow() {
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
+          {themeScene && !prefs?.lowEndMode && (
+            <div className={`notch-scene ${open ? 'is-open' : ''}`} aria-hidden="true">
+              <SceneArt scene={themeScene} className="size-full" />
+            </div>
+          )}
           <span className="notch-light" aria-hidden="true" />
           {/* At rest */}
           <div aria-hidden={open} className={`notch-face absolute inset-0 flex items-center justify-center gap-1.5 px-2.5 ${open ? 'is-hidden' : ''}`}>
@@ -1406,7 +1427,7 @@ export function NotchWindow() {
                 title="Drag companion out"
                 aria-label="Drag companion out of the notch"
                 className="notch-dock-pet flex items-center gap-1.5 px-2">
-                {!open && <Bolt pose="sleep" size={24} headOnly paused species={pet.species} />}
+                {!open && <Bolt pose="sleep" size={24} headOnly paused species={pet.species} outfit={pet.outfit} />}
                 <span className="n-accent-text font-mono text-[9.5px] tracking-wider">{pet.name} · drag out</span>
               </button>
             ) : showMediaPill && media ? (
@@ -1473,7 +1494,7 @@ export function NotchWindow() {
               {docked && open && (
                 <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
                   title="Drag companion out" className="n-btn-soft flex h-6 items-center gap-1 overflow-hidden rounded-full pl-1 pr-2 text-[10px] font-medium">
-                  <Bolt pose="sleep" size={20} headOnly paused species={pet.species} />Pop out
+                  <Bolt pose="sleep" size={20} headOnly paused species={pet.species} outfit={pet.outfit} />Pop out
                 </button>
               )}
               <div className="ml-auto flex items-center gap-1">

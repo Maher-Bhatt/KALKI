@@ -10,7 +10,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Pose } from './Mascot'
 import './pet.css'
-import { speciesOf, type PetSpecies } from '../../../shared/pets.ts'
+import { defaultOutfit, hoodieOf, speciesOf, type HoodieColor, type PetOutfit, type PetSpecies } from '../../../shared/pets.ts'
 
 type Expr =
   | 'normal' | 'happy' | 'angry' | 'sleep' | 'sleepy' | 'wide' | 'sad' | 'loading' | 'dizzy'
@@ -272,6 +272,99 @@ const INK = '#1c1e2b'
 /** Which animal is drawn, with its colours; see shared/pets.ts. Bolt is the robot. */
 const SpeciesCtx = createContext<PetSpecies>(speciesOf('bolt'))
 const SW = 3.4
+/** What the pet wears; the hoodie colour is resolved (null: no hoodie). */
+interface Wear { hoodie: HoodieColor | null; goggles: boolean; watch: boolean; kicks: boolean }
+const OutfitCtx = createContext<Wear>({ hoodie: null, goggles: false, watch: false, kicks: false })
+const SNEAKER = '#f7f6f2'
+
+/** Hoodie over the torso: the hood bunched behind the neck, ribbed hem, kangaroo pocket, drawstrings. */
+function Hoodie({ H, robot, led }: { H: HoodieColor; robot: boolean; led: string }) {
+  return (
+    <g strokeLinejoin="round">
+      <path d="M66 126 Q60 102 80 98 Q100 92 120 98 Q140 102 134 126 Z" fill={H.shade} stroke={INK} strokeWidth={SW} />
+      <path d="M72 128 Q72 112 88 110.5 H112 Q128 112 128 128 V152 Q128 165 113 165 H87 Q72 165 72 152 Z" fill={H.main} stroke={INK} strokeWidth={SW} />
+      <path d="M116 112.5 Q126.5 115.5 126.5 128 V152 Q126.5 163 114 163.5 Q122 148 116 112.5 Z" fill={H.shade} opacity={0.85} />
+      <path d="M77 124 Q78 116 86 114" stroke="#fff" strokeOpacity={0.28} strokeWidth={2.4} fill="none" strokeLinecap="round" />
+      <rect x={74} y={156.5} width={52} height={7.5} rx={3.6} fill={H.shade} stroke={INK} strokeWidth={2.2} />
+      <path d="M80 158.5 V162 M86 158.5 V162 M92 158.5 V162 M98 158.5 V162 M104 158.5 V162 M110 158.5 V162 M116 158.5 V162 M121 158.5 V162" stroke={INK} strokeOpacity={0.28} strokeWidth={1.2} strokeLinecap="round" />
+      <path d="M84 142 Q84 139 87.5 139 H112.5 Q116 139 116 142 L119.5 155 H80.5 Z" fill={H.shade} stroke={INK} strokeWidth={2.3} />
+      <path d="M86.5 142.5 H113.5" stroke={H.trim} strokeOpacity={0.55} strokeWidth={1.2} strokeDasharray="2.2 2" />
+      <path d="M86 112.5 Q100 121 114 112.5" stroke={INK} strokeOpacity={0.45} strokeWidth={2} fill="none" strokeLinecap="round" />
+      <g stroke={H.trim} strokeWidth={2} fill="none" strokeLinecap="round">
+        <path d="M94.5 116 Q93.5 123 92.5 131" />
+        <path d="M105.5 116 Q106.5 123 107.5 131" />
+      </g>
+      <g fill={INK}><rect x={91} y={130} width={3} height={4.2} rx={1.2} /><rect x={106} y={130} width={3} height={4.2} rx={1.2} /></g>
+      {robot
+        ? <g><circle cx={100} cy={128} r={4.4} fill={INK} /><circle cx={100} cy={128} r={3} fill={led} className="bolt-led" /></g>
+        : <path d="M101.5 121.5 L96.5 129 H100 L98.5 135 L103.8 127.2 H100.3 Z" fill={H.trim} stroke={INK} strokeWidth={1} />}
+    </g>
+  )
+}
+
+/** Sleeve from the shoulder to a ribbed cuff above the paw. */
+function Sleeve({ H }: { H: HoodieColor }) {
+  return (
+    <g>
+      <path d="M0 0 L0 16" stroke={INK} strokeWidth={15.5} strokeLinecap="round" />
+      <path d="M0 0 L0 16" stroke={H.main} strokeWidth={9.6} strokeLinecap="round" />
+      <rect x={-6.8} y={14} width={13.6} height={6.4} rx={3} fill={H.shade} stroke={INK} strokeWidth={2.2} />
+      <path d="M-3 15.4 V19 M0 15.4 V19 M3 15.4 V19" stroke={INK} strokeOpacity={0.3} strokeWidth={1} strokeLinecap="round" />
+    </g>
+  )
+}
+
+/** A smartwatch on the wrist with a lit face. */
+function Watch() {
+  return (
+    <g>
+      <rect x={-7.4} y={19} width={14.8} height={6.6} rx={2.4} fill="#262a3c" stroke={INK} strokeWidth={2} />
+      <rect x={-5.2} y={17.4} width={10.4} height={9.8} rx={3} fill="#c9d2e3" stroke={INK} strokeWidth={1.8} />
+      <rect x={-3.6} y={19} width={7.2} height={6.6} rx={2} fill="#0e1424" />
+      <path d="M-2 22.6 H0 V20.4" stroke="#62f3ff" strokeWidth={1.1} fill="none" strokeLinecap="round" />
+      <circle cx={2} cy={24} r={0.8} fill="#5ff0a0" />
+      <rect x={5} y={20.5} width={1.6} height={2.6} rx={0.6} fill="#9aa5ba" stroke={INK} strokeWidth={0.8} />
+    </g>
+  )
+}
+
+/** Front-view sneaker: white upper, coloured toe cap and laces over a chunky sole. */
+function Sneaker({ H }: { H: HoodieColor | null }) {
+  const accent = H?.main ?? '#ff5a4e'
+  return (
+    <g strokeLinejoin="round">
+      <path d="M-10.5 26 Q-10.5 14.5 0 14.5 Q10.5 14.5 10.5 26 Z" fill={SNEAKER} stroke={INK} strokeWidth={SW} />
+      <path d="M-7.6 26 Q-7.6 20.5 0 20.5 Q7.6 20.5 7.6 26 Z" fill={accent} />
+      <path d="M-3.4 17.4 H3.4 M-4 19.4 H4" stroke={INK} strokeWidth={1.2} strokeLinecap="round" />
+      <rect x={-11.6} y={24.4} width={23.2} height={5} rx={2.4} fill="#ece6da" stroke={INK} strokeWidth={2.2} />
+      <path d="M-8 27 H8" stroke={accent} strokeWidth={1.3} strokeLinecap="round" />
+    </g>
+  )
+}
+
+/** Goggles: strap round the head, two mirrored lenses with a shine, pushed up on the forehead. */
+function Goggles({ robot }: { robot: boolean }) {
+  const y = robot ? 52 : 63
+  const xs = robot ? [84, 116] : [86, 114]
+  const strap = robot
+    ? `M59 62 Q60 51 ${xs[0] - 12} ${y} M${xs[1] + 12} ${y} Q140 51 141 62`
+    : `M58.5 75 Q60 62 ${xs[0] - 12} ${y} M${xs[1] + 12} ${y} Q140 62 141.5 75`
+  return (
+    <g strokeLinejoin="round">
+      <path d={strap} stroke={INK} strokeWidth={6.4} fill="none" strokeLinecap="round" />
+      <path d={strap} stroke="#3a3f58" strokeWidth={3.2} fill="none" strokeLinecap="round" />
+      <path d={`M${xs[0] + 10} ${y} Q100 ${y - 4.5} ${xs[1] - 10} ${y}`} stroke={INK} strokeWidth={3.6} fill="none" />
+      {xs.map((cx) => (
+        <g key={cx}>
+          <rect x={cx - 12.5} y={y - 9} width={25} height={18} rx={8.5} fill="#2a2e42" stroke={INK} strokeWidth={SW} />
+          <rect x={cx - 9.5} y={y - 6} width={19} height={12} rx={6} fill="url(#pet-lens)" />
+          <path d={`M${cx - 6.5} ${y - 0.5} Q${cx - 6} ${y - 4} ${cx - 1.5} ${y - 4}`} stroke="#fff" strokeOpacity={0.85} strokeWidth={1.8} fill="none" strokeLinecap="round" />
+          <circle cx={cx + 5} cy={y + 2.6} r={1.1} fill="#fff" opacity={0.6} />
+        </g>
+      ))}
+    </g>
+  )
+}
 
 function Eyes({ expr, color }: { expr: Expr; color: string }) {
   const hot = '#ff5a4e'
@@ -340,13 +433,18 @@ function Mouth({ kind, mouthRef, color }: { kind: MouthKind; mouthRef: RefObject
 /** Arm drawn hanging from its shoulder at (0,0). Props in the hand ride along. */
 function Arm({ side, children }: { side: 1 | -1; children?: ReactNode }) {
   const C = useContext(SpeciesCtx)
+  const W = useContext(OutfitCtx)
+  const sleeve = W.hoodie && <Sleeve H={W.hoodie} />
+  const watch = W.watch && side === 1 && <Watch />
   if (C.id !== 'bolt') {
     return (
       <g>
         <path d="M0 0 L0 26" stroke={INK} strokeWidth={13} strokeLinecap="round" />
         <path d="M0 0 L0 26" stroke={C.limb} strokeWidth={7.4} strokeLinecap="round" />
+        {sleeve}
         <ellipse cx={0} cy={31} rx={7.6} ry={7} fill={C.limb} stroke={INK} strokeWidth={SW} />
         <ellipse cx={0} cy={33} rx={3.6} ry={2.8} fill={C.id === 'panda' ? '#4a4a52' : C.belly} />
+        {watch}
         {children}
       </g>
     )
@@ -355,8 +453,10 @@ function Arm({ side, children }: { side: 1 | -1; children?: ReactNode }) {
     <g>
       <path d="M0 0 L0 26" stroke={INK} strokeWidth={10.5} strokeLinecap="round" />
       <path d="M0 0 L0 26" stroke={C.fur} strokeWidth={4.6} strokeLinecap="round" />
+      {sleeve}
       <circle cx={0} cy={31} r={7.4} fill={C.inner} stroke={INK} strokeWidth={SW} />
       <path d={`M${-3 * side} 28.5 a3 3 0 0 1 ${3 * side} -2`} stroke="#fff" strokeOpacity={0.55} strokeWidth={1.6} fill="none" strokeLinecap="round" />
+      {watch}
       {children}
     </g>
   )
@@ -364,6 +464,16 @@ function Arm({ side, children }: { side: 1 | -1; children?: ReactNode }) {
 
 function Leg() {
   const C = useContext(SpeciesCtx)
+  const W = useContext(OutfitCtx)
+  if (W.kicks) {
+    return (
+      <g>
+        <path d="M0 0 L0 17" stroke={INK} strokeWidth={C.id === 'bolt' ? 11 : 14} strokeLinecap="round" />
+        <path d="M0 0 L0 17" stroke={C.id === 'bolt' ? C.shade : C.limb} strokeWidth={C.id === 'bolt' ? 5 : 8.4} strokeLinecap="round" />
+        <Sneaker H={W.hoodie} />
+      </g>
+    )
+  }
   if (C.id !== 'bolt') {
     return (
       <g>
@@ -488,10 +598,16 @@ export interface BoltProps {
   eyeColor?: string
   /** An animal from shared/pets.ts; Bolt when missing or unknown. */
   species?: string
+  /** What the pet wears; its species' default outfit when missing, nothing when null. */
+  outfit?: PetOutfit | null
 }
 
-export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor, species }: BoltProps) {
+export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor, species, outfit }: BoltProps) {
   const C = speciesOf(species)
+  const fit = outfit === undefined ? defaultOutfit(C.id) : outfit
+  const wear = useMemo<Wear>(() => ({
+    hoodie: fit ? hoodieOf(fit.hoodie) : null, goggles: !!fit?.goggles, watch: !!fit?.watch, kicks: !!fit?.kicks,
+  }), [fit?.hoodie, fit?.goggles, fit?.watch, fit?.kicks]) // eslint-disable-line react-hooks/exhaustive-deps
   const robot = C.id === 'bolt'
   const live = useRef({ pose, mouth, tilt, facing, paused })
   live.current = { pose, mouth, tilt, facing, paused }
@@ -633,6 +749,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
 
   return (
     <SpeciesCtx.Provider value={C}>
+    <OutfitCtx.Provider value={wear}>
     <svg
       width={size}
       height={size}
@@ -651,6 +768,11 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         <linearGradient id="bolt-screen" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#1d2742" />
           <stop offset="100%" stopColor={C.belly} />
+        </linearGradient>
+        <linearGradient id="pet-lens" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#62f3ff" />
+          <stop offset="45%" stopColor="#7c5cff" />
+          <stop offset="100%" stopColor="#ff6fb5" />
         </linearGradient>
       </defs>
 
@@ -689,6 +811,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
                   <ellipse cx={100} cy={142} rx={15} ry={15} fill={C.belly} />
                 </>
               )}
+              {wear.hoodie && <Hoodie H={wear.hoodie} robot={robot} led={ledColor} />}
               {has('guitar') && (
                 <g transform="translate(100 140) rotate(-28)">
                   <path d="M-8 -8 L44 -8" stroke={INK} strokeWidth={6} strokeLinecap="round" />
@@ -744,6 +867,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
                 <path d="M68 70 Q72 60 82 57" stroke="#fff" strokeOpacity={0.6} strokeWidth={2.4} fill="none" strokeLinecap="round" />
               </>
             )}
+            {wear.goggles && <Goggles robot={robot} />}
             <g ref={n.eyes}>
               <Eyes expr={look.expr} color={eyes} />
             </g>
@@ -764,7 +888,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
             <>
               <g ref={n.armL}>
                 <Arm side={1}>
-                  {has('watch') && <rect x={-6} y={17} width={12} height={7} rx={2} fill="#62f3ff" stroke={INK} strokeWidth={2.4} />}
+                  {has('watch') && !wear.watch && <rect x={-6} y={17} width={12} height={7} rx={2} fill="#62f3ff" stroke={INK} strokeWidth={2.4} />}
                   {has('popcorn') && (
                     <g transform="translate(0 34)">
                       <path d="M-10 -6 L10 -6 L7 14 L-7 14 Z" fill="#fff" stroke={INK} strokeWidth={2.6} strokeLinejoin="round" />
@@ -838,6 +962,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         </g>
       )}
     </svg>
+    </OutfitCtx.Provider>
     </SpeciesCtx.Provider>
   )
 }

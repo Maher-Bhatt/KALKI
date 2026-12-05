@@ -5,6 +5,7 @@ import { longDate, money } from "@/lib/account";
 import { PlanBadge } from "./PlanBadge";
 import { AdminGate } from "./AdminGate";
 import { BarChart } from "./BarChart";
+import { LineChart, SERIES, ShareBar } from "./Charts";
 
 export default function AdminOverviewPage() {
   return (
@@ -46,10 +47,20 @@ function Overview({ m }: { m: AdminMetrics }) {
         <Tile label="Lapsed" value={t.lapsed} note="Paid before, now on Free" />
       </section>
 
+      <section aria-label="Growth" className="grid gap-4 lg:grid-cols-2">
+        <LineChart title="Total accounts (30 days)" points={m.usersTotalByDay} />
+        <ShareBar title="Accounts by plan" parts={[
+          { label: "Pro", value: m.planMix.pro, color: SERIES.blue },
+          { label: "Ultra", value: m.planMix.ultra, color: SERIES.orange },
+          { label: "Free", value: m.planMix.free, color: SERIES.rest },
+        ]} />
+      </section>
+
       <section aria-label="Charts" className="grid gap-4 lg:grid-cols-2">
         <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />
         <BarChart title="Active users per day (30 days)" points={m.activeByDay} />
         <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} />
+        <BarChart title="Voice turns per day (30 days)" points={m.voiceByDay} />
         <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />
       </section>
 
