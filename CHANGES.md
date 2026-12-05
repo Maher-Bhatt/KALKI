@@ -1,5 +1,18 @@
 # KALKI Change History
 
+## 2.1.0 (2026-12-05)
+
+**Animal Companions, System Themes, Dark Palettes & Illustrated Scenes**
+- **Multiple Animal Pets (`desktop/src/shared/pets.ts`, `Bolt.tsx`, `PetRoster.tsx`):** Added **Bolt** (Free), **Cat** & **Dog** (Pro — 3 pets), and **Fox**, **Bunny** & **Panda** (Ultra — 6 pets) drawn procedurally on the shared rig with CSS tail wags and server-enforced plan entitlements (`FEATURES.pets`).
+- **System Mode, Pro/Ultra Dark Palettes & Illustrated Scenes (`desktop/src/shared/theme.ts`, `SceneBackdrop.tsx`, `OnboardingPage.tsx`):** Added live Windows Light/Dark **System** theme tracking, **Graphite / Midnight / Forest** (Pro) and **True Black OLED / Aurora** (Ultra) dark palettes, frosted-glass SVG scenes (**Campfire Night**, **Neon Drive**, **Northern Lights**, **Deep Space**, **Sakura Dusk**), and onboarding appearance selection.
+
+**Searchable Settings, Planner Capture, Motion & v1 Cleanup**
+- **Redesigned Searchable Settings & Planner Quick Capture (`Settings.tsx`, `PlannerPage.tsx`):** Added Settings left category rail and instant cross-setting search, plus unified quick capture on **Planner Today**.
+- **Motion System, Notch & Fullscreen Polish (`motion.ts`, `styles.css`, `fullscreen.ts`, `fcb7b20`):** Added `--dur-*`/`--ease-*` animation tokens, full reduced-motion collapse, 2 s Notch media pill auto-shrink, smarter overlay-ignoring fullscreen detection, and removed the legacy v1 browser UI.
+
+**Account Dashboard, Billing Ledger, Emails & Admin (`web/`)**
+- **Full `getkalki.xyz` Portal & Billing Hardening (`web/app/{account,admin}/`, `web/lib/{billing/ledger,email,adminMetrics}.ts`):** Added customer account dashboard with Razorpay invoice history and printable receipts, two-step subscription cancel, 24-hour refund policy, idempotent billing ledger locks (`KSEC-08`), optional Resend payment/cancellation receipt emails, `/admin` dashboard, and generated `v2.1` marketing visuals (`marketing/version-2.1/`).
+
 ## 2.0.0 (2026-12-05)
 
 **Subscriptions, Country Pricing & Legal Pages (`web/`, `PlanPage.tsx`)**
