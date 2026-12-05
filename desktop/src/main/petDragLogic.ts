@@ -27,3 +27,21 @@ export function dragShouldEnd({ buttonDown, seenDown, elapsedMs }: DragPoll): bo
   if (buttonDown) return false
   return seenDown || elapsedMs >= DRAG_TAP_GRACE_MS
 }
+
+export interface DropInfo {
+  /** The cursor is over the notch's dock zone at release. */
+  inDock: boolean
+  /** The drag began by pulling the pet out of the notch. */
+  fromNotch: boolean
+  /** The cursor left the dock zone at some point during the drag. */
+  leftDock: boolean
+}
+
+/**
+ * Where a released pet goes. A pull from the notch that never left it (a click on "Pop out")
+ * pops the pet out below the notch; it used to dock straight back, so a click did nothing.
+ */
+export function dropAction({ inDock, fromNotch, leftDock }: DropInfo): 'dock' | 'popOut' | 'stay' {
+  if (fromNotch && !leftDock) return 'popOut'
+  return inDock ? 'dock' : 'stay'
+}

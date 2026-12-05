@@ -146,114 +146,342 @@ function Synthwave() {
   )
 }
 
+/** Layered pine silhouettes along a shore line. */
+function pineRow(seed: number, n: number, base: number, minH: number, maxH: number, fill: string): ReactNode {
+  return (
+    <g fill={fill}>
+      {scatter(seed, n).map(([x, , r], i) => {
+        const cx = x * 1600
+        const h = minH + r * (maxH - minH)
+        const w = h * 0.36
+        return <path key={i} d={`M${cx} ${base - h} L${cx + w * 0.32} ${base - h * 0.62} L${cx + w * 0.18} ${base - h * 0.62} L${cx + w * 0.5} ${base - h * 0.25} L${cx + w * 0.3} ${base - h * 0.25} L${cx + w * 0.62} ${base} L${cx - w * 0.62} ${base} L${cx - w * 0.3} ${base - h * 0.25} L${cx - w * 0.5} ${base - h * 0.25} L${cx - w * 0.18} ${base - h * 0.62} L${cx - w * 0.32} ${base - h * 0.62} Z`} />
+      })}
+    </g>
+  )
+}
+
+/** The aurora's curtains: bright green feet, violet tops, fine vertical rays. */
+function auroraCurtains(): ReactNode {
+  return (
+    <g mask="url(#sc-au-rays)">
+      <path d="M-120 430 C160 330 360 470 620 380 C880 290 1060 420 1300 330 C1440 280 1560 300 1720 270 L1720 40 C1500 90 1380 60 1220 120 C980 210 820 80 600 160 C380 240 180 120 -120 210 Z" fill="url(#sc-au-curtain)" />
+      <path d="M-120 520 C220 460 420 560 760 470 C1000 410 1200 500 1720 420 L1720 300 C1260 380 1040 300 780 360 C460 430 240 340 -120 400 Z" fill="url(#sc-au-curtain2)" opacity="0.85" />
+    </g>
+  )
+}
+
 function Aurora() {
+  const rays = scatter(17, 120)
   return (
     <>
       <defs>
         <linearGradient id="sc-au-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#020a14" />
-          <stop offset="60%" stopColor="#06202a" />
-          <stop offset="100%" stopColor="#0b2b33" />
+          <stop offset="0%" stopColor="#01040c" />
+          <stop offset="45%" stopColor="#041426" />
+          <stop offset="72%" stopColor="#07303a" />
+          <stop offset="100%" stopColor="#0a3d3f" />
         </linearGradient>
-        <linearGradient id="sc-au-band1" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#5eead4" stopOpacity="0" />
-          <stop offset="45%" stopColor="#5eead4" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
+        <linearGradient id="sc-au-curtain" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#7dffb2" stopOpacity="0.95" />
+          <stop offset="30%" stopColor="#34e0a1" stopOpacity="0.75" />
+          <stop offset="65%" stopColor="#2bb6c9" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#a466ff" stopOpacity="0" />
         </linearGradient>
-        <linearGradient id="sc-au-band2" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#a78bfa" stopOpacity="0" />
-          <stop offset="50%" stopColor="#a78bfa" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#5eead4" stopOpacity="0" />
+        <linearGradient id="sc-au-curtain2" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#5eead4" stopOpacity="0.7" />
+          <stop offset="55%" stopColor="#8b5cf6" stopOpacity="0.4" />
+          <stop offset="100%" stopColor="#f472b6" stopOpacity="0" />
         </linearGradient>
-        <filter id="sc-au-blur"><feGaussianBlur stdDeviation="18" /></filter>
+        <mask id="sc-au-rays" maskUnits="userSpaceOnUse" x="-200" y="0" width="2000" height="700">
+          <rect x="-200" y="0" width="2000" height="700" fill="#777" />
+          {rays.map(([x, y, r], i) => <rect key={i} x={-120 + x * 1840} y={0} width={2 + r * 7} height={700} fill="#fff" opacity={0.35 + y * 0.65} />)}
+        </mask>
+        <radialGradient id="sc-au-horizon" cx="50%" cy="100%" r="70%">
+          <stop offset="0%" stopColor="#3cf0b4" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#3cf0b4" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="sc-au-far" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#3f7a88" />
+          <stop offset="100%" stopColor="#163a48" />
+        </linearGradient>
+        <linearGradient id="sc-au-mid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#173a4a" />
+          <stop offset="100%" stopColor="#0a1f2b" />
+        </linearGradient>
+        <linearGradient id="sc-au-lake" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#06262e" />
+          <stop offset="100%" stopColor="#020a10" />
+        </linearGradient>
+        <clipPath id="sc-au-lakeclip"><rect x="0" y="702" width="1600" height="198" /></clipPath>
+        <filter id="sc-au-soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="7" /></filter>
+        <filter id="sc-au-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" /></filter>
       </defs>
       <rect width="1600" height="900" fill="url(#sc-au-sky)" />
-      <Stars seed={11} n={110} maxY={560} />
-      <g filter="url(#sc-au-blur)">
-        <path className="kl-sc-drift" d="M-100 260 C200 120 420 380 760 220 C1040 90 1280 300 1700 160 L1700 420 C1280 520 1040 330 760 460 C420 600 200 380 -100 500 Z" fill="url(#sc-au-band1)" />
-        <path className="kl-sc-drift kl-sc-drift-slow" d="M-100 180 C260 300 520 100 860 240 C1140 360 1380 160 1700 260 L1700 380 C1380 300 1140 480 860 380 C520 240 260 440 -100 320 Z" fill="url(#sc-au-band2)" />
+      <Stars seed={11} n={150} maxY={620} />
+      <Stars seed={12} n={30} maxY={420} color="#bfe9ff" />
+      <rect y="300" width="1600" height="420" fill="url(#sc-au-horizon)" />
+      <g filter="url(#sc-au-soft)">
+        <g className="kl-sc-drift">{auroraCurtains()}</g>
       </g>
-      <path d="M0 900 L0 640 L180 520 L300 600 L470 440 L620 590 L760 500 L900 620 L1080 470 L1240 600 L1400 520 L1600 640 L1600 900 Z" fill="#0d2430" />
-      <path d="M470 440 L520 486 L500 500 L450 470 Z M1080 470 L1130 512 L1104 524 L1050 500 Z M180 520 L226 556 L200 566 Z" fill="#e6f6ff" opacity="0.85" />
-      <path d="M0 900 L0 720 L260 640 L520 740 L800 660 L1100 760 L1360 680 L1600 740 L1600 900 Z" fill="#07161e" />
-      <rect x="0" y="800" width="1600" height="100" fill="#05121a" />
-      <rect x="0" y="800" width="1600" height="6" fill="#5eead4" opacity="0.18" />
+      <g opacity="0.55" filter="url(#sc-au-soft)">
+        <g className="kl-sc-drift kl-sc-drift-slow"><path d="M200 120 C420 60 620 170 900 90 C1120 30 1300 120 1500 70 L1500 160 C1300 220 1120 130 900 200 C620 270 420 170 200 230 Z" fill="url(#sc-au-curtain2)" /></g>
+      </g>
+      {/* Far range, hazy, with snow catching the green light. */}
+      <path d="M0 700 L0 560 L120 520 L210 470 L300 520 L420 430 L520 500 L600 470 L720 540 L840 450 L930 400 L1030 470 L1140 430 L1260 500 L1360 460 L1480 520 L1600 490 L1600 700 Z" fill="url(#sc-au-far)" />
+      <path d="M420 430 L470 470 L448 474 L430 490 L404 462 Z M930 400 L980 446 L956 450 L940 468 L912 440 Z M210 470 L250 500 L222 506 L196 488 Z M1140 430 L1180 462 L1158 466 L1124 450 Z" fill="#d9fff3" opacity="0.55" />
+      <path d="M0 700 L0 610 L160 570 L330 630 L520 560 L700 640 L880 580 L1080 650 L1260 590 L1440 640 L1600 600 L1600 700 Z" fill="url(#sc-au-mid)" />
+      {pineRow(31, 46, 712, 40, 110, '#06141c')}
+      <rect x="0" y="700" width="1600" height="200" fill="url(#sc-au-lake)" />
+      {/* The lake mirrors the sky and the curtains. */}
+      <g clipPath="url(#sc-au-lakeclip)" opacity="0.5">
+        <g transform="translate(0 1160) scale(1 -1)" filter="url(#sc-au-soft)">
+          <g className="kl-sc-drift">{auroraCurtains()}</g>
+        </g>
+      </g>
+      <g stroke="#7dffd0" strokeOpacity="0.16" strokeWidth="2" strokeLinecap="round">
+        {scatter(19, 26).map(([x, y, r], i) => <line key={i} x1={x * 1600} x2={x * 1600 + 40 + r * 120} y1={712 + y * 180} y2={712 + y * 180} />)}
+      </g>
+      {/* A cabin on the shore with one warm window. */}
+      <g transform="translate(1290 700)">
+        <path d="M-46 0 V-34 L0 -64 L46 -34 V0 Z" fill="#081820" />
+        <path d="M-54 -30 L0 -68 L54 -30" stroke="#0b2430" strokeWidth="8" fill="none" strokeLinejoin="round" />
+        <rect x="-14" y="-28" width="16" height="14" fill="#ffc36b" filter="url(#sc-au-glow)" className="kl-sc-flicker" />
+        <rect x="-14" y="-28" width="16" height="14" fill="#ffd89a" />
+        <rect x="18" y="-82" width="10" height="24" fill="#081820" />
+        <rect x="-14" y="10" width="16" height="30" fill="#ffc36b" opacity="0.18" />
+      </g>
     </>
   )
 }
 
 function Space() {
+  const band = scatter(44, 220)
   return (
     <>
       <defs>
-        <radialGradient id="sc-sp-neb1" cx="30%" cy="35%" r="45%">
-          <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#7c3aed" stopOpacity="0" />
+        <linearGradient id="sc-sp-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#04020c" />
+          <stop offset="55%" stopColor="#0a0620" />
+          <stop offset="100%" stopColor="#030512" />
+        </linearGradient>
+        <radialGradient id="sc-sp-milky" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#f5e6ff" stopOpacity="0.32" />
+          <stop offset="45%" stopColor="#9d7bff" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#4c1d95" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id="sc-sp-neb2" cx="72%" cy="60%" r="40%">
-          <stop offset="0%" stopColor="#2563eb" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#2563eb" stopOpacity="0" />
+        <filter id="sc-sp-cloud" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="38" /></filter>
+        <filter id="sc-sp-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" /></filter>
+        <radialGradient id="sc-sp-planet" cx="34%" cy="30%" r="78%">
+          <stop offset="0%" stopColor="#ffe2b8" />
+          <stop offset="40%" stopColor="#e0985c" />
+          <stop offset="75%" stopColor="#8a4a2e" />
+          <stop offset="100%" stopColor="#2a120d" />
         </radialGradient>
-        <radialGradient id="sc-sp-neb3" cx="55%" cy="20%" r="30%">
-          <stop offset="0%" stopColor="#ec4899" stopOpacity="0.3" />
-          <stop offset="100%" stopColor="#ec4899" stopOpacity="0" />
+        <linearGradient id="sc-sp-shadow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="45%" stopColor="#05030d" stopOpacity="0" />
+          <stop offset="100%" stopColor="#05030d" stopOpacity="0.9" />
+        </linearGradient>
+        <linearGradient id="sc-sp-ring" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#f6dcb4" stopOpacity="0.15" />
+          <stop offset="35%" stopColor="#f6dcb4" stopOpacity="0.85" />
+          <stop offset="65%" stopColor="#d9b48a" stopOpacity="0.7" />
+          <stop offset="100%" stopColor="#f6dcb4" stopOpacity="0.1" />
+        </linearGradient>
+        <clipPath id="sc-sp-ball"><circle cx="0" cy="0" r="130" /></clipPath>
+        <radialGradient id="sc-sp-atmo" cx="50%" cy="50%" r="50%">
+          <stop offset="78%" stopColor="#ffb27a" stopOpacity="0" />
+          <stop offset="88%" stopColor="#ffb27a" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#ffb27a" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id="sc-sp-planet" cx="35%" cy="30%" r="75%">
-          <stop offset="0%" stopColor="#fcd9a8" />
-          <stop offset="55%" stopColor="#c77d4a" />
-          <stop offset="100%" stopColor="#3b1d16" />
+        <radialGradient id="sc-sp-moon" cx="35%" cy="30%" r="80%">
+          <stop offset="0%" stopColor="#eef1f7" />
+          <stop offset="70%" stopColor="#9aa3b5" />
+          <stop offset="100%" stopColor="#3a4152" />
+        </radialGradient>
+        <radialGradient id="sc-sp-flare" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="#c4b5fd" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect width="1600" height="900" fill="#05030d" />
-      <rect width="1600" height="900" fill="url(#sc-sp-neb1)" className="kl-sc-breathe" />
-      <rect width="1600" height="900" fill="url(#sc-sp-neb2)" />
-      <rect width="1600" height="900" fill="url(#sc-sp-neb3)" />
-      <Stars seed={21} n={160} maxY={900} />
-      <Stars seed={42} n={40} maxY={900} color="#c4b5fd" />
-      <g transform="translate(1240 640)">
-        <ellipse cx="0" cy="0" rx="230" ry="46" fill="none" stroke="#e8c9a0" strokeOpacity="0.35" strokeWidth="14" transform="rotate(-16)" />
-        <circle cx="0" cy="0" r="120" fill="url(#sc-sp-planet)" />
-        <path d="M-226 26 A230 46 0 0 0 226 -26" fill="none" stroke="#f4dcb8" strokeOpacity="0.6" strokeWidth="10" transform="rotate(-16)" />
+      <rect width="1600" height="900" fill="url(#sc-sp-bg)" />
+      {/* Nebula clouds, layered and blurred, gently breathing. */}
+      <g filter="url(#sc-sp-cloud)">
+        <ellipse cx="420" cy="300" rx="420" ry="210" fill="#7c3aed" opacity="0.5" className="kl-sc-breathe" />
+        <ellipse cx="560" cy="380" rx="260" ry="140" fill="#ec4899" opacity="0.38" />
+        <ellipse cx="300" cy="200" rx="200" ry="110" fill="#22d3ee" opacity="0.28" />
+        <ellipse cx="1180" cy="240" rx="320" ry="160" fill="#2563eb" opacity="0.35" />
+        <ellipse cx="900" cy="760" rx="520" ry="160" fill="#4c1d95" opacity="0.4" />
       </g>
-      <circle cx="260" cy="220" r="26" fill="#9ca3af" />
-      <circle cx="252" cy="212" r="26" fill="#d1d5db" />
-      <line x1="300" y1="120" x2="440" y2="190" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" className="kl-sc-shoot" />
+      {/* The Milky Way: a soft diagonal band crowded with tiny stars. */}
+      <g transform="rotate(-24 800 450)">
+        <ellipse cx="800" cy="450" rx="980" ry="150" fill="url(#sc-sp-milky)" />
+        <g fill="#fff">
+          {band.map(([x, y, r], i) => <circle key={i} cx={-180 + x * 1960} cy={450 + (y - 0.5) * (y - 0.5) * Math.sign(y - 0.5) * 560} r={0.5 + r * 1.1} opacity={0.35 + r * 0.6} />)}
+        </g>
+      </g>
+      <Stars seed={21} n={150} maxY={900} />
+      <Stars seed={42} n={40} maxY={900} color="#c4b5fd" />
+      {/* Bright stars with soft cross flares. */}
+      {[[220, 150, 1], [1020, 120, 0.8], [690, 620, 0.7], [1480, 380, 0.9]].map(([x, y, k], i) => (
+        <g key={i} transform={`translate(${x} ${y}) scale(${k})`} className="kl-sc-twinkle" style={{ animationDelay: `${i * 0.9}s` }}>
+          <circle r="16" fill="url(#sc-sp-flare)" />
+          <path d="M-26 0 H26 M0 -26 V26" stroke="#fff" strokeOpacity="0.75" strokeWidth="1.4" strokeLinecap="round" />
+          <circle r="2.6" fill="#fff" />
+        </g>
+      ))}
+      {/* Ringed gas giant: back half of the ring, banded ball with a night side, front half. */}
+      <g transform="translate(1210 610)">
+        <circle r="168" fill="url(#sc-sp-atmo)" />
+        <g transform="rotate(-18)">
+          <path d="M-280 0 A280 62 0 0 1 280 0" fill="none" stroke="url(#sc-sp-ring)" strokeWidth="22" />
+          <path d="M-246 0 A246 52 0 0 1 246 0" fill="none" stroke="#0b0716" strokeOpacity="0.5" strokeWidth="3" />
+        </g>
+        <circle r="130" fill="url(#sc-sp-planet)" />
+        <g clipPath="url(#sc-sp-ball)" transform="rotate(-18)" opacity="0.55">
+          <rect x="-140" y="-74" width="280" height="16" fill="#fff0d6" opacity="0.35" />
+          <rect x="-140" y="-36" width="280" height="26" fill="#6e3420" opacity="0.45" />
+          <rect x="-140" y="4" width="280" height="10" fill="#ffe2b8" opacity="0.35" />
+          <rect x="-140" y="30" width="280" height="22" fill="#5a2a1a" opacity="0.4" />
+          <ellipse cx="40" cy="44" rx="22" ry="11" fill="#b4532a" opacity="0.7" />
+        </g>
+        <circle r="130" fill="url(#sc-sp-shadow)" />
+        <g transform="rotate(-18)">
+          <path d="M-280 0 A280 62 0 0 0 280 0" fill="none" stroke="url(#sc-sp-ring)" strokeWidth="22" />
+          <path d="M-246 0 A246 52 0 0 0 246 0" fill="none" stroke="#0b0716" strokeOpacity="0.5" strokeWidth="3" />
+        </g>
+      </g>
+      {/* A small cratered moon. */}
+      <g transform="translate(300 250)">
+        <circle r="46" fill="#cbd5e1" opacity="0.12" filter="url(#sc-sp-soft)" />
+        <circle r="34" fill="url(#sc-sp-moon)" />
+        <circle cx="-10" cy="-8" r="7" fill="#7c8597" opacity="0.6" />
+        <circle cx="12" cy="10" r="5" fill="#7c8597" opacity="0.55" />
+        <circle cx="6" cy="-16" r="3" fill="#7c8597" opacity="0.5" />
+      </g>
+      <g className="kl-sc-shoot">
+        <line x1="380" y1="110" x2="540" y2="190" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
+        <line x1="300" y1="70" x2="540" y2="190" stroke="#c4b5fd" strokeOpacity="0.35" strokeWidth="1.6" strokeLinecap="round" />
+      </g>
     </>
   )
 }
 
+/** One five-petal blossom. */
+function blossom(x: number, y: number, k: number, key: number): ReactNode {
+  return (
+    <g key={key} transform={`translate(${x} ${y}) scale(${k})`}>
+      {[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cx="0" cy="-7" rx="5.4" ry="7.6" fill="#ffc2d4" transform={`rotate(${a})`} />)}
+      <circle r="3.2" fill="#ff7aa2" />
+      <circle r="1.3" fill="#ffe08a" />
+    </g>
+  )
+}
+
 function Sakura() {
-  const petals = scatter(5, 18)
+  const petals = scatter(5, 22)
+  const flowers = scatter(13, 46)
   return (
     <>
       <defs>
         <linearGradient id="sc-sk-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#1d1030" />
-          <stop offset="50%" stopColor="#5a2346" />
-          <stop offset="85%" stopColor="#c85a6e" />
-          <stop offset="100%" stopColor="#f29f8a" />
+          <stop offset="0%" stopColor="#170b2a" />
+          <stop offset="38%" stopColor="#4a1f4c" />
+          <stop offset="66%" stopColor="#b44d73" />
+          <stop offset="84%" stopColor="#f08a7e" />
+          <stop offset="100%" stopColor="#ffc59a" />
         </linearGradient>
+        <radialGradient id="sc-sk-sun" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fff3d6" />
+          <stop offset="55%" stopColor="#ffc6a0" />
+          <stop offset="100%" stopColor="#ff9a8a" />
+        </radialGradient>
+        <radialGradient id="sc-sk-sunglow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#ffd3b0" stopOpacity="0.65" />
+          <stop offset="100%" stopColor="#ff8fab" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="sc-sk-peak" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#6a3a6e" />
+          <stop offset="100%" stopColor="#3d2046" />
+        </linearGradient>
+        <linearGradient id="sc-sk-haze" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f6a3a0" stopOpacity="0" />
+          <stop offset="100%" stopColor="#f6a3a0" stopOpacity="0.55" />
+        </linearGradient>
+        <linearGradient id="sc-sk-water" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#d4708a" />
+          <stop offset="100%" stopColor="#2a1230" />
+        </linearGradient>
+        <filter id="sc-sk-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4" /></filter>
       </defs>
       <rect width="1600" height="900" fill="url(#sc-sk-sky)" />
-      <Stars seed={9} n={40} maxY={300} />
-      <circle cx="420" cy="560" r="70" fill="#ffd7c2" opacity="0.9" />
-      <path d="M560 760 L900 380 Q940 350 980 380 L1320 760 Z" fill="#3a1d3c" />
-      <path d="M900 380 Q940 350 980 380 L1040 450 Q1010 440 990 462 Q960 432 940 460 Q915 434 880 452 Z" fill="#f3e6f0" />
-      <path d="M0 900 L0 740 Q400 680 800 760 Q1200 690 1600 740 L1600 900 Z" fill="#1c0f22" />
-      <g stroke="#2a1420" strokeWidth="14" strokeLinecap="round" fill="none">
-        <path d="M1600 60 Q1400 120 1300 240 Q1240 310 1150 330" />
-        <path d="M1420 110 Q1440 200 1400 270" strokeWidth="8" />
+      <Stars seed={9} n={50} maxY={260} />
+      <circle cx="560" cy="560" r="260" fill="url(#sc-sk-sunglow)" />
+      <circle cx="560" cy="560" r="92" fill="url(#sc-sk-sun)" />
+      <g fill="#ffd9c4" opacity="0.5">
+        <rect x="430" y="560" width="260" height="6" rx="3" />
+        <rect x="460" y="590" width="200" height="5" rx="2.5" />
       </g>
-      <g fill="#ffb3c7">
-        {scatter(13, 26).map(([x, y, r], i) => (
-          <circle key={i} cx={1150 + x * 430} cy={60 + y * 290 - x * 60} r={10 + r * 14} opacity={0.75 + r * 0.25} />
-        ))}
+      {/* A tall snow-capped peak with haze at its foot. */}
+      <path d="M520 700 L880 330 Q930 296 980 330 L1360 700 Z" fill="url(#sc-sk-peak)" />
+      <path d="M880 330 Q930 296 980 330 L1050 404 Q1022 392 1004 414 Q978 384 956 412 Q934 386 906 410 Q884 392 852 402 Z" fill="#fbeaf2" />
+      <path d="M930 300 L956 330 L940 340 Z" fill="#fff" opacity="0.6" />
+      <path d="M0 700 L0 600 Q160 560 300 606 Q430 646 620 700 Z M1240 700 Q1380 616 1480 604 Q1550 598 1600 612 L1600 700 Z" fill="#5a2c58" />
+      <rect y="520" width="1600" height="200" fill="url(#sc-sk-haze)" />
+      {/* A gate on the far shore and a lantern glow. */}
+      <g transform="translate(1180 700)" fill="#3a1630">
+        <rect x="-46" y="-92" width="9" height="92" />
+        <rect x="37" y="-92" width="9" height="92" />
+        <path d="M-66 -96 Q0 -112 66 -96 L64 -88 Q0 -100 -64 -88 Z" />
+        <rect x="-54" y="-80" width="108" height="7" />
       </g>
+      <rect y="700" width="1600" height="200" fill="url(#sc-sk-water)" />
+      <g stroke="#ffd6c6" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round">
+        {[0, 1, 2, 3, 4, 5].map((i) => <line key={i} x1={500 - i * 6 + (i % 2) * 40} x2={620 + i * 8 - (i % 2) * 30} y1={716 + i * 22} y2={716 + i * 22} className="kl-sc-breathe" style={{ animationDelay: `${i * 0.7}s` }} />)}
+      </g>
+      <path d="M0 900 L0 800 Q300 770 560 820 Q760 858 1000 900 Z" fill="#1c0b20" />
+      {/* Cherry branch reaching in from the top right, heavy with blossom. */}
+      <g stroke="#2a1220" strokeLinecap="round" fill="none">
+        <path d="M1640 40 Q1460 90 1340 210 Q1270 280 1150 320" strokeWidth="18" />
+        <path d="M1440 100 Q1460 190 1420 270" strokeWidth="9" />
+        <path d="M1340 210 Q1300 150 1230 140" strokeWidth="8" />
+        <path d="M1250 290 Q1220 360 1180 390" strokeWidth="6" />
+      </g>
+      <g filter="url(#sc-sk-soft)" opacity="0.7" fill="#ff9dbb">
+        {flowers.slice(0, 18).map(([x, y, r], i) => <circle key={i} cx={1150 + x * 470} cy={70 + y * 300 - x * 70} r={18 + r * 18} />)}
+      </g>
+      {flowers.map(([x, y, r], i) => blossom(1150 + x * 470, 70 + y * 300 - x * 70, 0.9 + r * 0.9, i))}
       <g fill="#ffc6d5">
         {petals.map(([x, y, r], i) => (
-          <ellipse key={i} cx={x * 1600} cy={-20} rx={6} ry={4} className="kl-sc-petal" style={{ animationDelay: `${(y * 12).toFixed(2)}s`, animationDuration: `${(10 + r * 8).toFixed(1)}s` }} />
+          <path key={i} d={`M${x * 1600} -20 q6 -6 10 0 q-4 7 -10 0 z`} className="kl-sc-petal" style={{ animationDelay: `${-(y * 14).toFixed(2)}s`, animationDuration: `${(10 + r * 8).toFixed(1)}s` }} />
         ))}
       </g>
+    </>
+  )
+}
+
+/** Grain tile: fractal noise drawn once and tiled (no live filter on the big backdrop). */
+const GRAIN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0"/></filter><rect width="180" height="180" filter="url(#n)"/></svg>')}`
+
+/** The same finish on every scene: a light bloom from the top, a vignette and fine film grain. */
+function Finish() {
+  return (
+    <>
+      <defs>
+        <radialGradient id="sc-fin-vig" cx="50%" cy="48%" r="75%">
+          <stop offset="55%" stopColor="#000" stopOpacity="0" />
+          <stop offset="100%" stopColor="#000" stopOpacity="0.55" />
+        </radialGradient>
+        <linearGradient id="sc-fin-bloom" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fff" stopOpacity="0.07" />
+          <stop offset="40%" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <pattern id="sc-fin-grain" width="180" height="180" patternUnits="userSpaceOnUse">
+          <image href={GRAIN} width="180" height="180" />
+        </pattern>
+      </defs>
+      <rect width="1600" height="900" fill="url(#sc-fin-bloom)" />
+      <rect width="1600" height="900" fill="url(#sc-fin-vig)" />
+      <rect width="1600" height="900" fill="url(#sc-fin-grain)" opacity="0.07" style={{ mixBlendMode: 'overlay' }} />
     </>
   )
 }
@@ -797,6 +1025,7 @@ export const SceneArt = memo(function SceneArt({ scene, className, align = 'xMid
   return (
     <svg viewBox="0 0 1600 900" preserveAspectRatio={`${align} slice`} className={className} aria-hidden="true">
       <Art />
+      <Finish />
     </svg>
   )
 })

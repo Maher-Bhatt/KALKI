@@ -18,7 +18,7 @@ export default function TermsPage() {
         <p>
           KALKI is a desktop assistant for Windows. Its features on your PC are free. KALKI Cloud (AI answers,
           cloud voice and sync) comes with daily limits that depend on your plan: Free, Pro or Ultra. Current
-          plans, prices and limits are on the <Link href="/upgrade" className="text-orange-300 underline-offset-4 hover:underline">plans page</Link>.
+          plans, prices and limits are on the <Link href="/upgrade" className="text-sun-soft underline-offset-4 hover:underline">plans page</Link>.
         </p>
       </Section>
 
@@ -35,7 +35,7 @@ export default function TermsPage() {
           "Pro and Ultra are subscriptions, billed monthly or yearly in advance through Razorpay. Prices in India are in rupees; outside India they are in US dollars. The price shown at checkout is the full amount charged, with nothing added on top.",
           "They renew automatically until you cancel. You can cancel any time from the plans page; you keep the plan until the end of the period you paid for.",
           "If a renewal payment fails, we keep your plan for a few days while it's retried, then move you to Free.",
-          <>Refunds are covered by the <Link href="/refunds" className="text-orange-300 underline-offset-4 hover:underline">Cancellation & Refunds policy</Link>.</>,
+          <>Refunds are covered by the <Link href="/refunds" className="text-sun-soft underline-offset-4 hover:underline">Cancellation & Refunds policy</Link>.</>,
           "We may change prices for future periods. We'll tell you at least 7 days before a change applies to you, and you can cancel before then.",
         ]} />
       </Section>

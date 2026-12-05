@@ -36,4 +36,4 @@ export function List({ items }: { items: ReactNode[] }) {
   );
 }
 
-export const Mail = () => <a href={`mailto:${LEGAL.email}`} className="text-orange-300 underline-offset-4 hover:underline">{LEGAL.email}</a>;
+export const Mail = () => <a href={`mailto:${LEGAL.email}`} className="text-sun-soft underline-offset-4 hover:underline">{LEGAL.email}</a>;

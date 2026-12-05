@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/faq" },
 };
 
-const L = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="text-orange-300 hover:underline">{children}</Link>;
+const L = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="text-sun-soft hover:underline">{children}</Link>;
 
 const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] = [
   {

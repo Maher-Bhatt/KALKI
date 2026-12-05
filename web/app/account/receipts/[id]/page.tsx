@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { currentAccount, PLAN_NAME } from "@/lib/account";
+import { currentAccount } from "@/lib/account";
 import { invoiceFor, razorpayConfig, toPaymentRow } from "@/lib/billing/razorpay";
+import { planLine, receiptNumberFor } from "@/lib/billing/receiptStore";
 import { ReceiptDocument } from "../../../ReceiptDocument";
 import { SignInPrompt } from "../../SignInPrompt";
 import { PrintButton } from "./PrintButton";
 
 /**
- * A payment receipt for one paid invoice of the signed-in account's own subscription.
- * It is deliberately not a GST tax invoice: KALKI has no GSTIN on file, so no tax lines are
- * shown or invented (set one up with a CA before changing this).
+ * A payment receipt for one paid invoice of the signed-in account's own subscription, with a
+ * server-made PDF download. Not a GST tax invoice (see ReceiptDocument).
  */
 export default function ReceiptPage({ params }: PageProps<"/account/receipts/[id]">) {
   return (
@@ -29,16 +29,20 @@ async function Receipt({ params }: { params: Promise<{ id: string }> }) {
   const inv = cfg && subId ? await invoiceFor(cfg, subId, id) : null;
   if (!inv || inv.status !== "paid") notFound();
   const row = toPaymentRow(inv);
-  const planName = a.billing ? `KALKI ${PLAN_NAME[a.billing.plan]} (${a.billing.period === "yearly" ? "yearly" : "monthly"})` : "KALKI subscription";
+  const number = await receiptNumberFor(inv.id, a.userId, row.paidAt);
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex items-center justify-between print:hidden">
-        <Link href="/account/billing#history" className="text-sm text-neutral-400 hover:text-white">← Payments</Link>
-        <PrintButton />
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <Link href="/account/invoices" className="text-sm text-neutral-400 hover:text-white">← Invoices</Link>
+        <div className="flex gap-2">
+          <PrintButton />
+          <a href={`/api/account/receipts/${inv.id}/pdf`} className="rounded-xl bg-[#f0a24f] px-4 py-2 text-sm font-semibold text-[#111218] transition hover:bg-[#f5b86a]">
+            Download PDF
+          </a>
+        </div>
       </div>
-
-      <ReceiptDocument row={row} planName={planName} billedTo={`${a.name}${a.email ? ` · ${a.email}` : ""}`} />
+      <ReceiptDocument row={row} number={number} planName={planLine(a.billing).planName} billedTo={`${a.name}${a.email ? ` · ${a.email}` : ""}`} />
     </div>
   );
 }

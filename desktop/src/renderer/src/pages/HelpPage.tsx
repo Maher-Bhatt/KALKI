@@ -32,6 +32,9 @@ const GUIDES = [
 ]
 
 const RELEASE_NOTES = [
+  'KALKI 2.3: your pets can dress up. Pick a hoodie colour and add goggles, a watch and sneakers in Settings > Companion. Pulling a pet out of the notch works again.',
+  'Northern Lights, Deep Space and Sakura Dusk are redrawn in much more detail, every scene gets a soft cinematic finish, and the theme picker shows each scene and palette as a live preview. With a scene on, the notch shows it behind frosted tiles.',
+  'On getkalki.xyz: a new Invoices page with a numbered receipt for every payment, each downloadable as a PDF. KALKI is also on the Microsoft Store.',
   'KALKI 2.2: KALKI starts speaking much sooner. Pro voices like Ava, Brian and Emma answer in about a second, a slow voice server no longer leaves a reply unspoken, and a provider whose key stopped working is skipped instead of slowing every answer.',
   'Seven new live scenes, redrawn from scratch: Pookie Pink, Midnight Rain, Amber Horizon, Bioluminescent Sea, Cyber Matrix, Obsidian Forge and Frost Cabin. Free now includes Campfire Night and the Graphite and Rose Quartz palettes. The notch takes the colours of your palette and scene, and always shows the song that is playing.',
   'Your plan page shows how many months you have paid, when you started, your next payment and your payment history. KALKI also opens on PCs where Windows Smart App Control blocks the global talk key, instead of showing an error.',
@@ -164,7 +167,7 @@ export function HelpPage() {
 
         <div className="grid gap-3 md:grid-cols-2">
           <section className="glass-card p-5 space-y-2.5">
-            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">What's new in KALKI 2.2</h2>
+            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">What's new in KALKI 2.3</h2>
             <ul className="m-0 list-disc space-y-1.5 pl-4 text-[12.5px] leading-5 text-t2">
               {RELEASE_NOTES.map((note, idx) => <li key={idx}>{note}</li>)}
             </ul>

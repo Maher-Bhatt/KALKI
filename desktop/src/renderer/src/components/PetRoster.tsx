@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PLAN_LABEL } from '../../../shared/entitlement'
-import { PET_SPECIES, petLimit, petsForPlan, rosterOf, speciesAllowed, speciesOf, type PetProfile } from '../../../shared/pets'
+import { HOODIE_COLORS, PET_SPECIES, outfitOf, petLimit, petsForPlan, rosterOf, speciesAllowed, speciesOf, type PetOutfit, type PetProfile } from '../../../shared/pets'
 import { Bolt } from '../pet/Bolt'
 
 interface Props {
@@ -69,7 +69,7 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
           return (
             <li key={p.id} className={`rounded-xl border p-3 transition-colors ${isActive ? 'border-fil/60 bg-fil/[0.06]' : 'border-line bg-inset'}`}>
               <div className="flex items-center gap-3">
-                <Bolt pose={isActive ? 'wave' : 'idle'} size={56} headOnly paused={!isActive} species={p.species} />
+                <Bolt pose={isActive ? 'wave' : 'idle'} size={56} headOnly paused={!isActive} species={p.species} outfit={p.outfit} />
                 <div className="min-w-0 flex-1">
                   <input
                     aria-label={`Name of ${p.name}`}
@@ -129,6 +129,8 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
                   )
                 })}
               </div>
+              <OutfitPicker name={p.name} outfit={outfitOf(p)}
+                onChange={(o, msg) => void write(shown.map((x) => (x.id === p.id ? { ...x, outfit: o } : x)), msg)} />
             </li>
           )
         })}
@@ -142,6 +144,48 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
           <span className="text-[11.5px] text-mut">{limit < 3 ? `More pets come with ${PLAN_LABEL.pro} and ${PLAN_LABEL.ultra}.` : `${PLAN_LABEL.ultra} keeps up to 6.`}</span>
         )}
         {away > 0 && <span className="text-[11.5px] text-mut">{away} more {away === 1 ? 'pet is' : 'pets are'} put away and will come back with a bigger plan.</span>}
+      </div>
+    </div>
+  )
+}
+
+const GEAR: { key: Exclude<keyof PetOutfit, 'hoodie'>; label: string }[] = [
+  { key: 'goggles', label: 'Goggles' },
+  { key: 'watch', label: 'Watch' },
+  { key: 'kicks', label: 'Sneakers' },
+]
+
+/** Hoodie colour and gear for one pet. Every plan can dress its pets up. */
+function OutfitPicker({ name, outfit, onChange }: { name: string; outfit: PetOutfit; onChange: (o: PetOutfit, message: string) => void }) {
+  return (
+    <div className="mt-3 space-y-2 border-t border-line pt-2.5">
+      <div className="flex items-center gap-2">
+        <span className="w-12 shrink-0 text-[11px] text-mut">Hoodie</span>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Hoodie for ${name}`}>
+          <button type="button" role="radio" aria-checked={outfit.hoodie === 'none'} title="No hoodie" aria-label="No hoodie"
+            onClick={() => onChange({ ...outfit, hoodie: 'none' }, `${name} took the hoodie off`)}
+            className={`kl-btn-press grid size-5 place-items-center rounded-full border text-[10px] leading-none text-mut ${outfit.hoodie === 'none' ? 'border-fil ring-2 ring-fil/40' : 'border-line hover:border-lst'}`}>
+            ×
+          </button>
+          {HOODIE_COLORS.map((h) => (
+            <button key={h.id} type="button" role="radio" aria-checked={outfit.hoodie === h.id} title={h.name} aria-label={`${h.name} hoodie`}
+              onClick={() => onChange({ ...outfit, hoodie: h.id }, `${name} put on the ${h.name.toLowerCase()} hoodie`)}
+              className={`kl-btn-press size-5 rounded-full border border-black/30 ${outfit.hoodie === h.id ? 'ring-2 ring-fil ring-offset-1 ring-offset-[var(--bg,#000)]' : 'hover:scale-110'}`}
+              style={{ background: `linear-gradient(135deg, ${h.main} 55%, ${h.shade} 55%)` }} />
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="w-12 shrink-0 text-[11px] text-mut">Gear</span>
+        <div className="flex flex-wrap gap-1.5">
+          {GEAR.map((g) => (
+            <button key={g.key} type="button" aria-pressed={outfit[g.key]}
+              onClick={() => onChange({ ...outfit, [g.key]: !outfit[g.key] }, `${g.label} ${outfit[g.key] ? 'off' : 'on'}`)}
+              className={`kl-btn-press rounded-md border px-2 py-0.5 text-[11px] ${outfit[g.key] ? 'border-fil/60 bg-fil/10 text-text' : 'border-line text-t2 hover:border-lst'}`}>
+              {g.label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )

@@ -14,7 +14,7 @@ import { SceneArt } from '@/components/SceneBackdrop'
 import { usePlan } from '@/lib/plan'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
-  Archive, Bell, Bot, CheckCircle2, ChevronDown, ChevronRight, Download,
+  Archive, Bell, Bot, Check, CheckCircle2, ChevronDown, ChevronRight, Download,
   FolderOpen, KeyRound, Lock, LogIn, LogOut, Mic, RefreshCw, Search, Shield, X,
   ShieldAlert, Sliders, Trash2, Upload, UserCircle2, Volume2, VolumeX,
 } from 'lucide-react'
@@ -992,18 +992,40 @@ export function SettingsPage() {
                             setPrefs(next)
                             flash((next.scene ?? '') === sc.id ? (sc.id ? `Scene: ${sc.name}` : 'Scene off') : `${sc.name} isn't included in your plan yet.`)
                           }}
-                          className={`kl-btn-press group relative overflow-hidden rounded-xl border text-left transition ${on ? 'border-fil ring-2 ring-fil/40' : 'border-line hover:border-lst'}`}
+                          className={`kl-scene-card kl-btn-press group relative overflow-hidden rounded-2xl text-left ${on ? 'is-on' : ''}`}
+                          style={sc.accent ? { ['--card-accent' as string]: sc.accent } : undefined}
                         >
-                          <div className="kl-scene-mini relative aspect-[16/9] w-full overflow-hidden bg-inset">
+                          <div className="kl-scene-mini relative aspect-[16/10] w-full overflow-hidden bg-inset">
                             {sc.id
-                              ? <SceneArt scene={sc.id} className={`size-full transition-transform duration-500 group-hover:scale-105 ${allowed ? '' : 'opacity-60 saturate-50'}`} />
-                              : <div className="grid size-full place-items-center text-[11px] text-mut">Plain</div>}
-                            {!allowed && <span className="absolute right-1.5 top-1.5 rounded bg-fil px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-on-fil">{tier}</span>}
-                            {sc.accent && <span className="absolute bottom-1.5 left-1.5 size-3 rounded-full ring-2 ring-black/40" style={{ background: sc.accent }} aria-hidden="true" />}
-                          </div>
-                          <div className="px-2.5 py-2">
-                            <div className={`text-[12.5px] ${on ? 'font-medium text-text' : 'text-t2'}`}>{sc.name}</div>
-                            <div className="line-clamp-1 text-[11px] text-mut">{sc.blurb}</div>
+                              ? <SceneArt scene={sc.id} className={`size-full transition-transform duration-700 ease-out group-hover:scale-[1.06] ${allowed ? '' : 'opacity-55 saturate-[.4]'}`} />
+                              : (
+                                <div className="kl-scene-plain grid size-full place-items-center">
+                                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-t2">Plain surfaces</span>
+                                </div>
+                              )}
+                            <div className="kl-scene-shade absolute inset-0" aria-hidden="true" />
+                            {sc.id && allowed && (
+                              <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-white/90 backdrop-blur-sm">
+                                <span className="kl-live-dot size-1.5 rounded-full" style={{ background: sc.accent || '#fff' }} aria-hidden="true" />Live
+                              </span>
+                            )}
+                            {!allowed && (
+                              <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
+                                <Lock size={9} aria-hidden="true" />{tier}
+                              </span>
+                            )}
+                            {on && (
+                              <span className="kl-scene-check absolute right-2 top-2 grid size-5 place-items-center rounded-full" aria-hidden="true">
+                                <Check size={12} strokeWidth={3} />
+                              </span>
+                            )}
+                            <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5">
+                              <div className="flex items-center gap-1.5">
+                                {sc.accent && <span className="size-2 rounded-full ring-1 ring-white/40" style={{ background: sc.accent }} aria-hidden="true" />}
+                                <span className="text-[13px] font-semibold text-white" style={{ textShadow: '0 1px 6px rgb(0 0 0 / .7)' }}>{sc.name}</span>
+                              </div>
+                              <div className="mt-0.5 line-clamp-1 text-[10.5px] text-white/70" style={{ textShadow: '0 1px 4px rgb(0 0 0 / .7)' }}>{sc.blurb}</div>
+                            </div>
                           </div>
                         </button>
                       )
@@ -1039,15 +1061,26 @@ export function SettingsPage() {
                           setPrefs(next)
                           flash((next.palette ?? '') === pal.id ? `Palette: ${pal.name}` : `${pal.name} isn't included in your plan yet.`)
                         }}
-                        className={`kl-btn-press flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11.5px] ${on ? 'border-fil/70 text-text' : 'border-line text-t2 hover:border-lst'} ${allowed ? '' : 'opacity-60'}`}
+                        className={`kl-pal-card kl-btn-press group w-[118px] overflow-hidden rounded-xl text-left ${on ? 'is-on' : ''} ${allowed ? '' : 'opacity-60'}`}
                       >
-                        <span
-                          className="size-5 rounded-md ring-1 ring-white/10"
-                          style={{ background: `linear-gradient(135deg, ${pal.swatch[0]} 0 50%, ${pal.swatch[1]} 50% 100%)` }}
-                          aria-hidden="true"
-                        />
-                        {pal.name}
-                        {tier && !allowed && <span className="rounded bg-fil/15 px-1 font-mono text-[9.5px] uppercase tracking-wider text-accent">{tier}</span>}
+                        {/* A tiny window in this palette: sidebar, a card and an accent button. */}
+                        <span className="relative flex h-[58px] w-full gap-1 p-1.5" style={{ background: pal.swatch[0] }} aria-hidden="true">
+                          <span className="flex w-5 flex-col gap-1 rounded-[5px] p-1" style={{ background: pal.swatch[1] }}>
+                            <span className="h-1 rounded-full bg-[var(--color-accent)]" />
+                            <span className="h-1 rounded-full bg-white/15" />
+                            <span className="h-1 rounded-full bg-white/15" />
+                          </span>
+                          <span className="flex flex-1 flex-col gap-1">
+                            <span className="h-2 w-3/4 rounded-full bg-white/20" />
+                            <span className="flex-1 rounded-[5px] p-1 ring-1 ring-white/[0.06]" style={{ background: pal.swatch[1] }}>
+                              <span className="block h-1 w-2/3 rounded-full bg-white/15" />
+                              <span className="mt-1 block h-2 w-7 rounded-full bg-[var(--color-accent)]" />
+                            </span>
+                          </span>
+                          {on && <span className="kl-scene-check absolute right-1 top-1 grid size-4 place-items-center rounded-full"><Check size={10} strokeWidth={3} /></span>}
+                          {!allowed && <span className="absolute right-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-px font-mono text-[8px] font-semibold uppercase text-white"><Lock size={7} />{tier}</span>}
+                        </span>
+                        <span className={`block truncate px-2 py-1.5 text-[11px] ${on ? 'font-medium text-text' : 'text-t2'}`}>{pal.name}</span>
                       </button>
                     )
                   })}
@@ -1859,7 +1892,7 @@ export function SettingsPage() {
             <Group title="Desktop companion">
               {(() => {
                 const out = petsForPlan(rosterOf(prefs.pets, prefs.petName), prefs.activePet ?? '', plan).active
-                return <Companion3DPreview name={out.name} species={out.species} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
+                return <Companion3DPreview name={out.name} species={out.species} outfit={out.outfit} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
               })()}
               <Searchable keywords="your pets companion bolt name look skin colour add pet send out active">
                 <PetRoster
