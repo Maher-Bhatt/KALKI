@@ -53,7 +53,7 @@ export default function Home() {
         <div className="obsidian-card rounded-2xl p-4">
           <div className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-sky-400">KALKI Cloud Ready</div>
           <p className="mt-1.5 text-xs leading-relaxed text-neutral-400">
-            Start talking out of the box with zero manual setup, or plug in your own Gemini, Groq, OpenAI, Claude, or local Ollama keys.
+            Start talking the moment you sign in. No setup, no keys. Free every day, with more on Pro and Ultra.
           </p>
         </div>
         <div className="obsidian-card rounded-2xl p-4">

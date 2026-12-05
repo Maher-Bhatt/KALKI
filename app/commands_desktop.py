@@ -83,7 +83,7 @@ def capture_command(t: str, text: str, state: Dict[str, Any], deps: Dict[str, An
     def save(content: str) -> None:
         notes.add_note(content)
         try:
-            memory.add_memory(content, tags=["Personal"], importance=4)
+            memory.add_memory(content, tags=["Personal"], importance=4, metadata={"source": "note"})
         except Exception as exc:
             log(f"couldn't save note to memory: {exc}")
 
@@ -122,10 +122,8 @@ def pc_control_command(t: str, deps: Dict[str, Any]) -> Reply:
             return True, f"I couldn't lock the PC: {exc}"
         return True, _done("Locking your PC now.")
     if t in _SHUTDOWN:
-        def shutdown():
-            subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
-            return True, _done("Shutting down in thirty seconds.")
-        return queue("Shut down your PC", shutdown)
+        import power
+        return queue("Shut down your PC", power.shutdown)
     if t in _MUTE:
         try:
             subprocess.run(["powershell", "-NoProfile", "-Command",

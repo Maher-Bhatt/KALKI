@@ -31,7 +31,16 @@ export interface FocusNudge {
   ts: number
 }
 
+/** A voice timer ("set a timer for 5 minutes"). endsAt is epoch ms. */
+export interface VoiceTimer {
+  id: string
+  label: string
+  seconds: number
+  endsAt: number
+}
+
 export interface Status {
+  timers?: VoiceTimer[]
   online: boolean
   model: string
   speaking: boolean

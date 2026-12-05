@@ -15,7 +15,7 @@ import { speak, type Playback } from '@/audio/speech'
 import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { FuturisticCompanion, type Pose } from './Mascot'
-import { Bolt } from './Bolt'
+import { Bolt, setLiveBeat } from './Bolt'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -50,6 +50,13 @@ const HABITS: Habit[] = [
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo)
+
+/** 'music' or 'movie' while something plays, else null. */
+function mediaMoodOf(status: unknown, source: unknown): 'music' | 'movie' | null {
+  if (String(status ?? '') !== 'Playing') return null
+  const movie = /netflix|prime video|disney|hotstar|vlc|mpc-hc|potplayer|movies & tv|films/.test(String(source ?? '').toLowerCase())
+  return movie ? 'movie' : 'music'
+}
 
 export function PetWindow() {
   const [prefs, setPrefs] = useState<Prefs | null>(null)
@@ -248,15 +255,26 @@ export function PetWindow() {
         const d = ev.data as { active?: boolean }
         if (d.active) void act('work', 2400)
       } else if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
-        const d = ev.data as { action?: string }
+        const d = ev.data as { action?: string; status?: string; source?: string }
+        // The sidecar pushes every play/pause/track change, so the pet needn't poll for it.
+        if (d.status !== undefined) setMediaMood(mediaMoodOf(d.status, d.source))
         if (d.action === 'play' && !busy.current) {
           void act('dance', 3800)
         }
+      } else if (ev.type === 'beat' && ev.data && typeof ev.data === 'object') {
+        const d = ev.data as { bpm?: number; beatAt?: number }
+        setLiveBeat(Number(d.bpm) || 0, Number(d.beatAt))
       } else if (ev.type === 'alert') {
         void act('annoyed', 2200)
       }
     })
     let lean = 0
+    // First-minute tour: wave when introduced, listen when the talk key is explained.
+    const offTour = k.tour?.onStep(({ step }) => {
+      if (dragging.current) return
+      if (step === 'bolt') void act('wave', 3800)
+      else if (step === 'talk') void act('listen', 3800)
+    }) ?? (() => {})
     const offCarry = k.pet.onCarry(({ carrying, vx }) => {
       if (carrying) {
         dragging.current = true
@@ -274,7 +292,7 @@ export function PetWindow() {
     })
     play('whooshIn')
     const settle = setTimeout(() => setPose('idle'), 900)
-    return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); clearTimeout(settle) }
+    return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); offTour(); clearTimeout(settle) }
   }, [act, dashToTarget, onboarding, prefs?.screenGuidePointer])
 
   // ── Voice reactions (pure animation, zero speech cloud bubble!) ────────────
@@ -369,14 +387,12 @@ export function PetWindow() {
     const check = () => {
       void kalki().get<{ status?: string; source?: string }>('/api/media/now_json').then((r) => {
         if (!alive || !r.ok) return
-        const playing = String(r.data?.status ?? '') === 'Playing'
-        const source = String(r.data?.source ?? '').toLowerCase()
-        const movie = /netflix|prime video|disney|hotstar|vlc|mpc-hc|potplayer|movies & tv|films/.test(source)
-        setMediaMood(playing ? (movie ? 'movie' : 'music') : null)
+        setMediaMood(mediaMoodOf(r.data?.status, r.data?.source))
       }).catch(() => {})
     }
     check()
-    const id = setInterval(check, 5000)
+    // Changes arrive as pushed 'music' events; this is only a safety net.
+    const id = setInterval(check, 60_000)
     return () => { alive = false; clearInterval(id) }
   }, [paused])
 
@@ -753,7 +769,7 @@ export function PetWindow() {
       )}
       {visibleNow && (
         <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null } if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
-          className="cursor-grab p-1 active:cursor-grabbing" aria-label="KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu." role="button" tabIndex={-1}>
+          className="cursor-grab p-1 active:cursor-grabbing" aria-label={`${prefs?.petName || 'Bolt'}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={-1}>
           {compStyle === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} tilt={tilt} facing={facing} size={116} /></div>
             : compStyle === 'futuristic'

@@ -2,7 +2,7 @@
  * The only door between the pages and the system. Everything here is typed, narrow and
  * checked again in the main process.
  */
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 
 type Listener<T> = (value: T) => void
 
@@ -29,6 +29,12 @@ const kalki = {
     onEnd: (fn: Listener<unknown>) => subscribe('kalki:chat:end', fn),
   },
   openExternal: (url: string) => ipcRenderer.invoke('kalki:openExternal', url),
+  openWindowsSettings: (page: string) => ipcRenderer.invoke('kalki:openWindowsSettings', page),
+  onAppScene: (fn: Listener<{ kind: string; name: string; accent: string }>) => subscribe('kalki:appScene', fn),
+  tour: {
+    start: () => ipcRenderer.invoke('kalki:tour:start'),
+    onStep: (fn: Listener<{ step: string; text: string }>) => subscribe('kalki:tour', fn),
+  },
   showMain: (route?: string) => ipcRenderer.invoke('kalki:showMain', route ?? ''),
   onRoute: (fn: Listener<string>) => subscribe('kalki:route', fn),
   onAppOpened: (fn: Listener<{ reason: 'boot' | 'reopen'; hiddenDurationSec: number }>) => subscribe('kalki:appOpened', fn),
@@ -117,6 +123,21 @@ const kalki = {
   clipboard: {
     read: () => ipcRenderer.invoke('kalki:clipboard:read'),
     write: (text: string) => ipcRenderer.invoke('kalki:clipboard:write', text),
+  },
+  shelf: {
+    list: () => ipcRenderer.invoke('kalki:shelf:list'),
+    // Dropped File objects don't carry a path in the page any more; the preload can ask for it.
+    add: (files: File[]) => ipcRenderer.invoke('kalki:shelf:add', files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+    remove: (path: string) => ipcRenderer.invoke('kalki:shelf:remove', path),
+    clear: () => ipcRenderer.invoke('kalki:shelf:clear'),
+    reveal: (path: string) => ipcRenderer.invoke('kalki:shelf:reveal', path),
+    drag: (path: string) => ipcRenderer.send('kalki:shelf:drag', path),
+  },
+  clipHistory: {
+    list: () => ipcRenderer.invoke('kalki:clipHistory:list'),
+    copy: (id: string) => ipcRenderer.invoke('kalki:clipHistory:copy', id),
+    clear: () => ipcRenderer.invoke('kalki:clipHistory:clear'),
+    onChange: (fn: Listener<Array<{ id: string; text: string; at: number }>>) => subscribe('kalki:clipHistory', fn),
   },
   updates: {
     get: () => ipcRenderer.invoke('kalki:updates:get'),

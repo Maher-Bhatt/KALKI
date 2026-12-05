@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import { LEGAL } from "@/lib/legal";
+import { LegalPage, List, Mail, Section } from "../LegalPage";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy · KALKI",
+  description: "What KALKI keeps on your PC, what goes to the cloud, and the choices you have.",
+};
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage
+      title="Privacy Policy"
+      intro={`${LEGAL.brand} is a desktop assistant for Windows, run by ${LEGAL.operator}. Most of what it does happens on your PC and stays there. This page explains what leaves your PC, why, and what you can do about it.`}
+    >
+      <Section title="What stays on your PC">
+        <List items={[
+          "Screen time (which app was in front and for how long, never window titles), clipboard history, the file shelf, timers, notes and settings.",
+          "Voice commands KALKI understands offline. They are handled on your PC.",
+          "Screenshots taken when you ask KALKI to look at your screen. They are used for that one answer and not kept. Every capture is listed in the app's Activity page.",
+          "Everything else in the app (routines, alerts, music history) unless it is listed below.",
+        ]} />
+      </Section>
+
+      <Section title="What goes to KALKI's servers">
+        <List items={[
+          <><strong className="text-neutral-100">Your account:</strong> name, email address and profile picture from the sign-in you choose (Google, Microsoft, GitHub or email), handled by our sign-in provider Clerk.</>,
+          <><strong className="text-neutral-100">Your KALKI profile:</strong> the preferences you set during setup (name to call you, personality, language, voice), so a new PC picks them up.</>,
+          <><strong className="text-neutral-100">Usage counters:</strong> how many AI messages and voice turns you used each day, to apply your plan&apos;s limits. Not the content.</>,
+          <><strong className="text-neutral-100">Synced chats and memories</strong>, so they follow you to another PC. Sync is on while you&apos;re signed in, and you can turn it off. They are encrypted with a key unique to your account (AES-256-GCM) before they are stored.</>,
+          <><strong className="text-neutral-100">Your plan:</strong> which plan you have and until when.</>,
+        ]} />
+      </Section>
+
+      <Section title="AI requests">
+        <p>
+          When you ask KALKI something it can&apos;t answer on your PC, the message (and, if you asked about your
+          screen, that screenshot) is sent through KALKI&apos;s servers to an AI provider to get the answer: Groq,
+          Google (Gemini), Cerebras or OpenRouter. Speech is turned into text, and replies into speech, the same
+          way. We don&apos;t keep the content of these requests after the answer is sent, and we don&apos;t use it to
+          train models. The providers handle it under their own terms.
+        </p>
+      </Section>
+
+      <Section title="Payments">
+        <p>
+          Payments are handled by Razorpay. Your card, UPI or bank details go to Razorpay, not to us. We receive
+          only what we need to run your plan: the subscription, its status and the paid-through date.
+        </p>
+      </Section>
+
+      <Section title="Crash reports">
+        <p>
+          If KALKI crashes, it can send a crash report so we can fix it. Before a report leaves your PC, keys,
+          passwords, tokens, email addresses and your Windows user name are removed from it.
+        </p>
+      </Section>
+
+      <Section title="Who we share data with">
+        <p>
+          Only the services that run KALKI: Clerk (sign-in), Vercel (hosting), Neon (database), Razorpay
+          (payments) and the AI providers above. We don&apos;t sell your data or share it for advertising.
+          Some of these services store data outside India.
+        </p>
+      </Section>
+
+      <Section title="Your choices">
+        <List items={[
+          <>Turn sync off in Settings at any time. To also delete what was already synced, write to <Mail />.</>,
+          "Use KALKI without an account for everything that runs on your PC.",
+          <>Ask for a copy of your data, a correction, or deletion of your account by writing to <Mail />. We reply within 30 days.</>,
+        ]} />
+      </Section>
+
+      <Section title="Children">
+        <p>KALKI isn&apos;t meant for children under 13, and we don&apos;t knowingly collect their data.</p>
+      </Section>
+
+      <Section title="Changes">
+        <p>If this policy changes in a way that matters, we&apos;ll say so in the app before it takes effect.</p>
+      </Section>
+
+      <Section title="Contact">
+        <p>Questions about privacy: <Mail />.</p>
+      </Section>
+    </LegalPage>
+  );
+}

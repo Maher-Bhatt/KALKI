@@ -19,7 +19,7 @@ export interface DesktopProfile {
   stylePreset: string
   behaviorNotes: string
   proactive: boolean
-  plan: "free" | "pro"
+  plan: "free" | "pro" | "ultra"
   appVersion: string
   osInfo: string
 }
@@ -71,6 +71,6 @@ export function cleanProfile(value: unknown, base: DesktopProfile = EMPTY_PROFIL
   if (typeof v.proactive === "boolean") out.proactive = v.proactive
   if (typeof v.appVersion === "string") out.appVersion = v.appVersion.trim().slice(0, 40)
   if (typeof v.osInfo === "string") out.osInfo = v.osInfo.trim().slice(0, 100)
-  out.plan = base.plan === "pro" ? "pro" : "free"
+  out.plan = base.plan === "pro" || base.plan === "ultra" ? base.plan : "free"
   return out
 }

@@ -107,7 +107,7 @@ class Storage(ScreenTimeTest):
         self.stored()
         w = p.week(today=TODAY)
         self.assertEqual([d["total"] for d in w["days"]][-2:], [5, 10])
-        self.assertEqual(w["topApps"][0], {"app": "code.exe", "category": "Coding", "seconds": 10})
+        self.assertEqual(w["topApps"][0], {"app": "code.exe", "name": "VS Code", "category": "Coding", "seconds": 10})
         self.assertEqual(p.forget_app("Code"), 10)
         self.assertNotIn("Coding", self.stored().get(TODAY.isoformat(), {}).get("categories", {}))
         self.assertEqual(p.clear((TODAY - timedelta(days=1)).isoformat()), 1)
