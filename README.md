@@ -7,8 +7,8 @@
 <br />
 <br />
 
-[![Desktop](https://img.shields.io/badge/Desktop-v2.2.0-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
-[![MSIX](https://img.shields.io/badge/MSIX-2.2.0.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![Desktop](https://img.shields.io/badge/Desktop-v2.3.0-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![MSIX](https://img.shields.io/badge/MSIX-2.3.0.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -40,7 +40,17 @@
 
 ---
 
-## What's in KALKI `v2.2.0`
+## What's in KALKI `v2.3.0`
+
+- **Pet Outfits (`desktop/src/shared/pets.ts`, `Bolt.tsx`, `PetRoster.tsx`):** Every pet can wear a hoodie (7 colours), goggles, a watch and sneakers, drawn on the shared rig and set per pet in **Settings → Companion**, on every plan.
+- **Pop Out Fix (`desktop/src/main/petDragLogic.ts`):** Pulling a pet out of the notch no longer snaps it straight back in.
+- **Redrawn Scenes & Theme Picker (`SceneBackdrop.tsx`, `Settings.tsx`):** Northern Lights, Deep Space and Sakura Dusk redrawn in detail, a shared cinematic finish (bloom, vignette, grain) on every scene, and live preview cards for scenes and palettes.
+- **Scene-Matched Notch (`NotchWindow.tsx`, `notch.css`):** With a scene on, the notch shows it behind frosted tiles.
+- **Invoices & PDF Receipts (`web/app/account/invoices/`, `web/lib/billing/{pdf,receipt,receiptStore}.ts`):** Numbered receipts (`KAL-YYYY-00001`, stored in Neon) for every payment, downloadable as PDFs by customers and admins. Receipts, not GST tax invoices.
+- **Admin Graphs (`web/app/admin/Charts.tsx`):** Signups, voice use, payments, plan mix, activity and bug-report charts with hover values and table views.
+- **Microsoft Store & New Website:** Store link on getkalki.xyz and a redesigned site with motion.
+
+### Earlier in `v2.2.0`
 
 - **Multiple Animal Companions (`desktop/src/shared/pets.ts`, `Bolt.tsx`, `PetRoster.tsx`):** Choose between **Bolt** (Free), **Cat** & **Dog** (Pro — 3 pets), and **Fox**, **Bunny** & **Panda** (Ultra — all 6 pets), drawn procedurally on the shared rig with CSS tail wags and server-enforced plan entitlements.
 - **System Theme, Pro/Ultra Dark Palettes & Illustrated Scenes (`desktop/src/shared/theme.ts`, `SceneBackdrop.tsx`):** Follows Windows Light/Dark live (**System**), unlocks Graphite/Midnight/Forest (Pro) and True Black OLED/Aurora (Ultra) dark palettes, and renders frosted-glass SVG desktop scenes (**Campfire Night**, **Neon Drive**, **Northern Lights**, **Deep Space**, **Sakura Dusk**).
@@ -90,9 +100,9 @@ Every local feature on your Windows PC is **free forever** (Notch, Bolt, music c
 
 | Package | Audience | Update Channel | Where to Get It |
 | :--- | :--- | :--- | :--- |
-| **`KALKI-2.2.0-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.2.0-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.2.0-win-x64.msix`** (`2.2.0.0`) | Microsoft Store & Windows App Installer | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.3.0-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.3.0-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.3.0-win-x64.msix`** (`2.3.0.0`) | Microsoft Store & Windows App Installer | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
 
 > [!NOTE]
 > Every release ships with `SHA256SUMS.txt` on [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases). Direct GitHub installers are not yet EV code-signed (Azure Trusted Signing is planned after Store rollout); verify checksums before choosing **More info → Run anyway** on Windows SmartScreen.

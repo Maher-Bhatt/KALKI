@@ -9,6 +9,19 @@ export const metadata: Metadata = {
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.3",
+    date: "December 2026",
+    items: [
+      "Pets get outfits: a hoodie in seven colours, goggles, a watch and sneakers, set per pet in Settings > Companion.",
+      "Pulling a pet out of the notch works again.",
+      "Northern Lights, Deep Space and Sakura Dusk redrawn in detail, with a soft cinematic finish on every scene.",
+      "A new theme picker with live previews of every scene and palette.",
+      "With a scene on, the notch shows it behind frosted tiles.",
+      "A new Invoices page on your account: a numbered receipt for every payment, as a PDF.",
+      "KALKI is on the Microsoft Store.",
+    ],
+  },
+  {
     version: "2.2",
     date: "December 2026",
     items: [

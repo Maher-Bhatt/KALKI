@@ -49,7 +49,7 @@ export default function DownloadPage() {
                 </div>
               </div>
               <ul className="mt-6 space-y-2.5 border-t border-white/[0.07] pt-5 text-[14px] text-neutral-300">
-                {["Faster spoken replies", "Campfire Night, free for everyone, and the new Pookie Pink scene", "A notch in your palette and scene", "Subscription details on the Plan page"].map((t) => (
+                {["Outfits for your pets: hoodies, goggles, watches and sneakers", "Redrawn scenes and a new theme picker", "Your scene in the notch", "Numbered PDF receipts on your account"].map((t) => (
                   <li key={t} className="flex gap-2.5"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-sun" />{t}</li>
                 ))}
               </ul>
