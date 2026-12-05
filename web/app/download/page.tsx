@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { SITE } from "@/lib/site";
 import { Icon, PetImg } from "../SiteArt";
 import { Band, Hero, PrimaryLink, SecondaryLink, stagger } from "../SiteUI";
+import { StoreButton } from "../StoreButton";
 
 export const metadata: Metadata = {
   title: "Download KALKI for Windows",
@@ -23,6 +24,7 @@ const NOTES: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text: Re
   { icon: "download", title: "Which file?", text: <>On the release page, download <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-…-win-x64.exe</code>. The <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">.msi</code> is for managed installs.</> },
   { icon: "shield", title: "If Windows shows a warning", text: "KALKI's installer isn't code-signed yet, so Windows SmartScreen may say it doesn't recognise the app. Download only from this page or the official GitHub release, then choose More info → Run anyway." },
   { icon: "lock", title: "Smart App Control", text: "On PCs with Smart App Control on, Windows can block one of KALKI's unsigned parts. Since 2.2 KALKI still starts, and hold-to-talk uses Windows' own key check instead." },
+  { icon: "windows", title: "Microsoft Store", text: SITE.storeUrl ? <>Prefer the Store? <a href={SITE.storeUrl} target="_blank" rel="noopener noreferrer" className="text-sun-soft hover:underline">Get KALKI from the Microsoft Store</a>. Windows installs it and keeps it updated, with no SmartScreen warning.</> : "KALKI is coming to the Microsoft Store, signed by Microsoft and updated by Windows. Until then, use the installer on this page." },
   { icon: "spark", title: "Updates", text: "KALKI checks for new versions and installs them when you close the app. Your settings, chats, pets and memories are kept." },
   { icon: "user", title: "Your data", text: <>Everyday commands run on your PC. The <Link href="/privacy" className="text-sun-soft hover:underline">privacy policy</Link> lists exactly what goes to the cloud and why.</> },
 ];
@@ -57,8 +59,9 @@ export default function DownloadPage() {
         }
       >
         <PrimaryLink href={SITE.downloadUrl}>Download the latest version</PrimaryLink>
+        <StoreButton />
         <SecondaryLink href="/docs">Setup guide</SecondaryLink>
-        <span className="w-full text-[13px] text-neutral-500">From the official GitHub release. Free · no card needed.</span>
+        <span className="w-full text-[13px] text-neutral-500">From the official GitHub release{SITE.storeUrl ? " or the Microsoft Store, which installs and updates KALKI for you" : ""}. Free · no card needed.</span>
       </Hero>
 
       <Band eyebrow="Setup" title="Up and talking in four steps">

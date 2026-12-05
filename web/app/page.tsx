@@ -4,6 +4,7 @@ import { PLAN_LOOKS, PLAN_PRICE, SCENES, SITE, type SitePlan } from "@/lib/site"
 import { NotchDemo } from "./NotchDemo";
 import { DesktopStage, Icon, PetRow, PlanBadge, SceneCard, VoiceDemo } from "./SiteArt";
 import { Band, CtaBand, Eyebrow, Faq, Hero, PrimaryLink, SecondaryLink, TextLink, stagger } from "./SiteUI";
+import { StoreButton } from "./StoreButton";
 
 export const metadata: Metadata = {
   title: { absolute: "KALKI: AI desktop assistant for Windows | GetKalki" },
@@ -57,6 +58,7 @@ export default function Home() {
         aside={<DesktopStage />}
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
+        <StoreButton compact />
         <SecondaryLink href="/features">See what it does</SecondaryLink>
         <span className="w-full text-[13px] text-neutral-500 sm:w-auto">Free · Windows 10 and 11 · No API keys</span>
       </Hero>
