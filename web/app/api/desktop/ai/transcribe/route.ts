@@ -1,6 +1,7 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudTranscribe, groqKeys } from "@/lib/cloudAi";
 import { consumeQuota, refundQuota, todayKey } from "@/lib/quota";
+import { planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
@@ -8,6 +9,7 @@ const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 export async function POST(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const plan = await planOf(userId);
 
   const limited = await rateLimit(request, "ai_stt", 20, 60_000, userId);
   if (limited) return limited;
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
   const day = todayKey();
   let quota: Awaited<ReturnType<typeof consumeQuota>>;
   try {
-    quota = await consumeQuota(userId, "voice");
+    quota = await consumeQuota(userId, "voice", plan);
   } catch (err) {
     console.error("transcribe quota lookup failed:", err instanceof Error ? err.message : err);
     return Response.json({ error: "Quota service is temporarily unavailable." }, { status: 503 });
@@ -47,7 +49,7 @@ export async function POST(request: Request) {
   if (!quota.ok) {
     return Response.json(
       {
-        error: `You've reached today's free voice limit (${quota.quota.voiceLimit} turns). Add your own Groq key in Settings, or come back tomorrow.`,
+        error: `You've reached today's ${plan === "pro" ? "Pro" : "free"} voice limit (${quota.quota.voiceLimit} turns). Add your own Groq key in Settings, or come back tomorrow.`,
         code: "QUOTA_EXCEEDED",
         quota: quota.quota,
       },

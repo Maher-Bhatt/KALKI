@@ -53,6 +53,9 @@ export interface Prefs {
   petDocked: boolean
   petPosition: { x: number; y: number } | null
   notchMode: 'always' | 'hover' | 'off'
+  hideInFullscreen?: boolean
+  /** A short animation in the notch when you switch to a known app. */
+  appScenes?: boolean
   notchPositionMode?: 'notch' | 'desktop'
   launchAtLogin: boolean
   sounds: boolean
@@ -267,6 +270,8 @@ interface KalkiBridge {
   /** Open one of a few Windows Settings pages (bluetooth, display, sound, privacy-microphone, network-status). */
   openWindowsSettings?(page: string): Promise<boolean>
   /** The first-minute tour (notch, Bolt, talk key): replay it, or follow its steps in an overlay. */
+  /** The app in front changed to one with a notch scene (see main/appScene.ts). */
+  onAppScene?(fn: (s: { kind: 'cinema' | 'code' | 'terminal' | 'chat' | 'music' | 'design' | 'game' | 'office' | 'ai'; name: string; accent: string }) => void): () => void
   tour?: {
     start(): Promise<boolean>
     onStep(fn: (s: { step: 'notch' | 'notch-open' | 'bolt' | 'talk' | 'done' | string; text: string }) => void): () => void

@@ -69,6 +69,7 @@ LOG_TRANSCRIPTS = False
 # Personality seasoning. Keep these low so KALKI feels personal, not noisy.
 PERSONALITY_SPICE = False
 ROAST_MODE = False  # Opt-in humorous roast mode; never locks workstation
+WELCOME_BACK_GREETING = False  # A "welcome back" line (a roast in Savage mode) when you reopen the window
 PERSONA = ""  # buddy, savage or calm. Empty: Savage if ROAST_MODE, otherwise Buddy
 HUMOR_LEVEL = 1  # 0 none, 1 light, 2 high
 REPLY_LENGTH = "normal"  # short, normal or detailed

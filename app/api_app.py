@@ -745,6 +745,9 @@ def create_app() -> FastAPI:
             hidden_sec = float(body.get("hiddenSec") or 0.0)
         except Exception:
             hidden_sec = 0.0
+        # Reopening the window greets (and in Savage mode, roasts) only when the user turned it on.
+        if reason == "reopen" and not bool(getattr(legacy_server.config, "WELCOME_BACK_GREETING", False)):
+            return JSONResponse({"ok": True, "enabled": False, "text": "", "reason": reason})
         import persona as _persona
         import threads as _threads
         import cloud_ai as _cloud

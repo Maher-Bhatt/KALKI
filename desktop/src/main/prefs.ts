@@ -28,6 +28,10 @@ export interface Prefs {
   petDocked: boolean
   petPosition: { x: number; y: number } | null
   notchMode: 'always' | 'hover' | 'off'
+  /** Step the notch and Bolt aside while another app is fullscreen (movies, games, slides). */
+  hideInFullscreen: boolean
+  /** A short, original animation in the notch when you switch to a known app (code, movies, chat...). */
+  appScenes: boolean
   notchPositionMode: 'notch' | 'desktop'
   launchAtLogin: boolean
   sounds: boolean
@@ -84,6 +88,8 @@ const DEFAULTS: Prefs = {
   petDocked: false,
   petPosition: null,
   notchMode: 'always',
+  hideInFullscreen: true,
+  appScenes: true,
   notchPositionMode: 'notch',
   launchAtLogin: true,
   sounds: true,
@@ -142,6 +148,8 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.petDocked === 'boolean') out.petDocked = v.petDocked
   if (typeof v.launchAtLogin === 'boolean') out.launchAtLogin = v.launchAtLogin
   if (typeof v.sounds === 'boolean') out.sounds = v.sounds
+  if (typeof v.hideInFullscreen === 'boolean') out.hideInFullscreen = v.hideInFullscreen
+  if (typeof v.appScenes === 'boolean') out.appScenes = v.appScenes
   if (v.notchMode === 'always' || v.notchMode === 'hover' || v.notchMode === 'off') out.notchMode = v.notchMode
   if (v.notchPositionMode === 'notch' || v.notchPositionMode === 'desktop') out.notchPositionMode = v.notchPositionMode
   if (v.companionMode === 'pet' || v.companionMode === 'orb' || v.companionMode === 'interaction') out.companionMode = v.companionMode

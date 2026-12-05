@@ -1,5 +1,6 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
+import { planLimits, type Plan } from "@/lib/plans";
 
 /**
  * Per-user daily AI quotas stored in Neon Postgres.
@@ -8,6 +9,7 @@ import { neon } from "@neondatabase/serverless";
 
 export interface QuotaStatus {
   day: string;
+  plan: Plan;
   messagesUsed: number;
   messagesLimit: number;
   voiceUsed: number;
@@ -19,17 +21,9 @@ export interface QuotaStatus {
 
 let ready: Promise<void> | null = null;
 
-function envInt(name: string, fallback: number): number {
-  const n = Number(process.env[name]);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
-}
-
-export function quotaLimits() {
-  return {
-    messages: envInt("KALKI_FREE_DAILY_MESSAGES", 60),
-    voice: envInt("KALKI_FREE_DAILY_VOICE", 40),
-    tokens: envInt("KALKI_FREE_DAILY_TOKENS", 150_000),
-  };
+/** Daily limits for a plan (see lib/plans.ts). */
+export function quotaLimits(plan: Plan = "free") {
+  return planLimits(plan);
 }
 
 function db() {
@@ -69,10 +63,12 @@ function nextResetIso(now = new Date()): string {
 function formatQuota(
   day: string,
   row: { messages?: number; voice_turns?: number; tokens?: number } | undefined,
+  plan: Plan = "free",
 ): QuotaStatus {
-  const limits = quotaLimits();
+  const limits = quotaLimits(plan);
   return {
     day,
+    plan,
     messagesUsed: Number(row?.messages ?? 0),
     messagesLimit: limits.messages,
     voiceUsed: Number(row?.voice_turns ?? 0),
@@ -83,7 +79,7 @@ function formatQuota(
   };
 }
 
-export async function getQuota(userId: string): Promise<QuotaStatus> {
+export async function getQuota(userId: string, plan: Plan = "free"): Promise<QuotaStatus> {
   await ensureSchema();
   const sql = db();
   const day = todayKey();
@@ -91,18 +87,19 @@ export async function getQuota(userId: string): Promise<QuotaStatus> {
     SELECT messages, voice_turns, tokens FROM kalki_daily_usage
     WHERE user_id = ${userId} AND day = ${day}
   `) as Array<{ messages: number; voice_turns: number; tokens: number }>;
-  return formatQuota(day, rows[0]);
+  return formatQuota(day, rows[0], plan);
 }
 
 export async function consumeQuota(
   userId: string,
   kind: "chat" | "voice",
+  plan: Plan = "free",
 ): Promise<{ ok: boolean; quota: QuotaStatus }> {
   await ensureSchema();
   const sql = db();
   const day = todayKey();
   const now = Date.now();
-  const limits = quotaLimits();
+  const limits = quotaLimits(plan);
 
   const rows = (kind === "chat"
     ? await sql`
@@ -126,9 +123,9 @@ export async function consumeQuota(
       `) as Array<{ messages: number; voice_turns: number; tokens: number }>;
 
   if (rows.length > 0) {
-    return { ok: true, quota: formatQuota(day, rows[0]) };
+    return { ok: true, quota: formatQuota(day, rows[0], plan) };
   }
-  return { ok: false, quota: await getQuota(userId) };
+  return { ok: false, quota: await getQuota(userId, plan) };
 }
 
 export async function refundQuota(userId: string, kind: "chat" | "voice", day = todayKey()): Promise<void> {

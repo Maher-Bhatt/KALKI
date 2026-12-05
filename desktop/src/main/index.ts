@@ -29,6 +29,9 @@ import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
 import { dragShouldEnd } from './petDragLogic'
+import { otherAppFullscreen } from './fullscreen'
+import { foregroundApp } from './foreground'
+import { sceneFor, shouldPlay } from './appScene'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
 
@@ -937,6 +940,44 @@ function refreshCompanionShortcut(shortcut: string): void {
   }
 }
 
+/** True while another app is fullscreen and the overlays have stepped aside (see fullscreen.ts). */
+let fullscreenAside = false
+
+function watchFullscreen(): void {
+  // One cheap shell call a second. Movies, games and slides get the whole screen; the notch
+  // and Bolt come back the moment fullscreen ends.
+  const played = new Map<string, number>()
+  let lastSceneKey = ''
+  setInterval(() => {
+    // The app in front picks the notch's scene; the same app again within a few minutes doesn't replay.
+    if (prefs().appScenes !== false && !fullscreenAside && prefs().onboarded) {
+      const fg = foregroundApp()
+      const scene = fg ? sceneFor(fg.exe, fg.title) : null
+      const key = scene ? `${scene.kind}:${scene.name}` : ''
+      if (key !== lastSceneKey) {
+        lastSceneKey = key
+        const notch = windows.notch
+        if (scene && notch && !notch.isDestroyed() && notch.isVisible() && shouldPlay(scene, played, Date.now())) {
+          notch.webContents.send('kalki:appScene', scene)
+        }
+      }
+    }
+    const want = prefs().hideInFullscreen !== false && otherAppFullscreen()
+    if (want === fullscreenAside) return
+    fullscreenAside = want
+    if (want) {
+      // Reset hit state the way dockPet does, so neither window is left catching clicks.
+      for (const kind of ['notch', 'pet'] as const) {
+        hitState[kind].catching = false
+        hitState[kind].locked = false
+        const w = windows[kind]
+        if (w && !w.isDestroyed()) w.setIgnoreMouseEvents(true, { forward: true })
+      }
+    }
+    applyPrefs(prefs())
+  }, 1000)
+}
+
 function applyPrefs(p: Prefs): void {
   if (!p.rageLockEnabled || !p.rageLockConsentAt) {
     const cur = lockController.state()
@@ -951,16 +992,19 @@ function applyPrefs(p: Prefs): void {
   sidecar.setWakeListener(Boolean(p.wakeWordEnabled))
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
   const notch = windows.notch
+  const asideForFullscreen = fullscreenAside && p.onboarded
   if (notch && !notch.isDestroyed()) {
     notch.setBounds(notchBounds())
     notch.setContentProtection(Boolean(p.notchContentProtected))
-    if (p.notchMode === 'off') notch.hide()
+    if (p.notchMode === 'off' || asideForFullscreen) notch.hide()
     else if (!notch.isVisible()) notch.showInactive()
   }
   const pet = windows.pet
   if (pet && !pet.isDestroyed()) {
     pet.setContentProtection(Boolean(p.notchContentProtected))
-    if ((p.petVisible && p.companionVisibility !== 'hidden' && !p.petDocked) || !p.onboarded) {
+    if (asideForFullscreen && !draggingPet) {
+      pet.hide()
+    } else if ((p.petVisible && p.companionVisibility !== 'hidden' && !p.petDocked) || !p.onboarded) {
       pet.showInactive()
     } else {
       pet.hide()
@@ -1109,6 +1153,8 @@ function registerIpc(): void {
       }]
     })),
     petDocked: prefs().petDocked,
+    fullscreenAside,
+    scene: (() => { const fg = foregroundApp(); const sc = fg ? sceneFor(fg.exe, fg.title) : null; return { exe: fg ? fg.exe.split(/[\\/]/).pop() : null, scene: sc } })(),
   }))
 
   ipcMain.handle('kalki:openExternal', (_e, url: unknown) => {
@@ -1539,6 +1585,7 @@ async function boot(): Promise<void> {
   applyPrefs(prefs())
   watchIdle()
   watchOverlayHits()
+  watchFullscreen()
   const clampOverlaysToDisplays = (): void => {
     windows.notch?.setBounds(notchBounds())
     const pet = windows.pet

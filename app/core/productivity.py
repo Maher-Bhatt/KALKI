@@ -1,3 +1,4 @@
+import logging
 import os
 import json
 import time
@@ -7,6 +8,8 @@ import safe_json
 
 _runtime = prepare_runtime()
 from datetime import datetime, date, timedelta
+
+_log = logging.getLogger(__name__)
 try:
     import win32gui
     import win32process
@@ -28,6 +31,11 @@ _EXE_CATEGORIES = {
         "devenv.exe", "sublime_text.exe", "notepad++.exe", "vim.exe", "nvim.exe",
         "webstorm64.exe", "clion64.exe", "rider64.exe", "androidstudio64.exe",
         "cursor.exe", "windsurf.exe", "idea64.exe", "atom.exe", "eclipse.exe",
+        "antigravity.exe", "zed.exe", "fleet.exe", "goland64.exe", "phpstorm64.exe",
+    ),
+    "AI assistants": (
+        "claude.exe", "chatgpt.exe", "chatgpt classic.exe", "kalki.exe", "copilot.exe",
+        "perplexity.exe", "gemini.exe", "ollama app.exe", "lm studio.exe",
     ),
     "Terminal / DevOps": (
         "windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe",
@@ -41,10 +49,13 @@ _EXE_CATEGORIES = {
     "Communication": (
         "discord.exe", "slack.exe", "teams.exe", "ms-teams.exe", "whatsapp.exe",
         "telegram.exe", "zoom.exe", "skype.exe", "outlook.exe", "thunderbird.exe",
+        "whatsapp.root.exe", "olk.exe", "signal.exe", "msteams.exe",
     ),
     "Media / Music": (
         "spotify.exe", "vlc.exe", "wmplayer.exe", "netflix.exe", "musicbee.exe",
         "foobar2000.exe", "itunes.exe", "potplayer64.exe", "potplayermini64.exe",
+        "applemusic.exe", "amazon music.exe", "primevideo.exe", "disneyplus.exe",
+        "mpc-hc64.exe", "obs64.exe", "mediaplayer.exe", "microsoft.media.player.exe",
     ),
     "Gaming": (
         "steam.exe", "epicgameslauncher.exe", "riotclientservices.exe",
@@ -60,7 +71,7 @@ _EXE_CATEGORIES = {
         "blender.exe", "davinci resolve.exe", "audacity.exe", "affinity photo.exe",
     ),
     "File Management": (
-        "explorer.exe", "totalcmd64.exe", "7zfm.exe", "winrar.exe",
+        "explorer.exe", "totalcmd64.exe", "7zfm.exe", "winrar.exe", "files.exe",
     ),
 }
 _EXE_TO_CATEGORY = {exe: cat for cat, exes in _EXE_CATEGORIES.items() for exe in exes}
@@ -88,6 +99,73 @@ def _categorize(exe_name, title):
     # so the daily summary can name it instead of hiding it.
     display = (exe_name or "Unknown app").replace(".exe", "")  # never the window title: it can name your documents
     return "Other", display
+
+# Names people recognise instead of process names ("msedge" -> "Microsoft Edge").
+_FRIENDLY = {
+    "msedge": "Microsoft Edge", "chrome": "Google Chrome", "firefox": "Firefox", "brave": "Brave",
+    "opera": "Opera", "code": "VS Code", "code - insiders": "VS Code Insiders", "devenv": "Visual Studio",
+    "pycharm64": "PyCharm", "idea64": "IntelliJ IDEA", "webstorm64": "WebStorm", "antigravity": "Antigravity",
+    "windowsterminal": "Windows Terminal", "powershell": "PowerShell", "pwsh": "PowerShell", "cmd": "Command Prompt",
+    "explorer": "File Explorer", "applicationframehost": "Windows apps", "whatsapp.root": "WhatsApp",
+    "whatsapp": "WhatsApp", "applemusic": "Apple Music", "spotify": "Spotify", "discord": "Discord",
+    "claude": "Claude", "chatgpt": "ChatGPT", "chatgpt classic": "ChatGPT", "kalki": "KALKI",
+    "winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "olk": "Outlook", "outlook": "Outlook",
+    "ms-teams": "Microsoft Teams", "msteams": "Microsoft Teams", "teams": "Microsoft Teams", "steam": "Steam",
+    "vlc": "VLC", "notepad": "Notepad", "notepad++": "Notepad++", "obs64": "OBS Studio", "figma": "Figma",
+    "telegram": "Telegram", "slack": "Slack", "zoom": "Zoom", "netflix": "Netflix", "photoshop": "Photoshop",
+}
+
+
+def _stem(app):
+    a = str(app or "").strip().lower()
+    return a[:-4] if a.endswith(".exe") else a
+
+
+def friendly_name(app):
+    """'msedge' -> 'Microsoft Edge'; unknown names keep their own spelling without '.exe'."""
+    stem = _stem(app)
+    if stem in _FRIENDLY:
+        return _FRIENDLY[stem]
+    raw = str(app or "").strip()
+    return raw[:-4] if raw.lower().endswith(".exe") else raw
+
+
+def category_for(app, stored_category):
+    """The category to show for a stored app name. Data recorded before an app was known
+    (Antigravity, Claude, Apple Music, WhatsApp...) sat in "Other"; it's re-sorted when read."""
+    known = _EXE_TO_CATEGORY.get(_stem(app) + ".exe")
+    if known and stored_category in ("Other", known):
+        return known
+    return stored_category
+
+
+def resolve_uwp_exe(hwnd, frame_pid, enum_children, pid_of, name_of):
+    """Store apps (Netflix, Apple Music, WhatsApp, Photos) all sit inside ApplicationFrameHost.exe;
+    the real app is the child window owned by another process. Returns its exe name, or None."""
+    found = []
+
+    def _cb(child, _):
+        try:
+            pid = pid_of(child)
+        except Exception as exc:
+            _log.debug("screen time: child pid unreadable: %s", exc)
+            return True
+        if pid and pid != frame_pid:
+            found.append(pid)
+            return False
+        return True
+
+    try:
+        enum_children(hwnd, _cb, None)
+    except Exception as exc:  # EnumChildWindows raises when the callback stops early
+        _log.debug("screen time: child enumeration ended: %s", exc)
+    for pid in found:
+        try:
+            return name_of(pid)
+        except Exception as exc:
+            _log.debug("screen time: no exe for pid %s: %s", pid, exc)
+    return None
+
 
 def _load_data():
     return safe_json.read_json(DATA_FILE, {})
@@ -247,6 +325,12 @@ def _tracker_loop():
                 try:
                     _, pid = win32process.GetWindowThreadProcessId(hwnd)
                     exe_name = psutil.Process(pid).name()
+                    if (exe_name or "").lower() == "applicationframehost.exe":
+                        exe_name = resolve_uwp_exe(
+                            hwnd, pid, win32gui.EnumChildWindows,
+                            lambda h: win32process.GetWindowThreadProcessId(h)[1],
+                            lambda p: psutil.Process(p).name(),
+                        ) or exe_name
                 except (psutil.Error, OSError, ValueError):
                     pass
                 record(exe_name, title, elapsed, _idle_seconds())
@@ -290,14 +374,19 @@ def week(today=None, days=7):
         day = data.get(d, {})
         cats = day.get("categories", day if "categories" not in day else {})
         cats = {c: s for c, s in cats.items() if isinstance(s, (int, float))}
-        out.append({"date": d, "total": round(sum(cats.values())), "categories": {c: round(s) for c, s in cats.items()}})
         for cat, bucket in (day.get("category_apps") or {}).items():
             for app, secs in bucket.items():
-                key = (app, cat)
+                shown = category_for(app, cat)
+                if shown != cat and cat in cats:  # move re-sorted time out of "Other"
+                    cats[cat] = max(0, cats[cat] - secs)
+                    cats[shown] = cats.get(shown, 0) + secs
+                key = (app, shown)
                 apps[key] = apps.get(key, 0) + secs
+        cats = {c: v for c, v in cats.items() if v > 0}
+        out.append({"date": d, "total": round(sum(cats.values())), "categories": {c: round(v) for c, v in cats.items()}})
     top = sorted(apps.items(), key=lambda kv: -kv[1])[:10]
     return {"days": out, "total": sum(d["total"] for d in out),
-            "topApps": [{"app": a, "category": c, "seconds": round(s)} for (a, c), s in top]}
+            "topApps": [{"app": a, "name": friendly_name(a), "category": c, "seconds": round(v)} for (a, c), v in top]}
 
 
 def _settle_choice():

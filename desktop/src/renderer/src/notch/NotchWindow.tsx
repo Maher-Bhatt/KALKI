@@ -5,6 +5,7 @@
  * - Add/remove/reorder tiles, edit custom shortcuts, switch Notch vs Desktop mode & restore defaults
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AppSceneArt, SCENE_MS, type AppSceneData } from './AppScenes'
 import {
   AppWindow, ArrowLeft, BatteryCharging, BatteryMedium, Bluetooth, BluetoothOff, Wifi, WifiOff, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
   Cpu, Eye, EyeOff, File as FileIcon, Film, Folder, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
@@ -73,7 +74,10 @@ function computeDeckHeight(tiles: string[]): number {
       usedCols += span
     }
   }
-  return Math.min(PANEL.height, Math.max(228, 58 + rows * 78))
+  // Must match the deck: rows are 88px (70px past six tiles) with 6px gaps, under a ~56px header.
+  // The old 78px-per-row guess was short, so a third row (the Clipboard tile) got cut off.
+  const rowH = tiles.length > 6 ? 70 : 88
+  return Math.min(PANEL.height, Math.max(228, 64 + rows * rowH + (rows - 1) * 6))
 }
 
 interface QuickSys {
@@ -387,6 +391,22 @@ export function NotchWindow() {
   const [newShortLabel, setNewShortLabel] = useState('')
   const [newShortTarget, setNewShortTarget] = useState('')
   const [burst, setBurst] = useState<{ text: string; count: number } | null>(null)
+  // A short intro when you switch to a known app (main/appScene.ts picks it).
+  const [scene, setScene] = useState<AppSceneData | null>(null)
+  const [beat, setBeat] = useState<{ period: number; delay: number; at: number } | null>(null)
+  useEffect(() => {
+    if (!beat) return
+    const t = window.setTimeout(() => setBeat(null), 6000) // tempo reports stop when the music does
+    return () => window.clearTimeout(t)
+  }, [beat])
+  // A scene that arrives while the pill is busy (a caption, Undo, the open panel) is dropped, not queued.
+  const sceneBlockedRef = useRef(false)
+  useEffect(() => kalki().onAppScene?.((s) => { if (!touringRef.current && !sceneBlockedRef.current) setScene(s) }), [])
+  useEffect(() => {
+    if (!scene) return
+    const t = window.setTimeout(() => setScene(null), SCENE_MS)
+    return () => window.clearTimeout(t)
+  }, [scene])
   const [watchingScreen, setWatchingScreen] = useState<string | null>(null)
   const [guide, setGuide] = useState<GuideState>({ active: false })
   const [replyRibbon, setReplyRibbon] = useState('')
@@ -511,6 +531,19 @@ export function NotchWindow() {
       if (ev.type === 'screen_watch' && ev.data && typeof ev.data === 'object') {
         const d = ev.data as { active?: boolean; window?: string }
         setWatchingScreen(d.active ? (d.window || 'Screen') : null)
+        return
+      }
+      if (ev.type === 'beat' && ev.data && typeof ev.data === 'object') {
+        // Live tempo from the sidecar (beat.py): the equalizer hits on the real beat.
+        const d = ev.data as { bpm?: number; beatAt?: number }
+        const bpm = Number(d.bpm) || 0
+        if (bpm >= 50 && bpm <= 220) {
+          const period = 60 / bpm
+          const since = Math.max(0, (Date.now() - (Number(d.beatAt) || Date.now())) / 1000)
+          setBeat({ period, delay: -(since % period), at: Date.now() })
+        } else {
+          setBeat(null)
+        }
         return
       }
       if (ev.type === 'music' && ev.data && typeof ev.data === 'object') {
@@ -817,7 +850,10 @@ export function NotchWindow() {
   for (const row of lyricRows) { if (row.t <= position + 0.25) lyricLine = row.line; else break }
   const showRibbon = live || !!replyRibbon
   const hasTimer = !!status?.timers?.length
-  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !docked && !status?.focus?.active && !hasTimer
+  const sceneBlocked = open || showRibbon || guide.active || !!undoOffer || !!undoNote || !!burst
+  sceneBlockedRef.current = sceneBlocked
+  const sceneOn = !!scene && !sceneBlocked
+  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !docked && !status?.focus?.active && !hasTimer && !sceneOn
   const rest = showRibbon
     ? { width: 312, height: 26 }
     : guide.active
@@ -826,6 +862,8 @@ export function NotchWindow() {
         ? { width: 260, height: 26 }
       : burst
         ? { width: 248, height: 24 }
+      : sceneOn
+        ? { width: 256, height: 28 }
         : status?.focus?.active
           ? { width: 236, height: 28 }
           : hasTimer && !isMusicPlaying
@@ -1153,6 +1191,21 @@ export function NotchWindow() {
                 <span className="flex min-w-0 items-center gap-0.5 text-[9.5px] text-white/60" title={`Wi-Fi: ${sys.wifi.ssid}`}><Wifi size={10} /><span className="max-w-[70px] truncate">{sys.wifi.ssid}</span></span>
               ) : sys ? <WifiOff size={10} className="text-white/40" aria-label="No Wi-Fi connection" /> : null}
             </div>
+            <div className="flex flex-col gap-1 py-0.5">
+              {([
+                ['Volume', vol?.muted ? 0 : vol?.level, vol?.muted ? 'Muted' : vol?.level != null ? `${vol.level}%` : '—'],
+                ['Brightness', bri?.level, bri?.level != null ? `${bri.level}%` : bri?.supported === false ? 'n/a' : '—'],
+              ] as const).map(([name, level, text]) => (
+                <div key={name} className="flex items-center gap-1.5 text-[9.5px] text-white/65" title={`${name} ${text}`}>
+                  <span className="w-[54px] shrink-0">{name}</span>
+                  <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <span className="block h-full rounded-full bg-[#ffe6bf]/70 transition-[width] duration-300"
+                      style={{ width: `${Math.max(0, Math.min(100, Number(level ?? 0)))}%` }} />
+                  </span>
+                  <span className="w-[30px] shrink-0 text-right font-mono tabular-nums text-white/75">{text}</span>
+                </div>
+              ))}
+            </div>
             <div className="grid grid-cols-4 gap-1">
               <button type="button" className={`${btn} ${vol?.muted ? on : off}`} disabled={!vol?.supported || !!sysBusy}
                 aria-label={vol?.muted ? 'Unmute the PC' : 'Mute the PC'} aria-pressed={!!vol?.muted}
@@ -1273,7 +1326,7 @@ export function NotchWindow() {
           : showRibbon
             ? 'is-speaking'
             : ''
-  const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : undoOffer || undoNote ? 'undo' : burst ? 'burst' : focusActive ? 'focus'
+  const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : undoOffer || undoNote ? 'undo' : burst ? 'burst' : sceneOn ? `scene:${scene?.name}` : focusActive ? 'focus'
     : nextTimer && !isMusicPlaying ? 'timer' : docked ? 'docked' : isMusicPlaying ? 'music' : playing ? 'paused' : 'idle'
   const focusPillClass = focusActive && !open && !showRibbon && !guide.active && !burst
     ? `is-focus ${focus?.paused ? 'is-paused' : ''}`
@@ -1282,8 +1335,8 @@ export function NotchWindow() {
   return (
     <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
       <div data-hit onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
-        className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
-        style={{ '--art': artTint, '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10) } as React.CSSProperties}>
+        className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
+        style={{ '--art': artTint, '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
           <span className="notch-light" aria-hidden="true" />
           {/* At rest */}
@@ -1327,6 +1380,8 @@ export function NotchWindow() {
                   {burst.count > 1 ? `${burst.count} notices · ${burst.text}` : burst.text}
                 </span>
               </div>
+            ) : sceneOn && scene ? (
+              <AppSceneArt scene={scene} still={Boolean(prefs?.lowEndMode)} />
             ) : focusActive ? (
               <div className="flex w-full min-w-0 items-center justify-between gap-2 px-0.5" role="status">
                 <div className="flex min-w-0 items-center gap-1.5">
