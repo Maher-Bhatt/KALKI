@@ -84,15 +84,9 @@ const ALERT_ROWS: Array<[string, string, string]> = [
   ['WATCHDOG', 'Watched sites', 'Alerts when a monitored website changes or goes down'],
 ]
 
+/** Integration tokens people add themselves. AI runs on KALKI Cloud: there are no AI keys to add. */
 const AI_SECRET_ROWS: Array<[string, string, string]> = [
-  ['GROQ_API_KEY', 'Groq API key', 'Fast LLM chat & Whisper voice transcription (gsk_...)'],
-  ['GEMINI_API_KEY', 'Google Gemini key', 'Gemini models, vision & Imagen generation'],
-  ['OPENAI_API_KEY', 'OpenAI API key', 'GPT models, Whisper & DALL-E image generation (sk-...)'],
-  ['ANTHROPIC_API_KEY', 'Anthropic API key', 'Claude models'],
-  ['ELEVENLABS_API_KEY', 'ElevenLabs API key', 'Optional neural speech synthesis'],
-  ['REPLICATE_API_TOKEN', 'Replicate API token', 'Cloud Flux / SDXL image generation'],
   ['GITHUB_TOKEN', 'GitHub token', 'Personal access token for repo & notification tools'],
-  ['SHODAN_API_KEY', 'Shodan API key', 'Optional network & exposure lookup integration'],
 ]
 
 type LanguageVoice = { id: string; label: string; gender: 'm' | 'f'; note: string; native: boolean }
@@ -1440,10 +1434,10 @@ export function SettingsPage() {
               </Row>
             </Group>
 
-            <Group title="API Keys & Mail Server Vault">
+            <Group title="Integrations & mail">
               <Row
-                title="Provider API keys, OAuth credentials & mail server"
-                hint={`${vaultConfiguredCount} encrypted secret(s) configured. Optional for power users — KALKI Cloud AI works without manual keys.`}
+                title="Integration credentials & mail server"
+                hint={`${vaultConfiguredCount} saved, encrypted on this PC. Only needed for Spotify, Google Calendar, GitHub or your own mail server.`}
               >
                 <button
                   type="button"
@@ -1452,7 +1446,7 @@ export function SettingsPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12.5px] font-medium text-t2 hover:bg-overlay"
                 >
                   {showKeyVault ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  {showKeyVault ? 'Hide vault & mail settings' : 'Configure API keys & mail'}
+                  {showKeyVault ? 'Hide' : 'Set up integrations & mail'}
                 </button>
               </Row>
               {showKeyVault && (

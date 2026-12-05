@@ -164,6 +164,7 @@ import routes_settings
 import cloud_ai
 import routes_setup
 import events
+import power
 import search_fts
 import http.client
 import io
@@ -1487,7 +1488,7 @@ _LOCALE_DEFAULT_VOICES = {
 
 def _active_plan() -> str:
     raw = str(getattr(config, "ACCOUNT_PLAN", "free") or "free").strip().lower()
-    return "pro" if raw == "pro" else "free"
+    return raw if raw in ("pro", "ultra") else "free"
 
 
 def _resolve_tts_voice(plan: str | None = None) -> str:
@@ -1554,7 +1555,7 @@ def tts_voices_payload() -> dict:
                 "label": v["label"],
                 "accent": v["accent"],
                 "tier": v["tier"],
-                "locked": (v["tier"] == "pro" and plan != "pro"),
+                "locked": (v["tier"] == "pro" and plan == "free"),
                 "desc": v["desc"],
             }
             for v in VOICE_CATALOG
@@ -2969,14 +2970,8 @@ def set_bluetooth_enabled(enabled: bool) -> tuple[bool, str]:
 
 
 def sleep_workstation_native() -> tuple[bool, str]:
-    """Trigger Windows sleep without rundll32."""
-    if os.name != "nt":
-        return False, "Windows only."
-    try:
-        ok = bool(ctypes.windll.powrprof.SetSuspendState(False, False, False))
-        return (True, "Putting your PC to sleep.") if ok else (False, "Windows refused suspend request.")
-    except Exception as exc:
-        return False, f"Sleep failed: {exc}"
+    """Sleep the PC (power.sleep: returns right away, suspends a moment later)."""
+    return power.sleep()
 
 
 def get_system_capabilities() -> dict:
@@ -4114,40 +4109,19 @@ def _handle_local_core(text):
 
     # "Cancel shutdown" must be checked first: it contains "shutdown" too.
     if _re_local.search(r"\b(cancel|abort|stop|undo)\b.*\b(shut ?down|restart|reboot|turn(?:ing)? off|power(?:ing)? off)\b", t):
-        try:
-            r = subprocess.run(["shutdown.exe", "/a"], capture_output=True, timeout=10)
-        except Exception:
-            return True, "I couldn't reach Windows to cancel it."
-        if r.returncode == 0:
-            return True, "Cancelled. Your PC is staying on."
-        return True, "There's no shutdown or restart counting down right now."
+        return True, power.cancel()[1]
 
     if _power_cmd(t, ("lock", "lock screen")):
-        return _queue_confirmation(
-            "Lock your PC",
-            lambda: (ctypes.windll.user32.LockWorkStation()
-                     and (True, "Locking your PC.")),
-        )
+        return _queue_confirmation("Lock your PC", power.lock)
 
     if _power_cmd(t, ("sleep", "hibernate")):
-        def _sleep_pc():
-            subprocess.Popen([
-                "rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"
-            ])
-            return True, "Going to sleep."
-        return _queue_confirmation("Put your PC to sleep", _sleep_pc)
+        return _queue_confirmation("Put your PC to sleep", power.sleep)
 
     if _power_cmd(t, ("restart", "reboot")):
-        def _restart_pc():
-            subprocess.Popen(["shutdown.exe", "/r", "/t", "10"])
-            return True, "Restarting in ten seconds."
-        return _queue_confirmation("Restart your PC", _restart_pc)
+        return _queue_confirmation("Restart your PC", power.restart)
 
     if _power_cmd(t, ("shutdown", "shut down", "turn off", "power off")):
-        def _shutdown_pc():
-            subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
-            return True, "Shutting down in thirty seconds."
-        return _queue_confirmation("Shut down your PC", _shutdown_pc)
+        return _queue_confirmation("Shut down your PC", power.shutdown)
 
     # ── Battery / System info ──────────────────────────
     _battery_cmd = (
@@ -4949,28 +4923,13 @@ def _run_tool_call(tool_name, args):
             action = args.get("action")
             target = args.get("target", "")
             if action == "lock":
-                def _lock_pc():
-                    ok_lock = bool(ctypes.windll.user32.LockWorkStation())
-                    return (True, "Locking your PC.") if ok_lock else (False, "Windows refused to lock workstation.")
-                return _queue_confirmation(
-                    "Lock your PC",
-                    _lock_pc,
-                    source="ai", always=True, ttl=AI_APPROVAL_SECONDS,
-                )[1]
+                return _queue_confirmation("Lock your PC", power.lock, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "sleep":
-                def _sleep_pc():
-                    return sleep_workstation_native()
-                return _queue_confirmation("Put your PC to sleep", _sleep_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
+                return _queue_confirmation("Put your PC to sleep", power.sleep, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "restart":
-                def _restart_pc():
-                    subprocess.Popen(["shutdown.exe", "/r", "/t", "10"])
-                    return True, "Restarting in ten seconds."
-                return _queue_confirmation("Restart your PC", _restart_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
+                return _queue_confirmation("Restart your PC", power.restart, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "shutdown":
-                def _shutdown_pc():
-                    subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
-                    return True, "Shutting down in thirty seconds."
-                return _queue_confirmation("Shut down your PC", _shutdown_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
+                return _queue_confirmation("Shut down your PC", power.shutdown, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "open_url":
                 if tool_policy.is_tainted() and not ask_native_permission(f"open URL '{target}'", always=True):
                     return f"Security Sandbox: Blocked opening '{target}'."
@@ -5655,8 +5614,8 @@ def ask_anthropic_stream(user_messages, model=None):
                     pass
 
 NO_PROVIDER_MESSAGE = (
-    "I need an AI provider before I can answer. Open Settings, choose AI Models, and add a "
-    "free Groq or Gemini API key, or install Ollama to run a model on this PC."
+    "I can't reach KALKI Cloud right now. Sign in to your KALKI account (Plan page) and check "
+    "your internet connection, then try again."
 )
 
 _PROVIDER_FAILURES = {}

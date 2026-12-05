@@ -1,0 +1,38 @@
+import { auth } from "@clerk/nextjs/server";
+import { applySubscription, effectivePlan, subscriptionOwner, verifyRazorpayCheckout } from "@/lib/billing/core";
+import { fetchSubscription, razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
+import { rateLimit } from "@/lib/rateLimit";
+
+/**
+ * Checkout finished in the browser. Check Razorpay's signature, then read the subscription from
+ * Razorpay itself (never trust the page for the plan or dates) and unlock it right away.
+ * The webhook does the same on its own, so a closed tab still ends with the right plan.
+ */
+export async function POST(request: Request) {
+  const { userId } = await auth();
+  if (!userId) return Response.json({ error: "Sign in first." }, { status: 401 });
+  const limited = await rateLimit(request, "billing_verify", 20, 60_000, userId);
+  if (limited) return limited;
+  const cfg = razorpayConfig();
+  if (!cfg) return Response.json({ error: "Payments aren't open yet." }, { status: 503 });
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const paymentId = String(body.razorpay_payment_id || "");
+  const subscriptionId = String(body.razorpay_subscription_id || "");
+  const signature = String(body.razorpay_signature || "");
+  if (!verifyRazorpayCheckout(paymentId, subscriptionId, signature, cfg.keySecret)) {
+    return Response.json({ error: "That payment couldn't be verified." }, { status: 400 });
+  }
+  try {
+    const sub = await fetchSubscription(cfg, subscriptionId);
+    if (subscriptionOwner(sub) !== userId) return Response.json({ error: "That payment belongs to another account." }, { status: 403 });
+    const current = await readBilling(userId);
+    const next = applySubscription(current, sub, cfg.planIds, Date.now());
+    if (next && next !== current) await writeBilling(userId, next);
+    const plan = effectivePlan(next);
+    return Response.json({ ok: true, plan, until: next?.until ?? null, pending: plan === "free" });
+  } catch (err) {
+    console.error("[billing] verify failed:", (err as Error).message);
+    return Response.json({ error: "Payment received. Your plan will switch on in a minute." }, { status: 202 });
+  }
+}

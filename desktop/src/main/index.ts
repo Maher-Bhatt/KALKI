@@ -1713,7 +1713,7 @@ async function restoreLocalSettings(user: User): Promise<void> {
   Object.assign(patch, {
     HUMOR_LEVEL: p.humor,
     REPLY_LENGTH: p.replyLength,
-    ACCOUNT_PLAN: p.plan === 'pro' ? 'pro' : 'free',
+    ACCOUNT_PLAN: p.plan === 'pro' || p.plan === 'ultra' ? p.plan : 'free',
   })
   if (p.language) patch.STT_LANGUAGE = p.language
   if (p.foundVia) patch.ONBOARDING_SOURCE = p.foundVia

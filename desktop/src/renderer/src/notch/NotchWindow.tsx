@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppSceneArt, SCENE_MS, type AppSceneData } from './AppScenes'
+import { deckHeight, deckRowHeight, packDeck } from './deckLayout'
 import {
   AppWindow, ArrowLeft, BatteryCharging, BatteryMedium, Bluetooth, BluetoothOff, Wifi, WifiOff, AudioLines, Bell, CalendarDays, Check, CheckSquare, Clipboard,
   Cpu, Eye, EyeOff, File as FileIcon, Film, Folder, Flame, Gamepad2, GraduationCap, LayoutGrid, Link2, MessageSquare,
@@ -50,35 +51,6 @@ const CLOSE_DELAY_MS = 320
 const POST_REPLY_HOLD_MS = 3400
 const PANEL = { width: 556, height: 424 }
 const DEFAULT_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc']
-
-const TILE_SPANS: Record<string, number> = {
-  music: 6,
-  shortcuts: 6,
-  modes: 4,
-  screen: 4,
-  clipboard: 4,
-  shelf: 4,
-  toggles: 4,
-  pc: 4,
-}
-
-function computeDeckHeight(tiles: string[]): number {
-  let rows = 1
-  let usedCols = 0
-  for (const id of tiles) {
-    const span = TILE_SPANS[id] ?? 3
-    if (usedCols + span > 12) {
-      rows++
-      usedCols = span
-    } else {
-      usedCols += span
-    }
-  }
-  // Must match the deck: rows are 88px (70px past six tiles) with 6px gaps, under a ~56px header.
-  // The old 78px-per-row guess was short, so a third row (the Clipboard tile) got cut off.
-  const rowH = tiles.length > 6 ? 70 : 88
-  return Math.min(PANEL.height, Math.max(228, 64 + rows * rowH + (rows - 1) * 6))
-}
 
 interface QuickSys {
   volume?: { supported?: boolean; level?: number | null; muted?: boolean | null }
@@ -714,6 +686,7 @@ export function NotchWindow() {
   // The shelf shows up by itself while files are dragged in or parked, even if it isn't pinned.
   const visibleTiles = (fileDrag || shelf.length > 0) && !baseTiles.includes('shelf') ? [...baseTiles, 'shelf'].slice(-12) : baseTiles
   const togglesShown = visibleTiles.includes('toggles')
+  const deckRows = packDeck(visibleTiles.slice(0, 12))
   useEffect(() => {
     if (open && togglesShown && sidecar.phase === 'ready') loadSys()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -881,8 +854,8 @@ export function NotchWindow() {
     tab === 'chat' || tab === 'approvals' || customizing
       ? (guide.active ? 326 : 272)
       : guide.active
-        ? Math.min(PANEL.height, computeDeckHeight(visibleTiles) + 52)
-        : computeDeckHeight(visibleTiles)
+        ? Math.min(PANEL.height, deckHeight(visibleTiles, PANEL.height) + 52)
+        : deckHeight(visibleTiles, PANEL.height)
   const size = open ? { width: PANEL.width, height: openHeight } : rest
 
   // The position ticks locally between polls so the bar and lyrics move smoothly; timers tick each second.
@@ -1191,27 +1164,13 @@ export function NotchWindow() {
                 <span className="flex min-w-0 items-center gap-0.5 text-[9.5px] text-white/60" title={`Wi-Fi: ${sys.wifi.ssid}`}><Wifi size={10} /><span className="max-w-[70px] truncate">{sys.wifi.ssid}</span></span>
               ) : sys ? <WifiOff size={10} className="text-white/40" aria-label="No Wi-Fi connection" /> : null}
             </div>
-            <div className="flex flex-col gap-1 py-0.5">
-              {([
-                ['Volume', vol?.muted ? 0 : vol?.level, vol?.muted ? 'Muted' : vol?.level != null ? `${vol.level}%` : '—'],
-                ['Brightness', bri?.level, bri?.level != null ? `${bri.level}%` : bri?.supported === false ? 'n/a' : '—'],
-              ] as const).map(([name, level, text]) => (
-                <div key={name} className="flex items-center gap-1.5 text-[9.5px] text-white/65" title={`${name} ${text}`}>
-                  <span className="w-[54px] shrink-0">{name}</span>
-                  <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/10">
-                    <span className="block h-full rounded-full bg-[#ffe6bf]/70 transition-[width] duration-300"
-                      style={{ width: `${Math.max(0, Math.min(100, Number(level ?? 0)))}%` }} />
-                  </span>
-                  <span className="w-[30px] shrink-0 text-right font-mono tabular-nums text-white/75">{text}</span>
-                </div>
-              ))}
-            </div>
             <div className="grid grid-cols-4 gap-1">
               <button type="button" className={`${btn} ${vol?.muted ? on : off}`} disabled={!vol?.supported || !!sysBusy}
                 aria-label={vol?.muted ? 'Unmute the PC' : 'Mute the PC'} aria-pressed={!!vol?.muted}
                 title={vol?.level != null ? `Volume ${vol.level}%${vol.muted ? ' (muted)' : ''}` : 'Volume'}
                 onClick={() => void sysAction('mute', '/api/system/volume', { muted: !vol?.muted })}>
                 {vol?.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                {vol?.level != null && !vol.muted && <span className="ml-0.5 font-mono text-[9px] tabular-nums">{vol.level}</span>}
               </button>
               <button type="button" className={`${btn} ${off}`} disabled={!bri?.supported || !!sysBusy}
                 aria-label="Brightness down" title={bri?.level != null ? `Brightness ${bri.level}%` : (bri?.reason || 'Brightness')}
@@ -1222,6 +1181,7 @@ export function NotchWindow() {
                 aria-label="Brightness up" title={bri?.level != null ? `Brightness ${bri.level}%` : (bri?.reason || 'Brightness')}
                 onClick={() => void sysAction('bri', '/api/system/brightness', { level: Math.min(100, (bri?.level ?? 50) + 10) })}>
                 <Sun size={13} />
+                {bri?.level != null && <span className="ml-0.5 font-mono text-[9px] tabular-nums">{bri.level}</span>}
               </button>
               <button type="button" className={`${btn} ${bt ? on : off}`} disabled={bt == null || !!sysBusy}
                 aria-label={bt ? 'Turn Bluetooth off' : 'Turn Bluetooth on'} aria-pressed={!!bt}
@@ -1702,8 +1662,11 @@ export function NotchWindow() {
                   </div>
                 </div>
               ) : (
-                <div className={`notch-deck scroll-quiet grid min-h-0 flex-1 ${visibleTiles.length > 6 ? 'auto-rows-[70px]' : 'auto-rows-[88px]'} grid-cols-12 gap-1.5 overflow-y-auto pr-0.5`}>
-                  {visibleTiles.slice(0, 12).map((id) => renderTile(id))}
+                <div className="notch-deck scroll-quiet grid min-h-0 flex-1 grid-cols-12 gap-1.5 overflow-y-auto"
+                  style={{ gridAutoRows: `${deckRowHeight(deckRows.length)}px` }}>
+                  {deckRows.flat().map(({ id, span }) => (
+                    <div key={id} className="flex min-h-0 min-w-0 *:min-w-0 *:flex-1" style={{ gridColumn: `span ${span}` }}>{renderTile(id)}</div>
+                  ))}
                 </div>
               )
             ) : (

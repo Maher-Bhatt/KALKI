@@ -1,65 +1,67 @@
 import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
-import { cleanProfile } from "@/lib/profile";
+import { DEFAULT_LIMITS, cleanBilling, effectivePlan, type Billing, type Plan, type PlanLimits } from "@/lib/billing/core";
+
+export type { Plan, PlanLimits } from "@/lib/billing/core";
 
 /**
- * KALKI plans. The plan lives in the account's Clerk privateMetadata (`kalki.plan`), which only
- * the server (and, later, the payment webhook) can write: the desktop app can't promote itself.
+ * The account's plan and its daily cloud limits.
  *
- * Limits are daily and tunable per plan with env vars, so pricing experiments need no deploy:
- *   KALKI_FREE_DAILY_MESSAGES / _VOICE / _TOKENS   KALKI_PRO_DAILY_MESSAGES / _VOICE / _TOKENS
+ * The plan comes from Clerk privateMetadata `kalkiBilling`, which only the billing routes write
+ * after a verified payment: the desktop app can't promote itself. Limits can be tuned without a
+ * deploy: KALKI_<PLAN>_DAILY_MESSAGES / _VOICE / _TOKENS (PLAN = FREE, PRO or ULTRA).
  */
-export type Plan = "free" | "pro";
-
-export interface PlanLimits {
-  messages: number;
-  voice: number;
-  tokens: number;
-}
-
 function envInt(name: string, fallback: number): number {
   const n = Number(process.env[name]);
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
 export function planLimits(plan: Plan): PlanLimits {
-  if (plan === "pro") {
-    return {
-      messages: envInt("KALKI_PRO_DAILY_MESSAGES", 1_000),
-      voice: envInt("KALKI_PRO_DAILY_VOICE", 600),
-      tokens: envInt("KALKI_PRO_DAILY_TOKENS", 2_500_000),
-    };
-  }
+  const d = DEFAULT_LIMITS[plan] ?? DEFAULT_LIMITS.free;
+  const p = plan.toUpperCase();
   return {
-    messages: envInt("KALKI_FREE_DAILY_MESSAGES", 60),
-    voice: envInt("KALKI_FREE_DAILY_VOICE", 40),
-    tokens: envInt("KALKI_FREE_DAILY_TOKENS", 150_000),
+    messages: envInt(`KALKI_${p}_DAILY_MESSAGES`, d.messages),
+    voice: envInt(`KALKI_${p}_DAILY_VOICE`, d.voice),
+    tokens: envInt(`KALKI_${p}_DAILY_TOKENS`, d.tokens),
   };
 }
 
-/** What a user who hit the limit is told. */
-export function limitMessage(plan: Plan, limit: number): string {
-  return plan === "pro"
-    ? `You've used today's ${limit} Pro messages (fair use). It resets at midnight UTC.`
-    : `You've used today's ${limit} free messages. Upgrade to Pro, add your own free Groq or Gemini key in Settings, or come back tomorrow.`;
+const NAMES: Record<Plan, string> = { free: "free", pro: "Pro", ultra: "Ultra" };
+
+/** What a user who hit a limit is told ("messages" or "voice turns"). */
+export function limitMessage(plan: Plan, limit: number, what = "messages"): string {
+  const used = `You've used today's ${limit.toLocaleString("en-IN")} ${NAMES[plan]} ${what}.`;
+  if (plan === "free") return `${used} Upgrade to Pro for more, or it resets at midnight UTC.`;
+  if (plan === "pro") return `${used} Ultra has more, or it resets at midnight UTC.`;
+  return `${used} It resets at midnight UTC.`;
 }
 
-const cache = new Map<string, { plan: Plan; at: number }>();
+const cache = new Map<string, { billing: Billing | null; at: number }>();
 const CACHE_MS = 60_000;
 
-/** The user's plan, cached for a minute. Any lookup failure means "free", never "pro". */
-export async function planOf(userId: string): Promise<Plan> {
+/** Forget a cached plan (after a payment or cancellation changes it). */
+export function forgetPlan(userId: string): void {
+  cache.delete(userId);
+}
+
+/** The account's billing record, cached for a minute. Any lookup failure means none. */
+export async function billingOf(userId: string): Promise<Billing | null> {
   const hit = cache.get(userId);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.plan;
-  let plan: Plan = "free";
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.billing;
+  let billing: Billing | null = null;
   try {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
-    plan = cleanProfile((user.privateMetadata as Record<string, unknown>)?.kalki).plan === "pro" ? "pro" : "free";
+    billing = cleanBilling((user.privateMetadata as Record<string, unknown>)?.kalkiBilling);
   } catch {
-    plan = "free";
+    billing = null;
   }
-  cache.set(userId, { plan, at: Date.now() });
+  cache.set(userId, { billing, at: Date.now() });
   if (cache.size > 5_000) cache.delete(cache.keys().next().value as string);
-  return plan;
+  return billing;
+}
+
+/** The plan the account has right now ("free" on any doubt, never a paid plan). */
+export async function planOf(userId: string): Promise<Plan> {
+  return effectivePlan(await billingOf(userId));
 }

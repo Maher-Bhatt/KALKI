@@ -468,6 +468,19 @@ def get_daily_summary():
     if not categories:
         return ""
 
+    # Re-sort with today's rules (old "Other" time may now have a home) and use real names.
+    if category_apps:
+        regrouped, totals, detailed = {}, {}, set(category_apps)
+        for cat, apps_in in category_apps.items():
+            for app, secs in (apps_in or {}).items():
+                new_cat = category_for(app, cat)
+                name = friendly_name(app)
+                regrouped.setdefault(new_cat, {})
+                regrouped[new_cat][name] = regrouped[new_cat].get(name, 0) + secs
+                totals[new_cat] = totals.get(new_cat, 0) + secs
+        category_apps = regrouped
+        categories = {**{c: s for c, s in categories.items() if c not in detailed and c not in totals}, **totals}
+
     parts = []
     for cat, secs in sorted(categories.items(), key=lambda x: x[1], reverse=True):
         if secs <= 300:
