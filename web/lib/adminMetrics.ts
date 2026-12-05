@@ -62,6 +62,18 @@ export interface AdminMetrics {
   activeByDay: DayPoint[];
   messagesByDay: DayPoint[];
   revenueByMonthINR: DayPoint[];
+  /** Voice turns spoken to KALKI Cloud per day. */
+  voiceByDay: DayPoint[];
+  /** Total accounts at the end of each of the last 30 days. */
+  usersTotalByDay: DayPoint[];
+  /** Paid invoices per month (12 months), any currency. */
+  paymentsByMonth: DayPoint[];
+  /** Accounts by plan right now (cancelling counts under its plan until it ends). */
+  planMix: { free: number; pro: number; ultra: number };
+  /** Accounts by how many cloud messages they sent in the last 30 days. */
+  activityBuckets: Array<{ label: string; value: number }>;
+  /** Invoices by outcome. */
+  paymentOutcomes: Array<{ label: string; value: number }>;
   users: AdminUser[];
   payments: AdminPayment[];
   problems: string[];
@@ -130,6 +142,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   const perUser = new Map<string, { messages: number; voice: number; last: string }>();
   const activeSets = new Map<string, Set<string>>();
   const messagesPerDay = new Map<string, number>();
+  const voicePerDay = new Map<string, number>();
   for (const row of usage) {
     const u = perUser.get(row.user_id) ?? { messages: 0, voice: 0, last: "" };
     u.messages += Number(row.messages) || 0;
@@ -140,6 +153,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       (activeSets.get(row.day) ?? activeSets.set(row.day, new Set()).get(row.day)!).add(row.user_id);
     }
     messagesPerDay.set(row.day, (messagesPerDay.get(row.day) ?? 0) + (Number(row.messages) || 0));
+    voicePerDay.set(row.day, (voicePerDay.get(row.day) ?? 0) + (Number(row.voice_turns) || 0));
   }
 
   const users: AdminUser[] = clerkUsers.map((u) => {
@@ -186,8 +200,10 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   }
   const revenue: AdminMetrics["revenue"] = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
   const revenueMonth = new Map<string, number>();
+  const paidMonth = new Map<string, number>();
   for (const p of payments) {
     if (p.status !== "paid") continue;
+    if (p.paidAt) paidMonth.set(isoDay(p.paidAt).slice(0, 7), (paidMonth.get(isoDay(p.paidAt).slice(0, 7)) ?? 0) + 1);
     const cur: Currency = p.currency === "USD" ? "USD" : "INR";
     revenue[cur].allTime += p.amount;
     if (p.paidAt && p.paidAt >= now - 30 * DAY_MS) revenue[cur].last30 += p.amount;
@@ -214,6 +230,15 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     return set.size;
   };
   const paid = users.filter((u) => u.state === "paid" || u.state === "cancelling");
+  const usersTotalByDay = days30.map((day) => {
+    const end = Date.parse(`${day}T23:59:59.999Z`);
+    return { day, value: users.filter((u) => u.createdAt <= end).length };
+  });
+  const buckets: Array<[string, (n: number) => boolean]> = [
+    ["None", (n) => n === 0], ["1-10", (n) => n >= 1 && n <= 10], ["11-50", (n) => n > 10 && n <= 50],
+    ["51-200", (n) => n > 50 && n <= 200], ["200+", (n) => n > 200],
+  ];
+  const outcomes: Array<[string, string]> = [["Paid", "paid"], ["Due", "pending"], ["Failed", "failed"], ["Other", "other"]];
 
   return {
     generatedAt: now,
@@ -237,6 +262,16 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     activeByDay: days30.map((day) => ({ day, value: activeSets.get(day)?.size ?? 0 })),
     messagesByDay: days30.map((day) => ({ day, value: messagesPerDay.get(day) ?? 0 })),
     revenueByMonthINR: months.map((day) => ({ day, value: Math.round(revenueMonth.get(day) ?? 0) })),
+    voiceByDay: days30.map((day) => ({ day, value: voicePerDay.get(day) ?? 0 })),
+    usersTotalByDay,
+    paymentsByMonth: months.map((day) => ({ day, value: paidMonth.get(day) ?? 0 })),
+    planMix: {
+      free: users.filter((u) => u.plan === "free").length,
+      pro: users.filter((u) => u.plan === "pro").length,
+      ultra: users.filter((u) => u.plan === "ultra").length,
+    },
+    activityBuckets: buckets.map(([label, f]) => ({ label, value: users.filter((u) => f(u.messages30)).length })),
+    paymentOutcomes: outcomes.map(([label, st]) => ({ label, value: payments.filter((p) => p.status === st).length })).filter((o) => o.value > 0 || o.label === "Paid"),
     users,
     payments,
     problems,
