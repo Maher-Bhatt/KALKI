@@ -7,8 +7,9 @@
  * Performance: one requestAnimationFrame loop at ~30 fps writing transforms straight to SVG
  * nodes (no React re-render per frame), and it stops completely while `paused`.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Pose } from './Mascot'
+import { skinOf, type PetSkin } from '../../../shared/pets.ts'
 
 type Expr =
   | 'normal' | 'happy' | 'angry' | 'sleep' | 'sleepy' | 'wide' | 'sad' | 'loading' | 'dizzy'
@@ -267,10 +268,8 @@ function frameFor(pose: Pose, t: number): Frame {
 
 // ── Drawing ────────────────────────────────────────────────────────────────────
 const INK = '#1c1e2b'
-const SHELL = '#f5f0e6'
-const SHADE = '#ddd3c1'
-const ACCENT = '#ff8a3d'
-const SCREEN = '#141b2d'
+/** The pet's look (shell, shade, accent, screen, eyes); see shared/pets.ts. */
+const SkinCtx = createContext<PetSkin>(skinOf('classic'))
 const SW = 3.4
 
 function Eyes({ expr, color }: { expr: Expr; color: string }) {
@@ -339,11 +338,12 @@ function Mouth({ kind, mouthRef, color }: { kind: MouthKind; mouthRef: RefObject
 
 /** Arm drawn hanging from its shoulder at (0,0). Props in the hand ride along. */
 function Arm({ side, children }: { side: 1 | -1; children?: ReactNode }) {
+  const C = useContext(SkinCtx)
   return (
     <g>
       <path d="M0 0 L0 26" stroke={INK} strokeWidth={10.5} strokeLinecap="round" />
-      <path d="M0 0 L0 26" stroke={SHELL} strokeWidth={4.6} strokeLinecap="round" />
-      <circle cx={0} cy={31} r={7.4} fill={ACCENT} stroke={INK} strokeWidth={SW} />
+      <path d="M0 0 L0 26" stroke={C.shell} strokeWidth={4.6} strokeLinecap="round" />
+      <circle cx={0} cy={31} r={7.4} fill={C.accent} stroke={INK} strokeWidth={SW} />
       <path d={`M${-3 * side} 28.5 a3 3 0 0 1 ${3 * side} -2`} stroke="#fff" strokeOpacity={0.55} strokeWidth={1.6} fill="none" strokeLinecap="round" />
       {children}
     </g>
@@ -351,11 +351,12 @@ function Arm({ side, children }: { side: 1 | -1; children?: ReactNode }) {
 }
 
 function Leg() {
+  const C = useContext(SkinCtx)
   return (
     <g>
       <path d="M0 0 L0 20" stroke={INK} strokeWidth={11} strokeLinecap="round" />
-      <path d="M0 0 L0 20" stroke={SHADE} strokeWidth={5} strokeLinecap="round" />
-      <path d="M-9 26 Q-9 18 0 18 Q9 18 9 26 Z" fill={SHELL} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+      <path d="M0 0 L0 20" stroke={C.shade} strokeWidth={5} strokeLinecap="round" />
+      <path d="M-9 26 Q-9 18 0 18 Q9 18 9 26 Z" fill={C.shell} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
     </g>
   )
 }
@@ -369,9 +370,12 @@ export interface BoltProps {
   paused?: boolean
   headOnly?: boolean
   eyeColor?: string
+  /** A look from shared/pets.ts; Classic when missing or unknown. */
+  skin?: string
 }
 
-export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor = '#62f3ff' }: BoltProps) {
+export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor, skin }: BoltProps) {
+  const C = skinOf(skin)
   const live = useRef({ pose, mouth, tilt, facing, paused })
   live.current = { pose, mouth, tilt, facing, paused }
   const [look, setLook] = useState<Pick<Frame, 'expr' | 'mouth' | 'props' | 'led'>>(() => {
@@ -507,10 +511,11 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
   const props = useMemo(() => new Set(look.props ?? []), [look.props])
   const has = (p: Prop) => props.has(p)
   const ledColor = look.led === 'hot' ? '#ff5a4e' : look.led === 'dim' ? '#4a6a7a' : look.led === 'party' ? '#ffd34e' : '#5ff0a0'
-  const eyes = look.expr === 'angry' ? '#ff5a4e' : eyeColor
+  const eyes = look.expr === 'angry' ? '#ff5a4e' : (eyeColor ?? C.eye)
   const label = `KALKI robot companion, ${pose}`
 
   return (
+    <SkinCtx.Provider value={C}>
     <svg
       width={size}
       height={size}
@@ -528,7 +533,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         </radialGradient>
         <linearGradient id="bolt-screen" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#1d2742" />
-          <stop offset="100%" stopColor={SCREEN} />
+          <stop offset="100%" stopColor={C.screen} />
         </linearGradient>
       </defs>
 
@@ -540,7 +545,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       <g ref={n.root}>
         {!headOnly && has('stool') && (
           <g>
-            <rect x={76} y={166} width={48} height={8} rx={4} fill={ACCENT} stroke={INK} strokeWidth={SW} />
+            <rect x={76} y={166} width={48} height={8} rx={4} fill={C.accent} stroke={INK} strokeWidth={SW} />
             <path d="M82 174 L78 190 M118 174 L122 190" stroke={INK} strokeWidth={4} strokeLinecap="round" />
           </g>
         )}
@@ -550,9 +555,9 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
               <g ref={n.legL}><Leg /></g>
               <g ref={n.legR}><Leg /></g>
               {/* Torso */}
-              <path d="M74 118 Q74 112 80 112 H120 Q126 112 126 118 V152 Q126 162 116 162 H84 Q74 162 74 152 Z" fill={SHELL} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
-              <path d="M112 113 H120 Q125 113 125 118 V152 Q125 160 117 161 H108 Q118 150 112 113 Z" fill={SHADE} />
-              <rect x={87} y={124} width={26} height={20} rx={6} fill={SCREEN} stroke={INK} strokeWidth={2.6} />
+              <path d="M74 118 Q74 112 80 112 H120 Q126 112 126 118 V152 Q126 162 116 162 H84 Q74 162 74 152 Z" fill={C.shell} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+              <path d="M112 113 H120 Q125 113 125 118 V152 Q125 160 117 161 H108 Q118 150 112 113 Z" fill={C.shade} />
+              <rect x={87} y={124} width={26} height={20} rx={6} fill={C.screen} stroke={INK} strokeWidth={2.6} />
               <circle cx={100} cy={134} r={4.6} fill={ledColor} className="bolt-led" />
               <path d="M82 150 H90 M82 155 H90" stroke={INK} strokeOpacity={0.35} strokeWidth={2} strokeLinecap="round" />
               <path d="M79 118 Q80 115 84 115" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" fill="none" />
@@ -578,13 +583,13 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
           <g ref={n.head}>
             <g ref={n.ant}>
               <path d="M100 54 Q99 46 100 38" stroke={INK} strokeWidth={3.2} fill="none" strokeLinecap="round" />
-              <circle cx={100} cy={35} r={6} fill={look.led === 'hot' ? '#ff5a4e' : ACCENT} stroke={INK} strokeWidth={SW} />
+              <circle cx={100} cy={35} r={6} fill={look.led === 'hot' ? '#ff5a4e' : C.accent} stroke={INK} strokeWidth={SW} />
               <circle cx={98} cy={33} r={1.8} fill="#fff" opacity={0.8} />
             </g>
-            <circle cx={57} cy={84} r={9} fill={ACCENT} stroke={INK} strokeWidth={SW} />
-            <circle cx={143} cy={84} r={9} fill={ACCENT} stroke={INK} strokeWidth={SW} />
-            <rect x={60} y={53} width={80} height={62} rx={24} fill={SHELL} stroke={INK} strokeWidth={SW} />
-            <path d="M120 56 Q138 60 138 84 Q138 108 118 113 Q132 96 128 72 Q126 62 120 56 Z" fill={SHADE} />
+            <circle cx={57} cy={84} r={9} fill={C.accent} stroke={INK} strokeWidth={SW} />
+            <circle cx={143} cy={84} r={9} fill={C.accent} stroke={INK} strokeWidth={SW} />
+            <rect x={60} y={53} width={80} height={62} rx={24} fill={C.shell} stroke={INK} strokeWidth={SW} />
+            <path d="M120 56 Q138 60 138 84 Q138 108 118 113 Q132 96 128 72 Q126 62 120 56 Z" fill={C.shade} />
             <rect x={68} y={62} width={64} height={44} rx={15} fill="url(#bolt-screen)" stroke={INK} strokeWidth={2.8} />
             <path d="M74 70 Q76 66 82 66" stroke="#fff" strokeOpacity={0.35} strokeWidth={2.6} fill="none" strokeLinecap="round" />
             <path d="M68 60 Q70 56 76 56" stroke="#fff" strokeWidth={2.4} fill="none" strokeLinecap="round" />
@@ -682,5 +687,6 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         </g>
       )}
     </svg>
+    </SkinCtx.Provider>
   )
 }

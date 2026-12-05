@@ -8,12 +8,12 @@ const poses: Pose[] = ['idle', 'wave', 'dance', 'head-bob', 'air-guitar', 'walk'
   'teleport-out', 'teleport-in']
 
 /** Settings preview of the desktop companion: every animation, on demand. */
-export function Companion3DPreview({ name = 'Bolt', eyeColor }: { name?: string; eyeColor?: string }) {
+export function Companion3DPreview({ name = 'Bolt', eyeColor, skin }: { name?: string; eyeColor?: string; skin?: string }) {
   const [pose, setPose] = useState<Pose>('wave')
   const [paused, setPaused] = useState(false)
   return <div className="mb-4 rounded-xl border border-line bg-inset p-4">
     <div className="flex flex-wrap items-center gap-5">
-      <Bolt pose={pose} size={200} paused={paused} eyeColor={eyeColor} />
+      <Bolt pose={pose} size={200} paused={paused} eyeColor={eyeColor} skin={skin} />
       <div className="flex-1 space-y-3">
         <div className="text-lg font-semibold">{name}</div>
         <p className="text-sm text-mut">Your desk robot. Dances when music plays, naps in a corner when you're away, and gets grumpy if you keep poking it.</p>

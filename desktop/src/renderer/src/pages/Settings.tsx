@@ -30,6 +30,8 @@ import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
 import { probeMicrophone, setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { Companion3DPreview } from '@/components/Companion3DPreview'
+import { PetRoster } from '@/components/PetRoster'
+import { petsForPlan, rosterOf } from '../../../shared/pets'
 import { useStore } from '@/state/store'
 
 type Values = Record<string, unknown>
@@ -1735,7 +1737,18 @@ export function SettingsPage() {
             </Group>
 
             <Group title="Desktop companion">
-              <Companion3DPreview name={prefs.petName || 'Bolt'} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
+              {(() => {
+                const out = petsForPlan(rosterOf(prefs.pets, prefs.petName), prefs.activePet ?? '', plan).active
+                return <Companion3DPreview name={out.name} skin={out.skin} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
+              })()}
+              <PetRoster
+                plan={plan}
+                pets={prefs.pets}
+                activePet={prefs.activePet}
+                petName={prefs.petName}
+                save={(patch, message) => setPref(patch, message)}
+                flash={flash}
+              />
               <Row title="Launch floating desktop pet with KALKI" hint="Controls whether the floating companion opens automatically on startup.">
                 <Toggle
                   label="Enable desktop pet"
@@ -1745,15 +1758,6 @@ export function SettingsPage() {
                   }}
                 />
               </Row>
-              <TextInputRow
-                title="Companion name"
-                hint="Custom name for your floating companion."
-                label="Companion name"
-                value={prefs.petName ?? ''}
-                placeholder="Bolt"
-                maxLength={40}
-                onCommit={(v) => void setPref({ petName: v }, 'Companion name saved')}
-              />
               <Row title="Appearance style" hint="Bolt the robot, a glowing orb, the holographic companion, or Bolt with your own eye colour.">
                 <Segmented
                   label="Companion style"
