@@ -2,15 +2,16 @@ import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { forgetPlan } from "@/lib/plans";
 import {
-  cleanBilling, isPaidPlan, isPeriod, PAID_PLANS,
-  type Billing, type PaidPlan, type Period, type PlanIdMap, type RazorpaySubscription,
+  cleanBilling, isCurrency, isPaidPlan, isPeriod, PAID_PLANS,
+  type Billing, type Currency, type PaidPlan, type Period, type PlanIdMap, type RazorpaySubscription,
 } from "@/lib/billing/core";
 
 /**
  * Razorpay (India) subscriptions. Configuration, all on Vercel, never in the repo:
  *   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
  *   RAZORPAY_PLAN_PRO_MONTHLY, RAZORPAY_PLAN_PRO_YEARLY, RAZORPAY_PLAN_ULTRA_MONTHLY, RAZORPAY_PLAN_ULTRA_YEARLY
- *     (plan ids from Razorpay Dashboard > Subscriptions > Plans)
+ *     (rupee plan ids from Razorpay Dashboard > Subscriptions > Plans)
+ *   the same names ending in _USD for the dollar plans (cards only; needs international payments on)
  * Live keys (rzp_live_...) are refused unless KALKI_BILLING_LIVE=1, so nothing charges real
  * money until the owner switches it on.
  */
@@ -33,15 +34,24 @@ export function razorpayConfig(): RazorpayConfig | null {
   const planIds: PlanIdMap = {};
   for (const plan of PAID_PLANS) {
     for (const period of ["monthly", "yearly"] as const) {
-      const id = (process.env[`RAZORPAY_PLAN_${plan.toUpperCase()}_${period.toUpperCase()}`] || "").trim();
-      if (id) planIds[id] = { plan, period };
+      for (const currency of ["INR", "USD"] as const) {
+        const suffix = currency === "USD" ? "_USD" : "";
+        const id = (process.env[`RAZORPAY_PLAN_${plan.toUpperCase()}_${period.toUpperCase()}${suffix}`] || "").trim();
+        if (id) planIds[id] = { plan, period, currency };
+      }
     }
   }
   return { keyId, keySecret, webhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || "").trim(), planIds, live };
 }
 
-export function planIdFor(cfg: RazorpayConfig, plan: PaidPlan, period: Period): string {
-  return Object.entries(cfg.planIds).find(([, m]) => m.plan === plan && m.period === period)?.[0] ?? "";
+export function planIdFor(cfg: RazorpayConfig, plan: PaidPlan, period: Period, currency: Currency): string {
+  return Object.entries(cfg.planIds).find(([, m]) => m.plan === plan && m.period === period && m.currency === currency)?.[0] ?? "";
+}
+
+/** Which currencies can be bought right now (a currency is open once all four of its plans exist). */
+export function openCurrencies(cfg: RazorpayConfig | null): Currency[] {
+  if (!cfg) return [];
+  return (["INR", "USD"] as const).filter((c) => Object.values(cfg.planIds).filter((m) => m.currency === c).length === 4);
 }
 
 async function call<T>(cfg: RazorpayConfig, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
@@ -60,14 +70,14 @@ async function call<T>(cfg: RazorpayConfig, method: "GET" | "POST", path: string
   return data;
 }
 
-export function createSubscription(cfg: RazorpayConfig, userId: string, plan: PaidPlan, period: Period) {
-  const planId = planIdFor(cfg, plan, period);
-  if (!planId) throw new Error(`No Razorpay plan is set up for ${plan} ${period}.`);
+export function createSubscription(cfg: RazorpayConfig, userId: string, plan: PaidPlan, period: Period, currency: Currency) {
+  const planId = planIdFor(cfg, plan, period, currency);
+  if (!planId) throw new Error(`No Razorpay plan is set up for ${plan} ${period} in ${currency}.`);
   return call<RazorpaySubscription & { short_url?: string }>(cfg, "POST", "/subscriptions", {
     plan_id: planId,
     total_count: period === "monthly" ? 120 : 10,
     customer_notify: 1,
-    notes: { kalki_user: userId, kalki_plan: plan, kalki_period: period },
+    notes: { kalki_user: userId, kalki_plan: plan, kalki_period: period, kalki_currency: currency },
   });
 }
 
@@ -95,7 +105,8 @@ export async function writeBilling(userId: string, billing: Billing | null): Pro
   forgetPlan(userId);
 }
 
-export function parseChoice(body: unknown): { plan: PaidPlan; period: Period } | null {
+export function parseChoice(body: unknown): { plan: PaidPlan; period: Period; currency: Currency | null } | null {
   const v = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  return isPaidPlan(v.plan) && isPeriod(v.period) ? { plan: v.plan, period: v.period } : null;
+  if (!isPaidPlan(v.plan) || !isPeriod(v.period)) return null;
+  return { plan: v.plan, period: v.period, currency: isCurrency(v.currency) ? v.currency : null };
 }

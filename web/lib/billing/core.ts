@@ -29,11 +29,23 @@ export const DEFAULT_LIMITS: Record<Plan, PlanLimits> = {
   ultra: { messages: 1_500, voice: 800, tokens: 4_000_000 },
 };
 
-/** Prices in rupees, GST included. Yearly is about two months free. */
-export const PRICES_INR: Record<PaidPlan, Record<Period, number>> = {
-  pro: { monthly: 299, yearly: 2_999 },
-  ultra: { monthly: 799, yearly: 7_999 },
+export type Currency = "INR" | "USD";
+export const isCurrency = (v: unknown): v is Currency => v === "INR" || v === "USD";
+
+/**
+ * Prices by currency. India pays in rupees (GST included, UPI or cards); everyone else pays in
+ * US dollars by card. Every plan has the same features everywhere; only the price differs.
+ * Yearly is about two months free.
+ */
+export const PRICES: Record<Currency, Record<PaidPlan, Record<Period, number>>> = {
+  INR: { pro: { monthly: 299, yearly: 2_999 }, ultra: { monthly: 799, yearly: 7_999 } },
+  USD: { pro: { monthly: 6.99, yearly: 69.99 }, ultra: { monthly: 24.99, yearly: 249.99 } },
 };
+
+/** Rupees for India, dollars for everyone else (country from the visitor's IP, set by Vercel). */
+export function currencyFor(country: string | null | undefined): Currency {
+  return !country || country.toUpperCase() === "IN" ? "INR" : "USD";
+}
 
 export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: string[] }> = {
   free: {
@@ -144,7 +156,7 @@ export interface RazorpaySubscription {
   notes?: Record<string, unknown> | unknown[] | null;
 }
 
-export type PlanIdMap = Record<string, { plan: PaidPlan; period: Period }>;
+export type PlanIdMap = Record<string, { plan: PaidPlan; period: Period; currency: Currency }>;
 
 /** The KALKI user a subscription belongs to, from the notes set when it was created. */
 export function subscriptionOwner(sub: RazorpaySubscription): string {

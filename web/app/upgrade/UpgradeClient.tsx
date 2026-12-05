@@ -5,13 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 
 type Plan = "free" | "pro" | "ultra";
 type Period = "monthly" | "yearly";
+type Currency = "INR" | "USD";
 
 interface Status {
   signedIn: boolean;
   plan: Plan;
-  payments: boolean;
+  open: Currency[];
+  currency: Currency;
   test: boolean;
-  prices: Record<"pro" | "ultra", Record<Period, number>>;
+  prices: Record<Currency, Record<"pro" | "ultra", Record<Period, number>>>;
   copy: Record<Plan, { name: string; tagline: string; features: string[] }>;
   billing?: { plan: Plan; period: Period; status: string; until: number } | null;
 }
@@ -21,7 +23,8 @@ declare global {
   interface Window { Razorpay?: new (opts: Record<string, unknown>) => { open(): void } }
 }
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const money = (n: number, c: Currency) =>
+  c === "INR" ? `₹${n.toLocaleString("en-IN")}` : `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const date = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
 function loadCheckout(): Promise<void> {
@@ -44,6 +47,7 @@ async function post(url: string, body?: unknown) {
 export function UpgradeClient() {
   const [status, setStatus] = useState<Status | null>(null);
   const [period, setPeriod] = useState<Period>("monthly");
+  const [picked, setPicked] = useState<Currency | null>(null);
   const [busy, setBusy] = useState<Plan | "cancel" | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
@@ -64,7 +68,7 @@ export function UpgradeClient() {
     setNote(null);
     setBusy(plan);
     try {
-      const start = await post("/api/billing/razorpay/subscribe", { plan, period });
+      const start = await post("/api/billing/razorpay/subscribe", { plan, period, currency });
       if (!start.ok) throw new Error(String(start.data.error || "Couldn't start the payment."));
       await loadCheckout();
       await new Promise<void>((resolve, reject) => {
@@ -108,10 +112,13 @@ export function UpgradeClient() {
   if (!status) return <div className="mt-12 h-[420px] animate-pulse rounded-2xl bg-white/[0.02]" />;
   const current = status.plan;
   const b = status.billing;
+  const currency: Currency = picked ?? status.currency;
+  const payments = status.open.includes(currency);
 
   return (
     <div className="mt-10 space-y-6">
       <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-2">
         <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] p-1 text-sm">
           {(["monthly", "yearly"] as const).map((p) => (
             <button key={p} type="button" role="radio" aria-checked={period === p} onClick={() => setPeriod(p)}
@@ -120,7 +127,16 @@ export function UpgradeClient() {
             </button>
           ))}
         </div>
-        {status.test && status.payments && (
+        <div role="radiogroup" aria-label="Currency" className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] p-1 text-sm">
+          {(["INR", "USD"] as const).map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={currency === c} onClick={() => setPicked(c)}
+              className={`rounded-full px-3 py-1.5 transition ${currency === c ? "bg-white/[0.1] text-white" : "text-neutral-400 hover:text-neutral-200"}`}>
+              {c === "INR" ? "₹ India" : "$ Everywhere else"}
+            </button>
+          ))}
+        </div>
+        </div>
+        {status.test && payments && (
           <span className="rounded-full bg-amber-500/10 px-3 py-1 font-mono text-[11px] text-amber-300">Test mode: no real money is charged</span>
         )}
       </div>
@@ -134,7 +150,7 @@ export function UpgradeClient() {
       <div className="grid gap-4 md:grid-cols-3">
         {(["free", "pro", "ultra"] as const).map((plan) => {
           const copy = status.copy[plan];
-          const price = plan === "free" ? 0 : status.prices[plan][period];
+          const price = plan === "free" ? 0 : status.prices[currency][plan][period];
           const isCurrent = current === plan;
           const featured = plan === "pro";
           return (
@@ -144,11 +160,11 @@ export function UpgradeClient() {
               <h2 id={`plan-${plan}`} className="text-lg font-semibold text-neutral-100">{copy.name}</h2>
               <p className="mt-1 min-h-[40px] text-sm text-neutral-400">{copy.tagline}</p>
               <p className="mt-4 flex items-baseline gap-1.5">
-                <span className="text-3xl font-semibold tabular-nums text-white">{inr(price)}</span>
+                <span className="text-3xl font-semibold tabular-nums text-white">{money(price, currency)}</span>
                 <span className="text-sm text-neutral-500">{plan === "free" ? "forever" : period === "monthly" ? "/ month" : "/ year"}</span>
               </p>
               {plan !== "free" && period === "yearly" && (
-                <p className="text-xs text-neutral-500">{inr(Math.round(price / 12))} a month, billed yearly</p>
+                <p className="text-xs text-neutral-500">{money(currency === "INR" ? Math.round(price / 12) : Math.round((price / 12) * 100) / 100, currency)} a month, billed yearly</p>
               )}
               <ul className="mt-5 flex-1 space-y-2.5 text-sm text-neutral-300">
                 {copy.features.map((f) => (
@@ -168,10 +184,10 @@ export function UpgradeClient() {
                     <button type="button" className="w-full rounded-xl bg-white/[0.08] py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.14]">Sign in to upgrade</button>
                   </SignInButton>
                 ) : (
-                  <button type="button" disabled={!status.payments || busy !== null || (current !== "free" && b?.status !== "cancelled")}
+                  <button type="button" disabled={!payments || busy !== null || (current !== "free" && b?.status !== "cancelled")}
                     onClick={() => void buy(plan)}
                     className={`w-full rounded-xl py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${featured ? "bg-[#f97316] text-[#090a0d] hover:bg-[#fb923c]" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
-                    {busy === plan ? "Opening checkout…" : status.payments ? `Get ${copy.name}` : "Opening soon"}
+                    {busy === plan ? "Opening checkout…" : payments ? `Get ${copy.name}` : "Opening soon"}
                   </button>
                 )}
               </div>
@@ -181,8 +197,12 @@ export function UpgradeClient() {
       </div>
 
       <div className="flex flex-col items-center gap-2 text-center text-sm text-neutral-500">
-        <p>Prices include GST. Pay with UPI, cards or netbanking through Razorpay. Cancel any time; you keep the plan until the period ends.</p>
-        <p>Paying from outside India? International checkout is coming soon.</p>
+        <p>
+          {currency === "INR"
+            ? "Prices include GST. Pay with UPI, cards or netbanking through Razorpay."
+            : "Prices in US dollars, paid by card through Razorpay. Your bank may show the charge in rupees."}
+          {" "}Every plan has the same features in every country. Cancel any time; you keep the plan until the period ends.
+        </p>
         {current !== "free" && b?.status !== "cancelled" && (
           <button type="button" onClick={() => void cancel()} disabled={busy !== null} className="text-neutral-400 underline-offset-4 hover:text-neutral-200 hover:underline">
             {busy === "cancel" ? "Cancelling…" : "Cancel my plan"}
