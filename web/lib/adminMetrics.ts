@@ -1,0 +1,244 @@
+import "server-only";
+import { clerkClient } from "@clerk/nextjs/server";
+import { neon } from "@neondatabase/serverless";
+import { cleanBilling, effectivePlan, PRICES, type Billing, type Currency, type Plan } from "@/lib/billing/core";
+import { listAccountInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
+
+/**
+ * Business numbers for the admin console. Every figure comes from a real source and nothing
+ * is estimated or padded:
+ *   users and sign-ins  Clerk (the account system)
+ *   plans               each account's billing record (Clerk private metadata, written only by
+ *                       verified Razorpay events)
+ *   payments            Razorpay invoices for the live key in use
+ *   activity            kalki_daily_usage in Neon (one row per user per day they used KALKI Cloud)
+ * Amounts are never converted between currencies: rupees and dollars are shown separately.
+ */
+
+export type UserState = "paid" | "cancelling" | "free" | "lapsed";
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: number;
+  lastSignInAt: number;
+  lastActiveDay: string;
+  plan: Plan;
+  state: UserState;
+  billing: Billing | null;
+  messages30: number;
+  voice30: number;
+}
+
+export interface AdminPayment extends PaymentRow {
+  subscriptionId: string;
+  userId: string;
+  email: string;
+  name: string;
+}
+
+export interface DayPoint { day: string; value: number }
+
+export interface AdminMetrics {
+  generatedAt: number;
+  totals: {
+    users: number;
+    newUsers7: number;
+    newUsers30: number;
+    active1: number;
+    active7: number;
+    active30: number;
+    paid: number;
+    pro: number;
+    ultra: number;
+    cancelling: number;
+    lapsed: number;
+    conversionPct: number;
+  };
+  mrr: Record<Currency, number>;
+  revenue: Record<Currency, { allTime: number; last30: number }>;
+  signupsByDay: DayPoint[];
+  activeByDay: DayPoint[];
+  messagesByDay: DayPoint[];
+  revenueByMonthINR: DayPoint[];
+  users: AdminUser[];
+  payments: AdminPayment[];
+  problems: string[];
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+function lastDays(n: number, now: number): string[] {
+  return Array.from({ length: n }, (_, i) => isoDay(now - (n - 1 - i) * DAY_MS));
+}
+
+async function allClerkUsers(max = 5000) {
+  const client = await clerkClient();
+  const out: Awaited<ReturnType<typeof client.users.getUserList>>["data"] = [];
+  for (let offset = 0; offset < max; offset += 500) {
+    const page = await client.users.getUserList({ limit: 500, offset, orderBy: "-created_at" });
+    out.push(...page.data);
+    if (page.data.length < 500) break;
+  }
+  return out;
+}
+
+interface UsageRow { user_id: string; day: string; messages: number; voice_turns: number }
+
+async function usageSince(day: string): Promise<UsageRow[]> {
+  const url = process.env.DATABASE_URL;
+  if (!url) return [];
+  const sql = neon(url);
+  try {
+    return (await sql`SELECT user_id, day, messages, voice_turns FROM kalki_daily_usage WHERE day >= ${day}`) as UsageRow[];
+  } catch {
+    return []; // The table is created on first use; no rows yet is not an error.
+  }
+}
+
+export function stateFor(billing: Billing | null, now: number): { plan: Plan; state: UserState } {
+  const plan = effectivePlan(billing, now);
+  if (!billing) return { plan, state: "free" };
+  if (plan === "free") return { plan, state: "lapsed" };
+  return { plan, state: billing.status === "cancelled" ? "cancelling" : "paid" };
+}
+
+/** Monthly recurring revenue: active, renewing subscriptions only, a yearly plan counted as 1/12. */
+export function monthlyValue(billing: Billing, currency: Currency): number {
+  const price = PRICES[currency][billing.plan][billing.period];
+  return billing.period === "yearly" ? price / 12 : price;
+}
+
+export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> {
+  const problems: string[] = [];
+  const days30 = lastDays(30, now);
+  const cfg = razorpayConfig();
+
+  const [clerkUsers, usage, invoices] = await Promise.all([
+    allClerkUsers().catch((e) => { problems.push(`Users couldn't be loaded from Clerk: ${(e as Error).message}`); return []; }),
+    usageSince(days30[0]),
+    cfg
+      ? listAccountInvoices(cfg).catch((e) => { problems.push(`Payments couldn't be loaded from Razorpay: ${(e as Error).message}`); return []; })
+      : Promise.resolve([]),
+  ]);
+  if (!cfg) problems.push("Razorpay isn't configured on this deployment, so payments aren't shown.");
+  if (!process.env.DATABASE_URL) problems.push("DATABASE_URL isn't set, so activity isn't shown.");
+
+  // Usage per user and per day.
+  const perUser = new Map<string, { messages: number; voice: number; last: string }>();
+  const activeSets = new Map<string, Set<string>>();
+  const messagesPerDay = new Map<string, number>();
+  for (const row of usage) {
+    const u = perUser.get(row.user_id) ?? { messages: 0, voice: 0, last: "" };
+    u.messages += Number(row.messages) || 0;
+    u.voice += Number(row.voice_turns) || 0;
+    if (row.day > u.last) u.last = row.day;
+    perUser.set(row.user_id, u);
+    if ((Number(row.messages) || 0) + (Number(row.voice_turns) || 0) > 0) {
+      (activeSets.get(row.day) ?? activeSets.set(row.day, new Set()).get(row.day)!).add(row.user_id);
+    }
+    messagesPerDay.set(row.day, (messagesPerDay.get(row.day) ?? 0) + (Number(row.messages) || 0));
+  }
+
+  const users: AdminUser[] = clerkUsers.map((u) => {
+    const billing = cleanBilling((u.privateMetadata as Record<string, unknown>)?.kalkiBilling);
+    const { plan, state } = stateFor(billing, now);
+    const email = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress ?? u.emailAddresses[0]?.emailAddress ?? "";
+    const use = perUser.get(u.id);
+    return {
+      id: u.id,
+      email,
+      name: [u.firstName, u.lastName].filter(Boolean).join(" ") || u.username || "",
+      createdAt: u.createdAt,
+      lastSignInAt: u.lastSignInAt ?? 0,
+      lastActiveDay: use?.last ?? "",
+      plan,
+      state,
+      billing,
+      messages30: use?.messages ?? 0,
+      voice30: use?.voice ?? 0,
+    };
+  });
+
+  // Payments, matched to accounts through the subscription id on their billing record.
+  const bySub = new Map(users.filter((u) => u.billing?.subscriptionId).map((u) => [u.billing!.subscriptionId, u]));
+  const payments: AdminPayment[] = invoices.map((inv) => {
+    const owner = bySub.get(inv.subscription_id ?? "");
+    return {
+      ...toPaymentRow(inv),
+      subscriptionId: inv.subscription_id ?? "",
+      userId: owner?.id ?? "",
+      email: owner?.email || inv.customer_details?.email || "",
+      name: owner?.name || inv.customer_details?.name || "",
+    };
+  });
+  const subCurrency = new Map<string, Currency>();
+  for (const p of payments) if (!subCurrency.has(p.subscriptionId)) subCurrency.set(p.subscriptionId, p.currency === "USD" ? "USD" : "INR");
+
+  const mrr: Record<Currency, number> = { INR: 0, USD: 0 };
+  for (const u of users) {
+    if (u.state === "paid" && u.billing) {
+      const cur = subCurrency.get(u.billing.subscriptionId) ?? "INR";
+      mrr[cur] += monthlyValue(u.billing, cur);
+    }
+  }
+  const revenue: AdminMetrics["revenue"] = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
+  const revenueMonth = new Map<string, number>();
+  for (const p of payments) {
+    if (p.status !== "paid") continue;
+    const cur: Currency = p.currency === "USD" ? "USD" : "INR";
+    revenue[cur].allTime += p.amount;
+    if (p.paidAt && p.paidAt >= now - 30 * DAY_MS) revenue[cur].last30 += p.amount;
+    if (cur === "INR" && p.paidAt) {
+      const m = isoDay(p.paidAt).slice(0, 7);
+      revenueMonth.set(m, (revenueMonth.get(m) ?? 0) + p.amount);
+    }
+  }
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now);
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() - (11 - i));
+    return d.toISOString().slice(0, 7);
+  });
+
+  const signups = new Map<string, number>();
+  for (const u of users) {
+    const d = isoDay(u.createdAt);
+    signups.set(d, (signups.get(d) ?? 0) + 1);
+  }
+  const activeIn = (n: number) => {
+    const set = new Set<string>();
+    for (const d of days30.slice(-n)) for (const id of activeSets.get(d) ?? []) set.add(id);
+    return set.size;
+  };
+  const paid = users.filter((u) => u.state === "paid" || u.state === "cancelling");
+
+  return {
+    generatedAt: now,
+    totals: {
+      users: users.length,
+      newUsers7: users.filter((u) => u.createdAt >= now - 7 * DAY_MS).length,
+      newUsers30: users.filter((u) => u.createdAt >= now - 30 * DAY_MS).length,
+      active1: activeIn(1),
+      active7: activeIn(7),
+      active30: activeIn(30),
+      paid: paid.length,
+      pro: paid.filter((u) => u.plan === "pro").length,
+      ultra: paid.filter((u) => u.plan === "ultra").length,
+      cancelling: users.filter((u) => u.state === "cancelling").length,
+      lapsed: users.filter((u) => u.state === "lapsed").length,
+      conversionPct: users.length ? Math.round((paid.length / users.length) * 1000) / 10 : 0,
+    },
+    mrr,
+    revenue,
+    signupsByDay: days30.map((day) => ({ day, value: signups.get(day) ?? 0 })),
+    activeByDay: days30.map((day) => ({ day, value: activeSets.get(day)?.size ?? 0 })),
+    messagesByDay: days30.map((day) => ({ day, value: messagesPerDay.get(day) ?? 0 })),
+    revenueByMonthINR: months.map((day) => ({ day, value: Math.round(revenueMonth.get(day) ?? 0) })),
+    users,
+    payments,
+    problems,
+  };
+}
