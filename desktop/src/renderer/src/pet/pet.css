@@ -288,3 +288,8 @@
 .bolt-portal { animation: bolt-portal .5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes bolt-portal { from { transform: scaleX(.85) } to { transform: scaleX(1.08) } }
 @media (prefers-reduced-motion: reduce) { .bolt * { animation: none !important; } }
+
+/* Animal pets: the tail wags gently (faster for the dog). */
+.pet-tail { animation: pet-wag 1.8s ease-in-out infinite alternate; transform-box: view-box; }
+.pet-tail-fast { animation-duration: .45s; }
+@keyframes pet-wag { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }

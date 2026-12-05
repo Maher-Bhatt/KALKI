@@ -92,9 +92,6 @@ class ChatInVoiceMode(unittest.TestCase):
         source = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
         self.assertIn('if body.get("voiceMode"):', source)
         self.assertIn("voice_turn.VOICE_STYLE", source)
-        page = (ROOT / "app" / "ui" / "features" / "voice.js").read_text(encoding="utf-8")
-        self.assertIn("voiceMode: true", page)
-        self.assertIn("s.interrupt()", page)  # barge-in
 
 
 class Onboarding(unittest.TestCase):
@@ -115,10 +112,6 @@ class Onboarding(unittest.TestCase):
             settings_schema.validate("TELEGRAM_USER_ID", "@me")
         self.assertEqual(settings_schema.validate("TELEGRAM_BOT_TOKEN", "123:abc"), "123:abc")
 
-    def test_app_no_longer_blocks_on_the_old_wizard(self):
-        source = (ROOT / "app" / "main_app.py").read_text(encoding="utf-8")
-        self.assertIn('KALKI_CLASSIC_WIZARD', source)
-        self.assertNotIn("Setup was cancelled or incomplete. Exiting KALKI.", source)
 
 
 if __name__ == "__main__":

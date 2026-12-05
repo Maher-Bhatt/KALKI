@@ -3,7 +3,7 @@
  * user's browser straight at that provider; when they finish, the browser hands the app a
  * one-time code and this window closes into the app.
  */
-import { applyAccent } from '@/lib/theme'
+import { applyTheme } from '@/lib/theme'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Mail, Minus, X } from 'lucide-react'
 import { kalki, type AccountState, type Provider } from '@/lib/bridge'
@@ -40,12 +40,10 @@ export function AuthWindow() {
   const [state, setState] = useState<AccountState>({ phase: 'checking' })
 
   useEffect(() => {
-    const applyTheme = (p: { theme?: string; accent?: string }) => {
-      document.documentElement.dataset.theme = p.theme === 'light' ? 'light' : 'dark'
-      applyAccent(p.accent, p.theme === 'light' ? 'light' : 'dark')
-    }
-    void kalki().prefs.get().then(applyTheme)
-    const offPrefs = kalki().prefs.onChange(applyTheme)
+    // The sign-in window is shown signed out, so it always uses the default (Free) surfaces.
+    const onPrefs = (p: { theme?: string; accent?: string }) => applyTheme(p)
+    void kalki().prefs.get().then(onPrefs)
+    const offPrefs = kalki().prefs.onChange(onPrefs)
     kalki().account.get().then(setState)
     const offAcct = kalki().account.onChange(setState)
     return () => {

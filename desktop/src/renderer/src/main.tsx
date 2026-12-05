@@ -1,5 +1,6 @@
 /** One bundle, multiple windows: ?win=main (default), ?win=notch, ?win=pet, ?win=pointer. */
-import { applyAccent } from '@/lib/theme'
+import { applyTheme } from '@/lib/theme'
+import { usePlan } from '@/lib/plan'
 import { Component, StrictMode, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
@@ -62,6 +63,9 @@ function MainApp() {
   const [idx, setIdx] = useState(0)
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('today')
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const { plan } = usePlan()
+  // Mode, palette and accent: re-applied when the prefs or the plan change.
+  useEffect(() => { if (prefs) applyTheme(prefs, plan) }, [prefs, plan])
   const [searchOpen, setSearchOpen] = useState(false)
   const newConversation = useStore((s) => s.newConversation)
   const loadThread = useStore((s) => s.loadThread)
@@ -93,9 +97,7 @@ function MainApp() {
     const k = kalki()
     const syncPrefs = (p: Prefs) => {
       setPrefs(p)
-      document.documentElement.dataset.theme = p.theme === 'light' ? 'light' : 'dark'
       document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
-      applyAccent(p.accent, p.theme === 'light' ? 'light' : 'dark')
     }
     void k.prefs.get().then(syncPrefs)
     const offPrefs = k.prefs.onChange(syncPrefs)

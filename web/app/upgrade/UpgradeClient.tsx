@@ -267,7 +267,7 @@ export function UpgradeClient() {
         <span className="flex items-center gap-1.5"><Lock />Secure checkout by Razorpay</span>
         <span>{currency === "INR" ? "UPI · Cards · Netbanking" : "Visa · Mastercard · American Express"}</span>
         <span>Cancel any time</span>
-        <span>Full refund within 7 days of your first payment</span>
+        <span>Full refund if you ask within 24 hours of your first payment</span>
       </div>
 
       {locked && (
@@ -306,7 +306,7 @@ export function UpgradeClient() {
         <div className="mt-4">
           <Faq q="Can I cancel any time?">Yes, from this page. You keep your plan until the end of the period you paid for, and it never renews after that.</Faq>
           <Faq q="What happens when I reach the daily limit?">KALKI keeps working on your PC: music, timers, the notch, offline voice commands. Cloud answers pause until the limit resets at midnight UTC, or you can move to a bigger plan.</Faq>
-          <Faq q="Can I get a refund?">Yes. Your first payment for a plan is fully refunded if you ask within 7 days. See the <Link href="/refunds" className="text-orange-300 hover:underline">refund policy</Link>.</Faq>
+          <Faq q="Can I get a refund?">Only your first payment for a plan, and only if you ask within 24 hours of paying. Renewals aren&apos;t refundable; cancel before the renewal date instead. See the <Link href="/refunds" className="text-orange-300 hover:underline">refund policy</Link>.</Faq>
           <Faq q="Is my payment safe?">Payments are handled by Razorpay, a licensed payment company. Your card, UPI or bank details go to Razorpay and never reach us.</Faq>
           <Faq q="Why is the price different in my country?">Prices are set for where you live, so KALKI is affordable everywhere. Every plan has exactly the same features in every country.</Faq>
         </div>

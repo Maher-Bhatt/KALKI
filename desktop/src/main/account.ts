@@ -259,6 +259,8 @@ export function signOut(): void {
 
 /** Register kalki:// with Windows. In development, point it at this Electron and app folder. */
 export function registerProtocol(appPath: string): void {
+  // A sandboxed test run must never take kalki:// away from the installed app.
+  if (process.env.KALKI_SANDBOX_DATA_DIR?.trim()) return
   if (process.defaultApp) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [appPath])
   else app.setAsDefaultProtocolClient(PROTOCOL)
 }

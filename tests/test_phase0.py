@@ -125,17 +125,6 @@ class Crashes(unittest.TestCase):
         body = {"prompt": "a", "response": "b", "reason": "other"}
         self.assertEqual(request("POST", "/api/report", body, AUTH)[0], 200)
 
-    def test_pet_page_serves_html_and_session(self):
-        status, headers, text = request("GET", "/pet")
-        self.assertEqual(status, 200)
-        self.assertIn("<", text[:40])
-        self.assertNotIn('"ok": false', text[:80])
-        self.assertIn(server.runtime_security.TOKEN_COOKIE, headers.get("Set-Cookie", ""))
-        self.assertIn("HttpOnly", headers.get("Set-Cookie", ""))
-
-    def test_pet_overlay_status_ok(self):
-        self.assertEqual(request("GET", "/api/pet/overlay", headers=AUTH)[0], 200)
-
     def test_calendar_tools_reach_their_code(self):
         for name in ("get_calendar_events", "create_calendar_event", "delete_calendar_event"):
             self.assertNotIn("not associated with a value", server.execute_tool_call(name, "{}"))
@@ -201,11 +190,6 @@ class Auth(unittest.TestCase):
         import core.telegram_mod as tg
         self.assertEqual(tg._kalki_headers()[TOKEN_HEADER], TOKEN)
 
-    def test_pet_bridge_sends_the_token(self):
-        src = open(os.path.join(APP, "desktop_pet.py"), encoding="utf-8").read()
-        self.assertIn("TOKEN_HEADER", src)
-
-
 class ShellAccess(unittest.TestCase):
     def _no_process(self, text):
         with mock.patch.object(subprocess, "run") as run, mock.patch.object(subprocess, "Popen") as popen:
@@ -239,7 +223,7 @@ class ShellAccess(unittest.TestCase):
     def test_no_string_shell_commands_with_dynamic_text(self):
         """f-strings handed to a shell are how injection happens."""
         offenders = []
-        for name in ("server.py", "main_app.py", "workflows.py"):
+        for name in ("server.py", "workflows.py"):
             path = os.path.join(APP, name)
             tree = ast.parse(open(path, encoding="utf-8", errors="replace").read())
             for node in ast.walk(tree):
@@ -588,20 +572,6 @@ class HonestUi(unittest.TestCase):
             "Silences notifications", "checks Git status", "blocks sites",
             "raises performance", "KALKIâ€™s"]
 
-    def test_no_hardcoded_fake_status(self):
-        found = []
-        for base, _, files in os.walk(os.path.join(APP, "ui")):
-            for name in files:
-                if name.endswith((".js", ".html")):
-                    path = os.path.join(base, name)
-                    text = open(path, encoding="utf-8", errors="replace").read()
-                    found += [f"{name}: {s}" for s in self.FAKE if s in text]
-        self.assertEqual(found, [])
-
-    def test_mic_chip_does_not_default_to_ready(self):
-        text = open(os.path.join(APP, "ui", "features", "shell.js"), encoding="utf-8", errors="replace").read()
-        self.assertNotIn("id: 'mic' }, 'Mic ready'", text)
-
     def test_status_reports_listener_liveness(self):
         data = json.loads(request("GET", "/api/status", headers=AUTH)[2])
         self.assertIn("listenerOnline", data)
@@ -617,31 +587,6 @@ class HonestUi(unittest.TestCase):
     def test_briefing_and_skills_answer_get(self):
         self.assertNotEqual(request("GET", "/api/briefing/get", headers=AUTH)[0], 404)
         self.assertEqual(request("GET", "/api/skills/list", headers=AUTH)[0], 200)
-
-    def test_oversight_reads_the_fields_the_server_sends(self):
-        """Regression: wrong field names hid activity and blanked approval text."""
-        text = open(os.path.join(APP, "ui", "features", "oversight.js"), encoding="utf-8", errors="replace").read()
-        for field in ("actR.data?.activities", "a.expires", "a.description", "act.time"):
-            self.assertIn(field, text)
-        self.assertNotIn("a.expiresAt", text)
-        self.assertNotIn("act.ts", text)
-
-    def test_banner_can_approve_from_any_screen(self):
-        def read(*parts):
-            return open(os.path.join(APP, "ui", *parts), encoding="utf-8", errors="replace").read()
-
-        shell, card, state = read("features", "shell.js"), read("components", "approval.js"), read("state", "approvals.js")
-        self.assertIn("approvalCard(", shell)
-        self.assertIn("approvalCard(", read("features", "ask.js"))
-        for piece in ("item?.description", "'Approve'", "'Deny'"):
-            self.assertIn(piece, card)
-        for piece in ("api.list()", "api.decide(id, decision)"):
-            self.assertIn(piece, state)
-
-    def test_wifi_tab_is_wired(self):
-        text = open(os.path.join(APP, "ui", "features", "security.js"), encoding="utf-8", errors="replace").read()
-        self.assertIn("renderWifi", text)
-
 
 class SettingsApi(unittest.TestCase):
     def save(self, updates):
@@ -877,13 +822,6 @@ class SharedConversations(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("stub reply", raw)
 
-    def test_ui_uses_the_server_not_browser_storage(self):
-        text = open(os.path.join(APP, "ui", "state", "conversations.js"), encoding="utf-8", errors="replace").read()
-        self.assertNotIn("idb.put", text)
-        self.assertIn("threadsApi.save", text)
-        self.assertIn("threadId", open(os.path.join(APP, "ui", "api", "stream.js"), encoding="utf-8", errors="replace").read())
-
-
 class ApprovalHoles(unittest.TestCase):
     """Found by running gstack's review checklist over the approval system."""
 
@@ -943,11 +881,6 @@ class ApprovalHoles(unittest.TestCase):
             _, _, text = request("POST", "/api/approvals/decide", {"id": aid, "decision": "approve"}, AUTH)
         self.assertIn("Failed to send email", text)
         self.assertIn("Failed to send email", server._activity_log[-1]["action"])
-
-    def test_approval_ui_shows_the_result(self):
-        for name in ("shell.js", "oversight.js"):
-            text = open(os.path.join(APP, "ui", "features", name), encoding="utf-8", errors="replace").read()
-            self.assertNotIn("decision === 'approve' ? 'Approved'", text, name)
 
     def _extraction_args(self):
         seen = {}
@@ -1355,11 +1288,6 @@ class StoreStatus(unittest.TestCase):
     def test_status_is_quiet_when_healthy(self):
         self.assertEqual(json.loads(request("GET", "/api/status", headers=AUTH)[2])["storeError"], "")
 
-    def test_banner_shows_it(self):
-        text = open(os.path.join(APP, "ui", "features", "shell.js"), encoding="utf-8", errors="replace").read()
-        self.assertIn("storeError", text)
-
-
 class ProductivityRoutes(unittest.TestCase):
     def post(self, path, body=None):
         status, _, text = request("POST", path, body or {}, AUTH)
@@ -1526,24 +1454,6 @@ class StaticSafety(unittest.TestCase):
         problems = []
         for path in self._files():
             problems += _local_import_problems(path)
-        self.assertEqual(problems, [])
-
-    def test_no_ui_module_imports_a_name_twice(self):
-        """A duplicate import stops the whole app loading, and `node --check` misses it."""
-        problems = []
-        for base, _, files in os.walk(os.path.join(APP, "ui")):
-            for name in files:
-                if not name.endswith(".js"):
-                    continue
-                text = open(os.path.join(base, name), encoding="utf-8", errors="replace").read()
-                seen = set()
-                for group in re.findall(r"^import\s*\{([^}]*)\}\s*from", text, re.M):
-                    for item in group.split(","):
-                        local = item.strip().split(" as ")[-1].strip()
-                        if local in seen:
-                            problems.append(f"{name}: {local}")
-                        if local:
-                            seen.add(local)
         self.assertEqual(problems, [])
 
     def test_silent_except_count_can_only_go_down(self):

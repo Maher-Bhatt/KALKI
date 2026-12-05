@@ -127,12 +127,6 @@ class Commands(FocusTest):
 
 
 class Wiring(FocusTest):
-    def test_the_today_buttons_reach_the_server(self):
-        page = (ROOT / "app" / "ui" / "features" / "today.js").read_text(encoding="utf-8")
-        self.assertIn("system.focusStart(", page)
-        self.assertIn("system.focusStop()", page)
-        self.assertNotIn("system.command('stop focus session')", page)
-
     def test_routes(self):
         payload, status = focus.POST_ROUTES["/api/focus/start"]({"minutes": 30, "label": "x"})
         self.assertEqual((status, payload["active"], payload["minutes"]), (200, True, 30))

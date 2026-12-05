@@ -27,12 +27,19 @@ type Stage =
   | 'lang'
   | 'source'
   | 'focus'
+  | 'look'
   | 'personality'
   | 'talk'
   | 'notch'
   | 'try'
 
-const ABOUT_STAGES: Stage[] = ['name', 'lang', 'source', 'focus']
+const LOOKS: Array<{ id: 'dark' | 'light' | 'system'; label: string; hint: string; preview: string }> = [
+  { id: 'dark', label: 'Dark', hint: 'Warm near-black', preview: 'linear-gradient(135deg, #0c0a09 0 55%, #1a1613 55% 100%)' },
+  { id: 'light', label: 'Light', hint: 'Warm porcelain', preview: 'linear-gradient(135deg, #faf6f0 0 55%, #ffffff 55% 100%)' },
+  { id: 'system', label: 'System', hint: 'Follow Windows', preview: 'linear-gradient(135deg, #0c0a09 0 50%, #faf6f0 50% 100%)' },
+]
+
+const ABOUT_STAGES: Stage[] = ['name', 'lang', 'source', 'focus', 'look']
 const MEET_STAGES: Stage[] = ['personality', 'talk', 'notch']
 
 const LANGUAGES: Array<{ code: string; label: string }> = [
@@ -103,6 +110,7 @@ const OB_COPY: Record<string, ObCopy> = {
       lang: `Nice to meet you, ${first}. What language should I use?`,
       source: 'How did you find out about KALKI?',
       focus: `Hey ${first}. What do you mostly use your PC for?`,
+      look: 'Light, dark, or follow Windows? Pick how I should look.',
       personality: 'Pick how I should talk to you.',
       talk: 'Pick your talk button. Hold it anywhere, say what you need, and let go.',
       notch: 'Want quick controls tucked at the top of your screen? Look up.',
@@ -130,6 +138,7 @@ const OB_COPY: Record<string, ObCopy> = {
       lang: `Nice to meet you, ${first}. What language should I use?`,
       source: `Badhiya ${first}! KALKI ke baare mein kahan se pata chala?`,
       focus: `Sun ${first}, tu apna PC zyada tar kis cheez ke liye use karta hai?`,
+      look: 'Light, dark ya Windows jaisa? Bata main kaisa dikhun.',
       personality: 'Chun le mera vibe — chill, loyal ya full Savage?',
       talk: 'Apna talk button set kar. Kisi bhi app mein dabake bol aur chhod de.',
       notch: 'Screen ke top par quick control bar chahiye? Upar dekh.',
@@ -157,6 +166,7 @@ const OB_COPY: Record<string, ObCopy> = {
       lang: `Nice to meet you, ${first}. What language should I use?`,
       source: `बढ़िया ${first}। आपको कल्कि के बारे में कहाँ से पता चला?`,
       focus: `${first}, आप अपने पीसी पर ज़्यादातर क्या काम करते हैं?`,
+      look: 'लाइट, डार्क या Windows के जैसा? चुनिए मैं कैसा दिखूँ।',
       personality: 'चुनिए मैं आपसे किस अंदाज़ में बात करूँ।',
       talk: 'अपना टॉक बटन चुनिए। कहीं भी दबाकर बोलें और छोड़ दें।',
       notch: 'स्क्रीन के ऊपर क्विक कंट्रोल बार चाहिए? ऊपर देखिए।',
@@ -184,6 +194,7 @@ const OB_COPY: Record<string, ObCopy> = {
       lang: `Nice to meet you, ${first}. What language should I use?`,
       source: `Perfecto ${first}. ¿Cómo descubriste KALKI?`,
       focus: `Oye ${first}, ¿para qué usas más tu ordenador?`,
+      look: '¿Claro, oscuro o como Windows? Elige cómo me veo.',
       personality: 'Elige cómo quieres que te hable.',
       talk: 'Elige tu botón de voz. Mantén pulsado, habla y suelta.',
       notch: '¿Quieres controles rápidos arriba en pantalla? Mira arriba.',
@@ -211,6 +222,7 @@ const OB_COPY: Record<string, ObCopy> = {
       lang: `Nice to meet you, ${first}. What language should I use?`,
       source: `Top ${first}. Comment as-tu entendu parler de KALKI ?`,
       focus: `Dis ${first}, tu fais quoi le plus souvent sur ton PC ?`,
+      look: 'Clair, sombre ou comme Windows ? Choisis mon apparence.',
       personality: 'Choisis le ton que je dois adopter.',
       talk: 'Choisis ton bouton micro. Maintiens, parle et relâche.',
       notch: 'Tu veux une barre rapide en haut de l’écran ? Regarde en haut.',
@@ -238,6 +250,7 @@ const OB_COPY: Record<string, ObCopy> = {
       lang: `Nice to meet you, ${first}. What language should I use?`,
       source: `Alles klar ${first}. Wie hast du KALKI gefunden?`,
       focus: `Hey ${first}, wofür nutzt du deinen PC hauptsächlich?`,
+      look: 'Hell, dunkel oder wie Windows? Such aus, wie ich aussehe.',
       personality: 'Such aus, wie ich mit dir reden soll.',
       talk: 'Wähle deine Sprechtaste. Gedrückt halten, sprechen, loslassen.',
       notch: 'Willst du Schnellzugriffe oben am Bildschirmrand? Schau nach oben.',
@@ -265,6 +278,7 @@ const OB_COPY: Record<string, ObCopy> = {
       lang: `Nice to meet you, ${first}. What language should I use?`,
       source: `よろしく、${first}。KALKIはどこで知りましたか？`,
       focus: `${first}、普段パソコンではどんな作業が多い？`,
+      look: 'ライト、ダーク、それともWindowsに合わせる？見た目を選んでね。',
       personality: 'どんなトーンで話すか選んでね。',
       talk: 'トークボタンを決めよう。押しっぱなしで話して離すだけ。',
       notch: '画面の上にクイック操作バーを置く？上を見てみて。',
@@ -456,6 +470,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
       lang: 'look-left',
       source: 'idle',
       focus: 'happy',
+      look: 'look-right',
       personality: 'happy',
       talk: 'listen',
       notch: 'look-right',
@@ -557,6 +572,11 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     }
   }
 
+  const chooseLook = async (mode: 'dark' | 'light' | 'system') => {
+    play('tick')
+    await kalki().prefs.set({ theme: mode })
+  }
+
   const finish = () => {
     playback.current?.stop()
     kalki().notch.preview({ open: false })
@@ -611,7 +631,11 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         ?? WORK_MODES[3]
       setWorkMode(hit.id)
       const ok = await saveAboutSettings({ work: hit.id })
-      if (ok) { play('tick'); setStage('personality') }
+      if (ok) { play('tick'); setStage('look') }
+    } else if (stage === 'look') {
+      const mode = low.includes('system') || low.includes('windows') ? 'system' : low.includes('light') || low.includes('bright') ? 'light' : 'dark'
+      await chooseLook(mode)
+      setStage('personality')
     } else if (stage === 'personality') {
       const hit = low.includes('savage') || low.includes('roast') || low.includes('blunt')
         ? PERSONAS[1]
@@ -833,7 +857,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setStage('personality')}
+                  onClick={() => setStage('look')}
                   className="px-3 py-1.5 text-[13px] text-mut hover:text-text"
                 >
                   {copy.skip}
@@ -843,13 +867,57 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                   disabled={saving}
                   onClick={() => {
                     play('pop')
-                    void saveAboutSettings().then((ok) => { if (ok) setStage('personality') })
+                    void saveAboutSettings().then((ok) => { if (ok) setStage('look') })
                   }}
                   className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90 disabled:opacity-40"
                 >
                   {copy.cont}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* 1.5 Appearance */}
+        {stage === 'look' && (
+          <div className="w-full max-w-[620px] text-center">
+            <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-text">How should KALKI look?</h1>
+            <p className="mb-6 text-[14.5px] text-mut">You can change this, the accent colour and more any time in Settings → Theme &amp; Motion.</p>
+            <div className="grid grid-cols-3 gap-3">
+              {LOOKS.map((l) => {
+                const selected = (prefs.theme ?? 'dark') === l.id
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => void chooseLook(l.id)}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      selected ? 'border-fil/75 bg-fil/10' : 'border-line bg-raised/60 hover:border-lst hover:bg-overlay'
+                    }`}
+                  >
+                    <span
+                      className="mb-2.5 block h-16 rounded-lg ring-1 ring-black/10"
+                      style={{ background: l.preview }}
+                      aria-hidden="true"
+                    />
+                    <span className="block text-[13.5px] font-medium text-text">{l.label}</span>
+                    <span className="block text-[12px] text-mut">{l.hint}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="mt-8 flex items-center justify-between">
+              <button type="button" onClick={() => setStage('focus')} className="text-[13px] text-mut hover:text-text">
+                {copy.back}
+              </button>
+              <button
+                type="button"
+                onClick={() => { play('pop'); setStage('personality') }}
+                className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90"
+              >
+                {copy.cont}
+              </button>
             </div>
           </div>
         )}
@@ -940,7 +1008,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                 </label>
                 <div className="mt-8 flex items-center justify-between">
                   <div className="flex items-center gap-4 text-[12.5px] text-mut">
-                    <button type="button" onClick={() => setStage('focus')} className="hover:text-text">Back</button>
+                    <button type="button" onClick={() => setStage('look')} className="hover:text-text">Back</button>
                     <span>You can change these later in Settings.</span>
                   </div>
                   <button
@@ -1188,7 +1256,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             {voice.phase === 'error' && voice.error && <p className="mt-3 text-[12.5px] text-dng">{voice.error}</p>}
 
             <div className="mx-auto mt-6 max-w-[460px] rounded-xl border border-line bg-inset/80 px-4 py-3 text-left text-[12px] leading-5 text-mut">
-              <strong className="text-text">Closed Beta defaults:</strong> KALKI Cloud handles chat &amp; voice out of the box within daily beta quota (or add BYO keys / offline Ollama anytime in Settings). Screen awareness only reads pixels when you explicitly ask, and all memories stay encrypted locally.
+              <strong className="text-text">Defaults:</strong> KALKI Cloud handles chat &amp; voice out of the box within your plan's daily limit. Screen awareness only reads pixels when you explicitly ask, and all memories stay encrypted locally.
             </div>
 
             <div className="mt-10 flex items-center justify-between">

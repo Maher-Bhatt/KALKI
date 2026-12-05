@@ -16,6 +16,7 @@ import type { VoicePhase } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { FuturisticCompanion, type Pose } from './Mascot'
 import { Bolt, setLiveBeat } from './Bolt'
+import { useActivePet } from '@/lib/pets'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -60,6 +61,7 @@ function mediaMoodOf(status: unknown, source: unknown): 'music' | 'movie' | null
 
 export function PetWindow() {
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const pet = useActivePet(prefs)
   const [pose, setPose] = useState<Pose>('enter')
   const [facing, setFacing] = useState<1 | -1>(1)
   const [tilt, setTilt] = useState(0)
@@ -769,13 +771,13 @@ export function PetWindow() {
       )}
       {visibleNow && (
         <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null } if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
-          className="cursor-grab p-1 active:cursor-grabbing" aria-label={`${prefs?.petName || 'Bolt'}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={-1}>
+          className="cursor-grab p-1 active:cursor-grabbing" aria-label={`${pet.name}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={-1}>
           {compStyle === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} tilt={tilt} facing={facing} size={116} /></div>
             : compStyle === 'futuristic'
               ? <FuturisticCompanion pose={pose} mouth={mouth} tilt={tilt} facing={facing} size={136} accentColor={prefs?.companionAccentColor || '#38bdf8'} />
               : <Bolt pose={cinemaQuiet && !voiceActive && !dragging.current ? 'watch-movie' : pose} mouth={mouth} tilt={tilt} facing={facing} size={176} paused={paused}
-                  eyeColor={compStyle === 'custom' ? prefs?.companionAccentColor || '#62f3ff' : undefined} />}
+                  eyeColor={compStyle === 'custom' ? prefs?.companionAccentColor || '#62f3ff' : undefined} species={pet.species} />}
         </div>
       )}
     </div>

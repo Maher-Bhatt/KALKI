@@ -32,8 +32,8 @@ const GUIDES = [
 ]
 
 const RELEASE_NOTES = [
-  'Beta 10 Release Highlights: Expressive desktop companion, rock-solid Mouse 5 Win32 fallback + zero-abort hold-to-talk, instant Windows WinRT Media Notch controls, DDC/CI & Bluetooth hardware capabilities, strict schedule validation & atomic trigger dispatch (manual/voice/app-open/schedule), and hardened encrypted memory & cloud sync.',
-  'Note: Live physical hardware checks (microphone audio pickup, Mouse 5 across elevated apps, Sleep/Lock Power, and external monitor DDC/CI) depend on host Windows permissions and connected display hardware.',
+  'KALKI 2.1: your plan (Free, Pro or Ultra) now shows correctly everywhere, Ultra included. New appearance options: Dark, Light or System, plus extra dark palettes on Pro and Ultra.',
+  'Shield link checks no longer flag well-known sites such as instagram.com or microsoft.com for settings that only matter to their owners. Your account, receipts and cancellation are on getkalki.xyz under Account.',
 ]
 
 const SHORTCUTS = [
@@ -161,7 +161,7 @@ export function HelpPage() {
 
         <div className="grid gap-3 md:grid-cols-2">
           <section className="glass-card p-5 space-y-2.5">
-            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Closed-Beta v2.0.0-beta.9 Notes</h2>
+            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">What's new in KALKI 2.1</h2>
             <ul className="m-0 list-disc space-y-1.5 pl-4 text-[12.5px] leading-5 text-t2">
               {RELEASE_NOTES.map((note, idx) => <li key={idx}>{note}</li>)}
             </ul>

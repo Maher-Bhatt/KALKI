@@ -25,7 +25,7 @@ const ROWS: { label: string; free: string; pro: string; ultra: string }[] = [
 const BILLING_FAQ = [
   { q: "When am I charged?", a: "When you subscribe, then at the start of every month or year until you cancel. Razorpay emails you a receipt each time, and every payment is listed in your account." },
   { q: "How do I cancel?", a: <>Account → Plan &amp; billing → Cancel subscription. You keep your plan until the end of the period you paid for, and you aren&apos;t charged again. See the <Link href="/subscription-terms" className="text-orange-300 hover:underline">subscription terms</Link>.</> },
-  { q: "Can I get a refund?", a: <>If KALKI isn&apos;t for you, ask within {LEGAL.refundDays} days of your first payment for a full refund. The <Link href="/refunds" className="text-orange-300 hover:underline">refund policy</Link> has the details.</> },
+  { q: "Can I get a refund?", a: <>If KALKI isn&apos;t for you, ask within {LEGAL.refundHours} hours of your first payment for a full refund. After that, and for renewals, payments aren&apos;t refundable. The <Link href="/refunds" className="text-orange-300 hover:underline">refund policy</Link> has the details.</> },
   { q: "Can I switch between Pro and Ultra?", a: "Yes: cancel your current plan, keep it until its period ends, then choose the new one. You're never charged for two plans at once." },
   { q: "How do I pay?", a: "In India: UPI or card, in rupees. Outside India: card, in US dollars. Payments are processed by Razorpay; KALKI never sees your card or UPI details." },
   { q: "What happens when I hit a daily limit?", a: "Everything on your PC keeps working. Cloud AI and voice pause until the limit resets at midnight UTC, or until you move to a bigger plan." },

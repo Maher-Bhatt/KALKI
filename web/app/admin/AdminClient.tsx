@@ -97,7 +97,7 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-amber-300/80">Founder Admin Console</p>
-          <h1 className="mt-1 text-2xl font-semibold text-white">KALKI Closed Beta Telemetry & Bug Triage</h1>
+          <h1 className="mt-1 text-2xl font-semibold text-white">Bug reports and onboarding answers</h1>
           <p className="mt-1 text-xs text-neutral-400">Signed in as {adminEmail || "Administrator"}</p>
         </div>
         <button
@@ -113,11 +113,11 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
       {/* KPI Strip */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
-          { label: "Beta Users", value: data.stats.totalUsers },
+          { label: "Profiles", value: data.stats.totalUsers },
           { label: "Onboarded", value: data.stats.onboardedUsers },
           { label: "Bug Reports", value: data.stats.totalBugs },
           { label: "Open Bugs", value: data.stats.openBugs },
-          { label: "Total Beta Pts", value: data.stats.totalBetaPoints },
+          { label: "Contributor points", value: data.stats.totalBetaPoints },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5">
             <div className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">{card.label}</div>
@@ -155,7 +155,7 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
         {([
           ["bugs", `Bug Reports (${data.reports.length})`],
           ["users", `Onboarding & Users (${data.users.length})`],
-          ["leaderboard", `Beta Points (${data.leaderboard.length})`],
+          ["leaderboard", `Contributor points (${data.leaderboard.length})`],
         ] as Array<[Tab, string]>).map(([id, label]) => (
           <button
             key={id}
@@ -337,7 +337,7 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
               </thead>
               <tbody className="divide-y divide-white/5">
                 {data.leaderboard.length === 0 ? (
-                  <tr><td colSpan={6} className="px-4 py-8 text-center text-neutral-400">No Beta Points earned yet.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-neutral-400">No contributor points yet.</td></tr>
                 ) : data.leaderboard.map((acc, idx) => (
                   <tr key={acc.userId} className="hover:bg-white/[0.02]">
                     <td className="px-4 py-3 font-mono text-neutral-400">#{idx + 1}</td>

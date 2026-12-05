@@ -1,61 +1,117 @@
-import { SignInButton } from "@clerk/nextjs";
+import Link from "next/link";
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/adminAuth";
-import { fetchAdminOverview } from "@/lib/adminOverview";
-import { AdminClient } from "./AdminClient";
+import { loadAdminMetrics, type AdminMetrics } from "@/lib/adminMetrics";
+import { longDate, money } from "@/lib/account";
+import { PlanBadge } from "./PlanBadge";
+import { AdminGate } from "./AdminGate";
+import { BarChart } from "./BarChart";
 
-async function AdminGate() {
-  const check = await requireAdmin();
-
-  if (!check.ok) {
-    if (check.reason === "unauthenticated") {
-      return (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-20 text-center">
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-neutral-400">Founder Console</p>
-          <h1 className="text-2xl font-semibold text-white">Sign in to open Admin</h1>
-          <SignInButton>
-            <button type="button" className="rounded-xl bg-[#efe3cf] px-5 py-2.5 text-sm font-semibold text-[#141210] hover:bg-white">
-              Sign in with Clerk
-            </button>
-          </SignInButton>
-        </div>
-      );
-    }
-
-    if (check.reason === "not_configured") {
-      return (
-        <div className="mx-auto my-20 max-w-lg rounded-2xl border border-amber-500/30 bg-white/[0.03] p-6 text-sm text-neutral-200">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-amber-300">Setup Required</p>
-          <h1 className="mt-2 text-xl font-semibold text-white">Configure Admin Allowlist in Vercel</h1>
-          <p className="mt-2 text-xs leading-relaxed text-neutral-300">
-            Set <code className="rounded bg-black/40 px-1.5 py-0.5 text-amber-200">KALKI_ADMIN_EMAILS</code> or{" "}
-            <code className="rounded bg-black/40 px-1.5 py-0.5 text-amber-200">KALKI_ADMIN_USER_IDS</code> in Vercel Environment Variables to unlock this dashboard.
-          </p>
-          <div className="mt-4 rounded-xl bg-black/40 p-3 font-mono text-[11px] text-neutral-300">
-            <div>Your Clerk User ID: {check.userId || "unknown"}</div>
-            <div>Your Primary Email: {check.email || "unknown"}</div>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-rose-400">403 · Restricted</p>
-        <h1 className="mt-2 text-xl font-semibold text-white">Admin access required</h1>
-        <p className="mt-1 text-xs text-neutral-400">This account does not have Founder Console permissions.</p>
-      </div>
-    );
-  }
-
-  const initial = await fetchAdminOverview();
-  return <AdminClient initial={initial} adminEmail={check.email || check.userId} />;
+export default function AdminOverviewPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <AdminGate>{async () => <Overview m={await loadAdminMetrics()} />}</AdminGate>
+    </Suspense>
+  );
 }
 
-export default function AdminPage() {
+function Loading() {
+  return <div className="grid gap-4 sm:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-white/[0.03]" />)}</div>;
+}
+
+const rupees = (n: number) => money(n, "INR");
+const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
+
+function Overview({ m }: { m: AdminMetrics }) {
+  const t = m.totals;
   return (
-    <Suspense fallback={<div className="flex flex-1 items-center justify-center py-20 text-sm text-neutral-400">Loading Founder Console…</div>}>
-      <AdminGate />
-    </Suspense>
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-2xl font-semibold text-white">Overview</h1>
+        <p className="text-xs text-neutral-500">Updated {new Date(m.generatedAt).toLocaleString("en-IN")} · reload the page for fresh numbers</p>
+      </div>
+
+      {m.problems.length > 0 && (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-4 text-sm text-amber-100">
+          {m.problems.map((p) => <p key={p}>{p}</p>)}
+        </div>
+      )}
+
+      <section aria-label="Key numbers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Tile label="Users" value={t.users} note={`${t.newUsers7} new this week · ${t.newUsers30} in 30 days`} />
+        <Tile label="Active users" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} suffix="this week" />
+        <Tile label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra · ${t.conversionPct}% of users`} />
+        <Tile label="Monthly recurring revenue" value={rupees(m.mrr.INR)} note={m.mrr.USD ? `plus ${money(m.mrr.USD, "USD")}` : "Renewing plans; yearly counted as 1/12"} />
+        <Tile label="Revenue, last 30 days" value={rupees(m.revenue.INR.last30)} note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : "Paid invoices"} />
+        <Tile label="Revenue, all time" value={rupees(m.revenue.INR.allTime)} note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : "Paid invoices"} />
+        <Tile label="Cancelling" value={t.cancelling} note="Cancelled, plan still on until the period ends" />
+        <Tile label="Lapsed" value={t.lapsed} note="Paid before, now on Free" />
+      </section>
+
+      <section aria-label="Charts" className="grid gap-4 lg:grid-cols-2">
+        <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />
+        <BarChart title="Active users per day (30 days)" points={m.activeByDay} />
+        <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} />
+        <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} format={rupees} labelFor={monthLabel} />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Newest users" href="/admin/users" link="All users">
+          <ul className="divide-y divide-white/[0.05]">
+            {m.users.slice(0, 8).map((u) => (
+              <li key={u.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-neutral-200">{u.name || u.email || u.id}</span>
+                  <span className="block truncate text-xs text-neutral-500">{u.email}</span>
+                </span>
+                <span className="shrink-0 text-right text-xs text-neutral-500">
+                  <PlanBadge plan={u.plan} />
+                  <span className="mt-1 block">{longDate(u.createdAt)}</span>
+                </span>
+              </li>
+            ))}
+            {!m.users.length && <li className="py-3 text-sm text-neutral-500">No users yet.</li>}
+          </ul>
+        </Panel>
+        <Panel title="Latest payments" href="/admin/payments" link="All payments">
+          <ul className="divide-y divide-white/[0.05]">
+            {m.payments.slice(0, 8).map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-neutral-200">{p.email || p.subscriptionId}</span>
+                  <span className="block text-xs text-neutral-500">{p.paidAt ? longDate(p.paidAt) : p.status}</span>
+                </span>
+                <Link href={`/admin/payments/${p.id}`} className="shrink-0 tabular-nums text-orange-300 hover:underline">{money(p.amount, p.currency)}</Link>
+              </li>
+            ))}
+            {!m.payments.length && <li className="py-3 text-sm text-neutral-500">No payments yet.</li>}
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function Tile({ label, value, note, suffix }: { label: string; value: number | string; note: string; suffix?: string }) {
+  return (
+    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
+      <p className="text-xs text-neutral-400">{label}</p>
+      <p className="mt-2 text-3xl font-semibold tabular-nums text-white">
+        {typeof value === "number" ? value.toLocaleString("en-IN") : value}
+        {suffix && <span className="ml-1.5 text-sm font-normal text-neutral-500">{suffix}</span>}
+      </p>
+      <p className="mt-1.5 text-xs text-neutral-500">{note}</p>
+    </div>
+  );
+}
+
+function Panel({ title, href, link, children }: { title: string; href: string; link: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-sm font-medium text-neutral-200">{title}</h2>
+        <Link href={href} className="text-xs text-orange-300 hover:underline">{link} →</Link>
+      </div>
+      {children}
+    </section>
   );
 }
