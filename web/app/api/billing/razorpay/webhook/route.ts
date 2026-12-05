@@ -1,5 +1,6 @@
 import { applySubscription, subscriptionOwner, verifyRazorpayWebhook, type RazorpaySubscription } from "@/lib/billing/core";
 import { razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
+import { BillingBusy, eventSeen, markEvent, withBillingLock } from "@/lib/billing/ledger";
 
 /**
  * Razorpay webhook (Dashboard > Webhooks: this URL, the subscription.* events, and
@@ -24,12 +25,19 @@ export async function POST(request: Request) {
   if (!String(event.event || "").startsWith("subscription.") || !sub?.id) return Response.json({ ok: true, ignored: true });
   const userId = subscriptionOwner(sub);
   if (!userId) return Response.json({ ok: true, ignored: true });
+  // Razorpay sends the same id on every retry of one event (KSEC-08: apply it once).
+  const eventId = (request.headers.get("x-razorpay-event-id") || "").slice(0, 64);
   try {
-    const current = await readBilling(userId);
-    const next = applySubscription(current, sub, cfg.planIds, (Number(event.created_at) || 0) * 1000);
-    if (next !== current) await writeBilling(userId, next);
+    if (await eventSeen(eventId)) return Response.json({ ok: true, duplicate: true });
+    await withBillingLock(userId, async () => {
+      const current = await readBilling(userId);
+      const next = applySubscription(current, sub, cfg.planIds, (Number(event.created_at) || 0) * 1000);
+      if (next !== current) await writeBilling(userId, next);
+      await markEvent(eventId, userId, String(event.event), sub.id);
+    });
     return Response.json({ ok: true });
   } catch (err) {
+    if (err instanceof BillingBusy) return Response.json({ error: "Busy, retry." }, { status: 503 });
     console.error("[billing] webhook failed:", (err as Error).message);
     return Response.json({ error: "Try again." }, { status: 500 }); // Razorpay retries
   }
