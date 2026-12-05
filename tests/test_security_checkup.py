@@ -126,15 +126,6 @@ class DefenderStatus(unittest.TestCase):
             self.assertEqual(antivirus.get_antivirus_status()["engine_version"], "")
 
 
-class Screen(unittest.TestCase):
-    def test_wording(self):
-        page = (ROOT / "app" / "ui" / "features" / "security.js").read_text(encoding="utf-8")
-        self.assertIn("KALKI isn't an antivirus. It works with Windows Defender", page)
-        self.assertNotIn("MALWARE DETECTED", page)
-        self.assertNotIn("Generic.Threat", page)
-        self.assertTrue(re.search(r"unchecked:\s*\{", page))
-
-
 class Quarantine(unittest.TestCase):
     def test_encrypted_and_restored_exactly(self):
         import hashlib

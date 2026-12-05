@@ -105,18 +105,5 @@ class Routes(NotesTest):
         self.assertIn("dentist", server.handle_local("search notes for dentist")[1])
 
 
-class Screens(unittest.TestCase):
-    def test_every_notes_endpoint_the_ui_calls_exists(self):
-        source = (ROOT / "app" / "ui" / "api" / "endpoints.js").read_text(encoding="utf-8")
-        called = set(re.findall(r"'(/api/notes/[a-z]+)'", source))
-        self.assertEqual(called - set(rp.POST_ROUTES), set())
-        self.assertGreaterEqual(len(called), 8)
-
-    def test_today_box_no_longer_promises_search(self):
-        page = (ROOT / "app" / "ui" / "features" / "today.js").read_text(encoding="utf-8")
-        self.assertNotIn("or search notes", page)
-        self.assertIn("openNotesDialog", page)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -1739,10 +1739,9 @@ export function SettingsPage() {
               <Row title="Launch floating desktop pet with KALKI" hint="Controls whether the floating companion opens automatically on startup.">
                 <Toggle
                   label="Enable desktop pet"
-                  on={Boolean(values.ENABLE_DESKTOP_PET)}
+                  on={Boolean(prefs?.petVisible) && prefs?.companionVisibility !== 'hidden'}
                   onChange={(v) => {
-                    void save({ ENABLE_DESKTOP_PET: v }, v ? 'Desktop pet enabled on start' : 'Desktop pet disabled on start')
-                    void setPref({ petVisible: v, companionVisibility: v ? 'always' : 'hidden' })
+                    void setPref({ petVisible: v, companionVisibility: v ? 'always' : 'hidden' }, v ? 'Desktop pet on' : 'Desktop pet off')
                   }}
                 />
               </Row>
