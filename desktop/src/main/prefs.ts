@@ -3,6 +3,7 @@ import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { isPalette, isThemeMode, type PaletteId, type ThemeMode } from '../shared/theme'
+import { cleanPets, type PetProfile } from '../shared/pets'
 
 
 export interface TalkKey {
@@ -73,6 +74,10 @@ export interface Prefs {
   accent: string
   /** Name shown for the desktop companion (Bolt by default). */
   petName: string
+  /** Every pet the user keeps (Free 1, Pro 3, Ultra 6; gated in index.ts). Empty = the v2.0 single pet. */
+  pets: PetProfile[]
+  /** Id of the pet out on the desktop. */
+  activePet: string
   /** Mirror chats and memories to the signed-in account. Off keeps everything on this PC. */
   cloudSync: boolean
   /** Show synced lyrics (looked up on lrclib.net by title and artist) in the notch. */
@@ -133,6 +138,8 @@ const DEFAULTS: Prefs = {
   rageLockAction: 'lock',
   accent: '',
   petName: '',
+  pets: [],
+  activePet: 'bolt',
   cloudSync: true,
   lyrics: true,
   clipboardHistory: true,
@@ -219,6 +226,8 @@ function valid(value: unknown): Partial<Prefs> {
   }
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
   if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
+  if (Array.isArray(v.pets)) out.pets = cleanPets(v.pets)
+  if (typeof v.activePet === 'string' && /^[a-z0-9-]{1,32}$/.test(v.activePet)) out.activePet = v.activePet
   if (typeof v.petName === 'string') out.petName = v.petName.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 40)
   if (typeof v.cloudSync === 'boolean') out.cloudSync = v.cloudSync
   if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics

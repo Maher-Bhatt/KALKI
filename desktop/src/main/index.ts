@@ -21,6 +21,7 @@ import {
 } from './account'
 import { normalizePlan, type Plan } from '../shared/entitlement'
 import { paletteAllowed } from '../shared/theme'
+import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
 import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
@@ -1188,6 +1189,19 @@ function registerIpc(): void {
     const rawPatch = patch && typeof patch === 'object' ? { ...(patch as Record<string, unknown>) } : {}
     // Palettes are a Pro/Ultra benefit: the plan comes from the server, never from the page.
     if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
+    // So are extra pets and their looks. The active pet's name is also the old petName.
+    if ('pets' in rawPatch || 'activePet' in rawPatch) {
+      const cur = prefs()
+      const r = applyPetsPatch(rosterOf(cur.pets, cur.petName), rawPatch.pets, rawPatch.activePet, cur.activePet, currentPlan())
+      rawPatch.pets = r.pets
+      rawPatch.activePet = r.activePet
+      rawPatch.petName = r.pets.find((p) => p.id === r.activePet)?.name ?? cur.petName
+    } else if (typeof rawPatch.petName === 'string' && rawPatch.petName.trim()) {
+      const cur = prefs()
+      const name = rawPatch.petName
+      const roster = rosterOf(cur.pets, cur.petName).map((p) => (p.id === cur.activePet ? { ...p, name } : p))
+      rawPatch.pets = applyPetsPatch(roster, roster, undefined, cur.activePet, currentPlan()).pets
+    }
     const next = updatePrefs(rawPatch)
     const pet = windows.pet
     if (pet && !pet.isDestroyed()) {

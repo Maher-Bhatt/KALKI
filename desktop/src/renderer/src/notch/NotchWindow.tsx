@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { FixButton } from '@/components/FixButton'
 import { IDLE_VOICE, kalki, trackOverlayHits, type ClipEntry, type GuideState, type Prefs, type ShelfItem, type VoiceState } from '@/lib/bridge'
+import { useActivePet } from '@/lib/pets'
 import { computeFocusRemainingSec, startStore, useStore } from '@/state/store'
 import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
@@ -252,6 +253,7 @@ export function NotchWindow() {
   const [customizing, setCustomizing] = useState(false)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const pet = useActivePet(prefs)
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [alerts, setAlerts] = useState<AlertItem[]>([])
@@ -1397,8 +1399,8 @@ export function NotchWindow() {
                 title="Drag companion out"
                 aria-label="Drag companion out of the notch"
                 className="notch-dock-pet flex items-center gap-1.5 px-2">
-                {!open && <Bolt pose="sleep" size={24} headOnly paused />}
-                <span className="font-mono text-[9.5px] tracking-wider text-[#ffe6bf]/85">{prefs?.petName || 'Bolt'} · drag out</span>
+                {!open && <Bolt pose="sleep" size={24} headOnly paused skin={pet.skin} />}
+                <span className="font-mono text-[9.5px] tracking-wider text-[#ffe6bf]/85">{pet.name} · drag out</span>
               </button>
             ) : showMediaPill && media ? (
               <div className="flex w-full min-w-0 items-center gap-2 px-0.5">
@@ -1464,7 +1466,7 @@ export function NotchWindow() {
               {docked && open && (
                 <button type="button" onPointerDown={(e) => { if (e.button === 0) { play('petPop'); kalki().pet.pullOut() } }}
                   title="Drag companion out" className="flex h-6 items-center gap-1 overflow-hidden rounded-full bg-[#f3b968]/16 pl-1 pr-2 text-[10px] font-medium text-[#ffe6bf] hover:bg-[#f3b968]/26">
-                  <Bolt pose="sleep" size={20} headOnly paused />Pop out
+                  <Bolt pose="sleep" size={20} headOnly paused skin={pet.skin} />Pop out
                 </button>
               )}
               <div className="ml-auto flex items-center gap-1">
