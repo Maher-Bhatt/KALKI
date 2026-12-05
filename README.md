@@ -7,8 +7,8 @@
 <br />
 <br />
 
-[![Desktop](https://img.shields.io/badge/Desktop-v2.0.0-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
-[![MSIX](https://img.shields.io/badge/MSIX-2.0.0.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![Desktop](https://img.shields.io/badge/Desktop-v2.1.0-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![MSIX](https://img.shields.io/badge/MSIX-2.1.0.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -40,14 +40,13 @@
 
 ---
 
-## What's in KALKI `v2.0.0`
+## What's in KALKI `v2.1.0`
 
-- **Golden-Hour Desktop Shell & Guided Start:** Obsidian charcoal and golden-hour amber UI across every page, working custom accent color picker in **Settings**, actionable recovery buttons (`FixButton`) on common errors, and a live interactive first-minute tour after onboarding.
-- **Compact Dynamic Island Notch & App Scenes (`desktop/src/renderer/src/notch/`, `appScene.ts`, `fullscreen.ts`):** Cuts idle CPU down to `~0.85%`, hides cleanly when games/video/slides enter fullscreen, shows original color-matched scenes when switching apps (cinema, code, terminal, chat, music, design, games, office, AI), packs tiles cleanly without clipping, and includes **Clipboard History** (last 10 items), **Drag-and-Drop File Shelf**, **Quick Toggles** (inline volume, brightness, Wi-Fi, Bluetooth), **Voice Timers & Countdowns**, **Synced Lyrics** (`app/lyrics.py`), **Seek Bar**, and **Per-App Volume Scroll**.
-- **Bolt 2D Robot Companion (`desktop/src/renderer/src/pet/Bolt.tsx`, `petDragLogic.ts`):** 44 procedural SVG poses with real-audio beat dancing (`app/beat.py`), reliable drag after pulling out of the Notch, idle corner naps, opt-in welcome-back line, and `npm --prefix desktop run petlab` interactive pose preview.
-- **Multilingual Voice & Music Studio (`app/locale_voices.py`, `app/commands_media.py`, `app/music_lists.py`):** Automatic free native Neural HD voices per language with a Settings picker, Shorts-free YouTube resolution, offline International + Hindi/Indian starter library, Liked Songs, playlists by voice (`"add this to my study playlist"`), `"what was that song?"` recall, similar song recommendations, and natural commands in English, Hinglish, and Hindi.
-- **Windows Power Control, Transparent Memory, Screen Log & Undo (`app/power.py`, `app/undo.py`, `app/screen_log.py`):** Voice and chat `shutdown` / `restart` / `sleep` / `lock` through `System32\shutdown.exe` with natural approval (`"yes"`, `"haan kar do"`) and `"cancel the shutdown"` (`shutdown /a`), undoable file/setting/app actions, a queryable Screen Capture Log, editable memories showing where each fact came from, and clean app names in Screen Time.
-- **Free, Pro & Ultra Subscriptions (`PlanPage.tsx`, `web/lib/billing/`):** Local desktop features (Notch, Bolt, music control, screen time, undo, timers, offline voice, clipboard, file shelf) stay **free forever**, paired with server-enforced Free, Pro, and Ultra cloud tiers in INR (`₹`) or USD (`$`).
+- **Multiple Animal Companions (`desktop/src/shared/pets.ts`, `Bolt.tsx`, `PetRoster.tsx`):** Choose between **Bolt** (Free), **Cat** & **Dog** (Pro — 3 pets), and **Fox**, **Bunny** & **Panda** (Ultra — all 6 pets), drawn procedurally on the shared rig with CSS tail wags and server-enforced plan entitlements.
+- **System Theme, Pro/Ultra Dark Palettes & Illustrated Scenes (`desktop/src/shared/theme.ts`, `SceneBackdrop.tsx`):** Follows Windows Light/Dark live (**System**), unlocks Graphite/Midnight/Forest (Pro) and True Black OLED/Aurora (Ultra) dark palettes, and renders frosted-glass SVG desktop scenes (**Campfire Night**, **Neon Drive**, **Northern Lights**, **Deep Space**, **Sakura Dusk**).
+- **Searchable Settings, Planner Quick Capture & Motion Tokens (`Settings.tsx`, `PlannerPage.tsx`, `motion.ts`):** Category rail and instant cross-setting search in **Settings**, unified quick-capture bar on **Planner Today**, cohesive `--dur-*`/`--ease-*` motion tokens with `prefers-reduced-motion` support, smarter fullscreen detection, and clean removal of legacy v1 browser UI.
+- **Account Billing Dashboard, Emails & Admin (`web/app/account/`, `web/app/admin/`, `web/lib/email.ts`):** Full `getkalki.xyz` marketing & account portal with Razorpay invoice history, printable receipts, 2-step cancel flow, 24-hour refund policy, idempotent billing ledger locks, optional Resend transactional receipt emails, and an `/admin` business metrics dashboard.
+- **Compact Dynamic Island Notch, Multilingual Voice & Music Studio:** Idle CPU down to `~0.85%`, App Scenes, Hide-in-Fullscreen, Clipboard History (10 items), File Shelf, Inline Quick Toggles, Voice Timers, live beat-synced dancing, LRCLIB synced lyrics, SMTC seek + per-app volume scroll, Liked Songs, voice playlists, `app/locale_voices.py` native speech per language, and real Windows `app/power.py` controls + Undo + Screen Capture Log.
 
 ---
 
@@ -91,9 +90,9 @@ Every local feature on your Windows PC is **free forever** (Notch, Bolt, music c
 
 | Package | Audience | Update Channel | Where to Get It |
 | :--- | :--- | :--- | :--- |
-| **`KALKI-2.0.0-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.0.0-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.0.0-win-x64.msix`** (`2.0.0.0`) | Microsoft Store & Windows App Installer | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.1.0-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.1.0-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.1.0-win-x64.msix`** (`2.1.0.0`) | Microsoft Store & Windows App Installer | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
 
 > [!NOTE]
 > Every release ships with `SHA256SUMS.txt` on [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases). Direct GitHub installers are not yet EV code-signed (Azure Trusted Signing is planned after Store rollout); verify checksums before choosing **More info → Run anyway** on Windows SmartScreen.

@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-05 (`v2.0.0` · Golden-Hour UI, Compact Beat-Synced Notch & App Scenes, Music Queue/Lyrics/Playlists, Free/Pro/Ultra Razorpay Billing, Real Power Control, Undo, Screen Log & Stable EXE/MSI/MSIX Release) · branch `main`
+Last updated: 2026-12-05 (`v2.1.0` · Animal Companions, System Theme, Pro/Ultra Dark Palettes & Illustrated Scenes, Searchable Settings, Planner Quick Capture, Account Dashboard, Emails & Admin — published on GitHub Releases) · branch `main`
 
 ---
 
@@ -517,9 +517,11 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Golden-Hour Palette, Compact Notch, App Scenes & Fullscreen Auto-Hide (`styles.css`, `notch.css`, `NotchWindow.tsx`, `deckLayout.ts`, `appScene.ts`, `foreground.ts`, `fullscreen.ts`, `clipLogic.ts`, `clipHistory.ts`, `shelfLogic.ts`, `fileShelf.ts`, `app/timers.py`, `FixButton.tsx`):** Unified golden-hour design tokens & accent picker, dropped idle Notch CPU to `~0.85%`, packed tiles gap-free, added fullscreen hiding, original color-matched App Scenes, 10-item clipboard history, drag-and-drop file shelf, inline quick toggles, voice timers, recovery `FixButton`, and first-minute onboarding tour.
   - **Beat-Synced Music/Bolt, Real Power Control, Undo & Screen Log (`app/{beat,lyrics,music_lists,command_normalize,power,undo,screen_log}.py`, `petDragLogic.ts`, `core/productivity.py`):** Added live beat dancing, LRCLIB synced lyrics, SMTC seek + per-app volume scroll, liked songs/voice playlists/history recall, Apple Music auto-fallback guard, natural English/Hinglish/Hindi commands, real Windows `System32\shutdown.exe` countdowns + `"cancel the shutdown"` (`power.py`), action undo stack, Screen Capture Log, editable memory sources, resolved Store app names in Screen Time, pull-out drag completion fix (`petDragLogic.ts`), opt-in `"Welcome back"` roast, PyInstaller `HIDDEN_IMPORTS` (`tools/build_sidecar.py`), stable `release` publishing (`desktop/electron-builder.yml`), and rebuilt `v2.0.0` EXE, MSI & `2.0.0.0` MSIX installers.
 
+- **GitHub `v2.1.0` Release Published (`2026-12-05`):** Tagged `5240b4e` as `v2.1.0` and published `KALKI-2.1.0-win-x64.exe`, `.exe.blockmap`, `.msi`, `.msix` (`2.1.0.0`, Store validation `16/16` passed), `latest.yml`, and updated `SHA256SUMS.txt`; aligned `tests/version_check.py` (making removed `installer.iss` optional), `README.md`, `CHANGES.md`, and `INSTALLATION_GUIDE.md`.
+
 ## 7. Next (in order, unless the owner says otherwise)
 
-- **Ship 2.1:** build and sign the installers (`KALKI-2.1.0` EXE/MSI/MSIX), install over 2.0 on a real PC, check the plan badge on an Ultra account, the notch buttons, pets and a scene. Then publish the GitHub release so auto-update offers it.
+- **Physical QA on `v2.1.0`:** Install `KALKI-2.1.0-win-x64.exe` (or auto-update over `v2.0.0`), check the plan badge on a Pro/Ultra account, animal pets, illustrated scenes, notch buttons, fullscreen detection, and verify `KALKI-2.1.0-win-x64.msix` submission / local sideloading.
 - **Owner setup on Vercel:** `KALKI_ADMIN_EMAILS`; `RESEND_API_KEY` + `EMAIL_FROM` after verifying the sending domain in Resend; Razorpay international payments (IEC or the service-exporter route).
 
 - **v2.1 (rest of the spec, see `docs/upgrade/IMPLEMENTATION_PLAN_V2_1.md`):** Themes, scenes, animal pets, the Settings and Planner redesign, animation tokens, email and the v1 UI removal are done (see Status). owner submits international cards and merges `release/v2.1`; one real purchase and cancel; remaining audit items (KSEC-01, 03, 06, 07, 08, 10, 11, 12); account dashboard (profile, payment history, cancel flow), receipts without GST, transactional email, admin metrics; then settings redesign, themes, multiple Pets (backend-enforced via `featuresOf(plan).pets`), Planner, animation tokens, website pages and SEO; then v2.1 EXE/MSIX and marketing.

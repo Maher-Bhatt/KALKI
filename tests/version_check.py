@@ -19,13 +19,15 @@ checks = {
     "AppxManifest.xml": bool(
         re.search(rf'Version="{re.escape(app_ver)}\.{re.escape(pre_num)}"', (R / "microsoft_store/AppxManifest.xml").read_text(encoding="utf-8"))
     ),
-    "installer.iss": bool(
-        re.search(rf'MyAppVersion "{re.escape(display_ver)}"', (R / "app/build_tools/installer.iss").read_text(encoding="utf-8"))
-    ),
     "file_version_info.txt": bool(
         re.search(rf"'FileVersion', '{re.escape(display_ver)}'", (R / "app/build_tools/file_version_info.txt").read_text(encoding="utf-8"))
     ),
 }
+iss_path = R / "app/build_tools/installer.iss"
+if iss_path.exists():
+    checks["installer.iss"] = bool(
+        re.search(rf'MyAppVersion "{re.escape(display_ver)}"', iss_path.read_text(encoding="utf-8"))
+    )
 bad = [k for k, ok in checks.items() if not ok]
 print(f"version.py = {display_ver} (MSIX {app_ver}.{pre_num})")
 if bad:
