@@ -8,7 +8,7 @@ async function resolveUserInfo(userId: string): Promise<{ email: string; display
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
     const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
-    const displayName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0] || "Beta Tester";
+    const displayName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0] || "KALKI user";
     return { email, displayName };
   } catch {
     return { email: "", displayName: "" };
@@ -17,7 +17,7 @@ async function resolveUserInfo(userId: string): Promise<{ email: string; display
 
 export async function GET(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
-  if (!userId) return Response.json({ error: "Sign in to view your beta bug rewards." }, { status: 401 });
+  if (!userId) return Response.json({ error: "Sign in to view your bug report rewards." }, { status: 401 });
 
   const limited = await rateLimit(request, "bugs_get", 60, 60_000, userId);
   if (limited) return limited;
@@ -27,13 +27,13 @@ export async function GET(request: Request) {
     const dashboard = await getBugDashboard(userId, info);
     return Response.json({ ok: true, ...dashboard }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return Response.json({ error: "Beta bug tracker is temporarily unavailable." }, { status: 503 });
+    return Response.json({ error: "The bug tracker is temporarily unavailable." }, { status: 503 });
   }
 }
 
 export async function POST(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
-  if (!userId) return Response.json({ error: "Sign in to submit bug reports and earn beta rewards." }, { status: 401 });
+  if (!userId) return Response.json({ error: "Sign in to submit bug reports and earn contributor rewards." }, { status: 401 });
 
   const limited = await rateLimit(request, "bugs_post", 10, 600_000, userId);
   if (limited) return limited;

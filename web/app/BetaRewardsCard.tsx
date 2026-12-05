@@ -32,7 +32,7 @@ export function BetaRewardsCard() {
   return (
     <div className="obsidian-card w-full max-w-md rounded-2xl border border-orange-500/25 px-5 py-4 text-left">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-orange-400">Closed Beta Rewards</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-orange-400">Contributor rewards</span>
         <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-orange-300">
           {tier}
         </span>
@@ -45,8 +45,8 @@ export function BetaRewardsCard() {
       </div>
       <p className="mt-1.5 text-xs text-neutral-400">
         {nextTier && nextTierAt
-          ? `${Math.max(0, nextTierAt - totalPoints)} pts until ${nextTier} tier — beta points unlock upcoming KALKI Pro rewards.`
-          : "Highest Closed Beta tier unlocked — thank you for shaping KALKI!"}
+          ? `${Math.max(0, nextTierAt - totalPoints)} pts until ${nextTier} tier — contributor points unlock upcoming KALKI Pro rewards.`
+          : "Highest contributor tier unlocked — thank you for shaping KALKI!"}
       </p>
     </div>
   );

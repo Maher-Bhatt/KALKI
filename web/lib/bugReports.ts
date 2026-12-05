@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 
 /**
  * Closed-beta bug reporting, screenshots, and user reward points stored in Neon Postgres.
- * Ties every report cleanly to the user's Clerk account ID for future beta rewards.
+ * Ties every report cleanly to the user's Clerk account ID for future contributor rewards.
  */
 
 export type BugSeverity = "low" | "medium" | "high" | "critical";

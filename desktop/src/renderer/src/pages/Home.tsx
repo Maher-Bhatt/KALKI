@@ -517,7 +517,7 @@ export function Home({
           type="button"
           onClick={() => setBugOpen(true)}
           className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] text-t2 hover:border-fil/50 hover:text-text"
-          title="Report a Closed Beta bug and earn reward points"
+          title="Report a bug and earn contributor points"
         >
           <Bug size={13} className="text-fil" aria-hidden="true" />
           <span>Report bug</span>

@@ -1201,7 +1201,7 @@ export function SettingsPage() {
                     <div className="mt-0.5 text-[12px] leading-5 text-mut">
                       {hasPlan(voicePlan, 'pro')
                         ? `${PLAN_LABEL[normalizePlan(voicePlan)]} unlocked — choose any neural voice across your devices.`
-                        : 'Signature voice on Free / Closed Beta (auto-switches to native regional neural voices when you pick Hindi, Hinglish, Spanish, French, German, or Japanese).'}
+                        : 'Signature voice on Free (auto-switches to native regional neural voices when you pick Hindi, Hinglish, Spanish, French, German, or Japanese).'}
                     </div>
                   </div>
                   <span className="shrink-0 rounded-full bg-overlay px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-fil">

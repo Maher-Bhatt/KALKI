@@ -1256,7 +1256,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
             {voice.phase === 'error' && voice.error && <p className="mt-3 text-[12.5px] text-dng">{voice.error}</p>}
 
             <div className="mx-auto mt-6 max-w-[460px] rounded-xl border border-line bg-inset/80 px-4 py-3 text-left text-[12px] leading-5 text-mut">
-              <strong className="text-text">Closed Beta defaults:</strong> KALKI Cloud handles chat &amp; voice out of the box within daily beta quota (or add BYO keys / offline Ollama anytime in Settings). Screen awareness only reads pixels when you explicitly ask, and all memories stay encrypted locally.
+              <strong className="text-text">Defaults:</strong> KALKI Cloud handles chat &amp; voice out of the box within your plan's daily limit. Screen awareness only reads pixels when you explicitly ask, and all memories stay encrypted locally.
             </div>
 
             <div className="mt-10 flex items-center justify-between">

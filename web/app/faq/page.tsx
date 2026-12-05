@@ -36,7 +36,7 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
       { q: "What's free?", a: "Everything on your PC, plus 40 cloud AI messages and 20 voice turns every day." },
       { q: "What do Pro and Ultra add?", a: <>Bigger daily cloud limits and every premium voice. The <L href="/pricing">pricing page</L> compares them.</> },
       { q: "How do I cancel?", a: <>Account → <L href="/account/billing">Plan &amp; billing</L> → Cancel subscription. You keep the plan until the end of the period you paid for.</> },
-      { q: "Can I get a refund?", a: <>Yes, within {LEGAL.refundDays} days of your first payment for a plan, and always for a charge made by mistake. See <L href="/refunds">cancellation &amp; refunds</L>.</> },
+      { q: "Can I get a refund?", a: <>Only for your first payment for a plan, and only if you ask within {LEGAL.refundHours} hours of paying. Renewals aren&apos;t refundable, so cancel before your renewal date if you don&apos;t want to continue. A charge made in error is always corrected. See <L href="/refunds">cancellation &amp; refunds</L>.</> },
       { q: "I paid but the app still shows Free.", a: "Switch back to KALKI (or restart it) and it checks your plan again. If it still shows Free after a few minutes, write to us with your payment ID." },
       { q: "Do you give GST invoices?", a: "You get a payment receipt for every payment, from Razorpay by email and in your account. These are receipts, not tax invoices." },
     ],

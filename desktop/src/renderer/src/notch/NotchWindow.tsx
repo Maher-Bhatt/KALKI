@@ -47,6 +47,9 @@ interface AlertItem {
   acknowledged?: boolean
 }
 
+/** How long the closed notch shows a new track or video before going back to its normal size. */
+const MEDIA_PEEK_MS = 2000
+
 const CLOSE_DELAY_MS = 320
 const POST_REPLY_HOLD_MS = 3400
 const PANEL = { width: 556, height: 424 }
@@ -815,6 +818,17 @@ export function NotchWindow() {
   }, [appVol])
 
   const isMusicPlaying = media?.status === 'Playing' && !!media.title && media.title !== 'Nothing playing'
+  // The closed pill shows a new track or video for 2 seconds, then goes back to its normal size
+  // (a video playing in a window used to keep the notch wide the whole time). Hover still shows it.
+  const peekKey = isMusicPlaying ? `${media?.title} ${media?.artist}` : ''
+  const [mediaPeek, setMediaPeek] = useState(false)
+  useEffect(() => {
+    if (!peekKey) { setMediaPeek(false); return }
+    setMediaPeek(true)
+    const t = window.setTimeout(() => setMediaPeek(false), MEDIA_PEEK_MS)
+    return () => window.clearTimeout(t)
+  }, [peekKey])
+  const showMediaPill = isMusicPlaying && mediaPeek
   const duration = Math.max(0, Number(media?.duration) || 0)
   const elapsed = media?.status === 'Playing' ? (clock - mediaAt.current) / 1000 : 0
   const position = Math.min(duration || Infinity, Math.max(0, (Number(media?.position) || 0) + elapsed))
@@ -839,17 +853,15 @@ export function NotchWindow() {
         ? { width: 256, height: 28 }
         : status?.focus?.active
           ? { width: 236, height: 28 }
-          : hasTimer && !isMusicPlaying
+          : hasTimer && !showMediaPill
             ? { width: 200, height: 28 }
           : docked
             ? { width: 156, height: 24 }
             : isHoverGhost
               ? { width: 112, height: 6 }
-              : isMusicPlaying
+              : showMediaPill
                 ? { width: 274, height: 30 }
-                : playing
-                  ? { width: 204, height: 24 }
-                  : { width: 84, height: 12 }
+                : { width: 84, height: 12 }
   const openHeight =
     tab === 'chat' || tab === 'approvals' || customizing
       ? (guide.active ? 326 : 272)
@@ -888,7 +900,7 @@ export function NotchWindow() {
   }, [open, openHeight])
   const mediaSrcLow = (media?.source || '').toLowerCase()
   const artTint = useArtTint(media?.thumbnail, mediaSrcLow)
-  const mediaSrcClass = isMusicPlaying && !open && media?.mediaKind === 'cinema' ? 'is-cinema' : ''
+  const mediaSrcClass = showMediaPill && !open && media?.mediaKind === 'cinema' ? 'is-cinema' : ''
   if (prefs?.notchMode === 'off') return null
 
   const renderTile = (id: string) => {
@@ -1287,7 +1299,7 @@ export function NotchWindow() {
             ? 'is-speaking'
             : ''
   const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : undoOffer || undoNote ? 'undo' : burst ? 'burst' : sceneOn ? `scene:${scene?.name}` : focusActive ? 'focus'
-    : nextTimer && !isMusicPlaying ? 'timer' : docked ? 'docked' : isMusicPlaying ? 'music' : playing ? 'paused' : 'idle'
+    : nextTimer && !showMediaPill ? 'timer' : docked ? 'docked' : showMediaPill ? 'music' : 'idle'
   const focusPillClass = focusActive && !open && !showRibbon && !guide.active && !burst
     ? `is-focus ${focus?.paused ? 'is-paused' : ''}`
     : ''
@@ -1295,8 +1307,8 @@ export function NotchWindow() {
   return (
     <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
       <div data-hit onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
-        className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${isMusicPlaying && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
-        style={{ '--art': artTint, '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (isMusicPlaying || focusActive ? 14 : 10) } as React.CSSProperties}>
+        className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
+        style={{ '--art': artTint, '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
           <span className="notch-light" aria-hidden="true" />
           {/* At rest */}
@@ -1372,7 +1384,7 @@ export function NotchWindow() {
                   {formatSeconds(focusSec)}
                 </span>
               </div>
-            ) : nextTimer && !isMusicPlaying ? (
+            ) : nextTimer && !showMediaPill ? (
               <div className="flex w-full min-w-0 items-center justify-between gap-2 px-0.5" role="timer" aria-label={`${nextTimer.label ? `${nextTimer.label} timer` : 'Timer'}, ${formatSeconds(timerLeft)} left`}>
                 <div className="flex min-w-0 items-center gap-1.5">
                   <Timer size={12} className="shrink-0 text-[#f3b968]" aria-hidden="true" />
@@ -1388,7 +1400,7 @@ export function NotchWindow() {
                 {!open && <Bolt pose="sleep" size={24} headOnly paused />}
                 <span className="font-mono text-[9.5px] tracking-wider text-[#ffe6bf]/85">{prefs?.petName || 'Bolt'} · drag out</span>
               </button>
-            ) : isMusicPlaying ? (
+            ) : showMediaPill && media ? (
               <div className="flex w-full min-w-0 items-center gap-2 px-0.5">
                 {media?.thumbnail
                   ? (
@@ -1419,11 +1431,6 @@ export function NotchWindow() {
                     <span className="notch-eq-bar" />
                   </span>
                 )}
-              </div>
-            ) : playing ? (
-              <div className="flex w-full min-w-0 items-center justify-center gap-1.5 px-1">
-                <Pause size={9} className="shrink-0 text-white/50" aria-hidden="true" />
-                <span className="truncate text-[10px] font-medium text-white/65">{media.title}</span>
               </div>
             ) : (
               <span className={`notch-status-dot size-1.5 rounded-full ${badge.dot}`} aria-label={badge.text} />
