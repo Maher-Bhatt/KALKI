@@ -16,6 +16,7 @@ import { say } from '@/audio/voiceEngine'
 import { BrandMark } from './BrandMark'
 import { NotificationsPopover } from './NotificationsPopover'
 import { Bolt } from '@/pet/Bolt'
+import { usePlan, usePlanSync } from '@/lib/plan'
 
 export type Page =
   | 'home'
@@ -198,7 +199,8 @@ export function Shell({
 
   const user = account.phase === 'signedIn' ? account.user : null
   const name = (status?.owner && status.owner !== 'YourName' ? status.owner : '') || user?.name || ''
-  const plan = user?.profile?.plan === 'pro' ? 'pro' : 'free'
+  usePlanSync(sidecar.phase === 'ready')
+  const entitlement = usePlan()
 
   let connState = { dot: 'bg-lst', text: 'Starting engine' }
   if (sidecar.phase === 'failed') connState = { dot: 'bg-dng', text: 'Service stopped' }
@@ -323,10 +325,10 @@ export function Shell({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-semibold text-text">
-                  {plan === 'pro' ? 'KALKI Pro' : 'Get Pro'}
+                  {entitlement.paid ? `KALKI ${entitlement.label}` : 'Get Pro'}
                 </span>
                 <span className="block truncate text-[10.5px] text-mut">
-                  {plan === 'pro' ? 'Manage subscription' : 'Unlock more features'}
+                  {entitlement.paid ? 'Manage subscription' : 'Unlock more features'}
                 </span>
               </span>
               <ChevronRight size={14} className="shrink-0 text-fil" />
@@ -362,7 +364,7 @@ export function Shell({
                 <span className="block truncate text-[12.5px] font-medium text-text">{name || 'Set your name'}</span>
                 <span className="block truncate text-[11px] text-mut">
                   {user
-                    ? (account.phase === 'signedIn' && account.offline ? 'Offline mode' : plan === 'pro' ? 'Pro Plan' : 'Free Plan')
+                    ? (account.phase === 'signedIn' && account.offline ? `${entitlement.label} Plan · offline` : `${entitlement.label} Plan`)
                     : 'Local profile'}
                 </span>
               </span>

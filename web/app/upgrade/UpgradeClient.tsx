@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 type Plan = "free" | "pro" | "ultra";
+const RANK: Record<Plan, number> = { free: 0, pro: 1, ultra: 2 };
 type Paid = Exclude<Plan, "free">;
 type Period = "monthly" | "yearly";
 type Currency = "INR" | "USD";
@@ -192,7 +193,7 @@ export function UpgradeClient() {
           ))}
         </div>
         <p className="text-[13px] text-neutral-500">
-          {currency === "INR" ? "Prices for India, in rupees, GST included." : "Prices in US dollars."}
+          {currency === "INR" ? "Prices for India, in rupees. The price shown is what you pay." : "Prices in US dollars."}
           {status.test && open && <span className="ml-2 rounded bg-amber-500/10 px-1.5 py-px font-mono text-[11px] text-amber-300">TEST MODE</span>}
         </p>
       </div>
@@ -230,6 +231,11 @@ export function UpgradeClient() {
                 {isCurrent ? (
                   <p className="rounded-xl border border-white/[0.1] py-2.5 text-center text-sm text-neutral-300">
                     {plan === "free" ? "Your current plan" : b?.status === "cancelled" ? `Active until ${date(b.until)}` : `Renews ${b ? date(b.until) : ""}`}
+                  </p>
+                ) : status.signedIn && current !== "free" && RANK[plan] < RANK[current] ? (
+                  // A paid plan includes every plan below it: Ultra is never offered "Get Pro".
+                  <p className="rounded-xl border border-white/[0.06] py-2.5 text-center text-sm text-neutral-500">
+                    Included in {current === "ultra" ? "Ultra" : "Pro"}
                   </p>
                 ) : plan === "free" ? (
                   <a href="https://github.com/Maher-Bhatt/KALKI/releases" className="block rounded-xl border border-white/[0.1] py-2.5 text-center text-sm font-medium text-neutral-200 transition hover:border-white/25">Download free</a>

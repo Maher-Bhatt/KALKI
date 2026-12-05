@@ -3,35 +3,25 @@
  * Payment happens on getkalki.xyz in the browser (never inside the app); the account site is the
  * only thing that can change the plan, so this page only reads it.
  */
-import { useEffect, useState } from 'react'
 import { Check, ExternalLink } from 'lucide-react'
-import { kalki, type AccountState } from '@/lib/bridge'
-import { useStore } from '@/state/store'
-
-type Plan = 'free' | 'pro' | 'ultra'
-
-interface PlanStatus {
-  plan?: Plan
-  signedIn?: boolean
-  limits?: { dailyMessages?: number; dailyVoiceTurns?: number }
-  usage?: { messagesToday?: number; voiceToday?: number; resetsAt?: string }
-  billing?: { plan: Plan; period: 'monthly' | 'yearly'; status: string; until: number } | null
-}
+import { kalki } from '@/lib/bridge'
+import { hasPlan, refreshPlanStatus, usePlan, type Plan } from '@/lib/plan'
+import { useEffect } from 'react'
 
 const UPGRADE_URL = 'https://getkalki.xyz/upgrade'
 
 const PLANS: Array<{ id: Plan; name: string; price: string; note: string; features: string[] }> = [
   {
     id: 'free', name: 'Free', price: '₹0', note: 'forever',
-    features: ['Notch, Bolt, music, timers, screen time', 'Offline voice commands', '40 AI messages and 20 voice turns a day'],
+    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands', '40 AI messages and 20 voice turns a day', 'Screen understanding and sync within those limits'],
   },
   {
     id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
-    features: ['400 AI messages and 200 voice turns a day', 'Screen understanding and research mode', 'Chats and memories synced across PCs', 'Premium voices'],
+    features: ['400 AI messages and 200 voice turns a day', '1 million AI tokens a day', 'Every premium neural voice', 'Everything in Free'],
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
-    features: ['1,500 AI messages and 800 voice turns a day', 'The most capable models first', 'Everything in Pro', 'New features first'],
+    features: ['1,500 AI messages and 800 voice turns a day', '4 million AI tokens a day', 'Everything in Pro'],
   },
 ]
 
@@ -53,25 +43,10 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 }
 
 export function PlanPage() {
-  const ready = useStore((s) => s.sidecar.phase === 'ready')
-  const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
-  const [data, setData] = useState<PlanStatus | null>(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    void kalki().account.get().then(setAccount)
-    return kalki().account.onChange(setAccount)
-  }, [])
-
-  useEffect(() => {
-    if (!ready) return
-    void kalki().get<PlanStatus & { error?: string }>('/api/plan/status').then((r) => {
-      if (r.ok && r.data) { setData(r.data); setError('') } else setError(r.data?.error || "Couldn't load your plan.")
-    })
-  }, [ready])
+  const { plan, account, status: data, error } = usePlan()
+  useEffect(() => { void refreshPlanStatus(true) }, [])
 
   const user = account.phase === 'signedIn' ? account.user : null
-  const plan: Plan = data?.plan || (user?.profile?.plan as Plan | undefined) || 'free'
   const current = PLANS.find((p) => p.id === plan) ?? PLANS[0]
   const billing = data?.billing
   const open = () => void kalki().openExternal?.(UPGRADE_URL)
@@ -116,12 +91,15 @@ export function PlanPage() {
         <div className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p) => {
             const isCurrent = p.id === plan
+            // A plan you already have (Ultra includes Pro) is never offered again.
+            const included = !isCurrent && hasPlan(plan, p.id)
             return (
               <section key={p.id} aria-label={`${p.name} plan`}
                 className={`glass-card flex flex-col p-5 ${isCurrent ? 'border-fil/60' : ''}`}>
                 <div className="flex items-center justify-between">
                   <span className="font-display text-[16px] font-semibold text-text">{p.name}</span>
                   {isCurrent && <span className="rounded-full bg-fil/15 px-2 py-0.5 text-[11px] text-fil">Your plan</span>}
+                  {included && <span className="rounded-full bg-overlay px-2 py-0.5 text-[11px] text-mut">Included</span>}
                 </div>
                 <p className="m-0 mt-2 flex items-baseline gap-1">
                   <span className="text-[22px] font-semibold tabular-nums text-text">{p.price}</span>
@@ -132,7 +110,7 @@ export function PlanPage() {
                     <li key={f} className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-fil" />{f}</li>
                   ))}
                 </ul>
-                {!isCurrent && p.id !== 'free' && (
+                {!isCurrent && !included && p.id !== 'free' && (
                   <button type="button" onClick={open}
                     className={`kl-btn-press mt-4 w-full rounded-xl py-2 text-[13px] font-semibold hover:opacity-90 ${p.id === 'pro' ? 'bg-fil text-on-fil' : 'bg-raised text-text'}`}>
                     Get {p.name}

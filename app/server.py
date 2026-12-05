@@ -1501,7 +1501,8 @@ def _resolve_tts_voice(plan: str | None = None) -> str:
         candidate = raw
     entry = _VOICE_BY_ID.get(candidate)
     tier = _active_plan() if plan is None else str(plan).strip().lower()
-    if entry and entry["tier"] == "pro" and tier != "pro":
+    # Ultra includes everything in Pro, so only Free falls back to the baseline voice.
+    if entry and entry["tier"] == "pro" and tier not in ("pro", "ultra"):
         return DEFAULT_NEURAL_VOICE
     return candidate
 
@@ -7361,8 +7362,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 crash_log_path = os.path.join(DATA_DIR, "crash.log")
                 if os.path.exists(crash_log_path):
-                    with open(crash_log_path, "r", encoding="utf-8") as f:
-                        crash_details = f.read()
+                    # KSEC-05: the public recovery page shows no log contents (they can hold
+                    # paths and user text, and were rendered as raw HTML). The log stays on disk.
+                    crash_details = "Details are saved in crash.log in KALKI's data folder."
                     html = f"""<!DOCTYPE html><html><head><title>KALKI Recovery</title><style>
                     body {{ background: #111; color: #fff; font-family: monospace; padding: 2rem; }}
                     button {{ background: #2da44e; color: #fff; border: none; padding: 10px 20px; font-weight: bold; cursor: pointer; }}
@@ -8035,7 +8037,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/antivirus/threats/resolve":
             import antivirus
             t_id = body.get("id", "")
-            action = body.get("action", "delete")
+            # KSEC-04: no default action. A missing or unknown action changes nothing on disk.
+            action = str(body.get("action") or "").strip().lower()
+            if action not in ("restore", "delete"):
+                self._json({"ok": False, "error": "Choose restore or delete."}, 400)
+                return
             res = antivirus.resolve_quarantine(t_id, action)
             self._json(res)
             return

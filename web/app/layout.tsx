@@ -1,18 +1,38 @@
-import { ClerkProvider, Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
-import type { Metadata } from "next";
+import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
-import { LEGAL, LEGAL_PAGES } from "@/lib/legal";
 import { Suspense } from "react";
+import { LEGAL } from "@/lib/legal";
+import { FOOTER, NAV, SITE } from "@/lib/site";
+import { Logo } from "./Logo";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "KALKI Account",
-  description: "Your KALKI account: sign in, manage your profile and plan.",
+  metadataBase: new URL(SITE.url),
+  title: {
+    default: "KALKI: AI desktop assistant for Windows",
+    template: "%s · KALKI for Windows",
+  },
+  description: SITE.description,
+  applicationName: SITE.name,
+  keywords: ["KALKI app", "GetKalki", "KALKI desktop assistant", "Windows AI assistant", "voice assistant for Windows", "desktop pet", "productivity app"],
+  openGraph: {
+    type: "website",
+    siteName: "KALKI",
+    url: SITE.url,
+    title: "KALKI: AI desktop assistant for Windows",
+    description: SITE.description,
+    locale: "en_IN",
+  },
+  twitter: { card: "summary_large_image", title: "KALKI: AI desktop assistant for Windows", description: SITE.description },
+  robots: { index: true, follow: true },
 };
+
+export const viewport: Viewport = { themeColor: "#09090b", colorScheme: "dark" };
 
 /** KALKI's look for Clerk's screens: near-black glass with the warm filament accent. */
 const appearance = {
@@ -31,63 +51,110 @@ const appearance = {
   },
 };
 
+/** Organization + SoftwareApplication, so search engines know KALKI is software (not the film). */
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE.url}/#org`,
+      name: "KALKI",
+      alternateName: "GetKalki",
+      url: SITE.url,
+      logo: `${SITE.url}/icon.png`,
+      email: LEGAL.email,
+      sameAs: [SITE.repoUrl],
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE.url}/#app`,
+      name: "KALKI",
+      alternateName: "KALKI desktop assistant",
+      applicationCategory: "ProductivityApplication",
+      operatingSystem: SITE.os,
+      softwareVersion: SITE.version,
+      description: SITE.description,
+      url: SITE.url,
+      downloadUrl: SITE.downloadUrl,
+      publisher: { "@id": `${SITE.url}/#org` },
+      offers: [
+        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "INR" },
+        { "@type": "Offer", name: "Pro (monthly)", price: "299", priceCurrency: "INR" },
+        { "@type": "Offer", name: "Ultra (monthly)", price: "799", priceCurrency: "INR" },
+      ],
+    },
+  ],
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="kalki-bg flex min-h-full flex-col text-neutral-200">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
+        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-black">
+          Skip to content
+        </a>
         <ClerkProvider appearance={appearance}>
-          <header className="flex h-16 items-center gap-4 border-b border-white/[0.07] bg-[#090a0d]/85 px-6 backdrop-blur-md">
-            <Link href="/" className="flex items-center gap-2.5">
-              <svg viewBox="0 0 32 32" className="size-6 shrink-0" aria-hidden="true">
-                <rect x="1" y="1" width="30" height="30" rx="7" fill="#0c0d12" stroke="#353844" strokeWidth="1.2" />
-                <path d="M 4.5 10 V 7 H 6.5 V 5 H 10" fill="none" stroke="#d5d7de" strokeWidth="1.2" strokeLinecap="square" />
-                <path d="M 9 11 H 13 V 17 L 9 19 Z M 9 20.5 L 13 18.5 V 23 H 9 Z" fill="#f7f7f9" />
-                <path d="M 18 11 H 22 L 14.8 18 H 11.2 Z M 14.5 17.5 L 18 17.5 L 22.5 23 H 18.5 L 13.5 18.5 Z" fill="#f7f7f9" />
-                <g fill="#f97316">
-                  <rect x="23" y="6" width="2" height="2" />
-                  <rect x="21" y="8" width="2" height="2" />
-                  <rect x="25" y="8" width="2" height="2" />
-                  <rect x="23" y="10" width="2" height="2" />
-                </g>
-              </svg>
-              <span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-100">KALKI</span>
-              <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">v2.0</span>
-            </Link>
-            <div className="ml-auto flex items-center gap-3 text-sm">
-              <a
-                href="https://github.com/Maher-Bhatt/KALKI/releases"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:text-white sm:inline-block"
-              >
-                Download v2.0
-              </a>
-              <Suspense>
-                <Show when="signed-out">
-                  <SignInButton>
-                    <button type="button" className="rounded-lg px-3 py-1.5 text-neutral-300 transition hover:bg-white/[0.06] hover:text-white">Sign in</button>
-                  </SignInButton>
-                  <SignUpButton>
-                    <button type="button" className="rounded-lg bg-[#f97316] px-3.5 py-1.5 font-semibold text-[#090a0d] transition hover:bg-[#fb923c]">Create account</button>
-                  </SignUpButton>
-                </Show>
-                <Show when="signed-in">
-                  <UserButton />
-                </Show>
-              </Suspense>
-            </div>
-          </header>
-          {children}
-          <footer className="border-t border-white/[0.07] px-6 py-8 text-[13px] text-neutral-500">
-            <div className="mx-auto flex max-w-5xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <span>© 2026 {LEGAL.brand} · {LEGAL.operator}</span>
-              <nav aria-label="Policies" className="flex flex-wrap gap-x-5 gap-y-2">
-                <Link href="/upgrade" className="transition hover:text-neutral-200">Plans</Link>
-                {LEGAL_PAGES.map((p) => (
-                  <Link key={p.href} href={p.href} className="transition hover:text-neutral-200">{p.title}</Link>
+          <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#09090b]/80 backdrop-blur-md">
+            <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
+              <Link href="/" className="flex items-center gap-2.5" aria-label="KALKI home">
+                <Logo />
+                <span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-100">KALKI</span>
+              </Link>
+              <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+                {NAV.map((n) => (
+                  <Link key={n.href} href={n.href} className="rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition hover:text-white">{n.label}</Link>
                 ))}
               </nav>
+              <div className="ml-auto flex items-center gap-2 text-sm">
+                <Link href="/download" className="hidden rounded-lg bg-white/[0.06] px-3.5 py-1.5 font-medium text-neutral-100 transition hover:bg-white/[0.12] sm:inline-block">
+                  Download
+                </Link>
+                <Suspense>
+                  <Show when="signed-out">
+                    <SignInButton>
+                      <button type="button" className="rounded-lg px-3 py-1.5 text-neutral-300 transition hover:text-white">Sign in</button>
+                    </SignInButton>
+                  </Show>
+                  <Show when="signed-in">
+                    <Link href="/account" className="rounded-lg px-3 py-1.5 text-neutral-300 transition hover:text-white">Account</Link>
+                    <UserButton />
+                  </Show>
+                </Suspense>
+                <details className="relative md:hidden">
+                  <summary className="cursor-pointer list-none rounded-lg px-2.5 py-1.5 text-neutral-300 hover:text-white" aria-label="Menu">Menu</summary>
+                  <nav aria-label="Main (mobile)" className="absolute right-0 mt-2 flex w-48 flex-col rounded-xl border border-white/[0.08] bg-[#111318] p-2 shadow-xl">
+                    {[...NAV, { href: "/download", label: "Download" }].map((n) => (
+                      <Link key={n.href} href={n.href} className="rounded-lg px-3 py-2 text-neutral-300 hover:bg-white/[0.05] hover:text-white">{n.label}</Link>
+                    ))}
+                  </nav>
+                </details>
+              </div>
             </div>
+          </header>
+          <div id="main" className="flex flex-1 flex-col">{children}</div>
+          <footer className="border-t border-white/[0.06] px-6 pb-10 pt-14 text-[13px] text-neutral-500">
+            <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+              <div>
+                <Link href="/" className="flex items-center gap-2.5"><Logo /><span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-200">KALKI</span></Link>
+                <p className="mt-3 max-w-xs leading-relaxed">{SITE.tagline}. Made in India for Windows 10 and 11.</p>
+              </div>
+              {FOOTER.map((col) => (
+                <nav key={col.title} aria-label={col.title}>
+                  <p className="mb-3 font-medium text-neutral-300">{col.title}</p>
+                  <ul className="space-y-2">
+                    {col.links.map((l) => (
+                      <li key={l.href}>
+                        {l.href.startsWith("http")
+                          ? <a href={l.href} target="_blank" rel="noopener noreferrer" className="transition hover:text-neutral-200">{l.label}</a>
+                          : <Link href={l.href} className="transition hover:text-neutral-200">{l.label}</Link>}
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+              ))}
+            </div>
+            <p className="mx-auto mt-12 max-w-6xl border-t border-white/[0.05] pt-6">© 2026 {LEGAL.brand} · {LEGAL.operator}. KALKI is an independent software product.</p>
           </footer>
         </ClerkProvider>
       </body>

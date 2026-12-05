@@ -16,9 +16,10 @@ import { prefs, updatePrefs, type Prefs } from './prefs'
 import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
 import {
-  accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
-  signOut, startSignIn, type AccountState, type Profile, type User,
+  accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, refreshAccount, registerProtocol,
+  saveProfile, signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
+import { normalizePlan } from '../shared/entitlement'
 import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
 import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
@@ -363,6 +364,8 @@ function createMain(): BrowserWindow {
   win.on('closed', () => { delete windows.main; syncMainHiddenState(true) })
   // Windows can let a newly focused window cover non-focusable topmost ones: lift them back.
   win.on('focus', raiseOverlays)
+  // Back in front: pick up a plan bought or cancelled on the website (throttled in refreshAccount).
+  win.on('focus', () => { void refreshAccount() })
   load(win, 'main')
   return win
 }
@@ -1382,6 +1385,7 @@ function registerIpc(): void {
   ipcMain.handle('kalki:account:cancel', () => { cancelSignIn(); return true })
   ipcMain.handle('kalki:account:signOut', () => { signOut(); return true })
   ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
+  ipcMain.handle('kalki:account:refresh', () => refreshAccount())
   ipcMain.handle('kalki:sync:get', () => syncState())
   ipcMain.handle('kalki:sync:now', () => syncNow())
   ipcMain.handle('kalki:updates:get', () => updateState())
@@ -1678,13 +1682,21 @@ function enterApp(user: User): void {
   if (prefs().clipboardHistory !== false) startClipHistory(clipChanged)
 }
 
+let lastPlan = ''
+
 function onAccount(state: AccountState): void {
   broadcast('kalki:account', state)
   refreshTray()
   void pushCloudSession()
   if (state.phase === 'signedIn') {
     windows.auth?.close()
+    const plan = normalizePlan(state.user.profile.plan)
     if (!inApp) enterApp(state.user)
+    else if (plan !== lastPlan) {
+      // A plan bought or cancelled on the website: the local service gates features on it too.
+      void serviceReady(5000).then(async (ok) => { if (ok) await sidecar.request('POST', '/api/settings/save', { ACCOUNT_PLAN: plan }) })
+    }
+    lastPlan = plan
   } else if (state.phase === 'signedOut') {
     if (inApp) leaveApp()
     showForAccount()
@@ -1713,7 +1725,7 @@ async function restoreLocalSettings(user: User): Promise<void> {
   Object.assign(patch, {
     HUMOR_LEVEL: p.humor,
     REPLY_LENGTH: p.replyLength,
-    ACCOUNT_PLAN: p.plan === 'pro' || p.plan === 'ultra' ? p.plan : 'free',
+    ACCOUNT_PLAN: normalizePlan(p.plan),
   })
   if (p.language) patch.STT_LANGUAGE = p.language
   if (p.foundVia) patch.ONBOARDING_SOURCE = p.foundVia
