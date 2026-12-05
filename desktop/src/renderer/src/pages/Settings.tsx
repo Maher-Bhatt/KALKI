@@ -1314,6 +1314,10 @@ export function SettingsPage() {
                 <Toggle label="Proactive interactions" on={values.PROACTIVE_INTERACTIONS !== false}
                   onChange={(v) => void save({ PROACTIVE_INTERACTIONS: v })} />
               </Row>
+              <Row title="Welcome back line" hint="Say something when you reopen the window. In Savage mode it's a roast. Off by default.">
+                <Toggle label="Welcome back line" on={values.WELCOME_BACK_GREETING === true}
+                  onChange={(v) => void save({ WELCOME_BACK_GREETING: v }, v ? 'Welcome back line on' : 'Welcome back line off')} />
+              </Row>
               <NumberInputRow
                 title="Conversation memory window"
                 hint="How many recent turns (2–500) KALKI keeps in active chat context."
@@ -1601,6 +1605,14 @@ export function SettingsPage() {
               <Row title="Notch visibility" hint="The pill at the top of your screen. Expands on hover.">
                 <Segmented label="Notch visibility" value={prefs.notchMode} options={[['always', 'Always'], ['hover', 'Reveal at top edge'], ['off', 'Off']]}
                   onChange={(v) => void setPref({ notchMode: v })} />
+              </Row>
+              <Row title="Hide in fullscreen" hint="Movies, games and slides get the whole screen. The notch and Bolt come back when you leave fullscreen.">
+                <Toggle label="Hide in fullscreen" on={prefs.hideInFullscreen !== false}
+                  onChange={(v) => void setPref({ hideInFullscreen: v })} />
+              </Row>
+              <Row title="App scenes" hint="A short animation in the notch when you switch to a known app: a cinema intro for movies, a prompt for code, bubbles for chat.">
+                <Toggle label="App scenes" on={prefs.appScenes !== false}
+                  onChange={(v) => void setPref({ appScenes: v })} />
               </Row>
               <Row title="Display positioning" hint="Centre at the top notch or float cleanly in Desktop corner.">
                 <Segmented

@@ -221,6 +221,8 @@ SCHEMA: Dict[str, Spec] = {
     "JOKE_OFFER_CHANCE": Spec(_number(float, 0, 1), 0.06),
     "JOKE_MIN_INTERVAL_MINUTES": Spec(_number(int, 1, 100000), 45),
     "ROAST_MODE": Spec(_bool, False),
+    # "Welcome back" line (a roast in Savage mode) when the window is reopened. Off unless chosen.
+    "WELCOME_BACK_GREETING": Spec(_bool, False),
     "PERSONA": Spec(_choice("", "buddy", "savage", "calm"), ""),
     "STYLE_PRESET": Spec(_choice("", "professional", "casual", "friendly", "playful", "technical", "minimal"), ""),
     "PROACTIVE_INTERACTIONS": Spec(_bool, True),

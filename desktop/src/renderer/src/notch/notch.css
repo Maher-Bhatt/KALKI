@@ -595,3 +595,103 @@
    and art glow must not keep repainting the window. They resume the moment it opens. */
 .notch-panel:not(.is-shown),
 .notch-panel:not(.is-shown) * { animation-play-state: paused !important; }
+
+/* ── App scenes: a short original intro when you switch to a known app (AppScenes.tsx) ── */
+.app-scene { --scene: #f3b968; }
+.scene-name { color: color-mix(in srgb, var(--scene) 70%, white); font-weight: 600; letter-spacing: 0.01em; }
+.scene-caret { display: inline-block; width: 5px; height: 9px; margin-left: 1px; vertical-align: -1px; background: var(--scene); animation: scene-blink 0.8s steps(1) infinite; }
+.scene-glyph { width: 30px; height: 20px; flex-shrink: 0; overflow: visible; }
+
+/* Cinema: letterbox bars close in, a beam of light sweeps across, the reel ticks past. */
+.scene-cinema rect { fill: var(--scene); }
+.scene-cinema .scene-bar-top, .scene-cinema .scene-bar-bottom { fill: #0b0807; stroke: color-mix(in srgb, var(--scene) 55%, transparent); stroke-width: 0.5; }
+.scene-cinema .scene-bar-top { animation: scene-letterbox-top 900ms var(--ease-glide, ease-out) both; }
+.scene-cinema .scene-bar-bottom { animation: scene-letterbox-bottom 900ms var(--ease-glide, ease-out) both; }
+.scene-cinema .scene-beam { fill: color-mix(in srgb, var(--scene) 85%, white); filter: blur(2.5px); opacity: 0.9; animation: scene-beam 1400ms 350ms ease-in-out both; }
+.scene-cinema .scene-reel rect { fill: color-mix(in srgb, var(--scene) 40%, transparent); animation: scene-reel 1200ms linear infinite; }
+.app-scene.is-cinema { text-shadow: 0 0 12px color-mix(in srgb, var(--scene) 45%, transparent); }
+
+/* Code: brackets slide apart, the slash drops between them. */
+.scene-code path, .scene-term path { fill: none; stroke: var(--scene); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.scene-code .scene-l { animation: scene-from-right 520ms var(--spring-pop, ease-out) both; }
+.scene-code .scene-r { animation: scene-from-left 520ms var(--spring-pop, ease-out) both; }
+.scene-code .scene-slash { stroke-dasharray: 16; animation: scene-draw 420ms 360ms ease-out both; }
+
+/* Terminal: the prompt chevron draws, the cursor blinks. */
+.scene-term .scene-chevron { stroke-dasharray: 16; animation: scene-draw 380ms ease-out both; }
+.scene-term .scene-cursor { fill: var(--scene); animation: scene-blink 0.8s 380ms steps(1) infinite; }
+
+/* Chat: two bubbles pop in, then typing dots. */
+.scene-chat rect { fill: color-mix(in srgb, var(--scene) 30%, transparent); stroke: var(--scene); stroke-width: 0.9; transform-box: fill-box; transform-origin: left bottom; }
+.scene-chat .scene-b1 { animation: scene-pop 420ms var(--spring-pop, ease-out) both; }
+.scene-chat .scene-b2 { transform-origin: right bottom; animation: scene-pop 420ms 260ms var(--spring-pop, ease-out) both; }
+.scene-chat .scene-dots circle { fill: var(--scene); animation: scene-dot 900ms 600ms ease-in-out infinite; }
+
+/* Music: bars bounce. */
+.scene-eq rect { fill: var(--scene); transform-box: fill-box; transform-origin: center bottom; animation: scene-eq 760ms ease-in-out infinite alternate; }
+
+/* Design: three tinted circles turn around their middle. */
+.scene-design circle { mix-blend-mode: screen; }
+.scene-design .scene-c1 { fill: color-mix(in srgb, var(--scene) 80%, #ff6b6b); }
+.scene-design .scene-c2 { fill: color-mix(in srgb, var(--scene) 80%, #4dd4ff); }
+.scene-design .scene-c3 { fill: color-mix(in srgb, var(--scene) 80%, #ffd166); }
+.scene-design .scene-orbit { transform-box: fill-box; transform-origin: center; animation: scene-spin 2400ms var(--ease-glide, ease-in-out) both; }
+
+/* Games: the pad draws, the buttons light up. */
+.scene-game .scene-pad { fill: none; stroke: var(--scene); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 12; animation: scene-draw 420ms ease-out both; }
+.scene-game circle { fill: var(--scene); transform-box: fill-box; transform-origin: center; }
+.scene-game .scene-btn1 { animation: scene-pop 380ms 280ms var(--spring-pop, ease-out) both, scene-glow 1.2s 700ms ease-in-out infinite alternate; }
+.scene-game .scene-btn2 { animation: scene-pop 380ms 420ms var(--spring-pop, ease-out) both, scene-glow 1.2s 900ms ease-in-out infinite alternate; }
+
+/* Office: a page, lines written onto it. */
+.scene-office .scene-page { fill: color-mix(in srgb, var(--scene) 18%, transparent); stroke: var(--scene); stroke-width: 1; }
+.scene-office .scene-line { fill: var(--scene); transform-box: fill-box; transform-origin: left center; animation: scene-write 360ms ease-out both; }
+
+/* AI: two sparkles twinkle. */
+.scene-ai path { fill: var(--scene); transform-box: fill-box; transform-origin: center; }
+.scene-ai .scene-spark1 { animation: scene-twinkle 1300ms ease-in-out both; }
+.scene-ai .scene-spark2 { animation: scene-twinkle 1300ms 250ms ease-in-out both; }
+
+@keyframes scene-blink { 50% { opacity: 0; } }
+@keyframes scene-letterbox-top { from { transform: translateY(-6px); } to { transform: translateY(0); } }
+@keyframes scene-letterbox-bottom { from { transform: translateY(6px); } to { transform: translateY(0); } }
+@keyframes scene-beam { from { transform: translateX(0); opacity: 0; } 20% { opacity: 0.95; } to { transform: translateX(56px); opacity: 0; } }
+@keyframes scene-reel { from { transform: translateX(0); } to { transform: translateX(-8px); } }
+@keyframes scene-from-left { from { transform: translateX(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes scene-from-right { from { transform: translateX(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes scene-draw { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+@keyframes scene-pop { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes scene-dot { 0%, 100% { transform: translateY(0); opacity: 0.5; } 50% { transform: translateY(-1.5px); opacity: 1; } }
+@keyframes scene-eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+@keyframes scene-spin { from { transform: rotate(-120deg) scale(0.6); opacity: 0; } to { transform: rotate(0) scale(1); opacity: 1; } }
+@keyframes scene-glow { from { opacity: 0.6; } to { opacity: 1; } }
+@keyframes scene-write { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes scene-twinkle { 0% { transform: scale(0) rotate(-45deg); opacity: 0; } 60% { transform: scale(1.15) rotate(8deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+
+.app-scene.is-still *, .app-scene.is-still { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .app-scene, .app-scene * { animation: none !important; }
+}
+
+/* ── Beat-synced equalizer: with a live tempo (beat.py) every bar hits on the real beat,
+   alternate bars on the half-beat, instead of the free-running wobble. ── */
+.is-beat-synced .notch-eq-bar {
+  animation-name: notch-eq-beat;
+  animation-duration: calc(var(--beat) * 1s);
+  animation-delay: var(--beat-delay);
+  animation-direction: normal;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.is-beat-synced .notch-eq-bar:nth-child(2n) { animation-duration: calc(var(--beat) * 2s); }
+.is-beat-synced .notch-eq-bar:nth-child(3) { animation-duration: calc(var(--beat) * 0.5s); }
+@keyframes notch-eq-beat {
+  0% { transform: scaleY(1); }
+  18% { transform: scaleY(0.72); }
+  60% { transform: scaleY(0.38); }
+  100% { transform: scaleY(0.24); }
+}
+/* The artwork's bloom breathes with the beat too. */
+.is-beat-synced .notch-disc { animation-duration: calc(var(--beat) * 8s); }
+.is-beat-synced.is-music { box-shadow: 0 0 0 0.5px rgb(var(--art) / 0.35), 0 4px 18px -6px rgb(var(--art) / 0.55); }
+@media (prefers-reduced-motion: reduce) { .is-beat-synced .notch-eq-bar { animation: none; } }
+[data-low-end='true'] .is-beat-synced .notch-eq-bar { animation: none; }

@@ -38,6 +38,8 @@ interface ScreenTimeDay {
 
 interface ScreenTimeTopApp {
   app: string
+  /** Display name from the sidecar ("msedge" -> "Microsoft Edge"). */
+  name?: string
   category: string
   seconds: number
 }
@@ -560,7 +562,7 @@ export function AnalyticsPage() {
                     {topApps.map((item) => (
                       <div key={`${item.app}-${item.category}`} className="flex items-center justify-between gap-2 rounded-xl bg-overlay/50 px-3 py-2 text-[12.5px]">
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium text-text">{item.app.replace(/\.exe$/i, '')}</div>
+                          <div className="truncate font-medium text-text">{item.name || item.app.replace(/\.exe$/i, '')}</div>
                           <div className="text-[11px] text-mut">{item.category === 'Media / Music' ? 'Media' : item.category}</div>
                         </div>
                         <span className="shrink-0 font-mono text-[11.5px] text-t2 tabular-nums">
@@ -570,7 +572,7 @@ export function AnalyticsPage() {
                           type="button"
                           disabled={stBusy}
                           onClick={() => void forgetApp(item.app)}
-                          title={`Forget ${item.app}`}
+                          title={`Forget ${item.name || item.app}`}
                           className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-mut hover:bg-dng/15 hover:text-dng disabled:opacity-50"
                         >
                           <Trash2 size={11} /> Forget

@@ -339,6 +339,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const [foundVia, setFoundVia] = useState('')
   const [workMode, setWorkMode] = useState('')
   const [persona, setPersona] = useState<'buddy' | 'savage' | 'calm'>('buddy')
+  const [welcomeBack, setWelcomeBack] = useState(false)
   const [talkKey, setTalkKey] = useState<TalkKey | null>(prefs.talkKey)
   const [capturing, setCapturing] = useState(false)
   const [notchFeature, setNotchFeature] = useState<'glance' | 'controls' | 'chat' | 'pull'>('glance')
@@ -921,6 +922,22 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     )
                   })}
                 </div>
+                <label className="mt-5 flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-raised/40 px-4 py-3 text-left">
+                  <input
+                    type="checkbox"
+                    checked={welcomeBack}
+                    onChange={(e) => {
+                      const on = e.target.checked
+                      setWelcomeBack(on)
+                      void kalki().post('/api/settings/save', { WELCOME_BACK_GREETING: on })
+                    }}
+                    className="size-4 accent-[var(--color-fil)]"
+                  />
+                  <span className="text-[13px] text-text">
+                    Say something when I reopen KALKI
+                    <span className="block text-[12px] text-mut">Off by default. In Savage mode it's a roast.</span>
+                  </span>
+                </label>
                 <div className="mt-8 flex items-center justify-between">
                   <div className="flex items-center gap-4 text-[12.5px] text-mut">
                     <button type="button" onClick={() => setStage('focus')} className="hover:text-text">Back</button>

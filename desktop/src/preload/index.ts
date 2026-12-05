@@ -30,6 +30,7 @@ const kalki = {
   },
   openExternal: (url: string) => ipcRenderer.invoke('kalki:openExternal', url),
   openWindowsSettings: (page: string) => ipcRenderer.invoke('kalki:openWindowsSettings', page),
+  onAppScene: (fn: Listener<{ kind: string; name: string; accent: string }>) => subscribe('kalki:appScene', fn),
   tour: {
     start: () => ipcRenderer.invoke('kalki:tour:start'),
     onStep: (fn: Listener<{ step: string; text: string }>) => subscribe('kalki:tour', fn),

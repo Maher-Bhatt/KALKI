@@ -3146,19 +3146,34 @@ def apple_music_installed():
     return _apple_music_found
 
 
+# When Apple Music last failed to start playing on its own. Windows gives no reliable way to
+# press play in a freshly opened Apple Music, so after one failure KALKI stops reopening it.
+_apple_autoplay_failed_at = 0.0
+APPLE_RETRY_AFTER_S = 30 * 60
+
+
+def _apple_recently_failed() -> bool:
+    return time.time() - _apple_autoplay_failed_at < APPLE_RETRY_AFTER_S
+
+
 def music_app():
     """Which app plays music: the MUSIC_APP setting, or on "auto" Spotify if it's connected,
-    then Apple Music if it's installed, then YouTube Music in the browser."""
+    otherwise KALKI's own player ("youtube"), which can always start playback itself.
+
+    Auto used to pick Apple Music whenever it was installed: every "play" opened it, waited,
+    couldn't press play, and fell back anyway, so Apple Music kept popping up with nothing
+    playing. Apple Music is now used only when chosen in Settings, and not again for 30 minutes
+    after it failed to start."""
     choice = (getattr(config, "MUSIC_APP", "auto") or "auto").lower()
     if choice == "spotify" and spotify_mod.is_configured():
         return "spotify"
-    if choice == "apple_music" and apple_music_installed():
+    if choice == "apple_music" and apple_music_installed() and not _apple_recently_failed():
         return "apple_music"
     if choice == "youtube":
         return "youtube"
     if spotify_mod.is_configured():
         return "spotify"
-    return "apple_music" if apple_music_installed() else "youtube"
+    return "youtube"
 
 
 def _open_apple_music():
@@ -3176,6 +3191,7 @@ def _open_apple_music():
 
 def _apple_music(query=None, wait_seconds=7.5):
     """Play music in Apple Music using GSMTC and real UI Automation Play/Shuffle clicking."""
+    global _apple_autoplay_failed_at
     if query:
         term = urllib.parse.quote(query)
         try:
@@ -3185,6 +3201,7 @@ def _apple_music(query=None, wait_seconds=7.5):
             time.sleep(3.2)
             if media_mod.play_app("AppleMusic") or media_mod.uia_play_app("Apple Music"):
                 return f"Opened Apple Music and started '{query}'."
+            _apple_autoplay_failed_at = time.time()
         except (OSError, AttributeError):
             webbrowser.open("https://music.apple.com/search?term=" + term)
         return f"Opened an Apple Music search for '{query}'. Pick a result to play it."
@@ -3198,6 +3215,7 @@ def _apple_music(query=None, wait_seconds=7.5):
             return "Opened Apple Music and started playing."
         if media_mod.uia_play_app("Apple Music"):
             return "Opened Apple Music and started playing."
+    _apple_autoplay_failed_at = time.time()
     return "Opened Apple Music. It didn't start playing on its own, so press play there."
 
 
