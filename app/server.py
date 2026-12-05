@@ -3233,7 +3233,53 @@ def handle_local(text):
     """
     Returns (handled: bool, reply_text: str)
     If handled is True, server should NOT call the AI.
+
+    Hinglish and Hindi commands ("awaaz 40 kar do", "notepad kholo", "चुप हो जाओ") are rewritten
+    to the English command they mean (command_normalize.py). "<thing> bajao / kholo / band karo"
+    is only tried when nothing handled the original words.
     """
+    if not text:
+        return False, ""
+    import command_normalize
+    rewritten = command_normalize.normalize(text)
+    result = _handle_local_core(rewritten or text)
+    if not result[0] and not rewritten:
+        alt = command_normalize.fallback(text)
+        if alt:
+            alt_result = _handle_local_core(alt)
+            if alt_result[0]:
+                return alt_result
+    return result
+
+
+_BRIGHTNESS_SET = _re_local.compile(
+    r"^(?:set\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(?:to\s+|at\s+)?(\d{1,3})\s*(?:%|percent)?$"
+    r"|^(?:set\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(up|down)$"
+    r"|^(increase|raise|decrease|lower|reduce|dim)\s+(?:the\s+)?(?:screen\s+|display\s+)?brightness$"
+)
+
+
+def _brightness_command(t):
+    """'brightness 60', 'brightness up', 'lower the brightness': changes it and offers Undo."""
+    m = _BRIGHTNESS_SET.match(t)
+    if not m:
+        return None
+    before = get_brightness()
+    if m.group(1):
+        level = int(m.group(1))
+    else:
+        step = 15 if (m.group(2) == "up" or m.group(3) in ("increase", "raise")) else -15
+        if before is None:
+            return True, "I can't read this display's brightness, so I can't step it."
+        level = int(before) + step
+    level = max(0, min(100, level))
+    ok, msg = set_brightness(level)
+    if ok:
+        _offer_brightness_undo(before, f"Set the brightness to {level}%")
+    return True, msg
+
+
+def _handle_local_core(text):
     if not text:
         return False, ""
     import clipboard_mod, cybertools
@@ -3325,6 +3371,10 @@ def handle_local(text):
     reply = focus.command(t)
     if reply is not None:
         return True, reply
+
+    result = _brightness_command(t)
+    if result is not None:
+        return result
 
     # ════════════════════════════════════════════════════
     # SMALL TALK & PERSONALITY (instant, no API call)

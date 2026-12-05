@@ -13,7 +13,7 @@ import os from 'node:os'
 import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
-import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
+import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
 import {
   accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
@@ -28,6 +28,7 @@ import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
+import { dragShouldEnd } from './petDragLogic'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
 
@@ -802,9 +803,14 @@ function undockPet(): void {
   pet.webContents.send('pet:undocked')
 }
 
+/** Ends the cursor-following drag in progress, if any (drops the pet where it is). */
+let endPetDrag: (() => void) | null = null
+
 function trackCursorPetDrag(offX: number, offY: number): void {
   const pet = windows.pet
   if (!pet || pet.isDestroyed() || !hotkeyAvailable()) return
+  // One drag at a time: a new one used to leave the old loop running, glued to the cursor.
+  endPetDrag?.()
   draggingPet = true
   lockController.recordNonTap()
   lockController.cancel('Cancelled by drag')
@@ -820,21 +826,37 @@ function trackCursorPetDrag(offX: number, offY: number): void {
   pet.showInactive()
   pet.moveTop()
   pet.webContents.send('pet:carry', { carrying: true, vx: 0 })
+  const startedAt = Date.now()
+  let seenDown = false
+  let ended = false
+  // The hook's release is the fast path; polling the real button covers a missed release,
+  // the win32 fallback (no hook) and a tap released before the drag started.
   const timer = setInterval(() => {
     if (!pet || pet.isDestroyed()) {
-      clearInterval(timer)
+      finish()
+      return
+    }
+    const buttonDown = isPrimaryButtonDown()
+    if (buttonDown) seenDown = true
+    if (dragShouldEnd({ buttonDown, seenDown, elapsedMs: Date.now() - startedAt })) {
+      finish()
       return
     }
     const x = move()
     pet.webContents.send('pet:carry', { carrying: true, vx: x - lastX })
     lastX = x
   }, 16)
-  onceLeftMouseUp(() => {
+  const withdrawHook = onceLeftMouseUp(() => finish())
+  function finish(): void {
+    if (ended) return
+    ended = true
     clearInterval(timer)
+    withdrawHook()
+    if (endPetDrag === supersede) endPetDrag = null
     draggingPet = false
     dragLockUntil = 0
     hitState.pet.locked = false
-    if (!pet || pet.isDestroyed()) return
+    if (!pet || pet.isDestroyed() || superseded) return
     const c = screen.getCursorScreenPoint()
     const area = screen.getDisplayNearestPoint(c).workArea
     if (c.y <= area.y + 46 && Math.abs(c.x - (area.x + area.width / 2)) < 140) {
@@ -845,7 +867,10 @@ function trackCursorPetDrag(offX: number, offY: number): void {
     const [x, y] = pet.getPosition()
     updatePrefs({ petPosition: { x, y } })
     pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
-  })
+  }
+  let superseded = false
+  const supersede = (): void => { superseded = true; finish() }
+  endPetDrag = supersede
 }
 
 // ── Tray ─────────────────────────────────────────────────────────────────────
@@ -1074,6 +1099,16 @@ function registerIpc(): void {
     ...getHookDiagnostics(),
     voicePhase,
     notchReady: Boolean(windows.notch && !windows.notch.isDestroyed()),
+    // Why an overlay does or doesn't take clicks (support: "I can't move the pet").
+    overlays: Object.fromEntries((['notch', 'pet'] as const).map((k) => {
+      const w = windows[k]
+      return [k, {
+        visible: Boolean(w && !w.isDestroyed() && w.isVisible()),
+        bounds: w && !w.isDestroyed() ? w.getBounds() : null,
+        rects: hitState[k].rects.length, catching: hitState[k].catching, locked: hitState[k].locked,
+      }]
+    })),
+    petDocked: prefs().petDocked,
   }))
 
   ipcMain.handle('kalki:openExternal', (_e, url: unknown) => {
