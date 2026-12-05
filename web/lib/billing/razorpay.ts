@@ -2,8 +2,9 @@ import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { forgetPlan } from "@/lib/plans";
 import {
-  cleanBilling, isPaidPlan, isPeriod, PAID_PLANS,
-  type Billing, type Currency, type PaidPlan, type Period, type PlanIdMap, type RazorpaySubscription,
+  buildSubscriptionSummary, cleanBilling, isPaidPlan, isPeriod, PAID_PLANS,
+  type Billing, type Currency, type PaidPlan, type Period, type PlanIdMap,
+  type RazorpaySubscription, type SubscriptionSummary,
 } from "@/lib/billing/core";
 
 /**
@@ -183,4 +184,43 @@ export async function listAccountInvoices(cfg: RazorpayConfig, max = 500): Promi
 export async function invoiceById(cfg: RazorpayConfig, invoiceId: string): Promise<RazorpayInvoice | null> {
   if (!/^inv_[A-Za-z0-9]+$/.test(invoiceId)) return null;
   return call<RazorpayInvoice>(cfg, "GET", `/invoices/${invoiceId}`).catch(() => null);
+}
+
+const summaryCache = new Map<string, { at: number; data: SubscriptionSummary }>();
+const SUMMARY_TTL_MS = 60_000;
+
+/**
+ * Resolve full subscription details (months paid, start/renewal dates, pricing, recent payments)
+ * with a 60s cache and safe fallback to the Clerk billing record if Razorpay is unreachable.
+ */
+export async function fetchSubscriptionSummary(billing: Billing | null): Promise<SubscriptionSummary | null> {
+  if (!billing) return null;
+  if (billing.provider !== "razorpay" || !billing.subscriptionId) {
+    return buildSubscriptionSummary(billing);
+  }
+  const cacheKey = `${billing.subscriptionId}:${billing.eventAt}:${billing.status}:${billing.until}`;
+  const hit = summaryCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < SUMMARY_TTL_MS) return hit.data;
+
+  const cfg = razorpayConfig();
+  if (!cfg) return buildSubscriptionSummary(billing);
+
+  const [sub, invoices] = await Promise.all([
+    fetchSubscription(cfg, billing.subscriptionId).catch(() => null),
+    listInvoices(cfg, billing.subscriptionId).catch(() => []),
+  ]);
+  const planMeta = sub?.plan_id ? cfg.planIds[sub.plan_id] : undefined;
+  const subStartMs = sub?.start_at ? sub.start_at * 1000 : sub?.created_at ? sub.created_at * 1000 : null;
+  const summary = buildSubscriptionSummary(billing, {
+    paidCount: sub?.paid_count ?? null,
+    totalCount: sub?.total_count ?? null,
+    startedAt: subStartMs,
+    currentStart: sub?.current_start ? sub.current_start * 1000 : null,
+    chargeAt: sub?.charge_at ? sub.charge_at * 1000 : null,
+    currency: planMeta?.currency ?? billing.currency ?? null,
+    invoices: invoices.map(toPaymentRow),
+  })!;
+  summaryCache.set(cacheKey, { at: Date.now(), data: summary });
+  if (summaryCache.size > 1000) summaryCache.delete(summaryCache.keys().next().value as string);
+  return summary;
 }

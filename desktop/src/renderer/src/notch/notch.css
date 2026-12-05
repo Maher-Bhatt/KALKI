@@ -6,15 +6,38 @@
  */
 
 .notch-stage {
-  --gh-ink: #0e0b09;
-  --gh-ink-2: #16110d;
-  --gh-champagne: #ffe6bf;
-  --gh-gold: #f3b968;
-  --gh-sun: #ec9651;
-  --gh-coral: #e5735f;
-  --gh-dusk: #b9a5e8;
-  --gh-sage: #94d3a8;
-  --gh-hair: rgba(255, 228, 186, 0.11);
+  --n-bg-top: var(--color-panel-2, #171310);
+  --n-bg-bot: color-mix(in srgb, var(--color-inset, #0a0807) 96%, black);
+  --n-tile: color-mix(in srgb, var(--color-panel, #12100d) 90%, var(--color-raised, #1a1613));
+  --n-accent: var(--color-accent, #f0a24f);
+  --n-accent-soft: color-mix(in srgb, var(--n-accent) 78%, white);
+  --n-accent-2: color-mix(in srgb, var(--n-accent) 82%, var(--color-sun, #ec9651));
+  --n-on-accent: var(--color-on-fil, #1a1008);
+  --n-text: var(--color-text, #f8efe2);
+  --n-t2: var(--color-t2, #ddd2c3);
+  --n-mut: var(--color-mut, #ab9f90);
+  --n-faint: var(--color-faint, #807466);
+  --n-ok: var(--color-ok, #94d3a8);
+  --n-dusk: var(--color-dusk, #b9a5e8);
+  --n-dng: var(--color-dng, #e5735f);
+  --n-pill: rgba(255, 255, 255, 0.065);
+  --n-pill-hover: rgba(255, 255, 255, 0.14);
+  --n-pill-active: rgba(255, 255, 255, 0.18);
+  --n-input-bg: rgba(0, 0, 0, 0.36);
+  --n-hair: color-mix(in srgb, var(--n-accent) 18%, rgba(255, 255, 255, 0.12));
+  --n-hair-open: color-mix(in srgb, var(--n-accent) 26%, rgba(255, 255, 255, 0.16));
+  --n-sheen: rgba(255, 255, 255, 0.05);
+  --n-shadow-rest: 0 6px 16px -6px rgba(0, 0, 0, 0.58), inset 0 -1px 0 var(--n-sheen);
+  --n-shadow-open: 0 18px 40px -14px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--n-sheen);
+  --gh-ink: var(--n-bg-bot);
+  --gh-ink-2: var(--n-bg-top);
+  --gh-champagne: var(--n-accent-soft);
+  --gh-gold: var(--n-accent);
+  --gh-sun: var(--n-accent-2);
+  --gh-coral: var(--n-dng);
+  --gh-dusk: var(--n-dusk);
+  --gh-sage: var(--n-ok);
+  --gh-hair: var(--n-hair);
   /* Springs sampled from a damped oscillator (linear() keeps them on the compositor clock). */
   --spring-open: linear(0, 0.0365, 0.1262, 0.2449, 0.3747, 0.5028, 0.6211, 0.7248, 0.812, 0.8822, 0.9365, 0.9766, 1.0046, 1.0228, 1.0332, 1.0377, 1.0382, 1.0359, 1.0319, 1.0271, 1.0221, 1.0173, 1.013, 1.0092, 1.0061, 1.0037, 1.0018, 1.0004, 0.9995, 0.9989, 0.9986, 0.9985, 1);
   --spring-close: linear(0, 0.061, 0.1897, 0.3351, 0.4724, 0.5912, 0.6889, 0.7664, 0.8266, 0.8725, 0.9069, 0.9325, 0.9513, 0.965, 0.975, 0.9822, 0.9873, 0.991, 0.9937, 0.9955, 1);
@@ -22,20 +45,53 @@
   --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root[data-scene] .notch-stage {
+  --n-bg-top: color-mix(in srgb, rgb(var(--scene-tint)) 86%, black);
+  --n-bg-bot: color-mix(in srgb, rgb(var(--scene-tint)) 95%, black);
+  --n-tile: color-mix(in srgb, rgb(var(--scene-tint)) 78%, white 6%);
+  --n-hair: rgb(var(--accent-rgb) / 0.24);
+  --n-hair-open: rgb(var(--accent-rgb) / 0.34);
+}
+
+:root[data-theme="light"] .notch-stage {
+  --n-bg-top: #ffffff;
+  --n-bg-bot: #f4eee6;
+  --n-tile: rgba(255, 255, 255, 0.96);
+  --n-accent: var(--color-accent, #b8651a);
+  --n-accent-soft: var(--color-accent, #b8651a);
+  --n-accent-2: color-mix(in srgb, var(--n-accent) 82%, black);
+  --n-on-accent: #ffffff;
+  --n-text: #1f1710;
+  --n-t2: #43372b;
+  --n-mut: #6b5e52;
+  --n-faint: #8c7e70;
+  --n-ok: #059669;
+  --n-dusk: #6f58b8;
+  --n-dng: #dc2626;
+  --n-pill: rgba(31, 23, 16, 0.06);
+  --n-pill-hover: rgba(31, 23, 16, 0.12);
+  --n-pill-active: rgba(31, 23, 16, 0.15);
+  --n-input-bg: rgba(31, 23, 16, 0.055);
+  --n-hair: rgba(31, 23, 16, 0.13);
+  --n-hair-open: rgba(31, 23, 16, 0.18);
+  --n-sheen: rgba(255, 255, 255, 0.7);
+  --n-shadow-rest: 0 6px 18px -6px rgba(15, 23, 42, 0.2), inset 0 -1px 0 rgba(31, 23, 16, 0.06);
+  --n-shadow-open: 0 18px 42px -12px rgba(15, 23, 42, 0.26), 0 0 0 1px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
 .notch-shell {
-  --art: 243 185 104;
+  --art: var(--accent-rgb, 243 185 104);
   --voice-level: 0;
   --notch-accent: rgb(var(--art) / 0.9);
   position: relative;
   overflow: hidden;
+  color: var(--n-text);
   background:
-    radial-gradient(120% 140% at 50% -30%, rgba(255, 214, 160, 0.05), transparent 60%),
+    radial-gradient(120% 140% at 50% -30%, rgb(var(--accent-rgb, 240 162 79) / 0.09), transparent 60%),
     linear-gradient(180deg, var(--gh-ink-2) 0%, var(--gh-ink) 100%);
   border: 1px solid var(--gh-hair);
   border-top: none;
-  box-shadow:
-    0 6px 16px -6px rgba(0, 0, 0, 0.55),
-    inset 0 -1px 0 rgba(255, 236, 205, 0.05);
+  box-shadow: var(--n-shadow-rest);
   /* Small morphs between resting states: a lively spring. */
   transition:
     width 520ms var(--spring-pop),
@@ -55,11 +111,8 @@
     opacity 220ms ease,
     border-color 320ms ease,
     box-shadow 420ms ease;
-  border-color: rgba(255, 222, 170, 0.16);
-  box-shadow:
-    0 18px 40px -14px rgba(0, 0, 0, 0.7),
-    0 0 0 1px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 240, 215, 0.06);
+  border-color: var(--n-hair-open);
+  box-shadow: var(--n-shadow-open);
 }
 /* Folding back up: no bounce, so it never dips below its resting size. */
 .notch-shell.is-closing {
@@ -109,28 +162,28 @@
 .notch-shell.is-guiding,
 .notch-shell.is-docked,
 .notch-shell.is-focus {
-  border-color: rgba(243, 185, 104, 0.3);
-  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55), 0 0 12px rgba(243, 185, 104, 0.12);
+  border-color: rgb(var(--accent-rgb, 243 185 104) / 0.34);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.48), 0 0 12px rgb(var(--accent-rgb, 243 185 104) / 0.16);
 }
 .notch-shell.is-listening {
-  border-color: rgba(255, 230, 191, 0.5);
+  border-color: rgb(var(--accent-rgb, 255 230 191) / 0.55);
   box-shadow:
-    0 6px 16px -6px rgba(0, 0, 0, 0.55),
-    0 0 calc(10px + var(--voice-level) * 18px) rgba(255, 214, 150, calc(0.14 + var(--voice-level) * 0.3));
+    0 6px 16px -6px rgba(0, 0, 0, 0.48),
+    0 0 calc(10px + var(--voice-level) * 18px) rgb(var(--accent-rgb, 255 214 150) / calc(0.16 + var(--voice-level) * 0.32));
 }
 .notch-shell.is-thinking {
-  border-color: rgba(185, 165, 232, 0.4);
-  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55), 0 0 14px rgba(185, 165, 232, 0.16);
+  border-color: color-mix(in srgb, var(--gh-dusk) 55%, transparent);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.48), 0 0 14px color-mix(in srgb, var(--gh-dusk) 26%, transparent);
 }
 .notch-shell.is-speaking {
-  border-color: rgba(236, 150, 81, 0.42);
+  border-color: rgb(var(--accent-rgb, 236 150 81) / 0.48);
   box-shadow:
-    0 6px 16px -6px rgba(0, 0, 0, 0.55),
-    0 0 calc(10px + var(--voice-level) * 14px) rgba(236, 150, 81, calc(0.14 + var(--voice-level) * 0.24));
+    0 6px 16px -6px rgba(0, 0, 0, 0.48),
+    0 0 calc(10px + var(--voice-level) * 14px) rgb(var(--accent-rgb, 236 150 81) / calc(0.16 + var(--voice-level) * 0.26));
 }
 .notch-shell.is-error {
-  border-color: rgba(229, 115, 95, 0.55);
-  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55), 0 0 12px rgba(229, 115, 95, 0.2);
+  border-color: color-mix(in srgb, var(--gh-coral) 65%, transparent);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.48), 0 0 12px color-mix(in srgb, var(--gh-coral) 30%, transparent);
   animation: notch-nudge 420ms var(--ease-glide);
 }
 @keyframes notch-nudge {
@@ -151,7 +204,7 @@
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(70% 120% at 50% -10%, rgba(255, 196, 120, 0.26), transparent 72%);
+  background: radial-gradient(70% 120% at 50% -10%, rgb(var(--accent-rgb, 240 162 79) / 0.28), transparent 72%);
   transform-origin: 50% 0;
   transition: opacity 360ms var(--ease-glide), background 400ms ease;
 }
@@ -161,21 +214,21 @@
 }
 .notch-shell.is-music:not(.is-open) .notch-light {
   opacity: 0.5;
-  background: radial-gradient(60% 140% at 18% 50%, rgb(var(--art) / 0.22), transparent 70%);
+  background: radial-gradient(60% 140% at 18% 50%, rgb(var(--art) / 0.24), transparent 70%);
 }
 .notch-shell.is-listening .notch-light {
   opacity: calc(0.35 + var(--voice-level) * 0.65);
-  background: radial-gradient(70% 140% at 50% 0%, rgba(255, 226, 180, 0.3), transparent 72%);
+  background: radial-gradient(70% 140% at 50% 0%, rgb(var(--accent-rgb, 240 162 79) / 0.34), transparent 72%);
   transition: opacity 90ms linear;
 }
 .notch-shell.is-speaking .notch-light {
   opacity: calc(0.4 + var(--voice-level) * 0.55);
-  background: radial-gradient(70% 140% at 50% 0%, rgba(236, 150, 81, 0.3), transparent 72%);
+  background: radial-gradient(70% 140% at 50% 0%, rgb(var(--accent-rgb, 236 150 81) / 0.32), transparent 72%);
   transition: opacity 90ms linear;
 }
 .notch-shell.is-thinking .notch-light {
   opacity: 0.9;
-  background: linear-gradient(100deg, transparent 20%, rgba(185, 165, 232, 0.24) 45%, rgba(255, 214, 160, 0.16) 55%, transparent 80%);
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--gh-dusk) 26%, transparent) 45%, rgb(var(--accent-rgb, 240 162 79) / 0.18) 55%, transparent 80%);
   background-size: 220% 100%;
   animation: notch-shimmer 1.6s linear infinite;
 }
@@ -185,7 +238,7 @@
 }
 .notch-shell.is-error .notch-light {
   opacity: 0.8;
-  background: radial-gradient(70% 140% at 50% 0%, rgba(229, 115, 95, 0.34), transparent 72%);
+  background: radial-gradient(70% 140% at 50% 0%, color-mix(in srgb, var(--gh-coral) 34%, transparent), transparent 72%);
 }
 /* Horizon glow along the bottom of the open deck. */
 .notch-shell.is-open .notch-clip::after {
@@ -194,7 +247,7 @@
   inset: auto 0 0 0;
   height: 46%;
   pointer-events: none;
-  background: radial-gradient(80% 100% at 50% 110%, rgba(236, 150, 81, 0.1), transparent 70%);
+  background: radial-gradient(80% 100% at 50% 110%, rgb(var(--accent-rgb, 236 150 81) / 0.12), transparent 70%);
   animation: notch-fade-in 900ms var(--ease-glide) both;
 }
 @keyframes notch-sunrise {
@@ -334,43 +387,85 @@
   position: relative;
   overflow: hidden;
   border-radius: 13px;
+  color: var(--n-text);
   background:
-    linear-gradient(180deg, rgba(255, 236, 210, 0.055) 0%, rgba(255, 236, 210, 0.025) 100%),
-    rgba(22, 17, 13, 0.92);
-  border: 1px solid rgba(255, 226, 180, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 240, 220, 0.05);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.015) 100%),
+    var(--n-tile);
+  border: 1px solid var(--n-hair);
+  box-shadow: inset 0 1px 0 var(--n-sheen);
   transition:
     transform 360ms var(--spring-pop),
     background-color 180ms ease,
     border-color 220ms ease,
     box-shadow 260ms ease;
 }
+:root[data-theme="light"] .notch-tile {
+  background: var(--n-tile);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
 .notch-tile:hover {
-  border-color: rgba(243, 185, 104, 0.26);
-  box-shadow: inset 0 1px 0 rgba(255, 240, 220, 0.07), 0 6px 16px -10px rgba(243, 185, 104, 0.35);
+  border-color: rgb(var(--accent-rgb, 243 185 104) / 0.34);
+  box-shadow: inset 0 1px 0 var(--n-sheen), 0 6px 16px -10px rgb(var(--accent-rgb, 243 185 104) / 0.36);
 }
 .notch-tile-press:hover { transform: translateY(-1.5px); }
 .notch-tile-press:active { transform: scale(0.975); transition-duration: 90ms; }
 
 .notch-talk {
-  background: linear-gradient(140deg, #ffeccc 0%, #f6c27a 52%, #ec9a57 100%);
-  border: 1px solid rgba(255, 240, 210, 0.5);
-  box-shadow: 0 4px 14px -4px rgba(236, 150, 81, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  color: var(--n-on-accent) !important;
+  background: linear-gradient(140deg, var(--n-accent-soft) 0%, var(--n-accent) 52%, var(--n-accent-2) 100%);
+  border: 1px solid rgb(var(--accent-rgb, 243 185 104) / 0.55);
+  box-shadow: 0 4px 14px -4px rgb(var(--accent-rgb, 236 150 81) / 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+:root[data-theme="light"] .notch-talk {
+  color: #ffffff !important;
+  background: linear-gradient(140deg, var(--n-accent) 0%, color-mix(in srgb, var(--n-accent) 78%, black) 100%);
+  border-color: color-mix(in srgb, var(--n-accent) 75%, black);
 }
 .notch-talk::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.42) 50%, transparent 70%);
   transform: translateX(-120%);
   transition: transform 700ms var(--ease-glide);
 }
 .notch-talk:hover::before { transform: translateX(120%); }
 .notch-talk:hover {
-  border-color: rgba(255, 246, 225, 0.7);
-  box-shadow: 0 8px 20px -6px rgba(236, 150, 81, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  border-color: rgb(var(--accent-rgb, 243 185 104) / 0.8);
+  box-shadow: 0 8px 20px -6px rgb(var(--accent-rgb, 236 150 81) / 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
+
+/* Theme-aware surface & typography helpers inside NotchWindow */
+.n-text { color: var(--n-text); }
+.n-t2 { color: var(--n-t2); }
+.n-mut { color: var(--n-mut); }
+.n-faint { color: var(--n-faint); }
+.n-accent-text { color: var(--n-accent-soft); }
+.n-accent-solid { color: var(--n-accent); }
+.n-pill { background: var(--n-pill); color: var(--n-t2); }
+.n-pill:hover { background: var(--n-pill-hover); color: var(--n-text); }
+.n-pill-active { background: var(--n-pill-active); color: var(--n-text); }
+.n-btn-accent { background: var(--n-accent-soft); color: var(--n-on-accent); }
+.n-btn-soft { background: rgb(var(--accent-rgb, 243 185 104) / 0.18); color: var(--n-accent-soft); }
+.n-btn-soft:hover { background: rgb(var(--accent-rgb, 243 185 104) / 0.28); }
+.n-chip-accent { background: rgb(var(--accent-rgb, 243 185 104) / 0.16); color: var(--n-accent-soft); }
+.n-chip-ok { background: color-mix(in srgb, var(--n-ok) 16%, transparent); color: var(--n-ok); }
+.n-chip-dusk { background: color-mix(in srgb, var(--n-dusk) 16%, transparent); color: var(--n-dusk); }
+.n-chip-dng { background: color-mix(in srgb, var(--n-dng) 20%, transparent); color: var(--n-dng); }
+.n-dot-accent { background: var(--n-accent); color: var(--n-accent); }
+.n-dot-accent-soft { background: var(--n-accent-soft); color: var(--n-accent-soft); }
+.n-dot-ok { background: var(--n-ok); color: var(--n-ok); }
+.n-dot-dusk { background: var(--n-dusk); color: var(--n-dusk); }
+.n-dot-dng { background: var(--n-dng); color: var(--n-dng); }
+.n-input {
+  border: 1px solid var(--n-hair);
+  background: var(--n-input-bg);
+  color: var(--n-text);
+}
+.n-input::placeholder { color: var(--n-faint); }
+.n-input:focus { border-color: var(--n-accent); }
+.n-track { background: var(--n-pill); }
 
 .notch-dock-pet {
   animation: notch-peek 560ms var(--spring-pop) both;
@@ -562,17 +657,17 @@
 .notch-deck > :nth-child(12) { --i: 11; }
 /* Tiles overshoot slightly as they spring in; don't flash a scrollbar while they do. */
 .notch-deck { scrollbar-width: none; }
-/* On the light gold Talk tile the bars need to be dark to read. */
-.notch-talk .notch-waveform .notch-waveform-bar { background: #4a2c12; animation-name: none; }
+/* On the accent Talk tile the waveform bars match on-accent ink for clear contrast. */
+.notch-talk .notch-waveform .notch-waveform-bar { background: var(--n-on-accent); opacity: 0.75; animation-name: none; }
 .notch-talk .notch-waveform.is-thinking .notch-waveform-bar { animation-name: notch-think-wave; }
 
-/* Seek bar: thin track filled with the artwork tint; the thumb appears on hover. */
+/* Seek bar: thin track filled with the artwork/theme tint; the thumb appears on hover. */
 .notch-seek {
   -webkit-appearance: none;
   appearance: none;
   height: 3px;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgb(var(--art)) 0 var(--fill, 0%), rgba(255, 240, 220, 0.12) var(--fill, 0%) 100%);
+  background: linear-gradient(90deg, rgb(var(--art)) 0 var(--fill, 0%), var(--n-pill-hover) var(--fill, 0%) 100%);
   cursor: pointer;
   transition: height 160ms var(--ease-glide);
 }

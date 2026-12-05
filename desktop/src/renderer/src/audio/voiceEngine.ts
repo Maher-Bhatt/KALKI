@@ -11,7 +11,7 @@
 import { IDLE_VOICE, kalki, type Prefs, type ToolCard, type VoiceState } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from './sfx'
-import { createSpeechQueue, speak, type Playback, type SpeechQueue } from './speech'
+import { createSpeechQueue, speak, speakable, type Playback, type SpeechQueue } from './speech'
 import { peakChunkRms, recordingRms, wavBytesFromSamples } from './pcmUtils'
 
 const RATE = 16000
@@ -497,6 +497,8 @@ export async function ask(
   const activeTid = rawTid || useStore.getState().threadId
   const playbackRate = readPlaybackRate(p)
 
+  let speechFailure = ''
+  let queuedSentenceCount = 0
   const queue = !p?.speechMuted
     ? createSpeechQueue(
       reportLevel,
@@ -505,6 +507,7 @@ export async function ask(
         volume: p?.speechVolume ?? 100,
         outputDeviceId: p?.outputDeviceId || '',
         texture: p?.voiceTexture ?? 'natural',
+        onError: (reason) => { if (!speechFailure) speechFailure = reason },
         ...(playbackRate !== undefined ? { playbackRate } : {}),
       },
       () => {
@@ -518,7 +521,10 @@ export async function ask(
     if (!queue || mine !== turn) return
     let next = popReadySentence(pendingSpeech)
     while (next) {
-      queue.enqueue(next.sentence)
+      if (speakable(next.sentence)) {
+        queue.enqueue(next.sentence)
+        queuedSentenceCount++
+      }
       pendingSpeech = next.rest
       next = popReadySentence(pendingSpeech)
     }
@@ -575,8 +581,11 @@ export async function ask(
     scheduleErrorReset(mine)
     return
   }
-  const remainder = pendingSpeech.trim() || (!accum ? reply : '')
-  const willSpeak = Boolean(queue && (remainder || queue.spokenAny))
+  const speakableRem = speakable(pendingSpeech)
+  const remainder = speakableRem
+    ? pendingSpeech.trim()
+    : (queuedSentenceCount === 0 && !queue?.spokenAny && speakable(reply) ? reply : '')
+  const willSpeak = Boolean(queue && (remainder || queuedSentenceCount > 0 || queue.spokenAny))
   report({ phase: willSpeak ? 'speaking' : 'idle', reply })
   void k.sync.now()
   if (!queue || !willSpeak) {
@@ -588,10 +597,18 @@ export async function ask(
     }
     return
   }
-  if (remainder) queue.enqueue(remainder)
+  if (remainder) {
+    queue.enqueue(remainder)
+    queuedSentenceCount++
+  }
   await queue.finish()
   if (activeQueue === queue) activeQueue = null
   if (mine === turn) {
+    if (!queue.spokenAny && queuedSentenceCount > 0) {
+      play('error')
+      report({ phase: 'idle', level: 0, error: speechFailure || 'Speech audio failed to play — check TTS engine or internet.' })
+      return
+    }
     play('done')
     report({ phase: 'idle', level: 0 })
   }

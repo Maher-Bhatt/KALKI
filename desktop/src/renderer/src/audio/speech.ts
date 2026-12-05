@@ -76,26 +76,80 @@ function computeMakeupGain(buffer: AudioBuffer): number {
   return Math.max(1.0, Math.min(3.4, rmsGain, peakSafeGain))
 }
 
-/** Fetch and decode one TTS line without starting playback yet (uses binary IPC when available). */
-async function fetchDecodedSpeech(ctx: AudioContext, text: string): Promise<AudioBuffer | null> {
+async function fetchSpeechRaw(text: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
   const spoken = speakable(text)
   if (!spoken) return null
   try {
     const raw = await kalki().voice.speak?.(spoken)
     if (raw && raw.byteLength > 0) {
-      const copy = raw.slice()
-      return await ctx.decodeAudioData(copy.buffer)
+      const mime = raw[0] === 0x52 && raw[1] === 0x49 && raw[2] === 0x46 && raw[3] === 0x46 ? 'audio/wav' : 'audio/mpeg'
+      return { bytes: raw.slice(), mime }
     }
   } catch {
     /* Fall back to JSON base64 route if binary channel is unavailable. */
   }
-  const r = await kalki().post<{ ok: boolean; audio?: string }>('/api/voice/speak', { text: spoken })
+  const r = await kalki().post<{ ok: boolean; audio?: string; mime?: string }>('/api/voice/speak', { text: spoken })
   if (!r.ok || !r.data?.audio) return null
   const bytes = Uint8Array.from(atob(r.data.audio), (c) => c.charCodeAt(0))
-  try {
-    return await ctx.decodeAudioData(bytes.buffer)
-  } catch {
-    return null
+  return bytes.byteLength > 0 ? { bytes, mime: r.data.mime || 'audio/mpeg' } : null
+}
+
+type DecodedSpeech =
+  | { kind: 'buffer'; buffer: AudioBuffer }
+  | { kind: 'blob'; url: string }
+
+/** Fetch and decode one TTS line, falling back to an <audio> Blob if AudioContext decode or resume fails. */
+async function fetchDecodedSpeech(ctx: AudioContext | null, text: string): Promise<DecodedSpeech | null> {
+  const raw = await fetchSpeechRaw(text)
+  if (!raw) return null
+  if (ctx) {
+    try {
+      const copy = raw.bytes.slice()
+      const buffer = await ctx.decodeAudioData(copy.buffer)
+      return { kind: 'buffer', buffer }
+    } catch {
+      /* Fall back to HTML5 Audio element below. */
+    }
+  }
+  const blobBytes = raw.bytes.slice()
+  return { kind: 'blob', url: URL.createObjectURL(new Blob([blobBytes.buffer], { type: raw.mime })) }
+}
+
+function playBlobFallback(
+  url: string,
+  onLevel: (level: number) => void,
+  opts: SpeechOptions,
+): Playback {
+  const el = new Audio(url)
+  el.volume = Math.max(0, Math.min(1, (opts.volume ?? 100) / 100))
+  if (typeof opts.playbackRate === 'number' && Number.isFinite(opts.playbackRate)) {
+    el.playbackRate = Math.max(0.85, Math.min(1.25, opts.playbackRate))
+  }
+  let finished = false
+  let pulse: ReturnType<typeof setInterval> | null = null
+  let watchdog: ReturnType<typeof setTimeout> | null = null
+  const cleanup = () => {
+    if (finished) return
+    finished = true
+    if (pulse) { clearInterval(pulse); pulse = null }
+    if (watchdog) { clearTimeout(watchdog); watchdog = null }
+    onLevel(0)
+    URL.revokeObjectURL(url)
+  }
+  const done = new Promise<void>((resolve) => {
+    const finish = () => { cleanup(); resolve() }
+    el.onended = finish
+    el.onerror = finish
+    watchdog = setTimeout(finish, 30_000)
+    pulse = setInterval(() => onLevel(el.paused ? 0 : 0.32), 70)
+    void el.play().catch(finish)
+  })
+  return {
+    done,
+    stop: () => {
+      cleanup()
+      try { el.pause(); el.src = '' } catch { /* ignore */ }
+    },
   }
 }
 
@@ -304,15 +358,15 @@ export function createSpeechQueue(
   let closed = false
   let startedAny = false
   let currentPlayback: Playback | null = null
-  let ctxPromise: Promise<AudioContext> | null = null
-  const pending: Array<Promise<AudioBuffer | null>> = []
+  let ctxPromise: Promise<AudioContext | null> | null = null
+  const pending: Array<Promise<DecodedSpeech | null>> = []
   let pumpPromise: Promise<void> | null = null
   let notifyPump: (() => void) | null = null
   let pauseTimer: ReturnType<typeof setTimeout> | null = null
   let pauseResolve: (() => void) | null = null
 
-  const getCtx = () => {
-    ctxPromise ??= getSharedSpeechContext(opts)
+  const getCtx = (): Promise<AudioContext | null> => {
+    ctxPromise ??= getSharedSpeechContext(opts).catch(() => null)
     return ctxPromise
   }
 
@@ -334,19 +388,30 @@ export function createSpeechQueue(
     while (!stopped) {
       const next = pending.shift()
       if (!next) break
-      const buf = await next
-      if (stopped) break
-      if (!buf) continue
-      const ctx = await getCtx()
-      if (stopped) break
+      const decoded = await next
+      if (stopped) {
+        if (decoded?.kind === 'blob') URL.revokeObjectURL(decoded.url)
+        break
+      }
+      if (!decoded) continue
+      const ctx = decoded.kind === 'buffer' ? await getCtx() : null
+      if (stopped) {
+        if (decoded.kind === 'blob') URL.revokeObjectURL(decoded.url)
+        break
+      }
       if (startedAny) {
         await waitInterSentencePause()
-        if (stopped) break
+        if (stopped) {
+          if (decoded.kind === 'blob') URL.revokeObjectURL(decoded.url)
+          break
+        }
       } else {
         startedAny = true
         onFirstAudioStart?.()
       }
-      const pb = playBufferOnContext(ctx, buf, onLevel, opts, false)
+      const pb = decoded.kind === 'buffer' && ctx
+        ? playBufferOnContext(ctx, decoded.buffer, onLevel, opts, false)
+        : playBlobFallback(decoded.kind === 'blob' ? decoded.url : '', onLevel, opts)
       currentPlayback = pb
       await pb.done
       if (currentPlayback === pb) currentPlayback = null
@@ -417,17 +482,15 @@ export async function speak(
   if (!clean) return null
   soloPlayback?.stop()
   soloPlayback = null
-  const ctx = await getSharedSpeechContext(opts).catch((err) => {
-    opts.onError?.(err instanceof Error ? err.message : 'Speech playback unavailable.')
-    return null
-  })
-  if (!ctx) return null
-  const buffer = await fetchDecodedSpeech(ctx, clean).catch((err) => {
+  const ctx = await getSharedSpeechContext(opts).catch(() => null)
+  const decoded = await fetchDecodedSpeech(ctx, clean).catch((err) => {
     opts.onError?.(err instanceof Error ? err.message : 'Speech synthesis failed.')
     return null
   })
-  if (!buffer) return null
-  const pb = playBufferOnContext(ctx, buffer, onLevel, opts, false)
+  if (!decoded) return null
+  const pb = decoded.kind === 'buffer' && ctx
+    ? playBufferOnContext(ctx, decoded.buffer, onLevel, opts, false)
+    : playBlobFallback(decoded.kind === 'blob' ? decoded.url : '', onLevel, opts)
   soloPlayback = pb
   void pb.done.finally(() => {
     if (soloPlayback === pb) soloPlayback = null

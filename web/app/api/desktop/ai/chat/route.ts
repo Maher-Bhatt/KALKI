@@ -101,7 +101,7 @@ export async function POST(request: Request) {
   const maxTokens =
     typeof body.maxTokens === "number" && Number.isFinite(body.maxTokens)
       ? Math.min(2048, Math.max(64, Math.floor(body.maxTokens)))
-      : 1024;
+      : (body.fast === true ? 420 : 1024);
   const tools = Array.isArray(body.tools) ? body.tools.slice(0, 32) : undefined;
 
   const temperature =

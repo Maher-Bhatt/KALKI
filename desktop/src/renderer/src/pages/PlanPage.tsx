@@ -3,29 +3,64 @@
  * Payment happens on getkalki.xyz in the browser (never inside the app); the account site is the
  * only thing that can change the plan, so this page only reads it.
  */
-import { Check, ExternalLink } from 'lucide-react'
+import { CalendarClock, Check, CreditCard, ExternalLink, Receipt } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
-import { hasPlan, refreshPlanStatus, usePlan, type Plan } from '@/lib/plan'
+import { hasPlan, refreshPlanStatus, usePlan, type Plan, type PlanBillingDetails } from '@/lib/plan'
 import { useEffect } from 'react'
 
 const UPGRADE_URL = 'https://getkalki.xyz/upgrade'
+const BILLING_HISTORY_URL = 'https://getkalki.xyz/account/billing#history'
 
 const PLANS: Array<{ id: Plan; name: string; price: string; note: string; features: string[] }> = [
   {
     id: 'free', name: 'Free', price: '₹0', note: 'forever',
-    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands', '40 AI messages and 20 voice turns a day', 'Screen understanding and sync within those limits'],
+    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands', '40 AI messages and 20 voice turns a day', 'Screen understanding and sync within those limits', 'Campfire scene + 3 dark palettes, including Rose Quartz'],
   },
   {
     id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
-    features: ['400 AI messages and 200 voice turns a day', '1 million AI tokens a day', 'Every premium neural voice', 'Everything in Free'],
+    features: ['400 AI messages and 200 voice turns a day', '1 million AI tokens a day', '8 palettes + 5 live scenes, including Pookie Pink, + premium neural voices', 'Everything in Free'],
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
-    features: ['1,500 AI messages and 800 voice turns a day', '4 million AI tokens a day', 'Everything in Pro'],
+    features: ['1,500 AI messages and 800 voice turns a day', '4 million AI tokens a day', 'All 13 dark palettes + all 12 live scenes', 'Everything in Pro'],
   },
 ]
 
 const date = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+function formatMoney(amount: number, currency = 'INR'): string {
+  const cur = /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'INR'
+  const safe = Number.isFinite(amount) ? amount : 0
+  return new Intl.NumberFormat(cur === 'INR' ? 'en-IN' : 'en-US', {
+    style: 'currency',
+    currency: cur,
+    minimumFractionDigits: Number.isInteger(safe) ? 0 : 2,
+  }).format(safe)
+}
+
+function formatMonthsPaid(billing: PlanBillingDetails): { headline: string; sub: string } {
+  const cycles = Math.max(0, Number(billing.paidCycles ?? 0))
+  const months = Math.max(0, Number(billing.monthsPaid ?? (billing.period === 'yearly' ? cycles * 12 : cycles)))
+  if (months <= 0) {
+    return { headline: 'Active cycle', sub: billing.period === 'yearly' ? 'Yearly billing' : 'Monthly billing' }
+  }
+  const headline = months === 1 ? '1 month paid' : `${months} months paid`
+  const sub = billing.period === 'yearly'
+    ? `${cycles} yearly ${cycles === 1 ? 'payment' : 'payments'} so far`
+    : `${cycles} monthly ${cycles === 1 ? 'payment' : 'payments'} so far`
+  return { headline, sub }
+}
+
+function DetailCell({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-xl border border-line/70 bg-inset/60 px-3.5 py-2.5">
+      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-mut">{label}</div>
+      <div className="mt-1 text-[13.5px] font-semibold tabular-nums text-text">{value}</div>
+      {sub && <div className="mt-0.5 text-[11px] text-mut">{sub}</div>}
+    </div>
+  )
+}
 
 function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0
@@ -50,13 +85,18 @@ export function PlanPage() {
   const current = PLANS.find((p) => p.id === plan) ?? PLANS[0]
   const billing = data?.billing
   const open = () => void kalki().openExternal?.(UPGRADE_URL)
+  const openReceipts = () => void kalki().openExternal?.(BILLING_HISTORY_URL)
+  const defaultTokens = plan === 'ultra' ? 4_000_000 : plan === 'pro' ? 1_000_000 : 100_000
+  const monthsInfo = billing ? formatMonthsPaid(billing) : null
+  const payments = billing?.payments ?? []
+  const currency = billing?.currency || 'INR'
 
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
       <div className="mx-auto w-full max-w-[880px] space-y-5">
         <header>
-          <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Plan</h1>
-          <p className="m-0 mt-1 text-[13px] text-mut">Everything on your PC is free. Plans set how much cloud AI and voice you get each day.</p>
+          <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Plan & Subscription</h1>
+          <p className="m-0 mt-1 text-[13px] text-mut">Everything on your PC is free. Your plan sets daily cloud capacity, themes, and billing cycle details.</p>
         </header>
 
         {error && <p role="alert" className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-2.5 text-[12.5px] text-t2">{error}</p>}
@@ -64,29 +104,118 @@ export function PlanPage() {
         <section className="glass-card space-y-4 p-5" aria-label="Your plan">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[17px] font-semibold text-text">KALKI {current.name}</span>
-                {billing?.status === 'cancelled' && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] text-warn">Ends {date(billing.until)}</span>}
-                {billing?.status === 'pending' && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] text-warn">Payment retrying</span>}
+                {billing?.status === 'active' && <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-[11px] font-medium text-ok">Active</span>}
+                {billing?.status === 'cancelled' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Ends {date(billing.until)}</span>}
+                {billing?.status === 'pending' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Payment retrying</span>}
+                {billing?.status === 'halted' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Paused</span>}
               </div>
               <p className="m-0 mt-0.5 text-[12.5px] text-mut">
                 {!user ? 'Sign in to use KALKI Cloud and keep your plan on every PC.'
-                  : billing && billing.status !== 'cancelled' ? `Renews ${date(billing.until)} · ${billing.period === 'yearly' ? 'yearly' : 'monthly'}`
+                  : billing && billing.status !== 'cancelled' ? `Renews ${date(billing.until)} · ${billing.period === 'yearly' ? 'yearly' : 'monthly'}${billing.planAmount ? ` · ${formatMoney(billing.planAmount, currency)}` : ''}`
+                  : billing && billing.status === 'cancelled' ? `Cancelled · stays active until ${date(billing.until)}`
                   : `Signed in as ${user.email || user.name}`}
               </p>
             </div>
-            <button type="button" onClick={open}
-              className="kl-btn-press inline-flex items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12.5px] font-medium text-t2 hover:bg-overlay hover:text-text">
-              {plan === 'free' ? 'See plans' : 'Manage or cancel'} <ExternalLink size={12} />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {billing && (
+                <button type="button" onClick={openReceipts}
+                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-full border border-line bg-inset px-3.5 py-1.5 text-[12.5px] font-medium text-t2 hover:border-lst hover:text-text">
+                  <Receipt size={13} /> Receipts
+                </button>
+              )}
+              <button type="button" onClick={open}
+                className="kl-btn-press inline-flex items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12.5px] font-medium text-t2 hover:bg-overlay hover:text-text">
+                {plan === 'free' ? 'See plans' : 'Manage or cancel'} <ExternalLink size={12} />
+              </button>
+            </div>
           </div>
+
+          {user && billing && (
+            <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-6">
+              <DetailCell
+                label="Time paid"
+                value={monthsInfo?.headline ?? '—'}
+                sub={monthsInfo?.sub}
+              />
+              <DetailCell
+                label="Total paid"
+                value={typeof billing.totalPaid === 'number' ? formatMoney(billing.totalPaid, currency) : '—'}
+                sub={billing.planAmount ? `${formatMoney(billing.planAmount, currency)} / ${billing.period === 'yearly' ? 'yr' : 'mo'}` : undefined}
+              />
+              <DetailCell
+                label="Started on"
+                value={billing.startedAt ? shortDate(billing.startedAt) : 'Verified'}
+                sub={billing.provider === 'manual' ? 'Manual access' : 'Razorpay billing'}
+              />
+              <DetailCell
+                label="Current period"
+                value={billing.currentPeriodStart ? `${shortDate(billing.currentPeriodStart)}` : 'Active cycle'}
+                sub={`Through ${shortDate(billing.until)}`}
+              />
+              <DetailCell
+                label={billing.status === 'cancelled' ? 'Plan ends on' : 'Next billing'}
+                value={shortDate(billing.until)}
+                sub={billing.status === 'cancelled' ? 'Auto-renew off' : 'Auto-renews'}
+              />
+              <DetailCell
+                label="Subscription ID"
+                value={billing.subscriptionId ? `${billing.subscriptionId.slice(0, 12)}…` : (billing.provider === 'manual' ? 'Account grant' : '—')}
+                sub={billing.provider === 'razorpay' ? 'Verified live' : 'Synced'}
+              />
+            </div>
+          )}
+
           {user && (
-            <div className="flex flex-wrap gap-5">
+            <div className="flex flex-wrap gap-5 pt-1">
               <Meter label="AI messages today" used={data?.usage?.messagesToday ?? 0} limit={data?.limits?.dailyMessages ?? 40} />
               <Meter label="Voice turns today" used={data?.usage?.voiceToday ?? 0} limit={data?.limits?.dailyVoiceTurns ?? 20} />
+              <Meter label="AI tokens today" used={data?.usage?.tokensToday ?? 0} limit={data?.limits?.dailyTokens ?? defaultTokens} />
             </div>
           )}
         </section>
+
+        {user && payments.length > 0 && (
+          <section className="glass-card space-y-3 p-5" aria-label="Payment history">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <CreditCard size={15} className="text-fil" />
+                <h2 className="m-0 text-[14px] font-semibold text-text">Payment history</h2>
+              </div>
+              <button type="button" onClick={openReceipts}
+                className="inline-flex items-center gap-1 text-[12px] text-mut hover:text-text">
+                Full receipts on web <ExternalLink size={11} />
+              </button>
+            </div>
+            <div className="divide-y divide-line/60">
+              {payments.map((row) => (
+                <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[12.5px]">
+                  <div className="flex items-center gap-2.5">
+                    <CalendarClock size={14} className="shrink-0 text-mut" />
+                    <div>
+                      <div className="font-medium text-t2">
+                        {row.paidAt ? date(row.paidAt) : row.periodStart ? date(row.periodStart) : 'Subscription charge'}
+                      </div>
+                      <div className="text-[11px] text-mut">
+                        {row.periodStart && row.periodEnd
+                          ? `Period: ${shortDate(row.periodStart)} – ${shortDate(row.periodEnd)}`
+                          : row.id}
+                        {row.paymentId ? ` · ${row.paymentId}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium capitalize ${row.status === 'paid' ? 'bg-ok/15 text-ok' : row.status === 'failed' ? 'bg-warn/15 text-warn' : 'bg-overlay text-mut'}`}>
+                      {row.status}
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-text">{formatMoney(row.amount, row.currency)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <div className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p) => {

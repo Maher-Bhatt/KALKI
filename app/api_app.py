@@ -1,4 +1,5 @@
 """FastAPI + WebSocket sidecar application preserving KALKI's local security contract."""
+import contextlib
 
 import asyncio
 import json
@@ -133,7 +134,7 @@ def _client_ip_from_scope(scope: Dict[str, Any]) -> str:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="KALKI Sidecar API", version="2.1.0")
+    app = FastAPI(title="KALKI Sidecar API", version="2.2.0")
     legacy_server.events.set_status_builder(legacy_server.build_status_payload)
 
     @app.middleware("http")
@@ -302,6 +303,9 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
 
         def _run_stt():
+            # Load the reply voice on Edge while speech is transcribed (its first call is slow).
+            with contextlib.suppress(Exception):
+                legacy_server.warm_tts_voice()
             t0 = time.perf_counter()
             payload, code = voice_turn.transcribe_route(body)
             latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -731,6 +735,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/greeting/startup")
     async def api_greeting_startup(request: Request) -> JSONResponse:
+        with contextlib.suppress(Exception):
+            legacy_server.warm_tts_voice(force=True)
         if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         raw = await request.body()

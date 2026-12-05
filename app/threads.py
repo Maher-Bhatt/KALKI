@@ -209,35 +209,46 @@ def append_exchange(user_text: str, reply: str, source: str, thread_id: Optional
                     now: Optional[int] = None) -> str:
     """Save a turn that didn't come from the app window. Returns its thread id."""
     now = _now() if now is None else now
+    explicit_id = _valid_id(thread_id, "thread") if thread_id else None
     with db.connect() as conn:
-        target = thread_id or _shared_thread_id(conn, now)
-        if target:
-            conn.execute("UPDATE threads SET updated_at = ? WHERE id = ?", (now, target))
-        else:
-            target = f"t_{uuid.uuid4().hex[:16]}"
-            conn.execute(
-                "INSERT INTO threads (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                (target, (str(user_text).strip() or "New conversation")[:60], now, now),
-            )
+        target = explicit_id or _shared_thread_id(conn, now) or f"t_{uuid.uuid4().hex[:16]}"
+        title = (str(user_text).strip() or "New conversation")[:60]
+        conn.execute(
+            """INSERT INTO threads (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at""",
+            (target, title, now, now),
+        )
         extra = json.dumps({"origin": source, "done": True})
         for role, content in (("user", user_text), ("assistant", reply)):
             conn.execute(_UPSERT_MESSAGE, (target, f"{source[0]}_{uuid.uuid4().hex[:16]}", role, str(content), now, extra))
     return target
 
 
-def recent_context(limit: int = 8, now: Optional[int] = None) -> List[Dict[str, str]]:
-    """Recent turns of the shared thread, for a request that arrives without any."""
+def recent_context(limit: int = 12, now: Optional[int] = None,
+                   thread_id: Optional[str] = None) -> List[Dict[str, str]]:
+    """Recent turns of the active/requested thread, for a request that arrives without any."""
     now = _now() if now is None else now
+    explicit_id = None
+    if thread_id:
+        try:
+            explicit_id = _valid_id(thread_id, "thread")
+        except ValueError:
+            explicit_id = None
     with db.connect() as conn:
-        target = _shared_thread_id(conn, now)
+        if explicit_id:
+            row = conn.execute("SELECT id FROM threads WHERE id = ?", (explicit_id,)).fetchone()
+            target = row["id"] if row else None
+        else:
+            target = _shared_thread_id(conn, now)
         if not target:
             return []
         rows = conn.execute("SELECT role, content, extra FROM thread_messages WHERE thread_id = ? ORDER BY pos DESC",
                             (target,)).fetchall()
     context = []
     for row in rows:
-        if row["content"] and not json.loads(row["extra"]).get("failed"):
-            context.append({"role": row["role"], "content": row["content"]})
+        content = str(row["content"] or "").strip()
+        if content and not json.loads(row["extra"]).get("failed"):
+            context.append({"role": row["role"], "content": content})
             if len(context) == limit:
                 break
     return context[::-1]

@@ -13,6 +13,7 @@ import time
 import glob
 import socket
 import threading
+import hashlib
 import traceback
 import ssl
 import re
@@ -874,7 +875,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
             "JSON:"
         )
 
-        if groq_key and not groq_key.startswith("PASTE_") and not groq_key.startswith("your_"):
+        if groq_key and not groq_key.startswith("PASTE_") and not groq_key.startswith("your_") and is_provider_healthy("groq"):
             try:
                 payload = json.dumps({
                     "model": _pick_groq_model(fast=True),
@@ -901,8 +902,10 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                         extracted.extend(_parse_extracted_facts(data["choices"][0]["message"]["content"]))
             except Exception as e:
                 log(f"memory extraction returned unreadable data: {e}")
+                if _is_dead_key_error(e):
+                    mark_provider_failed("groq", e)
 
-        if not extracted and openai_key and not openai_key.startswith("PASTE_") and not openai_key.startswith("your_"):
+        if not extracted and openai_key and not openai_key.startswith("PASTE_") and not openai_key.startswith("your_") and is_provider_healthy("openai"):
             try:
                 payload = json.dumps({
                     "model": "gpt-4o-mini",
@@ -1296,24 +1299,124 @@ def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
     return out
 
 
+_EDGE_TOTAL_BUDGET = 9.0   # seconds for one sentence across every Edge voice tried
+_EDGE_HEDGE_AFTER = 1.8    # start a second, parallel request if the first hasn't finished by now
+_EDGE_WARM: dict = {}      # voice -> last time it produced audio (Edge is slow on a voice's first call)
+
+
+async def _edge_once(text, voice, rate, volume, pitch) -> bytes:
+    communicate = edge_tts.Communicate(text, voice, rate=rate, volume=volume, pitch=pitch)
+    audio = await _collect_edge_bytes(communicate)
+    if not audio:
+        raise RuntimeError(f"Edge returned no audio for {voice}")
+    return audio
+
+
+async def _edge_hedged(text, voice, rate, volume, pitch, *, budget: float, hedge: bool) -> bytes:
+    """Synthesize with Edge; if `hedge`, race a second request when the first is slow."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + max(0.5, budget)
+    tasks = {asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch))}
+    hedged = not hedge
+    last_exc: Exception | None = None
+    try:
+        while tasks:
+            wait_for = end - loop.time()
+            if not hedged:
+                wait_for = min(wait_for, _EDGE_HEDGE_AFTER)
+            if wait_for <= 0:
+                break
+            done, tasks = await asyncio.wait(tasks, timeout=wait_for, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                if t.exception() is None:
+                    return t.result()
+                last_exc = t.exception()
+            if not hedged and loop.time() < end - 0.5:
+                hedged = True
+                tasks.add(asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch)))
+            elif not done and hedged and not tasks:
+                break
+        raise last_exc or TimeoutError(f"Edge TTS timed out for {voice}")
+    finally:
+        for t in tasks:
+            t.cancel()
+
+
+def warm_tts_voice(force: bool = False) -> None:
+    """Make Edge load the chosen voice before it's needed (its first call can take 2 to 7 s).
+    Runs in the background; called at startup, when the voice changes and when the mic opens."""
+    if edge_tts is None or _tts_provider() not in ("edge", "hybrid"):
+        return
+    try:
+        voice = _resolve_tts_voice()
+    except Exception:
+        return
+    if not voice:
+        return
+    voice = _FAST_TWINS.get(voice, voice)
+    if not force and time.time() - _EDGE_WARM.get(voice, 0) < 240:
+        return
+    _EDGE_WARM[voice] = time.time()
+
+    def _run():
+        try:
+            asyncio.run(_edge_hedged("Hi.", voice, "+0%", "+0%", "+0Hz", budget=8.0, hedge=False))
+            _EDGE_WARM[voice] = time.time()
+        except Exception as exc:
+            _EDGE_WARM.pop(voice, None)
+            log(f"TTS warm-up failed for {voice}: {exc}")
+
+    threading.Thread(target=_run, name="kalki-tts-warm", daemon=True).start()
+
+
+# Edge's Multilingual voices take 1 to 6 s per sentence; the same speaker's English-only model
+# answers in about 1 s. For English text use the fast twin first; the Multilingual voice stays
+# the fallback and is still used for Hindi, Japanese and other scripts.
+_FAST_TWINS = {
+    "en-US-AvaMultilingualNeural": "en-US-AvaNeural",
+    "en-US-BrianMultilingualNeural": "en-US-BrianNeural",
+    "en-US-EmmaMultilingualNeural": "en-US-EmmaNeural",
+    "en-US-AndrewMultilingualNeural": "en-US-AndrewNeural",
+}
+
+
+def _fast_twin_voices(voice: str, text: str, voices: list[str]) -> list[str]:
+    twin = _FAST_TWINS.get(str(voice or ""))
+    if not twin or _text_script_tag(text) != "latin":
+        return voices
+    return [twin] + [v for v in voices if v != twin]
+
+
 async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
     script = _text_script_tag(text)
-    voices_to_try = _edge_fallbacks_for(voice, text)
+    voices_to_try = _fast_twin_voices(voice, text, _edge_fallbacks_for(voice, text))
     cache_key = (voice, script)
     cached_v = _EDGE_TTS_CACHE.get("voice") if _EDGE_TTS_CACHE.get("requested") == cache_key else None
     if cached_v and cached_v in voices_to_try:
         voices_to_try = [cached_v] + [v for v in voices_to_try if v != cached_v]
 
+    # One overall budget that stays well under the app's 15 s request timeout. The chosen voice
+    # gets a hedged request (a second copy starts if the first is slow, since Edge often stalls on
+    # one connection); fallback voices only get what's left. No nested retries: a sentence that
+    # can't be voiced fails fast so the next one, or another engine, can speak instead.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _EDGE_TOTAL_BUDGET
     last_exc = None
-    for target_voice in voices_to_try:
+    for idx, target_voice in enumerate(voices_to_try):
+        remaining = deadline - loop.time()
+        if remaining <= 0.4:
+            break
         try:
-            communicate = edge_tts.Communicate(
-                text, target_voice, rate=rate, volume=volume, pitch=pitch)
-            audio = await asyncio.wait_for(_collect_edge_bytes(communicate), timeout=12)
+            audio = await _edge_hedged(
+                text, target_voice, rate, volume, pitch,
+                budget=remaining if idx == 0 else min(remaining, 4.0),
+                hedge=idx == 0,
+            )
             if audio:
                 _EDGE_TTS_CACHE["requested"] = cache_key
                 _EDGE_TTS_CACHE["voice"] = target_voice
                 _EDGE_TTS_CACHE["no_ssl"] = False
+                _EDGE_WARM[target_voice] = time.time()
                 return audio
         except Exception as exc:
             last_exc = exc
@@ -1903,6 +2006,7 @@ def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
             return audio, "audio/mpeg", "edge"
         except Exception as e_edge:
             last_err = e_edge
+            log(f"Edge TTS failed ({voice}): {e_edge}")
 
     if _groq_tts_available() and provider != "groq" and is_english_latin:
         try:
@@ -2214,10 +2318,24 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
         if os.name != "nt" and not PYGAME_OK:
             _play_audio_file_linux(path)
         else:
-            _ensure_tts_output()
-            _ensure_own_volume_audible()
-            pygame.mixer.music.load(path)
-            pygame.mixer.music.play()
+            global _TTS_DEV_RESOLVED, _TTS_DEV
+            for attempt in range(2):
+                try:
+                    _ensure_tts_output()
+                    _ensure_own_volume_audible()
+                    pygame.mixer.music.load(path)
+                    pygame.mixer.music.play()
+                    break
+                except Exception as play_err:
+                    # The output device went away (headset switched, Bluetooth dropped):
+                    # reopen on the current default device instead of falling back to the
+                    # robotic Windows voice or staying silent.
+                    if attempt == 1:
+                        raise
+                    log(f"TTS playback device lost ({play_err}); reopening on the default device")
+                    with contextlib.suppress(Exception):
+                        pygame.mixer.quit()
+                    _TTS_DEV_RESOLVED, _TTS_DEV = True, None
             while pygame.mixer.music.get_busy() and not _stop_speaking_flag.is_set():
                 time.sleep(0.04)
 
@@ -4296,6 +4414,12 @@ VOICE & TONE DISCIPLINE:
 - For spoken replies or casual questions, keep answers crisp (1–3 natural sentences), free of Markdown symbols (*, #, >), bullets, or raw URLs unless asked.
 - Respect the user's selected persona, humour, reply length, and language preferences below."""
 
+SYSTEM_PROMPT_VOICE = """You are KALKI, a sharp human-sounding desktop AI companion in live voice mode.
+- Answer directly in 1 to 2 crisp spoken sentences (under ~40 words unless asked for details).
+- Never use Markdown (*, #, >), bullet lists, code blocks unless asked, filler intros ('Sure!', 'Great question!'), or filler outros.
+- Follow the conversation history seamlessly and never repeat previous answers. Only invoke a tool when the user actually asks for an action or live lookup."""
+
+
 def hardware_prompt_block():
     hw = getattr(config, "HARDWARE_PROFILE", {})
     if not isinstance(hw, dict) or not hw:
@@ -4346,6 +4470,16 @@ def build_system_prompt(query=""):
     context_block = f"\n\n*** USER CONTEXT: Active foreground window: '{active_window}'. ***" if active_window else ""
 
     mem_block = get_memory_prompt(query, allow_network=not voice_mode)
+    if voice_mode:
+        return (
+            SYSTEM_PROMPT_VOICE
+            + user_line
+            + state_block
+            + context_block
+            + mem_block
+            + f"\n\nCURRENT TIME: {now.strftime('%I:%M %p')}"
+        )
+
     recent_block = ""
     try:
         rec = [str(t.get("title") or "").strip() for t in threads.list_threads(limit=3) if str(t.get("title") or "").strip() and str(t.get("title") or "").lower() != "new conversation"]
@@ -4353,8 +4487,8 @@ def build_system_prompt(query=""):
             recent_block = "\nRECENT CONVERSATION TOPICS: " + ", ".join(rec[:3]) + "."
     except Exception:
         recent_block = ""
-    skills_block = "" if voice_mode else _skills_and_lessons(query)
-    hw_block = "" if voice_mode else hardware_prompt_block()
+    skills_block = _skills_and_lessons(query)
+    hw_block = hardware_prompt_block()
 
     return (
         SYSTEM_PROMPT_BASE
@@ -4662,18 +4796,18 @@ def pick_model(text):
 AI_APPROVAL_SECONDS = 180
 
 
-def _share_exchange(user_text, reply, source):
+def _share_exchange(user_text, reply, source, thread_id=None):
     """Save a voice or Telegram turn into the shared conversation and tell the app.
     If saving fails the turn still gets announced: the reply matters more."""
-    thread_id = None
+    saved_thread_id = None
     try:
-        thread_id = threads.append_exchange(user_text, reply, source)
+        saved_thread_id = threads.append_exchange(user_text, reply, source, thread_id=thread_id)
     except Exception as e:
         runtime_log.log_event(LOG_PATH, "error", "thread_save_failed", detail=str(e))
     with _state_lock:
         STATE["conversation_seq"] += 1
         STATE["recent_exchange"] = {
-            "seq": STATE["conversation_seq"], "threadId": thread_id,
+            "seq": STATE["conversation_seq"], "threadId": saved_thread_id,
             "user": user_text, "reply": reply, "ts": time.time(),
         }
         payload = dict(STATE["recent_exchange"])
@@ -4681,9 +4815,9 @@ def _share_exchange(user_text, reply, source):
     events.notify_status()
 
 
-def _shared_context(limit=8):
+def _shared_context(limit=12, thread_id=None):
     try:
-        return threads.recent_context(limit=limit)
+        return threads.recent_context(limit=limit, thread_id=thread_id)
     except Exception as e:
         runtime_log.log_event(LOG_PATH, "error", "thread_read_failed", detail=str(e))
         return []
@@ -5630,27 +5764,55 @@ def _chat_groq_models():
 
 
 def _pick_groq_model(fast=True):
-    """Select an available Groq chat model, avoiding TTS/whisper/guard entries."""
+    """Select an available Groq chat model, avoiding broken IDs & TTS/whisper/guard entries."""
     models = _chat_groq_models()
     if models:
         prefs = (
-            ("llama-3.1-8b-instant", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-120b")
+            ("llama-3.3-70b-versatile", "openai/gpt-oss-20b", "qwen/qwen3-32b", "llama-3.1-8b-instant", "openai/gpt-oss-120b")
             if fast
-            else ("qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant")
+            else ("llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant")
         )
         for cand in prefs:
             if cand in models:
                 return cand
         return models[0]
-    return "llama-3.1-8b-instant" if fast else "llama-3.3-70b-versatile"
+    return "llama-3.3-70b-versatile"
+
+
+# A rejected or unknown key/model (HTTP 401, 403, 404) won't fix itself in 10 minutes. Skip that
+# provider for hours instead, so every turn doesn't waste seconds on it before reaching one that
+# works. Changing the key in Settings brings it back at once (the entry is tied to the key).
+_DEAD_KEY_SECONDS = 6 * 3600
+_PROVIDER_DEAD: dict = {}
+_PROVIDER_KEY_NAMES = {"gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "groq": "GROQ_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+
+
+def _provider_key_tag(provider_name):
+    key = str(getattr(config, _PROVIDER_KEY_NAMES.get(provider_name, ""), "") or "")
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12] if key else ""
+
+
+def _is_dead_key_error(err) -> bool:
+    code = getattr(err, "code", None)
+    if code in (401, 403, 404):
+        return True
+    text = str(err or "")
+    return any(t in text for t in ("HTTP Error 401", "HTTP Error 403", "HTTP Error 404", "UNAUTHENTICATED", "invalid_api_key"))
 
 
 def is_provider_healthy(provider_name):
+    dead = _PROVIDER_DEAD.get(provider_name)
+    if dead and dead[1] == _provider_key_tag(provider_name) and time.time() - dead[0] < _DEAD_KEY_SECONDS:
+        return False
     last_fail = _PROVIDER_FAILURES.get(provider_name, 0)
     return (time.time() - last_fail) >= _CIRCUIT_BREAKER_SECONDS
 
-def mark_provider_failed(provider_name):
+def mark_provider_failed(provider_name, err=None):
     _PROVIDER_FAILURES[provider_name] = time.time()
+    if err is not None and _is_dead_key_error(err):
+        _PROVIDER_DEAD[provider_name] = (time.time(), _provider_key_tag(provider_name))
+        log(f"[CircuitBreaker] Provider '{provider_name}' rejected the key or model; skipping it for {_DEAD_KEY_SECONDS // 3600}h or until the key changes")
+        return
     log(f"[CircuitBreaker] Provider '{provider_name}' marked unhealthy for {_CIRCUIT_BREAKER_SECONDS}s")
 
 def mark_provider_healthy(provider_name):
@@ -6020,6 +6182,79 @@ def _persona_temperature(*, with_tools: bool = False) -> float:
     return min(0.95, base + (0.04 if h >= 2 else -0.06 if h == 0 else 0.0))
 
 
+def _compact_tool_schema(schema: dict, desc_limit: int = 90) -> dict:
+    """Return a token-lean copy of an OpenAI function schema so multi-turn cloud requests stay under TPM budgets."""
+    if not isinstance(schema, dict):
+        return schema
+    fn = schema.get("function")
+    if not isinstance(fn, dict):
+        return schema
+    compact_fn = dict(fn)
+    desc = str(compact_fn.get("description") or "").strip()
+    if len(desc) > desc_limit:
+        compact_fn["description"] = desc[:desc_limit].rstrip() + "..."
+    params = compact_fn.get("parameters")
+    if isinstance(params, dict) and isinstance(params.get("properties"), dict):
+        compact_props = {}
+        for k, v in params["properties"].items():
+            if isinstance(v, dict):
+                pv = dict(v)
+                pdesc = str(pv.get("description") or "").strip()
+                if len(pdesc) > 60:
+                    pv["description"] = pdesc[:60].rstrip() + "..."
+                compact_props[k] = pv
+            else:
+                compact_props[k] = v
+        compact_fn["parameters"] = {**params, "properties": compact_props}
+    return {**schema, "function": compact_fn}
+
+
+_VOICE_CORE_TOOLS = frozenset({
+    "system_control",
+    "play_music",
+    "add_reminder",
+    "manage_tasks",
+    "manage_focus",
+    "inspect_screen",
+    "guide_on_screen",
+    "search_web",
+    "read_url",
+    "store_user_memory",
+})
+
+
+def _voice_tools_schema(query: str, all_tools: list) -> list:
+    """Select compact core + intent-matched tools in voice mode to cut latency and multi-turn TPM exhaustion."""
+    q = str(query or "").lower()
+    want = set(_VOICE_CORE_TOOLS)
+    if any(k in q for k in ("mail", "email", "inbox", "unread", "gmail")):
+        want.update(("read_emails", "send_email", "mark_emails_as_read"))
+    if any(k in q for k in ("calendar", "meeting", "schedule", "event", "appointment")):
+        want.update(("get_calendar_events", "create_calendar_event", "delete_calendar_event"))
+    if any(k in q for k in ("brief", "briefing", "morning", "agenda", "summary")):
+        want.add("get_daily_briefing")
+    if any(k in q for k in ("link", "url", "safe", "phishing", "scam", "http")):
+        want.add("check_link_safety")
+    if any(k in q for k in ("pet", "trick", "dance", "wave", "buddy", "cat", "fox", "owl")):
+        want.add("companion_perform")
+    if any(k in q for k in ("routine", "automate", "every day", "every morning")):
+        want.add("create_routine")
+    if any(k in q for k in ("discord", "server", "channel")):
+        want.add("discord_action")
+    if any(k in q for k in ("telegram", "message")):
+        want.add("telegram_action")
+    if any(k in q for k in ("image", "draw", "picture", "generate image", "art")):
+        want.add("generate_image")
+    if any(k in q for k in ("file", "document", "pdf", "folder", "read")):
+        want.add("read_local_document")
+    selected = []
+    for t in all_tools:
+        name = (t.get("function") or {}).get("name") if isinstance(t, dict) else ""
+        if name in want:
+            selected.append(_compact_tool_schema(t))
+    return selected[:16]
+
+
 def _active_tools_schema():
     from tools import TOOLS_SCHEMA
     all_schemas = list(TOOLS_SCHEMA)
@@ -6124,15 +6359,19 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
 def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_depth=2):
     tool_calls_acc = {}
     has_tools = bool(tools and depth < max_depth)
+    emitted_text = []
+    max_toks = 360 if fast else 1024
     with cloud_ai.chat_temperature(_persona_temperature(with_tools=has_tools)):
         for ev in cloud_ai.stream_chat_events(
             messages,
             fast=fast,
+            max_tokens=max_toks,
             tools=tools if depth < max_depth else None,
             tool_continuation=(depth > 0),
         ):
             tok = ev.get("token")
             if isinstance(tok, str) and tok:
+                emitted_text.append(tok)
                 yield tok
             raw_tcs = ev.get("tool_calls")
             if isinstance(raw_tcs, list):
@@ -6156,7 +6395,7 @@ def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_d
     if tool_calls_acc and depth < max_depth:
         ordered = [tool_calls_acc[k] for k in sorted(tool_calls_acc)]
         next_msgs = list(messages)
-        next_msgs.append({"role": "assistant", "content": "", "tool_calls": ordered})
+        next_msgs.append({"role": "assistant", "content": "".join(emitted_text), "tool_calls": ordered})
         for idx, tc in enumerate(ordered):
             t_id = tc.get("id") or f"call_{depth}_{idx}"
             t_name = (tc.get("function") or {}).get("name") or ""
@@ -6170,13 +6409,29 @@ def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_d
                 "content": str(t_res),
             })
         yield ""
-        yield from _stream_cloud_with_tools(
+        followup_got_text = False
+        for follow_tok in _stream_cloud_with_tools(
             next_msgs,
             fast=fast,
             tools=tools,
             depth=depth + 1,
             max_depth=max_depth,
-        )
+        ):
+            if follow_tok.strip():
+                followup_got_text = True
+            yield follow_tok
+        if not followup_got_text and not "".join(emitted_text).strip():
+            # Guarantee a spoken/visible answer after executing tools even if tool continuation stalled.
+            for final_ev in cloud_ai.stream_chat_events(
+                next_msgs,
+                fast=fast,
+                max_tokens=max_toks,
+                tools=None,
+                tool_continuation=True,
+            ):
+                ft = final_ev.get("token")
+                if isinstance(ft, str) and ft:
+                    yield ft
 
 
 def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
@@ -6198,10 +6453,14 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
         _turn_ctx.stream_mood_depth = _prev_stream_mood_depth
 
     # ── Real-Time Web Search Context Injection ──
-    if last_user and needs_web(last_user):
+    explicit_web_voice = bool(
+        voice_mode
+        and any(k in last_user.lower() for k in ("search", "google", "latest news", "weather in", "current price", "stock price"))
+    )
+    if last_user and ((not voice_mode and needs_web(last_user)) or explicit_web_voice):
         clean_q = clean_search_query(last_user)
         try:
-            ctx = web_context_block(clean_q, n=6)
+            ctx = web_context_block(clean_q, n=3 if voice_mode else 6)
             if ctx:
                 sys_prompt += (
                     f"\n\n[LIVE SEARCH RESULTS FOR '{clean_q}']:\n{ctx}\n"
@@ -6231,10 +6490,11 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             chosen = resolve_auto_model(last_user)
 
     all_tools = _active_tools_schema()
+    turn_tools = _voice_tools_schema(last_user, all_tools) if voice_mode else all_tools
 
     if chosen == "kalki-cloud":
         try:
-            yield from _stream_cloud_with_tools(msgs, fast=voice_mode, tools=all_tools)
+            yield from _stream_cloud_with_tools(msgs, fast=voice_mode, tools=turn_tools)
             return
         except cloud_ai.QuotaExceededError:
             raise
@@ -6325,7 +6585,7 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
                 gemini_model,
                 msgs,
                 disable_thinking=voice_mode,
-                tools=all_tools,
+                tools=turn_tools,
                 timeout=20,
             ):
                 got_any = True
@@ -6336,12 +6596,12 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             auth_failed = e_gem_http.code in (401, 403)
             log(f"[GeminiStream] Model {gemini_model} HTTP {e_gem_http.code}: {e_gem_http}. Falling back...")
             if auth_failed:
-                mark_provider_failed("gemini")
+                mark_provider_failed("gemini", e_gem_http)
         except Exception as e_gem:
             auth_failed = "401" in str(e_gem) or "403" in str(e_gem) or "UNAUTHENTICATED" in str(e_gem)
             log(f"[GeminiStream] Model {gemini_model} failed: {e_gem}. Falling back...")
             if auth_failed or not is_savage_ctx:
-                mark_provider_failed("gemini")
+                mark_provider_failed("gemini", e_gem if auth_failed else None)
 
         if is_savage_ctx and not auth_failed:
             try:
@@ -6398,13 +6658,13 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             chosen,
             msgs,
             disable_thinking=(voice_mode and ("qwen" in chosen.lower() or chosen.startswith("gemini"))),
-            tools=all_tools,
+            tools=turn_tools,
             timeout=45,
         )
     except Exception as e:
         log(f"Cloud stream failed for {chosen}: {e}")
         provider_name = "gemini" if chosen.startswith("gemini") else "openai" if chosen.startswith("gpt") else "anthropic" if chosen.startswith("claude") else "groq"
-        mark_provider_failed(provider_name)
+        mark_provider_failed(provider_name, e)
         tried = set(_tried or ()) | {provider_name}
         has_gemini = bool(getattr(config, "GEMINI_API_KEY", "") and not getattr(config, "GEMINI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("gemini")
         has_openai = bool(getattr(config, "OPENAI_API_KEY", "") and not getattr(config, "OPENAI_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("openai")
@@ -6794,9 +7054,10 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
     tool_policy.reset()
     _take_tool_cards()
     raw_messages = body.get("messages") or []
-    if body.get("threadId"):
-        threads.set_active(str(body["threadId"]))
-    non_system = [m for m in raw_messages if m.get("role") != "system"]
+    req_thread_id = str(body.get("threadId") or "").strip() or None
+    if req_thread_id:
+        threads.set_active(req_thread_id)
+    non_system = [m for m in raw_messages if m.get("role") != "system" and str(m.get("content") or "").strip()]
     extra_sys = [
         str(m.get("content") or "").strip()
         for m in raw_messages if m.get("role") == "system" and m.get("content")
@@ -6806,13 +7067,13 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
     _prev_extra_sys = getattr(_turn_ctx, "extra_system", "")
     try:
         if body.get("voiceMode"):
-            # Retain recent turn context when caller sends only the latest spoken turn.
+            # Retain recent turn context from the active thread when caller sends only the latest spoken turn.
             if len(non_system) <= 1:
-                hist = _shared_context()
+                hist = _shared_context(limit=12, thread_id=req_thread_id)
                 if hist:
                     tail = non_system[-1] if non_system else None
-                    prior = hist[:-1] if (tail and hist and hist[-1].get("role") == "user" and hist[-1].get("content") == tail.get("content")) else hist
-                    non_system = list(prior) + ([tail] if tail else [])
+                    prior = hist[:-1] if (tail and hist and hist[-1].get("role") == "user" and str(hist[-1].get("content") or "").strip() == str(tail.get("content") or "").strip()) else hist
+                    non_system = [m for m in prior if str(m.get("content") or "").strip()] + ([tail] if tail else [])
             _turn_ctx.voice_mode = True
             _turn_ctx.voice_style = voice_turn.VOICE_STYLE
             _turn_ctx.extra_system = "\n\n".join(extra_sys)
@@ -6845,8 +7106,8 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
                 break
 
         def _record_exchange(reply_text):
-            if shared_source:
-                _share_exchange(user_text, reply_text, shared_source)
+            if shared_source and str(reply_text or "").strip():
+                _share_exchange(user_text, reply_text, shared_source, thread_id=req_thread_id)
 
         wants_research = research.is_research_request(user_text) and not body.get("voiceMode")
         handled, local_reply = (False, None) if wants_research else handle_local(user_text)
@@ -6878,9 +7139,12 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
                     return {"ok": False, "error": str(e)}, 200
 
                 full_reply = []
+                emitted_cards = 0
 
                 def _flush_cards():
+                    nonlocal emitted_cards
                     for card in _take_tool_cards():
+                        emitted_cards += 1
                         emit({"tool": card})
 
                 _flush_cards()
@@ -6924,18 +7188,27 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
                     close_fn()
 
             raw_reply_str = "".join(full_reply)
+            if not raw_reply_str.strip():
+                if emitted_cards > 0:
+                    raw_reply_str = "Done, I've updated that for you."
+                    emit({"token": raw_reply_str})
+                else:
+                    return {"ok": False, "error": "KALKI didn't get a complete response — please try again."}, 200
             reply_str = maybe_add_joke_offer(user_text, raw_reply_str)
             if len(reply_str) > len(raw_reply_str):
                 emit({"token": reply_str[len(raw_reply_str):]})
             spoken_reply = _apply_reply_actions(reply_str)
+            final_reply = (spoken_reply or reply_str).strip()
+            if not final_reply:
+                return {"ok": False, "error": "KALKI didn't get a complete response — please try again."}, 200
             if not client_speech:
                 if wants_research:
                     speak(f"Here's my research on {research.topic_of(user_text)}. The sources are listed under the answer.")
                 else:
-                    speak(spoken_reply or reply_str, preloaded_first=preloaded_first, first_chunk=first_chunk)
-            append_history(user_text, spoken_reply or reply_str)
-            _record_exchange(spoken_reply or reply_str)
-            _remember_from_turn(user_text, reply_str)
+                    speak(final_reply, preloaded_first=preloaded_first, first_chunk=first_chunk)
+            append_history(user_text, final_reply)
+            _record_exchange(final_reply)
+            _remember_from_turn(user_text, final_reply)
 
             latency = (time.time() - start_time) * 1000
             try:

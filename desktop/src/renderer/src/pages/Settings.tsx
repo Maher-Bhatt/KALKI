@@ -963,12 +963,12 @@ export function SettingsPage() {
                   }}
                 />
               </Row>
-              <Searchable keywords="scene scenes theme themes backdrop background wallpaper premium campfire neon synthwave aurora northern lights space sakura">
+              <Searchable keywords="scene scenes live animated theme themes backdrop background wallpaper premium campfire neon synthwave rain midnight golden amber aurora northern lights space sakura ocean bioluminescent matrix cyber volcano forge blizzard frost snow pookie pink cute hearts kawaii">
                 <div className="kl-set-row rule-b py-4">
                   <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                     <div>
-                      <div className="text-[13.5px] text-text">Scene</div>
-                      <div className="mt-0.5 text-[12px] leading-5 text-mut">An illustrated, animated backdrop behind the whole app, with glass panels and its own accent. Pro includes 2 scenes; Ultra includes all 5.</div>
+                      <div className="text-[13.5px] text-text">Live Scenes</div>
+                      <div className="mt-0.5 text-[12px] leading-5 text-mut">Illustrated, GPU-light animated backdrops behind the app, with frosted glass panels and matching accents. Free includes Campfire; Pro adds 4 more, including Pookie Pink; Ultra unlocks all 12.</div>
                     </div>
                     {prefs.scene && sceneAllowed(prefs.scene, plan) && (
                       <span className="text-[11.5px] text-mut">Scenes use dark mode and their own accent while on.</span>
@@ -1015,7 +1015,7 @@ export function SettingsPage() {
                 title="Dark palette"
                 hint={prefs.theme === 'light'
                   ? 'Palettes change the dark theme. Switch to Dark or System to see them.'
-                  : 'The surfaces behind everything in dark mode. Extra palettes come with Pro; Ultra adds True black and Aurora.'}
+                  : 'Surface palettes for dark mode. Free includes Graphite and Rose Quartz; Pro unlocks 8; Ultra unlocks all 13, including True black and Neon Nocturne.'}
               >
                 <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Dark palette">
                   {PALETTES.map((pal) => {

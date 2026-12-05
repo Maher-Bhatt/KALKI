@@ -37,12 +37,12 @@ class TestBeta5Upgrades(unittest.TestCase):
                 "canopylabs/orpheus-v1-english",
                 "whisper-large-v3-turbo",
                 "meta-llama/llama-prompt-guard-2-86m",
-                "qwen/qwen3.8-27b",
+                "qwen/qwen3-32b",
                 "openai/gpt-oss-120b",
                 "openai/gpt-oss-20b",
             ]
             self.assertEqual(server._pick_groq_model(fast=True), "openai/gpt-oss-20b")
-            self.assertEqual(server._pick_groq_model(fast=False), "qwen/qwen3.8-27b")
+            self.assertEqual(server._pick_groq_model(fast=False), "qwen/qwen3-32b")
         finally:
             server.AVAILABLE_GROQ_MODELS = orig_models
 

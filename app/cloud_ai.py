@@ -202,8 +202,9 @@ def stream_chat_events(
     req = urllib.request.Request(f"{url}/api/desktop/ai/chat", data=payload, headers=_headers(token), method="POST")
 
     answered = False
+    http_timeout = 18 if fast else 32
     try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
+        with urllib.request.urlopen(req, timeout=http_timeout) as resp:
             for raw_line in resp:
                 line = raw_line.decode("utf-8", "replace").strip()
                 if not line.startswith("data:"):
@@ -268,7 +269,7 @@ def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "") -> str:
     payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(f"{url}/api/desktop/ai/transcribe", data=payload, headers=_headers(token), method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=35) as resp:
+        with urllib.request.urlopen(req, timeout=14) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return str(data.get("text") or "").strip()
     except urllib.error.HTTPError as exc:

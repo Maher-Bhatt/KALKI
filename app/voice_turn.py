@@ -28,9 +28,12 @@ import config
 
 Result = Tuple[Dict[str, Any], int]
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
-VOICE_STYLE = ("This is a spoken conversation in KALKI's voice mode. Reply the way a real human talks: "
-               "crisp natural sentences (usually one to three), no bullet lists, no markdown symbols, no code blocks unless asked, "
-               "and zero robotic customer-service phrasing. Match the active persona and language swagger effortlessly.")
+VOICE_STYLE = (
+    "This is a live spoken conversation in KALKI's voice mode. Talk naturally like a close human companion: "
+    "answer directly in 1 to 2 crisp sentences (about 15 to 45 words total unless the user explicitly asks for a deep dive). "
+    "Never use markdown symbols, bullet lists, or code blocks unless asked, never add filler intros/outros or unrequested extra tips, "
+    "and follow the conversation history seamlessly without repeating yourself."
+)
 
 _build_tts_file: Optional[Callable[[str], Tuple[str, str]]] = None
 _build_tts_bytes: Optional[Callable[[str], Tuple[bytes, str, str]]] = None
@@ -109,7 +112,7 @@ def _whisper(url: str, key: str, model: str, wav: bytes, prompt: str = "", langu
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Authorization": f"Bearer {key}", "Content-Type": ctype,
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KALKI"})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=12) as r:
         return str(json.loads(r.read().decode("utf-8")).get("text", "")).strip()
 
 
@@ -166,6 +169,7 @@ def speech_audio_bytes(text: str) -> Tuple[Optional[bytes], str, str, str]:
             data, mime, provider = _build_tts_bytes(clean)
             return data, mime, provider, ""
         except Exception as e:
+            _log(f"voice TTS bytes failed: {e}")
             return None, "audio/mpeg", "", str(e)
     if not _build_tts_file:
         return None, "audio/mpeg", "", "Speech isn't set up."

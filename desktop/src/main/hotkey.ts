@@ -5,10 +5,35 @@
  * Left and right click can't be the talk button: they'd fire on every click.
  */
 import { createRequire } from 'node:module'
-import { uIOhook, UiohookKey, type UiohookKeyboardEvent, type UiohookMouseEvent } from 'uiohook-napi'
+import type { UiohookKeyboardEvent, UiohookMouseEvent } from 'uiohook-napi'
+import { UiohookKey } from './uiohookKeys.ts'
 import type { TalkKey } from './prefs'
 
 const _require = createRequire(import.meta.url)
+
+type HookApi = typeof import('uiohook-napi')['uIOhook']
+let hookApi: HookApi | null | undefined
+let hookLoadError = ''
+/**
+ * The native keyboard/mouse hook, loaded on first use. Windows Smart App Control or a WDAC
+ * policy can refuse to load an unsigned .node file; then KALKI keeps running without the
+ * global hold-to-talk key instead of crashing at startup.
+ */
+function loadHook(): HookApi | null {
+  if (hookApi !== undefined) return hookApi
+  try {
+    hookApi = (_require('uiohook-napi') as typeof import('uiohook-napi')).uIOhook
+  } catch (error) {
+    hookApi = null
+    hookLoadError = error instanceof Error ? error.message : String(error)
+    console.error('[kalki] global hotkey blocked or missing:', hookLoadError)
+  }
+  return hookApi
+}
+export function hotkeyBlockedReason(): string {
+  loadHook()
+  return hookLoadError
+}
 
 const KEY_NAMES = new Map<number, string>(Object.entries(UiohookKey).map(([name, code]) => [code as number, name]))
 const MOUSE_NAMES: Record<number, string> = { 3: 'Middle mouse', 4: 'Mouse 4', 5: 'Mouse 5' }
@@ -253,6 +278,12 @@ function ensureWin32Poll(): void {
 export function startHotkey(handlers: { down: Handler; up: Handler }): void {
   onDown = handlers.down
   onUp = handlers.up
+  const uIOhook = loadHook()
+  if (!uIOhook) {
+    // Hook blocked (e.g. Smart App Control): fall back to the Win32 key poll if it loads.
+    ensureWin32Poll()
+    return
+  }
   if (started) return
   uIOhook.on('keydown', (e: UiohookKeyboardEvent) => {
     if (e.keycode === UiohookKey.Escape && capture) {
@@ -354,7 +385,7 @@ export function stopHotkey(): void {
     down = false
     onUp()
   }
-  if (started) uIOhook.stop()
+  if (started) loadHook()?.stop()
   started = false
 }
 
@@ -364,6 +395,7 @@ export function hotkeyAvailable(): boolean {
 
 export interface HookDiagnostics {
   uiohookStarted: boolean
+  uiohookBlocked: string
   win32FallbackActive: boolean
   boundKey: TalkKey | null
   uipiBlocked: boolean
@@ -376,6 +408,7 @@ export function getHookDiagnostics(): HookDiagnostics {
   uipiBlocked = checkForegroundUipi()
   return {
     uiohookStarted: started,
+    uiohookBlocked: hookLoadError,
     win32FallbackActive: Boolean(getWinApi() && talkKeyToVk(key) !== null),
     boundKey: key,
     uipiBlocked,

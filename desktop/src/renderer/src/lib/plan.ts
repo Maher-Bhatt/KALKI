@@ -14,13 +14,43 @@ import { featuresOf, hasPlan, nextPlan, PLAN_LABEL, resolvePlan, type Plan } fro
 export type { Plan } from '../../../shared/entitlement'
 export { hasPlan, nextPlan, PLAN_LABEL, featuresOf } from '../../../shared/entitlement'
 
+export interface BillingPaymentRow {
+  id: string
+  status: 'paid' | 'failed' | 'pending' | 'other'
+  amount: number
+  currency: string
+  paidAt: number | null
+  periodStart: number | null
+  periodEnd: number | null
+  paymentId: string
+}
+
+export interface PlanBillingDetails {
+  plan: Plan
+  period: 'monthly' | 'yearly'
+  status: string
+  until: number
+  provider?: 'razorpay' | 'manual'
+  subscriptionId?: string
+  startedAt?: number | null
+  currentPeriodStart?: number | null
+  chargeAt?: number | null
+  paidCycles?: number
+  monthsPaid?: number
+  totalCycles?: number | null
+  currency?: 'INR' | 'USD'
+  planAmount?: number
+  totalPaid?: number
+  payments?: BillingPaymentRow[]
+}
+
 export interface PlanStatus {
   plan?: Plan
   planSource?: 'cloud' | 'local'
   signedIn?: boolean
-  limits?: { dailyMessages?: number; dailyVoiceTurns?: number }
-  usage?: { messagesToday?: number; voiceToday?: number; resetsAt?: string }
-  billing?: { plan: Plan; period: 'monthly' | 'yearly'; status: string; until: number } | null
+  limits?: { dailyMessages?: number; dailyVoiceTurns?: number; dailyTokens?: number }
+  usage?: { messagesToday?: number; voiceToday?: number; tokensToday?: number; resetsAt?: string }
+  billing?: PlanBillingDetails | null
 }
 
 interface PlanStore {

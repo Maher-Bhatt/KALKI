@@ -1,5 +1,5 @@
 /** Accent colour presets, palettes and the code that applies the chosen appearance to a window. */
-import { effectivePalette, effectiveScene, resolveMode } from '../../../shared/theme'
+import { effectivePalette, effectiveScene, resolveMode, sceneAppliesToWindow } from '../../../shared/theme'
 
 export const ACCENTS: Array<{ id: string; name: string; hex: string }> = [
   { id: '', name: 'Golden hour', hex: '#f0a24f' },
@@ -54,9 +54,9 @@ const systemDark = (): boolean => window.matchMedia?.('(prefers-color-scheme: da
 export function applyTheme(p: ThemeInput, plan: unknown = 'free'): void {
   last = { p, plan }
   const root = document.documentElement
-  // Scenes are dark art and only dress the main window (overlays stay as they are).
+  // Main renders the SVG scene backdrop; Notch shares `data-scene` so its shell, glow and accent match live.
   const win = new URLSearchParams(location.search).get('win') ?? 'main'
-  const scene = win === 'main' ? effectiveScene(p.scene, plan) : ''
+  const scene = sceneAppliesToWindow(win) ? effectiveScene(p.scene, plan) : ''
   const mode = scene ? 'dark' : resolveMode(p.theme, systemDark())
   root.dataset.theme = mode
   if (scene) root.dataset.scene = scene

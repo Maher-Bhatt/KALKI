@@ -205,6 +205,7 @@ class TestBeta4Fixes(unittest.TestCase):
 
             # Both Gemini and Groq failing must stop cleanly after max 1 fallback (never recurse/segfault).
             server._PROVIDER_FAILURES.clear()
+            server._PROVIDER_DEAD.clear()  # a rejected key is otherwise skipped for hours
             calls["gemini"] = 0
             calls["groq"] = 0
             fail_groq = True
