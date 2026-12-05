@@ -253,6 +253,19 @@ class TestStreamingThreadIsolation(unittest.TestCase):
 
 
 class TestWebSockets(unittest.TestCase):
+    @staticmethod
+    def recv(ws, *types, limit=60):
+        """The next frame of one of `types`. Other tests' background threads (beat, undo offers,
+        screen-capture notes, status pushes) publish on the same bus, so unrelated frames can land
+        first; skipping them is what stopped these tests flaking in the full run."""
+        seen = []
+        for _ in range(limit):
+            frame = ws.receive_json()
+            if frame.get("type") in types:
+                return frame
+            seen.append(frame.get("type"))
+        raise AssertionError(f"no {types} frame; got {seen}")
+
     def test_ws_events_auth_initial_status_and_live_push(self):
         client = make_client()
         ws_base = f"ws://127.0.0.1:{PORT}"
@@ -273,17 +286,11 @@ class TestWebSockets(unittest.TestCase):
                 pass
 
         with client.websocket_connect(f"{ws_base}/ws/events?token={TOKEN}") as ws:
-            first = ws.receive_json()
-            self.assertEqual(first["type"], "status")
+            first = self.recv(ws, "status")
             self.assertTrue(first["data"]["ok"])
 
-            # Periodic "status" pushes may interleave with other events at any time.
             def next_event(kind):
-                for _ in range(20):
-                    ev = ws.receive_json()
-                    if ev["type"] != "status" or kind == "status":
-                        return ev
-                self.fail(f"no {kind} event arrived")
+                return self.recv(ws, kind)
 
             ws.send_json({"type": "ping"})
             pong = next_event("pong")
@@ -311,17 +318,13 @@ class TestWebSockets(unittest.TestCase):
             server.STATE["wake_pending"] = True
         try:
             with client.websocket_connect(f"{ws_base}/ws/events?token={TOKEN}") as ws:
-                first = ws.receive_json()
+                first = self.recv(ws, "status")
                 self.assertTrue(first["data"]["wakeRequested"])
                 self.assertTrue(server.STATE["frontend_hidden"])
                 self.assertTrue(server.STATE["wake_pending"])
                 ws.send_json({"type": "ack_wake"})
                 ws.send_json({"type": "ping"})
-                pong = ws.receive_json()
-                for _ in range(5):
-                    if pong.get("type") == "pong":
-                        break
-                    pong = ws.receive_json()
+                pong = self.recv(ws, "pong")
                 self.assertEqual(pong["type"], "pong")
                 self.assertFalse(server.STATE["wake_pending"])
         finally:
@@ -344,16 +347,15 @@ class TestWebSockets(unittest.TestCase):
                 closed.set()
 
         with mock.patch.object(server, "ask_ai_stream", side_effect=blocking_stream), \
-                mock.patch.object(server, "speak", return_value=True):
+                mock.patch.object(server, "speak", return_value=True), \
+                mock.patch.object(server.config, "JOKE_OFFERS_ENABLED", False, create=True):
             with client.websocket_connect(f"{ws_base}/ws/voice?token={TOKEN}") as ws:
-                ready = ws.receive_json()
-                self.assertEqual(ready["type"], "ready")
+                self.recv(ws, "ready")
                 ws.send_json({"type": "turn", "text": "tell me a long story", "clientSpeech": True})
-                tok = ws.receive_json()
+                tok = self.recv(ws, "token", "error")
                 self.assertEqual(tok["type"], "token")
                 ws.send_json({"type": "stop"})
-                stopped = ws.receive_json()
-                self.assertEqual(stopped["type"], "stopped")
+                stopped = self.recv(ws, "stopped")
                 self.assertTrue(stopped["data"]["ok"])
                 second_step.set()
         self.assertTrue(closed.wait(timeout=2.0))
@@ -374,8 +376,7 @@ class TestWebSockets(unittest.TestCase):
                 mock.patch.object(server, "speak", return_value=True), \
                 mock.patch.object(server.config, "JOKE_OFFERS_ENABLED", False, create=True):
             with client.websocket_connect(f"{ws_base}/ws/voice?token={TOKEN}") as ws:
-                ready = ws.receive_json()
-                self.assertEqual(ready["type"], "ready")
+                self.recv(ws, "ready")
 
                 ws.send_json({"type": "turn", "text": "say hi quickly", "clientSpeech": True})
                 frames = []
@@ -391,8 +392,7 @@ class TestWebSockets(unittest.TestCase):
                 self.assertEqual(frames[-1]["type"], "done")
 
                 ws.send_json({"type": "stop"})
-                stopped = ws.receive_json()
-                self.assertEqual(stopped["type"], "stopped")
+                stopped = self.recv(ws, "stopped")
                 self.assertTrue(stopped["data"]["ok"])
 
 
