@@ -166,3 +166,21 @@ export function parseChoice(body: unknown): { plan: PaidPlan; period: Period } |
   const v = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   return isPaidPlan(v.plan) && isPeriod(v.period) ? { plan: v.plan, period: v.period } : null;
 }
+
+/** Every subscription invoice on the merchant account, newest first (admin only). Up to `max`. */
+export async function listAccountInvoices(cfg: RazorpayConfig, max = 500): Promise<RazorpayInvoice[]> {
+  const out: RazorpayInvoice[] = [];
+  for (let skip = 0; skip < max; skip += 100) {
+    const data = await call<{ items?: RazorpayInvoice[] }>(cfg, "GET", `/invoices?count=100&skip=${skip}`);
+    const items = data.items ?? [];
+    out.push(...items.filter((i) => i.subscription_id));
+    if (items.length < 100) break;
+  }
+  return out.sort((a, b) => (b.date ?? 0) - (a.date ?? 0));
+}
+
+/** One invoice by id, with no ownership check: for the admin console only. */
+export async function invoiceById(cfg: RazorpayConfig, invoiceId: string): Promise<RazorpayInvoice | null> {
+  if (!/^inv_[A-Za-z0-9]+$/.test(invoiceId)) return null;
+  return call<RazorpayInvoice>(cfg, "GET", `/invoices/${invoiceId}`).catch(() => null);
+}
