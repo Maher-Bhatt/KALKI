@@ -2257,10 +2257,17 @@ export function SystemPage() {
                       ) : (
                         <>
                           <div className="flex items-center gap-2 text-[12.5px] font-medium text-text">
-                            {linkReport.risk === 'high' || linkReport.risk === 'critical'
+                            {/* The server answers safe / caution / unsafe / unknown (couldn't check). */}
+                            {linkReport.risk === 'unsafe'
                               ? <AlertTriangle size={14} className="text-dng" />
-                              : <Lock size={14} className="text-ok" />}
-                            <span className="font-mono text-[11px] uppercase">Risk: {linkReport.risk || 'checked'}</span>
+                              : linkReport.risk === 'caution'
+                                ? <AlertTriangle size={14} className="text-warn" />
+                                : linkReport.risk === 'unknown'
+                                  ? <AlertTriangle size={14} className="text-mut" />
+                                  : <Lock size={14} className="text-ok" />}
+                            <span className="font-mono text-[11px] uppercase">
+                              {({ safe: 'No problems found', caution: 'Be careful', unsafe: 'Unsafe', unknown: "Couldn't check" } as Record<string, string>)[linkReport.risk || ''] || 'Checked'}
+                            </span>
                             <span className="text-t2">· {linkReport.summary}</span>
                           </div>
                           {!!linkReport.findings?.length && (

@@ -66,9 +66,13 @@ from typing import Optional, Dict, Any, List, Tuple
 def _norm_url(url: str) -> str:
     """Normalize a target URL string, ensuring an https:// prefix."""
     url = url.strip().rstrip("/")
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
-    return url
+    m = re.match(r"(?i)^(https?)://", url)
+    if m:
+        # Lower-case the scheme ("HTTPS://" from a pasted or spoken link) so urlparse finds the host.
+        return m.group(1).lower() + url[m.end() - 3:]
+    if "://" in url:
+        return url  # another scheme (ftp:, file:); callers reject it on the hostname check
+    return "https://" + url
 
 
 def _ctx_secure() -> ssl.SSLContext:
@@ -654,27 +658,62 @@ def check_link_safety(url: str) -> Dict[str, Any]:
     if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host):
         findings.append(_finding("MEDIUM", "Raw IP URL", "Link points directly to an IP address rather than a verified domain.", "Avoid entering credentials on raw IP links."))
     if host.count(".") >= 4:
-        findings.append(_finding("MEDIUM", "Deep subdomain chain", f"Hostname has {host.count('.') + 1} labels — often used to disguise the real root domain.", "Check the rightmost domain before trusting."))
+        # Weak signal on its own (CDNs and clouds use long hostnames), so a note, not a warning.
+        findings.append(_finding("LOW", "Deep subdomain chain", f"Hostname has {host.count('.') + 1} labels — often used to disguise the real root domain.", "Check the rightmost domain before trusting."))
 
     tls_findings = check_tls(host, port=parsed.port or 443)
     hdr_res = check_headers(normalized) if parsed.scheme == "https" else ([], None, None)
     hdr_findings = hdr_res[0] if isinstance(hdr_res, tuple) else hdr_res
-    findings.extend(tls_findings)
-    findings.extend(hdr_findings)
+
+    # A link check answers "is it safe for me to open this?", not "is this site perfectly
+    # hardened?". Missing security headers, a certificate that renews soon (big sites rotate
+    # short-lived certificates all the time) and cookie flags are notes for the site's owner:
+    # they stay in the report as INFO but never make a link "unsafe" or "caution".
+    scan_errors: List[str] = []
+    for f in list(tls_findings) + list(hdr_findings):
+        title = str(f.get("title") or "")
+        if title in _LINK_SCAN_ERRORS:
+            scan_errors.append(title)
+            findings.append({**f, "severity": "INFO", "kind": "scan_error"})
+        elif title in _VISITOR_RISK_TITLES:
+            findings.append({**f, "kind": "visitor_risk"})
+        else:
+            findings.append({**f, "severity": "INFO", "kind": "site_owner_note"})
 
     severities = [f.get("severity", "INFO") for f in findings]
     if any(s in ("CRITICAL", "HIGH") for s in severities):
         risk = "unsafe"
     elif any(s == "MEDIUM" for s in severities):
         risk = "caution"
+    elif len(scan_errors) >= 2:
+        # Couldn't reach it at all: that's "unknown", never a threat.
+        risk = "unknown"
     else:
         risk = "safe"
 
+    findings.sort(key=lambda f: SEV_ORDER.get(f.get("severity", "INFO"), 9))
+    if risk == "unknown":
+        summary = f"{host}: couldn't check this site right now (it may block automated checks)."
+    elif risk == "safe":
+        summary = f"{host}: looks safe (valid TLS & HTTPS)."
+    else:
+        summary = f"{host}: {risk.upper()} ({sum(1 for s in severities if s != 'INFO')} issues)"
     return {
         "ok": True,
         "url": normalized,
         "host": host,
         "risk": risk,
+        "scanError": bool(scan_errors),
         "findings": findings[:8],
-        "summary": f"{host}: {risk.upper()} ({len(findings)} notes)" if findings else f"{host}: looks safe (valid TLS & HTTPS).",
+        "summary": summary,
     }
+
+
+# Findings that mean the visitor is at risk right now (kept at their severity in a link check).
+_VISITOR_RISK_TITLES = {
+    "Weak TLS protocol",
+    "TLS certificate expired",
+    "TLS certificate not trusted",
+}
+# Findings that only mean the check itself didn't get an answer.
+_LINK_SCAN_ERRORS = {"TLS check inconclusive", "Site unreachable over HTTPS"}

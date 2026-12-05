@@ -70,6 +70,14 @@ class TestBeta6VoiceAndOnboarding(unittest.TestCase):
             self.assertEqual(payload_pro["plan"], "pro")
             self.assertTrue(all(not v["locked"] for v in payload_pro["voices"]))
 
+    def test_ultra_keeps_pro_voices(self):
+        # v2.0 bug: Ultra was treated as "not Pro" and fell back to the Free voice.
+        with mock.patch.object(server.config, "ACCOUNT_PLAN", "ultra", create=True),                 mock.patch.object(server.config, "TTS_VOICE", "en-US-AvaMultilingualNeural", create=True):
+            self.assertEqual(server._resolve_tts_voice(), "en-US-AvaMultilingualNeural")
+            payload = server.tts_voices_payload()
+            self.assertEqual(payload["plan"], "ultra")
+            self.assertTrue(all(not v["locked"] for v in payload["voices"]))
+
     def test_emotion_prosody_inflection(self):
         with mock.patch.object(server.config, "TTS_EMOTIONS", True, create=True), \
                 mock.patch.object(server.config, "TTS_RATE", "+0%", create=True), \

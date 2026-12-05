@@ -1,0 +1,121 @@
+/**
+ * The one place the renderer learns the account's plan. Every screen (sidebar, profile footer,
+ * Plan page, Settings, Pets) reads usePlan(); none of them works out the plan on its own.
+ *
+ * Two server answers feed it: the account (/api/desktop/me, via the main process) and the plan
+ * status the local service reads from KALKI Cloud (/api/plan/status). Both come from the verified
+ * subscription on getkalki.xyz; resolvePlan picks the fresher one.
+ */
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import { kalki, type AccountState } from '@/lib/bridge'
+import { featuresOf, hasPlan, nextPlan, PLAN_LABEL, resolvePlan, type Plan } from '../../../shared/entitlement'
+
+export type { Plan } from '../../../shared/entitlement'
+export { hasPlan, nextPlan, PLAN_LABEL, featuresOf } from '../../../shared/entitlement'
+
+export interface PlanStatus {
+  plan?: Plan
+  planSource?: 'cloud' | 'local'
+  signedIn?: boolean
+  limits?: { dailyMessages?: number; dailyVoiceTurns?: number }
+  usage?: { messagesToday?: number; voiceToday?: number; resetsAt?: string }
+  billing?: { plan: Plan; period: 'monthly' | 'yearly'; status: string; until: number } | null
+}
+
+interface PlanStore {
+  account: AccountState
+  accountAt: number
+  status: PlanStatus | null
+  statusAt: number
+  error: string
+}
+
+const usePlanStore = create<PlanStore>(() => ({
+  account: { phase: 'checking' },
+  accountAt: 0,
+  status: null,
+  statusAt: 0,
+  error: '',
+}))
+
+let started = false
+let lastStatusFetch = 0
+
+/** Read /api/plan/status from the local service (it asks KALKI Cloud). Throttled to once per 20 s. */
+export async function refreshPlanStatus(force = false): Promise<void> {
+  const now = Date.now()
+  if (!force && now - lastStatusFetch < 20_000) return
+  lastStatusFetch = now
+  const r = await kalki().get<PlanStatus & { error?: string }>('/api/plan/status').catch(() => null)
+  if (r?.ok && r.data) usePlanStore.setState({ status: r.data, statusAt: Date.now(), error: '' })
+  else usePlanStore.setState({ error: r?.data?.error || "Couldn't load your plan." })
+}
+
+/** Start listening once for the whole window (called by the app shell). */
+export function usePlanSync(sidecarReady: boolean): void {
+  useEffect(() => {
+    if (started) return
+    started = true
+    const onAccount = (a: AccountState) => usePlanStore.setState({ account: a, accountAt: Date.now() })
+    void kalki().account.get().then(onAccount)
+    const off = kalki().account.onChange((a) => {
+      onAccount(a as AccountState)
+      void refreshPlanStatus(true)
+    })
+    const onFocus = () => {
+      void kalki().account.refresh?.()
+      void refreshPlanStatus()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => { started = false; off?.(); window.removeEventListener('focus', onFocus) }
+  }, [])
+
+  useEffect(() => {
+    if (!sidecarReady) return
+    void refreshPlanStatus(true)
+    const t = setInterval(() => void refreshPlanStatus(), 60_000)
+    return () => clearInterval(t)
+  }, [sidecarReady])
+}
+
+export interface PlanView {
+  plan: Plan
+  label: string
+  paid: boolean
+  next: Plan | null
+  signedIn: boolean
+  offline: boolean
+  account: AccountState
+  status: PlanStatus | null
+  error: string
+  has: (min: Plan) => boolean
+}
+
+export function usePlan(): PlanView {
+  const s = usePlanStore()
+  const user = s.account.phase === 'signedIn' ? s.account.user : null
+  const plan = user
+    ? resolvePlan({
+        account: user.profile?.plan,
+        accountAt: s.accountAt,
+        // Only a plan the cloud reported counts here; the local fallback is just the account plan again.
+        quota: s.status?.planSource === 'cloud' ? s.status.plan : undefined,
+        quotaAt: s.statusAt,
+      })
+    : 'free'
+  return {
+    plan,
+    label: PLAN_LABEL[plan],
+    paid: hasPlan(plan, 'pro'),
+    next: nextPlan(plan),
+    signedIn: !!user,
+    offline: s.account.phase === 'signedIn' && !!s.account.offline,
+    account: s.account,
+    status: s.status,
+    error: s.error,
+    has: (min: Plan) => hasPlan(plan, min),
+  }
+}
+
+export const planFeatures = (plan: Plan) => featuresOf(plan)
