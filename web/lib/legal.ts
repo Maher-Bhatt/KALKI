@@ -12,7 +12,7 @@ export const LEGAL = {
   /** Who sells it: the legal name on the Razorpay account (sole proprietor). */
   operator: process.env.KALKI_LEGAL_OPERATOR || "Maher Hardik Bhatt",
   site: "https://getkalki.xyz",
-  email: process.env.KALKI_LEGAL_EMAIL || "support@getkalki.xyz",
+  email: process.env.KALKI_LEGAL_EMAIL || "maherbhatt01@gmail.com",
   phone: process.env.KALKI_LEGAL_PHONE || "",
   /** Full postal address for the Contact page (Razorpay needs one). */
   address: process.env.KALKI_LEGAL_ADDRESS || "Gujarat, India",
@@ -28,6 +28,9 @@ export const LEGAL_PAGES = [
   { href: "/privacy", title: "Privacy Policy" },
   { href: "/terms", title: "Terms & Conditions" },
   { href: "/refunds", title: "Cancellation & Refunds" },
+  { href: "/subscription-terms", title: "Subscription Terms" },
+  { href: "/acceptable-use", title: "Acceptable Use" },
+  { href: "/cookies", title: "Cookie Policy" },
   { href: "/delivery", title: "Delivery Policy" },
   { href: "/contact", title: "Contact" },
 ] as const;

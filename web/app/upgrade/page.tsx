@@ -3,8 +3,11 @@ import { Suspense } from "react";
 import { UpgradeClient } from "./UpgradeClient";
 
 export const metadata: Metadata = {
-  title: "Plans · KALKI",
-  description: "KALKI is free on your PC. Pro and Ultra add more cloud AI, voice and sync each day.",
+  title: "Plans",
+  description: "KALKI is free on your PC. Pro and Ultra add more cloud AI and voice each day.",
+  // The desktop app links here; search engines should index /pricing instead.
+  alternates: { canonical: "/pricing" },
+  robots: { index: false, follow: true },
 };
 
 export default function UpgradePage() {

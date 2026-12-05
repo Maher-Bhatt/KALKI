@@ -146,6 +146,21 @@ async function refreshUser(): Promise<void> {
   }
 }
 
+let lastRefresh = 0
+
+/**
+ * Ask the account site again (plan, profile) when the app comes back to the front, so a plan
+ * bought or cancelled on getkalki.xyz shows up without a restart. At most once per minGapMs.
+ */
+export async function refreshAccount(minGapMs = 30_000): Promise<AccountState> {
+  if (!stored || state.phase === 'waiting') return state
+  const now = Date.now()
+  if (now - lastRefresh < minGapMs) return state
+  lastRefresh = now
+  await refreshUser()
+  return state
+}
+
 /** On start: restore a saved sign-in, if any. */
 export async function initAccount(): Promise<void> {
   stored = load()

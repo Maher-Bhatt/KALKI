@@ -33,7 +33,7 @@ export type Currency = "INR" | "USD";
 export const isCurrency = (v: unknown): v is Currency => v === "INR" || v === "USD";
 
 /**
- * Prices by currency. India pays in rupees (GST included, UPI or cards); everyone else pays in
+ * Prices by currency. India pays in rupees (UPI or cards; the shown price is the full charge); everyone else pays in
  * US dollars by card. Every plan has the same features everywhere; only the price differs.
  * Yearly is about two months free.
  */
@@ -47,25 +47,32 @@ export function currencyFor(country: string | null | undefined): Currency {
   return !country || country.toUpperCase() === "IN" ? "INR" : "USD";
 }
 
+/**
+ * What each plan includes. Only what the server or the app actually enforces goes here (v2.1
+ * audit: "screen understanding", "sync" and "best models first" were listed as Pro/Ultra extras
+ * but every plan had them, so they were removed). Free users still get screen understanding,
+ * research and sync, within their daily limits.
+ */
 export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: string[] }> = {
   free: {
     name: "Free",
     tagline: "Everything on your PC, plus a daily taste of the cloud.",
     features: [
-      "Notch, Bolt, music control, timers, screen time",
+      "Notch, Bolt, music control, timers, screen time and Shield",
       "Offline voice commands in English, Hinglish and Hindi",
       "40 AI messages and 20 voice turns a day",
-      "Free neural voices",
+      "Screen understanding, research and sync within those limits",
+      "KALKI's signature neural voice",
     ],
   },
   pro: {
     name: "Pro",
     tagline: "For everyday use.",
     features: [
-      "400 AI messages and 200 voice turns a day",
-      "Screen understanding and research mode",
-      "Chats and memories synced across your PCs",
-      "Premium voices",
+      "400 AI messages and 200 voice turns a day, ten times Free",
+      "1 million AI tokens a day for long chats and research",
+      "Every premium neural voice",
+      "Everything in Free",
     ],
   },
   ultra: {
@@ -73,9 +80,8 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     tagline: "For people who live in KALKI all day.",
     features: [
       "1,500 AI messages and 800 voice turns a day",
-      "The most capable models first",
+      "4 million AI tokens a day",
       "Everything in Pro",
-      "New features before everyone else",
     ],
   },
 };

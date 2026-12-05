@@ -171,7 +171,7 @@ export interface AccountProfile {
   stylePreset?: string
   behaviorNotes?: string
   proactive?: boolean
-  plan?: 'free' | 'pro'
+  plan?: 'free' | 'pro' | 'ultra'
 }
 
 export interface AccountUser { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: AccountProfile }
@@ -294,6 +294,8 @@ interface KalkiBridge {
     cancel(): Promise<boolean>
     signOut(): Promise<boolean>
     sync(): Promise<AccountProfile | null>
+    /** Ask the account site again (throttled); a new plan arrives through onChange. */
+    refresh?(): Promise<AccountState>
   }
   sync: {
     get(): Promise<SyncState>

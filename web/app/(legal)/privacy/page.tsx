@@ -3,7 +3,7 @@ import { LEGAL } from "@/lib/legal";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy · KALKI",
+  title: "Privacy Policy",
   description: "What KALKI keeps on your PC, what goes to the cloud, and the choices you have.",
 };
 

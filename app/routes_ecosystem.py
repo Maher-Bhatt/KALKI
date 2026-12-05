@@ -530,13 +530,16 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         plan = plan if plan in ("pro", "ultra") else "free"
         cloud = await anyio.to_thread.run_sync(cloud_ai.usage) if cloud_ai.configured() else {}
         quota = cloud.get("quota") if isinstance(cloud, dict) else None
+        plan_source = "local"
         if isinstance(quota, dict) and quota.get("plan") in ("free", "pro", "ultra"):
             plan = quota["plan"]
+            plan_source = "cloud"
         defaults = {"free": (40, 20), "pro": (400, 200), "ultra": (1500, 800)}[plan]
         q = quota if isinstance(quota, dict) else {}
         return JSONResponse({
             "ok": True,
             "plan": plan,
+            "planSource": plan_source,
             "signedIn": cloud_ai.configured(),
             "limits": {
                 "dailyMessages": int(q.get("messagesLimit") or defaults[0]),
