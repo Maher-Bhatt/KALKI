@@ -36,6 +36,13 @@ def deps(app):
 
 
 class Music(unittest.TestCase):
+    def setUp(self):
+        # Never touch the real Windows media session: nothing loaded, and no real play/UIA clicks.
+        for name, value in (("now_playing_json", {}), ("play", "Played."), ("uia_play_app", False)):
+            p = mock.patch.object(server.media_mod, name, return_value=value, create=True)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_without_spotify_apple_music_plays(self):
         d = deps("apple_music")
         for text in ("play some music", "play music", "play a song", "resume"):
@@ -51,9 +58,14 @@ class Music(unittest.TestCase):
     def test_choosing_the_app(self):
         with mock.patch.object(server.spotify_mod, "is_configured", return_value=False), \
                 mock.patch.object(server, "apple_music_installed", return_value=True):
-            for choice, expected in (("auto", "apple_music"), ("youtube", "youtube"), ("spotify", "apple_music")):
-                with mock.patch.object(server.config, "MUSIC_APP", choice, create=True):
+            # Auto never picks Apple Music just because it's installed: it kept opening with nothing playing.
+            for choice, expected in (("auto", "youtube"), ("youtube", "youtube"), ("spotify", "youtube"),
+                                     ("apple_music", "apple_music")):
+                with mock.patch.object(server.config, "MUSIC_APP", choice, create=True),                         mock.patch.object(server, "_apple_autoplay_failed_at", 0.0):
                     self.assertEqual(server.music_app(), expected, choice)
+            # Chosen, but it just failed to start playing: don't reopen it for a while.
+            with mock.patch.object(server.config, "MUSIC_APP", "apple_music", create=True),                     mock.patch.object(server, "_apple_autoplay_failed_at", server.time.time()):
+                self.assertEqual(server.music_app(), "youtube")
         with mock.patch.object(server.spotify_mod, "is_configured", return_value=False), \
                 mock.patch.object(server, "apple_music_installed", return_value=False), \
                 mock.patch.object(server.config, "MUSIC_APP", "auto", create=True):

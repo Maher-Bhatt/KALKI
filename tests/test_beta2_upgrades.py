@@ -151,11 +151,15 @@ class TestMoodGreetingsAndPersona(unittest.TestCase):
     def test_greeting_startup_endpoint(self):
         client = make_client()
         self.assertEqual(client.post("/api/greeting/startup", json={}).status_code, 401)
-        res = client.post(
-            "/api/greeting/startup",
-            json={"reason": "reopen", "hiddenSec": 25},
-            headers=AUTH_HEADERS,
-        )
+        with mock.patch.object(server.config, "WELCOME_BACK_GREETING", False, create=True):
+            off = client.post("/api/greeting/startup", json={"reason": "reopen", "hiddenSec": 25}, headers=AUTH_HEADERS).json()
+        self.assertFalse(off["enabled"])  # the welcome-back line is opt-in
+        with mock.patch.object(server.config, "WELCOME_BACK_GREETING", True, create=True):
+            res = client.post(
+                "/api/greeting/startup",
+                json={"reason": "reopen", "hiddenSec": 25},
+                headers=AUTH_HEADERS,
+            )
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertTrue(data["ok"])

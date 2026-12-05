@@ -13,12 +13,14 @@ import os from 'node:os'
 import { join, resolve } from 'node:path'
 import { Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
-import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
+import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
 import {
   accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, registerProtocol, saveProfile,
   signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
+import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
+import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
 import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
@@ -26,6 +28,10 @@ import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
+import { dragShouldEnd } from './petDragLogic'
+import { otherAppFullscreen } from './fullscreen'
+import { foregroundApp } from './foreground'
+import { sceneFor, shouldPlay } from './appScene'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
 
@@ -238,6 +244,33 @@ function isOwnPage(url: string): boolean {
   return url.startsWith('file://') && /\/renderer\/(index|overlay)\.html/.test(url)
 }
 
+/**
+ * Defence in depth: IPC is only answered for KALKI's own pages, in their top frame. An embedded
+ * frame (say, a YouTube player) or a page that somehow got navigated elsewhere gets nothing.
+ */
+function trustedSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame
+  if (!frame || frame !== event.sender.mainFrame) return false
+  return isOwnPage(frame.url)
+}
+{
+  const rawHandle = ipcMain.handle.bind(ipcMain)
+  const rawOn = ipcMain.on.bind(ipcMain)
+  ipcMain.handle = ((channel: string, listener: (e: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
+    rawHandle(channel, (e, ...args) => {
+      if (!trustedSender(e)) throw new Error('untrusted sender')
+      return listener(e, ...args)
+    })) as typeof ipcMain.handle
+  ipcMain.on = ((channel: string, listener: (e: Electron.IpcMainEvent, ...args: unknown[]) => void) =>
+    rawOn(channel, (e, ...args) => {
+      if (trustedSender(e)) listener(e, ...args)
+    })) as typeof ipcMain.on
+}
+app.on('web-contents-created', (_e, contents) => {
+  // KALKI never uses <webview>; refuse any attempt to attach one.
+  contents.on('will-attach-webview', (event) => event.preventDefault())
+})
+
 /** No popups, no navigating away; http(s) links open in the user's browser. */
 function lockDown(win: BrowserWindow): void {
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -339,6 +372,30 @@ function raiseOverlays(): void {
     const w = windows[kind]
     if (w && !w.isDestroyed() && w.isVisible()) w.moveTop()
   }
+}
+
+/**
+ * The first-minute tour: about 15 seconds that point at the real notch, Bolt and the talk key.
+ * The notch shows each caption in its pill (and opens once to show the tiles); Bolt waves and
+ * listens on cue. Runs once after onboarding, and again from Settings on request.
+ */
+let tourTimers: NodeJS.Timeout[] = []
+function runTour(): void {
+  tourTimers.forEach(clearTimeout)
+  const key = prefs().talkKey?.label
+  const steps: Array<{ at: number; step: string; text: string }> = [
+    { at: 0, step: 'notch', text: 'This is the notch. Hover it any time.' },
+    { at: 3600, step: 'notch-open', text: '' },
+    { at: 7600, step: 'bolt', text: "That's Bolt. Drag him, or dock him up here." },
+    { at: 11800, step: 'talk', text: key ? `Hold ${key} and talk to me.` : 'Open the notch and tap Talk to speak.' },
+    { at: 16000, step: 'done', text: '' },
+  ]
+  tourTimers = steps.map((s) => setTimeout(() => {
+    for (const w of [windows.notch, windows.pet]) {
+      if (w && !w.isDestroyed()) w.webContents.send('kalki:tour', { step: s.step, text: s.text })
+    }
+    if (s.step === 'done') updatePrefs({ tourDone: true })
+  }, s.at))
 }
 
 function showMain(route?: string): void {
@@ -749,9 +806,14 @@ function undockPet(): void {
   pet.webContents.send('pet:undocked')
 }
 
+/** Ends the cursor-following drag in progress, if any (drops the pet where it is). */
+let endPetDrag: (() => void) | null = null
+
 function trackCursorPetDrag(offX: number, offY: number): void {
   const pet = windows.pet
   if (!pet || pet.isDestroyed() || !hotkeyAvailable()) return
+  // One drag at a time: a new one used to leave the old loop running, glued to the cursor.
+  endPetDrag?.()
   draggingPet = true
   lockController.recordNonTap()
   lockController.cancel('Cancelled by drag')
@@ -767,21 +829,37 @@ function trackCursorPetDrag(offX: number, offY: number): void {
   pet.showInactive()
   pet.moveTop()
   pet.webContents.send('pet:carry', { carrying: true, vx: 0 })
+  const startedAt = Date.now()
+  let seenDown = false
+  let ended = false
+  // The hook's release is the fast path; polling the real button covers a missed release,
+  // the win32 fallback (no hook) and a tap released before the drag started.
   const timer = setInterval(() => {
     if (!pet || pet.isDestroyed()) {
-      clearInterval(timer)
+      finish()
+      return
+    }
+    const buttonDown = isPrimaryButtonDown()
+    if (buttonDown) seenDown = true
+    if (dragShouldEnd({ buttonDown, seenDown, elapsedMs: Date.now() - startedAt })) {
+      finish()
       return
     }
     const x = move()
     pet.webContents.send('pet:carry', { carrying: true, vx: x - lastX })
     lastX = x
   }, 16)
-  onceLeftMouseUp(() => {
+  const withdrawHook = onceLeftMouseUp(() => finish())
+  function finish(): void {
+    if (ended) return
+    ended = true
     clearInterval(timer)
+    withdrawHook()
+    if (endPetDrag === supersede) endPetDrag = null
     draggingPet = false
     dragLockUntil = 0
     hitState.pet.locked = false
-    if (!pet || pet.isDestroyed()) return
+    if (!pet || pet.isDestroyed() || superseded) return
     const c = screen.getCursorScreenPoint()
     const area = screen.getDisplayNearestPoint(c).workArea
     if (c.y <= area.y + 46 && Math.abs(c.x - (area.x + area.width / 2)) < 140) {
@@ -792,7 +870,10 @@ function trackCursorPetDrag(offX: number, offY: number): void {
     const [x, y] = pet.getPosition()
     updatePrefs({ petPosition: { x, y } })
     pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
-  })
+  }
+  let superseded = false
+  const supersede = (): void => { superseded = true; finish() }
+  endPetDrag = supersede
 }
 
 // ── Tray ─────────────────────────────────────────────────────────────────────
@@ -859,6 +940,44 @@ function refreshCompanionShortcut(shortcut: string): void {
   }
 }
 
+/** True while another app is fullscreen and the overlays have stepped aside (see fullscreen.ts). */
+let fullscreenAside = false
+
+function watchFullscreen(): void {
+  // One cheap shell call a second. Movies, games and slides get the whole screen; the notch
+  // and Bolt come back the moment fullscreen ends.
+  const played = new Map<string, number>()
+  let lastSceneKey = ''
+  setInterval(() => {
+    // The app in front picks the notch's scene; the same app again within a few minutes doesn't replay.
+    if (prefs().appScenes !== false && !fullscreenAside && prefs().onboarded) {
+      const fg = foregroundApp()
+      const scene = fg ? sceneFor(fg.exe, fg.title) : null
+      const key = scene ? `${scene.kind}:${scene.name}` : ''
+      if (key !== lastSceneKey) {
+        lastSceneKey = key
+        const notch = windows.notch
+        if (scene && notch && !notch.isDestroyed() && notch.isVisible() && shouldPlay(scene, played, Date.now())) {
+          notch.webContents.send('kalki:appScene', scene)
+        }
+      }
+    }
+    const want = prefs().hideInFullscreen !== false && otherAppFullscreen()
+    if (want === fullscreenAside) return
+    fullscreenAside = want
+    if (want) {
+      // Reset hit state the way dockPet does, so neither window is left catching clicks.
+      for (const kind of ['notch', 'pet'] as const) {
+        hitState[kind].catching = false
+        hitState[kind].locked = false
+        const w = windows[kind]
+        if (w && !w.isDestroyed()) w.setIgnoreMouseEvents(true, { forward: true })
+      }
+    }
+    applyPrefs(prefs())
+  }, 1000)
+}
+
 function applyPrefs(p: Prefs): void {
   if (!p.rageLockEnabled || !p.rageLockConsentAt) {
     const cur = lockController.state()
@@ -873,16 +992,19 @@ function applyPrefs(p: Prefs): void {
   sidecar.setWakeListener(Boolean(p.wakeWordEnabled))
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
   const notch = windows.notch
+  const asideForFullscreen = fullscreenAside && p.onboarded
   if (notch && !notch.isDestroyed()) {
     notch.setBounds(notchBounds())
     notch.setContentProtection(Boolean(p.notchContentProtected))
-    if (p.notchMode === 'off') notch.hide()
+    if (p.notchMode === 'off' || asideForFullscreen) notch.hide()
     else if (!notch.isVisible()) notch.showInactive()
   }
   const pet = windows.pet
   if (pet && !pet.isDestroyed()) {
     pet.setContentProtection(Boolean(p.notchContentProtected))
-    if ((p.petVisible && p.companionVisibility !== 'hidden' && !p.petDocked) || !p.onboarded) {
+    if (asideForFullscreen && !draggingPet) {
+      pet.hide()
+    } else if ((p.petVisible && p.companionVisibility !== 'hidden' && !p.petDocked) || !p.onboarded) {
       pet.showInactive()
     } else {
       pet.hide()
@@ -1021,11 +1143,30 @@ function registerIpc(): void {
     ...getHookDiagnostics(),
     voicePhase,
     notchReady: Boolean(windows.notch && !windows.notch.isDestroyed()),
+    // Why an overlay does or doesn't take clicks (support: "I can't move the pet").
+    overlays: Object.fromEntries((['notch', 'pet'] as const).map((k) => {
+      const w = windows[k]
+      return [k, {
+        visible: Boolean(w && !w.isDestroyed() && w.isVisible()),
+        bounds: w && !w.isDestroyed() ? w.getBounds() : null,
+        rects: hitState[k].rects.length, catching: hitState[k].catching, locked: hitState[k].locked,
+      }]
+    })),
+    petDocked: prefs().petDocked,
+    fullscreenAside,
+    scene: (() => { const fg = foregroundApp(); const sc = fg ? sceneFor(fg.exe, fg.title) : null; return { exe: fg ? fg.exe.split(/[\\/]/).pop() : null, scene: sc } })(),
   }))
 
   ipcMain.handle('kalki:openExternal', (_e, url: unknown) => {
     if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false
     void shell.openExternal(url)
+    return true
+  })
+  // Fix-it buttons: only these Windows Settings pages can be opened.
+  const WINDOWS_SETTINGS = new Set(['bluetooth', 'display', 'sound', 'privacy-microphone', 'network-status'])
+  ipcMain.handle('kalki:openWindowsSettings', (_e, page: unknown) => {
+    if (typeof page !== 'string' || !WINDOWS_SETTINGS.has(page)) return false
+    void shell.openExternal(`ms-settings:${page}`)
     return true
   })
   ipcMain.handle('kalki:showMain', (_e, route: unknown) => {
@@ -1051,6 +1192,14 @@ function registerIpc(): void {
       }
     }
     applyPrefs(next)
+    if (typeof rawPatch.cloudSync === 'boolean') {
+      if (next.cloudSync) startSync()
+      else stopSync()
+    }
+    if (typeof rawPatch.clipboardHistory === 'boolean') {
+      if (next.clipboardHistory && inApp) startClipHistory(clipChanged)
+      else { stopClipHistory(); clipChanged() }
+    }
     if (sidecar.state.phase === 'ready' && ('inputDeviceId' in rawPatch || 'outputDeviceId' in rawPatch || 'cinemaQuietEnabled' in rawPatch)) {
       void sidecar.request('POST', '/api/settings/save', {
         ...(typeof rawPatch.inputDeviceId === 'string' ? { STT_INPUT_DEVICE: rawPatch.inputDeviceId } : {}),
@@ -1061,6 +1210,16 @@ function registerIpc(): void {
     return { ...next, hotkeyAvailable: hotkeyAvailable(), ...(shortcutWarning ? { shortcutWarning } : {}) }
   })
   ipcMain.handle('kalki:clipboard:read', () => clipboard.readText())
+  ipcMain.handle('kalki:clipHistory:list', () => (prefs().clipboardHistory === false ? [] : clipHistory()))
+  ipcMain.handle('kalki:clipHistory:copy', async (_e, id: unknown) => { const ok = await copyClip(id); if (ok) clipChanged(); return ok })
+  ipcMain.handle('kalki:clipHistory:clear', () => { clearClipHistory(); clipChanged(); return true })
+  // File shelf (notch): only dropped paths, in memory; drags out only what's on the shelf.
+  ipcMain.handle('kalki:shelf:list', () => shelfItems())
+  ipcMain.handle('kalki:shelf:add', (_e, paths: unknown) => addToShelf(paths))
+  ipcMain.handle('kalki:shelf:remove', (_e, path: unknown) => removeFromShelf(path))
+  ipcMain.handle('kalki:shelf:clear', () => clearShelf())
+  ipcMain.handle('kalki:shelf:reveal', (_e, path: unknown) => revealShelfItem(path))
+  ipcMain.on('kalki:shelf:drag', (event, path: unknown) => { void dragFromShelf(event.sender, path) })
   ipcMain.handle('kalki:clipboard:write', (_e, text: unknown) => {
     if (typeof text !== 'string') return false
     clipboard.writeText(text)
@@ -1212,7 +1371,10 @@ function registerIpc(): void {
     void syncProfileFromLocal(true)
     applyPrefs(updatePrefs({ onboarded: true }))
     windows.pet?.setFocusable(false)
+    // Right after onboarding, once: a short tour of the real notch, Bolt and the talk key.
+    if (!prefs().tourDone) setTimeout(runTour, 1500)
   })
+  ipcMain.handle('kalki:tour:start', () => { runTour(); return true })
 
   // Account.
   ipcMain.handle('kalki:account', () => accountState())
@@ -1297,11 +1459,10 @@ const hitState: Record<'notch' | 'pet' | 'glitch', { rects: Electron.Rectangle[]
 }
 
 /** 25 times a second: does the cursor sit on an interactive overlay region? Only then take the mouse. */
-function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch'): void {
+function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch', cursor = screen.getCursorScreenPoint()): void {
   const win = windows[kind]
   if (!win || win.isDestroyed()) return
   const state = hitState[kind]
-  const cursor = screen.getCursorScreenPoint()
   const b = win.getBounds()
   const catching = win.isVisible() && (state.locked || overlayContains(
     state.rects, cursor.x - b.x, cursor.y - b.y, win.webContents.getZoomFactor(),
@@ -1313,20 +1474,43 @@ function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch'): void {
 }
 
 function watchOverlayHits(): void {
+  // Idle CPU: when the mouse is still and no overlay moved, resized, changed its hit areas or
+  // lock, nothing can change, so the tick reads one cursor position and stops there.
+  const kinds = ['notch', 'pet', 'glitch'] as const
+  const watched = new WeakSet<BrowserWindow>()
+  let geometry = 0
+  const bump = (): void => { geometry++ }
+  let lastSig = ''
   let lastPoll = 0
   setInterval(() => {
     const interval = prefs().lowEndMode ? 100 : 40
     const now = Date.now()
     if (now - lastPoll < interval - 5) return
     lastPoll = now
-    if (hitState.pet.locked && dragLockUntil > 0 && Date.now() > dragLockUntil) {
+    if (hitState.pet.locked && dragLockUntil > 0 && now > dragLockUntil) {
       hitState.pet.locked = false
       dragLockUntil = 0
     }
-    for (const kind of ['notch', 'pet', 'glitch'] as const) {
-      updateOverlayHit(kind)
+    let sig = ''
+    const rects: unknown[] = []
+    for (const kind of kinds) {
+      const win = windows[kind]
+      if (win && !win.isDestroyed() && !watched.has(win)) {
+        watched.add(win)
+        for (const ev of ['move', 'resize', 'show', 'hide'] as const) win.on(ev as 'move', bump)
+        bump()
+      }
+      sig += `${win && !win.isDestroyed() ? 'w' : '-'}${hitState[kind].locked ? 'L' : ''};`
+      rects.push(hitState[kind].rects) // replaced, never mutated, when a window reports new hit areas
     }
+    const cursor = screen.getCursorScreenPoint()
+    sig += `${cursor.x},${cursor.y}|${geometry}`
+    if (sig === lastSig && rects.every((r, i) => r === lastRects[i])) return
+    lastSig = sig
+    lastRects = rects
+    for (const kind of kinds) updateOverlayHit(kind, cursor)
   }, 40)
+  let lastRects: unknown[] = []
 }
 
 function watchIdle(): void {
@@ -1401,6 +1585,7 @@ async function boot(): Promise<void> {
   applyPrefs(prefs())
   watchIdle()
   watchOverlayHits()
+  watchFullscreen()
   const clampOverlaysToDisplays = (): void => {
     windows.notch?.setBounds(notchBounds())
     const pet = windows.pet
@@ -1451,12 +1636,18 @@ function showForAccount(): void {
   }
 }
 
+function clipChanged(): void {
+  send('notch', 'kalki:clipHistory', prefs().clipboardHistory === false ? [] : clipHistory())
+}
+
 function leaveApp(): void {
   inApp = false
   lockController.dispose()
   for (const controller of chats.values()) controller.abort()
   chats.clear()
   stopSync()
+  stopClipHistory() // the next account must not see this one's copies
+  clearShelf()
   void pushCloudSession()
   for (const kind of ['main', 'notch', 'pet', 'pointer', 'glitch'] as const) {
     const win = windows[kind]
@@ -1484,6 +1675,7 @@ function enterApp(user: User): void {
   windows.main = createMain()
   applyPrefs(prefs())
   startSync()
+  if (prefs().clipboardHistory !== false) startClipHistory(clipChanged)
 }
 
 function onAccount(state: AccountState): void {
@@ -1521,7 +1713,7 @@ async function restoreLocalSettings(user: User): Promise<void> {
   Object.assign(patch, {
     HUMOR_LEVEL: p.humor,
     REPLY_LENGTH: p.replyLength,
-    ACCOUNT_PLAN: p.plan === 'pro' ? 'pro' : 'free',
+    ACCOUNT_PLAN: p.plan === 'pro' || p.plan === 'ultra' ? p.plan : 'free',
   })
   if (p.language) patch.STT_LANGUAGE = p.language
   if (p.foundVia) patch.ONBOARDING_SOURCE = p.foundVia

@@ -1,6 +1,7 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudAiConfigured, startCloudChatStream, type ChatMessage } from "@/lib/cloudAi";
 import { consumeQuota, getQuota, recordTokens, refundQuota, todayKey } from "@/lib/quota";
+import { limitMessage, planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_MESSAGES = 40;
@@ -39,6 +40,7 @@ function parseMessages(raw: unknown): ChatMessage[] | null {
 export async function POST(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const plan = await planOf(userId);
 
   const limited = await rateLimit(request, "ai_chat", 60, 60_000, userId);
   if (limited) return limited;
@@ -67,11 +69,11 @@ export async function POST(request: Request) {
   const isToolContinuation = body.toolContinuation === true && lastRole === "tool";
   try {
     if (isToolContinuation) {
-      const q = await getQuota(userId);
+      const q = await getQuota(userId, plan);
       if (q.tokensUsed >= q.tokensLimit) {
         return Response.json(
           {
-            error: `You've reached today's free limit (${q.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
+            error: limitMessage(plan, q.messagesLimit),
             code: "QUOTA_EXCEEDED",
             quota: q,
           },
@@ -79,11 +81,11 @@ export async function POST(request: Request) {
         );
       }
     } else {
-      const quota = await consumeQuota(userId, "chat");
+      const quota = await consumeQuota(userId, "chat", plan);
       if (!quota.ok) {
         return Response.json(
           {
-            error: `You've reached today's free limit (${quota.quota.messagesLimit} messages). Add your own Groq or Gemini key in Settings, or come back tomorrow.`,
+            error: limitMessage(plan, quota.quota.messagesLimit),
             code: "QUOTA_EXCEEDED",
             quota: quota.quota,
           },

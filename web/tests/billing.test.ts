@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import test from "node:test";
+import {
+  applySubscription, cleanBilling, currencyFor, effectivePlan, PRICES, GRACE_MS, subscriptionOwner,
+  verifyRazorpayCheckout, verifyRazorpayWebhook, type Billing, type PlanIdMap,
+} from "../lib/billing/core.ts";
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.UTC(2026, 11, 5);
+const S = (ms: number) => Math.floor(ms / 1000);
+const IDS: PlanIdMap = { plan_pro_m: { plan: "pro", period: "monthly", currency: "INR" }, plan_ultra_y: { plan: "ultra", period: "yearly", currency: "USD" } };
+const sub = (over: Record<string, unknown> = {}) => ({
+  id: "sub_A1", plan_id: "plan_pro_m", status: "active", current_end: S(NOW + 30 * DAY), notes: { kalki_user: "user_abc" }, ...over,
+});
+
+test("webhook signatures are checked against the raw body", () => {
+  const body = JSON.stringify({ event: "subscription.charged" });
+  const sig = createHmac("sha256", "whsec").update(body).digest("hex");
+  assert.ok(verifyRazorpayWebhook(body, sig, "whsec"));
+  assert.ok(!verifyRazorpayWebhook(body + " ", sig, "whsec"), "a changed body fails");
+  assert.ok(!verifyRazorpayWebhook(body, sig, "other"), "another secret fails");
+  assert.ok(!verifyRazorpayWebhook(body, null, "whsec"));
+  assert.ok(!verifyRazorpayWebhook(body, sig, ""), "no secret configured never passes");
+});
+
+test("checkout signatures cover payment id and subscription id", () => {
+  const sig = createHmac("sha256", "keysecret").update("pay_1|sub_A1").digest("hex");
+  assert.ok(verifyRazorpayCheckout("pay_1", "sub_A1", sig, "keysecret"));
+  assert.ok(!verifyRazorpayCheckout("pay_2", "sub_A1", sig, "keysecret"));
+  assert.ok(!verifyRazorpayCheckout("pay_1", "sub_A1", sig.slice(1), "keysecret"));
+});
+
+test("a charged subscription unlocks the plan until the period ends, plus grace", () => {
+  const b = applySubscription(null, sub(), IDS, NOW, NOW)!;
+  assert.equal(b.plan, "pro");
+  assert.equal(effectivePlan(b, NOW), "pro");
+  assert.equal(effectivePlan(b, NOW + 30 * DAY + GRACE_MS - 1), "pro");
+  assert.equal(effectivePlan(b, NOW + 30 * DAY + GRACE_MS + 1), "free");
+});
+
+test("authenticated but not yet charged unlocks nothing", () => {
+  assert.equal(applySubscription(null, sub({ status: "authenticated", current_end: null }), IDS, NOW, NOW), null);
+});
+
+test("cancel keeps the plan to the end of the paid period, with no grace", () => {
+  const active = applySubscription(null, sub(), IDS, NOW, NOW)!;
+  const cancelled = applySubscription(active, sub({ status: "cancelled" }), IDS, NOW + DAY, NOW + DAY)!;
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(effectivePlan(cancelled, NOW + 29 * DAY), "pro");
+  assert.equal(effectivePlan(cancelled, NOW + 31 * DAY), "free");
+});
+
+test("a halted subscription (renewals failed) drops to free at once", () => {
+  const active = applySubscription(null, sub(), IDS, NOW, NOW)!;
+  const halted = applySubscription(active, sub({ status: "halted" }), IDS, NOW + DAY, NOW + DAY)!;
+  assert.equal(effectivePlan(halted, NOW + DAY), "free");
+});
+
+test("an older or replayed event can't undo a newer one", () => {
+  const active = applySubscription(null, sub(), IDS, NOW + 10, NOW)!;
+  assert.equal(applySubscription(active, sub({ status: "halted" }), IDS, NOW, NOW), active);
+});
+
+test("unknown plans and forged owners are ignored", () => {
+  assert.equal(applySubscription(null, sub({ plan_id: "plan_other" }), IDS, NOW, NOW), null);
+  assert.equal(subscriptionOwner(sub({ notes: { kalki_user: "user_abc" } })), "user_abc");
+  assert.equal(subscriptionOwner(sub({ notes: { kalki_user: "admin; drop" } })), "");
+  assert.equal(subscriptionOwner(sub({ notes: [] })), "");
+});
+
+test("a new subscription can't quietly replace one that's still paid for", () => {
+  const active = applySubscription(null, sub(), IDS, NOW, NOW)!;
+  const other = applySubscription(active, sub({ id: "sub_B2", plan_id: "plan_ultra_y", status: "pending" }), IDS, NOW + 1, NOW)!;
+  assert.equal(other.subscriptionId, "sub_A1");
+  const bought = applySubscription(active, sub({ id: "sub_B2", plan_id: "plan_ultra_y" }), IDS, NOW + 1, NOW)!;
+  assert.equal(bought.plan, "ultra");
+});
+
+test("stored billing is validated before use", () => {
+  assert.equal(cleanBilling({ plan: "god", period: "monthly", status: "active", until: 1, provider: "razorpay" }), null);
+  assert.equal(cleanBilling(null), null);
+  const ok: Billing = { plan: "ultra", period: "yearly", status: "active", until: NOW, provider: "manual", subscriptionId: "", eventAt: 0 };
+  assert.deepEqual(cleanBilling(ok), ok);
+  assert.equal(effectivePlan(null), "free");
+});
+
+test("India pays in rupees, everyone else in dollars, same plans everywhere", () => {
+  assert.equal(currencyFor("IN"), "INR");
+  assert.equal(currencyFor("in"), "INR");
+  assert.equal(currencyFor(null), "INR");
+  assert.equal(currencyFor("US"), "USD");
+  assert.equal(currencyFor("AE"), "USD");
+  assert.equal(PRICES.USD.pro.monthly, 6.99);
+  assert.equal(PRICES.USD.ultra.monthly, 24.99);
+  assert.deepEqual(Object.keys(PRICES.INR), Object.keys(PRICES.USD));
+});

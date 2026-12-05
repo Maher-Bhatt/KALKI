@@ -35,7 +35,7 @@ export interface Profile {
   stylePreset?: string
   behaviorNotes?: string
   proactive?: boolean
-  plan?: 'free' | 'pro'
+  plan?: 'free' | 'pro' | 'ultra'
   appVersion?: string
   osInfo?: string
 }

@@ -27,7 +27,7 @@ const GUIDES = [
   },
   {
     title: 'Privacy, Quota & Redacted Diagnostics',
-    body: 'API keys and memories stay encrypted locally. Free Cloud quota keeps chats effortless; optional BYO keys or local Ollama/LM Studio work cleanly too.',
+    body: 'Memories stay encrypted on your PC. KALKI Cloud works the moment you sign in: free every day, with more on Pro and Ultra.',
   },
 ]
 

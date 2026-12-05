@@ -1,28 +1,35 @@
 @import "tailwindcss";
 
-/* KALKI v2: pixel-native matte dark charcoal surfaces, hairline borders, warm alabaster type (#f4f0e8), and ember orange (#f97316). */
+/* KALKI v2 "Golden hour": warm matte charcoal surfaces, hairline borders, champagne type and a low-sun gold accent.
+   The accent can be changed in Settings > Appearance; it is applied as --color-accent / --accent-rgb on <html>. */
 @theme {
-  --color-void: #09090b;
-  --color-inset: #09090b;
-  --color-base: #09090b;
-  --color-raised: #17171b;
-  --color-overlay: #1f1f25;
-  --color-float: #26262d;
-  --color-panel: #101014;
-  --color-panel-2: #141418;
-  --color-ls: rgba(255, 255, 255, 0.06);
-  --color-line: #26262d;
-  --color-lst: rgba(255, 255, 255, 0.16);
-  --color-text: #f4f0e8;
-  --color-t2: #d8d4cc;
-  --color-mut: #a6a4a0;
-  --color-faint: #7a7874;
-  --color-accent: #f97316;
-  --color-fil: #f97316;
-  --color-on-fil: #09090b;
-  --color-ok: #22c55e;
-  --color-warn: #f59e0b;
-  --color-dng: #ef4444;
+  --color-void: #0c0a09;
+  --color-inset: #0a0807;
+  --color-base: #0c0a09;
+  --color-raised: #1a1613;
+  --color-overlay: #221d19;
+  --color-float: #2b2520;
+  --color-panel: #12100d;
+  --color-panel-2: #171310;
+  --color-ls: rgba(255, 236, 210, 0.06);
+  --color-line: #2a2420;
+  --color-lst: rgba(255, 236, 210, 0.16);
+  --color-text: #f8efe2;
+  --color-t2: #ddd2c3;
+  --color-mut: #ab9f90;
+  --color-faint: #807466;
+  --color-accent: #f0a24f;
+  --color-fil: #f0a24f;
+  --color-on-fil: #1a1008;
+  --color-ok: #8fd0a4;
+  --color-warn: #f3c15e;
+  --color-dng: #e5675a;
+  /* Golden-hour companions for charts, icons and states (instead of stock sky/teal/purple). */
+  --color-honey: #f3b968;
+  --color-sun: #ec9651;
+  --color-dusk: #b9a5e8;
+  --color-sage: #94d3a8;
+  --color-sea: #86bcd6;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
@@ -34,6 +41,7 @@
   font-size: 14px;
   color: var(--color-text);
   -webkit-font-smoothing: antialiased;
+  --accent-rgb: 240 162 79;
 }
 
 html, body, #root { height: 100%; margin: 0; }
@@ -44,23 +52,23 @@ body {
 /* With acrylic behind the window, the base goes translucent cleanly without ambient gradient haze. */
 :root.glass { background: transparent; }
 :root.glass body {
-  background: rgba(9, 9, 11, 0.9);
+  background: rgba(12, 10, 9, 0.9);
 }
 
 /* Calm matte charcoal cards & panes. */
 .glass-panel {
   background: var(--color-panel);
-  box-shadow: inset 1px 0 0 #26262d;
+  box-shadow: inset 1px 0 0 var(--color-line);
 }
 .glass-card {
-  background: #101014;
-  box-shadow: inset 0 0 0 1px #26262d;
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--color-line), inset 0 1px 0 rgba(255, 236, 210, 0.03);
   border-radius: 14px;
 }
 .glass-card-press { transition: background 150ms ease, box-shadow 160ms ease, transform 110ms ease; }
 .glass-card-press:hover {
-  background: #17171b;
-  box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.42);
+  background: var(--color-raised);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.42), 0 10px 28px -16px rgb(var(--accent-rgb) / 0.4);
 }
 .glass-card-press:active { transform: scale(0.985); }
 
@@ -182,12 +190,12 @@ body {
 :root {
   --surface-pill: rgba(255, 255, 255, 0.045);
   --surface-pill-hover: rgba(255, 255, 255, 0.09);
-  --surface-pill-active: linear-gradient(90deg, rgba(249, 115, 22, 0.16) 0%, rgba(249, 115, 22, 0.03) 100%);
-  --surface-soft: #17171b;
-  --surface-popover: rgba(16, 16, 20, 0.98);
-  --surface-main: #09090b;
-  --border-subtle: #26262d;
-  --rule-subtle: rgba(255, 255, 255, 0.06);
+  --surface-pill-active: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.16) 0%, rgb(var(--accent-rgb) / 0.03) 100%);
+  --surface-soft: #1a1613;
+  --surface-popover: rgba(20, 16, 13, 0.98);
+  --surface-main: #0c0a09;
+  --border-subtle: #2a2420;
+  --rule-subtle: rgba(255, 236, 210, 0.06);
 }
 .rule-b { box-shadow: inset 0 -1px 0 var(--rule-subtle); }
 .rule-t { box-shadow: inset 0 1px 0 var(--rule-subtle); }
@@ -197,7 +205,7 @@ body {
   transition: background 140ms ease, box-shadow 140ms ease;
 }
 .surface-pill:hover { background: var(--surface-pill-hover); }
-.surface-pill-active { background: var(--surface-pill-active); box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.42); }
+.surface-pill-active { background: var(--surface-pill-active); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.42); }
 .surface-soft { background: var(--surface-soft); border: 1px solid var(--border-subtle); }
 .surface-popover {
   background: var(--surface-popover);
@@ -212,30 +220,36 @@ body {
 /* Studio Porcelain Light theme design tokens & surfaces. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-void: #f8fafc;
-  --color-inset: #eef2f7;
+  --color-void: #faf6f0;
+  --color-inset: #f1ebe2;
   --color-base: #ffffff;
   --color-raised: #ffffff;
-  --color-overlay: #f1f5f9;
-  --color-float: #e2e8f0;
+  --color-overlay: #f4eee6;
+  --color-float: #e9e0d4;
   --color-panel: #ffffff;
-  --color-panel-2: #edf2f7;
-  --color-ls: #e2e8f0;
-  --color-line: #cbd5e1;
-  --color-lst: #94a3b8;
-  --color-text: #0f172a;
-  --color-t2: #334155;
-  --color-mut: #64748b;
-  --color-faint: #94a3b8;
-  --color-accent: #ea580c;
-  --color-fil: #ea580c;
+  --color-panel-2: #f2ece3;
+  --color-ls: #e9e0d4;
+  --color-line: #ddd2c3;
+  --color-lst: #b3a594;
+  --color-text: #1f1710;
+  --color-t2: #43372b;
+  --color-mut: #73665a;
+  --color-faint: #a09382;
+  --color-accent: #b8651a;
+  --color-fil: #b8651a;
   --color-on-fil: #ffffff;
+  --accent-rgb: 184 101 26;
+  --color-honey: #b07a1e;
+  --color-sun: #b8601f;
+  --color-dusk: #6f58b8;
+  --color-sage: #3d8a57;
+  --color-sea: #2f7799;
   --color-ok: #059669;
   --color-warn: #d97706;
   --color-dng: #dc2626;
   --surface-pill: rgba(15, 23, 42, 0.045);
   --surface-pill-hover: rgba(15, 23, 42, 0.085);
-  --surface-pill-active: linear-gradient(90deg, rgba(234, 88, 12, 0.14) 0%, rgba(234, 88, 12, 0.03) 100%);
+  --surface-pill-active: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.14) 0%, rgb(var(--accent-rgb) / 0.03) 100%);
   --surface-soft: rgba(255, 255, 255, 0.92);
   --surface-popover: rgba(255, 255, 255, 0.98);
   --surface-main: #ffffff;
@@ -246,7 +260,7 @@ body {
   background: var(--color-void);
 }
 :root.glass[data-theme="light"] body {
-  background: rgba(248, 250, 252, 0.92);
+  background: rgba(250, 246, 240, 0.92);
 }
 :root[data-theme="light"] .glass-panel {
   background: var(--color-base);
@@ -267,11 +281,11 @@ body {
 :root[data-theme="light"] .auth-shell {
   background: var(--color-base);
 }
-.tone-amber { background: rgba(249, 115, 22, 0.16); color: #fb923c; }
+.tone-amber { background: rgb(var(--accent-rgb) / 0.16); color: #f6c07e; }
 .tone-violet { background: rgba(139, 92, 246, 0.16); color: #c4b5fd; }
 .tone-blue { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
 .tone-teal { background: rgba(20, 184, 166, 0.16); color: #5eead4; }
-:root[data-theme="light"] .tone-amber { background: rgba(234, 88, 12, 0.14); color: #c2410c; }
+:root[data-theme="light"] .tone-amber { background: rgb(var(--accent-rgb) / 0.14); color: #8f4c12; }
 :root[data-theme="light"] .tone-violet { background: rgba(124, 58, 237, 0.13); color: #6d28d9; }
 :root[data-theme="light"] .tone-blue { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
 :root[data-theme="light"] .tone-teal { background: rgba(13, 148, 136, 0.13); color: #0f766e; }
@@ -295,3 +309,34 @@ body {
 :root[data-low-end="true"] .kl-bg-grid {
   background-image: none !important;
 }
+
+/* ---- Golden hour: a faint low sun behind the main window, and spring motion ---- */
+:root {
+  --spring-pop: linear(0, 0.0609, 0.2061, 0.3883, 0.5734, 0.7394, 0.8744, 0.9745, 1.041, 1.0786, 1.0936, 1.0926, 1.0814, 1.0651, 1.0473, 1.0307, 1.0166, 1.0058, 0.9983, 0.9937, 0.9915, 0.991, 0.9918, 0.9932, 0.9948, 0.9965, 1);
+  --spring-soft: linear(0, 0.0365, 0.1262, 0.2449, 0.3747, 0.5028, 0.6211, 0.7248, 0.812, 0.8822, 0.9365, 0.9766, 1.0046, 1.0228, 1.0332, 1.0377, 1.0382, 1.0359, 1.0319, 1.0271, 1.0221, 1.0173, 1.013, 1.0092, 1.0061, 1.0037, 1.0018, 1.0004, 0.9995, 0.9989, 0.9986, 0.9985, 1);
+}
+:root:not(.overlay):not([data-theme="light"]) body {
+  background:
+    radial-gradient(900px 420px at 88% -12%, rgb(var(--accent-rgb) / 0.07), transparent 70%),
+    radial-gradient(700px 360px at -8% 110%, rgba(185, 165, 232, 0.035), transparent 70%),
+    var(--color-void);
+}
+:root.glass:not(.overlay):not([data-theme="light"]) body {
+  background:
+    radial-gradient(900px 420px at 88% -12%, rgb(var(--accent-rgb) / 0.07), transparent 70%),
+    rgba(12, 10, 9, 0.9);
+}
+.kl-card-grid > * { animation: klCardIn 520ms var(--spring-soft) both; }
+.kl-content-in { animation: klContentIn 260ms var(--ease-out-quint) both; }
+.kl-popover-in { animation: klPopoverIn 320ms var(--spring-pop) both; }
+.kl-modal-rise { animation: klModalRise 460ms var(--spring-soft) both; }
+.kl-toast-in { animation: klToastIn 420ms var(--spring-pop) both; }
+.kl-nav-indicator { animation: klNavBarIn 360ms var(--spring-pop) both; }
+.glass-card-press { transition: transform 360ms var(--spring-pop), box-shadow 240ms var(--ease-out-quint), background 180ms ease; }
+.glass-card-press:active { transition-duration: 90ms; }
+.kl-btn-press:active { transform: scale(0.96); transition-duration: 80ms; }
+::selection { background: rgb(var(--accent-rgb) / 0.32); }
+:root[data-low-end="true"] .kl-card-grid > *,
+:root[data-low-end="true"] .kl-modal-rise,
+:root[data-low-end="true"] .kl-popover-in,
+:root[data-low-end="true"] .kl-toast-in { animation-duration: 140ms !important; animation-timing-function: ease-out !important; }

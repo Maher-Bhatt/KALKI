@@ -1,6 +1,7 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cleanProfile } from "@/lib/profile";
+import { cleanBilling, effectivePlan } from "@/lib/billing/core";
 import { rateLimit } from "@/lib/rateLimit";
 import { upsertUserProfile } from "@/lib/userDirectory";
 
@@ -19,8 +20,9 @@ export async function POST(request: Request) {
   try {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
-    const current = cleanProfile((user.privateMetadata as Record<string, unknown>)?.kalki);
-    const next = cleanProfile(body, current);
+    const meta = user.privateMetadata as Record<string, unknown>;
+    const current = cleanProfile(meta?.kalki);
+    const next = { ...cleanProfile(body, current), plan: effectivePlan(cleanBilling(meta?.kalkiBilling)) };
     await client.users.updateUserMetadata(userId, { privateMetadata: { kalki: next } });
     const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
     const displayName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0] || "";

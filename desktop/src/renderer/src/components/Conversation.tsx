@@ -14,6 +14,7 @@ import {
 import { kalki, type ToolCard } from '@/lib/bridge'
 import { useStore, type Message } from '@/state/store'
 import { play } from '@/audio/sfx'
+import { FixButton } from './FixButton'
 import { Markdown } from './Markdown'
 
 type NormalizedStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'waiting'
@@ -177,6 +178,9 @@ function Row({ message, streaming }: { message: Message; streaming: boolean }) {
           <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>KALKI couldn't answer. <span className="text-mut">{message.error}</span></span>
         </div>
+      )}
+      {(message.done || message.failed) && !streaming && (
+        <FixButton text={message.error || message.content} onRetry={anyStreaming ? undefined : () => void retry(message.id)} className="mt-2" />
       )}
       {(message.done || message.failed) && (
         <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-faint">

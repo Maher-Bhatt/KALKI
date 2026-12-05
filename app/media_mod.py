@@ -2,7 +2,10 @@ import asyncio
 import base64
 import concurrent.futures
 import json
+import re
 import threading
+import time
+from typing import Optional, Tuple
 import urllib.parse
 import urllib.request
 
@@ -314,6 +317,9 @@ def _select_best_session(manager):
     return session
 
 
+_THUMB_CACHE: dict = {}
+
+
 async def _async_get_all_info():
     """Retrieve best active session summary without performing synchronous HTTP inside WinRT thread."""
     manager = await _get_manager()
@@ -329,13 +335,19 @@ async def _async_get_all_info():
     except Exception:
         props = None
 
-    thumb = None
-    if props and getattr(props, "thumbnail", None):
-        thumb = await _read_thumbnail(props.thumbnail)
-
     title = props.title if props and props.title else "Unknown"
     artist = props.artist if props and props.artist else ""
     aumid = getattr(session, "source_app_user_model_id", "") or ""
+
+    # Album art is read and base64-encoded once per track, not on every 1 s watcher tick.
+    thumb = None
+    art_key = (aumid, title, artist)
+    if _THUMB_CACHE.get("key") == art_key:
+        thumb = _THUMB_CACHE.get("thumb")
+    elif props and getattr(props, "thumbnail", None):
+        thumb = await _read_thumbnail(props.thumbnail)
+        if thumb:  # apps often publish the art a moment after the title; retry until it arrives
+            _THUMB_CACHE.update(key=art_key, thumb=thumb)
     status_num = 0
     try:
         info = session.get_playback_info()
@@ -407,6 +419,34 @@ async def _async_action(action_name: str):
     elif action_name == "prev":
         await asyncio.wait_for(session.try_skip_previous_async(), timeout=1.5)
     return True
+
+
+async def _async_seek(seconds: float):
+    manager = await _get_manager()
+    if not manager:
+        return False
+    session = _select_best_session(manager)
+    if not session:
+        return False
+    ticks = int(max(0.0, float(seconds)) * 10_000_000)  # WinRT positions are 100 ns ticks
+    ok = await asyncio.wait_for(session.try_change_playback_position_async(ticks), timeout=1.5)
+    return bool(ok)
+
+
+def seek(seconds) -> bool:
+    """Jump the current track to `seconds`. False when the player doesn't allow seeking."""
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return False
+    if value != value or value < 0 or value > 24 * 3600:  # NaN or absurd
+        return False
+    if not _winrt_available:
+        return False
+    try:
+        return bool(_run_coro(_async_seek(value)))
+    except Exception:
+        return False
 
 
 def play():
@@ -768,6 +808,75 @@ def wasapi_active_sessions() -> list[dict]:
     return out
 
 
+_BROWSER_PROCESSES = ("chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc")
+
+
+def _process_key(aumid: str) -> str:
+    """The process name (lower case, no .exe) behind a media session's app id.
+    'Spotify.exe' -> 'spotify', 'AppleInc.AppleMusicWin_nzyj5cx40ttqa!App' -> 'applemusic',
+    'MSEdge' -> 'msedge', 'Chrome' -> 'chrome'."""
+    low = str(aumid or "").lower()
+    if not low:
+        return ""
+    if "applemusic" in low:
+        return "applemusic"
+    if low == "308046b0af4a39cb":  # Firefox's media session id
+        return "firefox"
+    if "zunemusic" in low or "media player" in low:
+        return "microsoft.media.player"
+    for browser in _BROWSER_PROCESSES:
+        if browser in low:
+            return browser
+    tail = re.split(r"[\\/]", low)[-1]
+    tail = tail.split("!")[0]
+    if tail.endswith(".exe"):
+        tail = tail[:-4]
+    if "_" in tail and "." in tail:  # packaged app family name: Publisher.AppName_hash
+        tail = tail.split("_")[0].split(".")[-1]
+    return tail
+
+
+def app_volume_step(step: int) -> dict:
+    """Raise or lower only the playing app's volume, leaving the rest of the PC alone."""
+    try:
+        step = int(step)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "step must be a whole number"}
+    step = max(-50, min(50, step))
+    if not _winrt_available:
+        return {"ok": False, "error": "Windows media controls aren't available."}
+    try:
+        info = _run_coro(_async_get_all_info()) or {}
+    except Exception as exc:
+        return {"ok": False, "error": f"Couldn't read what's playing ({exc})."}
+    key = _process_key(info.get("aumid", ""))
+    if not key:
+        return {"ok": False, "error": "Nothing is playing."}
+    try:
+        from pycaw.pycaw import AudioUtilities
+        import comtypes
+        try:
+            comtypes.CoInitialize()
+        except Exception as exc:
+            _ = exc
+        for session in AudioUtilities.GetAllSessions() or []:
+            proc = session.Process
+            name = ((proc.name() if proc else "") or "").lower()
+            if name.endswith(".exe"):
+                name = name[:-4]
+            if not name or key not in name or not session.SimpleAudioVolume:
+                continue
+            vol = session.SimpleAudioVolume
+            level = max(0, min(100, round(float(vol.GetMasterVolume()) * 100) + step))
+            vol.SetMasterVolume(level / 100.0, None)
+            if level > 0 and vol.GetMute():
+                vol.SetMute(0, None)
+            return {"ok": True, "app": name, "volume": level}
+    except Exception as exc:
+        return {"ok": False, "error": f"Couldn't change the app's volume ({exc})."}
+    return {"ok": False, "error": "The playing app has no audio session right now."}
+
+
 async def _async_sessions_summary() -> list[dict]:
     manager = await _get_manager()
     if not manager:
@@ -950,6 +1059,18 @@ def _log_external_media_transition(prev_audio: dict, cur: dict, now_ts: float | 
     }
 
 
+def _position_jumped(last: Optional[Tuple[float, float]], cur: dict, slack: float = 2.5) -> bool:
+    """True when a playing track's position moved by more than the time that passed:
+    you scrubbed in the player itself, so open windows need the new position."""
+    if not last or cur.get("status") != "Playing":
+        return False
+    pos = float(cur.get("position") or 0.0)
+    if pos <= 0:  # many players don't publish a timeline at all
+        return False
+    expected = last[0] + (time.monotonic() - last[1])
+    return abs(pos - expected) > slack
+
+
 def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
     """Publish instant UI updates whenever playback status, track, or source changes."""
     global _watcher_started
@@ -960,7 +1081,9 @@ def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
 
     def _poll():
         last_sig = None
+        last_pos: Optional[Tuple[float, float]] = None  # (position, monotonic time) while playing
         active_ext_audio: dict = {}
+        cur: dict = {}
         while True:
             try:
                 cur = now_playing_json()
@@ -972,12 +1095,16 @@ def start_media_watcher(on_change_cb, interval_sec: float = 1.0) -> None:
                     cur.get("source"),
                     cur.get("mediaKind"),
                     cur.get("confidence"),
+                    bool(cur.get("thumbnail")),  # art often lands a moment after the title
                 )
-                if sig != last_sig:
+                if _position_jumped(last_pos, cur) or sig != last_sig:
                     last_sig = sig
                     on_change_cb(cur)
+                playing = cur.get("status") == "Playing"
+                last_pos = (float(cur.get("position") or 0.0), time.monotonic()) if playing else None
             except Exception as exc:
                 _ = exc
-            threading.Event().wait(interval_sec)
+            # Nothing playing: check half as often.
+            threading.Event().wait(interval_sec if cur.get("status") in ("Playing", "Paused") else interval_sec * 2)
 
     threading.Thread(target=_poll, daemon=True, name="media-watcher").start()

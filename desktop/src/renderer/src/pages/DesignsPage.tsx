@@ -135,7 +135,7 @@ export function DesignsPage({ onOpenSettings }: { onOpenSettings: () => void }) 
       img.src = bgImage
     } else {
       const grad = ctx.createLinearGradient(0, 0, w, h)
-      grad.addColorStop(0, '#09090b')
+      grad.addColorStop(0, '#0c0a09')
       grad.addColorStop(0.55, '#131522')
       grad.addColorStop(1, '#1e1610')
       ctx.fillStyle = grad

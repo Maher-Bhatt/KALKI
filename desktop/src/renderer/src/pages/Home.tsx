@@ -95,13 +95,13 @@ function threadSnippet(th: ThreadSummary): string {
 function ThreadIcon({ title }: { title: string }) {
   const t = title.toLowerCase()
   if (t.includes('code') || t.includes('web') || t.includes('system') || t.includes('dev') || t.includes('fix')) {
-    return <Code2 size={15} className="text-sky-400" />
+    return <Code2 size={15} className="text-sea" />
   }
   if (t.includes('music') || t.includes('playlist') || t.includes('song')) {
-    return <Music2 size={15} className="text-emerald-400" />
+    return <Music2 size={15} className="text-sage" />
   }
   if (t.includes('plan') || t.includes('study') || t.includes('day') || t.includes('morning')) {
-    return <CalendarDays size={15} className="text-amber-400" />
+    return <CalendarDays size={15} className="text-honey" />
   }
   return <FileText size={15} className="text-fil" />
 }
@@ -277,7 +277,7 @@ function Cards({
       <BentoCard>
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-t2">
-            <Music2 size={14} className="text-sky-400" /> Now Playing
+            <Music2 size={14} className="text-sea" /> Now Playing
           </span>
           <span className={`size-2 rounded-full ${media?.status === 'Playing' ? 'bg-ok' : 'bg-ok/55'}`} title={media?.source || 'Music'} />
         </div>
@@ -321,7 +321,7 @@ function Cards({
       <BentoCard>
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-t2">
-            <CalendarDays size={14} className="text-sky-400" /> Next Event
+            <CalendarDays size={14} className="text-sea" /> Next Event
           </span>
         </div>
 
@@ -362,7 +362,7 @@ function Cards({
       <BentoCard>
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-t2">
-            <Cpu size={14} className="text-teal-400" /> This PC
+            <Cpu size={14} className="text-sage" /> This PC
           </span>
         </div>
 
@@ -375,7 +375,7 @@ function Cards({
               </div>
               <div className="mt-1 h-1.5 rounded-full bg-overlay">
                 <div
-                  className="h-1.5 rounded-full bg-gradient-to-r from-[#38bdf8] to-[#22d3ee] transition-[width] duration-300"
+                  className="h-1.5 rounded-full bg-gradient-to-r from-sun to-honey transition-[width] duration-300"
                   style={{ width: `${Math.min(100, val ?? 0)}%` }}
                 />
               </div>
@@ -503,9 +503,9 @@ export function Home({
 
   const quickActions = [
     { label: 'Brief me', icon: Zap, color: 'text-fil', onClick: () => void send('Brief me') },
-    { label: 'Plan my day', icon: CalendarDays, color: 'text-sky-400', onClick: () => void send('Plan my day') },
-    { label: 'Play music', icon: Music2, color: 'text-emerald-400', onClick: () => void send('Play upbeat music and dance') },
-    { label: 'Analyse screen', icon: Search, color: 'text-cyan-400', onClick: () => void send("What's on my screen?") },
+    { label: 'Plan my day', icon: CalendarDays, color: 'text-sea', onClick: () => void send('Plan my day') },
+    { label: 'Play music', icon: Music2, color: 'text-sage', onClick: () => void send('Play upbeat music and dance') },
+    { label: 'Analyse screen', icon: Search, color: 'text-sea', onClick: () => void send("What's on my screen?") },
     { label: 'Create routine', icon: Settings, color: 'text-mut', onClick: () => { play('tick'); onNavigate('routines') } },
   ]
 

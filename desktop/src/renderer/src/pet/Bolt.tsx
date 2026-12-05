@@ -32,6 +32,8 @@ const REST: Rig = {
   gx: 0, gy: 0, ant: 0, scale: 1, spin: 1, alpha: 1,
 }
 const KEYS = Object.keys(REST) as (keyof Rig)[]
+/** Poses that settle into slow breathing or swaying; drawn at a lower frame rate once settled. */
+const CALM_POSES = new Set<Pose>(['idle', 'listen', 'think', 'watch-movie', 'look-left', 'look-right'])
 
 interface Frame {
   rig: Partial<Rig>
@@ -45,7 +47,19 @@ interface Frame {
 
 const { sin, cos, abs, max, min, PI, exp } = Math
 const TAU = PI * 2
-const beat = (t: number, bpm = 120) => t * (bpm / 60) * TAU
+/**
+ * The song's real tempo, sent by the sidecar's beat tracker while music plays. When it's fresh,
+ * dance moves land on the actual beats: half a turn of `b` per beat, so |sin(b)| touches 0 (feet
+ * down) exactly on each beat. Otherwise each move keeps its own built-in tempo.
+ */
+let liveBeat: { period: number; at: number; seen: number } | null = null
+export function setLiveBeat(bpm: number, beatAtMs: number): void {
+  liveBeat = bpm > 0 && Number.isFinite(beatAtMs) ? { period: 60_000 / bpm, at: beatAtMs, seen: Date.now() } : null
+}
+const beat = (t: number, bpm = 120) => {
+  if (liveBeat && Date.now() - liveBeat.seen < 6000) return ((Date.now() - liveBeat.at) / liveBeat.period) * PI
+  return t * (bpm / 60) * TAU
+}
 const pos = (v: number) => max(0, v)
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 
@@ -378,6 +392,16 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
     let poseStart = performance.now()
     let last = performance.now()
     let raf = 0
+    let timer = 0
+    let alive = false
+    // Wait with a timer until the next frame is nearly due, then take one animation frame.
+    // (Re-requesting every display frame and skipping most still runs Chromium's frame
+    // pipeline at the monitor's rate, 165 times a second on a fast screen.)
+    const next = (delay: number) => {
+      if (delay > 6) timer = window.setTimeout(() => { timer = 0; raf = requestAnimationFrame(tick) }, delay)
+      else raf = requestAnimationFrame(tick)
+    }
+    const halt = () => { cancelAnimationFrame(raf); clearTimeout(timer); raf = 0; timer = 0; alive = false }
     let blinkAt = last + 2500
     let gazeAt = last + 1500
     let gaze = { x: 0, y: 0 }
@@ -403,8 +427,14 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       n.legR.current?.setAttribute('transform', `translate(111 158) translate(0 ${-S.liftR}) rotate(${-S.lr})`)
     }
     const tick = (now: number) => {
-      raf = requestAnimationFrame(tick)
-      if (now - last < 1000 / 32) return
+      raf = 0
+      // Idle CPU: a sleeping robot only breathes and a resting one only sways, so they redraw
+      // less often; moves with real motion get the full rate. Every redraw repaints the window.
+      const pose = live.current.pose
+      const fps = pose === 'sleep' ? 8 : CALM_POSES.has(pose) && now - poseStart > 700 ? 20 : 32
+      const frameMs = 1000 / fps
+      if (now - last < frameMs - 4) { next(frameMs - (now - last) - 4); return }
+      next(frameMs - 6)
       const dt = min(0.1, (now - last) / 1000)
       last = now
       const L = live.current
@@ -443,6 +473,15 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       const blinkable = fr.expr === 'normal' || fr.expr === 'wide' || fr.expr === 'focus' || fr.expr === 'sleepy'
       n.eyes.current?.setAttribute('transform', `translate(${cur.gx} ${cur.gy}) translate(100 82) scale(1 ${blinkable ? blink : 1}) translate(-100 -82)`)
       if (n.mouth.current) n.mouth.current.setAttribute('ry', String(1.4 + min(1, L.mouth) * 5.5))
+      // LED pulse (2.4 s) and the sleep Zzz drifting up (2.6 s, staggered), at this loop's pace.
+      const secs = now / 1000
+      const svg = n.root.current?.ownerSVGElement
+      svg?.querySelector('.bolt-led')?.setAttribute('opacity', (0.775 + 0.225 * cos((secs / 2.4) * TAU)).toFixed(3))
+      svg?.querySelectorAll('.bolt-zzz text').forEach((el, i) => {
+        const p = (((secs - i * 0.5) % 2.6) + 2.6) % 2.6 / 2.6
+        el.setAttribute('transform', `translate(0 ${(6 - 20 * ease(p)).toFixed(2)})`)
+        el.setAttribute('opacity', (p < 0.3 ? p / 0.3 : 1 - (p - 0.3) / 0.7).toFixed(3))
+      })
       const key = `${fr.expr}|${fr.mouth}|${(fr.props ?? []).join(',')}|${fr.led ?? ''}`
       if (key !== shown) { shown = key; setLook({ expr: fr.expr, mouth: fr.mouth, props: fr.props, led: fr.led }) }
       if (L.paused || document.hidden || motionOff.matches) {
@@ -453,15 +492,15 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         apply()
         const endKey = `${end.expr}|${end.mouth}|${(end.props ?? []).join(',')}|${end.led ?? ''}`
         if (endKey !== shown) { shown = endKey; setLook({ expr: end.expr, mouth: end.mouth, props: end.props, led: end.led }) }
-        cancelAnimationFrame(raf)
-        raf = 0
+        halt()
       }
     }
-    raf = requestAnimationFrame(tick)
-    const wake = () => { if (!raf && !live.current.paused && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(tick) } }
+    alive = true
+    next(0)
+    const wake = () => { if (!alive && !live.current.paused && !document.hidden) { alive = true; last = performance.now(); next(0) } }
     document.addEventListener('visibilitychange', wake)
     const poll = setInterval(wake, 400)
-    return () => { cancelAnimationFrame(raf); clearInterval(poll); document.removeEventListener('visibilitychange', wake) }
+    return () => { halt(); clearInterval(poll); document.removeEventListener('visibilitychange', wake) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

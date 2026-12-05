@@ -140,8 +140,11 @@ import learning
 import threads
 import tool_policy
 import activity
+import undo
+import screen_log
 import approvals
 import locale_voices
+import lyrics
 import action_registry
 import integrations_hub
 import image_gen
@@ -161,6 +164,7 @@ import routes_settings
 import cloud_ai
 import routes_setup
 import events
+import power
 import search_fts
 import http.client
 import io
@@ -269,6 +273,7 @@ else:
 
 os.makedirs(DATA_DIR, exist_ok=True)
 locale_voices.configure(DATA_DIR)
+lyrics.configure(DATA_DIR)
 WORKSPACE_DIR = os.path.join(DATA_DIR, 'workspace')
 os.makedirs(WORKSPACE_DIR, exist_ok=True)
 
@@ -492,6 +497,9 @@ activity.log = log
 _activity_log = activity.items
 _activity_lock = activity.lock
 add_activity = activity.record
+undo.publish = lambda event_type, data: events.publish(event_type, data)
+screen_log.publish = lambda event_type, data: events.publish(event_type, data)
+screen_log.window_title = lambda: __import__("orchestrator").active_window_title()
 _public_activity = activity.public
 
 
@@ -738,7 +746,7 @@ def add_memory(fact):
         semantic_memory.memory.migrate_simple_memories()
         existing = {str(d.get("text") or "").strip().lower() for d in semantic_memory.memory.list_all()}
         if clean.lower() not in existing:
-            semantic_memory.memory.add_memory(clean, tags=["Personal"], importance=5, memory_type="fact")
+            semantic_memory.memory.add_memory(clean, tags=["Personal"], importance=5, memory_type="fact", metadata={"source": "asked"})
     memories = load_memory()
     try:
         from core import cloud_sync
@@ -1095,6 +1103,7 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
             meta = {
                 "topic": clean_topic,
                 "auto_extracted": True,
+                "source": "conversation",
                 "extracted_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "context_user": user_text[:200]
             }
@@ -1479,7 +1488,7 @@ _LOCALE_DEFAULT_VOICES = {
 
 def _active_plan() -> str:
     raw = str(getattr(config, "ACCOUNT_PLAN", "free") or "free").strip().lower()
-    return "pro" if raw == "pro" else "free"
+    return raw if raw in ("pro", "ultra") else "free"
 
 
 def _resolve_tts_voice(plan: str | None = None) -> str:
@@ -1546,7 +1555,7 @@ def tts_voices_payload() -> dict:
                 "label": v["label"],
                 "accent": v["accent"],
                 "tier": v["tier"],
-                "locked": (v["tier"] == "pro" and plan != "pro"),
+                "locked": (v["tier"] == "pro" and plan == "free"),
                 "desc": v["desc"],
             }
             for v in VOICE_CATALOG
@@ -2841,6 +2850,68 @@ def set_brightness(level_0_100):
     return False, "Display brightness unavailable (monitor may have DDC/CI disabled in its OSD)."
 
 
+def _analyze_screen_asked(question: str = ""):
+    with screen_log.reason(f"you asked \"{(question or 'about the screen')[:60]}\"", "voice"):
+        return vision.analyze_screen(question)
+
+
+# ── Undo for PC changes (see undo.py) ─────────────────────────
+def _volume_snapshot() -> dict:
+    return {"level": get_volume(), "muted": get_mute()}
+
+
+def _restore_volume(prev: dict) -> None:
+    if prev.get("muted") is not None:
+        set_mute(bool(prev["muted"]))
+    if prev.get("level") is not None and not set_volume(int(prev["level"])):
+        raise RuntimeError("Windows didn't accept the volume change.")
+
+
+def _offer_volume_undo(before: dict, action: str, source: str = "user") -> None:
+    if before.get("level") is None and before.get("muted") is None:
+        return
+    undo.offer("volume", action, _restore_volume, before, source=source)
+
+
+def _offer_brightness_undo(before, action: str, source: str = "user") -> None:
+    if before is None:
+        return
+
+    def _restore(prev: dict) -> None:
+        ok, msg = set_brightness(int(prev["level"]))
+        if not ok:
+            raise RuntimeError(msg)
+
+    undo.offer("brightness", action, _restore, {"level": before}, source=source)
+
+
+def _offer_bluetooth_undo(before, action: str, source: str = "user") -> None:
+    if before is None:
+        return
+
+    def _restore(prev: dict) -> None:
+        ok, msg = set_bluetooth_enabled(bool(prev["on"]))
+        if not ok:
+            raise RuntimeError(msg)
+
+    undo.offer("bluetooth", action, _restore, {"on": bool(before)}, source=source)
+
+
+def _proc_exe(p) -> str:
+    try:
+        return p.exe() or ""
+    except Exception:
+        return ""
+
+
+def _offer_reopen(name: str, paths: list, source: str = "user") -> None:
+    paths = [x for x in paths if x]
+    if not paths:
+        return
+    undo.offer(f"close:{name.lower()}", f"Closed {name}", lambda prev: undo.relaunch(prev["paths"]),
+               {"paths": paths}, source=source)
+
+
 def get_radios_status() -> dict:
     """Inspect real Windows Wi-Fi and Bluetooth radio states via WinRT Radios API."""
     if os.name != "nt":
@@ -2899,14 +2970,8 @@ def set_bluetooth_enabled(enabled: bool) -> tuple[bool, str]:
 
 
 def sleep_workstation_native() -> tuple[bool, str]:
-    """Trigger Windows sleep without rundll32."""
-    if os.name != "nt":
-        return False, "Windows only."
-    try:
-        ok = bool(ctypes.windll.powrprof.SetSuspendState(False, False, False))
-        return (True, "Putting your PC to sleep.") if ok else (False, "Windows refused suspend request.")
-    except Exception as exc:
-        return False, f"Sleep failed: {exc}"
+    """Sleep the PC (power.sleep: returns right away, suspends a moment later)."""
+    return power.sleep()
 
 
 def get_system_capabilities() -> dict:
@@ -3076,19 +3141,34 @@ def apple_music_installed():
     return _apple_music_found
 
 
+# When Apple Music last failed to start playing on its own. Windows gives no reliable way to
+# press play in a freshly opened Apple Music, so after one failure KALKI stops reopening it.
+_apple_autoplay_failed_at = 0.0
+APPLE_RETRY_AFTER_S = 30 * 60
+
+
+def _apple_recently_failed() -> bool:
+    return time.time() - _apple_autoplay_failed_at < APPLE_RETRY_AFTER_S
+
+
 def music_app():
     """Which app plays music: the MUSIC_APP setting, or on "auto" Spotify if it's connected,
-    then Apple Music if it's installed, then YouTube Music in the browser."""
+    otherwise KALKI's own player ("youtube"), which can always start playback itself.
+
+    Auto used to pick Apple Music whenever it was installed: every "play" opened it, waited,
+    couldn't press play, and fell back anyway, so Apple Music kept popping up with nothing
+    playing. Apple Music is now used only when chosen in Settings, and not again for 30 minutes
+    after it failed to start."""
     choice = (getattr(config, "MUSIC_APP", "auto") or "auto").lower()
     if choice == "spotify" and spotify_mod.is_configured():
         return "spotify"
-    if choice == "apple_music" and apple_music_installed():
+    if choice == "apple_music" and apple_music_installed() and not _apple_recently_failed():
         return "apple_music"
     if choice == "youtube":
         return "youtube"
     if spotify_mod.is_configured():
         return "spotify"
-    return "apple_music" if apple_music_installed() else "youtube"
+    return "youtube"
 
 
 def _open_apple_music():
@@ -3106,6 +3186,7 @@ def _open_apple_music():
 
 def _apple_music(query=None, wait_seconds=7.5):
     """Play music in Apple Music using GSMTC and real UI Automation Play/Shuffle clicking."""
+    global _apple_autoplay_failed_at
     if query:
         term = urllib.parse.quote(query)
         try:
@@ -3115,6 +3196,7 @@ def _apple_music(query=None, wait_seconds=7.5):
             time.sleep(3.2)
             if media_mod.play_app("AppleMusic") or media_mod.uia_play_app("Apple Music"):
                 return f"Opened Apple Music and started '{query}'."
+            _apple_autoplay_failed_at = time.time()
         except (OSError, AttributeError):
             webbrowser.open("https://music.apple.com/search?term=" + term)
         return f"Opened an Apple Music search for '{query}'. Pick a result to play it."
@@ -3128,6 +3210,7 @@ def _apple_music(query=None, wait_seconds=7.5):
             return "Opened Apple Music and started playing."
         if media_mod.uia_play_app("Apple Music"):
             return "Opened Apple Music and started playing."
+    _apple_autoplay_failed_at = time.time()
     return "Opened Apple Music. It didn't start playing on its own, so press play there."
 
 
@@ -3163,7 +3246,53 @@ def handle_local(text):
     """
     Returns (handled: bool, reply_text: str)
     If handled is True, server should NOT call the AI.
+
+    Hinglish and Hindi commands ("awaaz 40 kar do", "notepad kholo", "चुप हो जाओ") are rewritten
+    to the English command they mean (command_normalize.py). "<thing> bajao / kholo / band karo"
+    is only tried when nothing handled the original words.
     """
+    if not text:
+        return False, ""
+    import command_normalize
+    rewritten = command_normalize.normalize(text)
+    result = _handle_local_core(rewritten or text)
+    if not result[0] and not rewritten:
+        alt = command_normalize.fallback(text)
+        if alt:
+            alt_result = _handle_local_core(alt)
+            if alt_result[0]:
+                return alt_result
+    return result
+
+
+_BRIGHTNESS_SET = _re_local.compile(
+    r"^(?:set\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(?:to\s+|at\s+)?(\d{1,3})\s*(?:%|percent)?$"
+    r"|^(?:set\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(up|down)$"
+    r"|^(increase|raise|decrease|lower|reduce|dim)\s+(?:the\s+)?(?:screen\s+|display\s+)?brightness$"
+)
+
+
+def _brightness_command(t):
+    """'brightness 60', 'brightness up', 'lower the brightness': changes it and offers Undo."""
+    m = _BRIGHTNESS_SET.match(t)
+    if not m:
+        return None
+    before = get_brightness()
+    if m.group(1):
+        level = int(m.group(1))
+    else:
+        step = 15 if (m.group(2) == "up" or m.group(3) in ("increase", "raise")) else -15
+        if before is None:
+            return True, "I can't read this display's brightness, so I can't step it."
+        level = int(before) + step
+    level = max(0, min(100, level))
+    ok, msg = set_brightness(level)
+    if ok:
+        _offer_brightness_undo(before, f"Set the brightness to {level}%")
+    return True, msg
+
+
+def _handle_local_core(text):
     if not text:
         return False, ""
     import clipboard_mod, cybertools
@@ -3240,9 +3369,25 @@ def handle_local(text):
     if t in ("what needs my attention", "attention brief", "what needs attention", "anything urgent"):
         return True, _attention_reply()
 
+    # Timers come before Focus and music: "how much time is left" means the timer when one is running,
+    # and "stop the timer" isn't a music command.
+    # "Undo that" puts back the most recent change KALKI made (volume, brightness, closed app...).
+    undo_reply = undo.voice_undo(t)
+    if undo_reply is not None:
+        return True, undo_reply
+
+    import timers as _timers
+    result = _timers.timer_command(t)
+    if result is not None:
+        return result
+
     reply = focus.command(t)
     if reply is not None:
         return True, reply
+
+    result = _brightness_command(t)
+    if result is not None:
+        return result
 
     # ════════════════════════════════════════════════════
     # SMALL TALK & PERSONALITY (instant, no API call)
@@ -3269,6 +3414,17 @@ def handle_local(text):
         "music_app": music_app, "apple_music": _apple_music,
         "play_builtin": _orch_local.play_builtin,
     }
+    # Liked songs, playlists by name, "what was that song?" and the queue come before "play <anything>".
+    import music_lists
+    import music_taste as _taste_local
+    lib = music_lists.library_command(t, {
+        "now_playing": lambda: (lambda b: b if b and b.get("status") == "Playing" else media_mod.now_playing_json())(_orch_local.current_builtin_track()),
+        "play_list": _orch_local.play_list, "playlists": _orch_local.load_playlists,
+        "save_playlists": _orch_local.save_playlists, "resolve": _orch_local.resolve_builtin_track,
+        "set_feedback": _taste_local.set_feedback, "queue": _orch_local.current_queue_state,
+    })
+    if lib is not None:
+        return lib
     result = (commands_media.music_command(t, _media_deps)
               or commands_media.whatsapp_command(t, raw, whatsapp_mod, _queue_confirmation))
     if result is not None:
@@ -3542,7 +3698,7 @@ def handle_local(text):
         return result
 
     result = commands_private.screen_command(t, raw, {
-        "analyze_screen": vision.analyze_screen, "ask": lambda messages: ask_ai(messages)})
+        "analyze_screen": _analyze_screen_asked, "ask": lambda messages: ask_ai(messages)})
     if result is not None:
         return result
 
@@ -3872,32 +4028,54 @@ def handle_local(text):
         exe = APP_MAP.get(target, target if target.endswith(".exe") else target + ".exe")
         if psutil:
             killed = 0
+            paths = []
             for p in psutil.process_iter(["name"]):
                 try:
                     if p.info["name"] and p.info["name"].lower() == exe.lower():
+                        paths.append(_proc_exe(p))
                         p.kill()
                         killed += 1
                 except Exception:
                     pass
             if killed:
+                _offer_reopen(target, paths, "voice")
                 return True, f"Closed {target}{_owner_addr()}."
             return True, f"{target} was not running."
         return True, "Process control unavailable."
 
     # ── Volume ──────────────────────────────────────────
+    step = commands_media.volume_step(t)
+    if step:
+        current = get_volume()
+        if current is None:
+            return True, "I couldn't read the volume on this PC."
+        lvl = max(0, min(100, current + step))
+        before = _volume_snapshot()
+        if get_mute() and step > 0:
+            set_mute(False)
+        if set_volume(lvl):
+            _offer_volume_undo(before, f"Turned the volume {'up' if step > 0 else 'down'} to {lvl}%", "voice")
+            return True, f"Volume {'up' if step > 0 else 'down'} to {lvl} percent{_owner_addr()}."
+        return True, "I couldn't change the volume."
     if t.startswith("volume") or "set volume" in t:
         digits = "".join(c for c in t if c.isdigit())
         if digits:
             lvl = int(digits)
+            before = _volume_snapshot()
             if 0 <= lvl <= 100 and set_volume(lvl):
+                _offer_volume_undo(before, f"Set the volume to {lvl}%", "voice")
                 return True, f"Volume set to {lvl} percent{_owner_addr()}."
         return True, "Please specify a volume between zero and one hundred."
 
     if t == "mute" or "mute audio" in t or "mute the volume" in t:
+        before = _volume_snapshot()
         set_mute(True)
+        _offer_volume_undo(before, "Muted the PC", "voice")
         return True, "Muted."
     if t == "unmute" or "unmute audio" in t:
+        before = _volume_snapshot()
         set_mute(False)
+        _offer_volume_undo(before, "Unmuted the PC", "voice")
         return True, "Unmuted."
 
     # ── Screenshot ──────────────────────────────────────
@@ -3909,6 +4087,8 @@ def handle_local(text):
         path = os.path.join(desktop, fname)
         try:
             img = ImageGrab.grab()
+            with screen_log.reason("you asked for a screenshot", "voice"):
+                screen_log.note_capture(kind="file")
             img.save(path)
             return True, f"Screenshot saved to your desktop{_owner_addr()}."
         except Exception as e:
@@ -3929,40 +4109,19 @@ def handle_local(text):
 
     # "Cancel shutdown" must be checked first: it contains "shutdown" too.
     if _re_local.search(r"\b(cancel|abort|stop|undo)\b.*\b(shut ?down|restart|reboot|turn(?:ing)? off|power(?:ing)? off)\b", t):
-        try:
-            r = subprocess.run(["shutdown.exe", "/a"], capture_output=True, timeout=10)
-        except Exception:
-            return True, "I couldn't reach Windows to cancel it."
-        if r.returncode == 0:
-            return True, "Cancelled. Your PC is staying on."
-        return True, "There's no shutdown or restart counting down right now."
+        return True, power.cancel()[1]
 
     if _power_cmd(t, ("lock", "lock screen")):
-        return _queue_confirmation(
-            "Lock your PC",
-            lambda: (ctypes.windll.user32.LockWorkStation()
-                     and (True, "Locking your PC.")),
-        )
+        return _queue_confirmation("Lock your PC", power.lock)
 
     if _power_cmd(t, ("sleep", "hibernate")):
-        def _sleep_pc():
-            subprocess.Popen([
-                "rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"
-            ])
-            return True, "Going to sleep."
-        return _queue_confirmation("Put your PC to sleep", _sleep_pc)
+        return _queue_confirmation("Put your PC to sleep", power.sleep)
 
     if _power_cmd(t, ("restart", "reboot")):
-        def _restart_pc():
-            subprocess.Popen(["shutdown.exe", "/r", "/t", "10"])
-            return True, "Restarting in ten seconds."
-        return _queue_confirmation("Restart your PC", _restart_pc)
+        return _queue_confirmation("Restart your PC", power.restart)
 
     if _power_cmd(t, ("shutdown", "shut down", "turn off", "power off")):
-        def _shutdown_pc():
-            subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
-            return True, "Shutting down in thirty seconds."
-        return _queue_confirmation("Shut down your PC", _shutdown_pc)
+        return _queue_confirmation("Shut down your PC", power.shutdown)
 
     # ── Battery / System info ──────────────────────────
     _battery_cmd = (
@@ -4764,28 +4923,13 @@ def _run_tool_call(tool_name, args):
             action = args.get("action")
             target = args.get("target", "")
             if action == "lock":
-                def _lock_pc():
-                    ok_lock = bool(ctypes.windll.user32.LockWorkStation())
-                    return (True, "Locking your PC.") if ok_lock else (False, "Windows refused to lock workstation.")
-                return _queue_confirmation(
-                    "Lock your PC",
-                    _lock_pc,
-                    source="ai", always=True, ttl=AI_APPROVAL_SECONDS,
-                )[1]
+                return _queue_confirmation("Lock your PC", power.lock, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "sleep":
-                def _sleep_pc():
-                    return sleep_workstation_native()
-                return _queue_confirmation("Put your PC to sleep", _sleep_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
+                return _queue_confirmation("Put your PC to sleep", power.sleep, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "restart":
-                def _restart_pc():
-                    subprocess.Popen(["shutdown.exe", "/r", "/t", "10"])
-                    return True, "Restarting in ten seconds."
-                return _queue_confirmation("Restart your PC", _restart_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
+                return _queue_confirmation("Restart your PC", power.restart, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "shutdown":
-                def _shutdown_pc():
-                    subprocess.Popen(["shutdown.exe", "/s", "/t", "30"])
-                    return True, "Shutting down in thirty seconds."
-                return _queue_confirmation("Shut down your PC", _shutdown_pc, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
+                return _queue_confirmation("Shut down your PC", power.shutdown, source="ai", always=True, ttl=AI_APPROVAL_SECONDS)[1]
             elif action == "open_url":
                 if tool_policy.is_tainted() and not ask_native_permission(f"open URL '{target}'", always=True):
                     return f"Security Sandbox: Blocked opening '{target}'."
@@ -4835,13 +4979,18 @@ def _run_tool_call(tool_name, args):
                 return f"I couldn't find '{clean_target}' installed on this PC."
             elif action == "volume_set":
                 level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
+                before = _volume_snapshot()
                 if set_volume(level):
+                    _offer_volume_undo(before, f"Set the volume to {level}%", "ai")
                     return f"System volume set to {level}%."
                 return "Couldn't adjust Windows audio volume."
             elif action == "brightness_set":
                 level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
+                before = get_brightness()
                 ok, msg = set_brightness(level)
-                return msg if ok else msg
+                if ok:
+                    _offer_brightness_undo(before, f"Set the brightness to {level}%", "ai")
+                return msg
             elif action == "media_control":
                 cmd = str(target).lower().strip()
                 vk_map = {
@@ -4870,14 +5019,17 @@ def _run_tool_call(tool_name, args):
                 if not psutil:
                     return "psutil library is required to kill processes natively. Please install it."
                 killed = 0
+                paths = []
                 for p in psutil.process_iter(['name', 'pid']):
                     try:
                         if proc_name.lower() in p.info['name'].lower():
+                            paths.append(_proc_exe(p))
                             p.kill()
                             killed += 1
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         pass
                 if killed > 0:
+                    _offer_reopen(proc_name, paths, "ai")
                     return f"Terminated {killed} instance(s) of '{proc_name}'."
                 return f"No running process matching '{proc_name}' found."
             elif action == "battery_status":
@@ -4960,7 +5112,7 @@ def _run_tool_call(tool_name, args):
             fact = args.get("fact", "")
             importance = args.get("importance", 5)
             if fact:
-                semantic_memory.memory.add_memory(fact, importance=importance, memory_type="fact")
+                semantic_memory.memory.add_memory(fact, importance=importance, memory_type="fact", metadata={"source": "assistant"})
                 return "Preference stored to persistent memory bank."
             return "Failed: empty fact."
         elif tool_name == "discord_action":
@@ -5462,8 +5614,8 @@ def ask_anthropic_stream(user_messages, model=None):
                     pass
 
 NO_PROVIDER_MESSAGE = (
-    "I need an AI provider before I can answer. Open Settings, choose AI Models, and add a "
-    "free Groq or Gemini API key, or install Ollama to run a model on this PC."
+    "I can't reach KALKI Cloud right now. Sign in to your KALKI account (Plan page) and check "
+    "your internet connection, then try again."
 )
 
 _PROVIDER_FAILURES = {}
@@ -5510,7 +5662,11 @@ def resolve_auto_model(last_user):
     has_anthropic = bool(getattr(config, "ANTHROPIC_API_KEY", "") and not getattr(config, "ANTHROPIC_API_KEY", "").startswith("PASTE_")) and is_provider_healthy("anthropic")
     
     low_prompt = (last_user or "").lower()
-    
+
+    # "Local" in Settings > Models keeps every chat on this PC.
+    if str(getattr(config, "MODEL_CHAT", "auto") or "auto").strip().lower() == "local":
+        return "ollama"
+
     if not (has_gemini or has_openai or has_groq or has_anthropic):
         return "kalki-cloud" if cloud_ai.configured() else "ollama"
     
@@ -5525,12 +5681,19 @@ def resolve_auto_model(last_user):
     elif ("groq" in low_prompt or "llama" in low_prompt) and has_groq:
         return best_groq
     else:
-        is_complex = any(k in low_prompt for k in _HARD_HINTS) or "```" in (last_user or "") or len(low_prompt.split()) > 14
+        # Settings > Models: "fast" and "smart" (Reasoning) force a tier; "auto" decides per message.
+        route = str(getattr(config, "MODEL_CHAT", "auto") or "auto").strip().lower()
+        if route == "smart":
+            is_complex = True
+        elif route == "fast":
+            is_complex = False
+        else:
+            is_complex = any(k in low_prompt for k in _HARD_HINTS) or "```" in (last_user or "") or len(low_prompt.split()) > 14
         # Smarter Auto: prefer what scored best in the latest benchmark, and skip an AI that keeps failing.
         candidates = (["gemini-2.5-flash"] if has_gemini else []) + ([best_groq] if has_groq else []) \
             + (["gpt-4o-mini"] if has_openai else []) + ([fast_groq] if has_groq and not is_complex and fast_groq != best_groq else [])
         try:
-            learned = learning.preferred_model(candidates, is_complex)
+            learned = learning.preferred_model(candidates, is_complex) if route not in ("fast", "smart") else None
         except Exception as e:
             learned = None
             log(f"learned routing skipped: {e}")
@@ -6496,6 +6659,14 @@ def _media_now_payload():
     return data
 
 
+def _active_timers() -> list:
+    try:
+        import timers as _timers
+        return _timers.active()
+    except Exception:
+        return []
+
+
 def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: bool = True) -> dict:
     """Assemble the /api/status snapshot and register UI/listener heartbeats."""
     with _state_lock:
@@ -6600,6 +6771,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "unreadImportant": STATE.get("cached_unread_count", 0),
         "nowPlaying": STATE.get("cached_now_playing"),
         "focus": _focus_payload(),
+        "timers": _active_timers(),
         "pendingApprovals": pending_count,
         "hostExecution": bool(getattr(config, "ALLOW_HOST_CODE_EXECUTION", False)),
         "storeError": STORE_ERROR,
@@ -8256,7 +8428,8 @@ class Handler(BaseHTTPRequestHandler):
         # ── Vision: screenshot ─────────────────────────
         if path == "/api/screen":
             question = (body.get("question") or "").strip()
-            result = vision.analyze_screen(question or "What is on screen right now?")
+            with screen_log.reason("the screen tile or a screen question"):
+                result = vision.analyze_screen(question or "What is on screen right now?")
             if result["mode"] == "ocr":
                 try:
                     result["reply"] = ask_ai([{
@@ -8271,7 +8444,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/screen/capture":
             try:
-                img_b64 = vision.screenshot_b64()
+                with screen_log.reason("you attached the screen to a chat"):
+                    img_b64 = vision.screenshot_b64()
                 if img_b64:
                     self._json({"ok": True, "image": f"data:image/jpeg;base64,{img_b64}"})
                 else:
@@ -8922,6 +9096,16 @@ def main():
     )
     app_launcher.warm()  # the list of installed apps, so "open spotify" finds Store apps too
 
+    # Voice timers ring through the same alert path as reminders, even in Focus (you set them).
+    import timers as _timers
+
+    def _timer_done(timer):
+        what = f"Your {timer['label']} timer" if timer.get("label") else "Your timer"
+        said = f"{what} is done{_owner_addr()}."
+        _dispatch_proactive_alert("timer", "Timer done", said, spoken_text=said, severity="info",
+                                  speak_allowed=True, desktop_notify=True, urgent=True)
+    _timers.configure(on_done=_timer_done, on_change=events.notify_status)
+
     # Reminder firing loop
     def _reminder_loop():
         try:
@@ -9369,13 +9553,18 @@ def main():
     # It is telemetry only, so it must never delay the desktop shell.
     threading.Thread(target=_detect_hardware_after_startup, daemon=True).start()
     threading.Thread(target=_prewarm_tts, daemon=True, name="kalki-tts-prewarm").start()
+    import beat
     media_mod.start_media_watcher(
         lambda snap: (
+            beat.set_playing((snap or {}).get("status") == "Playing" and (snap or {}).get("mediaKind") not in ("video", "cinema")),
             events.publish("music", _media_now_payload()),
             events.notify_status(),
         ),
         interval_sec=1.0,
     )
+    # Bolt dances in time: tempo from the speaker level, only while music plays.
+    if getattr(config, "BEAT_SYNC_ENABLED", True):
+        beat.start_beat_watcher(lambda d: events.publish("beat", d))
     events.start_status_loop(build_status_payload)
 
     try:

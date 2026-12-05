@@ -21,6 +21,7 @@ interface Win32AsyncApi {
   OpenProcess(access: number, inherit: boolean, pid: number): unknown
   CloseHandle(handle: unknown): number
   GetLastError(): number
+  GetSystemMetrics(index: number): number
 }
 
 let winApi: Win32AsyncApi | null | undefined
@@ -45,7 +46,8 @@ function getWinApi(): Win32AsyncApi | null {
     const OpenProcess = kernel32.func('void * __stdcall OpenProcess(uint32 access, int inherit, uint32 pid)')
     const CloseHandle = kernel32.func('int __stdcall CloseHandle(void *hObject)')
     const GetLastError = kernel32.func('uint32 __stdcall GetLastError()')
-    winApi = { GetAsyncKeyState, GetForegroundWindow, GetWindowThreadProcessId, OpenProcess, CloseHandle, GetLastError }
+    const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int nIndex)')
+    winApi = { GetAsyncKeyState, GetForegroundWindow, GetWindowThreadProcessId, OpenProcess, CloseHandle, GetLastError, GetSystemMetrics }
   } catch (err) {
     console.warn('[kalki] koffi win32 hotkey fallback unavailable:', err)
     winApi = null
@@ -139,9 +141,28 @@ function clearStuckTimer(): void {
   }
 }
 
-/** Call `fn` once, the next time the left mouse button is released anywhere. */
-export function onceLeftMouseUp(fn: () => void): void {
+/**
+ * Call `fn` once, the next time the hook sees the left mouse button released anywhere.
+ * Returns a function that withdraws it (only if it is still the one waiting).
+ */
+export function onceLeftMouseUp(fn: () => void): () => void {
   leftUp = fn
+  return () => { if (leftUp === fn) leftUp = null }
+}
+
+/**
+ * Is the primary mouse button physically held right now? null when it can't be read.
+ * GetAsyncKeyState reads physical buttons, so swapped buttons (SM_SWAPBUTTON) read VK_RBUTTON.
+ */
+export function isPrimaryButtonDown(): boolean | null {
+  const api = getWinApi()
+  if (!api) return null
+  try {
+    const swapped = api.GetSystemMetrics(23) !== 0
+    return (api.GetAsyncKeyState(swapped ? 0x02 : 0x01) & 0x8000) !== 0
+  } catch {
+    return null
+  }
 }
 
 /** Watch for a global left click inside `rect` (physical screen px) to advance the Screen Guide. */

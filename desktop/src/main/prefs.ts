@@ -12,7 +12,7 @@ export interface TalkKey {
 export const DEFAULT_NOTCH_TILES = ['talk', 'music', 'focus', 'modes', 'next', 'pc'] as const
 export const ALL_NOTCH_TILES = [
   'chat', 'talk', 'music', 'pc', 'screen', 'clipboard', 'notifications', 'tasks', 'modes', 'shortcuts',
-  'focus', 'next',
+  'focus', 'next', 'shelf', 'toggles',
 ] as const
 
 export interface NotchShortcut {
@@ -28,6 +28,10 @@ export interface Prefs {
   petDocked: boolean
   petPosition: { x: number; y: number } | null
   notchMode: 'always' | 'hover' | 'off'
+  /** Step the notch and Bolt aside while another app is fullscreen (movies, games, slides). */
+  hideInFullscreen: boolean
+  /** A short, original animation in the notch when you switch to a known app (code, movies, chat...). */
+  appScenes: boolean
   notchPositionMode: 'notch' | 'desktop'
   launchAtLogin: boolean
   sounds: boolean
@@ -60,6 +64,18 @@ export interface Prefs {
   rageLockSound: boolean
   /** What the angry pet does after the countdown: lock Windows, or lock and then sleep. */
   rageLockAction: 'lock' | 'sleep'
+  /** App accent colour as #rrggbb; '' keeps the golden-hour default. */
+  accent: string
+  /** Name shown for the desktop companion (Bolt by default). */
+  petName: string
+  /** Mirror chats and memories to the signed-in account. Off keeps everything on this PC. */
+  cloudSync: boolean
+  /** Show synced lyrics (looked up on lrclib.net by title and artist) in the notch. */
+  lyrics: boolean
+  /** Keep the last 10 copied texts in memory for the notch (never saved to disk). */
+  clipboardHistory: boolean
+  /** The first-minute tour has been shown (it runs once, right after onboarding). */
+  tourDone: boolean
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -72,6 +88,8 @@ const DEFAULTS: Prefs = {
   petDocked: false,
   petPosition: null,
   notchMode: 'always',
+  hideInFullscreen: true,
+  appScenes: true,
   notchPositionMode: 'notch',
   launchAtLogin: true,
   sounds: true,
@@ -107,6 +125,12 @@ const DEFAULTS: Prefs = {
   rageLockThreshold: 6,
   rageLockSound: true,
   rageLockAction: 'lock',
+  accent: '',
+  petName: '',
+  cloudSync: true,
+  lyrics: true,
+  clipboardHistory: true,
+  tourDone: false,
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -124,6 +148,8 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.petDocked === 'boolean') out.petDocked = v.petDocked
   if (typeof v.launchAtLogin === 'boolean') out.launchAtLogin = v.launchAtLogin
   if (typeof v.sounds === 'boolean') out.sounds = v.sounds
+  if (typeof v.hideInFullscreen === 'boolean') out.hideInFullscreen = v.hideInFullscreen
+  if (typeof v.appScenes === 'boolean') out.appScenes = v.appScenes
   if (v.notchMode === 'always' || v.notchMode === 'hover' || v.notchMode === 'off') out.notchMode = v.notchMode
   if (v.notchPositionMode === 'notch' || v.notchPositionMode === 'desktop') out.notchPositionMode = v.notchPositionMode
   if (v.companionMode === 'pet' || v.companionMode === 'orb' || v.companionMode === 'interaction') out.companionMode = v.companionMode
@@ -186,6 +212,12 @@ function valid(value: unknown): Partial<Prefs> {
   }
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
   if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
+  if (typeof v.petName === 'string') out.petName = v.petName.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 40)
+  if (typeof v.cloudSync === 'boolean') out.cloudSync = v.cloudSync
+  if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics
+  if (typeof v.clipboardHistory === 'boolean') out.clipboardHistory = v.clipboardHistory
+  if (typeof v.tourDone === 'boolean') out.tourDone = v.tourDone
+  if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled
   if (typeof v.focusDndEnabled === 'boolean') out.focusDndEnabled = v.focusDndEnabled
