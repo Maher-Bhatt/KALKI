@@ -14,8 +14,9 @@ export async function POST(request: Request) {
   const choice = parseChoice(await request.json().catch(() => null));
   if (!choice) return Response.json({ error: "Pick a plan." }, { status: 400 });
 
-  // The page sends the currency the buyer saw; without one, India pays in rupees and everyone else in dollars.
-  const currency = choice.currency ?? currencyFor(request.headers.get("x-vercel-ip-country"));
+  // The price is set by where the buyer is (Vercel's IP country), never by the page: India pays in
+  // rupees, everyone else in dollars, and a buyer can't pick the cheaper one.
+  const currency = currencyFor(request.headers.get("x-vercel-ip-country"));
   if (!openCurrencies(cfg).includes(currency)) {
     return Response.json({ error: currency === "USD" ? "Payments in dollars open soon." : "Payments in rupees open soon." }, { status: 503 });
   }

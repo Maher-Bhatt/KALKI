@@ -1,20 +1,25 @@
 "use client";
 
-import { SignInButton } from "@clerk/nextjs";
-import { useCallback, useEffect, useState } from "react";
+import { SignInButton, useUser } from "@clerk/nextjs";
+import Link from "next/link";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 type Plan = "free" | "pro" | "ultra";
+type Paid = Exclude<Plan, "free">;
 type Period = "monthly" | "yearly";
 type Currency = "INR" | "USD";
+interface Limits { messages: number; voice: number; tokens: number }
 
 interface Status {
   signedIn: boolean;
   plan: Plan;
   open: Currency[];
+  /** Set by the server from where the visitor is. The page never chooses it. */
   currency: Currency;
   test: boolean;
-  prices: Record<Currency, Record<"pro" | "ultra", Record<Period, number>>>;
+  prices: Record<Currency, Record<Paid, Record<Period, number>>>;
   copy: Record<Plan, { name: string; tagline: string; features: string[] }>;
+  limits: Record<Plan, Limits>;
   billing?: { plan: Plan; period: Period; status: string; until: number } | null;
 }
 
@@ -23,9 +28,14 @@ declare global {
   interface Window { Razorpay?: new (opts: Record<string, unknown>) => { open(): void } }
 }
 
-const money = (n: number, c: Currency) =>
-  c === "INR" ? `₹${n.toLocaleString("en-IN")}` : `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const NAMES: Record<Plan, string> = { free: "Free", pro: "Pro", ultra: "Ultra" };
+
+function money(n: number, c: Currency): string {
+  if (c === "INR") return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  return `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+}
 const date = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+const perMonth = (yearly: number, c: Currency) => (c === "INR" ? Math.round(yearly / 12) : Math.floor((yearly / 12) * 100) / 100);
 
 function loadCheckout(): Promise<void> {
   if (window.Razorpay) return Promise.resolve();
@@ -33,7 +43,7 @@ function loadCheckout(): Promise<void> {
     const s = document.createElement("script");
     s.src = "https://checkout.razorpay.com/v1/checkout.js";
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Checkout didn't load. Check your connection."));
+    s.onerror = () => reject(new Error("The payment window didn't load. Check your connection and try again."));
     document.head.appendChild(s);
   });
 }
@@ -44,14 +54,44 @@ async function post(url: string, body?: unknown) {
   return { ok: res.ok, status: res.status, data } as { ok: boolean; status: number; data: Record<string, unknown> };
 }
 
-export function UpgradeClient() {
-  const [status, setStatus] = useState<Status | null>(null);
-  const [period, setPeriod] = useState<Period>("monthly");
-  const [picked, setPicked] = useState<Currency | null>(null);
-  const [busy, setBusy] = useState<Plan | "cancel" | null>(null);
-  const [note, setNote] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+function Check() {
+  return (
+    <svg viewBox="0 0 16 16" className="mt-[3px] size-4 shrink-0 text-orange-400" aria-hidden="true">
+      <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
-  const refresh = useCallback(
+function Lock() {
+  return (
+    <svg viewBox="0 0 16 16" className="size-3.5 shrink-0" aria-hidden="true">
+      <rect x="3" y="7" width="10" height="7" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function Faq({ q, children }: { q: string; children: ReactNode }) {
+  return (
+    <details className="group border-b border-white/[0.07] py-4 [&_summary::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-medium text-neutral-200">
+        {q}
+        <span className="text-neutral-500 transition group-open:rotate-45" aria-hidden="true">+</span>
+      </summary>
+      <div className="mt-2 text-[14px] leading-relaxed text-neutral-400">{children}</div>
+    </details>
+  );
+}
+
+export function UpgradeClient() {
+  const { user } = useUser();
+  const [status, setStatus] = useState<Status | null>(null);
+  const [period, setPeriod] = useState<Period>("yearly");
+  const [busy, setBusy] = useState<Paid | "cancel" | null>(null);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<{ plan: Paid; pending: boolean } | null>(null);
+
+  const load = useCallback(
     () => fetch("/api/billing/status", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setStatus(d); }),
     [],
   );
@@ -64,37 +104,39 @@ export function UpgradeClient() {
     return () => { alive = false; };
   }, []);
 
-  const buy = async (plan: "pro" | "ultra") => {
-    setNote(null);
+  const buy = async (plan: Paid) => {
+    setError("");
     setBusy(plan);
     try {
-      const start = await post("/api/billing/razorpay/subscribe", { plan, period, currency });
-      if (!start.ok) throw new Error(String(start.data.error || "Couldn't start the payment."));
+      const start = await post("/api/billing/razorpay/subscribe", { plan, period });
+      if (!start.ok) throw new Error(String(start.data.error || "Couldn't start the payment. Try again in a minute."));
       await loadCheckout();
       await new Promise<void>((resolve, reject) => {
         const rz = new window.Razorpay!({
           key: start.data.keyId,
           subscription_id: start.data.subscriptionId,
           name: "KALKI",
-          description: `${plan === "pro" ? "Pro" : "Ultra"}, ${period}`,
-          theme: { color: "#f97316" },
-          modal: { ondismiss: () => reject(new Error("")) },
+          description: `KALKI ${NAMES[plan]} · ${period === "monthly" ? "Monthly" : "Yearly"}`,
+          image: `${window.location.origin}/icon.png`,
+          prefill: {
+            name: user?.fullName || "",
+            email: user?.primaryEmailAddress?.emailAddress || "",
+          },
+          theme: { color: "#f97316", backdrop_color: "#09090b" },
+          modal: { ondismiss: () => reject(new Error("")), confirm_close: true },
           handler: async (r: RazorpayResult) => {
             const v = await post("/api/billing/razorpay/verify", r);
-            if (v.ok && !v.data.pending) {
-              setNote({ tone: "ok", text: `You're on ${plan === "pro" ? "Pro" : "Ultra"}. KALKI on your PC picks it up within a minute.` });
-            } else {
-              setNote({ tone: v.ok || v.status === 202 ? "ok" : "err", text: String(v.data.error || "Payment received. Your plan switches on in a minute.") });
-            }
+            if (!v.ok && v.status !== 202) { reject(new Error(String(v.data.error || "We couldn't confirm that payment. If money was taken, write to us and we'll sort it out."))); return; }
+            setDone({ plan, pending: Boolean(v.data.pending) || v.status === 202 });
             resolve();
           },
         });
         rz.open();
       });
-      await refresh();
+      await load();
     } catch (err) {
       const text = (err as Error).message;
-      if (text) setNote({ tone: "err", text });
+      if (text) setError(text);
     } finally {
       setBusy(null);
     }
@@ -104,111 +146,165 @@ export function UpgradeClient() {
     if (!window.confirm("Cancel your plan? You keep it until the end of the period you've paid for, and it won't renew.")) return;
     setBusy("cancel");
     const r = await post("/api/billing/cancel");
-    setNote(r.ok ? { tone: "ok", text: `Cancelled. Your plan stays until ${date(Number(r.data.until))}.` } : { tone: "err", text: String(r.data.error || "Couldn't cancel.") });
+    if (!r.ok) setError(String(r.data.error || "Couldn't cancel right now."));
     setBusy(null);
-    await refresh();
+    await load();
   };
 
-  if (!status) return <div className="mt-12 h-[420px] animate-pulse rounded-2xl bg-white/[0.02]" />;
+  if (!status) return <div className="mt-12 h-[520px] animate-pulse rounded-3xl bg-white/[0.02]" />;
+
+  const { currency } = status;
   const current = status.plan;
   const b = status.billing;
-  const currency: Currency = picked ?? status.currency;
-  const payments = status.open.includes(currency);
+  const open = status.open.includes(currency);
+  const locked = current !== "free" && b?.status !== "cancelled";
+  const yearlySave = Math.round((1 - status.prices[currency].pro.yearly / (status.prices[currency].pro.monthly * 12)) * 100);
+
+  if (done) {
+    return (
+      <div className="obsidian-card mx-auto mt-12 max-w-lg rounded-3xl p-10 text-center">
+        <div className="mx-auto grid size-12 place-items-center rounded-full bg-emerald-500/15 text-emerald-300">
+          <svg viewBox="0 0 16 16" className="size-6" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </div>
+        <h2 className="mt-5 text-2xl font-semibold text-white">{done.pending ? "Payment received" : `Welcome to ${NAMES[done.plan]}`}</h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-neutral-400">
+          {done.pending
+            ? "Your plan switches on in a minute or two. Razorpay is emailing you the receipt."
+            : "KALKI on your PC picks up the new plan within a minute. Razorpay is emailing you the receipt."}
+        </p>
+        <button type="button" onClick={() => setDone(null)} className="mt-7 rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.14]">
+          Back to plans
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="mt-10 space-y-6">
+    <div className="mt-10">
       <div className="flex flex-col items-center gap-3">
-        <div className="flex flex-wrap items-center justify-center gap-2">
         <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] p-1 text-sm">
           {(["monthly", "yearly"] as const).map((p) => (
             <button key={p} type="button" role="radio" aria-checked={period === p} onClick={() => setPeriod(p)}
-              className={`rounded-full px-4 py-1.5 transition ${period === p ? "bg-white/[0.1] text-white" : "text-neutral-400 hover:text-neutral-200"}`}>
-              {p === "monthly" ? "Monthly" : "Yearly · 2 months free"}
+              className={`flex items-center gap-2 rounded-full px-4 py-1.5 transition ${period === p ? "bg-white/[0.1] text-white" : "text-neutral-400 hover:text-neutral-200"}`}>
+              {p === "monthly" ? "Monthly" : "Yearly"}
+              {p === "yearly" && yearlySave > 0 && <span className="rounded-full bg-emerald-500/15 px-1.5 py-px text-[11px] font-medium text-emerald-300">Save {yearlySave}%</span>}
             </button>
           ))}
         </div>
-        <div role="radiogroup" aria-label="Currency" className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] p-1 text-sm">
-          {(["INR", "USD"] as const).map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={currency === c} onClick={() => setPicked(c)}
-              className={`rounded-full px-3 py-1.5 transition ${currency === c ? "bg-white/[0.1] text-white" : "text-neutral-400 hover:text-neutral-200"}`}>
-              {c === "INR" ? "₹ India" : "$ Everywhere else"}
-            </button>
-          ))}
-        </div>
-        </div>
-        {status.test && payments && (
-          <span className="rounded-full bg-amber-500/10 px-3 py-1 font-mono text-[11px] text-amber-300">Test mode: no real money is charged</span>
-        )}
+        <p className="text-[13px] text-neutral-500">
+          {currency === "INR" ? "Prices for India, in rupees, GST included." : "Prices in US dollars."}
+          {status.test && open && <span className="ml-2 rounded bg-amber-500/10 px-1.5 py-px font-mono text-[11px] text-amber-300">TEST MODE</span>}
+        </p>
       </div>
 
-      {note && (
-        <p role="status" className={`mx-auto max-w-xl rounded-xl px-4 py-3 text-center text-sm ${note.tone === "ok" ? "bg-emerald-500/10 text-emerald-200" : "bg-red-500/10 text-red-200"}`}>
-          {note.text}
-        </p>
+      {error && (
+        <p role="alert" className="mx-auto mt-6 max-w-xl rounded-xl bg-red-500/10 px-4 py-3 text-center text-sm text-red-200">{error}</p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="mt-8 grid items-stretch gap-4 md:grid-cols-3">
         {(["free", "pro", "ultra"] as const).map((plan) => {
           const copy = status.copy[plan];
           const price = plan === "free" ? 0 : status.prices[currency][plan][period];
-          const isCurrent = current === plan;
+          const isCurrent = status.signedIn && current === plan;
           const featured = plan === "pro";
           return (
             <section key={plan} aria-labelledby={`plan-${plan}`}
-              className={`obsidian-card relative flex flex-col rounded-2xl p-6 ${featured ? "border-orange-500/40" : ""}`}>
-              {featured && <span className="absolute -top-2.5 left-6 rounded-full bg-[#f97316] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#090a0d]">Most picked</span>}
-              <h2 id={`plan-${plan}`} className="text-lg font-semibold text-neutral-100">{copy.name}</h2>
-              <p className="mt-1 min-h-[40px] text-sm text-neutral-400">{copy.tagline}</p>
-              <p className="mt-4 flex items-baseline gap-1.5">
-                <span className="text-3xl font-semibold tabular-nums text-white">{money(price, currency)}</span>
-                <span className="text-sm text-neutral-500">{plan === "free" ? "forever" : period === "monthly" ? "/ month" : "/ year"}</span>
+              className={`relative flex flex-col rounded-3xl p-7 ${featured ? "bg-gradient-to-b from-orange-500/[0.09] to-transparent ring-1 ring-orange-400/40" : "obsidian-card"}`}>
+              <div className="flex items-center justify-between">
+                <h2 id={`plan-${plan}`} className="text-[17px] font-semibold text-neutral-100">{copy.name}</h2>
+                {featured && <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 text-[11px] font-medium text-orange-300">Most popular</span>}
+                {isCurrent && !featured && <span className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] text-neutral-300">Current</span>}
+              </div>
+              <p className="mt-1.5 text-sm text-neutral-400">{copy.tagline}</p>
+              <div className="mt-6 flex items-baseline gap-1.5">
+                <span className="text-4xl font-semibold tracking-tight tabular-nums text-white">
+                  {plan === "free" ? money(0, currency) : money(period === "yearly" ? perMonth(price, currency) : price, currency)}
+                </span>
+                <span className="text-sm text-neutral-500">{plan === "free" ? "forever" : "/ month"}</span>
+              </div>
+              <p className="mt-1 h-5 text-[13px] text-neutral-500">
+                {plan !== "free" && (period === "yearly" ? `${money(price, currency)} billed once a year` : "Billed monthly")}
               </p>
-              {plan !== "free" && period === "yearly" && (
-                <p className="text-xs text-neutral-500">{money(currency === "INR" ? Math.round(price / 12) : Math.round((price / 12) * 100) / 100, currency)} a month, billed yearly</p>
-              )}
-              <ul className="mt-5 flex-1 space-y-2.5 text-sm text-neutral-300">
-                {copy.features.map((f) => (
-                  <li key={f} className="flex gap-2">
-                    <svg viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-orange-400" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                    {f}
-                  </li>
-                ))}
-              </ul>
+
               <div className="mt-6">
                 {isCurrent ? (
-                  <p className="rounded-xl border border-white/[0.08] py-2.5 text-center text-sm text-neutral-300">
-                    {plan === "free" ? "Your plan" : b?.status === "cancelled" ? `Yours until ${date(b.until)}` : `Your plan · renews ${b ? date(b.until) : ""}`}
+                  <p className="rounded-xl border border-white/[0.1] py-2.5 text-center text-sm text-neutral-300">
+                    {plan === "free" ? "Your current plan" : b?.status === "cancelled" ? `Active until ${date(b.until)}` : `Renews ${b ? date(b.until) : ""}`}
                   </p>
-                ) : plan === "free" ? null : !status.signedIn ? (
+                ) : plan === "free" ? (
+                  <a href="https://github.com/Maher-Bhatt/KALKI/releases" className="block rounded-xl border border-white/[0.1] py-2.5 text-center text-sm font-medium text-neutral-200 transition hover:border-white/25">Download free</a>
+                ) : !status.signedIn ? (
                   <SignInButton>
-                    <button type="button" className="w-full rounded-xl bg-white/[0.08] py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.14]">Sign in to upgrade</button>
+                    <button type="button" className={`w-full rounded-xl py-2.5 text-sm font-semibold transition ${featured ? "bg-[#f97316] text-[#090a0d] hover:bg-[#fb923c]" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
+                      Sign in to get {copy.name}
+                    </button>
                   </SignInButton>
                 ) : (
-                  <button type="button" disabled={!payments || busy !== null || (current !== "free" && b?.status !== "cancelled")}
-                    onClick={() => void buy(plan)}
+                  <button type="button" disabled={!open || busy !== null || locked} onClick={() => void buy(plan)}
                     className={`w-full rounded-xl py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${featured ? "bg-[#f97316] text-[#090a0d] hover:bg-[#fb923c]" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
-                    {busy === plan ? "Opening checkout…" : payments ? `Get ${copy.name}` : "Opening soon"}
+                    {busy === plan ? "Opening secure checkout…" : !open ? "Opening soon" : `Get ${copy.name}`}
                   </button>
                 )}
               </div>
+
+              <ul className="mt-7 space-y-3 text-[14px] text-neutral-300">
+                {copy.features.map((f) => (
+                  <li key={f} className="flex gap-2.5"><Check />{f}</li>
+                ))}
+              </ul>
             </section>
           );
         })}
       </div>
 
-      <div className="flex flex-col items-center gap-2 text-center text-sm text-neutral-500">
-        <p>
-          {currency === "INR"
-            ? "Prices include GST. Pay with UPI, cards or netbanking through Razorpay."
-            : "Prices in US dollars, paid by card through Razorpay. Your bank may show the charge in rupees."}
-          {" "}Every plan has the same features in every country. Cancel any time; you keep the plan until the period ends.
-        </p>
-        {current !== "free" && b?.status !== "cancelled" && (
-          <button type="button" onClick={() => void cancel()} disabled={busy !== null} className="text-neutral-400 underline-offset-4 hover:text-neutral-200 hover:underline">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-neutral-500">
+        <span className="flex items-center gap-1.5"><Lock />Secure checkout by Razorpay</span>
+        <span>{currency === "INR" ? "UPI · Cards · Netbanking" : "Visa · Mastercard · American Express"}</span>
+        <span>Cancel any time</span>
+        <span>Full refund within 7 days of your first payment</span>
+      </div>
+
+      {locked && (
+        <p className="mt-4 text-center">
+          <button type="button" onClick={() => void cancel()} disabled={busy !== null} className="text-[13px] text-neutral-500 underline-offset-4 transition hover:text-neutral-300 hover:underline">
             {busy === "cancel" ? "Cancelling…" : "Cancel my plan"}
           </button>
-        )}
-      </div>
+        </p>
+      )}
+
+      <section aria-labelledby="compare" className="mx-auto mt-20 max-w-3xl">
+        <h2 id="compare" className="text-center text-xl font-semibold text-neutral-100">Daily cloud limits</h2>
+        <p className="mt-1 text-center text-sm text-neutral-500">Everything that runs on your PC has no limit on any plan.</p>
+        <div className="obsidian-card mt-6 overflow-hidden rounded-2xl">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-white/[0.07] text-neutral-500">
+                <th scope="col" className="px-5 py-3 font-medium">Per day</th>
+                {(["free", "pro", "ultra"] as const).map((p) => <th key={p} scope="col" className="px-5 py-3 text-right font-medium text-neutral-200">{NAMES[p]}</th>)}
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {([["AI messages", "messages"], ["Voice turns", "voice"]] as const).map(([label, key]) => (
+                <tr key={key} className="border-b border-white/[0.05] last:border-0">
+                  <th scope="row" className="px-5 py-3 font-normal text-neutral-400">{label}</th>
+                  {(["free", "pro", "ultra"] as const).map((p) => <td key={p} className="px-5 py-3 text-right text-neutral-200">{status.limits[p][key].toLocaleString("en-IN")}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="faq" className="mx-auto mt-20 max-w-2xl">
+        <h2 id="faq" className="text-xl font-semibold text-neutral-100">Questions</h2>
+        <div className="mt-4">
+          <Faq q="Can I cancel any time?">Yes, from this page. You keep your plan until the end of the period you paid for, and it never renews after that.</Faq>
+          <Faq q="What happens when I reach the daily limit?">KALKI keeps working on your PC: music, timers, the notch, offline voice commands. Cloud answers pause until the limit resets at midnight UTC, or you can move to a bigger plan.</Faq>
+          <Faq q="Can I get a refund?">Yes. Your first payment for a plan is fully refunded if you ask within 7 days. See the <Link href="/refunds" className="text-orange-300 hover:underline">refund policy</Link>.</Faq>
+          <Faq q="Is my payment safe?">Payments are handled by Razorpay, a licensed payment company. Your card, UPI or bank details go to Razorpay and never reach us.</Faq>
+          <Faq q="Why is the price different in my country?">Prices are set for where you live, so KALKI is affordable everywhere. Every plan has exactly the same features in every country.</Faq>
+        </div>
+      </section>
     </div>
   );
 }
