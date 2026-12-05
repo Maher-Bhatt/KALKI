@@ -8,7 +8,7 @@ import os
 import json
 from runtime_paths import prepare_runtime
 
-CURRENT_VERSION = "v2.0.0"
+CURRENT_VERSION = "v2.1.0"
 
 # ── INTERNAL PATHS (do not change) ───────────────────────────
 # Where the Setup Wizard and hardware auto-detect persist their own data.
@@ -40,7 +40,7 @@ AUTO_IP_LOCATION = False  # Explicit opt-in only; never sends IP to 3rd party by
 TTS_PROVIDER = "edge"
 TTS_PIPER_MODEL_DIR = ""
 TTS_GROQ_TIMEOUT_SEC = 3
-# Signature expressive neural voice used across Free / Closed Beta (Pro unlocks more later).
+# Signature expressive neural voice used across Free (Pro unlocks more later).
 TTS_VOICE  = "en-US-AndrewNeural"
 TTS_SAPI_VOICE = "david"
 TTS_EMOTIONS = True

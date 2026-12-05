@@ -106,9 +106,20 @@ body {
 .auth-option:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05)); }
 .auth-option:active { transform: scale(0.985); }
 
-/* Motion system: quintic ease-out curves & micro-interactions. */
+/* Motion system v2.1 (docs/design/ANIMATION_SYSTEM_V2_1.md). Use these tokens, not raw numbers.
+ * Durations: instant = press feedback, fast = hover/colour, base = things appearing,
+ * slow = panels and layout, scene = ambient backdrops. Easing: out for entering and settling,
+ * in-out for things that move across, spring for small playful pops (never on layout). */
 :root {
+  --dur-instant: 110ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-scene: 600ms;
   --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: var(--ease-out-quint);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes klContentIn {
@@ -136,25 +147,25 @@ body {
   to { opacity: 1; transform: none; }
 }
 
-.kl-content-in { animation: klContentIn 150ms var(--ease-out-quint) both; }
-.kl-popover-in { animation: klPopoverIn 160ms var(--ease-out-quint) both; }
-.kl-modal-rise { animation: klModalRise 200ms var(--ease-out-quint) both; }
-.kl-word-in { animation: klWordIn 220ms var(--ease-out-quint) both; }
-.kl-toast-in { animation: klToastIn 220ms var(--ease-out-quint) both; }
+.kl-content-in { animation: klContentIn var(--dur-fast) var(--ease-out) both; }
+.kl-popover-in { animation: klPopoverIn var(--dur-fast) var(--ease-out) both; }
+.kl-modal-rise { animation: klModalRise var(--dur-base) var(--ease-out) both; }
+.kl-word-in { animation: klWordIn var(--dur-base) var(--ease-out) both; }
+.kl-toast-in { animation: klToastIn var(--dur-base) var(--ease-spring) both; }
 .kl-skeleton {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.04) 75%);
   background-size: 200% 100%;
   animation: klSkeleton 1.4s ease-in-out infinite;
 }
 .kl-btn-press {
-  transition: background 140ms var(--ease-out-quint), border-color 140ms var(--ease-out-quint), transform 110ms var(--ease-out-quint), color 140ms ease;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out), color var(--dur-fast) ease;
 }
 .kl-btn-press:active { transform: scale(0.97); }
 .kl-sidebar-motion {
-  transition: width 210ms var(--ease-out-quint);
+  transition: width var(--dur-base) var(--ease-out);
 }
 .glass-card-press {
-  transition: transform 200ms var(--ease-out-quint), box-shadow 200ms var(--ease-out-quint), background 180ms ease;
+  transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), background var(--dur-fast) ease;
 }
 .glass-card-press:hover { transform: translateY(-2px); }
 .glass-card-press:active { transform: translateY(0) scale(0.985); }
@@ -165,7 +176,7 @@ body {
 }
 .kl-nav-indicator {
   transform-origin: center;
-  animation: klNavBarIn 180ms var(--ease-out-quint) both;
+  animation: klNavBarIn var(--dur-base) var(--ease-spring) both;
 }
 
 @keyframes klCardIn {
@@ -340,3 +351,130 @@ body {
 :root[data-low-end="true"] .kl-modal-rise,
 :root[data-low-end="true"] .kl-popover-in,
 :root[data-low-end="true"] .kl-toast-in { animation-duration: 140ms !important; animation-timing-function: ease-out !important; }
+
+/* Dark palettes (Pro: graphite, midnight, forest; Ultra: oled, aurora). Set by applyTheme() in
+   lib/theme.ts only when the plan includes them; they never apply in light mode. */
+:root[data-theme="dark"][data-palette="graphite"] {
+  --color-void: #0d0e10; --color-inset: #0a0b0c; --color-base: #0d0e10;
+  --color-raised: #1a1c1f; --color-overlay: #222428; --color-float: #2b2e32;
+  --color-panel: #121315; --color-panel-2: #17181b; --color-line: #2a2c30;
+  --color-ls: rgba(220, 228, 240, 0.06); --color-lst: rgba(220, 228, 240, 0.16);
+  --color-text: #eef0f3; --color-t2: #d0d4da; --color-mut: #9aa0a8; --color-faint: #737981;
+}
+:root[data-theme="dark"][data-palette="midnight"] {
+  --color-void: #0a0d14; --color-inset: #080a10; --color-base: #0a0d14;
+  --color-raised: #151a26; --color-overlay: #1c2230; --color-float: #252c3c;
+  --color-panel: #0f131c; --color-panel-2: #131823; --color-line: #242b3a;
+  --color-ls: rgba(200, 215, 255, 0.06); --color-lst: rgba(200, 215, 255, 0.16);
+  --color-text: #eef1f8; --color-t2: #cfd5e3; --color-mut: #969fb3; --color-faint: #6f788c;
+}
+:root[data-theme="dark"][data-palette="forest"] {
+  --color-void: #0a0f0c; --color-inset: #080b09; --color-base: #0a0f0c;
+  --color-raised: #151d18; --color-overlay: #1c261f; --color-float: #243028;
+  --color-panel: #0e1410; --color-panel-2: #121a15; --color-line: #233028;
+  --color-ls: rgba(210, 240, 220, 0.06); --color-lst: rgba(210, 240, 220, 0.16);
+  --color-text: #eef4ef; --color-t2: #d0dbd3; --color-mut: #97a89c; --color-faint: #6f8075;
+}
+:root[data-theme="dark"][data-palette="oled"] {
+  --color-void: #000000; --color-inset: #000000; --color-base: #000000;
+  --color-raised: #0e0e0e; --color-overlay: #161616; --color-float: #1e1e1e;
+  --color-panel: #070707; --color-panel-2: #0b0b0b; --color-line: #1f1f1f;
+  --color-ls: rgba(255, 255, 255, 0.06); --color-lst: rgba(255, 255, 255, 0.16);
+  --color-text: #f2f2f2; --color-t2: #d4d4d4; --color-mut: #9c9c9c; --color-faint: #737373;
+}
+:root[data-theme="dark"][data-palette="aurora"] {
+  --color-void: #0d0a14; --color-inset: #0a0810; --color-base: #0d0a14;
+  --color-raised: #1a1526; --color-overlay: #221c31; --color-float: #2b243d;
+  --color-panel: #120e1c; --color-panel-2: #161222; --color-line: #2a2338;
+  --color-ls: rgba(225, 210, 255, 0.06); --color-lst: rgba(225, 210, 255, 0.16);
+  --color-text: #f3effa; --color-t2: #d8d1e6; --color-mut: #a39bb5; --color-faint: #7b738c;
+}
+
+/* Settings search: show only rows that match; hide blocks and groups left with none. */
+.kl-set-searching .kl-set-group > :not(h2):not(:has(.kl-set-row)):not(.kl-set-row) { display: none; }
+.kl-set-searching .kl-set-group:not(:has(.kl-set-row)) { display: none; }
+.kl-set-searching .kl-set-row { animation: kl-set-hit 220ms var(--ease-out, ease-out); }
+@keyframes kl-set-hit { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .kl-set-searching .kl-set-row { animation: none; } }
+.kl-set-searching > div > :not(.kl-set-group):not(:has(.kl-set-row)):not(.kl-set-row) { display: none; }
+
+/* ---------------------------------------------------------------------------------------------
+ * Scenes (Pro/Ultra): an illustrated backdrop behind the main window (components/SceneBackdrop).
+ * Surfaces turn to tinted frosted glass so the art shows through; each scene sets its accent.
+ * ------------------------------------------------------------------------------------------- */
+:root[data-scene] {
+  --scene-tint: 12 9 20;
+  --color-inset: rgb(var(--scene-tint) / 0.5);
+  --color-base: rgb(var(--scene-tint) / 0.55);
+  --color-panel: rgb(var(--scene-tint) / 0.52);
+  --color-panel-2: rgb(var(--scene-tint) / 0.6);
+  --color-raised: rgb(255 255 255 / 0.07);
+  --color-overlay: rgb(255 255 255 / 0.11);
+  --color-float: rgb(var(--scene-tint) / 0.92);
+  --color-line: rgb(255 255 255 / 0.11);
+  --color-ls: rgb(255 255 255 / 0.07);
+  --color-lst: rgb(255 255 255 / 0.2);
+  /* The content area is a light tinted glass sheet: the art shows through, text stays readable. */
+  --surface-main: rgb(var(--scene-tint) / 0.4);
+  --surface-pill: rgb(255 255 255 / 0.06);
+  --surface-pill-hover: rgb(255 255 255 / 0.1);
+  --surface-soft: rgb(var(--scene-tint) / 0.45);
+  --surface-popover: rgb(var(--scene-tint) / 0.94);
+  --border-subtle: rgb(255 255 255 / 0.09);
+  --rule-subtle: rgb(255 255 255 / 0.07);
+}
+:root[data-scene="campfire"] { --scene-tint: 18 12 28; --color-accent: #f59e42; --color-fil: #f59e42; --accent-rgb: 245 158 66; --color-on-fil: #1a0d02; }
+:root[data-scene="synthwave"] { --scene-tint: 20 6 38; --color-accent: #ff4fd8; --color-fil: #ff4fd8; --accent-rgb: 255 79 216; --color-on-fil: #1a0218; }
+:root[data-scene="aurora"] { --scene-tint: 4 20 28; --color-accent: #5eead4; --color-fil: #5eead4; --accent-rgb: 94 234 212; --color-on-fil: #021a16; }
+:root[data-scene="space"] { --scene-tint: 10 6 26; --color-accent: #a78bfa; --color-fil: #a78bfa; --accent-rgb: 167 139 250; --color-on-fil: #120828; }
+:root[data-scene="sakura"] { --scene-tint: 30 12 32; --color-accent: #ff8fab; --color-fil: #ff8fab; --accent-rgb: 255 143 171; --color-on-fil: #2a0614; }
+
+:root[data-scene] body { background: #05040a; }
+:root[data-scene] .kl-shell { background: transparent; }
+/* Content always stacks above the backdrop, whatever the scene flag says. */
+.kl-shell > :not(.kl-scene) { position: relative; z-index: 1; }
+:root[data-scene] .kl-shell > aside,
+:root[data-scene] .glass-card,
+:root[data-scene] .glass-panel {
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+}
+:root[data-scene] .glass-card { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 18px 40px -24px rgb(0 0 0 / 0.7); }
+:root[data-scene] .kl-bg-grid { background-image: none; }
+:root[data-scene] .surface-main { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+/* Readability over bright art (sun, aurora): a soft shadow under all text, stronger veil. */
+:root[data-scene] .kl-shell { text-shadow: 0 1px 2px rgb(0 0 0 / 0.55); }
+:root[data-scene] .kl-shell input, :root[data-scene] .kl-shell textarea { text-shadow: none; }
+/* Keep reading comfortable: a soft veil, darker on the left where the sidebar and text sit. */
+.kl-scene-veil { background: linear-gradient(100deg, rgb(var(--scene-tint) / 0.6) 0%, rgb(var(--scene-tint) / 0.35) 45%, rgb(var(--scene-tint) / 0.2) 100%); }
+
+@keyframes kl-sc-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.kl-sc-twinkle { animation: kl-sc-twinkle 3.6s ease-in-out infinite; }
+@keyframes kl-sc-flicker { 0%, 100% { opacity: 0.85; transform: scale(1); } 30% { opacity: 1; transform: scale(1.04); } 60% { opacity: 0.75; transform: scale(0.97); } }
+.kl-sc-flicker { animation: kl-sc-flicker 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes kl-sc-flame { 0%, 100% { transform: scaleY(1) translateY(0); } 25% { transform: scaleY(1.12) translateY(-2px); } 50% { transform: scaleY(0.94); } 75% { transform: scaleY(1.06) translateY(-1px); } }
+.kl-sc-flame { animation: kl-sc-flame 0.6s steps(3) infinite; transform-box: fill-box; transform-origin: center bottom; }
+@keyframes kl-sc-ember { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(14px, -160px); opacity: 0; } }
+.kl-sc-ember { animation: kl-sc-ember 3s steps(14) infinite; }
+@keyframes kl-sc-grid { from { transform: translateY(0); } to { transform: translateY(36px); } }
+.kl-sc-grid { animation: kl-sc-grid 2.4s linear infinite; }
+@keyframes kl-sc-drift { 0%, 100% { transform: translateX(0) skewX(0deg); opacity: 0.9; } 50% { transform: translateX(-60px) skewX(-4deg); opacity: 0.6; } }
+.kl-sc-drift { animation: kl-sc-drift 16s ease-in-out infinite; }
+.kl-sc-drift-slow { animation-duration: 23s; animation-direction: reverse; }
+@keyframes kl-sc-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+.kl-sc-breathe { animation: kl-sc-breathe 12s ease-in-out infinite; }
+@keyframes kl-sc-shoot { 0%, 82% { opacity: 0; transform: translate(0, 0); } 86% { opacity: 1; } 100% { opacity: 0; transform: translate(420px, 210px); } }
+.kl-sc-shoot { animation: kl-sc-shoot 9s ease-in infinite; }
+@keyframes kl-sc-petal { from { transform: translate(0, 0) rotate(0deg); } to { transform: translate(-260px, 960px) rotate(540deg); } }
+.kl-sc-petal { animation: kl-sc-petal 14s linear infinite; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) {
+  .kl-scene *, .kl-scene-mini * { animation: none !important; }
+}
+
+/* Reduced motion (Windows: Settings > Accessibility > Visual effects > Animation effects off):
+ * entrances become instant fades, nothing loops, presses don't scale. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-instant: 1ms; --dur-fast: 1ms; --dur-base: 1ms; --dur-slow: 1ms; --dur-scene: 1ms; }
+  .kl-btn-press:active, .glass-card-press:hover, .glass-card-press:active { transform: none; }
+  .kl-skeleton { animation: none; }
+}

@@ -19,7 +19,9 @@ import {
   accountState, cancelSignIn, cloudCredentials, deepLinkIn, handleDeepLink, initAccount, onAccountChange, refreshAccount, registerProtocol,
   saveProfile, signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
-import { normalizePlan } from '../shared/entitlement'
+import { normalizePlan, type Plan } from '../shared/entitlement'
+import { paletteAllowed, sceneAllowed } from '../shared/theme'
+import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
 import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
@@ -30,8 +32,8 @@ import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
 import { dragShouldEnd } from './petDragLogic'
-import { otherAppFullscreen } from './fullscreen'
-import { foregroundApp } from './foreground'
+import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
+import { foregroundApp, foregroundGeometry } from './foreground'
 import { sceneFor, shouldPlay } from './appScene'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
@@ -965,7 +967,11 @@ function watchFullscreen(): void {
         }
       }
     }
-    const want = prefs().hideInFullscreen !== false && otherAppFullscreen()
+    const want = prefs().hideInFullscreen !== false && isRealFullscreen({
+      busy: otherAppFullscreen(),
+      exe: foregroundApp()?.exe,
+      geometry: foregroundGeometry(),
+    })
     if (want === fullscreenAside) return
     fullscreenAside = want
     if (want) {
@@ -1180,7 +1186,23 @@ function registerIpc(): void {
   // Preferences.
   ipcMain.handle('kalki:prefs', () => ({ ...prefs(), hotkeyAvailable: hotkeyAvailable(), ...(shortcutWarning ? { shortcutWarning } : {}) }))
   ipcMain.handle('kalki:prefs:set', (_e, patch: unknown) => {
-    const rawPatch = patch && typeof patch === 'object' ? (patch as Record<string, unknown>) : {}
+    const rawPatch = patch && typeof patch === 'object' ? { ...(patch as Record<string, unknown>) } : {}
+    // Palettes are a Pro/Ultra benefit: the plan comes from the server, never from the page.
+    if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
+    if ('scene' in rawPatch && !sceneAllowed(rawPatch.scene, currentPlan())) delete rawPatch.scene
+    // So are extra pets and their looks. The active pet's name is also the old petName.
+    if ('pets' in rawPatch || 'activePet' in rawPatch) {
+      const cur = prefs()
+      const r = applyPetsPatch(rosterOf(cur.pets, cur.petName), rawPatch.pets, rawPatch.activePet, cur.activePet, currentPlan())
+      rawPatch.pets = r.pets
+      rawPatch.activePet = r.activePet
+      rawPatch.petName = r.pets.find((p) => p.id === r.activePet)?.name ?? cur.petName
+    } else if (typeof rawPatch.petName === 'string' && rawPatch.petName.trim()) {
+      const cur = prefs()
+      const name = rawPatch.petName
+      const roster = rosterOf(cur.pets, cur.petName).map((p) => (p.id === cur.activePet ? { ...p, name } : p))
+      rawPatch.pets = applyPetsPatch(roster, roster, undefined, cur.activePet, currentPlan()).pets
+    }
     const next = updatePrefs(rawPatch)
     const pet = windows.pet
     if (pet && !pet.isDestroyed()) {
@@ -1683,6 +1705,12 @@ function enterApp(user: User): void {
 }
 
 let lastPlan = ''
+
+/** The signed-in account's plan as the server reported it; Free when signed out or unknown. */
+function currentPlan(): Plan {
+  const s = accountState()
+  return s.phase === 'signedIn' ? normalizePlan(s.user.profile.plan) : 'free'
+}
 
 function onAccount(state: AccountState): void {
   broadcast('kalki:account', state)

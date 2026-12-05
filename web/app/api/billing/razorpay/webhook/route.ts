@@ -1,6 +1,9 @@
 import { applySubscription, subscriptionOwner, verifyRazorpayWebhook, type RazorpaySubscription } from "@/lib/billing/core";
 import { razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
 import { BillingBusy, eventSeen, markEvent, withBillingLock } from "@/lib/billing/ledger";
+import { after } from "next/server";
+import { longDate, money, PLAN_NAME } from "@/lib/account";
+import { cancelledEmail, paymentReceiptEmail, recipientOf, sendEmail } from "@/lib/email";
 
 /**
  * Razorpay webhook (Dashboard > Webhooks: this URL, the subscription.* events, and
@@ -15,7 +18,7 @@ export async function POST(request: Request) {
   if (!verifyRazorpayWebhook(raw, request.headers.get("x-razorpay-signature"), cfg.webhookSecret)) {
     return Response.json({ error: "Bad signature." }, { status: 400 });
   }
-  let event: { event?: string; created_at?: number; payload?: { subscription?: { entity?: RazorpaySubscription } } };
+  let event: { event?: string; created_at?: number; payload?: { subscription?: { entity?: RazorpaySubscription }; payment?: { entity?: { id?: string; amount?: number; currency?: string } } } };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -29,12 +32,34 @@ export async function POST(request: Request) {
   const eventId = (request.headers.get("x-razorpay-event-id") || "").slice(0, 64);
   try {
     if (await eventSeen(eventId)) return Response.json({ ok: true, duplicate: true });
+    let saved: ReturnType<typeof applySubscription> = null;
     await withBillingLock(userId, async () => {
       const current = await readBilling(userId);
       const next = applySubscription(current, sub, cfg.planIds, (Number(event.created_at) || 0) * 1000);
       if (next !== current) await writeBilling(userId, next);
+      saved = next;
       await markEvent(eventId, userId, String(event.event), sub.id);
     });
+    // Email after the billing record is saved, outside the response; a mail failure is only logged.
+    const kind = String(event.event);
+    const billing = saved as ReturnType<typeof applySubscription>;
+    const payment = event.payload?.payment?.entity;
+    if (billing && (kind === "subscription.charged" || kind === "subscription.cancelled")) {
+      after(async () => {
+        const who = await recipientOf(userId);
+        if (!who) return;
+        const planName = PLAN_NAME[billing.plan];
+        const mail = kind === "subscription.charged"
+          ? paymentReceiptEmail({
+              name: who.name,
+              planName,
+              amount: payment?.amount ? money(payment.amount / 100, (payment.currency || "INR").toUpperCase()) : `KALKI ${planName}`,
+              renewsOn: billing.status === "active" ? longDate(billing.until) : "",
+            })
+          : cancelledEmail({ name: who.name, planName, until: longDate(billing.until) });
+        await sendEmail({ to: who.email, ...mail, idempotencyKey: `${kind}:${payment?.id || sub.id}:${eventId}` });
+      });
+    }
     return Response.json({ ok: true });
   } catch (err) {
     if (err instanceof BillingBusy) return Response.json({ error: "Busy, retry." }, { status: 503 });

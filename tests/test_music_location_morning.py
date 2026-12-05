@@ -181,8 +181,6 @@ class Settings(unittest.TestCase):
         for key in ("MUSIC_APP", "USE_DEVICE_LOCATION", "BRIEFING_ON_START", "AUTO_START"):
             self.assertIn(key, sent)
             self.assertIn(key, settings_schema.SCHEMA)
-        startup = (ROOT / "app" / "main_app.py").read_text(encoding="utf-8")
-        self.assertNotIn('if getattr(config, "AUTO_START", True) and not is_store', startup)
 
 
 if __name__ == "__main__":

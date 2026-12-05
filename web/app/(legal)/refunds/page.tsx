@@ -23,9 +23,9 @@ export default function RefundsPage() {
 
       <Section title="Refunds">
         <List items={[
-          <><strong className="text-neutral-100">First payment for a plan:</strong> if KALKI isn&apos;t for you, write to us within {LEGAL.refundDays} days of paying and we&apos;ll refund it in full.</>,
-          <><strong className="text-neutral-100">Renewals:</strong> not refunded once the new period starts, unless you were charged after cancelling, charged twice, or couldn&apos;t use KALKI Cloud because of a fault on our side.</>,
-          <><strong className="text-neutral-100">Charged by mistake</strong> (double charge, wrong amount): always refunded in full.</>,
+          <><strong className="text-neutral-100">First payment for a plan:</strong> if KALKI isn&apos;t for you, write to us within {LEGAL.refundHours} hours of paying and we&apos;ll refund it in full. After {LEGAL.refundHours} hours the first payment is not refundable.</>,
+          <><strong className="text-neutral-100">Renewals and later payments:</strong> not refundable. Cancel any time before the renewal date and you won&apos;t be charged again; the plan stays on until the end of the period you paid for.</>,
+          <><strong className="text-neutral-100">Charged in error</strong> (charged twice, the wrong amount, or after you cancelled): always refunded in full. This is a billing correction, not a refund of a payment you made.</>,
         ]} />
       </Section>
 

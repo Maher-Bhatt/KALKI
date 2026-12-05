@@ -11,7 +11,7 @@ export const LEGAL = {
   brand: "KALKI",
   /** Who sells it: the legal name on the Razorpay account (sole proprietor). */
   operator: process.env.KALKI_LEGAL_OPERATOR || "Maher Hardik Bhatt",
-  site: "https://getkalki.xyz",
+  site: "https://www.getkalki.xyz",
   email: process.env.KALKI_LEGAL_EMAIL || "maherbhatt01@gmail.com",
   phone: process.env.KALKI_LEGAL_PHONE || "",
   /** Full postal address for the Contact page (Razorpay needs one). */
@@ -20,8 +20,8 @@ export const LEGAL = {
   jurisdiction: "Gujarat, India",
   /** Date the policies last changed (shown on every page). */
   updated: "5 December 2026",
-  /** Days after a first payment in which a full refund is given. */
-  refundDays: 7,
+  /** Hours after the first payment for a plan in which a full refund can be asked for. No other refunds. */
+  refundHours: 24,
 } as const;
 
 export const LEGAL_PAGES = [

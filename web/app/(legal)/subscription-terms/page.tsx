@@ -40,7 +40,7 @@ export default function SubscriptionTermsPage() {
       </Section>
 
       <Section title="Refunds">
-        <p>Refunds follow the Cancellation &amp; Refunds policy: a full refund on request within {LEGAL.refundDays} days of your first payment for a plan, and always for charges made in error.</p>
+        <p>Refunds follow the Cancellation &amp; Refunds policy: a full refund only if you ask within {LEGAL.refundHours} hours of your first payment for a plan. Renewals and later payments are not refundable. Charges made in error are always corrected.</p>
       </Section>
 
       <Section title="Receipts">

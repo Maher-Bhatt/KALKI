@@ -17,6 +17,8 @@ import { BrandMark } from './BrandMark'
 import { NotificationsPopover } from './NotificationsPopover'
 import { Bolt } from '@/pet/Bolt'
 import { usePlan, usePlanSync } from '@/lib/plan'
+import { SceneBackdrop } from '@/components/SceneBackdrop'
+import { effectiveScene } from '../../../shared/theme'
 
 export type Page =
   | 'home'
@@ -201,6 +203,7 @@ export function Shell({
   const name = (status?.owner && status.owner !== 'YourName' ? status.owner : '') || user?.name || ''
   usePlanSync(sidecar.phase === 'ready')
   const entitlement = usePlan()
+  const scene = effectiveScene(prefs?.scene, entitlement.plan)
 
   let connState = { dot: 'bg-lst', text: 'Starting engine' }
   if (sidecar.phase === 'failed') connState = { dot: 'bg-dng', text: 'Service stopped' }
@@ -233,7 +236,8 @@ export function Shell({
   }
 
   return (
-    <div className="flex h-full bg-inset">
+    <div className="kl-shell relative isolate flex h-full bg-inset">
+      <SceneBackdrop scene={scene} />
       {/* Left Navigation Sidebar */}
       <aside
         aria-label="Sidebar"
@@ -251,7 +255,7 @@ export function Shell({
             {!collapsed && (
               <span className="flex items-baseline gap-1.5">
                 <span className="font-mono text-[13px] font-bold tracking-[0.2em] text-text">KALKI</span>
-                <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] text-mut">v2.0</span>
+                <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] text-mut">v2.1</span>
               </span>
             )}
           </button>

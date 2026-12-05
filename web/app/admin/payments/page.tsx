@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { longDate, money } from "@/lib/account";
+import { loadAdminMetrics } from "@/lib/adminMetrics";
+import { AdminGate } from "../AdminGate";
+
+const STATUS: Record<string, string> = { paid: "Paid", failed: "Failed", pending: "Due", other: "Other" };
+
+export default function AdminPaymentsPage() {
+  return (
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-white/[0.03]" />}>
+      <AdminGate>
+        {async () => {
+          const m = await loadAdminMetrics();
+          const paid = m.payments.filter((p) => p.status === "paid");
+          return (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h1 className="text-2xl font-semibold text-white">Payments & receipts</h1>
+                <p className="text-sm text-neutral-400">
+                  {paid.length} paid · {money(m.revenue.INR.allTime, "INR")}
+                  {m.revenue.USD.allTime ? ` + ${money(m.revenue.USD.allTime, "USD")}` : ""} in total
+                </p>
+              </div>
+              {m.problems.length > 0 && <p className="text-sm text-amber-200">{m.problems.join(" ")}</p>}
+              <p className="text-sm text-neutral-500">
+                Every Razorpay subscription invoice for the key this site uses. Open a paid one to see or print the
+                receipt the customer gets. Refunds are made in the Razorpay Dashboard under Payments.
+              </p>
+              <div className="overflow-x-auto rounded-2xl border border-white/[0.07]">
+                <table className="w-full min-w-[820px] text-sm">
+                  <thead className="bg-white/[0.03] text-left text-[11px] uppercase tracking-[0.12em] text-neutral-500">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-medium">Date</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Customer</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Period</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Status</th>
+                      <th scope="col" className="px-4 py-3 text-right font-medium">Amount</th>
+                      <th scope="col" className="px-4 py-3 text-right font-medium">Receipt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {m.payments.map((p) => (
+                      <tr key={p.id} className="hover:bg-white/[0.02]">
+                        <td className="px-4 py-3 text-neutral-300">{p.paidAt ? longDate(p.paidAt) : "—"}</td>
+                        <td className="px-4 py-3">
+                          <span className="block text-neutral-200">{p.name || "—"}</span>
+                          <span className="block text-xs text-neutral-500">{p.email || p.subscriptionId}</span>
+                        </td>
+                        <td className="px-4 py-3 text-neutral-400">{p.periodStart && p.periodEnd ? `${longDate(p.periodStart)} – ${longDate(p.periodEnd)}` : "—"}</td>
+                        <td className="px-4 py-3 text-neutral-300">{STATUS[p.status]}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-neutral-200">{money(p.amount, p.currency)}</td>
+                        <td className="px-4 py-3 text-right">
+                          {p.status === "paid"
+                            ? <Link href={`/admin/payments/${p.id}`} className="text-orange-300 hover:underline">View</Link>
+                            : <span className="text-neutral-600">—</span>}
+                        </td>
+                      </tr>
+                    ))}
+                    {!m.payments.length && <tr><td colSpan={6} className="px-4 py-10 text-center text-neutral-500">No payments yet.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        }}
+      </AdminGate>
+    </Suspense>
+  );
+}

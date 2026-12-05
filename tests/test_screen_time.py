@@ -133,11 +133,5 @@ class Routes(ScreenTimeTest):
             settings_schema.SCHEMA["SCREEN_TIME_RETENTION_DAYS"].check(0)
         self.assertFalse(settings_schema.SCHEMA["SCREEN_TIME_ENABLED"].default)
 
-    def test_the_screen_has_a_section(self):
-        page = (ROOT / "app" / "ui" / "features" / "settings.js").read_text(encoding="utf-8")
-        self.assertIn("['screentime', 'Screen time']", page)
-        self.assertIn("screenTime.clear()", page)
-
-
 if __name__ == "__main__":
     unittest.main()

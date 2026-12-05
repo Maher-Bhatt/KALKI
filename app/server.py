@@ -7106,6 +7106,15 @@ def _handle_clipboard_response(phrase: str) -> dict:
     return {"ok": True, "handled": bool(pending)}
 
 
+LOCAL_SERVICE_PAGE = b"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>KALKI local service</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0a09;color:#f8efe2;
+font:15px "Segoe UI",system-ui,sans-serif}main{max-width:420px;padding:2rem;text-align:center}
+p{color:#ab9f90;line-height:1.5}</style></head><body><main><h1>KALKI is running</h1>
+<p>This is KALKI's local service. It has no page of its own: open the KALKI app from the Start menu or the tray.</p>
+</main></body></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     """
     Primary Request Handler for the KALKI API.
@@ -7123,8 +7132,7 @@ class Handler(BaseHTTPRequestHandler):
     # visit from POSTing to localhost:8888 (which could run code / read vault).
     MAX_BODY = 32 * 1024 * 1024   # 32 MB cap (images come through here)
     PUBLIC_GET_PATHS = {
-        "/", "/index.html", "/manifest.json", "/service-worker.js", "/api/health", "/favicon.ico",
-        "/pet", "/pet_overlay"
+        "/", "/index.html", "/api/health", "/favicon.ico",
     }
 
     def _is_public_path(self, path):
@@ -7217,64 +7225,6 @@ class Handler(BaseHTTPRequestHandler):
     # Extension -> Content-Type for the frontend bundle. Anything not listed
     # is refused rather than served as octet-stream: app/ui/ holds only these
     # file types, so an unexpected extension means something is wrong.
-    UI_CONTENT_TYPES = {
-        ".html":  "text/html; charset=utf-8",
-        ".js":    "application/javascript; charset=utf-8",
-        ".mjs":   "application/javascript; charset=utf-8",
-        ".css":   "text/css; charset=utf-8",
-        ".json":  "application/json; charset=utf-8",
-        ".svg":   "image/svg+xml",
-        ".png":   "image/png",
-        ".webp":  "image/webp",
-        ".woff2": "font/woff2",
-        ".woff":  "font/woff",
-        ".ico":   "image/x-icon",
-        ".map":   "application/json; charset=utf-8",
-        ".md":    "text/markdown; charset=utf-8",
-    }
-
-    def _serve_ui_asset(self, path):
-        """Serve one file from app/ui/ with a correct MIME type.
-
-        Two things this must not do: escape the ui directory, and expose the
-        rest of the filesystem. The realpath prefix check below is the guard;
-        do not replace it with a string test on `path`, which %2e%2e and
-        symlinks can both defeat.
-        """
-        ui_root = os.path.realpath(os.path.join(APP_ROOT, "ui"))
-        rel = urllib.parse.unquote(path[len("/ui/"):])
-        target = os.path.realpath(os.path.join(ui_root, rel))
-
-        if target != ui_root and not target.startswith(ui_root + os.sep):
-            self._text("Not found", status=404)
-            return
-        if not os.path.isfile(target):
-            self._text("Not found", status=404)
-            return
-
-        ctype = self.UI_CONTENT_TYPES.get(os.path.splitext(target)[1].lower())
-        if not ctype:
-            self._text("Not found", status=404)
-            return
-
-        try:
-            with open(target, "rb") as f:
-                content = f.read()
-        except OSError:
-            self._text("Not found", status=404)
-            return
-
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(content)))
-        # The service worker handles freshness for /ui/*; tell the HTTP cache
-        # to revalidate so a reinstall never paints a previous build.
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self._cors()
-        self.end_headers()
-        self.wfile.write(content)
-
     def do_OPTIONS(self):
         if not self._request_allowed():
             return
@@ -7339,14 +7289,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json(payload, status=status)
             return
 
-        if path in ("/pet", "/pet_overlay"):
-            pet_html_path = os.path.join(APP_ROOT, "ui", "pet_overlay.html")
-            if os.path.exists(pet_html_path):
-                with open(pet_html_path, "rb") as f:
-                    content_bytes = f.read()
-                self._public_html(content_bytes)
-                return
-
         if path == "/api/skills/list":
             self._do_post_inner()
             return
@@ -7390,28 +7332,12 @@ class Handler(BaseHTTPRequestHandler):
                         try: os.remove(lock_path)
                         except Exception: pass
 
-                with open(os.path.join(APP_ROOT, "index.html"), "rb") as f:
-                    html = f.read()
-                self._public_html(html)
+                # The v1 browser interface is gone: KALKI's interface is the desktop app.
+                self._public_html(LOCAL_SERVICE_PAGE)
             except Exception as e:
-                self._text(f"index.html missing: {e}", status=500)
+                self._text(f"KALKI's local service hit an error: {e}", status=500)
             return
-            
-        if path == "/manifest.json":
-            try:
-                with open(os.path.join(APP_ROOT, "manifest.json"), "rb") as f:
-                    self._text(f.read(), ctype="application/manifest+json; charset=utf-8")
-            except Exception:
-                self.send_response(404); self.end_headers()
-            return
-            
-        if path == "/service-worker.js":
-            try:
-                with open(os.path.join(APP_ROOT, "service-worker.js"), "rb") as f:
-                    self._text(f.read(), ctype="application/javascript; charset=utf-8")
-            except Exception:
-                self.send_response(404); self.end_headers()
-            return
+
 
         if path == "/api/support":
             url = getattr(config, "SUPPORT_URL", "https://buymeacoffee.com/maherbhatt")
@@ -7732,17 +7658,6 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/favicon.ico":
             path = "/assets/kalki_icon.ico"
-
-        # ── Frontend application bundle ────────────────────────────
-        # The new multi-file frontend lives in app/ui/. /assets/ cannot serve
-        # it: that branch types every file as png/ico/octet-stream, and a
-        # browser refuses <script type="module"> served as octet-stream.
-        # This route sits after _require_auth, so it inherits the existing
-        # token model unchanged — index.html is public and sets the session
-        # cookie, and module loads from within the page carry it.
-        if path.startswith("/ui/"):
-            self._serve_ui_asset(path)
-            return
 
         if path.startswith("/assets/"):
             try:

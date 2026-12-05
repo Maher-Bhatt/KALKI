@@ -41,3 +41,16 @@ test('switching back to the same app soon does not replay its intro', () => {
 test('fullscreen states that should hide the overlays', () => {
   assert.deepEqual([1, 2, 3, 4, 5].map(isFullscreenState), [false, true, true, true, false])
 })
+
+test('an overlay or the desktop saying "busy" does not hide the notch', async () => {
+  const { isRealFullscreen } = await import('../src/main/fullscreen.ts')
+  const monitor = { left: 0, top: 0, right: 1920, bottom: 1080 }
+  const full = { window: { left: 0, top: 0, right: 1920, bottom: 1080 }, monitor }
+  const windowed = { window: { left: 100, top: 50, right: 1500, bottom: 900 }, monitor }
+  assert.equal(isRealFullscreen({ busy: true, exe: 'C:\\Program Files\\Netflix\\Netflix.exe', geometry: full }), true)
+  assert.equal(isRealFullscreen({ busy: true, exe: 'C:\\Program Files\\Netflix\\Netflix.exe', geometry: windowed }), false)
+  assert.equal(isRealFullscreen({ busy: true, exe: 'C:\\Program Files\\NVIDIA Corporation\\NVIDIA app\\CEF\\NVIDIA Overlay.exe', geometry: full }), false)
+  assert.equal(isRealFullscreen({ busy: true, exe: 'C:\\Windows\\explorer.exe', geometry: full }), false)
+  assert.equal(isRealFullscreen({ busy: false, exe: 'C:\\Games\\game.exe', geometry: full }), false)
+  assert.equal(isRealFullscreen({ busy: true, exe: 'C:\\Games\\game.exe', geometry: null }), true)
+})

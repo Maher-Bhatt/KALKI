@@ -45,3 +45,34 @@ export function otherAppFullscreen(): boolean {
     return false
   }
 }
+
+/**
+ * Windows also says "busy" for things that aren't a fullscreen app in front: the NVIDIA and
+ * Game Bar overlays, Wallpaper Engine, a window left fullscreen behind others. So the notch only
+ * steps aside when the window in front really fills its monitor and isn't the desktop, KALKI
+ * itself or one of those overlays.
+ */
+const NOT_FULLSCREEN_APPS = new Set([
+  'explorer.exe', 'nvidia overlay.exe', 'nvidia share.exe', 'gamebar.exe', 'gamebarftserver.exe',
+  'wallpaper32.exe', 'wallpaper64.exe', 'textinputhost.exe', 'searchhost.exe', 'startmenuexperiencehost.exe',
+  'shellexperiencehost.exe', 'kalki.exe', 'electron.exe',
+])
+
+export interface RectLike { left: number; top: number; right: number; bottom: number }
+
+export function coversMonitor(win: RectLike, mon: RectLike): boolean {
+  return win.left <= mon.left && win.top <= mon.top && win.right >= mon.right && win.bottom >= mon.bottom
+    && mon.right > mon.left && mon.bottom > mon.top
+}
+
+export function isRealFullscreen(input: {
+  busy: boolean
+  exe: string | null | undefined
+  geometry: { window: RectLike; monitor: RectLike } | null
+}): boolean {
+  if (!input.busy) return false
+  const name = (input.exe || '').split(/[\\/]/).pop()?.toLowerCase() || ''
+  if (!name || NOT_FULLSCREEN_APPS.has(name)) return false
+  // No geometry (the call failed): trust Windows, as before.
+  return input.geometry ? coversMonitor(input.geometry.window, input.geometry.monitor) : true
+}

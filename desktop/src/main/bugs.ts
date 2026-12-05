@@ -1,7 +1,7 @@
 /**
  * Closed-beta bug reporting client for KALKI Desktop.
  * Sends bug descriptions, safe diagnostics, and screenshots to /api/desktop/bugs
- * under the signed-in user's account so points & future beta rewards persist server-side.
+ * under the signed-in user's account so points & future contributor rewards persist server-side.
  */
 import { app, desktopCapturer, screen } from 'electron'
 import os from 'node:os'
@@ -52,7 +52,7 @@ export interface BugDashboardResult {
 
 export async function getBugDashboard(extra?: { sidecarPhase?: string }): Promise<BugDashboardResult> {
   if (accountState().phase !== 'signedIn') {
-    return { ok: false, signedIn: false, error: 'Sign in under Settings → Account to track Closed Beta bug points.' }
+    return { ok: false, signedIn: false, error: 'Sign in under Settings → Account to track contributor points.' }
   }
   try {
     const r = await accountFetch<Record<string, unknown>>('/api/desktop/bugs')
@@ -68,7 +68,7 @@ export async function getBugDashboard(extra?: { sidecarPhase?: string }): Promis
     return { ok: false, signedIn: true, error: err }
   } catch (err) {
     void extra
-    return { ok: false, signedIn: true, error: err instanceof Error ? err.message : 'Unable to reach beta rewards backend.' }
+    return { ok: false, signedIn: true, error: err instanceof Error ? err.message : 'Unable to reach contributor rewards backend.' }
   }
 }
 

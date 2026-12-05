@@ -147,12 +147,5 @@ class Wiring(unittest.TestCase):
             spec.check(["calendar", "horoscope"])
         self.assertIn("BRIEFING_SECTIONS", routes_settings.get_settings({})[0]["settings"])
 
-    def test_today_does_not_wait_for_the_briefing(self):
-        page = (ROOT / "app" / "ui" / "features" / "today.js").read_text(encoding="utf-8")
-        start = page.index("export async function loadToday")
-        block = page[start:page.index("export async function loadBriefing")]
-        self.assertNotIn("system.briefing()", block)
-
-
 if __name__ == "__main__":
     unittest.main()

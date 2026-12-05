@@ -2,6 +2,9 @@
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { isPalette, isScene, isThemeMode, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
+import { cleanPets, type PetProfile } from '../shared/pets'
+
 
 export interface TalkKey {
   kind: 'mouse' | 'key'
@@ -53,7 +56,12 @@ export interface Prefs {
   wakeWordEnabled: boolean
   keepMicWarm: boolean
   screenGuidePointer: boolean
-  theme: 'dark' | 'light'
+  /** dark, light, or follow Windows. */
+  theme: ThemeMode
+  /** Dark-surface palette id ('' = default). Pro/Ultra only; gated in index.ts. */
+  palette: PaletteId
+  /** Illustrated backdrop ('' = none). Pro/Ultra only; gated in index.ts. */
+  scene: SceneId
   lowEndMode: boolean
   disableGpu: boolean
   crashReporting: boolean
@@ -68,6 +76,10 @@ export interface Prefs {
   accent: string
   /** Name shown for the desktop companion (Bolt by default). */
   petName: string
+  /** Every pet the user keeps (Free 1, Pro 3, Ultra 6; gated in index.ts). Empty = the v2.0 single pet. */
+  pets: PetProfile[]
+  /** Id of the pet out on the desktop. */
+  activePet: string
   /** Mirror chats and memories to the signed-in account. Off keeps everything on this PC. */
   cloudSync: boolean
   /** Show synced lyrics (looked up on lrclib.net by title and artist) in the notch. */
@@ -116,6 +128,8 @@ const DEFAULTS: Prefs = {
   keepMicWarm: true,
   screenGuidePointer: true,
   theme: 'dark',
+  palette: '',
+  scene: '',
   lowEndMode: false,
   disableGpu: false,
   crashReporting: false,
@@ -127,6 +141,8 @@ const DEFAULTS: Prefs = {
   rageLockAction: 'lock',
   accent: '',
   petName: '',
+  pets: [],
+  activePet: 'bolt',
   cloudSync: true,
   lyrics: true,
   clipboardHistory: true,
@@ -195,7 +211,9 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
   if (typeof v.keepMicWarm === 'boolean') out.keepMicWarm = v.keepMicWarm
   if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
-  if (v.theme === 'dark' || v.theme === 'light') out.theme = v.theme
+  if (isThemeMode(v.theme)) out.theme = v.theme
+  if (isPalette(v.palette)) out.palette = v.palette
+  if (isScene(v.scene)) out.scene = v.scene
   if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
   if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
@@ -212,6 +230,8 @@ function valid(value: unknown): Partial<Prefs> {
   }
   if (typeof v.rageLockSound === 'boolean') out.rageLockSound = v.rageLockSound
   if (v.rageLockAction === 'lock' || v.rageLockAction === 'sleep') out.rageLockAction = v.rageLockAction
+  if (Array.isArray(v.pets)) out.pets = cleanPets(v.pets)
+  if (typeof v.activePet === 'string' && /^[a-z0-9-]{1,32}$/.test(v.activePet)) out.activePet = v.activePet
   if (typeof v.petName === 'string') out.petName = v.petName.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 40)
   if (typeof v.cloudSync === 'boolean') out.cloudSync = v.cloudSync
   if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics

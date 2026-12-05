@@ -207,6 +207,11 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
   // Reminders
   const [reminders, setReminders] = useState<ReminderItem[]>([])
   const [remText, setRemText] = useState('')
+  // Quick capture (Today): one box for a task, a note or a reminder.
+  const [capKind, setCapKind] = useState<'task' | 'note' | 'reminder'>('task')
+  const [capText, setCapText] = useState('')
+  const [capWhen, setCapWhen] = useState('in 30 minutes')
+  const [capBusy, setCapBusy] = useState(false)
   const [remDue, setRemDue] = useState('in 30 minutes')
   const [remRepeat, setRemRepeat] = useState('')
   const [notice, setNotice] = useState('')
@@ -690,6 +695,26 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
     }
   }
 
+  const capture = async () => {
+    const text = capText.trim()
+    if (!text || capBusy || (capKind === 'reminder' && !capWhen.trim())) return
+    setCapBusy(true)
+    play('tick')
+    const r = capKind === 'task'
+      ? await kalki().post('/api/tasks/add', { text, priority: 'medium', dueAt: '' })
+      : capKind === 'note'
+        ? await kalki().post('/api/notes/add', { text })
+        : await kalki().post<{ ok?: boolean; error?: string }>('/api/reminders/add', { text, due: capWhen.trim(), repeat: '' })
+    setCapBusy(false)
+    if (r.ok && (r.data as { ok?: boolean } | undefined)?.ok !== false) {
+      setCapText('')
+      flash(capKind === 'task' ? 'Task added' : capKind === 'note' ? 'Note saved' : 'Reminder set')
+      await loadAll()
+    } else {
+      flash((r.data as { error?: string } | undefined)?.error || "Couldn't save that. Try again.")
+    }
+  }
+
   const addReminder = async () => {
     if (!remText.trim() || !remDue.trim()) return
     play('tick')
@@ -751,12 +776,49 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
 
         {tab === 'today' && (
           <div className="kl-content-in grid gap-4 md:grid-cols-2">
+            {/* Quick capture: the first thing on Today is a place to put something down. */}
+            <form
+              onSubmit={(e) => { e.preventDefault(); void capture() }}
+              className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-inset/60 p-2 focus-within:border-lst md:col-span-2"
+            >
+              <div role="radiogroup" aria-label="What to add" className="flex rounded-xl bg-raised/70 p-0.5">
+                {([['task', 'Task', ListTodo], ['note', 'Note', FileText], ['reminder', 'Reminder', BellRing]] as const).map(([id, label, Icon]) => (
+                  <button key={id} type="button" role="radio" aria-checked={capKind === id}
+                    onClick={() => { play('tick'); setCapKind(id) }}
+                    className={`kl-btn-press inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors ${capKind === id ? 'bg-fil/15 text-text' : 'text-mut hover:text-t2'}`}>
+                    <Icon size={13} aria-hidden="true" /> {label}
+                  </button>
+                ))}
+              </div>
+              <input
+                aria-label={capKind === 'task' ? 'New task' : capKind === 'note' ? 'New note' : 'Remind me to'}
+                value={capText}
+                onChange={(e) => setCapText(e.target.value)}
+                maxLength={500}
+                placeholder={capKind === 'task' ? 'Add a task…' : capKind === 'note' ? 'Write a note…' : 'Remind me to…'}
+                className="min-w-[180px] flex-1 bg-transparent px-2 py-1.5 text-[13.5px] text-text outline-none placeholder:text-faint"
+              />
+              {capKind === 'reminder' && (
+                <input
+                  aria-label="When"
+                  value={capWhen}
+                  onChange={(e) => setCapWhen(e.target.value)}
+                  placeholder="in 30 minutes, at 6pm"
+                  className="w-40 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5 text-[12.5px] text-text outline-none focus:border-lst"
+                />
+              )}
+              <button type="submit" disabled={!capText.trim() || capBusy}
+                className="kl-btn-press rounded-lg bg-fil px-3.5 py-1.5 text-[12.5px] font-medium text-on-fil disabled:opacity-40">
+                {capBusy ? 'Saving…' : 'Add'}
+              </button>
+            </form>
+
             {/* Today Smart Digest */}
             <section className="glass-card p-5 md:col-span-2">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Sparkles size={14} className="text-fil" aria-hidden="true" />
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Today Smart Digest</span>
+                  <span className="text-[13.5px] font-semibold text-text">Today Smart Digest</span>
                   {briefing?.generatedAt && (
                     <span className="font-mono text-[10.5px] text-faint">
                       · {briefing.generatedAt.slice(11, 16)}
@@ -791,44 +853,28 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                   {briefingError}
                 </div>
               ) : (
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {digestSections.map((sec) => {
-                    const isOk = sec.status === 'ok'
-                    const isEmpty = sec.status === 'empty'
-                    return (
-                      <div
-                        key={sec.id}
-                        className={`rounded-xl border px-3 py-2.5 ${
-                          isOk
-                            ? 'border-line bg-inset/80'
-                            : isEmpty
-                              ? 'border-subtle bg-inset/50'
-                              : 'border-dashed border-line/80 bg-inset/35'
-                        }`}
-                      >
-                        <div className="mb-1 flex items-center justify-between gap-1.5">
-                          <span className="truncate font-mono text-[10.5px] uppercase tracking-wider text-t2">
-                            {sec.title}
-                          </span>
-                          <span
-                            className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] uppercase ${
-                              isOk
-                                ? 'bg-ok/15 text-ok'
-                                : isEmpty
-                                  ? 'bg-raised text-mut'
-                                  : 'bg-warn/12 text-warn'
-                            }`}
-                          >
-                            {isOk ? 'ready' : isEmpty ? 'clear' : sec.status === 'failed' || sec.status === 'timeout' ? sec.status : 'setup'}
-                          </span>
-                        </div>
-                        <p className={`m-0 line-clamp-2 text-[12px] leading-4 ${isOk ? 'text-t2' : 'text-mut'}`}>
-                          {sec.text}
-                        </p>
+                <>
+                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    {digestSections.filter((sec) => sec.status === 'ok' || sec.status === 'empty').map((sec) => (
+                      <div key={sec.id} className="min-w-0 border-l-2 border-fil/40 pl-3">
+                        <div className="text-[11.5px] font-medium text-mut">{sec.title}</div>
+                        <p className={`m-0 mt-0.5 line-clamp-2 text-[13px] leading-5 ${sec.status === 'ok' ? 'text-text' : 'text-mut'}`}>{sec.text}</p>
                       </div>
-                    )
-                  })}
-                </div>
+                    ))}
+                  </div>
+                  {digestSections.some((sec) => sec.status !== 'ok' && sec.status !== 'empty') && (
+                    <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-3">
+                      <span className="mr-1 text-[11.5px] text-mut">Add to your digest:</span>
+                      {digestSections.filter((sec) => sec.status !== 'ok' && sec.status !== 'empty').map((sec) => (
+                        <button key={sec.id} type="button" title={sec.text}
+                          onClick={() => flash(sec.text)}
+                          className="kl-btn-press rounded-full border border-dashed border-line px-2.5 py-0.5 text-[11.5px] text-t2 hover:border-lst hover:text-text">
+                          {sec.status === 'failed' || sec.status === 'timeout' ? `${sec.title} (retry)` : `+ ${sec.title}`}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </section>
 
@@ -837,7 +883,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Mic size={14} className={meetingStartedAt ? 'text-dng' : 'text-fil'} aria-hidden="true" />
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Meeting Notes & Recorder</span>
+                  <span className="text-[13.5px] font-semibold text-text">Meeting Notes & Recorder</span>
                   {meetingStartedAt && (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-dng/40 bg-dng/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-dng tabular-nums">
                       <span className="size-1.5 animate-pulse rounded-full bg-dng" />
@@ -887,7 +933,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
             <section className="glass-card p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Calendar today</span>
+                  <span className="text-[13.5px] font-semibold text-text">Calendar today</span>
                   {calConnected && calSource && (
                     <span className="rounded-full bg-ok/15 px-2 py-0.5 font-mono text-[10px] text-ok uppercase">{calSource}</span>
                   )}
@@ -1000,7 +1046,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Timer size={14} className="text-fil" aria-hidden="true" />
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Focus & Pomodoro</span>
+                    <span className="text-[13.5px] font-semibold text-text">Focus & Pomodoro</span>
                   </div>
                   <span className="font-mono text-[11px] text-mut">
                     {focusHistory?.todayMinutes ?? focus?.todayMinutes ?? 0}m today
@@ -1159,7 +1205,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               {/* Open Tasks */}
               <div className="rule-t pt-3">
                 <div className="mb-2.5 flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">Open tasks</span>
+                  <span className="text-[13.5px] font-semibold text-text">Open tasks</span>
                   <button
                     type="button"
                     onClick={() => { play('tick'); setTab('tasks') }}
