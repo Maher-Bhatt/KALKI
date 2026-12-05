@@ -19,7 +19,6 @@ function Loading() {
 }
 
 const rupees = (n: number) => money(n, "INR");
-const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
 
 function Overview({ m }: { m: AdminMetrics }) {
   const t = m.totals;
@@ -51,7 +50,7 @@ function Overview({ m }: { m: AdminMetrics }) {
         <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />
         <BarChart title="Active users per day (30 days)" points={m.activeByDay} />
         <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} />
-        <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} format={rupees} labelFor={monthLabel} />
+        <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
