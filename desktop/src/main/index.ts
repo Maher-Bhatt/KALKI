@@ -20,7 +20,7 @@ import {
   saveProfile, signOut, startSignIn, type AccountState, type Profile, type User,
 } from './account'
 import { normalizePlan, type Plan } from '../shared/entitlement'
-import { paletteAllowed } from '../shared/theme'
+import { paletteAllowed, sceneAllowed } from '../shared/theme'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
 import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
@@ -1189,6 +1189,7 @@ function registerIpc(): void {
     const rawPatch = patch && typeof patch === 'object' ? { ...(patch as Record<string, unknown>) } : {}
     // Palettes are a Pro/Ultra benefit: the plan comes from the server, never from the page.
     if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
+    if ('scene' in rawPatch && !sceneAllowed(rawPatch.scene, currentPlan())) delete rawPatch.scene
     // So are extra pets and their looks. The active pet's name is also the old petName.
     if ('pets' in rawPatch || 'activePet' in rawPatch) {
       const cur = prefs()

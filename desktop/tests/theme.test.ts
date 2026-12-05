@@ -36,3 +36,14 @@ test('a saved palette the plan no longer includes shows the default, and comes b
   assert.equal(effectivePalette('graphite', 'free'), '')
   assert.equal(effectivePalette('bogus', 'ultra'), '')
 })
+
+test('scenes: Pro gets Campfire and Neon Drive, Ultra gets all five, Free none', async () => {
+  const { SCENES, sceneAllowed, effectiveScene, isScene } = await import('../src/shared/theme.ts')
+  assert.equal(SCENES.filter((s) => s.id && sceneAllowed(s.id, 'pro')).length, 2)
+  assert.equal(SCENES.filter((s) => s.id && sceneAllowed(s.id, 'ultra')).length, 5)
+  assert.equal(sceneAllowed('campfire', 'free'), false)
+  assert.equal(sceneAllowed('aurora', 'pro'), false)
+  assert.equal(effectiveScene('space', 'pro'), '')
+  assert.equal(effectiveScene('space', 'ultra'), 'space')
+  assert.equal(isScene('disco'), false)
+})

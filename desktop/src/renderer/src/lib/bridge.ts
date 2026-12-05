@@ -91,6 +91,7 @@ export interface Prefs {
   rageLockAction?: 'lock' | 'sleep'
   accent?: string
   petName?: string
+  scene?: string
   pets?: PetProfile[]
   activePet?: string
   cloudSync?: boolean
