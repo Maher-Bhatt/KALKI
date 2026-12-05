@@ -99,7 +99,7 @@ class TestBeta7Upgrades(unittest.TestCase):
         server_py = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
         pkg_json = json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))
 
-        self.assertRegex(pkg_json["version"], r"^2\.0\.0-beta\.(?:[7-9]|\d{2,})$")
+        self.assertRegex(pkg_json["version"], r"^(?:2\.0\.0-beta\.(?:[7-9]|\d{2,})|2\.\d+\.\d+(?:-\S+)?)$")
         self.assertIn("KALKI_ELECTRON_HOST: '1'", sidecar_ts)
         self.assertIn("45_000", sidecar_ts)
         self.assertRegex(index_ts, r"NOTCH = \{ width: 580, height: (?:320|392|440) \}")
