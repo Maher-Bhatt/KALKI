@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
 export const metadata: Metadata = {
-  title: "Delivery Policy · KALKI",
+  title: "Delivery Policy",
   description: "KALKI is software delivered online. Nothing is shipped.",
 };
 

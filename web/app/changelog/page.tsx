@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { Hero } from "../SiteUI";
+
+export const metadata: Metadata = {
+  title: "Changelog",
+  description: "What's new in each version of the KALKI desktop assistant for Windows.",
+  alternates: { canonical: "/changelog" },
+};
+
+const RELEASES: { version: string; date: string; items: string[] }[] = [
+  {
+    version: "2.1",
+    date: "December 2026",
+    items: [
+      "Your plan is now read the same way everywhere in the app: Ultra subscribers no longer see Free or “Get Pro”, and a new plan shows up when you switch back to KALKI.",
+      "Shield's link check no longer warns about well-known sites like Instagram or Microsoft because of how they configure their servers. It still flags insecure, lookalike and badly certified links, and says “Couldn't check” when a site can't be reached.",
+      "Safer quarantine: a file is only deleted when you choose delete.",
+      "New account pages on getkalki.xyz: your plan, renewal date, payment history with printable receipts, a clear cancel flow, and profile and security settings.",
+      "A new website with features, pricing, docs, FAQ and support pages, plus subscription, acceptable use and cookie policies.",
+    ],
+  },
+  {
+    version: "2.0",
+    date: "December 2026",
+    items: [
+      "Free, Pro and Ultra plans with Razorpay payments.",
+      "A compact notch with app scenes, fullscreen auto-hide, clipboard history, a file shelf and quick toggles.",
+      "Music: beat-synced Bolt and notch, synced lyrics and liked-song playlists.",
+      "Real power control (shut down, restart, sleep, lock) with a cancellable countdown, and Undo.",
+      "Voice commands in English, Hinglish and Hindi.",
+    ],
+  },
+];
+
+export default function ChangelogPage() {
+  return (
+    <main>
+      <Hero eyebrow="Changelog" title="What's new in KALKI" />
+      <div className="mx-auto w-full max-w-3xl px-6 pb-20">
+        {RELEASES.map((r) => (
+          <section key={r.version} className="border-t border-white/[0.08] py-10">
+            <h2 className="text-xl font-semibold text-white">KALKI {r.version}</h2>
+            <p className="mt-1 text-sm text-neutral-500">{r.date}</p>
+            <ul className="mt-5 list-disc space-y-2.5 pl-5 text-[15px] leading-relaxed text-neutral-300 marker:text-neutral-600">
+              {r.items.map((i) => <li key={i}>{i}</li>)}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </main>
+  );
+}

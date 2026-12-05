@@ -28,6 +28,9 @@ export const LEGAL_PAGES = [
   { href: "/privacy", title: "Privacy Policy" },
   { href: "/terms", title: "Terms & Conditions" },
   { href: "/refunds", title: "Cancellation & Refunds" },
+  { href: "/subscription-terms", title: "Subscription Terms" },
+  { href: "/acceptable-use", title: "Acceptable Use" },
+  { href: "/cookies", title: "Cookie Policy" },
   { href: "/delivery", title: "Delivery Policy" },
   { href: "/contact", title: "Contact" },
 ] as const;

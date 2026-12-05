@@ -193,7 +193,7 @@ export function UpgradeClient() {
           ))}
         </div>
         <p className="text-[13px] text-neutral-500">
-          {currency === "INR" ? "Prices for India, in rupees, GST included." : "Prices in US dollars."}
+          {currency === "INR" ? "Prices for India, in rupees. The price shown is what you pay." : "Prices in US dollars."}
           {status.test && open && <span className="ml-2 rounded bg-amber-500/10 px-1.5 py-px font-mono text-[11px] text-amber-300">TEST MODE</span>}
         </p>
       </div>

@@ -13,15 +13,15 @@ const UPGRADE_URL = 'https://getkalki.xyz/upgrade'
 const PLANS: Array<{ id: Plan; name: string; price: string; note: string; features: string[] }> = [
   {
     id: 'free', name: 'Free', price: '₹0', note: 'forever',
-    features: ['Notch, Bolt, music, timers, screen time', 'Offline voice commands', '40 AI messages and 20 voice turns a day'],
+    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands', '40 AI messages and 20 voice turns a day', 'Screen understanding and sync within those limits'],
   },
   {
     id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
-    features: ['400 AI messages and 200 voice turns a day', 'Screen understanding and research mode', 'Chats and memories synced across PCs', 'Premium voices'],
+    features: ['400 AI messages and 200 voice turns a day', '1 million AI tokens a day', 'Every premium neural voice', 'Everything in Free'],
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
-    features: ['1,500 AI messages and 800 voice turns a day', 'The most capable models first', 'Everything in Pro', 'New features first'],
+    features: ['1,500 AI messages and 800 voice turns a day', '4 million AI tokens a day', 'Everything in Pro'],
   },
 ]
 
