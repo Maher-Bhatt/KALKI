@@ -10,8 +10,8 @@ export const SITE = {
   url: "https://www.getkalki.xyz",
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
-    "KALKI is a desktop AI assistant for Windows 10 and 11: a voice assistant you hold-to-talk to, a notch with your music, timers and quick toggles, Bolt the desktop pet, a planner, screen time and Shield security checks. Free on your PC, with Pro and Ultra for more cloud AI.",
-  version: "2.1",
+    "KALKI is a desktop AI assistant for Windows 10 and 11: a voice assistant you hold-to-talk to, a notch with your music, timers and quick toggles, desktop pets, live scenes, a planner, screen time and Shield security checks. Free on your PC, with Pro and Ultra for more cloud AI, pets and scenes.",
+  version: "2.2",
   downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
   repoUrl: "https://github.com/Maher-Bhatt/KALKI",
   os: "Windows 10, Windows 11",
@@ -70,3 +70,50 @@ export const PUBLIC_PAGES = [
   "/", "/features", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",
 ] as const;
+
+export type SitePlan = "free" | "pro" | "ultra";
+export const PLAN_LABEL: Record<SitePlan, string> = { free: "Free", pro: "Pro", ultra: "Ultra" };
+
+/**
+ * The live scenes, as the app defines them (`desktop/src/shared/theme.ts` SCENES). The art in
+ * `public/art/scenes` is exported from the app's own drawings (marketing/website-2.2). Keep the
+ * names and plans in step with the app: `tests/site.test.ts` checks them.
+ */
+export const SCENES: readonly { id: string; name: string; plan: SitePlan; blurb: string; accent: string }[] = [
+  { id: "campfire", name: "Campfire Night", plan: "free", blurb: "Pixel-art night, a full moon and a crackling fire.", accent: "#f59e42" },
+  { id: "pookie", name: "Pookie Pink", plan: "pro", blurb: "Candy-pink sky, drifting clouds, floating hearts and sparkles.", accent: "#ff6fb5" },
+  { id: "synthwave", name: "Neon Drive", plan: "pro", blurb: "A striped sun setting over an endless neon grid.", accent: "#ff4fd8" },
+  { id: "rain", name: "Midnight Rain", plan: "pro", blurb: "Soft diagonal rainfall and glowing city reflections.", accent: "#38bdf8" },
+  { id: "golden", name: "Amber Horizon", plan: "pro", blurb: "Warm sunset haze over misty hills and drifting fireflies.", accent: "#fbbf24" },
+  { id: "aurora", name: "Northern Lights", plan: "ultra", blurb: "Aurora ribbons drifting over snowy peaks.", accent: "#5eead4" },
+  { id: "space", name: "Deep Space", plan: "ultra", blurb: "Nebula clouds, a ringed planet and shooting stars.", accent: "#a78bfa" },
+  { id: "sakura", name: "Sakura Dusk", plan: "ultra", blurb: "Pink dusk, a quiet mountain and falling petals.", accent: "#ff8fab" },
+  { id: "ocean", name: "Bioluminescent Sea", plan: "ultra", blurb: "Deep abyssal currents lit by drifting sea-glow.", accent: "#2dd4bf" },
+  { id: "matrix", name: "Cyber Matrix", plan: "ultra", blurb: "Cascading emerald code streams over obsidian circuitry.", accent: "#22c55e" },
+  { id: "volcano", name: "Obsidian Forge", plan: "ultra", blurb: "Pulsing magma fissures and rising volcanic sparks.", accent: "#ff5a5f" },
+  { id: "blizzard", name: "Frost Cabin", plan: "ultra", blurb: "Moonlit snow drifts, frosted pines and a warm window.", accent: "#7dd3fc" },
+];
+
+/** The desktop pets (`desktop/src/shared/pets.ts`), with the pose each one is pictured in. */
+export const PETS: readonly { id: string; name: string; plan: SitePlan; pose: string; blurb: string }[] = [
+  { id: "bolt", name: "Bolt", plan: "free", pose: "wave", blurb: "The desk robot who started it all." },
+  { id: "cat", name: "Cat", plan: "pro", pose: "happy", blurb: "A tabby with opinions." },
+  { id: "dog", name: "Dog", plan: "pro", pose: "celebrate", blurb: "A floppy-eared pup, always pleased to see you." },
+  { id: "fox", name: "Fox", plan: "ultra", pose: "dance", blurb: "Quick, curious and very proud of its tail." },
+  { id: "bunny", name: "Bunny", plan: "ultra", pose: "laugh", blurb: "Soft, bouncy and all ears." },
+  { id: "panda", name: "Panda", plan: "ultra", pose: "idle", blurb: "Calm, round and very good at sitting." },
+];
+
+/** What each plan unlocks in the app's look and company (`desktop/src/shared/theme.ts`, `pets.ts`). */
+export const PLAN_LOOKS: Record<SitePlan, { palettes: number; scenes: number; pets: number }> = {
+  free: { palettes: 3, scenes: 1, pets: 1 },
+  pro: { palettes: 8, scenes: 5, pets: 3 },
+  ultra: { palettes: 13, scenes: 12, pets: 6 },
+};
+
+/** The display price of each plan, as the app's Plan page shows it (`PlanPage.tsx`). */
+export const PLAN_PRICE: Record<SitePlan, { inr: string; usd: string }> = {
+  free: { inr: "₹0", usd: "$0" },
+  pro: { inr: "₹299", usd: "$6.99" },
+  ultra: { inr: "₹799", usd: "$24.99" },
+};

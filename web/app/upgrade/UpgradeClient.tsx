@@ -2,7 +2,7 @@
 
 import { SignInButton, useUser } from "@clerk/nextjs";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 type Plan = "free" | "pro" | "ultra";
 const RANK: Record<Plan, number> = { free: 0, pro: 1, ultra: 2 };
@@ -57,7 +57,7 @@ async function post(url: string, body?: unknown) {
 
 function Check() {
   return (
-    <svg viewBox="0 0 16 16" className="mt-[3px] size-4 shrink-0 text-orange-400" aria-hidden="true">
+    <svg viewBox="0 0 16 16" className="mt-[3px] size-4 shrink-0 text-sun" aria-hidden="true">
       <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -84,10 +84,11 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
   );
 }
 
-export function UpgradeClient() {
+/** `defaultPeriod` picks the first billing period shown. `extras` adds the daily-limits table and the billing FAQ (for /upgrade; /pricing has its own). */
+export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { extras?: boolean; defaultPeriod?: Period } = {}) {
   const { user } = useUser();
   const [status, setStatus] = useState<Status | null>(null);
-  const [period, setPeriod] = useState<Period>("yearly");
+  const [period, setPeriod] = useState<Period>(defaultPeriod);
   const [busy, setBusy] = useState<Paid | "cancel" | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ plan: Paid; pending: boolean } | null>(null);
@@ -123,7 +124,7 @@ export function UpgradeClient() {
             name: user?.fullName || "",
             email: user?.primaryEmailAddress?.emailAddress || "",
           },
-          theme: { color: "#f97316", backdrop_color: "#09090b" },
+          theme: { color: "#f0a24f", backdrop_color: "#0b0908" },
           modal: { ondismiss: () => reject(new Error("")), confirm_close: true },
           handler: async (r: RazorpayResult) => {
             const v = await post("/api/billing/razorpay/verify", r);
@@ -152,7 +153,7 @@ export function UpgradeClient() {
     await load();
   };
 
-  if (!status) return <div className="mt-12 h-[520px] animate-pulse rounded-3xl bg-white/[0.02]" />;
+  if (!status) return <div className="mt-12 h-[520px] animate-pulse rounded-3xl bg-white/[0.02] motion-reduce:animate-none" />;
 
   const { currency } = status;
   const current = status.plan;
@@ -163,7 +164,7 @@ export function UpgradeClient() {
 
   if (done) {
     return (
-      <div className="obsidian-card mx-auto mt-12 max-w-lg rounded-3xl p-10 text-center">
+      <div className="kl-card mx-auto mt-12 max-w-lg rounded-3xl p-10 text-center">
         <div className="mx-auto grid size-12 place-items-center rounded-full bg-emerald-500/15 text-emerald-300">
           <svg viewBox="0 0 16 16" className="size-6" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
@@ -186,7 +187,7 @@ export function UpgradeClient() {
         <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] p-1 text-sm">
           {(["monthly", "yearly"] as const).map((p) => (
             <button key={p} type="button" role="radio" aria-checked={period === p} onClick={() => setPeriod(p)}
-              className={`flex items-center gap-2 rounded-full px-4 py-1.5 transition ${period === p ? "bg-white/[0.1] text-white" : "text-neutral-400 hover:text-neutral-200"}`}>
+              className={`kl-press flex items-center gap-2 rounded-full px-4 py-1.5 ${period === p ? "bg-white/[0.1] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" : "text-neutral-400 hover:text-neutral-200"}`}>
               {p === "monthly" ? "Monthly" : "Yearly"}
               {p === "yearly" && yearlySave > 0 && <span className="rounded-full bg-emerald-500/15 px-1.5 py-px text-[11px] font-medium text-emerald-300">Save {yearlySave}%</span>}
             </button>
@@ -210,10 +211,11 @@ export function UpgradeClient() {
           const featured = plan === "pro";
           return (
             <section key={plan} aria-labelledby={`plan-${plan}`}
-              className={`relative flex flex-col rounded-3xl p-7 ${featured ? "bg-gradient-to-b from-orange-500/[0.09] to-transparent ring-1 ring-orange-400/40" : "obsidian-card"}`}>
+              data-reveal style={{ "--i": ["free", "pro", "ultra"].indexOf(plan) } as CSSProperties}
+              className={`kl-card kl-spot kl-lift relative flex flex-col rounded-3xl p-7 ${featured ? "bg-gradient-to-b from-sun/[0.1] to-transparent ring-1 ring-sun/40 shadow-[0_30px_80px_-40px_rgba(240,162,79,0.45)]" : ""}`}>
               <div className="flex items-center justify-between">
                 <h2 id={`plan-${plan}`} className="text-[17px] font-semibold text-neutral-100">{copy.name}</h2>
-                {featured && <span className="rounded-full bg-orange-500/15 px-2.5 py-0.5 text-[11px] font-medium text-orange-300">Most popular</span>}
+                {featured && <span className="rounded-full bg-sun/15 px-2.5 py-0.5 text-[11px] font-medium text-sun-soft">Most popular</span>}
                 {isCurrent && !featured && <span className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] text-neutral-300">Current</span>}
               </div>
               <p className="mt-1.5 text-sm text-neutral-400">{copy.tagline}</p>
@@ -238,16 +240,16 @@ export function UpgradeClient() {
                     Included in {current === "ultra" ? "Ultra" : "Pro"}
                   </p>
                 ) : plan === "free" ? (
-                  <a href="https://github.com/Maher-Bhatt/KALKI/releases" className="block rounded-xl border border-white/[0.1] py-2.5 text-center text-sm font-medium text-neutral-200 transition hover:border-white/25">Download free</a>
+                  <Link href="/download" className="kl-press block rounded-xl border border-white/[0.1] py-2.5 text-center text-sm font-medium text-neutral-200 hover:border-white/25 hover:bg-white/[0.04]">Download free</Link>
                 ) : !status.signedIn ? (
                   <SignInButton>
-                    <button type="button" className={`w-full rounded-xl py-2.5 text-sm font-semibold transition ${featured ? "bg-[#f97316] text-[#090a0d] hover:bg-[#fb923c]" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
+                    <button type="button" className={`kl-press w-full rounded-xl py-2.5 text-sm font-semibold ${featured ? "bg-sun text-[#1a0f04] shadow-[0_10px_30px_-10px_rgba(240,162,79,0.6)] hover:bg-sun-soft" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
                       Sign in to get {copy.name}
                     </button>
                   </SignInButton>
                 ) : (
                   <button type="button" disabled={!open || busy !== null || locked} onClick={() => void buy(plan)}
-                    className={`w-full rounded-xl py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${featured ? "bg-[#f97316] text-[#090a0d] hover:bg-[#fb923c]" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
+                    className={`kl-press w-full rounded-xl py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${featured ? "bg-sun text-[#1a0f04] shadow-[0_10px_30px_-10px_rgba(240,162,79,0.6)] hover:bg-sun-soft" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
                     {busy === plan ? "Opening secure checkout…" : !open ? "Opening soon" : `Get ${copy.name}`}
                   </button>
                 )}
@@ -278,10 +280,11 @@ export function UpgradeClient() {
         </p>
       )}
 
+      {extras && <>
       <section aria-labelledby="compare" className="mx-auto mt-20 max-w-3xl">
         <h2 id="compare" className="text-center text-xl font-semibold text-neutral-100">Daily cloud limits</h2>
         <p className="mt-1 text-center text-sm text-neutral-500">Everything that runs on your PC has no limit on any plan.</p>
-        <div className="obsidian-card mt-6 overflow-hidden rounded-2xl">
+        <div className="kl-card mt-6 overflow-hidden rounded-2xl">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-white/[0.07] text-neutral-500">
@@ -306,11 +309,12 @@ export function UpgradeClient() {
         <div className="mt-4">
           <Faq q="Can I cancel any time?">Yes, from this page. You keep your plan until the end of the period you paid for, and it never renews after that.</Faq>
           <Faq q="What happens when I reach the daily limit?">KALKI keeps working on your PC: music, timers, the notch, offline voice commands. Cloud answers pause until the limit resets at midnight UTC, or you can move to a bigger plan.</Faq>
-          <Faq q="Can I get a refund?">Only your first payment for a plan, and only if you ask within 24 hours of paying. Renewals aren&apos;t refundable; cancel before the renewal date instead. See the <Link href="/refunds" className="text-orange-300 hover:underline">refund policy</Link>.</Faq>
+          <Faq q="Can I get a refund?">Only your first payment for a plan, and only if you ask within 24 hours of paying. Renewals aren&apos;t refundable; cancel before the renewal date instead. See the <Link href="/refunds" className="text-sun-soft hover:underline">refund policy</Link>.</Faq>
           <Faq q="Is my payment safe?">Payments are handled by Razorpay, a licensed payment company. Your card, UPI or bank details go to Razorpay and never reach us.</Faq>
           <Faq q="Why is the price different in my country?">Prices are set for where you live, so KALKI is affordable everywhere. Every plan has exactly the same features in every country.</Faq>
         </div>
       </section>
+      </>}
     </div>
   );
 }

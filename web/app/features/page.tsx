@@ -1,64 +1,64 @@
 import type { Metadata } from "next";
-import { Band, FeatureGrid, Hero, PrimaryLink, SecondaryLink } from "../SiteUI";
+import { PLAN_LOOKS, SCENES } from "@/lib/site";
+import { NotchDemo } from "../NotchDemo";
+import { Icon, PetRow, SceneCard, VoiceDemo } from "../SiteArt";
+import { Band, CtaBand, FeatureGrid, Hero, PrimaryLink, SecondaryLink } from "../SiteUI";
 
 export const metadata: Metadata = {
   title: "Features",
-  description: "What the KALKI desktop assistant does on Windows: voice commands, the notch, Bolt the desktop pet, Planner, Shield security checks, music, screen time, memory and routines.",
+  description: "What the KALKI desktop assistant does on Windows: hold-to-talk voice, the notch, desktop pets, live scenes and palettes, Planner, Shield security checks, music, screen time, memory and routines.",
   alternates: { canonical: "/features" },
 };
 
-const GROUPS: { id: string; title: string; intro: string; items: { title: string; text: string }[] }[] = [
+type IconName = Parameters<typeof Icon>[0]["name"];
+const GROUPS: { id: string; icon: IconName; title: string; intro: string; items: { title: string; text: string }[]; visual?: "voice" | "notch" }[] = [
   {
     id: "voice",
+    icon: "mic",
     title: "Voice and chat",
     intro: "Hold your talk key, speak, let go. Simple commands run on your PC; questions go to KALKI Cloud.",
+    visual: "voice",
     items: [
       { title: "Hold-to-talk", text: "Any keyboard key or mouse button can be your talk key. Release it and KALKI acts." },
+      { title: "Faster spoken replies", text: "New in 2.2: KALKI gets its voice ready while you're still talking, so answers start sooner, and every sentence is spoken." },
       { title: "Offline commands", text: "Volume, brightness, media, apps, timers, notes, focus mode and power commands work without the internet." },
       { title: "English, Hinglish and Hindi", text: "“awaaz 40 kar do” and “brightness badhao” work just like the English versions." },
       { title: "Chat", text: "Type or talk with KALKI in the Chat page. Pick a personality (buddy, savage or calm) and how long replies should be." },
       { title: "Screen understanding", text: "Ask “what's on my screen?” and KALKI looks once to answer. Every capture is listed in Activities, and none is kept." },
-      { title: "Neural voices", text: "KALKI answers out loud in a natural voice, and switches to a native voice for Hindi and other languages." },
     ],
   },
   {
     id: "notch",
+    icon: "notch",
     title: "The notch",
     intro: "A small pill at the top of your screen that opens into a panel of the things you reach for all day.",
+    visual: "notch",
     items: [
-      { title: "Now playing", text: "Artwork, controls, a seek bar and synced lyrics for Spotify, YouTube and other players, with an EQ that moves to the beat." },
+      { title: "Now playing", text: "Artwork, controls, a seek bar and synced lyrics for Spotify, YouTube and other players, with an EQ that moves to the beat. The song that's playing always shows; videos only peek." },
+      { title: "In your colours", text: "New in 2.2: the notch follows your palette, accent and live scene, so it matches the rest of KALKI." },
       { title: "Timers", text: "Voice timers count down in the notch and ring when they're done." },
       { title: "Quick toggles", text: "Volume, brightness, Wi-Fi, focus mode and more, without opening Settings." },
-      { title: "Clipboard history", text: "Your last 10 copied items, ready to paste again." },
-      { title: "File shelf", text: "Drop files on the notch to keep them handy, then drag them out where you need them." },
+      { title: "Clipboard history and file shelf", text: "Your last 10 copied items, ready to paste again, and a shelf to park files and drag them out where you need them." },
       { title: "App scenes and fullscreen", text: "A short animation when you switch to apps like your code editor or a game, and the notch hides itself while something is fullscreen." },
     ],
   },
   {
-    id: "bolt",
-    title: "Bolt, the desktop pet",
-    intro: "A small companion who keeps you company on the desktop.",
-    items: [
-      { title: "Lives on your desktop", text: "Bolt walks along the taskbar, can be dragged anywhere and docks in the notch." },
-      { title: "Dances to your music", text: "He moves to the live beat of what you're playing." },
-      { title: "Naps when you're away", text: "After a couple of idle minutes he curls up in a corner and wakes when you're back." },
-    ],
-  },
-  {
     id: "productivity",
+    icon: "calendar",
     title: "Planner and productivity",
     intro: "Keep your day in one place and let KALKI take care of the repetitive parts.",
     items: [
-      { title: "Planner", text: "Tasks, a schedule for the day and reminders, with “plan my day” to lay it out for you." },
+      { title: "Planner", text: "Tasks, notes and reminders from one quick-capture bar, and “plan my day” to lay out your schedule." },
       { title: "Focus mode", text: "Timed focus sessions that turn on Windows do-not-disturb and note distractions." },
       { title: "Routines", text: "Chains of actions that run on a schedule or when you ask." },
-      { title: "Memory", text: "KALKI remembers what you tell it to, and you can see, edit and delete every memory." },
+      { title: "Memory", text: "KALKI remembers what you tell it to, and you can see, edit and delete every memory, with where it came from." },
       { title: "Screen time", text: "Time per app and category, kept on your PC. Window titles are never recorded." },
       { title: "Integrations", text: "Connect Spotify and your calendar so KALKI can play and plan with them." },
     ],
   },
   {
     id: "shield",
+    icon: "shield",
     title: "Shield",
     intro: "Security check-ups built on Windows' own protection, explained in plain words.",
     items: [
@@ -70,6 +70,7 @@ const GROUPS: { id: string; title: string; intro: string; items: { title: string
   },
   {
     id: "pc",
+    icon: "bolt",
     title: "Control your PC",
     intro: "The things you'd otherwise click through Settings for.",
     items: [
@@ -80,14 +81,21 @@ const GROUPS: { id: string; title: string; intro: string; items: { title: string
   },
   {
     id: "sync",
+    icon: "user",
     title: "Your account",
     intro: "Sign in once and KALKI follows you to your next PC.",
     items: [
       { title: "Sync across PCs", text: "Chats, memories and preferences sync to your account, encrypted with a key unique to you (AES-256-GCM). You can turn sync off." },
       { title: "Sign in your way", text: "Google, Microsoft, GitHub or email." },
-      { title: "Plans", text: "Free, Pro and Ultra share every feature on your PC; paid plans raise daily cloud limits." },
+      { title: "Your plan, in plain view", text: "New in 2.2: the Plan page shows months paid, total paid, start date, current period, next billing date and every payment." },
     ],
   },
+];
+
+const NAV = [
+  ...GROUPS.slice(0, 2).map((g) => ({ id: g.id, title: g.title })),
+  { id: "looks", title: "Pets, scenes and palettes" },
+  ...GROUPS.slice(2).map((g) => ({ id: g.id, title: g.title })),
 ];
 
 export default function FeaturesPage() {
@@ -95,22 +103,47 @@ export default function FeaturesPage() {
     <main>
       <Hero
         eyebrow="Features"
-        title="Everything KALKI does on your PC"
-        intro="Every feature here is in the current version for Windows 10 and 11. Everything on your PC is free; Pro and Ultra add more cloud AI and voice each day."
+        title={<>Everything KALKI does <span className="kl-gradient-text">on your PC</span></>}
+        intro="Every feature here is in the current version for Windows 10 and 11. The whole app runs free on your PC; Pro and Ultra add more cloud AI and voice, pets, palettes and live scenes."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/pricing">Compare plans</SecondaryLink>
       </Hero>
-      <nav aria-label="Feature sections" className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-6 pb-10">
-        {GROUPS.map((g) => (
-          <a key={g.id} href={`#${g.id}`} className="rounded-full border border-white/[0.08] px-3 py-1 text-[13px] text-neutral-400 transition hover:border-white/25 hover:text-white">{g.title}</a>
-        ))}
+      <nav aria-label="Feature sections" className="sticky top-16 z-30 border-y border-[var(--hairline)] bg-[#0b0908]/80 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto px-6 py-3 [scrollbar-width:none]">
+          {NAV.map((g) => (
+            <a key={g.id} href={`#${g.id}`} className="kl-press shrink-0 rounded-full border border-white/[0.08] px-3 py-1 text-[13px] text-neutral-400 hover:border-white/25 hover:text-white">{g.title}</a>
+          ))}
+        </div>
       </nav>
-      {GROUPS.map((g) => (
-        <Band key={g.id} id={g.id} title={g.title} intro={g.intro} className="scroll-mt-16">
-          <FeatureGrid items={g.items} />
-        </Band>
+      {GROUPS.map((g, gi) => (
+        <div key={g.id}>
+          <Band id={g.id} eyebrow={g.title} title={g.intro} className="scroll-mt-28">
+            {g.visual && <div data-reveal="scale" className="mb-10">{g.visual === "voice" ? <div className="mx-auto max-w-2xl"><VoiceDemo /></div> : <NotchDemo />}</div>}
+            <FeatureGrid items={g.items} />
+          </Band>
+          {gi === 1 && (
+            <Band id="looks" eyebrow="Pets, scenes and palettes" title="Make KALKI yours." className="scroll-mt-28"
+              intro={`Free comes with Bolt, the Campfire Night scene and ${PLAN_LOOKS.free.palettes} dark palettes, including Rose Quartz. Pro has ${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.palettes} palettes and ${PLAN_LOOKS.pro.scenes} scenes; Ultra has all ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.palettes} palettes and ${PLAN_LOOKS.ultra.scenes} scenes. Hover a scene to see it move.`}>
+              <PetRow />
+              <div className="mt-6">
+                <FeatureGrid items={[
+                  { title: "Lives on your desktop", text: "Your pet walks along the taskbar, can be dragged anywhere, and docks in the notch." },
+                  { title: "Dances to your music", text: "It moves to the live beat of what you're playing, and every pet knows every move." },
+                  { title: "Naps when you're away", text: "After a couple of idle minutes it curls up in a corner and wakes when you're back." },
+                ]} />
+              </div>
+              <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {SCENES.map((s, i) => <SceneCard key={s.id} id={s.id} i={i % 6} />)}
+              </div>
+            </Band>
+          )}
+        </div>
       ))}
+      <CtaBand title="See it on your own desktop." intro="Free for Windows 10 and 11. Your talk key, your pet, your scene." scene="rain">
+        <PrimaryLink href="/download">Download for Windows</PrimaryLink>
+        <SecondaryLink href="/pricing">Compare plans</SecondaryLink>
+      </CtaBand>
     </main>
   );
 }
