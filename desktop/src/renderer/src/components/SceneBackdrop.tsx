@@ -266,11 +266,11 @@ const ART: Record<Exclude<SceneId, ''>, () => ReactNode> = {
   sakura: Sakura,
 }
 
-export const SceneArt = memo(function SceneArt({ scene, className }: { scene: SceneId; className?: string }) {
+export const SceneArt = memo(function SceneArt({ scene, className, align = 'xMidYMid' }: { scene: SceneId; className?: string; align?: 'xMidYMid' | 'xMaxYMid' | 'xMinYMid' }) {
   if (!scene) return null
   const Art = ART[scene]
   return (
-    <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">
+    <svg viewBox="0 0 1600 900" preserveAspectRatio={`${align} slice`} className={className} aria-hidden="true">
       <Art />
     </svg>
   )
