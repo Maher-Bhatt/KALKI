@@ -51,7 +51,8 @@ export function currencyFor(country: string | null | undefined): Currency {
  * What each plan includes. Only what the server or the app actually enforces goes here (v2.1
  * audit: "screen understanding", "sync" and "best models first" were listed as Pro/Ultra extras
  * but every plan had them, so they were removed). Free users still get screen understanding,
- * research and sync, within their daily limits.
+ * research and sync, within their daily limits. Pets, palettes and scenes are enforced by the app's
+ * main process (desktop/src/shared/pets.ts, theme.ts) and listed the same way on its Plan page.
  */
 export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: string[] }> = {
   free: {
@@ -62,6 +63,7 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
       "Offline voice commands in English, Hinglish and Hindi",
       "40 AI messages and 20 voice turns a day",
       "Screen understanding, research and sync within those limits",
+      "The Campfire Night scene and 3 dark palettes, including Rose Quartz",
       "KALKI's signature neural voice",
     ],
   },
@@ -72,6 +74,8 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
       "400 AI messages and 200 voice turns a day, ten times Free",
       "1 million AI tokens a day for long chats and research",
       "Every premium neural voice",
+      "Up to 3 pets: Bolt, Cat and Dog",
+      "8 palettes and 5 live scenes, including Pookie Pink and Midnight Rain",
       "Everything in Free",
     ],
   },
@@ -81,6 +85,8 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     features: [
       "1,500 AI messages and 800 voice turns a day",
       "4 million AI tokens a day",
+      "All 6 pets: adds Fox, Bunny and Panda",
+      "All 13 palettes and all 12 live scenes",
       "Everything in Pro",
     ],
   },

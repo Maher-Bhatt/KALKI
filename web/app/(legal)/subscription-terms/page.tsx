@@ -33,7 +33,7 @@ export default function SubscriptionTermsPage() {
 
       <Section title="Changing or cancelling">
         <List items={[
-          <>Cancel any time at <a href="/account/billing" className="text-orange-300 hover:underline">Account → Plan &amp; billing</a>. You keep the plan until the end of the period you paid for and aren&apos;t charged again.</>,
+          <>Cancel any time at <a href="/account/billing" className="text-sun-soft hover:underline">Account → Plan &amp; billing</a>. You keep the plan until the end of the period you paid for and aren&apos;t charged again.</>,
           "To switch between Pro and Ultra, or between monthly and yearly, cancel the current plan and choose the new one once it ends. You're never charged for two plans at once.",
           "Cancelling doesn't delete your account, chats, memories or settings.",
         ]} />
