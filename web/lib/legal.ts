@@ -1,0 +1,33 @@
+/**
+ * The business details every policy page shows. Razorpay checks these on the live site before it
+ * approves payments, so fill them in before deploying.
+ *
+ * Fill in: SUPPORT_EMAIL, PHONE and ADDRESS. Each one can also come from a Vercel env var
+ * (KALKI_LEGAL_EMAIL / KALKI_LEGAL_PHONE / KALKI_LEGAL_ADDRESS), so personal details don't
+ * have to sit in the repo.
+ */
+export const LEGAL = {
+  /** The product name customers see. */
+  brand: "KALKI",
+  /** Who sells it: the legal name on the Razorpay account (sole proprietor). */
+  operator: process.env.KALKI_LEGAL_OPERATOR || "Maher Hardik Bhatt",
+  site: "https://getkalki.xyz",
+  email: process.env.KALKI_LEGAL_EMAIL || "support@getkalki.xyz",
+  phone: process.env.KALKI_LEGAL_PHONE || "",
+  /** Full postal address for the Contact page (Razorpay needs one). */
+  address: process.env.KALKI_LEGAL_ADDRESS || "Gujarat, India",
+  /** Courts for disputes in the Terms. */
+  jurisdiction: "Gujarat, India",
+  /** Date the policies last changed (shown on every page). */
+  updated: "5 December 2026",
+  /** Days after a first payment in which a full refund is given. */
+  refundDays: 7,
+} as const;
+
+export const LEGAL_PAGES = [
+  { href: "/privacy", title: "Privacy Policy" },
+  { href: "/terms", title: "Terms & Conditions" },
+  { href: "/refunds", title: "Cancellation & Refunds" },
+  { href: "/delivery", title: "Delivery Policy" },
+  { href: "/contact", title: "Contact" },
+] as const;

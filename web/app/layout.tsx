@@ -2,6 +2,7 @@ import { ClerkProvider, Show, SignInButton, SignUpButton, UserButton } from "@cl
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { LEGAL, LEGAL_PAGES } from "@/lib/legal";
 import { Suspense } from "react";
 import "./globals.css";
 
@@ -77,6 +78,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </header>
           {children}
+          <footer className="border-t border-white/[0.07] px-6 py-8 text-[13px] text-neutral-500">
+            <div className="mx-auto flex max-w-5xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <span>© 2026 {LEGAL.brand} · {LEGAL.operator}</span>
+              <nav aria-label="Policies" className="flex flex-wrap gap-x-5 gap-y-2">
+                <Link href="/upgrade" className="transition hover:text-neutral-200">Plans</Link>
+                {LEGAL_PAGES.map((p) => (
+                  <Link key={p.href} href={p.href} className="transition hover:text-neutral-200">{p.title}</Link>
+                ))}
+              </nav>
+            </div>
+          </footer>
         </ClerkProvider>
       </body>
     </html>
