@@ -7,6 +7,7 @@ import {
   AudioLines, Camera, CheckCircle2, ChevronDown, ChevronRight, Disc3, Download,
   HardDrive, Link2, ListMusic, Music2, Pause, Play, Plus, Radio, RefreshCw,
   Search, SkipBack, SkipForward, Sparkles, ThumbsDown, ThumbsUp, Trash2, Volume2,
+  Heart, History, X,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
@@ -171,6 +172,8 @@ function EqVisualizer({ active }: { active: boolean }) {
   )
 }
 
+interface LibraryTrack { title: string; artist: string; trackId?: string; videoId?: string; source?: string }
+
 export function MusicPage() {
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const status = useStore((s) => s.status)
@@ -204,6 +207,25 @@ export function MusicPage() {
   const [progress, setProgress] = useState({ cur: 0, dur: 0 })
   const [notice, setNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+
+  // Your library: liked songs and recently played (any player), and queue actions.
+  const [library, setLibrary] = useState<{ liked: LibraryTrack[]; recent: LibraryTrack[] }>({ liked: [], recent: [] })
+  const [libTab, setLibTab] = useState<'liked' | 'recent'>('liked')
+  const loadLibrary = useCallback(async () => {
+    const r = await kalki().get<{ liked?: LibraryTrack[]; recent?: LibraryTrack[] }>('/api/music/library')
+    if (r.ok && r.data) setLibrary({ liked: r.data.liked ?? [], recent: r.data.recent ?? [] })
+  }, [])
+  useEffect(() => {
+    if (!ready) return
+    void loadLibrary()
+    const id = setInterval(loadLibrary, 30_000)
+    return () => clearInterval(id)
+  }, [ready, loadLibrary])
+  const queueAction = async (action: 'play_liked' | 'play_recent' | 'jump' | 'remove', index = 0) => {
+    const r = await kalki().post<{ ok?: boolean; error?: string; queue?: TrackItem[]; queueIndex?: number }>('/api/music/queue', { action, index })
+    if (!r.ok || r.data?.ok === false) { flash(r.data?.error || "Couldn't do that."); return }
+    if (r.data?.queue) setMedia((m) => (m ? { ...m, queue: r.data?.queue, queueIndex: r.data?.queueIndex } : m))
+  }
 
   const flash = (msg: string) => {
     setNotice(msg)
@@ -957,6 +979,50 @@ export function MusicPage() {
           </section>
         )}
 
+        {/* Your library: liked songs and what you played recently, in any player */}
+        <section className="glass-card p-4" aria-labelledby="music-library-title">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="music-library-title" className="m-0 flex items-center gap-2 font-mono text-[11px] font-normal uppercase tracking-[0.14em] text-faint">
+              <Heart size={12} className="text-fil" /> Your library
+            </h2>
+            <div className="flex items-center gap-1.5" role="tablist" aria-label="Library">
+              {([['liked', `Liked (${library.liked.length})`, Heart], ['recent', 'Recently played', History]] as const).map(([id, label, Icon]) => (
+                <button key={id} type="button" role="tab" aria-selected={libTab === id} onClick={() => setLibTab(id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition-colors ${libTab === id ? 'bg-fil/18 text-text' : 'text-mut hover:text-text'}`}>
+                  <Icon size={11} /> {label}
+                </button>
+              ))}
+              {(libTab === 'liked' ? library.liked : library.recent).length > 0 && (
+                <button type="button" onClick={() => void queueAction(libTab === 'liked' ? 'play_liked' : 'play_recent', 0)}
+                  className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] text-t2 hover:text-text">
+                  <Play size={11} fill="currentColor" /> Play all
+                </button>
+              )}
+            </div>
+          </div>
+          {(libTab === 'liked' ? library.liked : library.recent).length === 0 ? (
+            <p className="m-0 py-4 text-center text-[12.5px] text-mut">
+              {libTab === 'liked'
+                ? 'No liked songs yet. Tap the thumbs up on a song, or say "like this" while it plays.'
+                : 'Songs you play here or in Spotify, Apple Music and other players show up here.'}
+            </p>
+          ) : (
+            <div className="scroll-quiet grid max-h-[220px] gap-1 overflow-y-auto pr-1 sm:grid-cols-2">
+              {(libTab === 'liked' ? library.liked : library.recent).map((t, i) => (
+                <button key={`${t.title}-${t.artist}-${i}`} type="button"
+                  onClick={() => void queueAction(libTab === 'liked' ? 'play_liked' : 'play_recent', i)}
+                  className="flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-mut hover:bg-float/45 hover:text-text">
+                  <Play size={10} className="shrink-0 opacity-60" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-t2">{t.title}</span>
+                    <span className="block truncate text-[10.5px] opacity-70">{t.artist}{t.source && libTab === 'recent' ? ` · ${t.source}` : ''}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Split Lower Deck: Playlists + Up Next Queue */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.25fr_1fr]">
           <section className="glass-card space-y-3 p-4">
@@ -1107,7 +1173,8 @@ export function MusicPage() {
                     >
                       <button
                         type="button"
-                        onClick={() => void playTrack(qItem)}
+                        onClick={() => void queueAction('jump', idx)}
+                        aria-current={isCurrent ? 'true' : undefined}
                         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                       >
                         <span className="w-4 shrink-0 font-mono text-[10px] opacity-65">{idx + 1}</span>
@@ -1120,6 +1187,13 @@ export function MusicPage() {
                         </div>
                       </button>
                       <div className="flex shrink-0 items-center gap-1">
+                        {!isCurrent && (
+                          <button type="button" aria-label={`Remove ${qItem.title} from the queue`}
+                            onClick={() => void queueAction('remove', idx)}
+                            className="grid size-6 place-items-center rounded-full text-mut hover:bg-float hover:text-text">
+                            <X size={11} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label={`Like ${qItem.title}`}

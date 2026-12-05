@@ -709,6 +709,78 @@ def current_queue_state() -> Dict[str, Any]:
         }
 
 
+def _playable(item: Dict[str, Any]) -> bool:
+    tid = str(item.get("trackId") or "")
+    return bool(item.get("videoId")) or tid.startswith(("local:", "radio:"))
+
+
+def _resolve_into(item: Dict[str, Any]) -> Dict[str, Any]:
+    """Find a playable copy of a song only known by title (e.g. one you heard in Spotify)."""
+    found = resolve_builtin_track(f"{item.get('title', '')} {item.get('artist', '')}".strip())
+    merged = dict(item)
+    merged.update({k: found[k] for k in ("videoId", "thumbnail") if found.get(k)})
+    if found.get("trackId") and not merged.get("videoId"):
+        merged["trackId"] = found["trackId"]
+    return _normalize_queue_item(merged)
+
+
+def play_list(tracks: List[Dict[str, Any]], start: int = 0) -> Dict[str, Any]:
+    """Play a list of songs (liked songs, history, a playlist) as the queue, starting at `start`.
+
+    Songs without a playable source are looked up: the first one now, the rest in the background
+    so playback starts right away.
+    """
+    global _active_queue, _active_index
+    items = [_normalize_queue_item(t) for t in tracks if t.get("title") or t.get("videoId") or t.get("trackId")]
+    if not items:
+        return {"ok": False, "error": "There's nothing to play in that list."}
+    start = max(0, min(int(start), len(items) - 1))
+    first = items[start] if _playable(items[start]) else _resolve_into(items[start])
+    items[start] = first
+    result = play_builtin(video_id=first["videoId"], track_id="" if first["videoId"] else first["trackId"],
+                          title=first["title"], artist=first["artist"])
+    with _media_lock:
+        _active_queue = items
+        _active_index = start
+    pending = [i for i, it in enumerate(items) if not _playable(it)]
+    if pending:
+        def _fill() -> None:
+            for i in pending:
+                try:
+                    fixed = _resolve_into(items[i])
+                except Exception:
+                    continue
+                with _media_lock:
+                    if _active_queue is items:
+                        items[i] = fixed
+        threading.Thread(target=_fill, daemon=True, name="queue-resolve").start()
+    events.publish("music_queue", current_queue_state())
+    return {"ok": True, "count": len(items), **result}
+
+
+def jump_in_queue(index: int) -> Dict[str, Any]:
+    """Play the song at `index` of the current queue (from the queue view)."""
+    with _media_lock:
+        items = list(_active_queue)
+    if not items or not 0 <= int(index) < len(items):
+        return {"ok": False, "error": "That song isn't in the queue any more."}
+    return play_list(items, int(index))
+
+
+def remove_from_queue(index: int) -> Dict[str, Any]:
+    global _active_index
+    with _media_lock:
+        i = int(index)
+        if not 0 <= i < len(_active_queue) or i == _active_index:
+            return {"ok": False, "error": "Can't remove the song that's playing."}
+        _active_queue.pop(i)
+        if i < _active_index:
+            _active_index -= 1
+    state = current_queue_state()
+    events.publish("music_queue", state)
+    return {"ok": True, **state}
+
+
 def inspect_screen_context(question: str = "", ask_ai_fn: Optional[Callable[[Any], str]] = None) -> str:
     """Capture screen + foreground window context with live indicator events."""
     import config
