@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { longDate, money } from "@/lib/account";
 import { loadAdminMetrics } from "@/lib/adminMetrics";
 import { AdminGate } from "../AdminGate";
+import { BarChart } from "../BarChart";
+import { RankBars, SERIES } from "../Charts";
 
 const STATUS: Record<string, string> = { paid: "Paid", failed: "Failed", pending: "Due", other: "Other" };
 
@@ -23,6 +25,12 @@ export default function AdminPaymentsPage() {
                 </p>
               </div>
               {m.problems.length > 0 && <p className="text-sm text-amber-200">{m.problems.join(" ")}</p>}
+              <section aria-label="Payment charts" className="grid gap-4 lg:grid-cols-2">
+                <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />
+                <BarChart title="Paid invoices per month (12 months)" points={m.paymentsByMonth} labelKind="month" />
+                <RankBars title="Invoices by outcome" items={m.paymentOutcomes} color={SERIES.blue} empty="No invoices yet." />
+                <RankBars title="Paying accounts by plan" items={[{ label: "Pro", value: m.totals.pro }, { label: "Ultra", value: m.totals.ultra }, { label: "Cancelling", value: m.totals.cancelling }, { label: "Lapsed", value: m.totals.lapsed }]} color={SERIES.orange} />
+              </section>
               <p className="text-sm text-neutral-500">
                 Every Razorpay subscription invoice for the key this site uses. Open a paid one to see or print the
                 receipt the customer gets. Refunds are made in the Razorpay Dashboard under Payments.
@@ -52,7 +60,7 @@ export default function AdminPaymentsPage() {
                         <td className="px-4 py-3 text-right tabular-nums text-neutral-200">{money(p.amount, p.currency)}</td>
                         <td className="px-4 py-3 text-right">
                           {p.status === "paid"
-                            ? <Link href={`/admin/payments/${p.id}`} className="text-orange-300 hover:underline">View</Link>
+                            ? <span className="inline-flex gap-3"><Link href={`/admin/payments/${p.id}`} className="text-orange-300 hover:underline">View</Link><a href={`/api/admin/receipts/${p.id}/pdf`} className="text-neutral-300 hover:text-white hover:underline">PDF</a></span>
                             : <span className="text-neutral-600">—</span>}
                         </td>
                       </tr>

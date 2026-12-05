@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { loadAdminMetrics } from "@/lib/adminMetrics";
 import { AdminGate } from "../AdminGate";
 import { UsersTable, type UserRow } from "./UsersTable";
+import { BarChart } from "../BarChart";
+import { LineChart, RankBars, SERIES, ShareBar } from "../Charts";
 
 export default function AdminUsersPage() {
   return (
@@ -27,6 +29,16 @@ export default function AdminUsersPage() {
             <div className="space-y-6">
               <h1 className="text-2xl font-semibold text-white">Users</h1>
               {m.problems.length > 0 && <p className="text-sm text-amber-200">{m.problems.join(" ")}</p>}
+              <section aria-label="User charts" className="grid gap-4 lg:grid-cols-2">
+                <LineChart title="Total accounts (30 days)" points={m.usersTotalByDay} />
+                <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />
+                <ShareBar title="Accounts by plan" parts={[
+                  { label: "Pro", value: m.planMix.pro, color: SERIES.blue },
+                  { label: "Ultra", value: m.planMix.ultra, color: SERIES.orange },
+                  { label: "Free", value: m.planMix.free, color: SERIES.rest },
+                ]} />
+                <RankBars title="Accounts by cloud messages, last 30 days" items={m.activityBuckets} />
+              </section>
               <UsersTable rows={rows} />
             </div>
           );
