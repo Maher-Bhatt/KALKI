@@ -114,6 +114,7 @@ export function PlanPage() {
               <p className="m-0 mt-0.5 text-[12.5px] text-mut">
                 {!user ? 'Sign in to use KALKI Cloud and keep your plan on every PC.'
                   : billing && billing.status !== 'cancelled' ? `Renews ${date(billing.until)} · ${billing.period === 'yearly' ? 'yearly' : 'monthly'}${billing.planAmount ? ` · ${formatMoney(billing.planAmount, currency)}` : ''}`
+                  : billing && billing.provider === 'manual' ? `Gift from KALKI · active until ${date(billing.until)}`
                   : billing && billing.status === 'cancelled' ? `Cancelled · stays active until ${date(billing.until)}`
                   : `Signed in as ${user.email || user.name}`}
               </p>
@@ -147,7 +148,7 @@ export function PlanPage() {
               <DetailCell
                 label="Started on"
                 value={billing.startedAt ? shortDate(billing.startedAt) : 'Verified'}
-                sub={billing.provider === 'manual' ? 'Manual access' : 'Razorpay billing'}
+                sub={billing.provider === 'manual' ? 'Gift, no charge' : 'Razorpay billing'}
               />
               <DetailCell
                 label="Current period"
