@@ -136,13 +136,18 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "play_music",
-            "description": "Plays music (upbeat, dance, lofi, synthwave, ambient focus, saved playlists, or any song/artist) using KALKI's built-in player or Spotify.",
+            "description": "Plays music (upbeat, dance, lofi, synthwave, ambient focus, saved playlists, or any song/artist). Uses KALKI's built-in player unless the user names YouTube, Spotify or Apple Music: then set app.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "The song, artist, mood (e.g. 'upbeat danceable', 'lofi focus'), or playlist name to play."
+                        "description": "The song, artist, mood (e.g. 'upbeat danceable', 'lofi focus'), or playlist name to play. Without the app name."
+                    },
+                    "app": {
+                        "type": "string",
+                        "enum": ["youtube", "spotify", "apple music", "kalki"],
+                        "description": "Only when the user named where to play it."
                     }
                 },
                 "required": ["query"]

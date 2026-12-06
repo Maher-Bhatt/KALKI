@@ -305,8 +305,10 @@ class TestOrchestratorCommandsMediaAndWatcher(unittest.TestCase):
         }
         handled, reply = commands_media.music_command("play some music on youtube", deps)
         self.assertTrue(handled)
-        self.assertIn("KALKI Music", reply)
-        self.assertEqual(len(played), 1)
+        # Naming YouTube opens YouTube: it never quietly plays in KALKI Music instead.
+        self.assertIn("YouTube", reply)
+        self.assertEqual(played, [])
+        deps["open_url"].assert_called_once()
         deps["spotify"].play.assert_not_called()
 
         # Without play_builtin, opens YouTube directly with clean normalized query
@@ -322,7 +324,7 @@ class TestOrchestratorCommandsMediaAndWatcher(unittest.TestCase):
             h2, r2 = commands_media.music_command("play arijit singh on youtube", deps_no_builtin)
         self.assertTrue(h2)
         gurl.assert_called_once_with("arijit singh")
-        self.assertIn("Opened a YouTube search", r2)
+        self.assertIn("Playing arijit singh on YouTube", r2)
         self.assertEqual(len(open_calls), 1)
 
     def test_external_gsmtc_watcher_logs_only_when_enabled(self):

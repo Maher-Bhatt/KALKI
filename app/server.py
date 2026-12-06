@@ -4984,6 +4984,17 @@ def _run_tool_call(tool_name, args):
             plain_q = re.sub(r"^(?:the|some|a|an|any|good|nice|my)\s+", "", norm_q, flags=re.IGNORECASE).strip()
             is_generic = not plain_q or plain_q.lower() in {"music", "song", "songs", "track", "tracks", "audio", "playlist", "something"}
             low_q = raw_query.lower()
+            _deps = {
+                "spotify": spotify_mod, "media": media_mod, "open_url": webbrowser.open,
+                "set_volume": set_volume, "open_apple_music": _open_apple_music,
+                "music_app": music_app, "apple_music": _apple_music,
+                "play_builtin": orchestrator.play_builtin,
+            }
+            # A service the user named ("on youtube", "in apple music", or the tool's app argument) wins.
+            _svc = str(args.get("app") or args.get("service") or "").lower().replace("_", " ").strip()
+            _named = commands_media.play_target(f"play {raw_query} on {_svc}" if _svc and raw_query else f"play {raw_query}")
+            if _named and not explicit_track_id:
+                return commands_media._play_on(_named[0], _named[1], _deps, music_app() == "spotify")[1]
             configured_choice = str(getattr(config, "MUSIC_APP", "auto") or "auto").lower()
             preferred_app = music_app()
             want_external = (
