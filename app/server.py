@@ -3638,8 +3638,8 @@ def _handle_local_core(text):
                 result = deepscan.deep_scan(target)
                 spoken = _clean_title_punct(deepscan.summarize(result, getattr(config, "OWNER_TITLE", "")))
             else:
-                speak(f"Scanning {host} now{_owner_addr()}. Give me a moment — "
-                      f"passive, non-destructive, and I'll pull the source too.")
+                speak(f"Scanning {host} now{_owner_addr()}. Give me a minute: encryption, "
+                      f"exposed files, cookies, and injection points.")
                 result = webscan.scan(target)
                 spoken = _clean_title_punct(webscan.summarize_for_speech(result, getattr(config, "OWNER_TITLE", "")))
                 if result.get("source_path"):
