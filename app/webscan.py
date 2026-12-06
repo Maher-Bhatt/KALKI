@@ -680,12 +680,28 @@ def check_link_safety(url: str) -> Dict[str, Any]:
         else:
             findings.append({**f, "severity": "INFO", "kind": "site_owner_note"})
 
+    # Phishing signals: lookalike brands, where the link really lands, domain age, the page's
+    # login form (link_intel.py). Each one says what it found in plain words.
+    intel: Dict[str, Any] = {}
+    try:
+        import config as _cfg
+        import link_intel
+        intel = link_intel.inspect(normalized, sb_key=str(getattr(_cfg, "GOOGLE_SAFE_BROWSING_KEY", "") or ""))
+    except Exception:
+        intel = {}
+    have = {f.get("title") for f in findings}
+    for sig in intel.get("signals", []):
+        if sig.get("title") in have or sig.get("title") in ("Not encrypted (http)",) and any("HTTP" in str(t) for t in have):
+            continue
+        findings.append({"severity": sig.get("severity", "INFO"), "title": sig.get("title", ""),
+                         "detail": sig.get("detail", ""), "fix": "", "kind": "phishing_signal"})
+
     severities = [f.get("severity", "INFO") for f in findings]
-    if any(s in ("CRITICAL", "HIGH") for s in severities):
+    if any(s in ("CRITICAL", "HIGH") for s in severities) or intel.get("risk") == "unsafe":
         risk = "unsafe"
-    elif any(s == "MEDIUM" for s in severities):
+    elif any(s == "MEDIUM" for s in severities) or intel.get("risk") == "caution":
         risk = "caution"
-    elif len(scan_errors) >= 2:
+    elif len(scan_errors) >= 2 and not intel.get("signals"):
         # Couldn't reach it at all: that's "unknown", never a threat.
         risk = "unknown"
     else:
@@ -695,7 +711,7 @@ def check_link_safety(url: str) -> Dict[str, Any]:
     if risk == "unknown":
         summary = f"{host}: couldn't check this site right now (it may block automated checks)."
     elif risk == "safe":
-        summary = f"{host}: looks safe (valid TLS & HTTPS)."
+        summary = f"{host}: no warning signs found." if not intel.get("official") else f"{host}: the real {str(intel['official']).title()} site."
     else:
         summary = f"{host}: {risk.upper()} ({sum(1 for s in severities if s != 'INFO')} issues)"
     return {
@@ -704,8 +720,13 @@ def check_link_safety(url: str) -> Dict[str, Any]:
         "host": host,
         "risk": risk,
         "scanError": bool(scan_errors),
-        "findings": findings[:8],
+        "findings": findings[:12],
         "summary": summary,
+        "score": intel.get("score"),
+        "finalUrl": intel.get("finalUrl") or normalized,
+        "redirects": intel.get("redirects") or [],
+        "domainAgeDays": intel.get("domainAgeDays"),
+        "official": intel.get("official"),
     }
 
 
