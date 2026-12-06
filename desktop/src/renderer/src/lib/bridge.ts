@@ -50,6 +50,9 @@ export interface NotchShortcut {
 
 export interface Prefs {
   onboarded: boolean
+  /** The 15-second notch tour ran; the full app tour was finished or skipped. */
+  tourDone?: boolean
+  appTourDone?: boolean
   talkKey: TalkKey | null
   petVisible: boolean
   petDocked: boolean
@@ -280,6 +283,8 @@ interface KalkiBridge {
   onAppScene?(fn: (s: { kind: 'cinema' | 'code' | 'terminal' | 'chat' | 'music' | 'design' | 'game' | 'office' | 'ai'; name: string; accent: string }) => void): () => void
   tour?: {
     start(): Promise<boolean>
+    /** Show a line in the notch pill during the app tour ('' ends it). */
+    caption?(text: string): Promise<boolean>
     onStep(fn: (s: { step: 'notch' | 'notch-open' | 'bolt' | 'talk' | 'done' | string; text: string }) => void): () => void
   }
   showMain(route?: string): Promise<boolean>

@@ -33,6 +33,7 @@ const kalki = {
   onAppScene: (fn: Listener<{ kind: string; name: string; accent: string }>) => subscribe('kalki:appScene', fn),
   tour: {
     start: () => ipcRenderer.invoke('kalki:tour:start'),
+    caption: (text: string) => ipcRenderer.invoke('kalki:tour:caption', String(text ?? '').slice(0, 160)),
     onStep: (fn: Listener<{ step: string; text: string }>) => subscribe('kalki:tour', fn),
   },
   showMain: (route?: string) => ipcRenderer.invoke('kalki:showMain', route ?? ''),

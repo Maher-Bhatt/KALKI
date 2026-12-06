@@ -19,6 +19,8 @@ import { Bolt } from '@/pet/Bolt'
 import { usePlan, usePlanSync } from '@/lib/plan'
 import { SceneBackdrop } from '@/components/SceneBackdrop'
 import { effectiveScene } from '../../../shared/theme'
+import { AppTour, AppTourInvite } from './AppTour'
+import { shouldOfferTour } from '@/lib/appTour'
 
 export type Page =
   | 'home'
@@ -140,6 +142,19 @@ export function Shell({
   const sidecar = useStore((s) => s.sidecar)
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  // The app tour: offered once after the notch tour, and started any time from Settings or Help.
+  const [tour, setTour] = useState<'off' | 'invite' | 'on'>('off')
+  useEffect(() => {
+    if (tour === 'off' && shouldOfferTour(prefs)) {
+      const t = window.setTimeout(() => setTour((m) => (m === 'off' ? 'invite' : m)), 2500)
+      return () => window.clearTimeout(t)
+    }
+  }, [prefs, tour])
+  useEffect(() => {
+    const start = () => setTour('on')
+    window.addEventListener('kalki:app-tour', start)
+    return () => window.removeEventListener('kalki:app-tour', start)
+  }, [])
   const [update, setUpdate] = useState<UpdateState | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const coldGreetedRef = useRef(false)
@@ -238,6 +253,13 @@ export function Shell({
   return (
     <div className="kl-shell relative isolate flex h-full bg-inset">
       <SceneBackdrop scene={scene} />
+      {tour === 'on' && <AppTour onPage={onPage} onClose={() => setTour('off')} />}
+      {tour === 'invite' && (
+        <AppTourInvite
+          onStart={() => { play('tick'); setTour('on') }}
+          onLater={() => { setTour('off'); void kalki().prefs.set({ appTourDone: true }).then(setPrefs) }}
+        />
+      )}
       {/* Left Navigation Sidebar */}
       <aside
         aria-label="Sidebar"

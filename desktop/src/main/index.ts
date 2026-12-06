@@ -1413,6 +1413,14 @@ function registerIpc(): void {
     if (!prefs().tourDone) setTimeout(runTour, 1500)
   })
   ipcMain.handle('kalki:tour:start', () => { runTour(); return true })
+  // The app tour (renderer/components/AppTour.tsx) puts each step's line in the notch pill.
+  ipcMain.handle('kalki:tour:caption', (_e, text: unknown) => {
+    const t = typeof text === 'string' ? text.slice(0, 160) : ''
+    for (const w of [windows.notch, windows.pet]) {
+      if (w && !w.isDestroyed()) w.webContents.send('kalki:tour', t ? { step: 'app', text: t } : { step: 'done', text: '' })
+    }
+    return true
+  })
 
   // Account.
   ipcMain.handle('kalki:account', () => accountState())
