@@ -46,7 +46,7 @@ export function GiftPlan({ id, who, gifted, paid }: { id: string; who: string; g
       <button
         type="button"
         onClick={() => { setMsg(null); dialog.current?.showModal(); }}
-        className="rounded-lg border border-white/[0.1] px-2.5 py-1 text-xs font-medium text-orange-200 transition hover:border-orange-300/50"
+        className="rounded-lg border border-white/[0.1] px-2.5 py-1 text-xs font-medium text-sun-soft transition hover:border-sun/50"
       >
         {gifted ? "Gift…" : "Give plan"}
       </button>
@@ -63,7 +63,7 @@ export function GiftPlan({ id, who, gifted, paid }: { id: string; who: string; g
           <legend className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Plan</legend>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {(["pro", "ultra"] as const).map((p) => (
-              <label key={p} className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${plan === p ? "border-orange-300/60 bg-orange-300/10 text-white" : "border-white/[0.08] text-neutral-300 hover:border-white/20"}`}>
+              <label key={p} className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${plan === p ? "border-sun/60 bg-sun/10 text-white" : "border-white/[0.08] text-neutral-300 hover:border-white/20"}`}>
                 <input type="radio" name={`plan-${id}`} value={p} checked={plan === p} onChange={() => setPlan(p)} className="sr-only" />
                 {p === "pro" ? "Pro" : "Ultra"}
               </label>
@@ -75,7 +75,7 @@ export function GiftPlan({ id, who, gifted, paid }: { id: string; who: string; g
           <legend className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">For</legend>
           <div className="mt-2 grid grid-cols-4 gap-2">
             {MONTHS.map((m) => (
-              <label key={m} className={`cursor-pointer rounded-xl border px-2 py-2 text-center text-sm ${months === m ? "border-orange-300/60 bg-orange-300/10 text-white" : "border-white/[0.08] text-neutral-300 hover:border-white/20"}`}>
+              <label key={m} className={`cursor-pointer rounded-xl border px-2 py-2 text-center text-sm ${months === m ? "border-sun/60 bg-sun/10 text-white" : "border-white/[0.08] text-neutral-300 hover:border-white/20"}`}>
                 <input type="radio" name={`months-${id}`} value={m} checked={months === m} onChange={() => setMonths(m)} className="sr-only" />
                 {m} {m === 1 ? "month" : "months"}
               </label>

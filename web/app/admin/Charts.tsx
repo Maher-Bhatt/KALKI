@@ -9,7 +9,8 @@ import { useId, useRef, useState } from "react";
  * Series colours are the dark-mode steps of the validated reference palette (dataviz skill):
  * slot 1 blue, slot 2 orange; grey is the "rest" bucket, never a series.
  */
-export const SERIES = { blue: "#338ced", orange: "#e76624", aqua: "#00a888", rest: "#5b5d66" } as const;
+import { SERIES } from "./series";
+export { SERIES };
 
 export interface Pt { day: string; value: number }
 
@@ -28,7 +29,7 @@ function niceMax(n: number): number {
 
 function Frame({ title, aside, children, table }: { title: string; aside: string; children: React.ReactNode; table: React.ReactNode }) {
   return (
-    <figure className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
+    <figure className="kl-panel rounded-2xl p-5">
       <figcaption className="flex items-baseline justify-between gap-4">
         <span className="text-sm font-medium text-neutral-200">{title}</span>
         <span className="text-xs tabular-nums text-neutral-500" aria-live="polite">{aside}</span>
@@ -43,7 +44,7 @@ function Frame({ title, aside, children, table }: { title: string; aside: string
 }
 
 /** A single series over time as a 2px line over a soft area, with a crosshair and tooltip. */
-export function LineChart({ title, points, height = 160, color = SERIES.blue }: { title: string; points: Pt[]; height?: number; color?: string }) {
+export function LineChart({ title, points, height = 160, color = SERIES.gold }: { title: string; points: Pt[]; height?: number; color?: string }) {
   const id = useId().replace(/:/g, "");
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -92,7 +93,7 @@ export function LineChart({ title, points, height = 160, color = SERIES.blue }: 
       >
         {[0.5, 1].map((f) => (
           <div key={f} className="absolute inset-x-0 border-t border-white/[0.05]" style={{ bottom: `${f * 100}%` }}>
-            <span className="absolute -top-2 right-0 bg-[#0c0a09] pl-1 text-[10px] tabular-nums text-neutral-600">{fmt(Math.round(max * f))}</span>
+            <span className="absolute -top-2 right-0 bg-[#13100e] pl-1 text-[10px] tabular-nums text-neutral-600">{fmt(Math.round(max * f))}</span>
           </div>
         ))}
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
@@ -102,8 +103,8 @@ export function LineChart({ title, points, height = 160, color = SERIES.blue }: 
               <stop offset="100%" stopColor={color} stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path d={area} fill={`url(#a${id})`} />
-          <path d={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+          <path d={area} fill={`url(#a${id})`} className="kl-fade-in" />
+          <path d={line} pathLength={1} className="kl-draw" fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
           <line x1="0" x2={W} y1={H} y2={H} stroke="rgb(255 255 255 / 0.12)" vectorEffect="non-scaling-stroke" />
         </svg>
         {hover !== null && points[hover] && (
@@ -152,7 +153,7 @@ export function ShareBar({ title, parts, unit = "accounts" }: { title: string; p
             onMouseEnter={() => setHover(i)}
             onFocus={() => setHover(i)}
             onBlur={() => setHover(null)}
-            className="h-full outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-white"
+            className="kl-grow-x h-full outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-white"
             style={{ width: `${(p.value / total) * 100}%`, minWidth: 4, background: p.color, opacity: hover === null || hover === i ? 1 : 0.45 }}
           />
         ))}
@@ -171,7 +172,7 @@ export function ShareBar({ title, parts, unit = "accounts" }: { title: string; p
 }
 
 /** Ranked horizontal bars for categories (one hue: the bar length carries the value). */
-export function RankBars({ title, items, color = SERIES.blue, empty = "Nothing yet." }: { title: string; items: Array<{ label: string; value: number }>; color?: string; empty?: string }) {
+export function RankBars({ title, items, color = SERIES.gold, empty = "Nothing yet." }: { title: string; items: Array<{ label: string; value: number }>; color?: string; empty?: string }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   const total = items.reduce((a, i) => a + i.value, 0);
   return (
@@ -190,7 +191,7 @@ export function RankBars({ title, items, color = SERIES.blue, empty = "Nothing y
             <li key={i.label} className="group grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-xs" title={`${i.label}: ${fmt(i.value)}`}>
               <span className="truncate text-neutral-300">{i.label}</span>
               <span className="relative h-2.5 rounded-r-[4px] bg-white/[0.03]">
-                <span className="absolute inset-y-0 left-0 rounded-r-[4px] transition-[filter] group-hover:brightness-125" style={{ width: `${(i.value / max) * 100}%`, minWidth: i.value ? 3 : 0, background: color }} />
+                <span className="kl-grow-x absolute inset-y-0 left-0 rounded-r-[4px] transition-[filter] group-hover:brightness-125" style={{ width: `${(i.value / max) * 100}%`, minWidth: i.value ? 3 : 0, background: color }} />
               </span>
               <span className="w-10 text-right tabular-nums text-neutral-400">{fmt(i.value)}</span>
             </li>
