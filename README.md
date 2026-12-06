@@ -53,6 +53,9 @@
 - **One English:** The language list has one English (plus Hindi, Spanish, French, German, Japanese).
 - **Notch and pet:** They recover on their own if they stop taking clicks, after sleep or a display change; a pet can no longer freeze mid-drag. The notch takes clicks ahead of an overlapping pet and works with the companion off.
 - **Headsets:** Hold-to-talk releases the mic as soon as you stop, and replies release the speaker when they end.
+- **Store sign-in:** The browser now hands the sign-in back to the Microsoft Store version.
+- **Routines:** Starting one that is already on says so instead of opening its apps again; say "restart <routine>" to run it anyway.
+- **Notch and animations:** Buttons work while the notch is still opening; smoother springs and no heavy blur.
 
 ### Earlier in `v2.3`
 

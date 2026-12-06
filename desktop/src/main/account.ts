@@ -53,10 +53,33 @@ const PENDING_MS = 10 * 60_000
 
 let state: AccountState = { phase: 'checking' }
 let stored: Stored | null = null
-let pending: { state: string; verifier: string; at: number } | null = null
+interface PendingSignIn { state: string; verifier: string; at: number }
+let pending: PendingSignIn | null = null
 const listeners = new Set<(s: AccountState) => void>()
 
 const file = (): string => join(app.getPath('userData'), 'account.bin')
+const pendingFile = (): string => join(app.getPath('userData'), 'signin-pending.bin')
+
+/** The sign-in in progress, kept encrypted on disk too: if KALKI restarts (or Windows starts a
+ *  fresh copy for the kalki:// link) before the browser hands back, it can still finish. */
+function savePending(next: PendingSignIn | null): void {
+  pending = next
+  try {
+    if (!next) { rmSync(pendingFile(), { force: true }); return }
+    if (safeStorage.isEncryptionAvailable()) writeFileSync(pendingFile(), safeStorage.encryptString(JSON.stringify(next)))
+  } catch { /* memory copy still works for this run */ }
+}
+
+function loadPending(): PendingSignIn | null {
+  if (pending) return pending
+  try {
+    if (!existsSync(pendingFile()) || !safeStorage.isEncryptionAvailable()) return null
+    const v = JSON.parse(safeStorage.decryptString(readFileSync(pendingFile()))) as PendingSignIn
+    return typeof v?.state === 'string' && typeof v.verifier === 'string' && typeof v.at === 'number' ? v : null
+  } catch {
+    return null
+  }
+}
 
 function set(next: AccountState): void {
   state = next
@@ -178,7 +201,7 @@ export async function startSignIn(provider?: unknown): Promise<void> {
   const verifier = b64url(randomBytes(32))
   const challenge = b64url(createHash('sha256').update(verifier).digest())
   const nonce = b64url(randomBytes(24))
-  pending = { state: nonce, verifier, at: Date.now() }
+  savePending({ state: nonce, verifier, at: Date.now() })
   const query = new URLSearchParams({ state: nonce, challenge })
   const chosen = PROVIDERS.has(provider as Provider) ? (provider as Provider) : undefined
   if (chosen) query.set('provider', chosen)
@@ -187,7 +210,7 @@ export async function startSignIn(provider?: unknown): Promise<void> {
 }
 
 export function cancelSignIn(): void {
-  pending = null
+  savePending(null)
   set({ phase: 'signedOut' })
 }
 
@@ -198,8 +221,8 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
   if (url.protocol !== `${PROTOCOL}:` || url.hostname !== 'auth' || url.pathname !== '/callback') return false
   const code = url.searchParams.get('code') ?? ''
   const returned = url.searchParams.get('state') ?? ''
-  const mine = pending
-  pending = null
+  const mine = loadPending()
+  savePending(null)
   if (!mine || mine.state !== returned || Date.now() - mine.at > PENDING_MS) {
     set({ phase: 'signedOut', error: 'That sign-in link is out of date. Please sign in again.' })
     return true
@@ -252,7 +275,7 @@ export async function saveProfile(patch: Partial<Profile>): Promise<Profile | nu
 }
 
 export function signOut(): void {
-  pending = null
+  savePending(null)
   save(null)
   set({ phase: 'signedOut' })
 }
@@ -261,6 +284,9 @@ export function signOut(): void {
 export function registerProtocol(appPath: string): void {
   // A sandboxed test run must never take kalki:// away from the installed app.
   if (process.env.KALKI_SANDBOX_DATA_DIR?.trim()) return
+  // The Store (MSIX) build declares kalki:// in its manifest; registering from code there only
+  // writes into the package's private registry and does nothing.
+  if (process.windowsStore) return
   if (process.defaultApp) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [appPath])
   else app.setAsDefaultProtocolClient(PROTOCOL)
 }

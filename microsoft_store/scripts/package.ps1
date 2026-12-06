@@ -10,7 +10,11 @@ $ErrorActionPreference = "Stop"
 $ScriptDir    = $PSScriptRoot
 if (-not $ScriptDir) { $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $ProjectRoot  = (Get-Item (Split-Path -Parent (Split-Path -Parent $ScriptDir))).FullName
-$UnpackedDir  = Join-Path $ProjectRoot "desktop\dist\win-unpacked"
+# electron-builder writes each version to desktop\dist\<version>\ (electron-builder.yml);
+# older builds used desktop\dist\ directly.
+$DesktopVersion = (Get-Content (Join-Path $ProjectRoot "desktop\package.json") -Raw | ConvertFrom-Json).version
+$UnpackedDir  = Join-Path $ProjectRoot "desktop\dist\$DesktopVersion\win-unpacked"
+if (-not (Test-Path $UnpackedDir)) { $UnpackedDir = Join-Path $ProjectRoot "desktop\dist\win-unpacked" }
 $StoreDir     = Join-Path $ProjectRoot "microsoft_store"
 $PackageRoot  = Join-Path $StoreDir "packaging\AppFiles"
 $AssetsOut    = Join-Path $PackageRoot "Assets"

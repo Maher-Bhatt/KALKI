@@ -5,7 +5,7 @@ asar: true
 asarUnpack:
   - "**/*.node"
 directories:
-  output: dist
+  output: dist/${version}
   buildResources: build
 files:
   - out/**/*
