@@ -25,13 +25,14 @@ import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
 import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
-import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
+import { checkForUpdatesNow, dismissWhatsNew, initUpdater, installDownloadedUpdate, updateState } from './updater'
 import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
 import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
 import { dragShouldEnd, dropAction } from './petDragLogic'
+import { planReminderOnAccount } from './planReminder'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { sceneFor, shouldPlay } from './appScene'
@@ -796,6 +797,7 @@ function dockPet(): void {
   const pet = windows.pet
   if (pet && !pet.isDestroyed()) {
     pet.setIgnoreMouseEvents(true, { forward: true })
+    hitState.pet.catching = false // keep the hit test in step with the window
     pet.hide()
   }
   applyPrefs(updatePrefs({ petDocked: true }))
@@ -827,7 +829,12 @@ function inDockZone(c: { x: number; y: number }): boolean {
 
 function trackCursorPetDrag(offX: number, offY: number, fromNotch = false): void {
   const pet = windows.pet
-  if (!pet || pet.isDestroyed() || !hotkeyAvailable()) return
+  if (!pet || pet.isDestroyed()) return
+  if (!hotkeyAvailable()) {
+    // The pet window already handed its drag over; tell it the drag is over, or it waits forever.
+    pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+    return
+  }
   // One drag at a time: a new one used to leave the old loop running, glued to the cursor.
   endPetDrag?.()
   draggingPet = true
@@ -1393,6 +1400,14 @@ function registerIpc(): void {
     if (!prefs().tourDone) setTimeout(runTour, 1500)
   })
   ipcMain.handle('kalki:tour:start', () => { runTour(); return true })
+  // The app tour (renderer/components/AppTour.tsx) puts each step's line in the notch pill.
+  ipcMain.handle('kalki:tour:caption', (_e, text: unknown) => {
+    const t = typeof text === 'string' ? text.slice(0, 160) : ''
+    for (const w of [windows.notch, windows.pet]) {
+      if (w && !w.isDestroyed()) w.webContents.send('kalki:tour', t ? { step: 'app', text: t } : { step: 'done', text: '' })
+    }
+    return true
+  })
 
   // Account.
   ipcMain.handle('kalki:account', () => accountState())
@@ -1406,6 +1421,7 @@ function registerIpc(): void {
   ipcMain.handle('kalki:updates:get', () => updateState())
   ipcMain.handle('kalki:updates:check', () => checkForUpdatesNow())
   ipcMain.handle('kalki:updates:install', () => installDownloadedUpdate())
+  ipcMain.handle('kalki:updates:dismissWhatsNew', () => dismissWhatsNew())
   ipcMain.handle('kalki:diagnostics:get', () => diagnosticsState())
   ipcMain.handle('kalki:diagnostics:openFolder', () => { openCrashFolder(); return true })
   ipcMain.handle('kalki:diagnostics:clear', () => clearCrashLogs())
@@ -1513,6 +1529,21 @@ function watchOverlayHits(): void {
   const watched = new WeakSet<BrowserWindow>()
   let geometry = 0
   const bump = (): void => { geometry++ }
+  // Self-heal. The loop below only calls setIgnoreMouseEvents when it thinks the answer
+  // changed, so if Windows and KALKI ever disagree (after sleep, a display or DPI change, or a
+  // path that toggled click-through directly) a notch or pet stayed click-through until KALKI
+  // was restarted. Re-apply the real state every 2 s and on wake; the next tick re-measures.
+  const reassert = (): void => {
+    bump()
+    for (const kind of kinds) {
+      const win = windows[kind]
+      if (win && !win.isDestroyed() && win.isVisible()) win.setIgnoreMouseEvents(!hitState[kind].catching, { forward: true })
+    }
+  }
+  setInterval(reassert, 2000).unref()
+  powerMonitor.on('resume', reassert)
+  powerMonitor.on('unlock-screen', reassert)
+  screen.on('display-metrics-changed', reassert)
   let lastSig = ''
   let lastPoll = 0
   setInterval(() => {
@@ -1611,6 +1642,7 @@ async function boot(): Promise<void> {
   createTray()
   initSync(sidecar, (s) => broadcast('kalki:sync', s))
   onAccountChange(onAccount)
+  onAccountChange(planReminderOnAccount)
   void sidecar.start()
   void initAccount()
   const coldLink = deepLinkIn(process.argv)
@@ -1639,6 +1671,7 @@ async function boot(): Promise<void> {
   initUpdater(
     (next) => broadcast('kalki:updates', next),
     () => { quitting = true; sidecar.stop() },
+    () => showMain('settings'),
   )
 }
 

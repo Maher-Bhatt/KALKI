@@ -33,6 +33,7 @@ const kalki = {
   onAppScene: (fn: Listener<{ kind: string; name: string; accent: string }>) => subscribe('kalki:appScene', fn),
   tour: {
     start: () => ipcRenderer.invoke('kalki:tour:start'),
+    caption: (text: string) => ipcRenderer.invoke('kalki:tour:caption', String(text ?? '').slice(0, 160)),
     onStep: (fn: Listener<{ step: string; text: string }>) => subscribe('kalki:tour', fn),
   },
   showMain: (route?: string) => ipcRenderer.invoke('kalki:showMain', route ?? ''),
@@ -143,6 +144,7 @@ const kalki = {
     get: () => ipcRenderer.invoke('kalki:updates:get'),
     check: () => ipcRenderer.invoke('kalki:updates:check'),
     install: () => ipcRenderer.invoke('kalki:updates:install'),
+    dismissWhatsNew: () => ipcRenderer.invoke('kalki:updates:dismissWhatsNew'),
     onChange: (fn: Listener<unknown>) => subscribe('kalki:updates', fn),
   },
   diagnostics: {

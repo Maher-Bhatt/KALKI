@@ -128,6 +128,86 @@ def _done(sentence: str) -> str:
     return f"{sentence[:-1]}, {title}." if title and sentence.endswith(".") else sentence
 
 
+# "play X on youtube", "play X in apple music please", "X spotify pe bajao" (after normalising):
+# a named service always wins over the default music app and over KALKI Music.
+_SERVICES = (
+    ("youtube", r"youtube\s+music|youtube|you\s+tube|yt\s+music|yt"),
+    ("spotify", r"spotify"),
+    ("apple", r"apple\s+music|apple|itunes"),
+    ("kalki", r"kalki\s+music|kalki|the\s+app"),
+)
+_TARGET = re.compile(r"^play\s+(.+?)\s+(?:on|in|using|with|via|from|through|pe|par)\s+(?:the\s+|my\s+)?(" +
+                     "|".join(rx for _, rx in _SERVICES) + r")(?:\s+app)?$")
+_ANY_SERVICE = "|".join(rx for _, rx in _SERVICES)
+_TARGET_FIRST = re.compile(r"^(?:on|in|open)\s+(" + _ANY_SERVICE + r")(?:\s+app)?\s*,?\s+play\s+(.+)$"
+                           r"|^play\s+(" + _ANY_SERVICE + r")\s+(?:pe|par|mein|me|on)\s+(.+)$")
+# Hinglish after normalising: "her apple music pe bajao" -> "play her apple music pe".
+_TARGET_LAST = re.compile(r"^play\s+(.+?)\s+(" + _ANY_SERVICE + r")\s+(?:pe|par|mein|me|on)$")
+
+
+def play_target(t: str) -> Optional[Tuple[str, str]]:
+    """('youtube', 'her') for 'play her on youtube please'; None when no service is named."""
+    s = _clean_phrase(t)
+    m = _TARGET.match(s)
+    name, query = (m.group(2), m.group(1)) if m else (None, None)
+    if not m:
+        m = _TARGET_FIRST.match(s)
+        if m:
+            name, query = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        else:
+            m = _TARGET_LAST.match(s)
+            if not m:
+                return None
+            name, query = m.group(2), m.group(1)
+    for service, rx in _SERVICES:
+        if re.fullmatch(rx, name):
+            return service, query.strip()
+    return None
+
+
+def open_spotify_search(query: str) -> bool:
+    """Open the Spotify app on a search for query (spotify: link); False if the app isn't there."""
+    try:
+        import os
+        if hasattr(os, "startfile"):
+            os.startfile("spotify:search:" + urllib.parse.quote(query))
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def _play_on(service: str, query: str, deps: Dict[str, Any], linked: bool) -> Tuple[bool, str]:
+    plain = _strip_music_fillers(query)
+    generic = not plain or plain in _GENERIC
+    if service == "youtube":
+        q = _pick_taste_query("top hits music") if generic else plain
+        url = get_youtube_play_url(q)
+        deps["open_url"](url)
+        if "/watch" not in url:
+            return True, f"Opened a YouTube search for '{q}'. Pick a video to play it."
+        return True, _done(f"Playing {q} on YouTube." if not generic else "Playing music on YouTube.")
+    if service == "spotify":
+        spotify = deps["spotify"]
+        if linked or spotify.is_configured():
+            return True, spotify.play() if generic else spotify.play(query)
+        if generic:
+            deps["open_url"]("spotify:") if not open_spotify_search("") else None
+            return True, "Opened Spotify. Connect Spotify in Settings > Music so I can press play for you."
+        if not open_spotify_search(plain):
+            deps["open_url"]("https://open.spotify.com/search/" + urllib.parse.quote(plain))
+        return True, f"Opened Spotify on '{plain}'. Pick the song to play it. Connect Spotify in Settings > Music and I'll play songs directly."
+    if service == "apple":
+        if "apple_music" not in deps:
+            deps["open_url"]("https://music.apple.com/search?term=" + urllib.parse.quote(plain))
+            return True, f"Opened an Apple Music search for '{plain}'."
+        return True, deps["apple_music"](None if generic else plain)
+    if "play_builtin" in deps:
+        tr = deps["play_builtin"](query=_pick_taste_query("upbeat music") if generic else plain)
+        return True, f"Playing {tr['title']} ({tr['artist']}) in KALKI Music."
+    return True, "KALKI Music isn't available right now."
+
+
 def music_command(t: str, deps: Dict[str, Any]) -> Reply:
     """deps: spotify, media, open_url, set_volume, open_apple_music, and optionally
     music_app() -> "spotify" | "apple_music" | "youtube" (which app plays music) and
@@ -150,12 +230,9 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
     if _OPEN_APPLE.match(t):
         deps["open_apple_music"]()
         return True, _done("Opening Apple Music.")
-    m_apple_play = _PLAY_ON_APPLE.match(t)
-    if m_apple_play and "apple_music" in deps:
-        raw_q = m_apple_play.group(1).strip()
-        plain_q = re.sub(r"^(?:the|some|a|an|any|my)\s+", "", raw_q).strip()
-        reply = deps["apple_music"](None if plain_q in _GENERIC else raw_q)
-        return True, reply
+    named = play_target(t)
+    if named:
+        return _play_on(named[0], named[1], deps, linked)
     if t in _RESUME:
         if linked:
             return True, spotify.play()
@@ -200,10 +277,10 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
             return True, spotify.set_volume(level)
         return True, f"Volume set to {level}%." if deps["set_volume"](level) else "I couldn't change the volume."
 
-    m = re.match(r"^play\s+(.+?)(?:\s+on\s+(spotify|youtube(?:\s+music)?))?$", t)
+    m = re.match(r"^play\s+(.+?)$", t)
     if m:
         query = m.group(1).strip()
-        target = (m.group(2) or "").strip()
+        target = ""
         plain = _strip_music_fillers(query)
         is_generic = not plain or plain in _GENERIC
         is_lofi = plain.replace("-", "").replace(" ", "") == "lofi"

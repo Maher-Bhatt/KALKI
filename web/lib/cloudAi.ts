@@ -76,6 +76,17 @@ function parseKeys(...rawValues: Array<string | undefined>): string[] {
   return out;
 }
 
+/**
+ * Every key for a provider: NAME_API_KEYS (comma-separated), NAME_API_KEY, and numbered
+ * NAME_API_KEY_1 ... NAME_API_KEY_20 (one Vercel variable per key). Duplicates count once.
+ * Keys take turns, and one that hits a rate limit rests while the others carry on.
+ */
+function providerKeys(name: string): string[] {
+  const numbered: Array<string | undefined> = [];
+  for (let i = 1; i <= 20; i++) numbered.push(process.env[`${name}_API_KEY_${i}`]);
+  return parseKeys(process.env[`${name}_API_KEYS`], process.env[`${name}_API_KEY`], ...numbered);
+}
+
 function rotated<T>(items: T[]): T[] {
   if (items.length <= 1) return items;
   const start = rrOffset++ % items.length;
@@ -83,19 +94,19 @@ function rotated<T>(items: T[]): T[] {
 }
 
 export function groqKeys(): string[] {
-  return parseKeys(process.env.GROQ_API_KEYS, process.env.GROQ_API_KEY);
+  return providerKeys("GROQ");
 }
 
 export function geminiKeys(): string[] {
-  return parseKeys(process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY);
+  return providerKeys("GEMINI");
 }
 
 export function cerebrasKeys(): string[] {
-  return parseKeys(process.env.CEREBRAS_API_KEYS, process.env.CEREBRAS_API_KEY);
+  return providerKeys("CEREBRAS");
 }
 
 export function openrouterKeys(): string[] {
-  return parseKeys(process.env.OPENROUTER_API_KEYS, process.env.OPENROUTER_API_KEY);
+  return providerKeys("OPENROUTER");
 }
 
 export function openaiKeys(): string[] {

@@ -87,6 +87,8 @@ export interface Prefs {
   clipboardHistory: boolean
   /** The first-minute tour has been shown (it runs once, right after onboarding). */
   tourDone: boolean
+  /** The full app tour (every page, narrated) was finished or skipped. */
+  appTourDone: boolean
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -145,6 +147,7 @@ const DEFAULTS: Prefs = {
   lyrics: true,
   clipboardHistory: true,
   tourDone: false,
+  appTourDone: false,
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -234,6 +237,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics
   if (typeof v.clipboardHistory === 'boolean') out.clipboardHistory = v.clipboardHistory
   if (typeof v.tourDone === 'boolean') out.tourDone = v.tourDone
+  if (typeof v.appTourDone === 'boolean') out.appTourDone = v.appTourDone
   if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled

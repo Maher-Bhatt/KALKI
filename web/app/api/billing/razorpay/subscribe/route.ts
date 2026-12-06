@@ -2,9 +2,12 @@ import { auth } from "@clerk/nextjs/server";
 import { currencyFor, effectivePlan } from "@/lib/billing/core";
 import { createSubscription, openCurrencies, parseChoice, razorpayConfig, readBilling } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
+import { refuseCrossSite } from "@/lib/sameOrigin";
 
 /** Start a Razorpay subscription for the signed-in account; the page then opens Checkout with it. */
 export async function POST(request: Request) {
+  const crossSite = refuseCrossSite(request);
+  if (crossSite) return crossSite;
   const { userId } = await auth();
   if (!userId) return Response.json({ error: "Sign in first." }, { status: 401 });
   const limited = await rateLimit(request, "billing_subscribe", 10, 60_000, userId);

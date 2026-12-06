@@ -3,9 +3,12 @@ import { effectivePlan } from "@/lib/billing/core";
 import { cancelSubscription, razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
 import { BillingBusy, withBillingLock } from "@/lib/billing/ledger";
+import { refuseCrossSite } from "@/lib/sameOrigin";
 
 /** Cancel at the end of the paid period. The plan stays until then; nothing renews. */
 export async function POST(request: Request) {
+  const crossSite = refuseCrossSite(request);
+  if (crossSite) return crossSite;
   const { userId } = await auth();
   if (!userId) return Response.json({ error: "Sign in first." }, { status: 401 });
   const limited = await rateLimit(request, "billing_cancel", 5, 60_000, userId);
