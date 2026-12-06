@@ -9,6 +9,7 @@ import logging
 import subprocess
 import threading
 import webbrowser
+from typing import Optional
 
 import safe_json
 
@@ -321,9 +322,95 @@ def requires_confirmation(mode_name):
     )
 
 
+_RUN_LOCK = threading.Lock()
+_RUNNING: set = set()
+# The routine that ran last and is still "on" (its apps open), so running it again doesn't
+# open everything a second time. Cleared when another routine runs.
+_LAST_ON: dict = {"mode": None, "at": 0.0}
+_ON_WITHOUT_APPS_S = 15 * 60  # a routine with no apps to check counts as "on" for 15 minutes
+
+
+def _process_name(app: str) -> str:
+    exe = APP_MAP.get(str(app).lower(), str(app))
+    exe = os.path.basename(exe.strip('"'))
+    return exe if exe.lower().endswith(".exe") else exe + ".exe"
+
+
+def _running_processes() -> set:
+    try:
+        import psutil
+        return {str(p.info["name"]).lower() for p in psutil.process_iter(["name"]) if p.info.get("name")}
+    except Exception:
+        return set()
+
+
+def app_is_open(app: str, running: Optional[set] = None) -> bool:
+    """Is this app's process running? False when it can't be checked (then it's launched)."""
+    running = _running_processes() if running is None else running
+    return _process_name(app).lower() in running
+
+
+def routine_is_on(mode_name: str, now: Optional[float] = None, running: Optional[set] = None) -> bool:
+    """The routine ran last and is still in effect: at least one of its apps is open, or (with no
+    apps) it ran in the last 15 minutes."""
+    import time as _t
+    if _LAST_ON.get("mode") != mode_name:
+        return False
+    apps = [s[1] for s in MODES.get(mode_name, ()) if s and s[0] == "open_app" and len(s) > 1]
+    if apps:
+        running = _running_processes() if running is None else running
+        return any(app_is_open(a, running) for a in apps)
+    return ((now or _t.time()) - float(_LAST_ON.get("at") or 0)) < _ON_WITHOUT_APPS_S
+
+
 def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
-             open_url_fn=None, lock_fn=None, trigger_type="manual"):
-    """Execute a workflow. Pass in callable hooks from the server."""
+             open_url_fn=None, lock_fn=None, trigger_type="manual", force=False):
+    """Execute a workflow. Pass in callable hooks from the server.
+
+    A routine never runs twice at once, and running one that's still on (see routine_is_on)
+    says so instead of repeating its steps; force=True runs it anyway ("restart ...")."""
+    resolved = _resolve_mode(mode_name)
+    if resolved is None:
+        return {"ok": False, "error": f"Unknown mode: {str(mode_name).lower().strip()}",
+                "available": list(MODES.keys())}
+    with _RUN_LOCK:
+        if resolved in _RUNNING:
+            msg = f"{resolved.title()} is already starting."
+            return {"ok": True, "mode": resolved, "alreadyRunning": True, "message": msg, "result": msg,
+                    "log": [], "steps": []}
+        if not force and routine_is_on(resolved):
+            msg = f"{resolved.title()} is already on. Say restart {resolved} to run it again."
+            return {"ok": True, "mode": resolved, "alreadyOn": True, "message": msg, "result": msg,
+                    "log": [], "steps": []}
+        _RUNNING.add(resolved)
+    try:
+        out = _run_mode_steps(resolved, speak_fn=speak_fn, set_volume_fn=set_volume_fn,
+                              open_url_fn=open_url_fn, lock_fn=lock_fn, trigger_type=trigger_type)
+    finally:
+        with _RUN_LOCK:
+            _RUNNING.discard(resolved)
+    if out.get("ok"):
+        import time as _t
+        _LAST_ON.update(mode=resolved, at=_t.time())
+    return out
+
+
+def _resolve_mode(mode_name):
+    mode_name = str(mode_name or "").lower().strip()
+    if mode_name not in MODES:
+        if f"{mode_name} mode" in MODES:
+            mode_name = f"{mode_name} mode"
+        elif mode_name.endswith(" mode") and mode_name[:-5].strip() in MODES:
+            mode_name = mode_name[:-5].strip()
+        else:
+            matched = find_mode(mode_name)
+            if matched:
+                mode_name = matched
+    return mode_name if mode_name in MODES else None
+
+
+def _run_mode_steps(mode_name, *, speak_fn=None, set_volume_fn=None,
+                    open_url_fn=None, lock_fn=None, trigger_type="manual"):
     global ACTIVE_STATE
     import time as _time
     t0 = _time.perf_counter()
@@ -352,7 +439,12 @@ def run_mode(mode_name, *, speak_fn=None, set_volume_fn=None,
         args = step[1:]
         step_entry = {"action": action, "args": list(args), "status": "completed", "detail": ""}
         try:
-            if action == "open_app":
+            if action == "open_app" and app_is_open(str(args[0] or "")):
+                # Already open: don't start a second copy.
+                detail = f"{args[0]} already open"
+                log.append(detail)
+                step_entry["detail"] = detail
+            elif action == "open_app":
                 launched = False
                 try:
                     import app_launcher

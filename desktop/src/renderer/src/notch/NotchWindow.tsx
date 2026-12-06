@@ -427,6 +427,10 @@ export function NotchWindow() {
   const normalizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceWasActive = useRef(false)
   const hoveringRef = useRef(false)
+  // Where the main process measured the real cursor (it hit-tests 25 times a second). A DOM
+  // mouseleave can fire while the cursor is still on the notch when Windows toggles
+  // click-through; it mustn't fold the notch away under the cursor.
+  const cursorInsideRef = useRef(false)
   const cinemaQuietRef = useRef(false)
   const prefsRef = useRef<Prefs | null>(null)
   const status = useStore((s) => s.status)
@@ -515,7 +519,7 @@ export function NotchWindow() {
     k.prefs.get().then((p) => { prefsRef.current = p; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offPrefs = k.prefs.onChange((p) => { prefsRef.current = p; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offVoice = k.voice.onState(setVoice)
-    const offCursor = k.notch.onCursorInside((inside) => { if (inside) enter(); else leave() })
+    const offCursor = k.notch.onCursorInside((inside) => { cursorInsideRef.current = inside; if (inside) enter(); else leave() })
     const offHits = trackOverlayHits(true)
     const offGuide = k.guide?.onState(setGuide) ?? (() => {})
     void k.guide?.getState().then((g) => { if (g) setGuide(g) })
@@ -675,7 +679,7 @@ export function NotchWindow() {
     if (closeTimer.current) return
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null
-      if (hoveringRef.current || tourOpenRef.current || document.activeElement?.tagName === 'INPUT') return
+      if (hoveringRef.current || cursorInsideRef.current || tourOpenRef.current || document.activeElement?.tagName === 'INPUT') return
       setOpen(false)
     }, CLOSE_DELAY_MS)
   }
@@ -789,11 +793,20 @@ export function NotchWindow() {
     void refreshUnreadAlerts()
   }
 
+  const modeBusy = useRef(false)
   const triggerMode = async (mode: string) => {
+    if (modeBusy.current) return // a double click doesn't start the routine twice
+    modeBusy.current = true
     setActiveMode(mode)
-    const r = await kalki().post<{ ok?: boolean }>('/api/workflow', { mode })
-    if (r.ok) scheduleNormalize(`Activated ${mode}`)
-    setTimeout(() => setActiveMode(null), 1600)
+    try {
+      const r = await kalki().post<{ ok?: boolean; alreadyOn?: boolean; alreadyRunning?: boolean }>('/api/workflow', { mode })
+      if (r.ok && r.data?.alreadyOn) scheduleNormalize(`${mode} is already on`)
+      else if (r.ok && r.data?.alreadyRunning) scheduleNormalize(`${mode} is starting`)
+      else if (r.ok) scheduleNormalize(`Activated ${mode}`)
+    } finally {
+      modeBusy.current = false
+      setTimeout(() => setActiveMode(null), 1600)
+    }
   }
 
   const send = () => {
@@ -1327,7 +1340,7 @@ export function NotchWindow() {
 
   return (
     <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
-      <div data-hit onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
+      <div data-hit data-hit-anchor={prefs?.notchPositionMode === 'desktop' ? 'end' : 'center'} onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
