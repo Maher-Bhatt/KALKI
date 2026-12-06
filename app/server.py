@@ -3710,7 +3710,7 @@ def _handle_local_core(text):
             timeout=getattr(config, "CYBER_SCAN_TIMEOUT_SEC", 0.45),
         )
         spoken = _clean_title_punct(cybertools.summarize_attack_surface(result, getattr(config, "OWNER_TITLE", "")))
-        return True, f"{spoken}\n\n```json\n{json.dumps(result, indent=2)}\n```"
+        return True, f"{spoken}\n\n```\n{cybertools.render_attack_surface(result)}\n```"
 
     result = commands_desktop.capture_command(t, text, STATE, {
         "notes": notesmod, "memory": semantic_memory.memory, "clipboard": clipboard_mod, "log": log})

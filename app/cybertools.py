@@ -542,6 +542,11 @@ def dns_record_summary(domain):
         out["findings"].append("Mail domain has MX but no SPF TXT record found.")
     if mx and "v=dmarc1" not in dmarc_txt:
         out["findings"].append("Mail domain has MX but no DMARC record found.")
+    spf = next((r.strip('"') for r in txt_records if "v=spf1" in r.lower()), "")
+    if spf and re.search(r"(^|\s)[+?]all\b", spf.lower()):
+        out["findings"].append("SPF ends in +all or ?all, so anyone can send mail as this domain; end it with -all or ~all.")
+    if mx and "v=dmarc1" in dmarc_txt and re.search(r"\bp\s*=\s*none\b", dmarc_txt):
+        out["findings"].append("DMARC is monitor-only (p=none), so spoofed mail still gets delivered; move to p=quarantine, then p=reject.")
     if not out["records"].get("CAA"):
         out["findings"].append("No CAA records found; consider limiting certificate issuers.")
     return out
@@ -658,7 +663,7 @@ def attack_surface_brief(target: str, include_subdomains: bool = False, ports: O
         "target": target,
         "url": url,
         "host": host,
-        "ip": dns.get("ip"),
+        "ip": (dns.get("A") or [None])[0],
         "dns": dns,
         "dns_records": dns_records,
         "open_ports": open_ports,
@@ -672,8 +677,88 @@ def attack_surface_brief(target: str, include_subdomains: bool = False, ports: O
         "score": score,
         "generated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
     }
+    report["grade"] = grade_for(score)
     report["remediation"] = remediation_plan(report)
     return report
+
+
+def grade_for(score: int) -> str:
+    """The same letter scale as the website scanner (webscan.score_findings)."""
+    return ("A+" if score >= 97 else "A" if score >= 90 else "B" if score >= 80 else
+            "C" if score >= 65 else "D" if score >= 50 else "F")
+
+
+def _issuer_name(issuer: Any) -> str:
+    """ssl's issuer ((('organizationName', 'X'),), ...) as one readable name."""
+    found: Dict[str, str] = {}
+    try:
+        for rdn in issuer or []:
+            for k, v in rdn:
+                found[k] = v
+    except Exception:
+        return str(issuer or "?")[:60]
+    return found.get("organizationName") or found.get("commonName") or "?"
+
+
+def render_attack_surface(r: Dict[str, Any]) -> str:
+    """The brief as a readable report (the chat used to show the raw JSON)."""
+    if not isinstance(r, dict) or r.get("error"):
+        return f"No brief: {(r or {}).get('error', 'unknown error')}"
+    L = ["=" * 64, "KALKI ATTACK-SURFACE BRIEF (passive)",
+         f"Target  : {r.get('host')}" + (f"  ({r['ip']})" if r.get("ip") else ""),
+         f"Grade   : {r.get('grade') or grade_for(int(r.get('score') or 0))}   ({r.get('score')}/100)",
+         f"Checked : {r.get('generated_at', '')}", "=" * 64, ""]
+    plan = [p for p in (r.get("remediation") or []) if not str(p).startswith("Posture looks clean")]
+    if not plan:
+        L += ["Nothing to fix from these passive checks. Keep patching and watch your logs.", ""]
+    else:
+        L.append("FIX THESE FIRST")
+        L += [f"  {i}. {step}" for i, step in enumerate(plan, 1)]
+        L.append("")
+    ports = r.get("open_ports") or []
+    risky = {p.get("port"): p.get("risk") for p in r.get("port_findings") or []}
+    L.append("── OPEN PORTS " + "─" * 50)
+    if ports:
+        for p in ports:
+            L.append(f"  {p:<6} {'RISK: ' + risky[p] if p in risky else 'open'}")
+    else:
+        L.append("  none of the common ports answered")
+    L.append("")
+    tls = r.get("tls") or {}
+    L.append("── ENCRYPTION " + "─" * 50)
+    if tls.get("error"):
+        L.append(f"  TLS problem: {tls['error']}")
+    elif tls:
+        days = tls.get("expires_in_days")
+        L.append(f"  Certificate from {_issuer_name(tls.get('issuer'))}, {tls.get('tls_version') or 'TLS'}"
+                 + (f", expires in {days} days" if days is not None else ""))
+    else:
+        L.append("  no HTTPS")
+    L.append("")
+    hf = r.get("header_findings") or {}
+    L.append("── BROWSER PROTECTIONS " + "─" * 41)
+    miss = [m.get("header") for m in hf.get("missing") or []]
+    L.append("  missing: " + (", ".join(miss) if miss else "none"))
+    for e in hf.get("exposed") or []:
+        L.append(f"  reveals {e.get('header')}: {e.get('value')}")
+    L.append("")
+    dns = r.get("dns_records") or {}
+    L.append("── DNS AND EMAIL " + "─" * 47)
+    for f in dns.get("findings") or ["SPF, DMARC and CAA look fine."]:
+        L.append(f"  • {f}")
+    L.append("")
+    tech = r.get("technology") or []
+    if tech:
+        L.append("── TECHNOLOGY SEEN " + "─" * 45)
+        L.append("  " + ", ".join(t.get("name", "") for t in tech))
+        L.append("")
+    subs = r.get("subdomains")
+    if isinstance(subs, dict) and subs.get("subdomains"):
+        L.append("── SUBDOMAINS " + "─" * 50)
+        L += [f"  {x}" for x in subs["subdomains"][:30]]
+        L.append("")
+    L.append("Passive checks only. Only brief domains you own or may test.")
+    return "\n".join(L)
 
 
 def summarize_attack_surface(report, title="Sir"):
@@ -687,7 +772,7 @@ def summarize_attack_surface(report, title="Sir"):
     risky = report.get("port_findings", [])
     tls = report.get("tls") or {}
     bits = [
-        f"Attack-surface brief for {host}: score {report.get('score', '?')}/100.",
+        f"Attack-surface brief for {host}: grade {report.get('grade') or grade_for(int(report.get('score') or 0))}, {report.get('score', '?')} out of 100.",
         f"Open ports: {', '.join(map(str, ports)) if ports else 'none on the quick set'}.",
     ]
     if missing:
