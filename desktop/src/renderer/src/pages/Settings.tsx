@@ -107,11 +107,9 @@ const AI_SECRET_ROWS: Array<[string, string, string]> = [
 
 type LanguageVoice = { id: string; label: string; gender: 'm' | 'f'; note: string; native: boolean }
 
+/** One English (pick the accent with the voice below) and no separate Hinglish: English understands Hinglish. */
 const LANGUAGES = [
-  ['en-IN', 'English (India)'],
-  ['en-US', 'English (US)'],
-  ['en-GB', 'English (UK)'],
-  ['hi-Latn', 'Hinglish'],
+  ['en-IN', 'English'],
   ['hi-IN', 'Hindi (हिन्दी)'],
   ['es-ES', 'Spanish (Español)'],
   ['fr-FR', 'French (Français)'],
@@ -888,7 +886,7 @@ export function SettingsPage() {
                   }}
                   className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
                 >
-                  {LANGUAGES.map(([code, lbl]) => <option key={code} value={code}>{lbl}</option>)}
+                  {(LANGUAGES.some(([c]) => c === values.STT_LANGUAGE) || !values.STT_LANGUAGE ? LANGUAGES : [[String(values.STT_LANGUAGE), String(values.STT_LANGUAGE) === 'hi-Latn' ? 'Hinglish (old setting)' : `English (${String(values.STT_LANGUAGE).slice(3)})`], ...LANGUAGES]).map(([code, lbl]) => <option key={code} value={code}>{lbl}</option>)}
                 </select>
               </Row>
             </Group>

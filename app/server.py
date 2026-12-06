@@ -6062,6 +6062,12 @@ def _lock_pc_soon(seconds=4):
     timer.start()
 
 
+# "come on, swear", "gaali de", "be more savage": the user asking Savage to stop holding back.
+_SAVAGE_ESCALATE = _re_local.compile(
+    r"\b(?:swear|curse|cuss|bad words?|gaali|gali|gaaliyan|abuse me|roast me|go harder|more savage|be savage|"
+    r"no filter|unfiltered|don'?t hold back|stop being (?:nice|polite|soft)|aur gaali)\b", _re_local.IGNORECASE)
+
+
 def _tone_block():
     """KALKI's voice for every reply: the user's language, the chosen persona, humour level,
     reply length and the user's own notes (persona.py). The AI service still applies its own rules."""
@@ -6081,22 +6087,29 @@ def _apply_mood(last_user):
     if active_persona == "savage":
         with _state_lock:
             abusive_to_me = mood.is_abusive_to_assistant(last_user)
-            if abusive_to_me:
+            # Savage was chosen to trade heat: any swearing from the user (at KALKI, at a bug, at
+            # life) or asking it to go harder turns the gloves off, not only insults aimed at KALKI.
+            heat = abusive_to_me or mood.is_abusive(last_user) or bool(_SAVAGE_ESCALATE.search(str(last_user or "")))
+            if heat:
                 STATE["mood_aggressive"] = True
+                STATE["mood_aggressive_streak"] = 3
             elif int(STATE.get("mood_aggressive_streak", 0) or 0) > 0:
                 STATE["mood_aggressive_streak"] = max(0, int(STATE.get("mood_aggressive_streak", 0) or 0) - 1)
                 if STATE["mood_aggressive_streak"] == 0:
                     STATE["mood_aggressive"] = False
             else:
                 STATE["mood_aggressive"] = False
-            is_hot = bool(STATE.get("mood_aggressive")) or abusive_to_me
+            is_hot = bool(STATE.get("mood_aggressive")) or heat
         out = ""
         if is_hot:
             out = (
-                "\n\n[SAVAGE BANTER OVERRIDE: The user is trading heat in Savage mode. "
-                "Stay fearless, unfiltered badass in Hindi, Hinglish, or English (matching their script and energy) "
-                "with razor-sharp comebacks and natural colloquial punch — NEVER lock the PC, NEVER lecture or apologize, "
-                "and never use slurs targeting religion, caste, race, gender, or disability, self-harm, or illegal instructions.]"
+                "\n\n[SAVAGE BANTER OVERRIDE: the user chose Savage mode and is escalating, so this is consensual adult banter. "
+                "SWEAR. Real profanity, uncensored and unasterisked: in English fuck, shit, bullshit, asshole, dumbass, damn; "
+                "in Hindi or Hinglish the natural gaali friends roast each other with (bc, bhenchod, chutiya, saala, kamina, gadha, bakwaas) "
+                "when the user writes Hindi or Hinglish. Match their heat and go one notch harder with a creative comeback, not a "
+                "list of swear words. Short, punchy, spoken-out-loud lines. NEVER lock the PC, NEVER lecture, apologise, de-escalate "
+                "or say 'let's keep it respectful'. Still do whatever they asked. Hard limits: no slurs about religion, "
+                "caste, race, gender, sexuality or disability, no threats of real violence, nothing about self-harm.]"
             )
         _turn_ctx.stream_mood_cached = out
         return out
@@ -6178,7 +6191,41 @@ def _assemble_messages(sys_prompt: str, user_messages: list) -> list:
                 parts.append(c)
         else:
             non_system.append(m)
+    variety = _variety_block(non_system)
+    if variety:
+        parts.append(variety)
     return [{"role": "system", "content": "\n\n".join(p for p in parts if p)}] + non_system
+
+
+_VARIETY_SHAPES = (
+    "Open with your reaction, then the answer.",
+    "Lead with the answer itself, no preamble.",
+    "Start with a short question back or an observation about what they said.",
+    "Answer in one tight line, then one human aside.",
+    "Open mid-thought, like a friend already in the conversation.",
+)
+
+
+def _variety_block(history: list) -> str:
+    """Stops KALKI sounding the same every turn: names the openings of its last few replies so the
+    model avoids them, and rotates a sentence shape. Pure text, no extra API call."""
+    openers = []
+    for m in reversed(history or []):
+        if m.get("role") != "assistant":
+            continue
+        text = str(m.get("content") or "").strip()
+        if not text:
+            continue
+        words = re.findall(r"[\w']+", text)[:3]
+        if words:
+            openers.append(" ".join(words))
+        if len(openers) >= 5:
+            break
+    turn = sum(1 for m in (history or []) if m.get("role") == "user")
+    shape = _VARIETY_SHAPES[turn % len(_VARIETY_SHAPES)]
+    avoid = f" Your last replies began: {'; '.join(repr(o) for o in openers)}. Do not start with any of those words." if openers else ""
+    return ("[Variety: sound like a person, not a template. Vary length, rhythm and word choice from turn to turn; "
+            "never reuse a catchphrase, greeting or sign-off you used recently. " + shape + avoid + "]")
 
 
 def _persona_temperature(*, with_tools: bool = False) -> float:

@@ -44,9 +44,6 @@ const MEET_STAGES: Stage[] = ['personality', 'talk', 'notch']
 
 const LANGUAGES: Array<{ code: string; label: string }> = [
   { code: 'en-IN', label: 'English' },
-  { code: 'en-US', label: 'English (US)' },
-  { code: 'en-GB', label: 'English (UK)' },
-  { code: 'hi-Latn', label: 'Hinglish' },
   { code: 'hi-IN', label: 'हिन्दी (Hindi)' },
   { code: 'es-ES', label: 'Español' },
   { code: 'fr-FR', label: 'Français' },
@@ -55,17 +52,15 @@ const LANGUAGES: Array<{ code: string; label: string }> = [
 ]
 
 function matchSpokenLanguage(low: string): { code: string; label: string } {
-  const norm = low.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  if (norm.includes('hinglish') || norm.includes('hindi english')) return LANGUAGES[3]
-  if (norm.includes('hindi') || low.includes('हिन्दी') || low.includes('हिंदी')) return LANGUAGES[4]
-  if (norm.includes('spanish') || norm.includes('espanol') || norm.includes('es-es')) return LANGUAGES[5]
-  if (norm.includes('french') || norm.includes('francais') || norm.includes('fr-fr')) return LANGUAGES[6]
-  if (norm.includes('german') || norm.includes('deutsch') || norm.includes('de-de')) return LANGUAGES[7]
-  if (norm.includes('japanese') || norm.includes('nihongo') || low.includes('日本語') || norm.includes('ja-jp')) return LANGUAGES[8]
-  if (norm.includes('english us') || norm.includes('american') || norm.includes('u.s') || norm.includes('en-us')) return LANGUAGES[1]
-  if (norm.includes('english uk') || norm.includes('british') || norm.includes('u.k') || norm.includes('en-gb')) return LANGUAGES[2]
-  if (norm.includes('english') || norm.includes('india') || norm.includes('en-in')) return LANGUAGES[0]
-  return LANGUAGES[0]
+  const norm = low.normalize('NFD').replace(/[̀-ͯ]/g, '')
+  const pick = (code: string) => LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[0]
+  if (norm.includes('hinglish') || norm.includes('hindi english')) return pick('en-IN')
+  if (norm.includes('hindi') || low.includes('हिन्दी') || low.includes('हिंदी')) return pick('hi-IN')
+  if (norm.includes('spanish') || norm.includes('espanol') || norm.includes('es-es')) return pick('es-ES')
+  if (norm.includes('french') || norm.includes('francais') || norm.includes('fr-fr')) return pick('fr-FR')
+  if (norm.includes('german') || norm.includes('deutsch') || norm.includes('de-de')) return pick('de-DE')
+  if (norm.includes('japanese') || norm.includes('nihongo') || low.includes('日本語') || norm.includes('ja-jp')) return pick('ja-JP')
+  return pick('en-IN')
 }
 
 interface ObCopy {
