@@ -82,7 +82,7 @@ export function UsersTable({ rows }: { rows: UserRow[] }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search email, name or id"
-            className="w-64 rounded-lg border border-white/[0.08] bg-black/30 px-3 py-1.5 text-sm text-white placeholder:text-neutral-600 focus:border-orange-300/50 focus:outline-none"
+            className="w-64 rounded-lg border border-white/[0.08] bg-black/30 px-3 py-1.5 text-sm text-white placeholder:text-neutral-600 focus:border-sun/50 focus:outline-none"
           />
           <button type="button" onClick={exportCsv} className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-sm text-neutral-300 hover:bg-white/[0.05]">
             Export CSV

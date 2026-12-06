@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SERIES } from "./series";
 
 export interface Point { day: string; value: number }
 
@@ -28,12 +29,14 @@ export function BarChart({
   valueKind = "number",
   labelKind = "day",
   height = 160,
+  color = SERIES.gold,
 }: {
   title: string;
   points: Point[];
   valueKind?: keyof typeof formatters;
   labelKind?: keyof typeof labelers;
   height?: number;
+  color?: string;
 }) {
   const format = formatters[valueKind] ?? formatters.number;
   const labelFor = labelers[labelKind] ?? labelers.day;
@@ -45,7 +48,7 @@ export function BarChart({
   const shown = hover !== null ? points[hover] : null;
 
   return (
-    <figure className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
+    <figure className="kl-panel rounded-2xl p-5">
       <figcaption className="flex items-baseline justify-between gap-4">
         <span className="text-sm font-medium text-neutral-200">{title}</span>
         <span className="text-xs tabular-nums text-neutral-500" aria-live="polite">
@@ -56,7 +59,7 @@ export function BarChart({
       <div className="relative mt-4" style={{ height }}>
         {[0.5, 1].map((f) => (
           <div key={f} className="absolute inset-x-0 border-t border-white/[0.05]" style={{ bottom: `${f * 100}%` }}>
-            <span className="absolute -top-2 right-0 bg-[#0c0a09] pl-1 text-[10px] tabular-nums text-neutral-600">{format(Math.round(nice * f))}</span>
+            <span className="absolute -top-2 right-0 bg-[#13100e] pl-1 text-[10px] tabular-nums text-neutral-600">{format(Math.round(nice * f))}</span>
           </div>
         ))}
         <div className="absolute inset-x-0 bottom-0 border-t border-white/[0.12]" />
@@ -73,8 +76,8 @@ export function BarChart({
               style={{ width: `${w}%`, paddingInline: 1 }}
             >
               <span
-                className={`block w-full max-w-[22px] rounded-t-[4px] transition-colors ${hover === i ? "bg-[#ffc27a]" : "bg-[#f0a24f]"} group-focus-visible:ring-2 group-focus-visible:ring-white`}
-                style={{ height: p.value ? `${Math.max(2, (p.value / nice) * 100)}%` : 0 }}
+                className={`kl-bar-grow block w-full max-w-[22px] rounded-t-[4px] transition-[filter,box-shadow] ${hover === i ? "brightness-125" : ""} group-focus-visible:ring-2 group-focus-visible:ring-white`}
+                style={{ height: p.value ? `${Math.max(2, (p.value / nice) * 100)}%` : 0, animationDelay: `${i * 18}ms`, background: `linear-gradient(to top, color-mix(in oklab, ${color} 62%, #000), ${color})`, boxShadow: hover === i ? `0 0 14px ${color}` : undefined }}
               />
             </button>
           ))}

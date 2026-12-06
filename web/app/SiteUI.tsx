@@ -15,11 +15,12 @@ export function Eyebrow({ children, className = "" }: { children: ReactNode; cla
 
 export function Hero({ eyebrow, title, intro, children, aside, center = false }: { eyebrow?: ReactNode; title: ReactNode; intro?: ReactNode; children?: ReactNode; aside?: ReactNode; center?: boolean }) {
   return (
-    <section className="kl-glow">
+    <section className="kl-glow relative overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgb(255_236_210/0.035)_1px,transparent_1px),linear-gradient(90deg,rgb(255_236_210/0.035)_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:radial-gradient(ellipse_at_50%_0%,#000_20%,transparent_70%)]" aria-hidden="true" />
       <div className={`mx-auto grid w-full max-w-6xl gap-12 px-6 pb-14 pt-16 sm:pt-24 ${aside ? "lg:grid-cols-[1.05fr_1fr] lg:items-center" : ""} ${center ? "text-center" : ""}`}>
         <div className={center ? "mx-auto max-w-3xl" : ""}>
           {eyebrow && <div className="kl-rise" style={stagger(0)}>{typeof eyebrow === "string" ? <Eyebrow>{eyebrow}</Eyebrow> : eyebrow}</div>}
-          <h1 className="kl-rise mt-4 max-w-3xl text-balance text-[40px] font-semibold leading-[1.04] tracking-[-0.03em] text-white sm:text-[56px]" style={stagger(1)}>{title}</h1>
+          <h1 className="kl-rise kl-display mt-5 max-w-4xl text-balance text-[48px] text-white sm:text-[76px]" style={stagger(1)}>{title}</h1>
           {intro && <p className={`kl-rise mt-5 max-w-2xl text-pretty text-[17px] leading-relaxed text-neutral-400 ${center ? "mx-auto" : ""}`} style={stagger(2)}>{intro}</p>}
           {children && <div className={`kl-rise mt-8 flex flex-wrap items-center gap-3 ${center ? "justify-center" : ""}`} style={stagger(3)}>{children}</div>}
         </div>
@@ -29,14 +30,25 @@ export function Hero({ eyebrow, title, intro, children, aside, center = false }:
   );
 }
 
-export function Band({ id, eyebrow, title, intro, children, className = "", center = false }: { id?: string; eyebrow?: string; title?: ReactNode; intro?: ReactNode; children: ReactNode; className?: string; center?: boolean }) {
+/** Section number and label, "01 — Voice", with a rule that draws in. */
+export function SectionMark({ index, children, center = false }: { index?: number; children: ReactNode; center?: boolean }) {
   return (
-    <section id={id} className={`border-t border-[var(--hairline)] ${className}`}>
-      <div className="mx-auto w-full max-w-6xl px-6 py-20 sm:py-24">
+    <div className={`mb-5 flex items-center gap-4 ${center ? "justify-center" : ""}`}>
+      {index !== undefined && <span className="kl-display text-[22px] text-sun">{String(index).padStart(2, "0")}</span>}
+      <Eyebrow className="!text-neutral-400">{children}</Eyebrow>
+      {!center && <span className="kl-rule h-px max-w-40 flex-1 bg-gradient-to-r from-sun/60 to-transparent" aria-hidden="true" />}
+    </div>
+  );
+}
+
+export function Band({ id, index, eyebrow, title, intro, children, className = "", center = false }: { id?: string; index?: number; eyebrow?: string; title?: ReactNode; intro?: ReactNode; children: ReactNode; className?: string; center?: boolean }) {
+  return (
+    <section id={id} className={`relative border-t border-[var(--hairline)] ${className}`}>
+      <div className="mx-auto w-full max-w-6xl px-6 py-20 sm:py-28">
         {(eyebrow || title || intro) && (
-          <div data-reveal className={center ? "mx-auto max-w-2xl text-center" : "max-w-2xl"}>
-            {eyebrow && <Eyebrow className="mb-4">{eyebrow}</Eyebrow>}
-            {title && <h2 className="text-balance text-[28px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[36px]">{title}</h2>}
+          <div data-reveal className={center ? "mx-auto max-w-3xl text-center" : "max-w-3xl"}>
+            {eyebrow && <SectionMark index={index} center={center}>{eyebrow}</SectionMark>}
+            {title && <h2 className="kl-display text-balance text-[38px] text-white sm:text-[58px]">{title}</h2>}
             {intro && <p className="mt-4 text-pretty text-[16px] leading-relaxed text-neutral-400">{intro}</p>}
           </div>
         )}
@@ -117,14 +129,14 @@ export function Prose({ children }: { children: ReactNode }) {
 export function CtaBand({ title, intro, children, scene = "campfire" }: { title: ReactNode; intro?: ReactNode; children: ReactNode; scene?: string }) {
   return (
     <section className="px-6 pb-24 pt-4">
-      <div data-reveal="scale" className="relative mx-auto max-w-6xl overflow-hidden rounded-[28px] border border-[var(--hairline)]">
+      <div data-reveal="scale" className="kl-glow-border relative mx-auto max-w-6xl overflow-hidden rounded-[28px] border border-[var(--hairline)]">
         <picture>
           <source srcSet={`/art/scenes/${scene}-still.svg`} media="(prefers-reduced-motion: reduce)" />
           <img src={`/art/scenes/${scene}.svg`} alt="" loading="lazy" className="absolute inset-0 size-full object-cover object-[50%_78%]" />
         </picture>
         <div className="absolute inset-0 bg-[linear-gradient(100deg,rgb(11_9_8/0.92)_0%,rgb(11_9_8/0.7)_50%,rgb(11_9_8/0.25)_100%)]" />
         <div className="relative px-8 py-16 sm:px-14 sm:py-20">
-          <h2 className="max-w-xl text-balance text-[30px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[40px]">{title}</h2>
+          <h2 className="kl-display max-w-2xl text-balance text-[44px] text-white sm:text-[72px]">{title}</h2>
           {intro && <p className="mt-4 max-w-lg text-pretty text-[16px] leading-relaxed text-neutral-300">{intro}</p>}
           <div className="mt-8 flex flex-wrap items-center gap-3">{children}</div>
         </div>

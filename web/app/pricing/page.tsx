@@ -131,7 +131,7 @@ export default function PricingPage() {
         </div>
       </Band>
 
-      <Band eyebrow="New in 2.2" title="Your subscription, in plain view" intro="Open Plan in the KALKI app to see exactly where your subscription stands. Nothing to look up in emails.">
+      <Band eyebrow="Your plan" title="Your subscription, in plain view" intro="Open Plan in the KALKI app to see exactly where your subscription stands. Nothing to look up in emails.">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PLAN_PAGE.map((f, i) => (
             <div key={f.title} data-reveal style={stagger(i)} className="kl-card kl-spot kl-lift rounded-2xl p-6">

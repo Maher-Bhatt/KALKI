@@ -110,22 +110,17 @@
 @keyframes kl-rise { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
 .kl-rise { animation: kl-rise var(--dur-scene) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 60ms); }
 
-/* Scroll entrance: CSS scroll-driven, so no script touches the page (and nothing can stay hidden
- * if a script fails). Each element fades up over the first ~220 px after its top enters the
- * viewport; `--i` staggers neighbours. Uses `translate`/`scale` (not `transform`) so hover lifts
- * still work. Browsers without view timelines, and reduced motion, just show the content. */
-@keyframes kl-reveal { from { opacity: 0; translate: 0 22px; filter: blur(4px); } to { opacity: 1; translate: 0 0; filter: none; } }
-@keyframes kl-reveal-scale { from { opacity: 0; translate: 0 14px; scale: 0.97; } to { opacity: 1; translate: 0 0; scale: 1; } }
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    [data-reveal] {
-      animation: kl-reveal linear both;
-      animation-timeline: view();
-      animation-range: entry calc(min(var(--i, 0), 8) * 28px) entry calc(220px + min(var(--i, 0), 8) * 28px);
-    }
-    [data-reveal="scale"] { animation-name: kl-reveal-scale; }
-  }
+/* Scroll entrance. It used to be scrubbed by the scroll position, which left cards half-faded and
+ * blurred whenever the page couldn't scroll far enough (the bottom of a page, a short section).
+ * Now MotionRoot marks each element `data-in` once it is on screen and it plays to the end, on a
+ * timer. Content is only hidden once the script is running (`data-motion`), so it can never stay
+ * hidden; reduced motion never sets `data-motion`. */
+[data-reveal] {
+  transition: opacity 800ms var(--ease-out), translate 800ms var(--ease-out), scale 800ms var(--ease-out), transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  transition-delay: calc(min(var(--i, 0), 8) * 70ms), calc(min(var(--i, 0), 8) * 70ms), calc(min(var(--i, 0), 8) * 70ms), 0ms, 0ms;
 }
+:root[data-motion] [data-reveal]:not([data-in]) { opacity: 0; translate: 0 32px; }
+:root[data-motion] [data-reveal="scale"]:not([data-in]) { translate: 0 20px; scale: 0.95; }
 
 /* ---------- Ambient loops (all stopped for reduced motion, below) ---------- */
 
@@ -176,3 +171,135 @@
 
 html { scroll-behavior: smooth; }
 ::selection { background: rgb(240 162 79 / 0.35); color: #fff; }
+
+/* ======================================================================
+ * 2.4 motion system: intro, display type, embers, marquees, reel, crew.
+ * Every loop below stops for prefers-reduced-motion (end of this block).
+ * ====================================================================== */
+
+@theme inline { --font-display: var(--font-anton); }
+.kl-display { font-family: var(--font-anton), Impact, sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: 0.005em; line-height: 0.92; }
+.kl-mono-label { font-family: var(--font-geist-mono), monospace; font-size: 10.5px; letter-spacing: 0.28em; text-transform: uppercase; color: rgb(248 239 226 / 0.45); }
+
+/* Film grain over everything (static, cheap). */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: 0.06; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Scroll progress, a hairline of sun across the top (CSS scroll timeline). */
+.kl-progress-bar { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 60; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #ffd9a8, #f0a24f, #ff8f6b); box-shadow: 0 0 12px rgb(240 162 79 / 0.8); }
+@supports (animation-timeline: scroll()) {
+  .kl-progress-bar { animation: kl-grow linear both; animation-timeline: scroll(root); }
+}
+@keyframes kl-grow { to { transform: scaleX(1); } }
+
+/* Cursor light: a warm sun that follows fine pointers (MotionRoot moves it). */
+.kl-cursor { position: fixed; left: 0; top: 0; width: 520px; height: 520px; margin: -260px 0 0 -260px; z-index: 1; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(240 162 79 / 0.10), rgb(255 143 107 / 0.04) 45%, transparent 70%); transform: translate3d(var(--px, -999px), var(--py, -999px), 0); transition: opacity 400ms var(--ease-out); opacity: 0; }
+:root[data-pointer] .kl-cursor { opacity: 1; }
+
+/* ---------- Intro: once per browser session, pure CSS, ~2.4 s ---------- */
+@property --kl-p { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.kl-intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #070605; color: var(--color-ink);
+  animation: kl-intro-out 900ms var(--ease-in-out) 2.15s forwards; }
+:root[data-intro-seen] .kl-intro { display: none; }
+@keyframes kl-intro-out { 0% { clip-path: inset(0 0 0 0); } 99% { clip-path: inset(0 0 100% 0); visibility: visible; } 100% { clip-path: inset(0 0 100% 0); visibility: hidden; } }
+.kl-intro-count { counter-reset: p var(--kl-p); animation: kl-count 1.95s cubic-bezier(0.65, 0, 0.2, 1) forwards; }
+.kl-intro-count::before { content: counter(p); }
+@keyframes kl-count { to { --kl-p: 100; } }
+.kl-intro-logo { animation: kl-intro-logo 1.2s var(--ease-spring) both; }
+@keyframes kl-intro-logo { from { opacity: 0; transform: scale(0.4) rotate(-18deg); filter: blur(10px); } }
+.kl-intro-letter { display: inline-block; animation: kl-letter 700ms var(--ease-out) both; animation-delay: calc(var(--i) * 70ms + 250ms); }
+@keyframes kl-letter { from { opacity: 0; transform: translateY(0.6em) rotate(8deg); filter: blur(8px); } }
+.kl-intro-step { opacity: 0.25; animation: kl-step 300ms var(--ease-out) both; animation-delay: calc(var(--i) * 420ms + 200ms); }
+@keyframes kl-step { to { opacity: 1; } }
+.kl-intro-bar { transform-origin: left; animation: kl-grow 1.95s cubic-bezier(0.65, 0, 0.2, 1) both; }
+
+/* ---------- Hero ---------- */
+.kl-split > span { display: inline-block; animation: kl-letter 900ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + var(--d, 0ms)); }
+/* A gradient word rises as one piece: background-clip:text skips animated inline-block children. */
+.kl-split-word { animation: kl-letter 1000ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + var(--d, 0ms)); }
+:root:not([data-intro-seen]) :is(.kl-split > span, .kl-split-word) { --d: 2300ms; }
+.kl-shine { background: linear-gradient(100deg, #ffd9a8 0%, #f0a24f 30%, #fff3e0 45%, #f0a24f 60%, #ff8f6b 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: kl-shine 5s linear infinite; }
+@keyframes kl-shine { from { background-position: 120% 0; } to { background-position: -130% 0; } }
+.kl-tilt { transform: perspective(1400px) rotateY(calc(var(--cx, 0) * -7deg)) rotateX(calc(var(--cy, 0) * 5deg)); transition: transform 600ms var(--ease-out); transform-style: preserve-3d; }
+@keyframes kl-scroll-cue { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
+.kl-scroll-cue { animation: kl-scroll-cue 2.2s var(--ease-in-out) infinite; }
+
+/* ---------- Marquees ---------- */
+.kl-outline { color: transparent; -webkit-text-stroke: 1.2px rgb(248 239 226 / 0.35); }
+@keyframes kl-marquee-rev { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+.kl-marquee-rev { animation: kl-marquee-rev 46s linear infinite; }
+.kl-marquee-fast { animation-duration: 30s; }
+
+/* Big numbers: shown as-is by default; counted up where scroll timelines exist. */
+.kl-countup::before { content: attr(data-n); }
+
+/* ---------- Showreel grows to full size as it scrolls in ---------- */
+@keyframes kl-reel-in { from { transform: scale(0.82); border-radius: 48px; filter: brightness(0.55); } to { transform: scale(1); border-radius: 24px; filter: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .kl-reel { animation: kl-reel-in linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    /* Big numbers count up as they enter. */
+    .kl-countup { counter-reset: n var(--kl-n); animation: kl-countup linear both; animation-timeline: view(); animation-range: entry 10% cover 40%; }
+    .kl-countup::before { content: counter(n); }
+    /* The day timeline draws its line as you scroll. */
+    .kl-day-line { animation: kl-day-line linear both; animation-timeline: view(); animation-range: cover 0% cover 80%; transform-origin: top; }
+  }
+}
+@property --kl-n { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@keyframes kl-countup { from { --kl-n: 0; } to { --kl-n: var(--to); } }
+@keyframes kl-day-line { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+
+/* ---------- Pets on stage ---------- */
+.kl-stage-light { background: radial-gradient(60% 70% at 50% 100%, rgb(240 162 79 / 0.28), transparent 70%), radial-gradient(30% 40% at 20% 20%, rgb(185 164 255 / 0.18), transparent 70%), radial-gradient(30% 40% at 80% 15%, rgb(255 143 107 / 0.16), transparent 70%); }
+@keyframes kl-spot-sweep { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
+.kl-spot-beam { transform-origin: top center; animation: kl-spot-sweep 7s var(--ease-in-out) infinite; }
+.kl-crew-pet { transition: transform 500ms var(--ease-spring); }
+.kl-crew-pet:hover { transform: translateY(-14px) scale(1.08); }
+
+/* Numbered section header line that draws in. */
+@keyframes kl-rule { from { transform: scaleX(0); } }
+.kl-rule { transform-origin: left; animation: kl-rule 1.2s var(--ease-out) both; }
+@media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) { .kl-rule { animation-timeline: view(); animation-range: entry 0% entry 100%; } } }
+
+/* A card with a moving lit border. */
+@property --kl-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.kl-glow-border { position: relative; }
+.kl-glow-border::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--kl-a), transparent 0deg, rgb(240 162 79 / 0.9) 60deg, transparent 120deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: kl-spin 6s linear infinite; opacity: 0.8; }
+@keyframes kl-spin { to { --kl-a: 360deg; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .kl-intro { display: none; }
+  .kl-split > span, .kl-split-word, .kl-shine, .kl-scroll-cue, .kl-marquee-rev, .kl-spot-beam, .kl-glow-border::after, .kl-rule, .kl-reel, .kl-day-line { animation: none !important; }
+  .kl-tilt { transform: none; }
+  .kl-cursor { display: none; }
+}
+
+/* ---------- Admin console (mission control) ---------- */
+.kl-panel { position: relative; background: linear-gradient(180deg, rgb(255 240 220 / 0.045), rgb(255 240 220 / 0.015)), #100d0b; border: 1px solid rgb(255 240 220 / 0.08); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 20px 40px -30px rgb(0 0 0 / 0.8); transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out); }
+.kl-panel:hover { border-color: rgb(240 162 79 / 0.22); }
+.kl-admin-grid { background-image: linear-gradient(rgb(255 236 210 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 236 210 / 0.05) 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(ellipse 70% 90% at 50% 0%, #000 25%, transparent 75%); animation: kl-grid-pan 14s linear infinite; }
+@keyframes kl-grid-pan { to { background-position: 0 48px, 48px 0; } }
+.kl-admin-in { animation: kl-admin-in 700ms var(--ease-out) both; }
+@keyframes kl-admin-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+.kl-draw { stroke-dasharray: 1; animation: kl-draw 1600ms var(--ease-out) both 200ms; }
+@keyframes kl-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.kl-fade-in { animation: kl-fade 1200ms var(--ease-out) both 500ms; }
+@keyframes kl-fade { from { opacity: 0; } }
+.kl-ring { animation: kl-ring 1600ms var(--ease-out) both 250ms; }
+@keyframes kl-ring { from { stroke-dashoffset: var(--c); } }
+.kl-live-dot { animation: kl-pulse 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes kl-pulse { 50% { opacity: 0.45; transform: scale(1.6); } }
+.kl-bar-grow { transform-origin: bottom; animation: kl-bar 900ms var(--ease-out) both; }
+@keyframes kl-bar { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .kl-admin-grid, .kl-admin-in, .kl-draw, .kl-fade-in, .kl-ring, .kl-live-dot, .kl-bar-grow { animation: none !important; }
+}
+.kl-grow-x { transform-origin: left; animation: kl-grow-x 900ms var(--ease-out) both; }
+@keyframes kl-grow-x { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .kl-grow-x { animation: none !important; } }
