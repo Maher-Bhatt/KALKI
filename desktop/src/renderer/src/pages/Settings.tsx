@@ -1822,6 +1822,10 @@ export function SettingsPage() {
                 <button type="button" onClick={() => void kalki().tour?.start()}
                   className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">Show me around again</button>
               </Row>
+              <Row title="App tour" hint="About a minute: KALKI opens every page in turn, says what it's for and what to try, and your pet acts it out.">
+                <button type="button" onClick={() => window.dispatchEvent(new Event('kalki:app-tour'))}
+                  className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">Take the app tour</button>
+              </Row>
               <Row title="Clipboard history" hint="The notch keeps your last 10 copied texts so you can copy them again. Kept in memory only, never saved or synced, and cleared when you quit. Copies that password managers mark as private are skipped.">
                 <Toggle label="Clipboard history" on={prefs.clipboardHistory !== false}
                   onChange={(v) => void setPref({ clipboardHistory: v }, v ? 'Clipboard history on' : 'Clipboard history off and cleared')} />
