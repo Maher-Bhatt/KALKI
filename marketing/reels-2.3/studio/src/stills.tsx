@@ -121,3 +121,32 @@ export function Hero({ cta }: { cta: 'web' | 'store' }) {
     </AbsoluteFill>
   )
 }
+
+/** Microsoft Store logo art: 2:3 poster, 1:1 box art, 16:9 super hero art (no text; the Store overlays its own). */
+export function StoreArt({ kind }: { kind: 'poster' | 'box' | 'hero' }) {
+  const { u, w, h } = useLayout()
+  if (kind === 'hero') {
+    return (
+      <AbsoluteFill>
+        <Cover dir="scene-synthwave" blur={22 * u} dim={0.25} />
+        <Pet id="fox-dance" size={h * 0.5} x={w * 0.3} y={h * 0.42} />
+        <Pet id="bolt-dance" size={h * 0.62} x={w * 0.5} y={h * 0.4} />
+        <Pet id="bunny-dance" size={h * 0.5} x={w * 0.7} y={h * 0.42} />
+      </AbsoluteFill>
+    )
+  }
+  const poster = kind === 'poster'
+  return (
+    <AbsoluteFill>
+      <Cover dir={poster ? 'scene-aurora' : 'scene-golden'} blur={16 * u} dim={0.42} />
+      <div style={{ position: 'absolute', left: 0, right: 0, top: poster ? h * 0.07 : h * 0.1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 26 * u }}>
+        <BrandMark size={(poster ? 210 : 250) * u} />
+        <div style={{ fontFamily: DISPLAY, fontSize: (poster ? 210 : 190) * u, lineHeight: 0.9, color: INK, letterSpacing: 2 * u }}>KALKI</div>
+        {poster && <div style={{ fontFamily: DISPLAY, fontSize: 92 * u, color: INK, textTransform: 'uppercase' }}>Your desktop, <Sun>alive.</Sun></div>}
+      </div>
+      {poster
+        ? <Pet id="bolt-dance" size={w * 0.95} x={w / 2} y={h * 0.72} />
+        : <Pet id="bolt-dance" size={w * 0.42} x={w / 2} y={h * 0.79} />}
+    </AbsoluteFill>
+  )
+}
