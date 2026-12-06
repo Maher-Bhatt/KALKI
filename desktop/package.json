@@ -11,7 +11,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "test": "node --test tests/rageLockLogic.test.ts tests/voiceAndHotkey.test.ts tests/overlayHitTest.test.ts tests/clipLogic.test.ts tests/shelfLogic.test.ts tests/fixits.test.ts tests/petDragLogic.test.ts tests/appScene.test.ts tests/deckLayout.test.ts tests/entitlement.test.ts tests/theme.test.ts tests/pets.test.ts",
+    "test": "node --test tests/rageLockLogic.test.ts tests/voiceAndHotkey.test.ts tests/overlayHitTest.test.ts tests/clipLogic.test.ts tests/shelfLogic.test.ts tests/fixits.test.ts tests/petDragLogic.test.ts tests/appScene.test.ts tests/deckLayout.test.ts tests/entitlement.test.ts tests/theme.test.ts tests/pets.test.ts tests/planReminderLogic.test.ts",
     "pack:win": "electron-vite build && electron-builder --win --x64 --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "petlab": "vite --config petlab/vite.config.mjs"
