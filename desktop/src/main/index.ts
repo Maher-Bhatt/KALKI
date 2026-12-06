@@ -792,6 +792,7 @@ function dockPet(): void {
   const pet = windows.pet
   if (pet && !pet.isDestroyed()) {
     pet.setIgnoreMouseEvents(true, { forward: true })
+    hitState.pet.catching = false // keep the hit test in step with the window
     pet.hide()
   }
   applyPrefs(updatePrefs({ petDocked: true }))
@@ -823,7 +824,12 @@ function inDockZone(c: { x: number; y: number }): boolean {
 
 function trackCursorPetDrag(offX: number, offY: number, fromNotch = false): void {
   const pet = windows.pet
-  if (!pet || pet.isDestroyed() || !hotkeyAvailable()) return
+  if (!pet || pet.isDestroyed()) return
+  if (!hotkeyAvailable()) {
+    // The pet window already handed its drag over; tell it the drag is over, or it waits forever.
+    pet.webContents.send('pet:carry', { carrying: false, vx: 0 })
+    return
+  }
   // One drag at a time: a new one used to leave the old loop running, glued to the cursor.
   endPetDrag?.()
   draggingPet = true
@@ -1528,6 +1534,21 @@ function watchOverlayHits(): void {
   const watched = new WeakSet<BrowserWindow>()
   let geometry = 0
   const bump = (): void => { geometry++ }
+  // Self-heal. The loop below only calls setIgnoreMouseEvents when it thinks the answer
+  // changed, so if Windows and KALKI ever disagree (after sleep, a display or DPI change, or a
+  // path that toggled click-through directly) a notch or pet stayed click-through until KALKI
+  // was restarted. Re-apply the real state every 2 s and on wake; the next tick re-measures.
+  const reassert = (): void => {
+    bump()
+    for (const kind of kinds) {
+      const win = windows[kind]
+      if (win && !win.isDestroyed() && win.isVisible()) win.setIgnoreMouseEvents(!hitState[kind].catching, { forward: true })
+    }
+  }
+  setInterval(reassert, 2000).unref()
+  powerMonitor.on('resume', reassert)
+  powerMonitor.on('unlock-screen', reassert)
+  screen.on('display-metrics-changed', reassert)
   let lastSig = ''
   let lastPoll = 0
   setInterval(() => {
