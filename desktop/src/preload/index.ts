@@ -145,6 +145,7 @@ const kalki = {
     get: () => ipcRenderer.invoke('kalki:updates:get'),
     check: () => ipcRenderer.invoke('kalki:updates:check'),
     install: () => ipcRenderer.invoke('kalki:updates:install'),
+    dismissWhatsNew: () => ipcRenderer.invoke('kalki:updates:dismissWhatsNew'),
     onChange: (fn: Listener<unknown>) => subscribe('kalki:updates', fn),
   },
   diagnostics: {

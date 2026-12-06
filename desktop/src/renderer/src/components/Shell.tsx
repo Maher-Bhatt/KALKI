@@ -19,7 +19,7 @@ import { Bolt } from '@/pet/Bolt'
 import { usePlan, usePlanSync } from '@/lib/plan'
 import { SceneBackdrop } from '@/components/SceneBackdrop'
 import { effectiveScene } from '../../../shared/theme'
-import { AppTour, AppTourInvite } from './AppTour'
+import { AppTour, AppTourInvite, WhatsNew } from './AppTour'
 import { shouldOfferTour } from '@/lib/appTour'
 
 export type Page =
@@ -254,6 +254,13 @@ export function Shell({
     <div className="kl-shell relative isolate flex h-full bg-inset">
       <SceneBackdrop scene={scene} />
       {tour === 'on' && <AppTour onPage={onPage} onClose={() => setTour('off')} />}
+      {tour === 'off' && update?.whatsNew && (
+        <WhatsNew
+          version={update.whatsNew.version}
+          notes={update.whatsNew.notes}
+          onClose={() => { void kalki().updates?.dismissWhatsNew?.().then(setUpdate) }}
+        />
+      )}
       {tour === 'invite' && (
         <AppTourInvite
           onStart={() => { play('tick'); setTour('on') }}

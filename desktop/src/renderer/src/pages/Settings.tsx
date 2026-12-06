@@ -2541,7 +2541,7 @@ export function SettingsPage() {
             <Group title="Updates & Diagnostics">
               <Row
                 title={`KALKI Desktop${updates?.currentVersion ? ` v${updates.currentVersion}` : ''}`}
-                hint={updates?.detail || 'Checks GitHub Releases automatically when packaged.'}
+                hint={updates?.detail || 'KALKI checks for updates on its own, downloads them in the background and installs on restart.'}
               >
                 <div className="flex items-center gap-2">
                   {updates?.phase === 'downloaded' ? (
@@ -2559,6 +2559,19 @@ export function SettingsPage() {
                   )}
                 </div>
               </Row>
+              {(updates?.phase === 'downloading' || updates?.phase === 'available') && (
+                <div className="px-1 pb-2" role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={updates.progress ?? 0}>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+                    <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${Math.max(3, updates.progress ?? 0)}%` }} />
+                  </div>
+                </div>
+              )}
+              {!!updates?.notes && updates.availableVersion && updates.phase !== 'up-to-date' && (
+                <details className="px-1 pb-3 text-[12.5px] text-t2">
+                  <summary className="cursor-pointer text-mut hover:text-text">What's new in KALKI {updates.availableVersion}</summary>
+                  <p className="m-0 mt-2 whitespace-pre-line leading-relaxed">{updates.notes}</p>
+                </details>
+              )}
               <Row
                 title="Share redacted crash reports (opt-in)"
                 hint="Usernames, paths, emails, and API tokens are scrubbed before saving locally or uploading when enabled."
