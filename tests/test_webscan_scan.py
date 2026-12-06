@@ -110,3 +110,13 @@ def test_speech_says_the_grade():
                                       "counts": {"MEDIUM": 2}, "findings": [
                                           {"severity": "MEDIUM", "title": "Missing Content-Security-Policy"}]}, "Sir")
     assert "gets a C" in s and "Missing Content-Security-Policy" in s
+
+
+def test_firewall_challenge_is_reported_not_graded():
+    def req(url, method="GET", timeout=6, headers=None):
+        return (403, {"X-Vercel-Mitigated": "challenge"}, "<title>Vercel Security Checkpoint</title>", url)
+    with mock.patch.object(webscan, "_request", side_effect=req):
+        r = webscan.scan("example.com")
+    assert r["blocked"] == "Vercel's firewall" and "grade" not in r
+    assert "bot check" in webscan.summarize_for_speech(r, "Sir")
+    assert webscan.firewall_challenge(200, {}, "<html>hello</html>") == ""

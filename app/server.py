@@ -3656,8 +3656,9 @@ def _handle_local_core(text):
         # so the voice says only the summary while the HUD shows every finding.
         report_txt = ""
         try:
-            with open(result["report_path"], "r", encoding="utf-8") as fh:
-                report_txt = fh.read()
+            if result.get("report_path"):
+                with open(result["report_path"], "r", encoding="utf-8") as fh:
+                    report_txt = fh.read()
         except OSError as e:
             log(f"couldn't read the scan report: {e}")
         if report_txt:

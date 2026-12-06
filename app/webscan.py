@@ -649,6 +649,28 @@ def categorize(title: str) -> str:
     return "Other"
 
 
+def firewall_challenge(status: int, headers: Dict[str, str], body: str) -> str:
+    """The name of the bot wall that answered instead of the site, or ''. Grading a challenge
+    page would report the firewall's headers as the site's."""
+    h = {k.lower(): str(v).lower() for k, v in (headers or {}).items()}
+    text = (body or "")[:6000]
+    if h.get("x-vercel-mitigated") in ("challenge", "deny") or "Vercel Security Checkpoint" in text:
+        return "Vercel's firewall"
+    if h.get("cf-mitigated") == "challenge" or (status in (403, 429, 503) and (
+            "Just a moment..." in text or "Attention Required! | Cloudflare" in text or "cf-chl-" in text)):
+        return "Cloudflare"
+    if status in (403, 429, 503):
+        if "Incapsula incident" in text or "_Incapsula_Resource" in text:
+            return "Imperva"
+        if "Sucuri WebSite Firewall" in text:
+            return "Sucuri"
+        if "Access Denied" in text and "akamai" in (text.lower() + h.get("server", "")):
+            return "Akamai"
+        if "DDoS-Guard" in text:
+            return "DDoS-Guard"
+    return ""
+
+
 # ── orchestration ────────────────────────────────────────────
 def scan(url, active=True):
     target = _norm_url(url)
@@ -671,7 +693,17 @@ def scan(url, active=True):
         except Exception as e2:
             return {"target": url, "error": f"unreachable: {e2}", "findings": []}
 
+    # Follow a redirect to the real host (example.com -> www.example.com) so every check hits it.
+    host = urllib.parse.urlparse(final).hostname or host
     base = f"{scheme}://{host}"
+
+    wall = firewall_challenge(status, headers, body)
+    if wall:
+        return {"target": base, "host": host, "findings": [], "counts": {}, "blocked": wall,
+                "error": (f"{host} is behind {wall}, which stopped the scan with a bot check. "
+                          f"That protects the site, but I can't see past it from outside. To scan it, "
+                          f"allow-list this PC's IP in the firewall for a few minutes, or scan the "
+                          f"origin server directly.")}
 
     if scheme == "https":
         findings += check_tls(host)
@@ -933,6 +965,8 @@ def _write_report(host, base, findings, counts, info, source_path=None, score=No
 
 def summarize_for_speech(result, title="Sir"):
     """Short spoken summary; the full detail lives in the report file."""
+    if result.get("blocked"):
+        return f"{result['error']}"
     if result.get("error"):
         return f"I couldn't reach {result['target']}, {title}. {result['error']}"
     counts = result.get("counts", {})

@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/adminAuth";
 import { grantBilling, parseGrant, revokeGift } from "@/lib/billing/grant";
 import { readBilling, writeBilling } from "@/lib/billing/razorpay";
+import { refuseCrossSite } from "@/lib/sameOrigin";
 
 /**
  * Give a user a plan for free (POST {plan, months}) or take a gift back (DELETE). Admin only.
@@ -29,6 +30,8 @@ async function current(id: string) {
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const crossSite = refuseCrossSite(request);
+  if (crossSite) return crossSite;
   const g = await guard(context);
   if ("error" in g) return g.error;
   let body: unknown;
@@ -48,7 +51,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   return Response.json({ ok: true, plan: r.billing.plan, until: r.billing.until }, { headers: NO_STORE });
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const crossSite = refuseCrossSite(request);
+  if (crossSite) return crossSite;
   const g = await guard(context);
   if ("error" in g) return g.error;
   const c = await current(g.id);
