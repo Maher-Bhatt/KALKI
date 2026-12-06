@@ -118,7 +118,7 @@ def _header_findings(headers: Dict[str, str], scheme: str) -> List[Dict[str, str
     h = {k.lower(): v for k, v in (headers or {}).items()}
     checks = {
         "strict-transport-security": (
-            "HIGH", "Missing HSTS header",
+            "MEDIUM", "Missing HSTS header",
             "No HSTS — connection can be downgraded.",
             "Add Strict-Transport-Security: max-age=31536000; includeSubDomains"
         ),
@@ -139,8 +139,12 @@ def _header_findings(headers: Dict[str, str], scheme: str) -> List[Dict[str, str
     for key, f in checks.items():
         if key == "strict-transport-security" and scheme != "https":
             continue
+        if key == "x-frame-options" and "frame-ancestors" in h.get("content-security-policy", "").lower():
+            continue
         if key not in h:
             out.append(webscan._finding(*f))
+    out += webscan.check_hsts_quality(h.get("strict-transport-security", ""))
+    out += webscan.check_csp_quality(h.get("content-security-policy", ""))
             
     server = h.get("server", "")
     if server and re.search(r"\d", server):
@@ -200,6 +204,15 @@ def deep_scan(url: str, timeout_ms: int = 25000) -> Dict[str, Any]:
 
             main_headers = main_resp.headers
             final_url = page.url
+            try:
+                wall = webscan.firewall_challenge(main_resp.status, main_headers, page.content())
+            except Exception:
+                wall = ""
+            if wall:
+                browser.close()
+                return {"target": url, "host": host, "findings": [], "blocked": wall,
+                        "error": (f"{host} is behind {wall}, which answered with a bot check, so I couldn't "
+                                  f"see the real site. Allow-list this PC's IP for a few minutes to scan it.")}
             try:
                 page.wait_for_timeout(1500)   # catch late XHRs
             except Exception:
@@ -277,6 +290,11 @@ def deep_scan(url: str, timeout_ms: int = 25000) -> Dict[str, Any]:
     except Exception:
         pass
         
+    # Outdated libraries and third-party scripts without integrity hashes, from the rendered page
+    findings += webscan.check_frontend(f"{scheme}://{host}", html)
+    findings += library_banners(resources)
+    findings += source_map_findings(resources)
+
     # Console security warnings
     sec = [m for m in console_msgs if re.search(r"csp|mixed content|cors|blocked|insecure|refused", m, re.I)]
     if sec:
@@ -299,11 +317,71 @@ def deep_scan(url: str, timeout_ms: int = 25000) -> Dict[str, Any]:
     for f in uniq:
         counts[f["severity"]] = counts.get(f["severity"], 0) + 1
 
-    report = _write_report(host, final_url, uniq, counts, files_dir, len(resources))
+    for f in uniq:
+        f["category"] = webscan.categorize(f["title"])
+    score, grade = webscan.score_findings(uniq)
+    report = _write_report(host, final_url, uniq, counts, files_dir, len(resources), score, grade)
     return {
         "target": final_url, "host": host, "findings": uniq, "counts": counts,
-        "report_path": report, "files_dir": files_dir, "resource_count": len(resources)
+        "report_path": report, "files_dir": files_dir, "resource_count": len(resources),
+        "score": score, "grade": grade,
     }
+
+
+# Version banners libraries put at the top of their files: (name, regex, first fixed version, issue)
+_BANNERS = (
+    ("jQuery", r"jQuery (?:JavaScript Library )?v(\d+)\.(\d+)\.(\d+)", (3, 5, 0), "XSS in htmlPrefilter (CVE-2020-11022)"),
+    ("jQuery UI", r"jQuery UI - v(\d+)\.(\d+)\.(\d+)", (1, 13, 2), "XSS in several widgets (CVE-2021-41184)"),
+    ("Bootstrap", r"Bootstrap v(\d+)\.(\d+)\.(\d+)", (3, 4, 1), "XSS in data attributes (CVE-2019-8331)"),
+    ("AngularJS", r"AngularJS v(1)\.(\d+)\.(\d+)", (1, 8, 3), "end-of-life, sandbox escapes"),
+    ("Lodash", r"lodash(?:\.js)? (?:<https://lodash\.com/> )?.{0,40}?(\d+)\.(\d+)\.(\d+)", (4, 17, 21), "prototype pollution (CVE-2021-23337)"),
+    ("Moment.js", r"moment\.js\s*(?:\n.*?)?version\s*:\s*(\d+)\.(\d+)\.(\d+)", (2, 29, 4), "ReDoS (CVE-2022-31129)"),
+    ("Handlebars", r"handlebars v(\d+)\.(\d+)\.(\d+)", (4, 7, 7), "prototype pollution and RCE (CVE-2021-23369)"),
+)
+
+
+def library_banners(resources: List[Tuple[str, str, int, str]]) -> List[Dict[str, str]]:
+    """Known-vulnerable library versions, read from the banner comment of each loaded script."""
+    out, seen = [], set()
+    for ru, ct, st, body in resources:
+        head = (body or "")[:1500]
+        for name, pat, fixed, why in _BANNERS:
+            if name in seen:
+                continue
+            m = re.search(pat, head, re.I)
+            if not m:
+                continue
+            ver = tuple(int(g) for g in m.groups()[:3])
+            if ver < fixed:
+                seen.add(name)
+                out.append(webscan._finding("MEDIUM", f"Outdated {name} {'.'.join(map(str, ver))}",
+                                            f"Loaded from {ru.split('?')[0][-80:]}. Known issue: {why}.",
+                                            f"Upgrade {name} to {'.'.join(map(str, fixed))} or later."))
+    return out
+
+
+def source_map_findings(resources: List[Tuple[str, str, int, str]]) -> List[Dict[str, str]]:
+    """Source maps that are actually downloadable publish the original, unminified code."""
+    maps = []
+    for ru, ct, st, body in resources:
+        if ru.split("?")[0].endswith(".map") and st == 200 and '"sources"' in (body or "")[:4000]:
+            maps.append(ru)
+            continue
+        m = re.search(r"//[#@]\s*sourceMappingURL=([^\s'\"]+\.map)\s*$", (body or "")[-400:], re.M)
+        if m and len(maps) < 3 and "javascript" in ct:
+            url = urllib.parse.urljoin(ru, m.group(1))
+            try:
+                status, _, mb, _ = webscan._request(url, timeout=5)
+            except Exception:
+                continue
+            if status == 200 and '"sources"' in mb[:4000]:
+                maps.append(url)
+    if not maps:
+        return []
+    return [webscan._finding("LOW", "Source maps are public",
+                             f"{len(maps)} source map(s) can be downloaded, which hands out the original code "
+                             f"(comments, file layout, sometimes secrets): {maps[0][-90:]}",
+                             "Don't upload .map files to production, or block *.map at the server.")]
 
 
 def _save_files(host: str, url: str, html: str, resources: List[Tuple[str, str, int, str]], ls: str, ss: str, cookies: List[Dict[str, Any]], console_msgs: List[str]) -> Optional[str]:
@@ -336,37 +414,21 @@ def _save_files(host: str, url: str, html: str, resources: List[Tuple[str, str, 
         return None
 
 
-def _write_report(host: str, url: str, findings: List[Dict[str, str]], counts: Dict[str, int], files_dir: Optional[str], res_count: int) -> str:
-    """Generate a text report summarizing the deep scan findings."""
+def _write_report(host: str, url: str, findings: List[Dict[str, str]], counts: Dict[str, int], files_dir: Optional[str], res_count: int,
+                  score: Optional[int] = None, grade: Optional[str] = None) -> str:
+    """The deep-scan report: the same graded layout as the website scanner, plus what was captured."""
     os.makedirs(SCANS_DIR, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     path = os.path.join(SCANS_DIR, f"{_slug(url)}_{ts}_deepscan.txt")
-    
-    lines = [
-        "=" * 66,
-        "KALKI DEEP SCAN (DevTools-level) REPORT",
-        f"Target : {url}",
-        f"Time   : {datetime.now().isoformat(timespec='seconds')}",
-        f"Files  : {res_count} loaded resources captured -> {files_dir}",
-        "Note   : Authorized, non-destructive. Loaded + read, not attacked.",
-        "=" * 66
-    ]
-    
-    summary = ", ".join(f"{counts[s]} {s}" for s in sorted(counts, key=lambda k: webscan.SEV_ORDER.get(k, 9))) or "no issues found"
-    lines.append(f"SUMMARY: {summary}")
-    lines.append("")
-    if not findings:
-        lines.append("No issues detected by the checks performed.")
-        
-    for i, f in enumerate(findings, 1):
-        lines.append(f"[{i}] {f['severity']}  —  {f['title']}")
-        lines.append(f"     What : {f['detail']}")
-        if f.get("fix"):
-            lines.append(f"     Fix  : {f['fix']}")
-        lines.append("")
-        
+    text = webscan.render_report(url, findings, counts, [], None, score, grade, active=False)
+    text = text.replace("KALKI WEBSITE SECURITY REPORT", "KALKI DEEP SCAN REPORT (loaded in a real browser)", 1)
+    text = re.sub(r"(?m)^Checks  : .*$",
+                  f"Checks  : {res_count} loaded files and the rendered page: secrets, browser storage, cookies, "
+                  f"headers, outdated libraries, source maps, forms, console warnings", text, count=1)
+    if files_dir:
+        text = text.replace("=" * 64 + "\nFound", f"Files   : saved to {files_dir}\n" + "=" * 64 + "\nFound", 1)
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines))
+        fh.write(text)
     return path
 
 
@@ -392,9 +454,17 @@ def summarize(result: Dict[str, Any], title: str = "Sir") -> str:
         return (f"Deep scan complete, {title}. I inspected {rc} loaded files on "
                 f"{result['host']} and flagged nothing. Full report saved.")
                 
-    parts = [f"{counts[s]} {s.lower()}" for s in sorted(counts, key=lambda k: webscan.SEV_ORDER.get(k, 9))]
+    if result.get("blocked"):
+        return str(result.get("error"))
+    real = [f for f in findings if f.get("severity") != "INFO"]
+    graded = f" It gets a {result['grade']}, {result.get('score')} out of 100." if result.get("grade") else ""
+    if not real:
+        return (f"Deep scan done, {title}. I read {rc} loaded files on {result['host']}.{graded} "
+                f"Nothing serious turned up. Full report saved.")
+    findings = real
+    parts = [f"{counts[s]} {s.lower()}" for s in sorted(counts, key=lambda k: webscan.SEV_ORDER.get(k, 9)) if s != "INFO"]
     top = findings[0]
     
     return (f"Deep scan complete, {title}. Inspected {rc} loaded files on "
-            f"{result['host']}. Found {', '.join(parts)}. Top issue: {top['title']}. "
+            f"{result['host']}.{graded} Found {', '.join(parts)}. Fix this first: {top['title']}. "
             f"Full report and all the source files are saved.")
