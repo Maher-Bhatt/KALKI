@@ -5,6 +5,7 @@ import { currentAccount } from "@/lib/account";
 import { invoiceFor, razorpayConfig, toPaymentRow } from "@/lib/billing/razorpay";
 import { planLine, receiptNumberFor } from "@/lib/billing/receiptStore";
 import { ReceiptDocument } from "../../../ReceiptDocument";
+import { PIXEL_STEP_SM, pixelFont } from "../../../pixelBilling";
 import { SignInPrompt } from "../../SignInPrompt";
 import { PrintButton } from "./PrintButton";
 
@@ -37,8 +38,12 @@ async function Receipt({ params }: { params: Promise<{ id: string }> }) {
         <Link href="/account/invoices" className="text-sm text-neutral-400 hover:text-white">← Invoices</Link>
         <div className="flex gap-2">
           <PrintButton />
-          <a href={`/api/account/receipts/${inv.id}/pdf`} className="rounded-xl bg-[#f0a24f] px-4 py-2 text-sm font-semibold text-[#111218] transition hover:bg-[#f5b86a]">
-            Download PDF
+          <a
+            href={`/api/account/receipts/${inv.id}/pdf`}
+            className={`${pixelFont.className} bg-[#f97316] px-4 py-2 text-[12px] tracking-[0.08em] text-[#09090b] transition hover:bg-[#fb923c]`}
+            style={{ clipPath: PIXEL_STEP_SM }}
+          >
+            DOWNLOAD PDF
           </a>
         </div>
       </div>

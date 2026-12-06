@@ -3,12 +3,12 @@ import sys
 import hashlib
 import uuid
 
-try:
-    import sentry_sdk
-    import posthog
-    TELEMETRY_AVAILABLE = True
-except ImportError:
-    TELEMETRY_AVAILABLE = False
+import importlib.util
+
+# sentry_sdk and posthog are imported only when a DSN / key is actually configured: importing
+# them up front cost about 8 seconds of every engine start, even with telemetry off.
+TELEMETRY_AVAILABLE = (importlib.util.find_spec("sentry_sdk") is not None
+                       and importlib.util.find_spec("posthog") is not None)
 
 _posthog_client = None
 _anon_id = None
@@ -51,6 +51,7 @@ def init_telemetry(config):
     sentry_dsn = getattr(config, "SENTRY_DSN", None)
     if sentry_dsn and not sentry_dsn.startswith("PASTE_"):
         try:
+            import sentry_sdk
             sentry_sdk.init(
                 dsn=sentry_dsn,
                 traces_sample_rate=0.2,
@@ -70,6 +71,7 @@ def init_telemetry(config):
     
     if posthog_key and not posthog_key.startswith("PASTE_"):
         try:
+            import posthog
             _posthog_client = posthog.Posthog(posthog_key, host=posthog_host)
             log_event_anonymous("app_started", {
                 "version": getattr(config, "CURRENT_VERSION", "v1.0.17"),

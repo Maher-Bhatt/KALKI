@@ -3,6 +3,7 @@
  * recent alerts from /api/alerts/list with inline Ack, Dismiss, and "All alerts ->" link.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, ArrowRight, Bell, Check, Mail, ShieldAlert, X } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
@@ -45,6 +46,7 @@ export function NotificationsPopover() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const wrapRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
     if (!ready) return
@@ -73,7 +75,8 @@ export function NotificationsPopover() {
       if (ev.type === 'alert') void refresh()
     })
     const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
+      const t = e.target as Node
+      if (wrapRef.current && !wrapRef.current.contains(t) && !panelRef.current?.contains(t)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
@@ -151,11 +154,14 @@ export function NotificationsPopover() {
         )}
       </button>
 
-      {open && (
+      {/* Rendered on <body>: inside the sidebar, its frosted glass made this panel position and
+          clip against the sidebar, so it was cut off and the chat header drew over it. */}
+      {open && createPortal(
         <div
+          ref={panelRef}
           role="dialog"
           aria-label="Notifications"
-          className="kl-popover-in surface-popover fixed left-[56px] top-[50px] z-40 w-[350px] overflow-hidden rounded-2xl"
+          className="kl-popover-in surface-popover no-drag fixed left-[56px] top-[50px] z-[80] w-[350px] max-w-[calc(100vw-72px)] overflow-hidden rounded-2xl"
         >
           <div className="rule-b flex items-center justify-between gap-2 px-4 py-2.5">
             <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-t2">
@@ -287,7 +293,8 @@ export function NotificationsPopover() {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

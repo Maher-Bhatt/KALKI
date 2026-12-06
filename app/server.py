@@ -9273,6 +9273,7 @@ def main():
     use_legacy = os.environ.get("KALKI_LEGACY_HTTP") == "1"
     server = None
     bound_sock = None
+    web_app = None
     if use_legacy:
         # Fallback mode: stdlib ThreadingHTTPServer
         for attempt in range(8):
@@ -9295,6 +9296,12 @@ def main():
                     sys.exit(1)
     else:
         bound_sock = _bind_server_socket(config.PORT)
+        # Build the web layer now, before the background threads below start (media and beat
+        # watchers, voice warm-up, ...). Built after them, FastAPI's route setup competed with
+        # them for the CPU and took ~6 s instead of ~1 s, with the app on "Starting engine".
+        import uvicorn  # noqa: F401
+        import api_app
+        web_app = api_app.create_app()
 
     print(f"KALKI server online -> http://localhost:{config.PORT}")
 
@@ -9310,14 +9317,46 @@ def main():
     except Exception as e:
         log(f"config drift check failed: {e}")
 
-    # Start auto-updater daemon
-    try:
-        import core.updater as updater
-        def _on_update(version):
-            log(f"Update available: {version}")
-        updater.start_update_daemon(APP_ROOT, _on_update)
-    except Exception as e:
-        print(f"Failed to start auto-updater: {e}")
+    # Optional services (updater, telemetry, Telegram, vision memory, cloud sync, screen time)
+    # start on a background thread once the engine is answering. Run one after another before
+    # serving, their imports kept the app on "Starting engine" for 10+ seconds.
+    def _start_optional_services():
+        try:
+            import core.updater as updater
+
+            def _on_update(version):
+                log(f"Update available: {version}")
+            updater.start_update_daemon(APP_ROOT, _on_update)
+        except Exception as e:
+            print(f"Failed to start auto-updater: {e}")
+        try:
+            from core import telemetry
+            telemetry.init_telemetry(config)
+        except Exception as e:
+            log(f"Failed to init telemetry: {e}")
+        try:
+            import core.productivity
+            if getattr(config, "SCREEN_TIME_ENABLED", None) is None and core.productivity.is_enabled():
+                # Tracking from before screen time had a switch: save that it's on, so it stays on.
+                routes_settings.save_settings({"SCREEN_TIME_ENABLED": True})
+            core.productivity.start_tracking()
+        except Exception as e:
+            log(f"Failed to start productivity tracker: {e}")
+        try:
+            import core.telegram_mod
+            core.telegram_mod.start_telegram_bot()
+        except Exception as e:
+            log(f"Failed to start telegram bot: {e}")
+        try:
+            import core.vision_memory
+            core.vision_memory.start_vision_memory()
+        except Exception as e:
+            log(f"Failed to start vision memory: {e}")
+        try:
+            from core import cloud_sync
+            cloud_sync.init_cloud_sync(config)
+        except Exception as e:
+            log(f"Failed to init cloud sync: {e}")
 
     # When running as Electron sidecar, Electron's Shell owns startup greeting & briefing speech
     # cleanly in one place so Python pygame.mixer never talks over WebAudio at boot.
@@ -9735,12 +9774,6 @@ def main():
             
     threading.Thread(target=fetch_groq_models, daemon=True).start()
 
-    try:
-        from core import telemetry
-        telemetry.init_telemetry(config)
-    except Exception as e:
-        log(f"Failed to init telemetry: {e}")
-
     def _resolve_location_after_startup():
         """Resolve optional GPS/IP location without delaying the local UI."""
         try:
@@ -9760,32 +9793,11 @@ def main():
     # render with the configured/fallback location until this finishes.
     threading.Thread(target=_resolve_location_after_startup, daemon=True).start()
 
-    try:
-        import core.productivity
-        if getattr(config, "SCREEN_TIME_ENABLED", None) is None and core.productivity.is_enabled():
-            # Tracking from before screen time had a switch: save that it's on, so it stays on.
-            routes_settings.save_settings({"SCREEN_TIME_ENABLED": True})
-        core.productivity.start_tracking()
-    except Exception as e:
-        log(f"Failed to start productivity tracker: {e}")
-        
-    try:
-        import core.telegram_mod
-        core.telegram_mod.start_telegram_bot()
-    except Exception as e:
-        log(f"Failed to start telegram bot: {e}")
-
-    try:
-        import core.vision_memory
-        core.vision_memory.start_vision_memory()
-    except Exception as e:
-        log(f"Failed to start vision memory: {e}")
-
-    try:
-        from core import cloud_sync
-        cloud_sync.init_cloud_sync(config)
-    except Exception as e:
-        log(f"Failed to init cloud sync: {e}")
+    # A few seconds later, so the engine is answering the app first.
+    _optional = threading.Timer(4.0, _start_optional_services)
+    _optional.daemon = True
+    _optional.name = "kalki-optional-services"
+    _optional.start()
 
     def _detect_hardware_after_startup():
         """Populate hardware telemetry without blocking the HTTP listener."""
@@ -9830,7 +9842,7 @@ def main():
             import uvicorn
             import api_app
             uv_cfg = uvicorn.Config(
-                api_app.create_app(),
+                web_app if web_app is not None else api_app.create_app(),
                 host="127.0.0.1",
                 port=config.PORT,
                 log_level="warning",
@@ -9843,6 +9855,7 @@ def main():
     except KeyboardInterrupt:
         print("Shutting down KALKI server.")
     finally:
+        _optional.cancel()
         events.stop()
         if bound_sock is not None:
             try:
@@ -9851,4 +9864,8 @@ def main():
                 log(f"socket close error: {exc}")
 
 if __name__ == "__main__":
+    # api_app does `import server`. Run as a script (and in the packaged KALKI_Server.exe) this
+    # module is __main__, so that import ran all of server.py a second time: about 6 s of every
+    # start, and the web routes worked on a second copy of KALKI's state. Point it at this one.
+    sys.modules.setdefault("server", sys.modules[__name__])
     main()

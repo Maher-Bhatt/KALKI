@@ -52,3 +52,22 @@ test("text outside WinAnsi is replaced, and wrapping respects the width", () => 
   }
   assert.ok(clip("a-very-long-email-address@example.com", 60, 10, "regular").endsWith("..."));
 });
+
+test("pixel font measures text widths and emits square glyph blocks", async () => {
+  const { pixelSquares, pixelWidth } = await import("../lib/billing/pixelFont.ts");
+  assert.ok(pixelWidth("KALKI", 2) > 0);
+  assert.equal(pixelWidth(" ", 2), 6);
+  const squares = pixelSquares("INR 1,499.00", 10, 20, 2);
+  assert.ok(squares.length > 30);
+  assert.ok(squares.every(([x, y, s]) => x >= 10 && y >= 20 && s === 2));
+});
+
+test("pixel SVG receipt preview renders dark card frame, stepped blocks and totals", async () => {
+  const { receiptPreviewSvg } = await import("../lib/billing/receipt.ts");
+  const svg = receiptPreviewSvg(doc);
+  assert.ok(svg.startsWith("<svg "));
+  assert.ok(svg.includes("rgb(9 9 11)") || svg.includes("rgb(5 5 7)"));
+  assert.ok(svg.includes("rgb(249 115 22)"));
+  assert.ok(svg.includes("KAL-2026-00012"));
+  assert.ok(svg.includes("INR 1,499.00"));
+});

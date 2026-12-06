@@ -1,5 +1,11 @@
 # KALKI Change History
 
+## 2.4.1 (2026-12-06)
+
+- **Faster engine startup & reliable cold start:** Lazy-loaded telemetry SDKs, avoided double-importing `server.py` under FastAPI, deferred optional startup services behind the HTTP listener, and kept Electron waiting patiently (up to 4 minutes with late-start recovery) when Windows Defender scans a newly installed build.
+- **Smooth onboarding & alerts popover:** Onboarding queues setup answers while the engine boots instead of failing, and the alerts bell popover renders in a body portal so the sidebar's frosted glass never clips it.
+- **Pixel billing & receipts (`web/`):** Redesigned downloadable PDF receipts and web receipt/invoice views in the near-black `#09090b` + orange `#f97316` stepped pixel card theme (`pixelFont.ts`, `ReceiptDocument.tsx`, `/account/invoices`), and resolved real customer name and plan on admin receipts.
+
 ## 2.4.0 (2026-12-06)
 
 - **Music by app:** say "play X on YouTube, Spotify or Apple Music" and KALKI uses that app instead of its own player.

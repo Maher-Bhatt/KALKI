@@ -1,18 +1,17 @@
-import { Silkscreen } from "next/font/google";
 import type { AccountView } from "@/lib/account";
 import { longDate, money, PLAN_NAME } from "@/lib/account";
 import type { SubscriptionSummary } from "@/lib/billing/core";
 import { Logo } from "../../Logo";
+import { PIXEL_STEP, PIXEL_STEP_SM, PIXEL_SURFACE_STYLE, pixelFont } from "../../pixelBilling";
 
 /**
  * The plan as a pixel-art card: KALKI's own mark (its orange pixel cross), stepped pixel
  * corners, a block meter for the current period and every billing fact in its own tile.
  * Server-rendered; the only motion is a slow glow, off under reduced motion.
  */
-const pixel = Silkscreen({ weight: ["400", "700"], subsets: ["latin"], display: "swap" });
-
-const STEP = "polygon(0 8px, 8px 8px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px))";
-const STEP_SM = "polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px))";
+const pixel = pixelFont;
+const STEP = PIXEL_STEP;
+const STEP_SM = PIXEL_STEP_SM;
 const DAY = 86_400_000;
 const BLOCKS = 24;
 
@@ -60,12 +59,7 @@ export function PixelPlanCard({ a, s, now }: { a: AccountView; s: SubscriptionSu
       <div aria-hidden="true" className="absolute -inset-[2px] bg-[#f97316] opacity-90" style={{ clipPath: STEP }} />
       <div
         className="relative overflow-hidden bg-[#09090b] px-6 py-7 sm:px-8"
-        style={{
-          clipPath: STEP,
-          backgroundImage:
-            "radial-gradient(rgb(249 115 22 / 0.10) 1px, transparent 1px), repeating-linear-gradient(0deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px)",
-          backgroundSize: "6px 6px, auto",
-        }}
+        style={PIXEL_SURFACE_STYLE}
       >
         <div aria-hidden="true" className="kl-pixel-glow pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-[#f97316]/20 blur-3xl" />
 
