@@ -128,48 +128,32 @@ function playBlobFallback(
   let finished = false
   let pulse: ReturnType<typeof setInterval> | null = null
   let watchdog: ReturnType<typeof setTimeout> | null = null
+  let resolveDone: () => void
   const cleanup = () => {
     if (finished) return
     finished = true
-    if (pulse) { clearInterval(pulse); pulse = null }
-    if (watchdog) { clearTimeout(watchdog); watchdog = null }
-    onLevel(0)
+    if (pulse) clearInterval(pulse)
+    if (watchdog) clearTimeout(watchdog)
+    el.pause()
+    el.removeAttribute('src')
+    el.load()
     URL.revokeObjectURL(url)
+    onLevel(0)
+    resolveDone()
   }
   const done = new Promise<void>((resolve) => {
-    const finish = () => { cleanup(); resolve() }
-    el.onended = finish
-    el.onerror = finish
-    watchdog = setTimeout(finish, 30_000)
+    resolveDone = resolve
+    el.onended = cleanup
+    el.onerror = cleanup
+    watchdog = setTimeout(cleanup, 30_000)
     pulse = setInterval(() => onLevel(el.paused ? 0 : 0.32), 70)
-    void el.play().catch(finish)
+    void el.play().catch(cleanup)
   })
-  return {
-    done,
-    stop: () => {
-      cleanup()
-      try { el.pause(); el.src = '' } catch { /* ignore */ }
-    },
-  }
+  return { done, stop: cleanup }
 }
 
-let sharedCtx: AudioContext | null = null
-let sharedDeviceId = ''
-
-async function getSharedSpeechContext(opts: SpeechOptions): Promise<AudioContext> {
+async function openSpeechContext(opts: SpeechOptions): Promise<AudioContext> {
   const wantId = opts.outputDeviceId ?? ''
-  if (sharedCtx && sharedCtx.state !== 'closed' && sharedDeviceId === wantId) {
-    if (sharedCtx.state === 'suspended') {
-      await sharedCtx.resume().catch(() => undefined)
-      if (sharedCtx.state === 'suspended') {
-        throw new Error('Audio playback requires clicking or pressing a key first.')
-      }
-    }
-    return sharedCtx
-  }
-  if (sharedCtx && sharedCtx.state !== 'closed') {
-    void sharedCtx.close().catch(() => undefined)
-  }
   const ctx = new AudioContext()
   if (wantId && 'setSinkId' in ctx) {
     try {
@@ -185,8 +169,6 @@ async function getSharedSpeechContext(opts: SpeechOptions): Promise<AudioContext
       throw new Error('Audio playback requires clicking or pressing a key first.')
     }
   }
-  sharedCtx = ctx
-  sharedDeviceId = wantId
   return ctx
 }
 
@@ -280,9 +262,9 @@ function playBufferOnContext(
 
   const data = new Float32Array(analyser.fftSize)
   let raf = 0
-  let stopped = false
   let finished = false
   let watchdog: ReturnType<typeof setTimeout> | null = null
+  let resolveDone: () => void
   const meter = () => {
     analyser.getFloatTimeDomainData(data)
     let sum = 0
@@ -290,49 +272,36 @@ function playBufferOnContext(
     onLevel(Math.min(1, Math.sqrt(sum / data.length) * 4.5))
     raf = requestAnimationFrame(meter)
   }
-
+  const complete = () => {
+    if (finished) return
+    finished = true
+    if (watchdog) clearTimeout(watchdog)
+    cancelAnimationFrame(raf)
+    source.disconnect()
+    analyser.disconnect()
+    if (closeCtxOnEnd) void ctx.close().catch(() => undefined)
+    onLevel(0)
+    resolveDone()
+  }
   const done = new Promise<void>((resolve) => {
-    const complete = () => {
-      if (finished) return
-      finished = true
-      if (watchdog) {
-        clearTimeout(watchdog)
-        watchdog = null
-      }
-      cancelAnimationFrame(raf)
-      onLevel(0)
-      if (closeCtxOnEnd && !stopped) void ctx.close().catch(() => undefined)
-      resolve()
-    }
+    resolveDone = resolve
     source.onended = complete
     const rate = source.playbackRate.value || 1
     const guardMs = Math.max(4500, Math.ceil(((buffer.duration || 3) / rate) * 1000) + 3000)
     watchdog = setTimeout(complete, guardMs)
   })
-
   try {
     source.start()
+    meter()
   } catch {
-    finished = true
-    if (watchdog) clearTimeout(watchdog)
-    onLevel(0)
-    return { done: Promise.resolve(), stop: () => {} }
+    complete()
   }
-  meter()
   return {
     done,
     stop: () => {
-      if (stopped) return
-      stopped = true
-      finished = true
-      if (watchdog) {
-        clearTimeout(watchdog)
-        watchdog = null
-      }
-      cancelAnimationFrame(raf)
-      onLevel(0)
+      if (finished) return
       try { source.stop() } catch { /* ended */ }
-      if (closeCtxOnEnd) void ctx.close().catch(() => undefined)
+      complete()
     },
   }
 }
@@ -366,8 +335,14 @@ export function createSpeechQueue(
   let pauseResolve: (() => void) | null = null
 
   const getCtx = (): Promise<AudioContext | null> => {
-    ctxPromise ??= getSharedSpeechContext(opts).catch(() => null)
+    ctxPromise ??= openSpeechContext(opts).catch(() => null)
     return ctxPromise
+  }
+
+  const closeContext = (): void => {
+    // This queue owns the output stream. Leaving it running while idle can hold multipoint audio.
+    void ctxPromise?.then((ctx) => ctx?.close()).catch(() => undefined)
+    ctxPromise = null
   }
 
   const waitInterSentencePause = (): Promise<void> => {
@@ -436,6 +411,11 @@ export function createSpeechQueue(
       if (!clean) return
       const bufPromise = getCtx()
         .then((ctx) => (stopped ? null : fetchDecodedSpeech(ctx, clean)))
+        .then((decoded) => {
+          if (!stopped) return decoded
+          if (decoded?.kind === 'blob') URL.revokeObjectURL(decoded.url)
+          return null
+        })
         .catch((err) => {
           opts.onError?.(err instanceof Error ? err.message : 'Speech playback unavailable.')
           return null
@@ -450,6 +430,7 @@ export function createSpeechQueue(
         if (pumpPromise) await pumpPromise
         else await new Promise<void>((r) => { notifyPump = r })
       }
+      closeContext()
     },
     stop() {
       if (stopped) return
@@ -463,6 +444,7 @@ export function createSpeechQueue(
       pauseResolve?.()
       currentPlayback?.stop()
       currentPlayback = null
+      closeContext()
       onLevel(0)
       notifyPump?.()
     },
@@ -482,14 +464,15 @@ export async function speak(
   if (!clean) return null
   soloPlayback?.stop()
   soloPlayback = null
-  const ctx = await getSharedSpeechContext(opts).catch(() => null)
+  const ctx = await openSpeechContext(opts).catch(() => null)
   const decoded = await fetchDecodedSpeech(ctx, clean).catch((err) => {
     opts.onError?.(err instanceof Error ? err.message : 'Speech synthesis failed.')
     return null
   })
+  if (decoded?.kind !== 'buffer') void ctx?.close().catch(() => undefined)
   if (!decoded) return null
   const pb = decoded.kind === 'buffer' && ctx
-    ? playBufferOnContext(ctx, decoded.buffer, onLevel, opts, false)
+    ? playBufferOnContext(ctx, decoded.buffer, onLevel, opts, true)
     : playBlobFallback(decoded.kind === 'blob' ? decoded.url : '', onLevel, opts)
   soloPlayback = pb
   void pb.done.finally(() => {

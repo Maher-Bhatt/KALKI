@@ -1,5 +1,10 @@
 # KALKI Change History
 
+## 2.3.1 (2026-12-05)
+
+- Fixed notch hit-testing when the companion is disabled, when the notch is transparent in hover mode, and when a companion overlaps the notch.
+- Hold-to-talk releases the microphone as soon as recording ends. Spoken replies release the audio output when they finish or are stopped, improving handoff to phones on multipoint headsets.
+
 ## 2.3.0 (2026-12-05)
 
 **Pets, Scenes & Notch**

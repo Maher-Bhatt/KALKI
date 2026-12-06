@@ -36,7 +36,7 @@ export function setQuietMode(quiet: boolean): void {
 function audio(): AudioContext {
   if (!ctx || ctx.state === 'closed') ctx = new AudioContext({ latencyHint: 'interactive' })
   if (closeTimer) clearTimeout(closeTimer)
-  closeTimer = setTimeout(() => { ctx?.close(); ctx = null }, 6000)
+  closeTimer = setTimeout(() => { void ctx?.close().catch(() => undefined); ctx = null }, 1500)
   return ctx
 }
 

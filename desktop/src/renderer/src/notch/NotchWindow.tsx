@@ -515,7 +515,8 @@ export function NotchWindow() {
     k.prefs.get().then((p) => { prefsRef.current = p; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offPrefs = k.prefs.onChange((p) => { prefsRef.current = p; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offVoice = k.voice.onState(setVoice)
-    const offHits = trackOverlayHits()
+    const offCursor = k.notch.onCursorInside((inside) => { if (inside) enter(); else leave() })
+    const offHits = trackOverlayHits(true)
     const offGuide = k.guide?.onState(setGuide) ?? (() => {})
     void k.guide?.getState().then((g) => { if (g) setGuide(g) })
     const offPreview = k.notch.onPreview(({ open: wantOpen, tab: wantTab }) => {
@@ -614,7 +615,7 @@ export function NotchWindow() {
       if (burstTimer.current) clearTimeout(burstTimer.current)
       burstTimer.current = setTimeout(() => setBurst(null), 4500)
     })
-    return () => { offPrefs(); offVoice(); offHits(); offGuide(); offPreview(); offEvents() }
+    return () => { offPrefs(); offVoice(); offCursor(); offHits(); offGuide(); offPreview(); offEvents() }
   }, [])
 
   useEffect(() => {
@@ -637,8 +638,6 @@ export function NotchWindow() {
       return
     }
     void kalki().clipboard?.read().then((txt) => setClipText(String(txt || '').trim())).catch(() => undefined)
-    return kalki().notch.onCursorOut(() => leave())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   useEffect(() => {
@@ -920,9 +919,6 @@ export function NotchWindow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lyricKey])
 
-  useEffect(() => {
-    kalki().notch.open(open ? { open: true, width: PANEL.width, height: openHeight } : { open: false })
-  }, [open, openHeight])
   const mediaSrcLow = (media?.source || '').toLowerCase()
   const artTint = useArtTint(media?.thumbnail, mediaSrcLow)
   const mediaSrcClass = showMediaPill && !open && media?.mediaKind === 'cinema' ? 'is-cinema' : ''
@@ -1336,13 +1332,13 @@ export function NotchWindow() {
         style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
           {themeScene && !prefs?.lowEndMode && (
-            <div className={`notch-scene ${open ? 'is-open' : ''}`} aria-hidden="true">
+            <div className={`notch-scene ${open ? 'is-open' : ''}`} aria-hidden="true" inert>
               <SceneArt scene={themeScene} className="size-full" />
             </div>
           )}
           <span className="notch-light" aria-hidden="true" />
           {/* At rest */}
-          <div aria-hidden={open} className={`notch-face absolute inset-0 flex items-center justify-center gap-1.5 px-2.5 ${open ? 'is-hidden' : ''}`}>
+          <div aria-hidden={open} inert={open} className={`notch-face absolute inset-0 flex items-center justify-center gap-1.5 px-2.5 ${open ? 'is-hidden' : ''}`}>
             {/* Keyed by state so each change re-runs the blur-morph entrance. */}
             <div key={restKind} className="notch-morph flex w-full min-w-0 items-center justify-center gap-1.5">
             {showRibbon ? (

@@ -157,6 +157,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **v2.3.1:** Native cursor presence and resize-tracked hit rectangles drive notch hover and closing, including when the companion is disabled. The notch takes pointer input ahead of an overlapping companion while active pet drags keep mouse capture. The scene and hidden face are inert. Hold-to-talk releases the mic immediately and speech playback closes its output at the end of a reply or on stop. Desktop and sidecar versions are 2.3.1, with MSIX identity 2.3.1.0.
+
+- **KALKI 2.3 launch media:** [Campaign pack](../marketing/launch-2.3/README.md) includes Instagram Story, Reel and carousel assets, Microsoft Store listing art and trailer, and a LinkedIn launch image and demo. The cinematic Reel and Store trailer cut voice, notch, Planner, five appearances and animated pet poses to an original 115 BPM score. Instagram also has a silent export for in-app audio. Captures use the v2.3 desktop renderer in its local preview with sample data.
+
 - **v2.3.0 (2026-12-05, branch `feat/v2.3-pets-billing`, merged to main and released):** includes the `feat/v2.2-site` redesign.
   - **Pet outfits:** `PetOutfit {hoodie, goggles, watch, kicks}` in `shared/pets.ts` (`HOODIE_COLORS`, `defaultOutfit`, `outfitOf`, `cleanOutfit`); drawn in `Bolt.tsx` through `OutfitCtx` (`Hoodie`, `Sleeve`, `Watch`, `Sneaker`, `Goggles`). `outfit` undefined = species default, null = bare. Picker: `OutfitPicker` in `PetRoster.tsx`. Preview: petlab `?outfits`.
   - **Pop out fix:** releasing a pulled pet inside the dock zone re-docked it at once. `trackCursorPetDrag(..., fromNotch)` tracks `leftDock`; pure `dropAction()` in `petDragLogic.ts` decides dock / popOut / stay (tested).
@@ -546,7 +550,11 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-- **Owner:** install 2.3.0, check outfits, Pop out, scenes and the scene notch; submit `KALKI-2.3.0-win-x64.msix` (`2.3.0.0`) to the Store; deploy the site and open `/account/invoices` with a paid account.
+- **2.3.1 Windows QA:** Verify notch hover, toolbar and tiles with the companion off, then repeat with a live scene and an overlapping companion. Check chat input, drag and click-through outside the notch. Test the Bluetooth headset paired to both PC and phone, with push-to-talk selected, before and after a voice reply.
+
+- **KALKI launch media:** Capture the installed Windows build for the final Store submission, including a live hold-to-talk turn and desktop notch and pet interactions, then refresh the preview assets as needed.
+
+- **Owner:** install 2.3.1, check outfits, Pop out, scenes and the scene notch; submit `KALKI-2.3.1-win-x64.msix` (`2.3.1.0`) to the Store; deploy the site and open `/account/invoices` with a paid account.
 - **Private repo plan (needs owner approval, storage costs money):** electron-updater reads GitHub releases, so a private repo breaks auto-update for direct installs. First host installers + `latest.yml` on R2 or Vercel Blob, switch `publish` to `provider: generic`, ship that in a release from the still-public repo, add an admin "Publish release" page (direct-to-storage uploads; Vercel's body limit is ~4.5 MB) that also drives the Download button; only then make the repo private. Store installs are unaffected.
 
 - **Owner QA of 2.2.0, then release:** install `desktop/dist/KALKI-2.2.0-win-x64.exe`, test voice with Andrew, Ava and Neerja (first words within ~2 s, every sentence spoken, "Hey KALKI" several times in a row), the new scenes, the notch colours and music pill, the Plan page. On the owner's go: merge `feat/v2.2-voice`, push, publish the GitHub release, submit the MSIX to the Store. Sign the installers (Azure Trusted Signing) so Smart App Control stops blocking them.

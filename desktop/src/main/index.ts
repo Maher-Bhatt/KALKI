@@ -474,6 +474,11 @@ function createNotch(): BrowserWindow {
   })
   win.once('ready-to-show', () => { if (prefs().notchMode !== 'off') win.showInactive() })
   win.on('blur', () => { win.setFocusable(false) })
+  win.on('show', () => updateNotchAndPetHits())
+  win.on('hide', () => {
+    win.webContents.send('notch:cursorInside', false)
+    updateNotchAndPetHits()
+  })
   win.on('closed', () => { delete windows.notch })
   load(win, 'notch')
   return win
@@ -1015,7 +1020,11 @@ function applyPrefs(p: Prefs): void {
   const notch = windows.notch
   const asideForFullscreen = fullscreenAside && p.onboarded
   if (notch && !notch.isDestroyed()) {
-    notch.setBounds(notchBounds())
+    const bounds = notch.getBounds()
+    const target = notchBounds()
+    if (bounds.x !== target.x || bounds.y !== target.y || bounds.width !== target.width || bounds.height !== target.height) {
+      notch.setBounds(target)
+    }
     notch.setContentProtection(Boolean(p.notchContentProtected))
     if (p.notchMode === 'off' || asideForFullscreen) notch.hide()
     else if (!notch.isVisible()) notch.showInactive()
@@ -1275,11 +1284,16 @@ function registerIpc(): void {
       .map(([x, y, w, h]) => ({ x, y, width: w, height: h }))
     // Apply the new shape immediately; waiting for the next poll loses fast clicks
     // while the notch is expanding, especially in low-end mode.
-    updateOverlayHit(kind)
+    if (kind === 'glitch') updateOverlayHit(kind)
+    else updateNotchAndPetHits()
   })
   ipcMain.on('overlay:lock', (event, on: unknown) => {
     const kind = windowOf(event.sender)
-    if (kind === 'notch' || kind === 'pet' || kind === 'glitch') hitState[kind].locked = !!on
+    if (kind === 'notch' || kind === 'pet' || kind === 'glitch') {
+      hitState[kind].locked = !!on
+      if (kind === 'glitch') updateOverlayHit(kind)
+      else updateNotchAndPetHits()
+    }
   })
   // Typing in an overlay needs focus; it's handed back as soon as the field loses it.
   ipcMain.on('overlay:focus', (event, want: unknown) => {
@@ -1292,39 +1306,6 @@ function registerIpc(): void {
     } else {
       win.setFocusable(false)
     }
-  })
-
-  // The notch panel closes when the cursor leaves it. A click-through window doesn't always
-  // hear the mouse go, so while it's open the cursor is checked here.
-  let notchWatch: ReturnType<typeof setInterval> | null = null
-  let notchOpenBounds = { width: NOTCH.width, height: NOTCH.height }
-  ipcMain.on('notch:open', (_e, payload: unknown, maybeBounds?: unknown) => {
-    if (notchWatch) clearInterval(notchWatch)
-    notchWatch = null
-    const isObj = Boolean(payload && typeof payload === 'object')
-    const wantOpen = isObj ? Boolean((payload as { open?: unknown }).open) : Boolean(payload)
-    if (!wantOpen) return
-    const boundsObj = isObj ? (payload as { width?: unknown; height?: unknown }) : (maybeBounds && typeof maybeBounds === 'object' ? (maybeBounds as { width?: unknown; height?: unknown }) : {})
-    const rawW = Number(boundsObj.width)
-    const rawH = Number(boundsObj.height)
-    notchOpenBounds = {
-      width: Number.isFinite(rawW) && rawW > 0 ? Math.min(NOTCH.width, Math.max(80, Math.round(rawW))) : NOTCH.width,
-      height: Number.isFinite(rawH) && rawH > 0 ? Math.min(NOTCH.height, Math.max(24, Math.round(rawH))) : NOTCH.height,
-    }
-    notchWatch = setInterval(() => {
-      const notch = windows.notch
-      if (!notch || notch.isDestroyed()) return
-      const p = screen.getCursorScreenPoint()
-      const b = notch.getBounds()
-      const watchW = Math.min(b.width, notchOpenBounds.width)
-      const watchH = Math.min(b.height, notchOpenBounds.height)
-      const leftOffset = prefs().notchPositionMode === 'desktop'
-        ? Math.max(0, b.width - watchW - 8)
-        : Math.round((b.width - watchW) / 2)
-      const left = b.x + leftOffset
-      const right = left + watchW
-      if (p.x < left || p.x > right || p.y > b.y + watchH) send('notch', 'notch:cursorOut')
-    }, 200)
   })
 
   // Pet movement.
@@ -1497,18 +1478,32 @@ const hitState: Record<'notch' | 'pet' | 'glitch', { rects: Electron.Rectangle[]
 }
 
 /** 25 times a second: does the cursor sit on an interactive overlay region? Only then take the mouse. */
-function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch', cursor = screen.getCursorScreenPoint()): void {
+function updateOverlayHit(kind: 'notch' | 'pet' | 'glitch', cursor = screen.getCursorScreenPoint(), blocked = false): boolean {
   const win = windows[kind]
-  if (!win || win.isDestroyed()) return
+  if (!win || win.isDestroyed()) return false
   const state = hitState[kind]
   const b = win.getBounds()
-  const catching = win.isVisible() && (state.locked || overlayContains(
+  const catching = !blocked && win.isVisible() && (state.locked || overlayContains(
     state.rects, cursor.x - b.x, cursor.y - b.y, win.webContents.getZoomFactor(),
   ))
   if (catching !== state.catching) {
     win.setIgnoreMouseEvents(!catching, { forward: true })
     state.catching = catching
   }
+  return catching
+}
+
+function updateNotchAndPetHits(cursor = screen.getCursorScreenPoint()): void {
+  // The pet can be above the notch in the Windows z-order after undocking or wandering.
+  // Give the notch its own clicks while preserving the pet's mouse-up during a drag.
+  const pet = windows.pet
+  const petDragging = hitState.pet.locked && !!pet && !pet.isDestroyed() && pet.isVisible()
+  const wasInside = hitState.notch.catching
+  const notchCatching = updateOverlayHit('notch', cursor, petDragging)
+  updateOverlayHit('pet', cursor, notchCatching)
+  // A fully transparent Windows window may never receive mouseenter, even when
+  // mouse events are enabled. Drive hover mode and closing from the same hit test.
+  if (notchCatching !== wasInside) send('notch', 'notch:cursorInside', notchCatching)
 }
 
 function watchOverlayHits(): void {
@@ -1546,7 +1541,8 @@ function watchOverlayHits(): void {
     if (sig === lastSig && rects.every((r, i) => r === lastRects[i])) return
     lastSig = sig
     lastRects = rects
-    for (const kind of kinds) updateOverlayHit(kind, cursor)
+    updateNotchAndPetHits(cursor)
+    updateOverlayHit('glitch', cursor)
   }, 40)
   let lastRects: unknown[] = []
 }

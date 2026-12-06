@@ -109,3 +109,11 @@ desktop/out/
 /app/models/piper/
 /audit-test-results.txt
 /audit-focused-results.txt
+
+# Marketing renders and frame captures stay on disk (hundreds of MB); source, scripts and READMEs are tracked.
+marketing/*-2.3/captures/
+marketing/*-2.3/**/*.mp4
+marketing/*-2.3/**/*.mov
+marketing/*-2.3/*.zip
+marketing/*-2.3/*.pptx
+marketing/reels-2.3/studio/out/
