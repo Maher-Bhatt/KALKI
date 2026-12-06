@@ -1644,9 +1644,10 @@ async function boot(): Promise<void> {
   onAccountChange(onAccount)
   onAccountChange(planReminderOnAccount)
   void sidecar.start()
-  void initAccount()
+  // Started by the sign-in link itself: restore the saved account first, so its slower
+  // network check can't overwrite the sign-in the link is finishing.
   const coldLink = deepLinkIn(process.argv)
-  if (coldLink) void handleDeepLink(coldLink)
+  void initAccount().finally(() => { if (coldLink) void handleDeepLink(coldLink) })
   startHotkey({ down: () => dispatchPtt(true), up: () => dispatchPtt(false) })
   applyPrefs(prefs())
   watchIdle()

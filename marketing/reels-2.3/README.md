@@ -91,6 +91,13 @@ away and the pet naps.
 | microsoft-store | `trailer-2-pov.mp4`, `trailer-3-vibe.mp4`, `trailer-4-day.mp4` (1920×1080) |
 | linkedin | `video-2-pov.mp4`, `video-3-vibe.mp4`, `video-4-day.mp4` (1080×1350, 4:5 takes more of the feed) |
 
+**Covers:** `instagram/reel-N-*-cover.png`, `linkedin/video-N-*-cover.png` and
+`microsoft-store/trailer-N-*-thumbnail.png` for each new video.
+
+**Microsoft Store art and screenshots:** `microsoft-store/poster-art-2x3.png`, `box-art-1x1.png`,
+`super-hero-art-16x9.png` (no text, as the Store requires), `app-tile-icon-300.png` and the text-free
+`store-screenshots-clean/`. Everything to change on the Store listing is in `MICROSOFT_STORE_UPDATE.md`.
+
 **Stories:** share each reel to your Story and add a link sticker to getkalki.xyz. `story.mp4` from the first
 kit is still the 15 s Story cut.
 

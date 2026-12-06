@@ -4,7 +4,7 @@
  * - Supports App Launch, URL, Music, Focus, Volume, Speech, Delay, and Discord/Telegram Posts
  * - Duplicate routine, recent execution logs, and Trigger Schedule Manager backed by SQLite
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AppWindow, ArrowDown, ArrowUp, Clock, Copy, Globe, Layers, Megaphone, MessageSquare,
   Music2, Play, Plus, Sparkles, Timer, Trash2, Volume2,
@@ -186,15 +186,33 @@ export function RoutinesPage() {
     void load()
   }, [load])
 
+  // A routine that is already on isn't run again (its apps would open twice). A second
+  // click on Run within 10 seconds restarts it on purpose.
+  const rerunArm = useRef<{ mode: string; until: number } | null>(null)
+  const runningNow = useRef<Set<string>>(new Set())
   const runRoutine = async (mode: string) => {
+    if (runningNow.current.has(mode)) return
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; result?: string; error?: string; persistError?: string }>('/api/workflow', { mode })
-    if (!r.ok || r.data?.ok === false) {
-      setErrorMsg(r.data?.error || 'Could not run routine')
-    } else if (r.data?.persistError) {
-      setErrorMsg(r.data.persistError)
-    } else {
-      flash(r.data?.result || `Started ${mode}`)
+    const arm = rerunArm.current
+    const force = !!arm && arm.mode === mode && Date.now() < arm.until
+    rerunArm.current = null
+    runningNow.current.add(mode)
+    try {
+      const r = await kalki().post<{ ok?: boolean; result?: string; message?: string; error?: string; persistError?: string; alreadyOn?: boolean; alreadyRunning?: boolean }>('/api/workflow', { mode, force })
+      if (!r.ok || r.data?.ok === false) {
+        setErrorMsg(r.data?.error || 'Could not run routine')
+      } else if (r.data?.alreadyOn) {
+        rerunArm.current = { mode, until: Date.now() + 10_000 }
+        flash(`${mode} is already on. Click Run again to restart it.`)
+      } else if (r.data?.alreadyRunning) {
+        flash(`${mode} is already starting.`)
+      } else if (r.data?.persistError) {
+        setErrorMsg(r.data.persistError)
+      } else {
+        flash(r.data?.result || r.data?.message || `Started ${mode}`)
+      }
+    } finally {
+      runningNow.current.delete(mode)
     }
     void load()
   }

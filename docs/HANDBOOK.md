@@ -157,11 +157,18 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
-- **Site 2.4 motion redesign (2026-12-06, branch `feat/site-2.4-motion` off main `b095b50`, not merged or deployed):**
+- **Site 2.4 motion redesign (2026-12-06, branch `feat/site-2.4-motion`, merged to main and deployed after the 2.4.0 release):**
   - **Motion system** (`web/app/globals.css` "2.4 motion system"): Anton display type (`.kl-display`), a once-per-session intro (`app/fx/Intro.tsx`, sessionStorage `kl-intro`, skippable), letter-rise headlines (`HomeArt.Split`; gradient words rise whole via `.kl-split-word` because `background-clip:text` skips animated inline-block children), a scroll progress bar, cursor glow, film grain, marquees, count-ups, an ember/orbit canvas (`app/fx/Embers.tsx`), and a real showreel (`app/fx/Reel.tsx`, `public/reel/`). Everything stops for reduced motion.
   - **Reveals fixed:** the old scroll-scrubbed reveal left cards near the page bottom stuck blurred. `[data-reveal]` now plays once from an IntersectionObserver in `MotionRoot` (started after load, so no hydration mismatch); content is visible without JS.
   - **Home page** (`app/page.tsx`): full-height hero, showreel, real counts (12 scenes, 6 pets, 13 palettes, 12 notch tiles), "New in 2.4" (music by app, link check, pet tour, updates), "A day with KALKI" timeline, dancing crew (`public/art/dance/*.webp`). Stale "New in 2.2" labels removed from features and pricing; features lists the 2.4 items.
   - **Admin "mission control":** live header and clock, sliding tab pill, KPI tiles with count-up and sparklines, a free-to-paid ring, chart draw-in. Chart colours now come from the brand (`app/admin/series.ts`: Pro gold, Ultra violet, sage, coral, warm grey). This also fixes a live bug: `SERIES` lived in a `"use client"` module, so server pages got no colours (the plan share bar was invisible). `/admin/preview` draws the overview with sample data in development only (404 in production).
+- **2.4.0 release (2026-12-06, main):**
+  - **Sign-in hand-back:** `microsoft_store/AppxManifest.xml` declares `kalki://` (`uap3:Protocol`, `Parameters="%1"`); before this, Store installs could sign in on the site but the browser had no app to return to. `registerProtocol` skips the useless runtime registration under `process.windowsStore`. The pending sign-in (state + verifier) is kept DPAPI-encrypted in `signin-pending.bin`, so a restart between "Sign in" and the hand-back still finishes. A cold start from the link restores the saved account first, then redeems the code.
+  - **Routine guard:** `workflows.run_mode` won't run a routine twice at once (`alreadyRunning`) or again while it's on (`alreadyOn`: it ran last and one of its apps is open, or with no apps, within 15 min); `force=True` reruns (voice: "restart …" / "… again"; API: `force`; Routines page: a second Run within 10 s). `open_app` skips apps already running. Tests: `tests/test_routine_guard.py`.
+  - **Notch:** `trackOverlayHits` reports a growing shape at its target size (`data-hit-anchor`), so edge buttons work mid-animation; the notch only folds when the main process also says the cursor left (`cursorInsideRef`). Animations: no blur on the open panel or tab content, softer `--spring-open` / `--spring-pop`, `contain: layout style` on the shell.
+  - Deep scan and the attack-surface brief are graded like the website scanner (`deepscan.py`, `cybertools.render_attack_surface`). Builds go to `desktop/dist/<version>/`.
+  - Verified: Python suite, desktop 73/73 + typecheck, web 31/31 + tsc. Not verified by hand: Store sign-in on an installed MSIX, notch feel in the installed build.
+
 - **v2.4 fixes (2026-12-06, branch `feat/v2.4-fixes` off main `e79102d`, merged to main):**
   - **Music by app:** "play X on YouTube / Spotify / Apple Music" goes to that app (`commands_media.play_target`, `_play_on`); YouTube opens the video (or says it opened a search), Spotify uses the API when connected, else the Spotify app's search. The `play_music` tool takes an `app`. Tests: `tests/test_music_targets.py`.
   - **Voice:** Savage mode swears when the user escalates (`_SAVAGE_ESCALATE`; slurs, threats and self-harm stay off). `_variety_block` names the last few reply openers so replies stop sounding the same. Language list: one English, plus Hindi, Spanish, French, German, Japanese (Hinglish folds into English).
@@ -571,10 +578,9 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-- **Site 2.4 review:** owner checks `feat/site-2.4-motion` (`npm --prefix web run dev`, then `/` and `/admin/preview`), merges it after the 2.4 release is published (the site says 2.4), and deploys. Then give docs, FAQ, about, legal and account pages the same display type and motion.
-- **Owner:** check Vercel > Firewall. Every request from the dev PC to getkalki.xyz (including `/api/billing/razorpay/webhook` and `/api/desktop/*`) got a `x-vercel-mitigated: challenge` 403 on 2026-12-06. If Attack Challenge Mode or a bot rule is on for everyone, add bypass rules for those paths or Razorpay webhooks and the desktop app fail.
+- **Site 2.4 review:** merged and deployed after the 2.4.0 release. Next: give docs, FAQ, about, legal and account pages the same display type and motion.
+- **Owner:** submit the 2.4.0 MSIX to the Store (it fixes Store sign-in), then sign in from an installed Store build to confirm. Vercel firewall: `/api/desktop/*` answered normally on the evening of 2026-12-06 after challenging earlier that day; if challenges come back, add bypass rules for `/api/desktop/*` and the Razorpay webhook.
 - **Vercel keys:** add `GROQ_API_KEY_1..7` and `GEMINI_API_KEY_1..5` (or `GROQ_API_KEYS` / `GEMINI_API_KEYS`), redeploy.
-- **Feature sweep:** deep scan (`deepscan.py`), the attack-surface brief and other "toy" tools get the same treatment as the website scanner.
 
 - **Windows QA (2.3.1 notch and headset fixes):** Verify notch hover, toolbar and tiles with the companion off, then repeat with a live scene and an overlapping companion. Check chat input, drag and click-through outside the notch. Test the Bluetooth headset paired to both PC and phone, with push-to-talk selected, before and after a voice reply.
 

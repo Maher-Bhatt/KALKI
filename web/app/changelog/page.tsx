@@ -19,7 +19,10 @@ const RELEASES: { version: string; date: string; items: string[] }[] = [
       "The website scanner, deep scan and attack-surface brief give a graded report with what to fix first.",
       "The link check catches fake brand names, short links and brand-new domains.",
       "Savage mode swears when you push it. Replies vary more.",
-      "The notch and pet recover by themselves if they stop taking clicks.",
+      "The notch and pet recover by themselves if they stop taking clicks, and notch buttons work while it opens.",
+      "Signing in from the Microsoft Store version returns you to the app.",
+      "Starting a routine that's already on no longer opens everything again.",
+      "Smoother notch animations.",
     ],
   },
   {

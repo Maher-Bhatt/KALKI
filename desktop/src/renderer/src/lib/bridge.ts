@@ -465,7 +465,15 @@ export function trackOverlayHits(observeResize = false): () => void {
     }
     const rects = Array.from(elements, (el) => {
       const r = el.getBoundingClientRect()
-      return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] as [number, number, number, number]
+      // A shape that's growing (the notch opening animates its width and height) reports the
+      // size it's heading to, so a click on a button near the edge isn't lost mid-animation.
+      // data-hit-anchor says which edge stays put: "center" (default) or "end" (right).
+      const style = (el as HTMLElement).style
+      const w = Math.max(r.width, parseFloat(style?.width) || 0)
+      const h = Math.max(r.height, parseFloat(style?.height) || 0)
+      const anchor = (el as HTMLElement).dataset?.hitAnchor
+      const left = w === r.width ? r.left : anchor === 'end' ? r.right - w : r.left + r.width / 2 - w / 2
+      return [Math.round(left), Math.round(r.top), Math.round(w), Math.round(h)] as [number, number, number, number]
     }).filter(([, , w, h]) => w > 0 && h > 0)
     const key = JSON.stringify(rects)
     if (key !== last) {
