@@ -102,3 +102,42 @@ export function planLine(billing: { plan: string; period: string } | null | unde
   const yearly = billing.period === "yearly";
   return { planName: name ? `KALKI ${name} (${yearly ? "yearly" : "monthly"})` : "KALKI subscription", cadence: yearly ? "Billed yearly" : "Billed monthly" };
 }
+
+/**
+ * Plan and customer for a receipt opened from the admin console. The subscription was created
+ * with notes naming the KALKI user, plan and period (createSubscription), so the receipt shows
+ * "KALKI Ultra (monthly)" and the customer's name instead of "KALKI subscription" / "KALKI customer".
+ */
+export async function adminReceiptParty(
+  inv: RazorpayInvoice,
+): Promise<{ planName: string; cadence: string; billedName: string; billedEmail: string }> {
+  const fallback = {
+    ...planLine(null),
+    billedName: inv.customer_details?.name || "",
+    billedEmail: inv.customer_details?.email || "",
+  };
+  try {
+    const { fetchSubscription, razorpayConfig } = await import("@/lib/billing/razorpay");
+    const cfg = razorpayConfig();
+    const sub = cfg && inv.subscription_id ? await fetchSubscription(cfg, inv.subscription_id) : null;
+    const notes = sub?.notes && !Array.isArray(sub.notes) ? (sub.notes as Record<string, unknown>) : {};
+    const mapped = cfg && sub?.plan_id ? cfg.planIds[sub.plan_id] : undefined;
+    const plan = String(notes.kalki_plan || mapped?.plan || "");
+    const period = String(notes.kalki_period || mapped?.period || "monthly");
+    const line = plan ? planLine({ plan, period }) : fallback;
+    let billedName = fallback.billedName;
+    let billedEmail = fallback.billedEmail;
+    const userId = String(notes.kalki_user || "");
+    if (userId) {
+      const { clerkClient } = await import("@clerk/nextjs/server");
+      const user = await (await clerkClient()).users.getUser(userId).catch(() => null);
+      if (user) {
+        billedName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || billedName;
+        billedEmail = user.primaryEmailAddress?.emailAddress || billedEmail;
+      }
+    }
+    return { planName: line.planName, cadence: line.cadence, billedName, billedEmail };
+  } catch {
+    return fallback;
+  }
+}

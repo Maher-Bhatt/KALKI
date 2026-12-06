@@ -338,6 +338,44 @@ function DotMatrix({ level }: { level: number }) {
   )
 }
 
+// Answers are saved by KALKI's local engine. On the first start after installing, Windows checks
+// the engine's files and it can take a minute to come up, so onboarding never waits for it or
+// shows an error: answers given before then are queued here (outside the page, so finishing
+// onboarding early doesn't lose them) and saved as soon as the engine answers.
+let queuedSettings: Record<string, unknown> | null = null
+let flushTimer: ReturnType<typeof setTimeout> | null = null
+let flushing = false
+
+async function flushQueuedSettings(): Promise<void> {
+  if (flushing || !queuedSettings) return
+  flushing = true
+  try {
+    while (queuedSettings) {
+      const patch = queuedSettings
+      queuedSettings = null
+      const r = await kalki().post('/api/settings/save', patch)
+      if (!r.ok && r.status === 0) {
+        queuedSettings = { ...patch, ...(queuedSettings ?? {}) } // not up yet: try again shortly
+        if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; void flushQueuedSettings() }, 2000)
+        break
+      }
+    }
+  } finally {
+    flushing = false
+  }
+}
+
+async function saveSettings(patch: Record<string, unknown>): Promise<boolean> {
+  if (!queuedSettings) {
+    const r = await kalki().post('/api/settings/save', patch)
+    if (r.ok) return true
+    if (r.status !== 0) return false // the engine answered and refused: a real error
+  }
+  queuedSettings = { ...(queuedSettings ?? {}), ...patch }
+  void flushQueuedSettings()
+  return true
+}
+
 export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const sidecar = useStore((s) => s.sidecar)
   const ready = sidecar.phase === 'ready'
@@ -356,6 +394,10 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const [muted, setMuted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (ready) void flushQueuedSettings()
+  }, [ready])
   const [voiceAnsPhase, setVoiceAnsPhase] = useState<'idle' | 'listening' | 'transcribing'>('idle')
   const [voiceAnsHeard, setVoiceAnsHeard] = useState('')
   const [voiceAnsLevel, setVoiceAnsLevel] = useState(0)
@@ -512,15 +554,15 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     const chosenWork = extra?.work ?? workMode
     if (extra?.lang) setVoiceLanguageHint(chosenLang)
 
-    const r = await kalki().post('/api/settings/save', {
+    const saved = await saveSettings({
       OWNER_NAME: cleanName,
       STT_LANGUAGE: chosenLang,
       ...(chosenSrc ? { ONBOARDING_SOURCE: chosenSrc } : {}),
       ...(chosenWork ? { ONBOARDING_FOCUS: chosenWork } : {}),
     })
     setSaving(false)
-    if (!r.ok) {
-      setError("Couldn't reach KALKI's local service yet. Try again in a moment.")
+    if (!saved) {
+      setError("KALKI couldn't save that. Try again.")
       return false
     }
     return true
@@ -530,7 +572,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     play('tick')
     setPersona(id)
     kalki().pet.cue({ pose: cuePose })
-    await kalki().post('/api/settings/save', { PERSONA: id, ROAST_MODE: id === 'savage' })
+    await saveSettings({ PERSONA: id, ROAST_MODE: id === 'savage' })
     if (ready && !muted) {
       playback.current?.stop()
       playback.current = null
@@ -992,7 +1034,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
                     onChange={(e) => {
                       const on = e.target.checked
                       setWelcomeBack(on)
-                      void kalki().post('/api/settings/save', { WELCOME_BACK_GREETING: on })
+                      void saveSettings({ WELCOME_BACK_GREETING: on })
                     }}
                     className="size-4 accent-[var(--color-fil)]"
                   />

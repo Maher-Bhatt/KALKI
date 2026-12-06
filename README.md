@@ -7,8 +7,8 @@
 <br />
 <br />
 
-[![Desktop](https://img.shields.io/badge/Desktop-v2.4.0-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
-[![MSIX](https://img.shields.io/badge/MSIX-2.4.0.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![Desktop](https://img.shields.io/badge/Desktop-v2.4.1-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![MSIX](https://img.shields.io/badge/MSIX-2.4.1.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -40,19 +40,12 @@
 
 ---
 
-## What's in KALKI `v2.4.0`
+## What's in KALKI `v2.4.1`
 
-- **Music by app:** Say "play X on YouTube, Spotify or Apple Music" and KALKI uses that app instead of its own player.
-- **A full app tour:** KALKI and your pet walk new users through every page, out loud; replay it from Settings.
-- **Better updates:** Release notes, a download bar, one notification when an update is ready, and a "what's new" card after it installs.
-- **Plan reminders:** A heads-up 3 days and 1 day before a plan ends, on the day, and if a payment fails (never for a plan that renews).
-- **Website scanner:** "scan <domain>" checks 41 sensitive files, cookies, HSTS and CSP quality, CORS, outdated libraries and more, and gives an A+ to F grade with what to fix first.
-- **Deep scan and attack-surface brief:** The same graded reports, library versions read from loaded scripts, public source maps, SPF and DMARC weaknesses.
-- **Link safety check:** Catches fake brand names, follows short links, flags brand-new domains and login forms that send your password elsewhere.
-- **Savage mode:** Swears when you escalate (no slurs, threats or self-harm). Replies vary more and stop repeating the same openings.
-- **One English:** The language list has one English (plus Hindi, Spanish, French, German, Japanese).
-- **Notch and pet:** They recover on their own if they stop taking clicks, after sleep or a display change; a pet can no longer freeze mid-drag. The notch takes clicks ahead of an overlapping pet and works with the companion off.
-- **Headsets:** Hold-to-talk releases the mic as soon as you stop, and replies release the speaker when they end.
+- **Faster cold startup & resilient engine handoff:** Telemetry SDKs load lazily, FastAPI reuses the single running `server.py` module instead of re-importing, optional background services start 4 s after HTTP health is ready, and Electron stays connected through slow first-install Defender scans with automatic late-start recovery.
+- **Unclipped alerts & queued onboarding:** Sidebar Alerts now portal to `document.body` (never clipped by frosted glass), and Onboarding queues saves seamlessly until the local engine answers.
+- **Pixel billing & receipts across PDF & web:** Downloadable receipt PDFs and `/account/invoices` / `/account/receipts` now share the stepped pixel card theme (`#09090b` + `#f97316`), and admin receipts resolve the real plan and subscriber name.
+- **Everything from `v2.4.0`:** Music by app, spoken full app tour, richer auto-updates, plan reminders, graded Website Scanner + Deep Scan + Link Safety, escalated Savage mode, self-recovering Notch & Bolt, Microsoft Store `kalki://` sign-in handback, and no-repeat routines.
 - **Store sign-in:** The browser now hands the sign-in back to the Microsoft Store version.
 - **Routines:** Starting one that is already on says so instead of opening its apps again; say "restart <routine>" to run it anyway.
 - **Notch and animations:** Buttons work while the notch is still opening; smoother springs and no heavy blur.

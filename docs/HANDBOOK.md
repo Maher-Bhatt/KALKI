@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-05 (`v2.1.0` · Animal Companions, System Theme, Pro/Ultra Dark Palettes & Illustrated Scenes, Searchable Settings, Planner Quick Capture, Account Dashboard, Emails & Admin — published on GitHub Releases) · branch `main`
+Last updated: 2026-12-06 (`v2.4.1` · Engine cold-start fix, onboarding queue, alerts portal, pixel billing & receipt PDFs — releasing on GitHub Releases & Vercel) · branch `main`
 
 ---
 
@@ -157,6 +157,11 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **2.4.1 release (2026-12-06, `main`):**
+  - **Engine startup & first-install resilience (`app/core/telemetry.py`, `app/server.py`, `desktop/src/main/sidecar.ts`):** Lazy-loaded `sentry_sdk`/`posthog` in `telemetry.py` (`~8s` saved); registered `sys.modules.setdefault("server", sys.modules[__name__])` in `server.py` `__main__` so `api_app` stops re-importing `server.py`, created FastAPI `web_app` before background watchers, deferred optional services via `_optional = threading.Timer(4.0, _start_optional_services)` (cancelled in `finally:`); and extended `Sidecar` in `sidecar.ts` with `SLOW_START_MAX_MS = 4 * 60_000` while the child process runs plus `watchForLateStart()` recovery.
+  - **Onboarding & alerts portal (`OnboardingPage.tsx`, `NotificationsPopover.tsx`):** `OnboardingPage` queues `/api/settings/save` calls in `queuedSettings` when status `0` and flushes once the engine is ready (`2s` retry / `ready` transition). `NotificationsPopover` portals its dialog to `document.body` (`z-[80]`) so sidebar backdrop-filter clipping no longer cuts it off.
+  - **Pixel billing & PDF receipts (`web/lib/billing/{pixelFont,receipt,receiptStore}.ts`, `web/app/{pixelBilling.ts,ReceiptDocument.tsx,account/invoices/page.tsx,account/receipts/[id]/{page,PrintButton}.tsx,account/billing/{PixelPlanCard,CancelSubscription,page}.tsx,admin/payments/[id]/page.tsx}`):** Redesigned receipt PDFs (`pixelSquares` for `KALKI`, tier badge, `RECEIPT`, total paid, pixel `Logo`, 24-block bar, stepped `#f97316` card over `#09090b`, searchable key facts, non-GST note) and web receipt/invoice/billing pages to match `PixelPlanCard`. `adminReceiptParty` resolves real plan tier + subscriber name/email from subscription notes/plan IDs + Clerk.
+  - **Verified:** Web tests `33/33`, `tsc --noEmit`, `eslint` (`0` errors), `next build`; Desktop `73/73` + typecheck; Python `pytest` + `ruff` + `version_check.py`; visual PNG preview of pixel receipt SVG inspected.
 - **Site 2.4 motion redesign (2026-12-06, branch `feat/site-2.4-motion`, merged to main and deployed after the 2.4.0 release):**
   - **Motion system** (`web/app/globals.css` "2.4 motion system"): Anton display type (`.kl-display`), a once-per-session intro (`app/fx/Intro.tsx`, sessionStorage `kl-intro`, skippable), letter-rise headlines (`HomeArt.Split`; gradient words rise whole via `.kl-split-word` because `background-clip:text` skips animated inline-block children), a scroll progress bar, cursor glow, film grain, marquees, count-ups, an ember/orbit canvas (`app/fx/Embers.tsx`), and a real showreel (`app/fx/Reel.tsx`, `public/reel/`). Everything stops for reduced motion.
   - **Reveals fixed:** the old scroll-scrubbed reveal left cards near the page bottom stuck blurred. `[data-reveal]` now plays once from an IntersectionObserver in `MotionRoot` (started after load, so no hydration mismatch); content is visible without JS.
@@ -578,8 +583,9 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
-- **Site 2.4 review:** merged and deployed after the 2.4.0 release. Next: give docs, FAQ, about, legal and account pages the same display type and motion.
-- **Owner:** submit the 2.4.0 MSIX to the Store (it fixes Store sign-in), then sign in from an installed Store build to confirm. Vercel firewall: `/api/desktop/*` answered normally on the evening of 2026-12-06 after challenging earlier that day; if challenges come back, add bypass rules for `/api/desktop/*` and the Razorpay webhook.
+- **Physical QA on `v2.4.1`:** Install `KALKI-2.4.1-win-x64.exe` (or auto-update over `2.4.0`) to confirm faster cold start, queued onboarding, unclipped alerts popover, and verify `/account/billing`, `/account/invoices`, and PDF receipt download styling on `getkalki.xyz`.
+- **Site 2.4 review:** Next: give docs, FAQ, about, legal and remaining account pages the same display type and motion.
+- **Owner:** submit the latest MSIX (`2.4.1.0`) to the Microsoft Store, then sign in from an installed Store build to confirm `kalki://` handback. Vercel firewall: `/api/desktop/*` answered normally; if challenges return, add bypass rules for `/api/desktop/*` and the Razorpay webhook.
 - **Vercel keys:** add `GROQ_API_KEY_1..7` and `GEMINI_API_KEY_1..5` (or `GROQ_API_KEYS` / `GEMINI_API_KEYS`), redeploy.
 
 - **Windows QA (2.3.1 notch and headset fixes):** Verify notch hover, toolbar and tiles with the companion off, then repeat with a live scene and an overlapping companion. Check chat input, drag and click-through outside the notch. Test the Bluetooth headset paired to both PC and phone, with push-to-talk selected, before and after a voice reply.

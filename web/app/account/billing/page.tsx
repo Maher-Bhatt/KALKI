@@ -121,12 +121,16 @@ async function History({ subscriptionId }: { subscriptionId: string }) {
 
 function StatusChip({ status }: { status: PaymentRow["status"] }) {
   const map = {
-    paid: ["Paid", "text-emerald-300 bg-emerald-400/10"],
-    failed: ["Failed", "text-red-300 bg-red-400/10"],
-    pending: ["Due", "text-amber-300 bg-amber-400/10"],
+    paid: ["PAID", "text-[#052e1c] bg-emerald-400"],
+    failed: ["FAILED", "text-red-200 bg-red-500/20"],
+    pending: ["DUE", "text-[#3a2600] bg-amber-300"],
     other: ["—", "text-neutral-400 bg-white/[0.04]"],
   } as const;
   const [label, cls] = map[status];
-  return <span className={`rounded-full px-2 py-0.5 text-xs ${cls}`}>{label}</span>;
+  return (
+    <span className={`${pixelFont.className} inline-block px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] ${cls}`} style={{ clipPath: pixelStep }}>
+      {label}
+    </span>
+  );
 }
 

@@ -29,6 +29,8 @@ export interface SidecarEvent {
 
 const TOKEN_HEADER = 'X-KALKI-Token'
 const HEALTH_TIMEOUT_MS = 45_000
+/** How long to keep waiting for an engine process that is still running but not answering yet. */
+const SLOW_START_MAX_MS = 4 * 60_000
 
 /** Where KALKI's Python app lives: the repo's app/ in development, resources/ when packaged. */
 function appDir(): string {
@@ -238,22 +240,43 @@ export class Sidecar {
     this.wsStopped = false
     this.set({ phase: 'starting', detail: '' })
     if (!(await this.healthy())) this.launch()
-    const deadline = Date.now() + HEALTH_TIMEOUT_MS
-    while (Date.now() < deadline) {
-      if (await this.healthy()) {
-        this.token = this.readToken()
-        if (this.token) {
-          this.autoRetried = false
-          if (this.state.owned && this.wakeListenerWanted && !this.listener) this.launchListener()
-          this.set({ phase: 'ready', detail: '' })
-          this.connectEvents()
-          return
-        }
+    const started = Date.now()
+    let slowNoted = false
+    // The first start after installing or updating can take a minute or more while Windows
+    // (Defender, Smart App Control) checks the engine's files. While the engine process is still
+    // running it's still starting: keep waiting instead of giving up at 45 s and staying stuck.
+    while (Date.now() - started < HEALTH_TIMEOUT_MS || (this.child && Date.now() - started < SLOW_START_MAX_MS)) {
+      if (await this.becameReady()) return
+      if (this.state.phase === 'failed' || this.state.phase === 'stopped') return
+      if (!slowNoted && Date.now() - started > 20_000) {
+        slowNoted = true
+        this.set({ detail: 'The first start after installing takes a little longer.' })
       }
-      if (this.state.phase === 'failed') return
       await sleep(400)
     }
     this.set({ phase: 'failed', detail: "KALKI's service didn't start in time." })
+    this.watchForLateStart()
+  }
+
+  private async becameReady(): Promise<boolean> {
+    if (!(await this.healthy())) return false
+    this.token = this.readToken()
+    if (!this.token) return false
+    this.autoRetried = false
+    if (this.state.owned && this.wakeListenerWanted && !this.listener) this.launchListener()
+    this.set({ phase: 'ready', detail: '' })
+    this.connectEvents()
+    return true
+  }
+
+  /** After a failed start, keep checking now and then: if the service does come up, use it. */
+  private watchForLateStart(): void {
+    const tick = async (): Promise<void> => {
+      if (this.state.phase !== 'failed') return
+      if (await this.becameReady()) return
+      setTimeout(() => void tick(), 5000)
+    }
+    setTimeout(() => void tick(), 5000)
   }
 
   /** Stop the service only if this app started it. A KALKI that was already running is left alone. */
