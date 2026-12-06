@@ -20,7 +20,8 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
     visual: "voice",
     items: [
       { title: "Hold-to-talk", text: "Any keyboard key or mouse button can be your talk key. Release it and KALKI acts." },
-      { title: "Faster spoken replies", text: "New in 2.2: KALKI gets its voice ready while you're still talking, so answers start sooner, and every sentence is spoken." },
+      { title: "Faster spoken replies", text: "KALKI gets its voice ready while you're still talking, so answers start sooner, and every sentence is spoken." },
+      { title: "Music where you say", text: "“Play lo-fi on Spotify”, “…on YouTube” or “…on Apple Music”: KALKI opens that app, not just any player." },
       { title: "Offline commands", text: "Volume, brightness, media, apps, timers, notes, focus mode and power commands work without the internet." },
       { title: "English, Hinglish and Hindi", text: "“awaaz 40 kar do” and “brightness badhao” work just like the English versions." },
       { title: "Chat", text: "Type or talk with KALKI in the Chat page. Pick a personality (buddy, savage or calm) and how long replies should be." },
@@ -35,7 +36,7 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
     visual: "notch",
     items: [
       { title: "Now playing", text: "Artwork, controls, a seek bar and synced lyrics for Spotify, YouTube and other players, with an EQ that moves to the beat. The song that's playing always shows; videos only peek." },
-      { title: "In your colours", text: "New in 2.2: the notch follows your palette, accent and live scene, so it matches the rest of KALKI." },
+      { title: "In your colours", text: "The notch follows your palette, accent and live scene, so it matches the rest of KALKI." },
       { title: "Timers", text: "Voice timers count down in the notch and ring when they're done." },
       { title: "Quick toggles", text: "Volume, brightness, Wi-Fi, focus mode and more, without opening Settings." },
       { title: "Clipboard history and file shelf", text: "Your last 10 copied items, ready to paste again, and a shelf to park files and drag them out where you need them." },
@@ -63,7 +64,7 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
     intro: "Security check-ups built on Windows' own protection, explained in plain words.",
     items: [
       { title: "Defender scans", text: "Run quick and file scans with Microsoft Defender and see the result in KALKI." },
-      { title: "Link check", text: "Check a link before you open it: unencrypted pages, lookalike domains, raw IP addresses and bad certificates. If a site can't be reached, KALKI says so instead of calling it dangerous." },
+      { title: "Link check", text: "Check a link before you open it: unencrypted pages, lookalike domains, raw IP addresses and bad certificates. It also spots fake brand names, short links that hide where they go and brand-new domains. If a site can't be reached, KALKI says so instead of calling it dangerous." },
       { title: "Clipboard guard", text: "Warns when you copy a command that downloads and runs code, or a wallet address that was swapped." },
       { title: "Quarantine", text: "Move a suspicious file into an encrypted vault, then restore or delete it. Nothing is deleted without you choosing it." },
     ],
@@ -76,6 +77,8 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
     items: [
       { title: "Power", text: "Shut down, restart, sleep or lock by voice, with a 20-second countdown you can cancel." },
       { title: "Undo", text: "Changed the volume or closed an app by mistake? Say “undo”." },
+      { title: "A tour with your pet", text: "New to KALKI? Your pet walks you through every page out loud. Replay it any time from Settings." },
+      { title: "Updates that explain themselves", text: "See what's new, watch the download bar and get one notification when the update is ready." },
       { title: "Activities", text: "A log of what KALKI did and every screen capture it took, so nothing happens out of sight." },
     ],
   },
@@ -87,7 +90,7 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
     items: [
       { title: "Sync across PCs", text: "Chats, memories and preferences sync to your account, encrypted with a key unique to you (AES-256-GCM). You can turn sync off." },
       { title: "Sign in your way", text: "Google, Microsoft, GitHub or email." },
-      { title: "Your plan, in plain view", text: "New in 2.2: the Plan page shows months paid, total paid, start date, current period, next billing date and every payment." },
+      { title: "Your plan, in plain view", text: "The Plan page shows months paid, total paid, start date, current period, next billing date and every payment." },
     ],
   },
 ];

@@ -1,16 +1,19 @@
 import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Anton, Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import Script from "next/script";
 import { Suspense } from "react";
 import { LEGAL } from "@/lib/legal";
 import { FOOTER, NAV, SITE } from "@/lib/site";
+import { INTRO_SCRIPT, Intro } from "./fx/Intro";
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const anton = Anton({ variable: "--font-anton", subsets: ["latin"], weight: "400" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -89,8 +92,12 @@ const structuredData = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${anton.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="kalki-bg flex min-h-full flex-col text-neutral-200">
+        <Script id="kl-intro" strategy="beforeInteractive">{INTRO_SCRIPT}</Script>
+        <Intro />
+        <div className="kl-progress-bar" aria-hidden="true" />
+        <div className="kl-cursor" aria-hidden="true" />
         <MotionRoot />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-black">
