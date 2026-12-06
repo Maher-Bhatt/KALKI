@@ -28,8 +28,8 @@ export default function AdminPaymentsPage() {
               <section aria-label="Payment charts" className="grid gap-4 lg:grid-cols-2">
                 <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />
                 <BarChart title="Paid invoices per month (12 months)" points={m.paymentsByMonth} labelKind="month" />
-                <RankBars title="Invoices by outcome" items={m.paymentOutcomes} color={SERIES.blue} empty="No invoices yet." />
-                <RankBars title="Paying accounts by plan" items={[{ label: "Pro", value: m.totals.pro }, { label: "Ultra", value: m.totals.ultra }, { label: "Cancelling", value: m.totals.cancelling }, { label: "Lapsed", value: m.totals.lapsed }]} color={SERIES.orange} />
+                <RankBars title="Invoices by outcome" items={m.paymentOutcomes} color={SERIES.sage} empty="No invoices yet." />
+                <RankBars title="Paying accounts by plan" items={[{ label: "Pro", value: m.totals.pro }, { label: "Ultra", value: m.totals.ultra }, { label: "Cancelling", value: m.totals.cancelling }, { label: "Lapsed", value: m.totals.lapsed }]} color={SERIES.violet} />
               </section>
               <p className="text-sm text-neutral-500">
                 Every Razorpay subscription invoice for the key this site uses. Open a paid one to see or print the
@@ -60,7 +60,7 @@ export default function AdminPaymentsPage() {
                         <td className="px-4 py-3 text-right tabular-nums text-neutral-200">{money(p.amount, p.currency)}</td>
                         <td className="px-4 py-3 text-right">
                           {p.status === "paid"
-                            ? <span className="inline-flex gap-3"><Link href={`/admin/payments/${p.id}`} className="text-orange-300 hover:underline">View</Link><a href={`/api/admin/receipts/${p.id}/pdf`} className="text-neutral-300 hover:text-white hover:underline">PDF</a></span>
+                            ? <span className="inline-flex gap-3"><Link href={`/admin/payments/${p.id}`} className="text-sun-soft hover:underline">View</Link><a href={`/api/admin/receipts/${p.id}/pdf`} className="text-neutral-300 hover:text-white hover:underline">PDF</a></span>
                             : <span className="text-neutral-600">—</span>}
                         </td>
                       </tr>

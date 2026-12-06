@@ -33,8 +33,8 @@ export default function AdminUsersPage() {
                 <LineChart title="Total accounts (30 days)" points={m.usersTotalByDay} />
                 <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />
                 <ShareBar title="Accounts by plan" parts={[
-                  { label: "Pro", value: m.planMix.pro, color: SERIES.blue },
-                  { label: "Ultra", value: m.planMix.ultra, color: SERIES.orange },
+                  { label: "Pro", value: m.planMix.pro, color: SERIES.gold },
+                  { label: "Ultra", value: m.planMix.ultra, color: SERIES.violet },
                   { label: "Free", value: m.planMix.free, color: SERIES.rest },
                 ]} />
                 <RankBars title="Accounts by cloud messages, last 30 days" items={m.activityBuckets} />

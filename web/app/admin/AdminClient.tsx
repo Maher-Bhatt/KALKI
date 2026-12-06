@@ -18,7 +18,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 const SEVERITY_STYLES: Record<string, string> = {
   critical: "bg-rose-500/15 text-rose-300",
-  high: "bg-orange-500/15 text-orange-300",
+  high: "bg-sun/15 text-sun-soft",
   medium: "bg-amber-500/15 text-amber-200",
   low: "bg-neutral-500/15 text-neutral-300",
 };
@@ -134,12 +134,12 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <BarChart title="Bug reports per day (30 days)" points={perDay(data.reports.map((r) => r.createdAt))} />
         <ShareBar title="Bug reports by status" unit="reports" parts={[
-          { label: "Open", value: data.reports.filter((r) => r.status === "submitted" || r.status === "reviewing").length, color: SERIES.orange },
-          { label: "Fixed", value: data.reports.filter((r) => r.status === "fixed").length, color: SERIES.blue },
+          { label: "Open", value: data.reports.filter((r) => r.status === "submitted" || r.status === "reviewing").length, color: SERIES.coral },
+          { label: "Fixed", value: data.reports.filter((r) => r.status === "fixed").length, color: SERIES.sage },
           { label: "Won't fix", value: data.reports.filter((r) => r.status === "wontfix").length, color: SERIES.rest },
         ]} />
         <RankBars title="Bug reports by area" items={tallyBy(data.reports, (r) => CATEGORY_LABEL[r.category] ?? r.category)} />
-        <RankBars title="Bug reports by severity" items={["critical", "high", "medium", "low"].map((sev) => ({ label: sev[0].toUpperCase() + sev.slice(1), value: data.reports.filter((r) => r.severity === sev).length }))} color={SERIES.orange} />
+        <RankBars title="Bug reports by severity" items={["critical", "high", "medium", "low"].map((sev) => ({ label: sev[0].toUpperCase() + sev.slice(1), value: data.reports.filter((r) => r.severity === sev).length }))} color={SERIES.coral} />
         <RankBars title="How testers found KALKI" items={data.stats.foundViaBreakdown.map((i) => ({ label: i.label, value: i.count }))} empty="No onboarding answers synced yet." />
         <RankBars title="Primary PC use cases" items={data.stats.workModeBreakdown.map((i) => ({ label: i.label, value: i.count }))} empty="No onboarding answers synced yet." />
       </div>
