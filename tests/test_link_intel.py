@@ -1,10 +1,10 @@
 """Link checks catch real phishing tricks, stay quiet on real sites, and never need the network in tests."""
-import datetime as dt
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolation  # noqa: F401,E402
+import datetime as dt  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app"))
 import link_intel as li  # noqa: E402

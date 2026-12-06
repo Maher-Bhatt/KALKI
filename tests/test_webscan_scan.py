@@ -1,11 +1,11 @@
 """The 'scan <domain>' scanner: real issues found, catch-all pages ignored, graded, never online in tests."""
 import os
 import sys
-import tempfile
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolation  # noqa: F401,E402
+import tempfile  # noqa: E402
+from unittest import mock  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app"))
 import webscan  # noqa: E402
