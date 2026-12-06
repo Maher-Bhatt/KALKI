@@ -1,5 +1,19 @@
 # KALKI Change History
 
+## 2.4.0 (2026-12-06)
+
+- **Music by app:** say "play X on YouTube, Spotify or Apple Music" and KALKI uses that app instead of its own player.
+- **A full app tour:** KALKI and your pet walk new users through every page, out loud; replay it from Settings.
+- **Better updates:** release notes, a download bar, one notification when an update is ready, and a "what's new" card after it installs.
+- **Plan reminders:** a heads-up 3 days and 1 day before a plan ends, on the day, and if a payment fails (never for a plan that renews).
+- **Website scanner:** "scan <domain>" checks 41 sensitive files, cookies, HSTS and CSP quality, CORS, outdated libraries and more, and gives an A+ to F grade with what to fix first.
+- **Deep scan and attack-surface brief:** the same graded reports, library versions read from loaded scripts, public source maps, SPF and DMARC weaknesses.
+- **Link safety check:** catches fake brand names, follows short links, flags brand-new domains and login forms that send your password elsewhere.
+- **Savage mode:** swears when you escalate (no slurs, threats or self-harm). Replies vary more and stop repeating the same openings.
+- **One English:** the language list has one English (plus Hindi, Spanish, French, German, Japanese).
+- **Notch and pet:** they recover on their own if they stop taking clicks, after sleep or a display change; a pet can no longer freeze mid-drag. The notch takes clicks ahead of an overlapping pet and works with the companion off.
+- **Headsets:** hold-to-talk releases the mic as soon as you stop, and replies release the speaker when they end.
+
 ## 2.3.1 (2026-12-05)
 
 - Fixed notch hit-testing when the companion is disabled, when the notch is transparent in hover mode, and when a companion overlaps the notch.

@@ -7,8 +7,8 @@
 <br />
 <br />
 
-[![Desktop](https://img.shields.io/badge/Desktop-v2.3.1-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
-[![MSIX](https://img.shields.io/badge/MSIX-2.3.1.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![Desktop](https://img.shields.io/badge/Desktop-v2.4.0-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![MSIX](https://img.shields.io/badge/MSIX-2.4.0.0-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](marketing/download.html)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/HANDBOOK.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -40,7 +40,21 @@
 
 ---
 
-## What's in KALKI `v2.3.1`
+## What's in KALKI `v2.4.0`
+
+- **Music by app:** Say "play X on YouTube, Spotify or Apple Music" and KALKI uses that app instead of its own player.
+- **A full app tour:** KALKI and your pet walk new users through every page, out loud; replay it from Settings.
+- **Better updates:** Release notes, a download bar, one notification when an update is ready, and a "what's new" card after it installs.
+- **Plan reminders:** A heads-up 3 days and 1 day before a plan ends, on the day, and if a payment fails (never for a plan that renews).
+- **Website scanner:** "scan <domain>" checks 41 sensitive files, cookies, HSTS and CSP quality, CORS, outdated libraries and more, and gives an A+ to F grade with what to fix first.
+- **Deep scan and attack-surface brief:** The same graded reports, library versions read from loaded scripts, public source maps, SPF and DMARC weaknesses.
+- **Link safety check:** Catches fake brand names, follows short links, flags brand-new domains and login forms that send your password elsewhere.
+- **Savage mode:** Swears when you escalate (no slurs, threats or self-harm). Replies vary more and stop repeating the same openings.
+- **One English:** The language list has one English (plus Hindi, Spanish, French, German, Japanese).
+- **Notch and pet:** They recover on their own if they stop taking clicks, after sleep or a display change; a pet can no longer freeze mid-drag. The notch takes clicks ahead of an overlapping pet and works with the companion off.
+- **Headsets:** Hold-to-talk releases the mic as soon as you stop, and replies release the speaker when they end.
+
+### Earlier in `v2.3`
 
 - **Pet Outfits (`desktop/src/shared/pets.ts`, `Bolt.tsx`, `PetRoster.tsx`):** Every pet can wear a hoodie (7 colours), goggles, a watch and sneakers, drawn on the shared rig and set per pet in **Settings → Companion**, on every plan.
 - **Pop Out Fix (`desktop/src/main/petDragLogic.ts`):** Pulling a pet out of the notch no longer snaps it straight back in.
@@ -100,9 +114,9 @@ Every local feature on your Windows PC is **free forever** (Notch, Bolt, music c
 
 | Package | Audience | Update Channel | Where to Get It |
 | :--- | :--- | :--- | :--- |
-| **`KALKI-2.3.1-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.3.1-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
-| **`KALKI-2.3.1-win-x64.msix`** (`2.3.1.0`) | Microsoft Store & Windows App Installer | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.4.0-win-x64.exe`** | Standard Windows 10/11 x64 users | Automatic delta updates (`electron-updater` via `latest.yml`) | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.4.0-win-x64.msi`** | Per-machine / enterprise deployment | GitHub Releases | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **`KALKI-2.4.0-win-x64.msix`** (`2.4.0.0`) | Microsoft Store & Windows App Installer | Microsoft Store (`store_build.txt` disables GitHub auto-updater) | [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) / [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
 
 > [!NOTE]
 > Every release ships with `SHA256SUMS.txt` on [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases). Direct GitHub installers are not yet EV code-signed (Azure Trusted Signing is planned after Store rollout); verify checksums before choosing **More info → Run anyway** on Windows SmartScreen.
