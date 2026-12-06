@@ -3582,6 +3582,8 @@ def _handle_local_core(text):
                 set_volume_fn=set_volume,
                 open_url_fn=webbrowser.open,
                 trigger_type="voice",
+                # "restart gaming mode" / "run focus mode again" runs it even if it's still on
+                force=bool(_re_local.search(r"^(restart|rerun|re-run)\b|\bagain\b", t)),
             )
             msg = str(res.get("message") or res.get("error") or f"Started {mode_matched}.")
             return bool(res.get("ok")), msg
@@ -8896,6 +8898,7 @@ class Handler(BaseHTTPRequestHandler):
                     set_volume_fn=set_volume,
                     open_url_fn=webbrowser.open,
                     trigger_type=str(body.get("triggerType") or "manual"),
+                    force=bool(body.get("force")),
                 )
 
             def _run_workflow_confirm():

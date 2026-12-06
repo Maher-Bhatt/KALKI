@@ -13,6 +13,10 @@
 - **One English:** the language list has one English (plus Hindi, Spanish, French, German, Japanese).
 - **Notch and pet:** they recover on their own if they stop taking clicks, after sleep or a display change; a pet can no longer freeze mid-drag. The notch takes clicks ahead of an overlapping pet and works with the companion off.
 - **Headsets:** hold-to-talk releases the mic as soon as you stop, and replies release the speaker when they end.
+- **Sign-in from the Store version:** the browser can now hand the sign-in back to KALKI (the Store package never registered `kalki://`). A sign-in also survives KALKI restarting before you finish in the browser.
+- **Routines don't repeat:** starting a routine that's already on says so instead of opening its apps again; say "restart <routine>" (or click Run twice) to run it anyway. Apps that are already open aren't opened a second time.
+- **Notch buttons:** buttons near the edges work while the notch is still opening, and the notch no longer folds away under the cursor.
+- **Smoother animations:** the notch opens without blurring its whole panel, and springs settle with less wobble.
 
 ## 2.3.1 (2026-12-05)
 
