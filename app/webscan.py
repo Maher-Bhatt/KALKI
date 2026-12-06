@@ -33,30 +33,66 @@ TIMEOUT = 6
 
 SEV_ORDER = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 
-# Sensitive paths to probe (GET, non-destructive). title -> (path, signature).
+# Sensitive paths to probe (one GET each, non-destructive).
+# (title, path, signatures, severity, mode). mode "all" needs every signature in the body,
+# "any" needs one. Signatures are specific to the real file, so a site that answers 200 to
+# every path (a soft 404) doesn't light up the whole list.
 SENSITIVE_PATHS = [
-    ("Exposed .env file",            "/.env",            ("=", "APP_", "SECRET", "KEY", "PASSWORD", "DB_")),
-    ("Exposed .git repository",      "/.git/HEAD",       ("ref:", "refs/heads")),
-    ("Exposed .git config",          "/.git/config",     ("[core]", "repositoryformatversion")),
-    ("Exposed .svn metadata",        "/.svn/entries",    ("dir", "svn")),
-    ("Exposed config.json",          "/config.json",     ("{", "}")),
-    ("Exposed backup archive",       "/backup.zip",      ("PK",)),
-    ("Exposed database dump",        "/backup.sql",      ("INSERT", "CREATE TABLE", "DROP TABLE")),
-    ("Exposed WordPress backup",     "/wp-config.php.bak",("DB_PASSWORD", "DB_NAME")),
-    ("Exposed phpinfo()",            "/phpinfo.php",      ("phpinfo()", "PHP Version")),
-    ("Exposed .htaccess",            "/.htaccess",        ("RewriteRule", "AuthType", "Options")),
-    ("Exposed Apache server-status", "/server-status",    ("Apache Server Status", "Server uptime")),
-    ("Exposed .DS_Store",            "/.DS_Store",        ("Bud1",)),
-    ("Exposed Docker compose",       "/docker-compose.yml",("services:", "image:")),
-    ("Exposed environment sample",   "/.env.example",     ("=", "APP_")),
-    ("Exposed npm debug log",        "/npm-debug.log",    ("npm", "error")),
-    # Expanded directory brute force / common sensitive paths
-    ("Admin Panel",                  "/admin/",           ("admin", "login", "dashboard", "password")),
-    ("phpMyAdmin",                   "/phpmyadmin/",      ("phpMyAdmin", "Welcome to")),
-    ("Login Page",                   "/login",            ("password", "username", "login")),
-    ("Database SQLite",              "/database.sqlite",  ("SQLite format 3",)),
-    ("Exposed SSH Key",              "/.ssh/id_rsa",      ("BEGIN RSA PRIVATE KEY", "BEGIN OPENSSH PRIVATE KEY")),
+    ("Exposed .env file",             "/.env",                  (r"(?m)^[A-Z][A-Z0-9_]{2,}=\S",), "CRITICAL", "re"),
+    ("Exposed .env.local file",       "/.env.local",            (r"(?m)^[A-Z][A-Z0-9_]{2,}=\S",), "CRITICAL", "re"),
+    ("Exposed .env.production file",  "/.env.production",       (r"(?m)^[A-Z][A-Z0-9_]{2,}=\S",), "CRITICAL", "re"),
+    ("Exposed .git repository",       "/.git/HEAD",             ("ref: refs/",), "HIGH", "any"),
+    ("Exposed .git config",           "/.git/config",           ("[core]", "repositoryformatversion"), "HIGH", "all"),
+    ("Exposed .svn metadata",         "/.svn/wc.db",            ("SQLite format 3",), "HIGH", "any"),
+    ("Exposed AWS credentials",       "/.aws/credentials",      ("aws_access_key_id",), "CRITICAL", "any"),
+    ("Exposed SSH private key",       "/.ssh/id_rsa",           ("PRIVATE KEY-----",), "CRITICAL", "any"),
+    ("Exposed backup archive",        "/backup.zip",            ("PK\x03\x04",), "HIGH", "any"),
+    ("Exposed site archive",          "/site.zip",              ("PK\x03\x04",), "HIGH", "any"),
+    ("Exposed database dump",         "/backup.sql",            ("CREATE TABLE", "INSERT INTO"), "CRITICAL", "any"),
+    ("Exposed database dump",         "/dump.sql",              ("CREATE TABLE", "INSERT INTO"), "CRITICAL", "any"),
+    ("Exposed database dump",         "/db.sql",                ("CREATE TABLE", "INSERT INTO"), "CRITICAL", "any"),
+    ("Exposed SQLite database",       "/database.sqlite",       ("SQLite format 3",), "CRITICAL", "any"),
+    ("Exposed WordPress config backup", "/wp-config.php.bak",   ("DB_PASSWORD",), "CRITICAL", "any"),
+    ("Exposed WordPress config backup", "/wp-config.php~",      ("DB_PASSWORD",), "CRITICAL", "any"),
+    ("Exposed WordPress debug log",   "/wp-content/debug.log",  ("PHP ", "Stack trace"), "MEDIUM", "any"),
+    ("Exposed Laravel log",           "/storage/logs/laravel.log", ("local.ERROR", "Stack trace"), "HIGH", "any"),
+    ("Exposed phpinfo() page",        "/phpinfo.php",           ("PHP Version", "phpinfo()"), "MEDIUM", "any"),
+    ("Exposed phpinfo() page",        "/info.php",              ("PHP Version", "PHP License"), "MEDIUM", "all"),
+    ("Exposed .htaccess",             "/.htaccess",             (r"(?m)^\s*(RewriteRule|RewriteEngine|AuthType|Deny from|Require )",), "LOW", "re"),
+    ("Exposed .htpasswd",             "/.htpasswd",             (r"(?m)^[\w.-]+:\$(apr1|2[aby]|1)\$",), "CRITICAL", "re"),
+    ("Exposed web.config",            "/web.config",            ("<configuration", "<system.web"), "HIGH", "any"),
+    ("Exposed Apache server-status",  "/server-status",         ("Apache Server Status",), "MEDIUM", "any"),
+    ("Exposed Apache server-info",    "/server-info",           ("Apache Server Information",), "MEDIUM", "any"),
+    ("Exposed Spring actuator env",   "/actuator/env",          ('"propertySources"',), "HIGH", "any"),
+    ("Exposed Spring heap dump",      "/actuator/heapdump",     ("JAVA PROFILE",), "CRITICAL", "any"),
+    ("Exposed Go pprof debug",        "/debug/pprof/",          ("Types of profiles available",), "MEDIUM", "any"),
+    ("Exposed ASP.NET error log",     "/elmah.axd",             ("Error Log for",), "HIGH", "any"),
+    ("Exposed .DS_Store",             "/.DS_Store",             ("Bud1",), "LOW", "any"),
+    ("Exposed Docker compose file",   "/docker-compose.yml",    ("services:", "image:"), "MEDIUM", "all"),
+    ("Exposed Dockerfile",            "/Dockerfile",            (r"(?m)^FROM\s+\S+",), "LOW", "re"),
+    ("Exposed .npmrc",                "/.npmrc",                ("_authToken",), "CRITICAL", "any"),
+    ("Exposed SFTP config",           "/.vscode/sftp.json",     ('"password"', '"host"'), "CRITICAL", "all"),
+    ("Exposed npm debug log",         "/npm-debug.log",         ("npm ERR!",), "LOW", "any"),
+    ("Exposed source map",            "/main.js.map",           ('"sources"', '"mappings"'), "LOW", "all"),
+    ("Open API docs",                 "/swagger.json",          ('"swagger"', '"openapi"'), "INFO", "any"),
+    ("Open API docs",                 "/openapi.json",          ('"openapi"',), "INFO", "any"),
+    ("phpMyAdmin login reachable",    "/phpmyadmin/",           ("phpMyAdmin",), "MEDIUM", "any"),
+    ("Admin login reachable",         "/wp-login.php",          ("user_login", "wp-submit"), "INFO", "all"),
+    ("Admin area reachable",          "/admin/",                (r'type=["\']password["\']',), "INFO", "re"),
 ]
+
+# Where each finding belongs in the report, by title.
+CATEGORIES = (
+    ("Exposed files", ("Exposed", "Open API docs", "reachable", "Directory listing")),
+    ("Encryption", ("TLS", "HTTPS", "HSTS", "Mixed content", "plain HTTP", "non-HTTPS")),
+    ("Injection", ("SQL", "XSS", "Open redirect", "reflected", "Input surface", "CSRF")),
+    ("Cookies", ("Cookie",)),
+    ("Secrets in code", ("Possible ", "HTML comment")),
+    ("Browser protections", ("Content-Security-Policy", "CSP", "X-Frame", "X-Content-Type", "Referrer",
+                             "Permissions-Policy", "CORS", "Subresource", "clickjacking")),
+    ("Information leaks", ("disclosed", "version", "Outdated", "HTTP method", "security.txt", "Crawled")),
+)
+SEV_PENALTY = {"CRITICAL": 30, "HIGH": 15, "MEDIUM": 6, "LOW": 2, "INFO": 0}
 
 INFO_PATHS = ["/robots.txt", "/sitemap.xml", "/.well-known/security.txt"]
 
@@ -80,20 +116,29 @@ def _ctx_secure() -> ssl.SSLContext:
     return ssl.create_default_context()
 
 
-def _request(url: str, method: str = "GET", timeout: int = TIMEOUT) -> Tuple[int, Dict[str, str], str, str]:
-    """
-    Perform a synchronous HTTP request against the target.
-    
-    Args:
-        url (str): Target URL.
-        method (str): HTTP method.
-        timeout (int): Request timeout in seconds.
-        
-    Returns:
-        Tuple[int, Dict[str, str], str, str]: status code, headers dict, response body string, and the final URL after redirects.
-    """
-    req = urllib.request.Request(url, method=method,
-                                 headers={"User-Agent": UA, "Accept": "*/*"})
+def _headers_of(msg: Any) -> Dict[str, str]:
+    """Response headers as a dict. Every Set-Cookie is kept (joined by newlines): a plain
+    dict() keeps only the last one, which hid insecure cookies behind a good one."""
+    out = dict(msg.items())
+    try:
+        cookies = msg.get_all("Set-Cookie") or []
+    except Exception:
+        cookies = []
+    if cookies:
+        for k in [k for k in out if k.lower() == "set-cookie"]:
+            del out[k]
+        out["Set-Cookie"] = "\n".join(cookies)
+    return out
+
+
+def _request(url: str, method: str = "GET", timeout: int = TIMEOUT,
+             headers: Optional[Dict[str, str]] = None) -> Tuple[int, Dict[str, str], str, str]:
+    """One HTTP request against the target: (status, headers, body text, final URL after redirects)."""
+    if os.environ.get("KALKI_TEST"):
+        raise OSError("offline in tests")
+    h = {"User-Agent": UA, "Accept": "*/*"}
+    h.update(headers or {})
+    req = urllib.request.Request(url, method=method, headers=h)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=_ctx_secure()) as r:
             body = b""
@@ -101,14 +146,14 @@ def _request(url: str, method: str = "GET", timeout: int = TIMEOUT) -> Tuple[int
                 body = r.read(200_000)  # cap body read
             except Exception:
                 pass
-            return (r.status, dict(r.getheaders()), body.decode("utf-8", "ignore"), r.geturl())
+            return (r.status, _headers_of(r.headers), body.decode("utf-8", "ignore"), r.geturl())
     except urllib.error.HTTPError as e:
         body = b""
         try:
             body = e.read(200_000)
         except Exception:
             pass
-        return (e.code, dict(e.headers), body.decode("utf-8", "ignore"), url)
+        return (e.code, _headers_of(e.headers), body.decode("utf-8", "ignore"), url)
 
 
 def _finding(sev: str, title: str, detail: str, fix: str = "") -> Dict[str, str]:
@@ -161,7 +206,7 @@ def check_headers(url):
     scheme = urllib.parse.urlparse(final).scheme
 
     sec_headers = {
-        "strict-transport-security": ("HIGH", "Missing HSTS header",
+        "strict-transport-security": ("MEDIUM", "Missing HSTS header",
             "No Strict-Transport-Security — connection can be downgraded to HTTP.",
             "Add: Strict-Transport-Security: max-age=31536000; includeSubDomains"),
         "content-security-policy": ("MEDIUM", "Missing Content-Security-Policy",
@@ -217,24 +262,101 @@ def check_headers(url):
                             "Access-Control-Allow-Origin: * (no credentials).",
                             "Scope CORS to trusted origins if APIs return private data."))
 
-    # Cookie flags
-    set_cookie = headers.get("Set-Cookie", "")
-    if set_cookie:
-        low = set_cookie.lower()
-        if "secure" not in low:
-            out.append(_finding("MEDIUM", "Cookie without Secure flag",
-                                "A Set-Cookie lacks the Secure attribute.",
-                                "Add Secure so cookies are HTTPS-only."))
-        if "httponly" not in low:
-            out.append(_finding("MEDIUM", "Cookie without HttpOnly flag",
-                                "A Set-Cookie lacks HttpOnly — readable by JS (XSS theft).",
-                                "Add HttpOnly to session cookies."))
-        if "samesite" not in low:
-            out.append(_finding("LOW", "Cookie without SameSite",
-                                "No SameSite attribute — CSRF exposure.",
-                                "Add SameSite=Lax or Strict."))
-
+    out += check_hsts_quality(h.get("strict-transport-security", ""))
+    out += check_csp_quality(h.get("content-security-policy", ""))
+    out += check_cookies(headers.get("Set-Cookie", "") or h.get("set-cookie", ""), scheme)
     return out, headers, body
+
+
+_SESSIONISH = re.compile(r"(?i)(sess|sid|auth|token|login|jwt|remember|user|csrf|xsrf|account)")
+
+
+def check_cookies(set_cookie: str, scheme: str = "https") -> List[Dict[str, str]]:
+    """Each Set-Cookie on its own. HttpOnly only matters for cookies that look like a session,
+    so analytics and preference cookies don't raise a false alarm."""
+    out: List[Dict[str, str]] = []
+    no_secure, no_httponly, no_samesite = [], [], []
+    for line in [c for c in (set_cookie or "").split("\n") if c.strip()]:
+        name = line.split("=", 1)[0].strip()
+        attrs = [a.strip().lower() for a in line.split(";")[1:]]
+        flags = {a.split("=", 1)[0] for a in attrs}
+        samesite = next((a.split("=", 1)[1] for a in attrs if a.startswith("samesite=")), "")
+        if "secure" not in flags and scheme == "https":
+            no_secure.append(name)
+        if "httponly" not in flags and _SESSIONISH.search(name) and not re.search(r"(?i)csrf|xsrf", name):
+            no_httponly.append(name)
+        if not samesite or (samesite == "none" and "secure" not in flags):
+            no_samesite.append(name)
+    if no_secure:
+        out.append(_finding("MEDIUM", "Cookie without Secure flag",
+                            f"Sent without Secure, so it can leak over plain HTTP: {', '.join(no_secure[:6])}.",
+                            "Add the Secure attribute to every cookie."))
+    if no_httponly:
+        out.append(_finding("MEDIUM", "Session cookie readable by scripts",
+                            f"No HttpOnly on {', '.join(no_httponly[:6])}, so an XSS bug could steal the login.",
+                            "Add HttpOnly to session and auth cookies."))
+    if no_samesite:
+        out.append(_finding("LOW", "Cookie without SameSite",
+                            f"No usable SameSite on {', '.join(no_samesite[:6])}, so other sites can send it (CSRF).",
+                            "Add SameSite=Lax (or Strict for auth cookies)."))
+    return out
+
+
+def check_hsts_quality(value: str) -> List[Dict[str, str]]:
+    if not value:
+        return []
+    m = re.search(r"max-age\s*=\s*\"?(\d+)", value, re.I)
+    age = int(m.group(1)) if m else 0
+    out = []
+    if age < 15_552_000:  # 180 days
+        out.append(_finding("LOW", "Weak HSTS max-age",
+                            f"Strict-Transport-Security max-age is {age} seconds ({age // 86400} days).",
+                            "Use max-age=31536000 (one year) or more."))
+    if "includesubdomains" not in value.lower():
+        out.append(_finding("INFO", "HSTS doesn't cover subdomains",
+                            "includeSubDomains is missing, so subdomains can still be reached over HTTP.",
+                            "Add includeSubDomains once every subdomain serves HTTPS."))
+    return out
+
+
+def check_csp_quality(csp: str) -> List[Dict[str, str]]:
+    """A CSP that's there but allows inline scripts or any host stops very little XSS."""
+    if not csp:
+        return []
+    dirs: Dict[str, str] = {}
+    for part in csp.split(";"):
+        bits = part.strip().split(None, 1)
+        if bits:
+            dirs[bits[0].lower()] = (bits[1] if len(bits) > 1 else "").lower()
+    script = dirs.get("script-src", dirs.get("default-src"))
+    out = []
+    if script is None:
+        out.append(_finding("MEDIUM", "CSP doesn't restrict scripts",
+                            "The Content-Security-Policy has no script-src or default-src, so any script can run.",
+                            "Add script-src 'self' (plus the hosts you really load scripts from)."))
+        return out
+    has_nonce = "'nonce-" in script or "'strict-dynamic'" in script or "'sha256-" in script
+    if "'unsafe-inline'" in script and not has_nonce:
+        out.append(_finding("MEDIUM", "CSP allows inline scripts",
+                            "script-src has 'unsafe-inline', which lets injected <script> tags run.",
+                            "Use nonces or hashes instead of 'unsafe-inline'."))
+    if "'unsafe-eval'" in script:
+        out.append(_finding("LOW", "CSP allows eval()",
+                            "script-src has 'unsafe-eval'.",
+                            "Remove 'unsafe-eval' if the site works without it."))
+    if re.search(r"(^|\s)(\*|https?:|data:)(\s|$)", script):
+        out.append(_finding("MEDIUM", "CSP allows scripts from anywhere",
+                            f"script-src allows a wildcard or a whole scheme: {script[:120]}",
+                            "List the exact hosts scripts come from."))
+    if "object-src" not in dirs and "'none'" not in dirs.get("default-src", ""):
+        out.append(_finding("LOW", "CSP has no object-src",
+                            "Plugins (<object>, <embed>) aren't blocked.",
+                            "Add object-src 'none'."))
+    if "base-uri" not in dirs:
+        out.append(_finding("LOW", "CSP has no base-uri",
+                            "An injected <base> tag could redirect every relative script.",
+                            "Add base-uri 'self'."))
+    return out
 
 
 def check_methods(url):
@@ -253,23 +375,51 @@ def check_methods(url):
     return out
 
 
+def _sig_match(body: str, sigs, mode: str) -> bool:
+    if mode == "re":
+        return any(re.search(s, body) for s in sigs)
+    if mode == "all":
+        return all(s in body for s in sigs)
+    return any(s in body for s in sigs)
+
+
+def _soft404_body(base: str) -> str:
+    """What the site returns for a path that can't exist ('' when it returns a real 404)."""
+    try:
+        status, _, body, _ = _request(base + "/kalki-no-such-page-7f3a9c.txt", timeout=5)
+    except Exception:
+        return ""
+    return body if status == 200 else ""
+
+
 def check_paths(base):
     out = []
+    soft = _soft404_body(base)
+
     def probe(item):
-        title, path, sig = item
+        title, path, sigs, sev, mode = item
         try:
-            status, headers, body, _ = _request(base + path, timeout=5)
-            if status == 200 and any(s.lower() in body.lower() for s in sig):
-                return _finding("HIGH", title,
-                                f"{base + path} returned 200 with matching content.",
-                                "Remove the file from the web root or block access.")
+            status, headers, body, final = _request(base + path, timeout=5)
         except Exception:
             return None
-        return None
+        if status != 200 or not body:
+            return None
+        if soft and body[:2000] == soft[:2000]:
+            return None  # the site's catch-all page, not the file
+        if final and urllib.parse.urlparse(final).path.rstrip("/") != path.rstrip("/"):
+            return None  # redirected somewhere else (a login page, the home page)
+        if not _sig_match(body, sigs, mode):
+            return None
+        if sev == "INFO":
+            return _finding("INFO", title, f"{base + path} is reachable.",
+                            "Fine if it's meant to be public; otherwise put it behind a login or an IP allow-list.")
+        return _finding(sev, title, f"{base + path} is publicly readable and has the real file's contents.",
+                        "Delete it from the web root or block the path in the server config, then rotate any "
+                        "password or key it held.")
     with ThreadPoolExecutor(max_workers=8) as ex:
         for fut in as_completed([ex.submit(probe, it) for it in SENSITIVE_PATHS]):
             r = fut.result()
-            if r:
+            if r and r["title"] not in {f["title"] for f in out}:
                 out.append(r)
     return out
 
@@ -389,6 +539,138 @@ def analyze_source(base, body):
     return findings, full
 
 
+def check_cors_reflection(url: str) -> List[Dict[str, str]]:
+    """Send a foreign Origin; a server that echoes it back (with credentials) lets any site
+    read logged-in users' data."""
+    probe = "https://kalki-probe.example.org"
+    try:
+        _, headers, _, _ = _request(url, headers={"Origin": probe}, timeout=5)
+    except Exception:
+        return []
+    h = {k.lower(): v for k, v in headers.items()}
+    acao = h.get("access-control-allow-origin", "")
+    creds = h.get("access-control-allow-credentials", "").lower() == "true"
+    if acao == probe and creds:
+        return [_finding("HIGH", "CORS trusts any website (with logins)",
+                         "The server echoed a made-up Origin and allows credentials, so any site a user visits "
+                         "can read their logged-in data from this one.",
+                         "Check Origin against an allow-list; never reflect it blindly.")]
+    if acao == probe:
+        return [_finding("LOW", "CORS reflects any origin",
+                         "The server echoed a made-up Origin (no credentials).",
+                         "Only allow the origins that need access.")]
+    if acao == "null" and creds:
+        return [_finding("HIGH", "CORS trusts the 'null' origin",
+                         "Access-Control-Allow-Origin: null with credentials can be abused from sandboxed iframes.",
+                         "Never allow the null origin.")]
+    return []
+
+
+def check_http_redirect(host: str) -> List[Dict[str, str]]:
+    """Plain http:// should send visitors straight to https://."""
+    try:
+        status, _, _, final = _request(f"http://{host}/", timeout=5)
+    except Exception:
+        return []
+    if final.startswith("http://") and status < 400:
+        return [_finding("MEDIUM", "HTTP doesn't redirect to HTTPS",
+                         f"http://{host}/ is served without moving to https://.",
+                         "Redirect every http:// request to https:// with a 301.")]
+    return []
+
+
+_OUTDATED_LIBS = (
+    # (name, regex on the script URL or source, version below which it's known-vulnerable, advisory)
+    ("jQuery", r"jquery[.-]?(\d+)\.(\d+)\.(\d+)", (3, 5, 0), "XSS in htmlPrefilter (CVE-2020-11022)"),
+    ("jQuery", r"jquery/(\d+)\.(\d+)\.(\d+)/", (3, 5, 0), "XSS in htmlPrefilter (CVE-2020-11022)"),
+    ("AngularJS", r"angular(?:\.min)?\.js\?v?=?(1)\.(\d+)\.(\d+)|angularjs/(1)\.(\d+)\.(\d+)", (1, 8, 3), "end-of-life, sandbox escapes"),
+    ("Bootstrap", r"bootstrap/(\d+)\.(\d+)\.(\d+)/|bootstrap[.-](\d+)\.(\d+)\.(\d+)", (3, 4, 1), "XSS in data attributes (CVE-2019-8331)"),
+    ("Lodash", r"lodash[./@-](\d+)\.(\d+)\.(\d+)", (4, 17, 21), "prototype pollution (CVE-2021-23337)"),
+    ("Moment.js", r"moment[./@-](\d+)\.(\d+)\.(\d+)", (2, 29, 4), "ReDoS (CVE-2022-31129)"),
+)
+
+
+def check_frontend(base: str, body: str) -> List[Dict[str, str]]:
+    """Third-party scripts without integrity hashes, and libraries with known holes."""
+    out: List[Dict[str, str]] = []
+    host = urllib.parse.urlparse(base).hostname or ""
+    scripts = re.findall(r"<script\b[^>]*\bsrc=[\"']([^\"']+)[\"'][^>]*>", body or "", re.I)
+    tags = re.findall(r"<script\b[^>]*\bsrc=[\"'][^\"']+[\"'][^>]*>", body or "", re.I)
+    no_sri = []
+    for src, tag in zip(scripts, tags):
+        h = urllib.parse.urlparse(urllib.parse.urljoin(base + "/", src)).hostname or ""
+        if h and h != host and not h.endswith("." + host) and "integrity=" not in tag.lower():
+            no_sri.append(h)
+    if no_sri:
+        out.append(_finding("LOW", "Third-party scripts without Subresource Integrity",
+                            f"{len(no_sri)} script(s) from other hosts load without an integrity hash "
+                            f"({', '.join(sorted(set(no_sri))[:4])}). If that host is hacked, so is this site.",
+                            "Add integrity=\"sha384-…\" crossorigin=\"anonymous\" to pinned CDN scripts."))
+    seen = set()
+    for name, pat, fixed, why in _OUTDATED_LIBS:
+        for src in scripts:
+            m = re.search(pat, src, re.I)
+            if not m:
+                continue
+            nums = [int(g) for g in m.groups() if g is not None][:3]
+            if len(nums) == 3 and tuple(nums) < fixed and name not in seen:
+                seen.add(name)
+                out.append(_finding("MEDIUM", f"Outdated {name} {'.'.join(map(str, nums))}",
+                                    f"Known issue: {why}.",
+                                    f"Upgrade {name} to {'.'.join(map(str, fixed))} or later."))
+    return out
+
+
+def score_findings(findings: List[Dict[str, str]]) -> Tuple[int, str]:
+    """0–100 and a letter. Each severity costs points, with repeats of the same severity
+    costing less so one noisy category can't sink the grade alone."""
+    score = 100.0
+    seen: Dict[str, int] = {}
+    for f in findings:
+        sev = f.get("severity", "INFO")
+        n = seen.get(sev, 0)
+        score -= SEV_PENALTY.get(sev, 0) * (0.6 ** n)
+        seen[sev] = n + 1
+    score = max(0, round(score))
+    worst = min((SEV_ORDER.get(f.get("severity", "INFO"), 9) for f in findings), default=9)
+    if worst == 0:
+        score = min(score, 39)  # anything critical is an F, whatever else is fine
+    elif worst == 1:
+        score = min(score, 64)
+    grade = ("A+" if score >= 97 else "A" if score >= 90 else "B" if score >= 80 else
+             "C" if score >= 65 else "D" if score >= 50 else "F")
+    return score, grade
+
+
+def categorize(title: str) -> str:
+    for name, keys in CATEGORIES:
+        if any(k.lower() in title.lower() for k in keys):
+            return name
+    return "Other"
+
+
+def firewall_challenge(status: int, headers: Dict[str, str], body: str) -> str:
+    """The name of the bot wall that answered instead of the site, or ''. Grading a challenge
+    page would report the firewall's headers as the site's."""
+    h = {k.lower(): str(v).lower() for k, v in (headers or {}).items()}
+    text = (body or "")[:6000]
+    if h.get("x-vercel-mitigated") in ("challenge", "deny") or "Vercel Security Checkpoint" in text:
+        return "Vercel's firewall"
+    if h.get("cf-mitigated") == "challenge" or (status in (403, 429, 503) and (
+            "Just a moment..." in text or "Attention Required! | Cloudflare" in text or "cf-chl-" in text)):
+        return "Cloudflare"
+    if status in (403, 429, 503):
+        if "Incapsula incident" in text or "_Incapsula_Resource" in text:
+            return "Imperva"
+        if "Sucuri WebSite Firewall" in text:
+            return "Sucuri"
+        if "Access Denied" in text and "akamai" in (text.lower() + h.get("server", "")):
+            return "Akamai"
+        if "DDoS-Guard" in text:
+            return "DDoS-Guard"
+    return ""
+
+
 # ── orchestration ────────────────────────────────────────────
 def scan(url, active=True):
     target = _norm_url(url)
@@ -411,15 +693,29 @@ def scan(url, active=True):
         except Exception as e2:
             return {"target": url, "error": f"unreachable: {e2}", "findings": []}
 
+    # Follow a redirect to the real host (example.com -> www.example.com) so every check hits it.
+    host = urllib.parse.urlparse(final).hostname or host
     base = f"{scheme}://{host}"
 
-    findings += check_tls(host)
+    wall = firewall_challenge(status, headers, body)
+    if wall:
+        return {"target": base, "host": host, "findings": [], "counts": {}, "blocked": wall,
+                "error": (f"{host} is behind {wall}, which stopped the scan with a bot check. "
+                          f"That protects the site, but I can't see past it from outside. To scan it, "
+                          f"allow-list this PC's IP in the firewall for a few minutes, or scan the "
+                          f"origin server directly.")}
+
+    if scheme == "https":
+        findings += check_tls(host)
+        findings += check_http_redirect(host)
     h_out, _, body = check_headers(target)
     findings += h_out
+    findings += check_cors_reflection(target)
     findings += check_methods(target)
     findings += check_paths(base)
     findings += check_dir_listing(base)
     findings += check_html_leaks(body or "", scheme)
+    findings += check_frontend(base, body or "")
 
     # source code + JS secrets + injection surface
     src_findings, full_source = analyze_source(base, body or "")
@@ -446,15 +742,30 @@ def scan(url, active=True):
         except Exception:
             pass
 
-    findings.sort(key=lambda f: SEV_ORDER.get(f["severity"], 9))
+    if "/.well-known/security.txt" not in info:
+        findings.append(_finding("INFO", "No security.txt",
+                                 "There's no /.well-known/security.txt telling researchers how to report a bug.",
+                                 "Publish one with a Contact: line (see securitytxt.org)."))
+
+    # one finding per title, worst first
+    uniq: Dict[str, Dict[str, str]] = {}
+    for f in findings:
+        cur = uniq.get(f["title"])
+        if cur is None or SEV_ORDER.get(f["severity"], 9) < SEV_ORDER.get(cur["severity"], 9):
+            uniq[f["title"]] = f
+    findings = sorted(uniq.values(), key=lambda f: SEV_ORDER.get(f["severity"], 9))
+    for f in findings:
+        f["category"] = categorize(f["title"])
     counts = {}
     for f in findings:
         counts[f["severity"]] = counts.get(f["severity"], 0) + 1
+    score, grade = score_findings(findings)
 
-    report_path = _write_report(host, base, findings, counts, info, source_path)
+    report_path = _write_report(host, base, findings, counts, info, source_path, score=score, grade=grade,
+                                active=active)
     return {"target": base, "host": host, "findings": findings,
             "counts": counts, "info": info, "report_path": report_path,
-            "source_path": source_path}
+            "source_path": source_path, "score": score, "grade": grade}
 
 
 def _no_redirect_location(url):
@@ -593,50 +904,82 @@ def _save_source(host, base, source_text):
         return None
 
 
-def _write_report(host, base, findings, counts, info, source_path=None):
+def render_report(base, findings, counts, info, source_path=None, score=None, grade=None, active=True,
+                  when: Optional[datetime] = None) -> str:
+    """The plain-text report: grade, what to fix first, then every finding grouped by area."""
+    when = when or datetime.now()
+    if score is None or grade is None:
+        score, grade = score_findings(findings)
+    lines = ["=" * 64, "KALKI WEBSITE SECURITY REPORT",
+             f"Site    : {base}",
+             f"Checked : {when.isoformat(timespec='seconds')}",
+             f"Grade   : {grade}   ({score}/100)",
+             f"Checks  : encryption, browser protections, cookies, {len(SENSITIVE_PATHS)} sensitive files, "
+             f"directory listing, CORS, secrets in code, outdated libraries"
+             + (", SQL injection, XSS, open redirects" if active else "")]
+    if source_path:
+        lines.append(f"Source  : saved to {source_path}")
+    lines.append("=" * 64)
+    real = [f for f in findings if f["severity"] != "INFO"]
+    summary = ", ".join(f"{counts[s]} {s.lower()}" for s in sorted(counts, key=lambda k: SEV_ORDER.get(k, 9))
+                        if s != "INFO") or "nothing serious"
+    lines.append(f"Found   : {summary}")
+    if info:
+        lines.append(f"Public  : {', '.join(info)}")
+    lines.append("")
+    if not real:
+        lines.append("No problems found by these checks. That's a good sign, not a guarantee: a scan from")
+        lines.append("outside can't see the server's code, its admin panel or its database.")
+        lines.append("")
+    else:
+        lines.append("FIX THESE FIRST")
+        for i, f in enumerate(real[:5], 1):
+            lines.append(f"  {i}. [{f['severity']}] {f['title']}")
+            if f.get("fix"):
+                lines.append(f"     -> {f['fix']}")
+        lines.append("")
+    groups: Dict[str, List[Dict[str, str]]] = {}
+    for f in findings:
+        groups.setdefault(f.get("category") or categorize(f["title"]), []).append(f)
+    order = [c for c, _ in CATEGORIES] + ["Other"]
+    for cat in sorted(groups, key=lambda c: order.index(c) if c in order else 99):
+        lines.append(f"── {cat.upper()} " + "─" * max(4, 60 - len(cat)))
+        for f in groups[cat]:
+            lines.append(f"  [{f['severity']}] {f['title']}")
+            lines.append(f"     What: {f['detail']}")
+            if f.get("fix") and f["severity"] != "INFO":
+                lines.append(f"     Fix : {f['fix']}")
+        lines.append("")
+    lines.append("Only scan sites you own or have permission to test.")
+    return "\n".join(lines)
+
+
+def _write_report(host, base, findings, counts, info, source_path=None, score=None, grade=None, active=True):
     os.makedirs(SCANS_DIR, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     path = os.path.join(SCANS_DIR, f"{host}_{ts}.txt")
-    lines = []
-    lines.append("=" * 64)
-    lines.append(f"KALKI WEB SCAN REPORT")
-    lines.append(f"Target : {base}")
-    lines.append(f"Time   : {datetime.now().isoformat(timespec='seconds')}")
-    lines.append(f"Note   : Authorized, non-destructive assessment. Findings only.")
-    if source_path:
-        lines.append(f"Source : captured -> {source_path}")
-    lines.append("=" * 64)
-    summary = ", ".join(f"{counts[s]} {s}" for s in sorted(counts, key=lambda k: SEV_ORDER[k])) or "no issues found"
-    lines.append(f"SUMMARY: {summary}")
-    if info:
-        lines.append(f"INFO   : present -> {', '.join(info)}")
-    lines.append("")
-    if not findings:
-        lines.append("No issues detected by the checks performed. (Not a guarantee of security.)")
-    for i, f in enumerate(findings, 1):
-        lines.append(f"[{i}] {f['severity']}  —  {f['title']}")
-        lines.append(f"     What : {f['detail']}")
-        if f.get("fix"):
-            lines.append(f"     Fix  : {f['fix']}")
-        lines.append("")
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines))
+        fh.write(render_report(base, findings, counts, info, source_path, score, grade, active))
     return path
 
 
 def summarize_for_speech(result, title="Sir"):
     """Short spoken summary; the full detail lives in the report file."""
+    if result.get("blocked"):
+        return f"{result['error']}"
     if result.get("error"):
         return f"I couldn't reach {result['target']}, {title}. {result['error']}"
     counts = result.get("counts", {})
-    findings = result.get("findings", [])
+    findings = [f for f in result.get("findings", []) if f.get("severity") != "INFO"]
+    grade = result.get("grade")
+    graded = f"{result['host']} gets a {grade}, {result.get('score')} out of 100" if grade else result["host"]
     if not findings:
-        return (f"Scan complete, {title}. No issues flagged by my checks on "
-                f"{result['host']}. The full report is saved.")
-    parts = [f"{counts[s]} {s.lower()}" for s in sorted(counts, key=lambda k: SEV_ORDER[k])]
+        return (f"Scan done, {title}. {graded}. Nothing serious turned up. "
+                f"The full report is saved.")
+    parts = [f"{counts[s]} {s.lower()}" for s in sorted(counts, key=lambda k: SEV_ORDER.get(k, 9)) if s != "INFO"]
     top = findings[0]
-    return (f"Scan complete, {title}. Found {', '.join(parts)} on {result['host']}. "
-            f"Top issue: {top['title']}. Full report with fixes is saved to the scans folder.")
+    return (f"Scan done, {title}. {graded}. I found {', '.join(parts)}. "
+            f"Fix this first: {top['title']}. Every finding and its fix is in the report.")
 
 
 def check_link_safety(url: str) -> Dict[str, Any]:
@@ -680,12 +1023,28 @@ def check_link_safety(url: str) -> Dict[str, Any]:
         else:
             findings.append({**f, "severity": "INFO", "kind": "site_owner_note"})
 
+    # Phishing signals: lookalike brands, where the link really lands, domain age, the page's
+    # login form (link_intel.py). Each one says what it found in plain words.
+    intel: Dict[str, Any] = {}
+    try:
+        import config as _cfg
+        import link_intel
+        intel = link_intel.inspect(normalized, sb_key=str(getattr(_cfg, "GOOGLE_SAFE_BROWSING_KEY", "") or ""))
+    except Exception:
+        intel = {}
+    have = {f.get("title") for f in findings}
+    for sig in intel.get("signals", []):
+        if sig.get("title") in have or sig.get("title") in ("Not encrypted (http)",) and any("HTTP" in str(t) for t in have):
+            continue
+        findings.append({"severity": sig.get("severity", "INFO"), "title": sig.get("title", ""),
+                         "detail": sig.get("detail", ""), "fix": "", "kind": "phishing_signal"})
+
     severities = [f.get("severity", "INFO") for f in findings]
-    if any(s in ("CRITICAL", "HIGH") for s in severities):
+    if any(s in ("CRITICAL", "HIGH") for s in severities) or intel.get("risk") == "unsafe":
         risk = "unsafe"
-    elif any(s == "MEDIUM" for s in severities):
+    elif any(s == "MEDIUM" for s in severities) or intel.get("risk") == "caution":
         risk = "caution"
-    elif len(scan_errors) >= 2:
+    elif len(scan_errors) >= 2 and not intel.get("signals"):
         # Couldn't reach it at all: that's "unknown", never a threat.
         risk = "unknown"
     else:
@@ -695,7 +1054,7 @@ def check_link_safety(url: str) -> Dict[str, Any]:
     if risk == "unknown":
         summary = f"{host}: couldn't check this site right now (it may block automated checks)."
     elif risk == "safe":
-        summary = f"{host}: looks safe (valid TLS & HTTPS)."
+        summary = f"{host}: no warning signs found." if not intel.get("official") else f"{host}: the real {str(intel['official']).title()} site."
     else:
         summary = f"{host}: {risk.upper()} ({sum(1 for s in severities if s != 'INFO')} issues)"
     return {
@@ -704,8 +1063,13 @@ def check_link_safety(url: str) -> Dict[str, Any]:
         "host": host,
         "risk": risk,
         "scanError": bool(scan_errors),
-        "findings": findings[:8],
+        "findings": findings[:12],
         "summary": summary,
+        "score": intel.get("score"),
+        "finalUrl": intel.get("finalUrl") or normalized,
+        "redirects": intel.get("redirects") or [],
+        "domainAgeDays": intel.get("domainAgeDays"),
+        "official": intel.get("official"),
     }
 
 

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { currentAccount, longDate, money, PLAN_NAME, planSentence, type AccountView } from "@/lib/account";
-import { listInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
+import { fetchSubscriptionSummary, listInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
+import { PixelPlanCard, pixelFont, pixelStep } from "./PixelPlanCard";
 import { PageTitle, SignInPrompt } from "../SignInPrompt";
 import { CancelSubscription } from "./CancelSubscription";
 
@@ -18,32 +19,35 @@ async function Billing() {
   if (!a) return <SignInPrompt what="your plan and payments" />;
   const b = a.billing;
   const canCancel = a.plan !== "free" && b?.status !== "cancelled";
+  // Server-rendered per request: "now" is when this page was made.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
+  const summary = a.plan !== "free" ? await fetchSubscriptionSummary(b).catch(() => null) : null;
 
   return (
     <>
       <PageTitle title="Plan & billing" sub="Payments are handled by Razorpay. KALKI never sees your card or UPI details." />
 
-      <section aria-label="Current plan" className="border-b border-white/[0.07] pb-8">
-        <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-          <Fact label="Plan" value={`KALKI ${PLAN_NAME[a.plan]}`} />
-          <Fact label="Status" value={STATE_LABEL[a.state]} />
-          <Fact label="Billing" value={b && a.plan !== "free" ? (b.period === "yearly" ? "Yearly" : "Monthly") : "—"} />
-          <Fact
-            label={a.state === "cancelling" ? "Ends on" : "Next billing date"}
-            value={b && a.plan !== "free" ? longDate(b.until) : "—"}
-          />
-        </dl>
-        <p className="mt-5 max-w-2xl text-sm text-neutral-400">{planSentence(a)}</p>
-        <div className="mt-6 flex flex-wrap gap-3">
+      <PixelPlanCard a={a} s={summary} now={now} />
+      <div className="border-b border-white/[0.07] pb-8 pt-6">
+        <p className="max-w-2xl text-sm text-neutral-400">{planSentence(a)}</p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           {a.plan !== "ultra" && (
-            <Link href="/pricing" className="rounded-xl bg-[#f97316] px-4 py-2 text-sm font-semibold text-[#090a0d] transition hover:bg-[#fb923c]">
-              {a.plan === "free" ? "See Pro and Ultra" : "See Ultra"}
+            <Link
+              href="/pricing"
+              className={`${pixelFont.className} bg-[#f97316] px-5 py-3 text-[13px] tracking-[0.08em] text-[#09090b] transition hover:bg-[#fb923c] hover:-translate-y-0.5`}
+              style={{ clipPath: pixelStep }}
+            >
+              {a.plan === "free" ? "LEVEL UP: SEE PRO AND ULTRA" : a.state === "gift" ? "KEEP PRO: SUBSCRIBE" : "GO ULTRA"}
             </Link>
           )}
+          <Link href="/account/invoices" className={`${pixelFont.className} bg-white/[0.06] px-5 py-3 text-[13px] tracking-[0.08em] text-neutral-200 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.1]`} style={{ clipPath: pixelStep }}>
+            RECEIPTS
+          </Link>
           {canCancel && b && <CancelSubscription planName={PLAN_NAME[a.plan]} until={longDate(b.until)} />}
         </div>
-        {a.plan !== "free" && <ChangeNote a={a} />}
-      </section>
+        {a.plan !== "free" && a.state !== "gift" && <ChangeNote a={a} />}
+      </div>
 
       <section id="history" aria-labelledby="history-title" className="pt-8">
         <h2 id="history-title" className="text-lg font-semibold text-neutral-100">Payments</h2>
@@ -52,24 +56,6 @@ async function Billing() {
         </Suspense>
       </section>
     </>
-  );
-}
-
-const STATE_LABEL: Record<AccountView["state"], string> = {
-  free: "Free",
-  active: "Active",
-  cancelling: "Cancelled, active until end of period",
-  retrying: "Payment retrying",
-  grace: "Payment failed, grace period",
-  ended: "Ended",
-};
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-neutral-500">{label}</dt>
-      <dd className="mt-1 text-[15px] text-neutral-100">{value}</dd>
-    </div>
   );
 }
 

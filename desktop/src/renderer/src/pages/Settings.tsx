@@ -107,11 +107,9 @@ const AI_SECRET_ROWS: Array<[string, string, string]> = [
 
 type LanguageVoice = { id: string; label: string; gender: 'm' | 'f'; note: string; native: boolean }
 
+/** One English (pick the accent with the voice below) and no separate Hinglish: English understands Hinglish. */
 const LANGUAGES = [
-  ['en-IN', 'English (India)'],
-  ['en-US', 'English (US)'],
-  ['en-GB', 'English (UK)'],
-  ['hi-Latn', 'Hinglish'],
+  ['en-IN', 'English'],
   ['hi-IN', 'Hindi (हिन्दी)'],
   ['es-ES', 'Spanish (Español)'],
   ['fr-FR', 'French (Français)'],
@@ -888,7 +886,7 @@ export function SettingsPage() {
                   }}
                   className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
                 >
-                  {LANGUAGES.map(([code, lbl]) => <option key={code} value={code}>{lbl}</option>)}
+                  {(LANGUAGES.some(([c]) => c === values.STT_LANGUAGE) || !values.STT_LANGUAGE ? LANGUAGES : [[String(values.STT_LANGUAGE), String(values.STT_LANGUAGE) === 'hi-Latn' ? 'Hinglish (old setting)' : `English (${String(values.STT_LANGUAGE).slice(3)})`], ...LANGUAGES]).map(([code, lbl]) => <option key={code} value={code}>{lbl}</option>)}
                 </select>
               </Row>
             </Group>
@@ -1821,6 +1819,10 @@ export function SettingsPage() {
                 <button type="button" onClick={() => void kalki().tour?.start()}
                   className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">Show me around again</button>
               </Row>
+              <Row title="App tour" hint="About a minute: KALKI opens every page in turn, says what it's for and what to try, and your pet acts it out.">
+                <button type="button" onClick={() => window.dispatchEvent(new Event('kalki:app-tour'))}
+                  className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">Take the app tour</button>
+              </Row>
               <Row title="Clipboard history" hint="The notch keeps your last 10 copied texts so you can copy them again. Kept in memory only, never saved or synced, and cleared when you quit. Copies that password managers mark as private are skipped.">
                 <Toggle label="Clipboard history" on={prefs.clipboardHistory !== false}
                   onChange={(v) => void setPref({ clipboardHistory: v }, v ? 'Clipboard history on' : 'Clipboard history off and cleared')} />
@@ -2536,7 +2538,7 @@ export function SettingsPage() {
             <Group title="Updates & Diagnostics">
               <Row
                 title={`KALKI Desktop${updates?.currentVersion ? ` v${updates.currentVersion}` : ''}`}
-                hint={updates?.detail || 'Checks GitHub Releases automatically when packaged.'}
+                hint={updates?.detail || 'KALKI checks for updates on its own, downloads them in the background and installs on restart.'}
               >
                 <div className="flex items-center gap-2">
                   {updates?.phase === 'downloaded' ? (
@@ -2554,6 +2556,19 @@ export function SettingsPage() {
                   )}
                 </div>
               </Row>
+              {(updates?.phase === 'downloading' || updates?.phase === 'available') && (
+                <div className="px-1 pb-2" role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={updates.progress ?? 0}>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+                    <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${Math.max(3, updates.progress ?? 0)}%` }} />
+                  </div>
+                </div>
+              )}
+              {!!updates?.notes && updates.availableVersion && updates.phase !== 'up-to-date' && (
+                <details className="px-1 pb-3 text-[12.5px] text-t2">
+                  <summary className="cursor-pointer text-mut hover:text-text">What's new in KALKI {updates.availableVersion}</summary>
+                  <p className="m-0 mt-2 whitespace-pre-line leading-relaxed">{updates.notes}</p>
+                </details>
+              )}
               <Row
                 title="Share redacted crash reports (opt-in)"
                 hint="Usernames, paths, emails, and API tokens are scrubbed before saving locally or uploading when enabled."

@@ -50,6 +50,9 @@ export interface NotchShortcut {
 
 export interface Prefs {
   onboarded: boolean
+  /** The 15-second notch tour ran; the full app tour was finished or skipped. */
+  tourDone?: boolean
+  appTourDone?: boolean
   talkKey: TalkKey | null
   petVisible: boolean
   petDocked: boolean
@@ -211,6 +214,10 @@ export interface UpdateState {
   availableVersion: string | null
   progress: number | null
   detail: string
+  /** The new version's release notes as plain text. */
+  notes?: string
+  /** After an update installed: that version's notes, shown once. */
+  whatsNew?: { version: string; notes: string } | null
 }
 
 export interface BugAccountSummary {
@@ -279,6 +286,8 @@ interface KalkiBridge {
   onAppScene?(fn: (s: { kind: 'cinema' | 'code' | 'terminal' | 'chat' | 'music' | 'design' | 'game' | 'office' | 'ai'; name: string; accent: string }) => void): () => void
   tour?: {
     start(): Promise<boolean>
+    /** Show a line in the notch pill during the app tour ('' ends it). */
+    caption?(text: string): Promise<boolean>
     onStep(fn: (s: { step: 'notch' | 'notch-open' | 'bolt' | 'talk' | 'done' | string; text: string }) => void): () => void
   }
   showMain(route?: string): Promise<boolean>
@@ -391,6 +400,7 @@ interface KalkiBridge {
     get(): Promise<UpdateState>
     check(): Promise<UpdateState>
     install(): Promise<boolean>
+    dismissWhatsNew?(): Promise<UpdateState>
     onChange(fn: (s: UpdateState) => void): () => void
   }
   diagnostics?: {

@@ -16,7 +16,7 @@ export interface AccountView {
   plan: Plan;
   billing: Billing | null;
   /** Human state of the subscription, from the stored status and dates. */
-  state: "free" | "active" | "cancelling" | "retrying" | "grace" | "ended";
+  state: "free" | "active" | "gift" | "cancelling" | "retrying" | "grace" | "ended";
 }
 
 export async function currentAccount(): Promise<AccountView | null> {
@@ -42,6 +42,7 @@ export async function currentAccount(): Promise<AccountView | null> {
 export function stateOf(billing: Billing | null, plan: Plan, now = Date.now()): AccountView["state"] {
   if (!billing) return "free";
   if (plan === "free") return "ended";
+  if (billing.provider === "manual") return "gift";
   if (billing.status === "cancelled") return "cancelling";
   if (billing.status === "pending" || billing.status === "halted") return now > billing.until && now <= billing.until + GRACE_MS ? "grace" : "retrying";
   return "active";
@@ -70,6 +71,8 @@ export function planSentence(a: AccountView): string {
       return "You're on Free. Everything on your PC works, with a daily allowance of cloud AI and voice.";
     case "active":
       return `Renews on ${longDate(b!.until)}, ${b!.period === "yearly" ? "yearly" : "monthly"}.`;
+    case "gift":
+      return `${PLAN_NAME[a.plan]} is a gift from KALKI until ${longDate(b!.until)}. Nothing is charged, and it moves to Free after that unless you subscribe.`;
     case "cancelling":
       return `Cancelled. You keep ${PLAN_NAME[a.plan]} until ${longDate(b!.until)}, then move to Free. You won't be charged again.`;
     case "retrying":

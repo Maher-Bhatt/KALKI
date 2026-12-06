@@ -3,6 +3,7 @@ import { applySubscription, effectivePlan, subscriptionOwner, verifyRazorpayChec
 import { fetchSubscription, razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
 import { withBillingLock } from "@/lib/billing/ledger";
+import { refuseCrossSite } from "@/lib/sameOrigin";
 
 /**
  * Checkout finished in the browser. Check Razorpay's signature, then read the subscription from
@@ -10,6 +11,8 @@ import { withBillingLock } from "@/lib/billing/ledger";
  * The webhook does the same on its own, so a closed tab still ends with the right plan.
  */
 export async function POST(request: Request) {
+  const crossSite = refuseCrossSite(request);
+  if (crossSite) return crossSite;
   const { userId } = await auth();
   if (!userId) return Response.json({ error: "Sign in first." }, { status: 401 });
   const limited = await rateLimit(request, "billing_verify", 20, 60_000, userId);

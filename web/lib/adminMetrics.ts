@@ -15,7 +15,8 @@ import { listAccountInvoices, razorpayConfig, toPaymentRow, type PaymentRow } fr
  * Amounts are never converted between currencies: rupees and dollars are shown separately.
  */
 
-export type UserState = "paid" | "cancelling" | "free" | "lapsed";
+/** "gift": a plan given from /admin (provider "manual"); never counted as paying or as revenue. */
+export type UserState = "paid" | "cancelling" | "gift" | "free" | "lapsed";
 
 export interface AdminUser {
   id: string;
@@ -53,6 +54,7 @@ export interface AdminMetrics {
     pro: number;
     ultra: number;
     cancelling: number;
+    gifted: number;
     lapsed: number;
     conversionPct: number;
   };
@@ -114,6 +116,7 @@ export function stateFor(billing: Billing | null, now: number): { plan: Plan; st
   const plan = effectivePlan(billing, now);
   if (!billing) return { plan, state: "free" };
   if (plan === "free") return { plan, state: "lapsed" };
+  if (billing.provider === "manual") return { plan, state: "gift" };
   return { plan, state: billing.status === "cancelled" ? "cancelling" : "paid" };
 }
 
@@ -253,6 +256,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       pro: paid.filter((u) => u.plan === "pro").length,
       ultra: paid.filter((u) => u.plan === "ultra").length,
       cancelling: users.filter((u) => u.state === "cancelling").length,
+      gifted: users.filter((u) => u.state === "gift").length,
       lapsed: users.filter((u) => u.state === "lapsed").length,
       conversionPct: users.length ? Math.round((paid.length / users.length) * 1000) / 10 : 0,
     },
