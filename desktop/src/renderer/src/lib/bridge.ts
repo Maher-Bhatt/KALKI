@@ -77,7 +77,6 @@ export interface Prefs {
   inputDeviceId: string
   outputDeviceId: string
   wakeWordEnabled: boolean
-  keepMicWarm?: boolean
   screenGuidePointer?: boolean
   theme: ThemeMode
   palette?: PaletteId
@@ -311,9 +310,8 @@ interface KalkiBridge {
   authWindow: { close(): void; minimize(): void }
   overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
   notch: {
-    open(open: boolean | { open: boolean; width?: number; height?: number }): void
     preview(payload: { open: boolean; tab?: 'grid' | 'chat' }): void
-    onCursorOut(fn: () => void): () => void
+    onCursorInside(fn: (inside: boolean) => void): () => void
     onPreview(fn: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => void): () => void
   }
   pet: {
@@ -441,10 +439,21 @@ export function lockOverlayHit(on: boolean): void {
  * those rectangles; the main process compares them with the real cursor position. (Mouse
  * events alone miss fast exits, which left invisible areas catching clicks.)
  */
-export function trackOverlayHits(): () => void {
+export function trackOverlayHits(observeResize = false): () => void {
   let last = ''
+  let stopped = false
+  let observed: Element | null = null
+  const resize = observeResize ? new ResizeObserver(() => report()) : null
   const report = (): void => {
-    const rects = Array.from(document.querySelectorAll('[data-hit]'), (el) => {
+    if (stopped) return
+    const elements = document.querySelectorAll('[data-hit]')
+    const first = elements.item(0)
+    if (resize && first !== observed) {
+      resize.disconnect()
+      observed = first
+      if (first) resize.observe(first)
+    }
+    const rects = Array.from(elements, (el) => {
       const r = el.getBoundingClientRect()
       return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] as [number, number, number, number]
     }).filter(([, , w, h]) => w > 0 && h > 0)
@@ -482,7 +491,9 @@ export function trackOverlayHits(): () => void {
   }
   id = window.setTimeout(tick, 75)
   return () => {
+    stopped = true
     clearTimeout(id)
+    resize?.disconnect()
     for (const ev of ['transitionrun', 'animationstart'] as const) document.removeEventListener(ev, wake, true)
     mutObs.disconnect()
     document.removeEventListener('visibilitychange', onVis)

@@ -36,7 +36,6 @@ function basePrefs(overrides: Record<string, unknown> = {}) {
     inputDeviceId: '',
     outputDeviceId: '',
     wakeWordEnabled: false,
-    keepMicWarm: true,
     screenGuidePointer: true,
     theme: 'dark' as const,
     lowEndMode: false,

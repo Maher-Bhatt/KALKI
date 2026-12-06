@@ -60,7 +60,7 @@ const bridge = {
   account: loose({ get: () => Promise.resolve({ phase: 'signedIn', user: { id: 'u1', name: 'Maher', email: 'maher@example.com', profile: { plan } } }), onChange: on('account') }),
   voice: loose({ onState: on('voice'), toggle: noop, stop: noop }),
   events: loose({ on: on('events') }),
-  notch: loose({ onPreview: on('preview'), onCursorOut: on('cursorOut'), open: noop }),
+  notch: loose({ onPreview: on('preview'), onCursorInside: on('cursorInside') }),
   guide: loose({ onState: on('guide'), getState: () => Promise.resolve({ active: false }) }),
   overlay: loose({ report: noop, lock: noop, focus: noop, hits: noop }),
   sidecar: () => Promise.resolve({ phase: 'ready', port: 1, owned: true, detail: '' }),

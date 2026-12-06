@@ -1243,9 +1243,6 @@ export function SettingsPage() {
                   onChange={(v) => void save({ STT_ENGINE: v }, 'STT engine saved')}
                 />
               </Row>
-              <Row title="Keep microphone warm" hint="Hold microphone ready between turns so talking starts immediately with zero startup delay.">
-                <Toggle label="Keep microphone warm" on={prefs.keepMicWarm !== false} onChange={(v) => void setPref({ keepMicWarm: v })} />
-              </Row>
               <Row
                 title="Live Mic & Talk Button Diagnostics"
                 hint={

@@ -18,7 +18,6 @@ const RATE = 16000
 const MIN_MS = 350
 const MAX_MS = 60_000
 const MIN_STREAM_SENTENCE_CHARS = 8
-const MIC_STANDBY_MS = 45_000
 const AVG_RMS_MIN = 0.0025
 const PEAK_RMS_MIN = 0.004
 
@@ -30,7 +29,6 @@ let micWorkletNode: AudioWorkletNode | null = null
 let micScriptNode: ScriptProcessorNode | null = null
 let micZeroGain: GainNode | null = null
 let micSampleRate = RATE
-let micDeviceId = ''
 let capturing = false
 let captureOpening = false
 let openPromise: Promise<boolean> | null = null
@@ -38,7 +36,6 @@ let wantListening = false
 let chunks: Float32Array[] = []
 let startedAt = 0
 let maxTimer: ReturnType<typeof setTimeout> | null = null
-let standbyTimer: ReturnType<typeof setTimeout> | null = null
 let activeRmsCb: ((level: number) => void) | undefined
 let turn = 0
 let player: Playback | null = null
@@ -133,11 +130,8 @@ async function interrupt(clearWant = true): Promise<void> {
   }
 }
 
-let warmMicEnabled = true
 
 function closeMicHardware(): void {
-  if (standbyTimer) clearTimeout(standbyTimer)
-  standbyTimer = null
   capturing = false
   try { micSourceNode?.disconnect() } catch { /* noop */ }
   try { micWorkletNode?.disconnect() } catch { /* noop */ }
@@ -154,7 +148,6 @@ function closeMicHardware(): void {
   void micCtx?.close().catch(() => undefined)
   micCtx = null
   micSampleRate = RATE
-  micDeviceId = ''
 }
 
 async function openMicStream(wantDevice: string): Promise<MediaStream> {
@@ -187,110 +180,83 @@ export async function startMicCapture(onRms?: (level: number) => void): Promise<
     try {
       await interrupt(false)
       const p = await kalki().prefs.get().catch(() => null)
-      warmMicEnabled = p?.keepMicWarm !== false
       const wantDevice = p?.inputDeviceId || ''
-      if (standbyTimer) {
-        clearTimeout(standbyTimer)
-        standbyTimer = null
+      try {
+        mic = await openMicStream(wantDevice)
+        const track = mic.getAudioTracks()[0]
+        if (track) {
+          track.addEventListener('ended', () => {
+            if (!capturing) closeMicHardware()
+          }, { once: true })
+        }
+      } catch (error) {
+        console.error('[kalki:voice] openMicStream failed:', error)
+        play('error')
+        const mine = turn
+        report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+        scheduleErrorReset(mine)
+        return false
       }
-      const hasWarm = Boolean(
-        mic &&
-          micCtx &&
-          micCtx.state !== 'closed' &&
-          micDeviceId === wantDevice &&
-          mic.getTracks().some((t) => t.readyState === 'live') &&
-          (micWorkletNode || micScriptNode),
-      )
-      if (!hasWarm) {
-        closeMicHardware()
-        try {
-          mic = await openMicStream(wantDevice)
-          const track = mic.getAudioTracks()[0]
-          if (track) {
-            track.addEventListener('ended', () => {
-              if (!capturing) closeMicHardware()
-            }, { once: true })
-          }
-        } catch (error) {
-          console.error('[kalki:voice] openMicStream failed:', error)
-          play('error')
-          const mine = turn
-          report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
-          scheduleErrorReset(mine)
-          return false
-        }
-        try {
-          micCtx = new AudioContext()
-          micSampleRate = micCtx.sampleRate || RATE
-          if (micCtx.state === 'suspended') {
-            await micCtx.resume().catch(() => undefined)
-          }
-          const source = micCtx.createMediaStreamSource(mic)
-          const zeroGain = micCtx.createGain()
-          zeroGain.gain.value = 0
-          micSourceNode = source
-          micZeroGain = zeroGain
-
-          let attached = false
-          try {
-            await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
-            const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
-            tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
-              if (!capturing) return
-              chunks.push(e.data.samples)
-              const lvl = Math.min(1, e.data.rms * 6)
-              reportLevel(lvl)
-              activeRmsCb?.(lvl)
-            }
-            source.connect(tap)
-            tap.connect(zeroGain)
-            micWorkletNode = tap
-            attached = true
-          } catch (workletErr) {
-            console.warn('[kalki:voice] AudioWorklet failed, using ScriptProcessor fallback:', workletErr)
-          }
-
-          if (!attached) {
-            const sp = micCtx.createScriptProcessor(2048, 1, 1)
-            sp.onaudioprocess = (ev) => {
-              if (!capturing) return
-              const inp = ev.inputBuffer.getChannelData(0)
-              if (!inp || !inp.length) return
-              const copy = new Float32Array(inp)
-              let sum = 0
-              for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i]
-              const rms = Math.sqrt(sum / copy.length)
-              chunks.push(copy)
-              const lvl = Math.min(1, rms * 6)
-              reportLevel(lvl)
-              activeRmsCb?.(lvl)
-            }
-            source.connect(sp)
-            sp.connect(zeroGain)
-            micScriptNode = sp
-          }
-
-          zeroGain.connect(micCtx.destination)
-          micDeviceId = wantDevice
-        } catch (error) {
-          console.error('[kalki:voice] audio pipeline setup failed:', error)
-          closeMicHardware()
-          play('error')
-          const mine = turn
-          report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
-          scheduleErrorReset(mine)
-          return false
-        }
-      } else if (micCtx?.state === 'suspended') {
-        await micCtx.resume().catch(() => undefined)
+      try {
+        micCtx = new AudioContext()
+        micSampleRate = micCtx.sampleRate || RATE
         if (micCtx.state === 'suspended') {
-          closeMicHardware()
-          play('error')
-          const mine = turn
-          report({ ...IDLE_VOICE, phase: 'error', error: 'Microphone stream suspended by Windows. Try again.' })
-          scheduleErrorReset(mine)
-          return false
+          await micCtx.resume().catch(() => undefined)
         }
+        const source = micCtx.createMediaStreamSource(mic)
+        const zeroGain = micCtx.createGain()
+        zeroGain.gain.value = 0
+        micSourceNode = source
+        micZeroGain = zeroGain
+
+        let attached = false
+        try {
+          await micCtx.audioWorklet.addModule(new URL('./pcm-worklet.js', document.baseURI).href)
+          const tap = new AudioWorkletNode(micCtx, 'pcm-tap')
+          tap.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+            if (!capturing) return
+            chunks.push(e.data.samples)
+            const lvl = Math.min(1, e.data.rms * 6)
+            reportLevel(lvl)
+            activeRmsCb?.(lvl)
+          }
+          source.connect(tap)
+          tap.connect(zeroGain)
+          micWorkletNode = tap
+          attached = true
+        } catch (workletErr) {
+          console.warn('[kalki:voice] AudioWorklet failed, using ScriptProcessor fallback:', workletErr)
+        }
+
+        if (!attached) {
+          const sp = micCtx.createScriptProcessor(2048, 1, 1)
+          sp.onaudioprocess = (ev) => {
+            if (!capturing) return
+            const inp = ev.inputBuffer.getChannelData(0)
+            if (!inp || !inp.length) return
+            const copy = new Float32Array(inp)
+            let sum = 0
+            for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i]
+            const rms = Math.sqrt(sum / copy.length)
+            chunks.push(copy)
+            const lvl = Math.min(1, rms * 6)
+            reportLevel(lvl)
+            activeRmsCb?.(lvl)
+          }
+          source.connect(sp)
+          sp.connect(zeroGain)
+          micScriptNode = sp
+        }
+
+        zeroGain.connect(micCtx.destination)
+      } catch (error) {
+        console.error('[kalki:voice] audio pipeline setup failed:', error)
+        closeMicHardware()
+        play('error')
+        const mine = turn
+        report({ ...IDLE_VOICE, phase: 'error', error: micError(error) })
+        scheduleErrorReset(mine)
+        return false
       }
       if (!wantListening) {
         releaseMic()
@@ -348,14 +314,8 @@ function releaseMic(): void {
   maxTimer = null
   capturing = false
   activeRmsCb = undefined
-  if (standbyTimer) clearTimeout(standbyTimer)
-  if (!warmMicEnabled) {
-    closeMicHardware()
-    return
-  }
-  standbyTimer = setTimeout(() => {
-    if (!capturing) closeMicHardware()
-  }, MIC_STANDBY_MS)
+  // Releasing capture lets Windows leave Bluetooth hands-free mode immediately.
+  closeMicHardware()
 }
 
 function wav(samples: Float32Array[], sourceRate = micSampleRate): string {
@@ -652,12 +612,6 @@ export function startVoiceEngine(): void {
   const k = kalki()
   k.prefs.onChange((p) => {
     if (p.speechMuted) stopPlayback()
-    if ((p.inputDeviceId || '') !== micDeviceId && !capturing) {
-      closeMicHardware()
-    }
-  })
-  navigator.mediaDevices?.addEventListener?.('devicechange', () => {
-    if (!capturing) closeMicHardware()
   })
   const v = k.voice
   v.onPttDown(() => { void startListening() })
