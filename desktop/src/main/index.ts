@@ -25,7 +25,7 @@ import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem, shelfItems } from './fileShelf'
 import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHistory } from './clipHistory'
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
-import { checkForUpdatesNow, initUpdater, installDownloadedUpdate, updateState } from './updater'
+import { checkForUpdatesNow, dismissWhatsNew, initUpdater, installDownloadedUpdate, updateState } from './updater'
 import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
 import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 import { LockController } from './lockController'
@@ -1434,6 +1434,7 @@ function registerIpc(): void {
   ipcMain.handle('kalki:updates:get', () => updateState())
   ipcMain.handle('kalki:updates:check', () => checkForUpdatesNow())
   ipcMain.handle('kalki:updates:install', () => installDownloadedUpdate())
+  ipcMain.handle('kalki:updates:dismissWhatsNew', () => dismissWhatsNew())
   ipcMain.handle('kalki:diagnostics:get', () => diagnosticsState())
   ipcMain.handle('kalki:diagnostics:openFolder', () => { openCrashFolder(); return true })
   ipcMain.handle('kalki:diagnostics:clear', () => clearCrashLogs())
@@ -1653,6 +1654,7 @@ async function boot(): Promise<void> {
   initUpdater(
     (next) => broadcast('kalki:updates', next),
     () => { quitting = true; sidecar.stop() },
+    () => showMain('settings'),
   )
 }
 

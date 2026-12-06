@@ -215,6 +215,10 @@ export interface UpdateState {
   availableVersion: string | null
   progress: number | null
   detail: string
+  /** The new version's release notes as plain text. */
+  notes?: string
+  /** After an update installed: that version's notes, shown once. */
+  whatsNew?: { version: string; notes: string } | null
 }
 
 export interface BugAccountSummary {
@@ -398,6 +402,7 @@ interface KalkiBridge {
     get(): Promise<UpdateState>
     check(): Promise<UpdateState>
     install(): Promise<boolean>
+    dismissWhatsNew?(): Promise<UpdateState>
     onChange(fn: (s: UpdateState) => void): () => void
   }
   diagnostics?: {

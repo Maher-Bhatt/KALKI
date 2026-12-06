@@ -120,3 +120,24 @@ export function AppTourInvite({ onStart, onLater }: { onStart: () => void; onLat
     </div>
   )
 }
+
+/** Shown once after an update installed: the version and its release notes. */
+export function WhatsNew({ version, notes, onClose }: { version: string; notes: string; onClose: () => void }) {
+  return (
+    <div role="dialog" aria-label={`What's new in KALKI ${version}`} className="kl-tour-card fixed bottom-6 right-6 z-[60] w-[360px] rounded-2xl border border-line bg-raised/95 p-4 shadow-2xl backdrop-blur">
+      <div className="flex items-center gap-2">
+        <Sparkles size={15} className="text-accent" aria-hidden="true" />
+        <span className="text-[14px] font-semibold text-text">You're on KALKI {version}</span>
+        <button type="button" onClick={onClose} aria-label="Close" className="ml-auto rounded-md p-1 text-mut hover:bg-white/5 hover:text-text">
+          <X size={15} />
+        </button>
+      </div>
+      <p className="scroll-quiet m-0 mt-2 max-h-56 overflow-auto whitespace-pre-line text-[12.5px] leading-relaxed text-t2">
+        {notes || 'Fixes and improvements throughout the app.'}
+      </p>
+      <div className="mt-3 flex justify-end">
+        <button type="button" onClick={onClose} autoFocus className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-[#0b0b0c] hover:brightness-110">Got it</button>
+      </div>
+    </div>
+  )
+}
