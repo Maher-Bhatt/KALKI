@@ -125,8 +125,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ───────── New in 2.4 ───────── */}
-      <Band index={1} eyebrow={`New in ${SITE.version}`} title={<>Smarter, <span className="kl-shine">safer</span>, friendlier.</>} intro="The 2.4 update, in four lines. Everything else is on the changelog.">
+      {/* ───────── New in {SITE.version} ───────── */}
+      <Band index={1} eyebrow={`New in ${SITE.version}`} title={<>Smarter, <span className="kl-shine">safer</span>, friendlier.</>} intro={`The ${SITE.version} update, in four lines. Everything else is on the changelog.`}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {NEW_IN_24.map((n, i) => <NewCard key={n.title} n={i + 1} i={i} title={n.title}>{n.text}</NewCard>)}
         </div>

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 const STEPS: { title: string; text: ReactNode }[] = [
-  { title: "Run the installer", text: <>Open <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}.0-win-x64.exe</code> and follow the steps. KALKI starts when it&apos;s done.</> },
+  { title: "Run the installer", text: <>Open <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and follow the steps. KALKI starts when it&apos;s done.</> },
   { title: "Sign in", text: "Sign in with Google, Microsoft, GitHub or email in your browser. You can create an account in the same step." },
   { title: "Meet Bolt", text: "Bolt walks you through setup: your name, a personality, how KALKI looks, and your talk key, captured live." },
   { title: "Hold the key and talk", text: <>Say &ldquo;what can you do?&rdquo;. Everything after that is up to you.</> },
@@ -49,7 +49,7 @@ export default function DownloadPage() {
                 </div>
               </div>
               <ul className="mt-6 space-y-2.5 border-t border-white/[0.07] pt-5 text-[14px] text-neutral-300">
-                {["Outfits for your pets: hoodies, goggles, watches and sneakers", "Redrawn scenes and a new theme picker", "Your scene in the notch", "Numbered PDF receipts on your account"].map((t) => (
+                {["Faster local engine cold start & resilient onboarding", "Music by app, smart link check & spoken app tour", "Store sign-in handback, self-recovering notch & pet", "Pixel billing cards & downloadable PDF receipts"].map((t) => (
                   <li key={t} className="flex gap-2.5"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-sun" />{t}</li>
                 ))}
               </ul>
