@@ -29,10 +29,13 @@ const STILLS = [
   ['story-still', 'instagram/story.png'],
   ...[1, 2, 3, 4, 5, 6].map((i) => [`store-${i}`, `microsoft-store/screenshot-${i}.png`]),
   ['store-thumbnail', 'microsoft-store/trailer-thumbnail.png'],
+  ['store-poster', 'microsoft-store/poster-art-2x3.png'],
+  ['store-box', 'microsoft-store/box-art-1x1.png'],
+  ['store-hero', 'microsoft-store/super-hero-art-16x9.png'],
   ['linkedin-image', 'linkedin/post-image.png'],
 ]
 if (mode === 'stills') {
-  for (const [id, file] of STILLS) {
+  for (const [id, file] of STILLS.filter(([id, f]) => !rest.length || rest.some((r) => id === r || f.includes(r)))) {
     await renderStill({ serveUrl, composition: await comp(id), frame: 50, output: out(path.join(kit, file)) })
     console.log('still', file)
   }

@@ -2,7 +2,7 @@ import React from 'react'
 import { AbsoluteFill, Audio, Composition, Sequence, staticFile } from 'remotion'
 import { B, type Cta, Finish } from './kit'
 import { Hook, Moments, Notch, Outro, Pages, Pets, Reveal, Scenes, Voice } from './shots'
-import { CAROUSEL, Card, Hero, STORE } from './stills'
+import { CAROUSEL, Card, Hero, STORE, StoreArt } from './stills'
 import { CommentCta, DayHook, DayMoments, DayOutro, Item, NotchMusic, NumberWall, PetPick, PlanAndShield, PovHook, SceneFlip, Spin, Tease, VoiceBare, VsHook } from './shots2'
 
 type Props = { cta: Cta; audio: boolean }
@@ -73,6 +73,9 @@ export function Root() {
       {STORE.map((c, i) => <Composition durationInFrames={60} fps={30} key={i} id={`store-${i + 1}`} component={() => <><Card {...c} /><Finish vignette={0.45} /></>} width={1920} height={1080} />)}
       <Composition durationInFrames={60} fps={30} id="story-still" component={() => <><Card {...CAROUSEL[0]} sub="Voice, notch, 12 live scenes and a pet that dances. Tap the link." /><Finish /></>} width={1080} height={1920} />
       <Composition durationInFrames={60} fps={30} id="linkedin-image" component={() => <><Hero cta="web" /><Finish vignette={0.5} /></>} width={1200} height={627} />
+      <Composition durationInFrames={60} fps={30} id="store-poster" component={() => <><StoreArt kind="poster" /><Finish vignette={0.45} /></>} width={1440} height={2160} />
+      <Composition durationInFrames={60} fps={30} id="store-box" component={() => <><StoreArt kind="box" /><Finish vignette={0.45} /></>} width={2160} height={2160} />
+      <Composition durationInFrames={60} fps={30} id="store-hero" component={() => <><StoreArt kind="hero" /><Finish vignette={0.35} /></>} width={3840} height={2160} />
       <Composition durationInFrames={60} fps={30} id="store-thumbnail" component={() => <><Hero cta="store" /><Finish vignette={0.5} /></>} width={1920} height={1080} />
     </>
   )
