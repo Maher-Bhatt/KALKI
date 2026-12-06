@@ -32,6 +32,7 @@ import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { overlayContains } from './overlayHitTest'
 import { dragShouldEnd, dropAction } from './petDragLogic'
+import { planReminderOnAccount } from './planReminder'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { sceneFor, shouldPlay } from './appScene'
@@ -1615,6 +1616,7 @@ async function boot(): Promise<void> {
   createTray()
   initSync(sidecar, (s) => broadcast('kalki:sync', s))
   onAccountChange(onAccount)
+  onAccountChange(planReminderOnAccount)
   void sidecar.start()
   void initAccount()
   const coldLink = deepLinkIn(process.argv)
