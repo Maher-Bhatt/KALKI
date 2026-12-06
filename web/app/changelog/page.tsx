@@ -9,6 +9,20 @@ export const metadata: Metadata = {
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.4",
+    date: "December 2026",
+    items: [
+      "Say “play … on YouTube, Spotify or Apple Music” and KALKI uses that app.",
+      "A spoken tour of every page with your pet, for new users (replay it from Settings).",
+      "Updates show what's new, a download bar and one notification when they're ready.",
+      "A reminder before your plan ends, and if a payment fails.",
+      "The website scanner, deep scan and attack-surface brief give a graded report with what to fix first.",
+      "The link check catches fake brand names, short links and brand-new domains.",
+      "Savage mode swears when you push it. Replies vary more.",
+      "The notch and pet recover by themselves if they stop taking clicks.",
+    ],
+  },
+  {
     version: "2.3",
     date: "December 2026",
     items: [
