@@ -104,8 +104,10 @@ export function LineChart({ title, points, height = 160, color = SERIES.gold }: 
             </linearGradient>
           </defs>
           <path d={area} fill={`url(#a${id})`} className="kl-fade-in" />
-          <path d={line} pathLength={1} className="kl-draw" fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
           <line x1="0" x2={W} y1={H} y2={H} stroke="rgb(255 255 255 / 0.12)" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="kl-draw pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+          <path d={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
         </svg>
         {hover !== null && points[hover] && (
           <>

@@ -16,7 +16,9 @@ export function Overview({ m }: { m: AdminMetrics }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="kl-display text-[30px] text-white">Overview</h1>
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">Updated {new Date(m.generatedAt).toLocaleString("en-IN")} · reload for fresh numbers</p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
+          Updated {new Date(m.generatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · reload for fresh numbers
+        </p>
       </div>
 
       {m.problems.length > 0 && (

@@ -157,6 +157,11 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **Admin overview visual & timezone fix (2026-12-07, `main`):**
+  - **Sparklines, line chart & endpoint dot (`web/app/globals.css`, `web/app/admin/fx.tsx`, `web/app/admin/Charts.tsx`):** Fixed `.kl-draw` stroke truncation caused by `pathLength={1}` + CSS `stroke-dasharray: 1` inside stretched `non-scaling-stroke` SVGs by switching `.kl-draw` to a left-to-right `clip-path` wipe on an isolated stroke `<svg>`; moved the Sparkline live endpoint dot out of the `preserveAspectRatio="none"` SVG into a CSS circle (`rounded-full`) so it stays round instead of stretching into an oval.
+  - **IST updated timestamp (`web/app/admin/Overview.tsx`):** Formatted `Updated` timestamp explicitly in `Asia/Kolkata` (`IST`) instead of Vercel server UTC.
+  - **Tests:** Added `web/tests/adminOverview.test.ts`.
+
 - **2.4.1 release (2026-12-06, `main`):**
   - **Engine startup & first-install resilience (`app/core/telemetry.py`, `app/server.py`, `desktop/src/main/sidecar.ts`):** Lazy-loaded `sentry_sdk`/`posthog` in `telemetry.py` (`~8s` saved); registered `sys.modules.setdefault("server", sys.modules[__name__])` in `server.py` `__main__` so `api_app` stops re-importing `server.py`, created FastAPI `web_app` before background watchers, deferred optional services via `_optional = threading.Timer(4.0, _start_optional_services)` (cancelled in `finally:`); and extended `Sidecar` in `sidecar.ts` with `SLOW_START_MAX_MS = 4 * 60_000` while the child process runs plus `watchForLateStart()` recovery.
   - **Onboarding & alerts portal (`OnboardingPage.tsx`, `NotificationsPopover.tsx`):** `OnboardingPage` queues `/api/settings/save` calls in `queuedSettings` when status `0` and flushes once the engine is ready (`2s` retry / `ready` transition). `NotificationsPopover` portals its dialog to `document.body` (`z-[80]`) so sidebar backdrop-filter clipping no longer cuts it off.
