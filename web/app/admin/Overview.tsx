@@ -7,6 +7,7 @@ import { BarChart } from "./BarChart";
 import { LineChart, ShareBar } from "./Charts";
 import { SERIES } from "./series";
 import { CountUp, Ring, Sparkline } from "./fx";
+import { IndexNowButton } from "./IndexNowButton";
 
 /** The admin overview: four hero numbers, the conversion ring, then the charts and latest rows. */
 export function Overview({ m }: { m: AdminMetrics }) {
@@ -16,9 +17,12 @@ export function Overview({ m }: { m: AdminMetrics }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="kl-display text-[30px] text-white">Overview</h1>
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
-          Updated {new Date(m.generatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · reload for fresh numbers
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
+            Updated {new Date(m.generatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · reload for fresh numbers
+          </p>
+          <IndexNowButton configured={m.indexNowConfigured} />
+        </div>
       </div>
 
       {m.problems.length > 0 && (
@@ -61,6 +65,14 @@ export function Overview({ m }: { m: AdminMetrics }) {
         <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} color={SERIES.violet} />
         <BarChart title="Voice turns per day (30 days)" points={m.voiceByDay} color={SERIES.coral} />
         <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />
+        <BarChart title="Site funnel actions per day (30 days)" points={m.funnel.byDay} color={SERIES.gold} />
+      </section>
+
+      <section aria-label="Site conversion funnel" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Mini label="Landing views (30d)" value={m.funnel.totals.landing_view} note="Feature & search landing pages" />
+        <Mini label="Download clicks (30d)" value={m.funnel.totals.download_click} note="Direct installer clicks on /download" />
+        <Mini label="Store clicks (30d)" value={m.funnel.totals.store_click} note="Microsoft Store CTA clicks" />
+        <Mini label="Pricing → Checkout (30d)" value={m.funnel.totals.upgrade_start} note={`${m.funnel.totals.pricing_view.toLocaleString("en-IN")} pricing page views`} />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LOOKS, SCENES } from "@/lib/site";
+import { FeatureProofDemo } from "../FeatureProofDemo";
 import { JsonLd } from "../JsonLd";
 import { NotchDemo } from "../NotchDemo";
 import { Icon, PetRow, SceneCard, VoiceDemo } from "../SiteArt";
@@ -126,6 +127,7 @@ export default function FeaturesPage() {
         <div key={g.id}>
           <Band id={g.id} eyebrow={g.title} title={g.intro} className="scroll-mt-28">
             {g.visual && <div data-reveal="scale" className="mb-10">{g.visual === "voice" ? <div className="mx-auto max-w-2xl"><VoiceDemo /></div> : <NotchDemo />}</div>}
+            {g.id === "shield" && <div data-reveal="scale" className="mb-10"><FeatureProofDemo /></div>}
             <FeatureGrid items={g.items} />
           </Band>
           {gi === 1 && (

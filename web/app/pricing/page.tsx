@@ -6,6 +6,7 @@ import { LEGAL } from "@/lib/legal";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LOOKS, SCENES } from "@/lib/site";
 import { JsonLd } from "../JsonLd";
+import { FunnelView } from "../FunnelBeacon";
 import { Icon, PlanBadge, SceneImg } from "../SiteArt";
 import { Band, CtaBand, Faq, Hero, PrimaryLink, SecondaryLink, stagger } from "../SiteUI";
 import { UpgradeClient } from "../upgrade/UpgradeClient";
@@ -75,6 +76,7 @@ export default function PricingPage() {
   return (
     <main className="w-full">
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Pricing", path: "/pricing" }])} />
+      <FunnelView event="pricing_view" />
       <Hero
         center
         eyebrow="Pricing"

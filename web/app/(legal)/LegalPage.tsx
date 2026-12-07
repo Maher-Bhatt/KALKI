@@ -1,28 +1,35 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LEGAL, LEGAL_PAGES } from "@/lib/legal";
+import { Hero, Prose } from "../SiteUI";
 
-/** The shared frame for the policy pages: a readable column, the date, and links to the others. */
+/** The shared frame for the policy pages: 2.4 display hero, quick policy chips, and readable prose. */
 export function LegalPage({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-14">
-      <nav aria-label="Policies" className="mb-10 flex flex-wrap gap-x-4 gap-y-2 text-[13px]">
+    <main>
+      <Hero eyebrow={`Policy · Last updated ${LEGAL.updated}`} title={title} intro={intro} />
+      <nav aria-label="Policies" className="mx-auto mb-8 flex w-full max-w-3xl flex-wrap gap-2 px-6">
         {LEGAL_PAGES.map((p) => (
-          <Link key={p.href} href={p.href} className="text-neutral-500 transition hover:text-neutral-200">{p.title}</Link>
+          <Link
+            key={p.href}
+            href={p.href}
+            className="kl-press rounded-full border border-white/[0.08] bg-white/[0.02] px-3 py-1 text-[13px] text-neutral-400 transition-colors hover:border-white/25 hover:text-white"
+          >
+            {p.title}
+          </Link>
         ))}
       </nav>
-      <h1 className="text-balance text-3xl font-semibold tracking-tight text-neutral-100">{title}</h1>
-      <p className="mt-2 text-[13px] text-neutral-500">Last updated {LEGAL.updated}</p>
-      <p className="mt-6 text-pretty text-[15px] leading-relaxed text-neutral-300">{intro}</p>
-      <div className="legal-body mt-10 space-y-10 text-[15px] leading-relaxed text-neutral-300">{children}</div>
+      <Prose>
+        <div className="legal-body space-y-10">{children}</div>
+      </Prose>
     </main>
   );
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-neutral-100">{title}</h2>
+    <section className="space-y-3 border-t border-white/[0.06] pt-8 first:border-t-0 first:pt-0">
+      <h2 className="text-lg font-semibold text-white">{title}</h2>
       {children}
     </section>
   );

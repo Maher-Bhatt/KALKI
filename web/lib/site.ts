@@ -31,6 +31,9 @@ export const FOOTER = [
     title: "Product",
     links: [
       { href: "/features", label: "Features" },
+      { href: "/windows-notch", label: "Windows Notch" },
+      { href: "/hindi-voice-assistant", label: "Voice Assistant" },
+      { href: "/desktop-pets", label: "Desktop Pets" },
       { href: "/pricing", label: "Pricing" },
       { href: "/download", label: "Download" },
       ...(SITE.storeUrl ? [{ href: SITE.storeUrl, label: "Microsoft Store" }] : []),
@@ -70,7 +73,8 @@ export const FOOTER = [
 
 /** Every public page, for the sitemap. */
 export const PUBLIC_PAGES = [
-  "/", "/features", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
+  "/", "/features", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
+  "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",
 ] as const;
 

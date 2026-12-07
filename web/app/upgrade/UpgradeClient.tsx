@@ -3,6 +3,7 @@
 import { SignInButton, useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { sendFunnelEvent } from "@/app/FunnelBeacon";
 
 type Plan = "free" | "pro" | "ultra";
 const RANK: Record<Plan, number> = { free: 0, pro: 1, ultra: 2 };
@@ -107,6 +108,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
   }, []);
 
   const buy = async (plan: Paid) => {
+    sendFunnelEvent("upgrade_start");
     setError("");
     setBusy(plan);
     try {
