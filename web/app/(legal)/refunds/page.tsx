@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { LEGAL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/refunds",
   title: "Cancellation & Refunds",
   description: "How to cancel a KALKI plan and when you get your money back.",
-};
+});
 
 export default function RefundsPage() {
   return (

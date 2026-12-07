@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/cookies",
   title: "Cookie Policy",
   description: "The cookies getkalki.xyz uses: only the ones needed to keep you signed in.",
-  alternates: { canonical: "/cookies" },
-};
+});
 
 export default function CookiesPage() {
   return (

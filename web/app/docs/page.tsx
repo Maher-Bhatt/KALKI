@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { JsonLd } from "../JsonLd";
 import { Hero, Prose } from "../SiteUI";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/docs",
   title: "Getting started",
   description: "How to install KALKI on Windows, sign in, set your talk key, use voice commands, the notch, Bolt, Planner and Shield, and manage your plan.",
-  alternates: { canonical: "/docs" },
-};
+});
 
 const TOC = [
   ["install", "Install and sign in"],
@@ -24,6 +26,7 @@ const TOC = [
 export default function DocsPage() {
   return (
     <main>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Docs", path: "/docs" }])} />
       <Hero eyebrow="Docs" title="Getting started with KALKI" intro="Everything you need for the first day. For anything not covered here, see the FAQ or write to us from the support page." />
       <nav aria-label="On this page" className="mx-auto mb-6 flex w-full max-w-3xl flex-wrap gap-2 px-6">
         {TOC.map(([id, label]) => (

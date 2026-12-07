@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal";
+import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { JsonLd } from "../JsonLd";
 import { Icon } from "../SiteArt";
 import { Band, Hero, SecondaryLink, stagger } from "../SiteUI";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/support",
   title: "Support",
   description: "Get help with KALKI: account, payments, refunds, bugs, feature requests and security reports.",
-  alternates: { canonical: "/support" },
-};
+});
 
 const mail = (subject: string) => `mailto:${LEGAL.email}?subject=${encodeURIComponent(subject)}`;
 
@@ -31,6 +33,7 @@ const QUICK = [
 export default function SupportPage() {
   return (
     <main>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Support", path: "/support" }])} />
       <Hero
         eyebrow="Support"
         title="How can we help?"

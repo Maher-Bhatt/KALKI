@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { LEGAL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/privacy",
   title: "Privacy Policy",
   description: "What KALKI keeps on your PC, what goes to the cloud, and the choices you have.",
-};
+});
 
 export default function PrivacyPage() {
   return (

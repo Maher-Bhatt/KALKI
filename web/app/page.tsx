@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { faqJsonLd, pageMetadata } from "@/lib/seo";
 import { PETS, PLAN_LOOKS, PLAN_PRICE, SCENES, SITE, type SitePlan } from "@/lib/site";
 import { Embers } from "./fx/Embers";
 import { Reel } from "./fx/Reel";
 import { Crew, DayTimeline, Fact, Marquee, NewCard, Split, type Moment } from "./HomeArt";
+import { JsonLd } from "./JsonLd";
 import { NotchDemo } from "./NotchDemo";
 import { DesktopStage, Icon, PlanBadge, SceneCard, VoiceDemo } from "./SiteArt";
 import { Band, CtaBand, Faq, PrimaryLink, SecondaryLink, SectionMark, TextLink, stagger } from "./SiteUI";
 import { StoreButton } from "./StoreButton";
 
-export const metadata: Metadata = {
-  title: { absolute: "KALKI: AI desktop assistant for Windows | GetKalki" },
-  alternates: { canonical: "/" },
-};
+export const metadata: Metadata = pageMetadata({
+  path: "/",
+  title: "KALKI: AI desktop assistant for Windows | GetKalki",
+  description: SITE.description,
+});
 
 /** What's new in 2.4 (the same list as the 2.4 entry on /changelog). */
 const NEW_IN_24: { title: string; text: string }[] = [
@@ -55,10 +58,19 @@ const PLAN_LINES: Record<SitePlan, string[]> = {
   ultra: ["1,500 AI messages · 800 voice turns a day", `All ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.scenes} scenes, ${PLAN_LOOKS.ultra.palettes} palettes`],
 };
 
+const FAQ_SCHEMA = [
+  { q: "Is KALKI free?", a: "Yes. The app, the notch, Bolt, the Campfire scene, offline voice commands and everything else on your PC are free, with 40 cloud AI messages and 20 voice turns a day. Pro and Ultra raise those limits and add pets, palettes and scenes." },
+  { q: "Which Windows versions does it run on?", a: "Windows 10 and Windows 11, 64-bit." },
+  { q: "Do I need my own AI key?", a: "No. KALKI Cloud answers questions for you within your plan's daily limits. There is nothing to set up." },
+  { q: "Is KALKI related to the Kalki film?", a: "No. KALKI (getkalki.xyz) is an independent desktop software product for Windows and has no connection to any film." },
+  { q: "What leaves my PC?", a: "Only what's needed for cloud features: your account, the messages you send to the cloud AI, and synced chats if sync is on (encrypted per account). The privacy policy lists everything." },
+] as const;
+
 export default function Home() {
   const featured = ["campfire", "pookie", "rain", "synthwave", "aurora", "sakura"];
   return (
     <main>
+      <JsonLd data={faqJsonLd(FAQ_SCHEMA)} />
       {/* ───────── Hero ───────── */}
       <section className="relative isolate -mt-16 overflow-hidden pt-16">
         <Embers className="absolute inset-0 -z-10 size-full" />

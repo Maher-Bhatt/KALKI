@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test tests/billing.test.ts tests/receipt.test.ts tests/site.test.ts tests/grant.test.ts tests/sameOrigin.test.ts tests/adminOverview.test.ts"
+    "test": "node --test tests/billing.test.ts tests/receipt.test.ts tests/site.test.ts tests/grant.test.ts tests/sameOrigin.test.ts tests/adminOverview.test.ts tests/seo.test.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.10",

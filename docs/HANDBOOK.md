@@ -157,6 +157,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **Site SEO upgrade (2026-12-07, `main`):**
+  - **OpenGraph banner & metadata (`web/app/opengraph-image.tsx`, `web/lib/seo.ts`, `web/app/JsonLd.tsx`):** Added a static 1200×630 branded OpenGraph/Twitter image (`ImageResponse`), centralized `pageMetadata()` across all 17 public pages (unique canonical URLs, per-page `openGraph`/`twitter` tags, expanded high-intent Windows/voice/notch/Store keywords), added `lastModified` to `web/app/sitemap.ts`, and enriched `layout.tsx` JSON-LD with `WebSite`, full INR/USD monthly+yearly `Offer`s from `PRICES`, `featureList`, `installUrl`, `screenshot`, `FAQPage` (on `/` and `/faq`), and `BreadcrumbList` (all public subpages).
+  - **Tests:** Added `web/tests/seo.test.ts`.
+
 - **Admin overview visual & timezone fix (2026-12-07, `main`):**
   - **Sparklines, line chart & endpoint dot (`web/app/globals.css`, `web/app/admin/fx.tsx`, `web/app/admin/Charts.tsx`):** Fixed `.kl-draw` stroke truncation caused by `pathLength={1}` + CSS `stroke-dasharray: 1` inside stretched `non-scaling-stroke` SVGs by switching `.kl-draw` to a left-to-right `clip-path` wipe on an isolated stroke `<svg>`; moved the Sparkline live endpoint dot out of the `preserveAspectRatio="none"` SVG into a CSS circle (`rounded-full`) so it stays round instead of stretching into an oval.
   - **IST updated timestamp (`web/app/admin/Overview.tsx`):** Formatted `Updated` timestamp explicitly in `Asia/Kolkata` (`IST`) instead of Vercel server UTC.
