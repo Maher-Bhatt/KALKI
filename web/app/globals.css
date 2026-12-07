@@ -287,8 +287,8 @@ body::after {
 @keyframes kl-grid-pan { to { background-position: 0 48px, 48px 0; } }
 .kl-admin-in { animation: kl-admin-in 700ms var(--ease-out) both; }
 @keyframes kl-admin-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
-.kl-draw { stroke-dasharray: 1; animation: kl-draw 1600ms var(--ease-out) both 200ms; }
-@keyframes kl-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.kl-draw { animation: kl-draw 1600ms var(--ease-out) both 200ms; }
+@keyframes kl-draw { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px -4px -4px -4px); } }
 .kl-fade-in { animation: kl-fade 1200ms var(--ease-out) both 500ms; }
 @keyframes kl-fade { from { opacity: 0; } }
 .kl-ring { animation: kl-ring 1600ms var(--ease-out) both 250ms; }

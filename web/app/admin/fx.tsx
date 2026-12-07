@@ -73,18 +73,26 @@ export function Sparkline({ points, color = "#f0a24f" }: { points: number[]; col
   const x = (i: number) => (i / (points.length - 1)) * W;
   const y = (v: number) => H - 2 - ((v - min) / (max - min || 1)) * (H - 4);
   const d = points.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const lastY = y(points.at(-1)!);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-9 w-full overflow-visible" aria-hidden="true">
-      <defs>
-        <linearGradient id={`s${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${d} L${W} ${H} L0 ${H} Z`} fill={`url(#s${id})`} className="kl-fade-in" />
-      <path d={d} pathLength={1} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" className="kl-draw" />
-      <circle cx={x(points.length - 1)} cy={y(points.at(-1)!)} r="2.6" fill={color} className="kl-live-dot" />
-    </svg>
+    <div className="relative h-9 w-full" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="size-full overflow-visible">
+        <defs>
+          <linearGradient id={`s${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.3" />
+            <stop offset="100%" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={`${d} L${W} ${H} L0 ${H} Z`} fill={`url(#s${id})`} className="kl-fade-in" />
+      </svg>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="kl-draw pointer-events-none absolute inset-0 size-full overflow-visible">
+        <path d={d} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      <span
+        className="kl-live-dot pointer-events-none absolute -ml-[3px] -mt-[3px] size-1.5 rounded-full"
+        style={{ left: "100%", top: `${(lastY / H) * 100}%`, background: color, boxShadow: `0 0 8px ${color}` }}
+      />
+    </div>
   );
 }
 
