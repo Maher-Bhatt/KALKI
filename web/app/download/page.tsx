@@ -62,7 +62,7 @@ export default function DownloadPage() {
           </div>
         }
       >
-        <PrimaryLink href={SITE.downloadUrl}>Download the latest version</PrimaryLink>
+        <PrimaryLink href={SITE.downloadUrl} track="download_click">Download the latest version</PrimaryLink>
         <StoreButton />
         <SecondaryLink href="/docs">Setup guide</SecondaryLink>
         <span className="w-full text-[13px] text-neutral-500">From the official GitHub release{SITE.storeUrl ? " or the Microsoft Store, which installs and updates KALKI for you" : ""}. Free · no card needed.</span>

@@ -21,8 +21,10 @@ export function AccountNav() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm transition ${
-              active ? "bg-white/[0.07] font-medium text-white" : "text-neutral-400 hover:bg-white/[0.04] hover:text-neutral-100"
+            className={`kl-press whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm transition ${
+              active
+                ? "border-sun/40 bg-sun/10 font-medium text-sun-soft"
+                : "border-transparent text-neutral-400 hover:bg-white/[0.04] hover:text-neutral-100"
             }`}
           >
             {item.label}

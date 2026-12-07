@@ -49,6 +49,11 @@ function sample(): AdminMetrics {
     planMix: { free: total - 37, pro: 29, ultra: 8 },
     activityBuckets: [],
     paymentOutcomes: [],
+    funnel: {
+      totals: { landing_view: 312, download_click: 148, store_click: 64, pricing_view: 194, upgrade_start: 43 },
+      byDay: series(30, (i) => 12 + i * 0.6 + wave(i, 4)),
+    },
+    indexNowConfigured: true,
     users: names.map((name, i) => ({
       id: `user_sample_${i}`, email: `${name.toLowerCase()}@example.com`, name, createdAt: NOW - i * 7 * 3_600_000, lastSignInAt: NOW, lastActiveDay: "2026-12-06",
       plan: i % 5 === 1 ? "pro" : i % 7 === 3 ? "ultra" : "free", state: "free", billing: null, messages30: 40 - i, voice30: 12,

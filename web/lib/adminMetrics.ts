@@ -3,6 +3,9 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { neon } from "@neondatabase/serverless";
 import { cleanBilling, effectivePlan, PRICES, type Billing, type Currency, type Plan } from "@/lib/billing/core";
 import { listAccountInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
+import { loadFunnelSummary } from "@/lib/funnel";
+import type { FunnelSummary } from "@/lib/funnelCore";
+import { indexNowKey } from "@/lib/indexnow";
 
 /**
  * Business numbers for the admin console. Every figure comes from a real source and nothing
@@ -78,6 +81,8 @@ export interface AdminMetrics {
   paymentOutcomes: Array<{ label: string; value: number }>;
   users: AdminUser[];
   payments: AdminPayment[];
+  funnel: FunnelSummary;
+  indexNowConfigured: boolean;
   problems: string[];
 }
 
@@ -131,12 +136,13 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   const days30 = lastDays(30, now);
   const cfg = razorpayConfig();
 
-  const [clerkUsers, usage, invoices] = await Promise.all([
+  const [clerkUsers, usage, invoices, funnel] = await Promise.all([
     allClerkUsers().catch((e) => { problems.push(`Users couldn't be loaded from Clerk: ${(e as Error).message}`); return []; }),
     usageSince(days30[0]),
     cfg
       ? listAccountInvoices(cfg).catch((e) => { problems.push(`Payments couldn't be loaded from Razorpay: ${(e as Error).message}`); return []; })
       : Promise.resolve([]),
+    loadFunnelSummary(days30),
   ]);
   if (!cfg) problems.push("Razorpay isn't configured on this deployment, so payments aren't shown.");
   if (!process.env.DATABASE_URL) problems.push("DATABASE_URL isn't set, so activity isn't shown.");
@@ -278,6 +284,8 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     paymentOutcomes: outcomes.map(([label, st]) => ({ label, value: payments.filter((p) => p.status === st).length })).filter((o) => o.value > 0 || o.label === "Paid"),
     users,
     payments,
+    funnel,
+    indexNowConfigured: Boolean(indexNowKey()),
     problems,
   };
 }

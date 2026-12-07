@@ -2,11 +2,12 @@ import { SignInButton } from "@clerk/nextjs";
 
 export function SignInPrompt({ what }: { what: string }) {
   return (
-    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-6 py-12 text-center">
-      <h1 className="text-xl font-semibold text-neutral-100">Sign in to see {what}</h1>
-      <p className="mx-auto mt-2 max-w-sm text-sm text-neutral-400">Use the same account you signed in with in the KALKI desktop app.</p>
+    <div className="kl-panel kl-glow-border rounded-3xl px-6 py-14 text-center">
+      <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-sun">Account</p>
+      <h1 className="kl-display mt-3 text-[34px] text-white sm:text-[44px]">Sign in to see {what}</h1>
+      <p className="mx-auto mt-3 max-w-sm text-sm text-neutral-400">Use the same account you signed in with in the KALKI desktop app.</p>
       <SignInButton>
-        <button type="button" className="mt-6 rounded-xl bg-[#f97316] px-5 py-2.5 text-sm font-semibold text-[#090a0d] transition hover:bg-[#fb923c]">
+        <button type="button" className="kl-press mt-6 rounded-xl bg-sun px-5 py-2.5 text-sm font-semibold text-[#1a0f04] shadow-[0_10px_30px_-10px_rgba(240,162,79,0.55)] hover:bg-sun-soft">
           Sign in
         </button>
       </SignInButton>
@@ -17,8 +18,8 @@ export function SignInPrompt({ what }: { what: string }) {
 export function PageTitle({ title, sub }: { title: string; sub?: string }) {
   return (
     <header className="mb-8">
-      <h1 className="text-2xl font-semibold tracking-tight text-neutral-100">{title}</h1>
-      {sub && <p className="mt-1 text-sm text-neutral-400">{sub}</p>}
+      <h1 className="kl-display text-[36px] text-white sm:text-[46px]">{title}</h1>
+      {sub && <p className="mt-1.5 text-sm text-neutral-400">{sub}</p>}
     </header>
   );
 }

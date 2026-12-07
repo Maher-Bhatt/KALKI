@@ -142,7 +142,10 @@ export default function Home() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {NEW_IN_24.map((n, i) => <NewCard key={n.title} n={i + 1} i={i} title={n.title}>{n.text}</NewCard>)}
         </div>
-        <p className="mt-8" data-reveal><TextLink href="/changelog">Full changelog</TextLink></p>
+        <p className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2" data-reveal>
+          <TextLink href="/changelog">Full changelog</TextLink>
+          <TextLink href="/features#shield">Try 2.4.1 Shield &amp; music previews</TextLink>
+        </p>
       </Band>
 
       {/* ───────── Voice ───────── */}
@@ -155,6 +158,7 @@ export default function Home() {
                 <li key={t} className="flex gap-3"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-sun" />{t}</li>
               ))}
             </ul>
+            <p className="mt-6"><TextLink href="/hindi-voice-assistant">Explore Hindi &amp; English voice</TextLink></p>
           </div>
           <div data-reveal="scale" style={stagger(1)}><VoiceDemo /></div>
         </div>
@@ -163,6 +167,7 @@ export default function Home() {
       {/* ───────── Notch ───────── */}
       <Band index={3} eyebrow="The notch" title={<>Everything, <span className="kl-shine">one hover</span> away.</>} intro="A small pill at the top of your screen opens into a panel of the things you reach for all day. It takes on your palette and scene, and steps aside when you watch something fullscreen. Try a look:">
         <div data-reveal="scale"><NotchDemo /></div>
+        <p className="mt-8" data-reveal><TextLink href="/windows-notch">See how the Windows notch works</TextLink></p>
       </Band>
 
       {/* ───────── A day with KALKI ───────── */}
@@ -184,6 +189,7 @@ export default function Home() {
       {/* ───────── Pets ───────── */}
       <Band index={6} eyebrow="Desktop pets" title={<>Meet <span className="kl-shine">the crew.</span></>} intro="Bolt walks along your taskbar, dances to the beat of your music, naps when you're away and docks in the notch. Dress them in a hoodie, goggles, a watch and sneakers. Pro adds a cat and a dog; Ultra brings a fox, a bunny and a panda.">
         <div data-reveal="scale"><Crew /></div>
+        <p className="mt-8" data-reveal><TextLink href="/desktop-pets">Meet all six desktop pets</TextLink></p>
       </Band>
 
       {/* ───────── Everyday ───────── */}

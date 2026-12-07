@@ -157,6 +157,13 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **Search landing pages, IndexNow, 2.4.1 interactive proofs, funnel telemetry & visual parity (2026-12-07, `main`):**
+  - **Search landing pages (`web/app/{windows-notch,hindi-voice-assistant,desktop-pets}/page.tsx`, `web/lib/site.ts`, `web/app/sitemap.ts`):** Added dedicated SEO landing pages with `FAQPage` + `BreadcrumbList` JSON-LD, registered in `PUBLIC_PAGES` (`sitemap.ts` priority `0.85`), and cross-linked from Home and Footer.
+  - **Search verification & IndexNow (`web/app/layout.tsx`, `web/lib/indexnow.ts`, `web/app/indexnow-key.txt/route.ts`, `web/app/api/admin/indexnow/route.ts`, `web/app/admin/IndexNowButton.tsx`):** Added env-driven `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` / `NEXT_PUBLIC_BING_SITE_VERIFICATION` verification metadata plus `KALKI_INDEXNOW_KEY` serving `/indexnow-key.txt` and an admin-only `"Ping IndexNow"` submission flow.
+  - **Interactive 2.4.1 proofs & visual parity (`web/app/FeatureProofDemo.tsx`, `web/app/(legal)/LegalPage.tsx`, `web/app/account/{AccountNav,SignInPrompt,page}.tsx`):** Added interactive Shield LinkGuard, Music-by-app, and 2.4.1 startup/receipt tabs in `/features#shield`, and unified Legal & Account pages with the `2.4` `kl-display` / `.kl-panel` / `sun` styling.
+  - **Cookie-free conversion funnel (`web/lib/{funnelCore,funnel}.ts`, `web/app/api/funnel/route.ts`, `web/app/FunnelBeacon.tsx`, `web/lib/adminMetrics.ts`, `web/app/admin/Overview.tsx`):** Added privacy-safe aggregate daily counters in Neon (`kalki_funnel_daily`, zero cookies/IPs) for `landing_view`, `download_click`, `store_click`, `pricing_view`, and `upgrade_start`, surfaced on `/admin` Overview.
+  - **Tests:** Added `web/tests/funnel.test.ts`.
+
 - **Site SEO upgrade (2026-12-07, `main`):**
   - **OpenGraph banner & metadata (`web/app/opengraph-image.tsx`, `web/lib/seo.ts`, `web/app/JsonLd.tsx`):** Added a static 1200×630 branded OpenGraph/Twitter image (`ImageResponse`), centralized `pageMetadata()` across all 17 public pages (unique canonical URLs, per-page `openGraph`/`twitter` tags, expanded high-intent Windows/voice/notch/Store keywords), added `lastModified` to `web/app/sitemap.ts`, and enriched `layout.tsx` JSON-LD with `WebSite`, full INR/USD monthly+yearly `Offer`s from `PRICES`, `featureList`, `installUrl`, `screenshot`, `FAQPage` (on `/` and `/faq`), and `BreadcrumbList` (all public subpages).
   - **Tests:** Added `web/tests/seo.test.ts`.

@@ -1,4 +1,5 @@
 import { SITE } from "@/lib/site";
+import { TrackedLink } from "./FunnelBeacon";
 
 /** Store bag glyph (generic, not Microsoft's logo). */
 function Bag() {
@@ -23,10 +24,10 @@ export function StoreButton({ compact = false }: { compact?: boolean }) {
     );
   }
   return (
-    <a
+    <TrackedLink
       href={SITE.storeUrl}
-      target="_blank"
-      rel="noopener noreferrer"
+      external
+      event="store_click"
       className="group inline-flex items-center gap-3 rounded-xl border border-white/[0.14] bg-white/[0.04] px-4 py-2 text-left transition hover:border-white/30 hover:bg-white/[0.07]"
     >
       <Bag />
@@ -34,6 +35,6 @@ export function StoreButton({ compact = false }: { compact?: boolean }) {
         <span className="block text-[10.5px] uppercase tracking-[0.12em] text-neutral-400">Get it from the</span>
         <span className="block text-[14.5px] font-semibold text-white">Microsoft Store</span>
       </span>
-    </a>
+    </TrackedLink>
   );
 }

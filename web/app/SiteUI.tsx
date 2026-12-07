@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
+import type { FunnelEvent } from "@/lib/funnelCore";
+import { TrackedLink } from "./FunnelBeacon";
 
 /**
  * Building blocks for the public pages. Type first, generous space, hairlines and a few lit
@@ -84,7 +86,15 @@ export function Arrow() {
   );
 }
 
-export function PrimaryLink({ href, children }: { href: string; children: ReactNode }) {
+export function PrimaryLink({ href, children, track }: { href: string; children: ReactNode; track?: FunnelEvent }) {
+  if (track) {
+    return (
+      <TrackedLink href={href} event={track} className={PRIMARY}>
+        {children}
+        <Arrow />
+      </TrackedLink>
+    );
+  }
   return href.startsWith("http")
     ? <a href={href} className={PRIMARY} target="_blank" rel="noopener noreferrer">{children}<Arrow /></a>
     : <Link href={href} className={PRIMARY}>{children}<Arrow /></Link>;
