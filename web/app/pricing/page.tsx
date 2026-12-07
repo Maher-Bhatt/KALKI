@@ -3,16 +3,18 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { DEFAULT_LIMITS } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
+import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LOOKS, SCENES } from "@/lib/site";
+import { JsonLd } from "../JsonLd";
 import { Icon, PlanBadge, SceneImg } from "../SiteArt";
 import { Band, CtaBand, Faq, Hero, PrimaryLink, SecondaryLink, stagger } from "../SiteUI";
 import { UpgradeClient } from "../upgrade/UpgradeClient";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/pricing",
   title: "Pricing: Free, Pro and Ultra",
   description: "KALKI for Windows is free on your PC. Pro (₹299 a month, $6.99 outside India) and Ultra (₹799 a month, $24.99 outside India) raise your daily cloud AI and voice limits and add pets, palettes and live scenes. Cancel any time.",
-  alternates: { canonical: "/pricing" },
-};
+});
 
 const n = (v: number) => v.toLocaleString("en-IN");
 const YES = "✓";
@@ -72,6 +74,7 @@ const BILLING_FAQ = [
 export default function PricingPage() {
   return (
     <main className="w-full">
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Pricing", path: "/pricing" }])} />
       <Hero
         center
         eyebrow="Pricing"

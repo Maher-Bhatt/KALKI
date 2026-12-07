@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { SITE } from "@/lib/site";
+import { JsonLd } from "../JsonLd";
 import { Icon, PetImg } from "../SiteArt";
 import { Band, Hero, PrimaryLink, SecondaryLink, stagger } from "../SiteUI";
 import { StoreButton } from "../StoreButton";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/download",
   title: "Download KALKI for Windows",
-  description: "Download the KALKI desktop assistant for Windows 10 and 11 (64-bit). Free to install and use.",
-  alternates: { canonical: "/download" },
-};
+  description: "Download the KALKI desktop assistant for Windows 10 and 11 (64-bit). Free to install and use, via the Windows installer or Microsoft Store.",
+  keywords: ["download KALKI", "KALKI exe download", "KALKI Microsoft Store"],
+});
 
 const STEPS: { title: string; text: ReactNode }[] = [
   { title: "Run the installer", text: <>Open <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and follow the steps. KALKI starts when it&apos;s done.</> },
@@ -32,6 +35,7 @@ const NOTES: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text: Re
 export default function DownloadPage() {
   return (
     <main>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Download", path: "/download" }])} />
       <Hero
         eyebrow={`Download · version ${SITE.version}`}
         title={<>KALKI for <span className="kl-gradient-text">Windows</span></>}

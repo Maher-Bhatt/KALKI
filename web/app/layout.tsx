@@ -4,9 +4,12 @@ import { Anton, Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import Script from "next/script";
 import { Suspense } from "react";
+import { PRICES } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
+import { CORE_KEYWORDS } from "@/lib/seo";
 import { FOOTER, NAV, SITE } from "@/lib/site";
 import { INTRO_SCRIPT, Intro } from "./fx/Intro";
+import { JsonLd } from "./JsonLd";
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
 import "./globals.css";
@@ -23,7 +26,7 @@ export const metadata: Metadata = {
   },
   description: SITE.description,
   applicationName: SITE.name,
-  keywords: ["KALKI app", "GetKalki", "KALKI desktop assistant", "Windows AI assistant", "voice assistant for Windows", "desktop pet", "productivity app"],
+  keywords: [...CORE_KEYWORDS],
   openGraph: {
     type: "website",
     siteName: "KALKI",
@@ -55,7 +58,7 @@ const appearance = {
   },
 };
 
-/** Organization + SoftwareApplication, so search engines know KALKI is software (not the film). */
+/** Organization + WebSite + SoftwareApplication so search engines clearly identify KALKI as Windows software. */
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [
@@ -70,21 +73,50 @@ const structuredData = {
       sameAs: [SITE.repoUrl, SITE.storeUrl].filter(Boolean),
     },
     {
+      "@type": "WebSite",
+      "@id": `${SITE.url}/#website`,
+      name: "KALKI",
+      alternateName: ["GetKalki", "KALKI for Windows"],
+      url: SITE.url,
+      inLanguage: "en",
+      publisher: { "@id": `${SITE.url}/#org` },
+    },
+    {
       "@type": "SoftwareApplication",
       "@id": `${SITE.url}/#app`,
       name: "KALKI",
-      alternateName: "KALKI desktop assistant",
+      alternateName: ["GetKalki", "KALKI desktop assistant"],
       applicationCategory: "ProductivityApplication",
+      applicationSubCategory: "AI Desktop Assistant",
       operatingSystem: SITE.os,
+      softwareRequirements: "Windows 10 or Windows 11 (64-bit)",
       softwareVersion: SITE.version,
+      isAccessibleForFree: true,
       description: SITE.description,
       url: SITE.url,
-      downloadUrl: SITE.downloadUrl,
+      downloadUrl: `${SITE.url}/download`,
+      installUrl: SITE.storeUrl,
+      releaseNotes: `${SITE.url}/changelog`,
+      screenshot: `${SITE.url}/reel/kalki-reel-poster.jpg`,
+      image: `${SITE.url}/opengraph-image`,
+      featureList: [
+        "Hold-to-talk AI voice assistant in English, Hinglish, and Hindi",
+        "Interactive desktop notch with music playback, synced lyrics, timers, and quick toggles",
+        "Animated desktop pets and 12 live atmospheric scenes",
+        "Offline Windows voice control for volume, brightness, apps, focus mode, and power",
+        "Daily planner, reminders, routines, and private on-device screen time",
+        "Shield link safety checks, clipboard scam guard, and Windows Defender scans",
+      ],
+      author: { "@type": "Person", name: LEGAL.operator },
       publisher: { "@id": `${SITE.url}/#org` },
       offers: [
-        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "INR" },
-        { "@type": "Offer", name: "Pro (monthly)", price: "299", priceCurrency: "INR" },
-        { "@type": "Offer", name: "Ultra (monthly)", price: "799", priceCurrency: "INR" },
+        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/download` },
+        { "@type": "Offer", name: "Pro (monthly)", price: String(PRICES.INR.pro.monthly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
+        { "@type": "Offer", name: "Pro (yearly)", price: String(PRICES.INR.pro.yearly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
+        { "@type": "Offer", name: "Pro (monthly USD)", price: String(PRICES.USD.pro.monthly), priceCurrency: "USD", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
+        { "@type": "Offer", name: "Ultra (monthly)", price: String(PRICES.INR.ultra.monthly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
+        { "@type": "Offer", name: "Ultra (yearly)", price: String(PRICES.INR.ultra.yearly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
+        { "@type": "Offer", name: "Ultra (monthly USD)", price: String(PRICES.USD.ultra.monthly), priceCurrency: "USD", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
       ],
     },
   ],
@@ -99,7 +131,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <div className="kl-progress-bar" aria-hidden="true" />
         <div className="kl-cursor" aria-hidden="true" />
         <MotionRoot />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
+        <JsonLd data={structuredData} />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-black">
           Skip to content
         </a>

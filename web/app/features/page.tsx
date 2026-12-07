@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
+import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LOOKS, SCENES } from "@/lib/site";
+import { JsonLd } from "../JsonLd";
 import { NotchDemo } from "../NotchDemo";
 import { Icon, PetRow, SceneCard, VoiceDemo } from "../SiteArt";
 import { Band, CtaBand, FeatureGrid, Hero, PrimaryLink, SecondaryLink } from "../SiteUI";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/features",
   title: "Features",
   description: "What the KALKI desktop assistant does on Windows: hold-to-talk voice, the notch, desktop pets, live scenes and palettes, Planner, Shield security checks, music, screen time, memory and routines.",
-  alternates: { canonical: "/features" },
-};
+});
 
 type IconName = Parameters<typeof Icon>[0]["name"];
 const GROUPS: { id: string; icon: IconName; title: string; intro: string; items: { title: string; text: string }[]; visual?: "voice" | "notch" }[] = [
@@ -104,6 +106,7 @@ const NAV = [
 export default function FeaturesPage() {
   return (
     <main>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Features", path: "/features" }])} />
       <Hero
         eyebrow="Features"
         title={<>Everything KALKI does <span className="kl-gradient-text">on your PC</span></>}

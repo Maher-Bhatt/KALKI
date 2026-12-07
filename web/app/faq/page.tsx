@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal";
+import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
+import { JsonLd } from "../JsonLd";
 import { Band, Faq, Hero } from "../SiteUI";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/faq",
   title: "FAQ",
   description: "Answers about the KALKI desktop assistant for Windows: what it does, privacy, plans, payments, cancelling and troubleshooting.",
-  alternates: { canonical: "/faq" },
-};
+});
 
 const L = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="text-sun-soft hover:underline">{children}</Link>;
 
@@ -51,9 +53,30 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
   },
 ];
 
+const FAQ_SCHEMA = [
+  { q: "What is KALKI?", a: "A desktop AI assistant for Windows. It combines a voice assistant, a notch for music, timers and quick toggles, Bolt the desktop pet, a planner, screen time and Shield security check-ups." },
+  { q: "Is it related to the Kalki film?", a: "No. KALKI at getkalki.xyz is independent Windows software and has no connection to any film." },
+  { q: "Does it work on Mac or Linux?", a: "Not today. KALKI is built for Windows 10 and 11." },
+  { q: "Does it need the internet?", a: "Everyday commands (volume, apps, media, timers, notes, focus, power) work offline. Questions, research, screen understanding and sync need the internet." },
+  { q: "Does KALKI record everything I say?", a: "No. It listens only while you hold your talk key. Simple commands are understood on your PC." },
+  { q: "Does it watch my screen?", a: "Only when you ask about your screen, for that one answer. Every capture is listed in Activities and none is kept." },
+  { q: "Are my chats private?", a: "Chats and memories stay on your PC unless sync is on. Synced data is encrypted with a key unique to your account. See the privacy policy." },
+  { q: "Is KALKI antivirus?", a: "No. Shield runs Microsoft Defender scans and adds link and clipboard checks on top. Keep Windows Security turned on." },
+  { q: "What's free?", a: "Everything on your PC, plus 40 cloud AI messages and 20 voice turns every day." },
+  { q: "What do Pro and Ultra add?", a: "Bigger daily cloud limits and every premium voice. The pricing page compares them." },
+  { q: "How do I cancel?", a: "Account -> Plan & billing -> Cancel subscription. You keep the plan until the end of the period you paid for." },
+  { q: "Can I get a refund?", a: `Only for your first payment for a plan, and only if you ask within ${LEGAL.refundHours} hours of paying. Renewals aren't refundable, so cancel before your renewal date if you don't want to continue. A charge made in error is always corrected.` },
+  { q: "I paid but the app still shows Free.", a: "Switch back to KALKI (or restart it) and it checks your plan again. If it still shows Free after a few minutes, write to us with your payment ID." },
+  { q: "Do you give GST invoices?", a: "You get a payment receipt for every payment, from Razorpay by email and in your account. These are receipts, not tax invoices." },
+  { q: "Windows says it doesn't recognise the installer.", a: "The installer isn't code-signed yet. Download only from the download page, then choose More info -> Run anyway." },
+  { q: "KALKI doesn't hear me.", a: "Check Settings -> Voice in KALKI, then Windows Settings -> Privacy & security -> Microphone, and make sure desktop apps are allowed." },
+  { q: "How do I report a bug?", a: "In KALKI, open Help Centre -> Report a bug. It attaches the technical details we need with keys and passwords removed." },
+] as const;
+
 export default function FaqPage() {
   return (
     <main>
+      <JsonLd data={[breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "FAQ", path: "/faq" }]), faqJsonLd(FAQ_SCHEMA)]} />
       <Hero eyebrow="FAQ" title="Frequently asked questions" intro={<>Can&apos;t find it here? <L href="/support">Contact support</L>.</>} />
       {SECTIONS.map((s) => (
         <Band key={s.title} title={s.title}>

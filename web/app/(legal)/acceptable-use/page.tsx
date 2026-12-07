@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/acceptable-use",
   title: "Acceptable Use Policy",
   description: "What you may not use KALKI or KALKI Cloud for.",
-  alternates: { canonical: "/acceptable-use" },
-};
+});
 
 export default function AcceptableUsePage() {
   return (

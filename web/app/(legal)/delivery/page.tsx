@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/delivery",
   title: "Delivery Policy",
   description: "KALKI is software delivered online. Nothing is shipped.",
-};
+});
 
 export default function DeliveryPage() {
   return (

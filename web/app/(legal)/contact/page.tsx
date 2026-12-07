@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { LEGAL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage, Mail, Section } from "../LegalPage";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/contact",
   title: "Contact",
   description: "How to reach the people behind KALKI.",
-};
+});
 
 export default function ContactPage() {
   return (

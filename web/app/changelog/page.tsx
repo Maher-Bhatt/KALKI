@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { JsonLd } from "../JsonLd";
 import { Hero } from "../SiteUI";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/changelog",
   title: "Changelog",
   description: "What's new in each version of the KALKI desktop assistant for Windows.",
-  alternates: { canonical: "/changelog" },
-};
+});
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
@@ -86,6 +88,7 @@ const RELEASES: { version: string; date: string; items: string[] }[] = [
 export default function ChangelogPage() {
   return (
     <main>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Changelog", path: "/changelog" }])} />
       <Hero eyebrow="Changelog" title="What's new in KALKI" />
       <div className="mx-auto w-full max-w-3xl px-6 pb-20">
         {RELEASES.map((r) => (

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { LEGAL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 import { LegalPage, List, Mail, Section } from "../LegalPage";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/subscription-terms",
   title: "Subscription Terms",
   description: "How KALKI Pro and Ultra subscriptions are billed, renewed, changed and cancelled.",
-  alternates: { canonical: "/subscription-terms" },
-};
+});
 
 export default function SubscriptionTermsPage() {
   return (

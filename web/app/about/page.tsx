@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal";
+import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { JsonLd } from "../JsonLd";
 import { Hero, Prose } from "../SiteUI";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/about",
   title: "About",
   description: "KALKI is an independent Windows desktop assistant built in Gujarat, India.",
-  alternates: { canonical: "/about" },
-};
+});
 
 export default function AboutPage() {
   return (
     <main>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "About", path: "/about" }])} />
       <Hero eyebrow="About" title="An assistant that belongs on your PC" />
       <Prose>
         <p>
