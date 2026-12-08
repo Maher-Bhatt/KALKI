@@ -10,9 +10,9 @@ import { stagger } from "./SiteUI";
  * app's look. Every loop stops for prefers-reduced-motion (globals.css).
  */
 
-export function PlanBadge({ plan, className = "" }: { plan: SitePlan; className?: string }) {
+export function PlanBadge({ plan, label, className = "" }: { plan: SitePlan; label?: string; className?: string }) {
   const tone = plan === "free" ? "bg-sage/15 text-sage ring-sage/25" : plan === "pro" ? "bg-sun/15 text-sun-soft ring-sun/30" : "bg-dusk/15 text-dusk ring-dusk/30";
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] ring-1 ring-inset ${tone} ${className}`}>{PLAN_LABEL[plan]}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] ring-1 ring-inset ${tone} ${className}`}>{label ?? PLAN_LABEL[plan]}</span>;
 }
 
 /** A scene from the app: loops by default, a still picture for reduced motion. */
@@ -42,24 +42,33 @@ function Wave({ bars = 18, className = "" }: { bars?: number; className?: string
   );
 }
 
+export interface NotchPillLabels {
+  nowPlaying: string;
+  listening: string;
+  timer: string;
+}
+
 /** The closed notch: a black pill that cycles through what it shows in the app. */
-export function NotchPill({ accent = "#f0a24f" }: { accent?: string }) {
+export function NotchPill({ accent = "#f0a24f", labels }: { accent?: string; labels?: NotchPillLabels }) {
   const state = "kl-cycle-3 absolute inset-0 flex items-center gap-2.5 px-3.5";
+  const nowPlaying = labels?.nowPlaying ?? "Now playing";
+  const listening = labels?.listening ?? "Listening…";
+  const timer = labels?.timer ?? "Pasta timer";
   return (
     <div className="relative h-9 w-[248px] overflow-hidden rounded-full bg-black/90 text-[12px] text-white shadow-[0_10px_30px_-10px_rgba(0,0,0,0.9),inset_0_0_0_1px_rgba(255,255,255,0.08)]" style={{ color: accent }} aria-hidden="true">
       <div className={state} style={{ "--k": 0 } as CSSProperties} data-first>
         <span className="size-5 shrink-0 rounded-md" style={{ background: `linear-gradient(135deg, ${accent}, #2a1a3a)` }} />
-        <span className="min-w-0 flex-1 truncate text-white/90">Now playing</span>
+        <span className="min-w-0 flex-1 truncate text-white/90">{nowPlaying}</span>
         <Eq />
       </div>
       <div className={state} style={{ "--k": 1 } as CSSProperties}>
         <span className="relative grid size-5 place-items-center"><span className="kl-pulse-ring absolute inset-0 rounded-full" style={{ background: accent }} /><span className="size-2 rounded-full" style={{ background: accent }} /></span>
-        <span className="flex-1 text-white/90">Listening…</span>
+        <span className="flex-1 text-white/90">{listening}</span>
         <Wave bars={10} className="h-3.5 w-16" />
       </div>
       <div className={state} style={{ "--k": 2 } as CSSProperties}>
         <svg viewBox="0 0 16 16" className="size-4 shrink-0" aria-hidden="true"><circle cx="8" cy="9" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M8 6v3l2 1.5M6.5 1.5h3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
-        <span className="flex-1 text-white/90">Pasta timer</span>
+        <span className="flex-1 text-white/90">{timer}</span>
         <span className="font-mono tabular-nums text-white/80">09:41</span>
       </div>
     </div>
@@ -72,10 +81,20 @@ const HERO_SCENES = ["campfire", "pookie", "rain", "synthwave"] as const;
  * The hero picture: a Windows desktop with one of the app's live scenes behind it, the notch at
  * the top and Bolt by the taskbar. Scenes cross-fade every 6 s (reduced motion: Campfire only).
  */
-export function DesktopStage() {
+export function DesktopStage({
+  ariaLabel = "KALKI on a Windows desktop: the notch at the top of the screen, a live scene and Bolt the desktop pet",
+  pillLabels,
+  sceneNames,
+  planLabels,
+}: {
+  ariaLabel?: string;
+  pillLabels?: NotchPillLabels;
+  sceneNames?: Record<string, string>;
+  planLabels?: Record<SitePlan, string>;
+} = {}) {
   const scenes = HERO_SCENES.map((id) => SCENES.find((s) => s.id === id)!);
   return (
-    <figure className="relative" aria-label="KALKI on a Windows desktop: the notch at the top of the screen, a live scene and Bolt the desktop pet">
+    <figure className="relative" aria-label={ariaLabel}>
       <div className="absolute -inset-8 -z-10 rounded-[48px] bg-[radial-gradient(closest-side,rgb(240_162_79/0.22),transparent)] blur-2xl" aria-hidden="true" />
       <div className="relative aspect-[16/10] overflow-hidden rounded-[22px] border border-white/10 bg-black shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.08)]">
         {scenes.map((s, k) => (
@@ -84,14 +103,14 @@ export function DesktopStage() {
           </div>
         ))}
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.25),transparent_30%,transparent_70%,rgb(0_0_0/0.35))]" aria-hidden="true" />
-        <div className="absolute left-1/2 top-3 -translate-x-1/2 scale-[0.82] sm:scale-100"><NotchPill /></div>
+        <div className="absolute left-1/2 top-3 -translate-x-1/2 scale-[0.82] sm:scale-100"><NotchPill labels={pillLabels} /></div>
         <div className="absolute bottom-7 left-[7%] w-[22%] max-w-[150px]">
           <div className="kl-float"><PetImg id="bolt" size={180} priority className="h-auto w-full drop-shadow-[0_12px_18px_rgba(0,0,0,0.45)]" /></div>
         </div>
         <div className="absolute bottom-10 right-4 h-6 text-right sm:right-5" aria-hidden="true">
           {scenes.map((s, k) => (
             <span key={s.id} className="kl-cycle-4 absolute bottom-0 right-0 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-black/55 px-3 py-1 text-[11px] text-white/90 backdrop-blur-md" style={{ "--k": k } as CSSProperties} {...(k === 0 ? { "data-first": "" } : {})}>
-              <span className="size-1.5 rounded-full" style={{ background: s.accent }} />{s.name}<PlanBadge plan={s.plan} className="!px-1.5 !text-[9px]" />
+              <span className="size-1.5 rounded-full" style={{ background: s.accent }} />{sceneNames?.[s.id] ?? s.name}<PlanBadge plan={s.plan} label={planLabels?.[s.plan]} className="!px-1.5 !text-[9px]" />
             </span>
           ))}
         </div>
@@ -99,24 +118,31 @@ export function DesktopStage() {
           {[0, 1, 2, 3, 4].map((i) => <span key={i} className={`size-3.5 rounded-[4px] ${i === 2 ? "bg-sun/80" : "bg-white/25"}`} />)}
         </div>
       </div>
-      <figcaption className="sr-only">Scenes shown: {scenes.map((s) => s.name).join(", ")}.</figcaption>
+      <figcaption className="sr-only">{scenes.map((s) => sceneNames?.[s.id] ?? s.name).join(", ")}</figcaption>
     </figure>
   );
 }
 
+const DEFAULT_VOICE_LINES: readonly [string, string][] = [
+  ["“Open Spotify”", "Opening Spotify."],
+  ["“awaaz 40 kar do”", "Volume is at 40."],
+  ["“Set a timer for 10 minutes”", "Timer set for 10 minutes."],
+];
+
 /** Hold-to-talk, drawn: a key going down, the live waveform, the words and KALKI's answer. */
-export function VoiceDemo() {
-  const lines: [string, string][] = [
-    ["“Open Spotify”", "Opening Spotify."],
-    ["“awaaz 40 kar do”", "Volume is at 40."],
-    ["“Set a timer for 10 minutes”", "Timer set for 10 minutes."],
-  ];
+export function VoiceDemo({
+  holdToTalkLabel = "Hold to talk",
+  lines = DEFAULT_VOICE_LINES,
+}: {
+  holdToTalkLabel?: string;
+  lines?: readonly [string, string][];
+} = {}) {
   return (
     <div className="kl-card relative overflow-hidden rounded-3xl p-6 sm:p-8" aria-hidden="true">
       <div className="flex items-center gap-5">
         <div className="kl-keypress grid h-14 w-16 shrink-0 place-items-center rounded-xl border border-white/10 bg-[#201b17] font-mono text-sm font-semibold text-neutral-200">F9</div>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-500">Hold to talk</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-500">{holdToTalkLabel}</p>
           <Wave bars={28} className="mt-2 h-8 w-full text-sun" />
         </div>
       </div>
@@ -134,7 +160,21 @@ export function VoiceDemo() {
   );
 }
 
-export function SceneCard({ id, i = 0, size = "md" }: { id: string; i?: number; size?: "md" | "lg" }) {
+export function SceneCard({
+  id,
+  i = 0,
+  size = "md",
+  title,
+  blurb,
+  planLabel,
+}: {
+  id: string;
+  i?: number;
+  size?: "md" | "lg";
+  title?: string;
+  blurb?: string;
+  planLabel?: string;
+}) {
   const s = SCENES.find((x) => x.id === id)!;
   return (
     <figure data-reveal style={stagger(i)} className={`kl-scene-card group relative overflow-hidden rounded-2xl border border-[var(--hairline)] bg-black ${size === "lg" ? "aspect-[16/10]" : "aspect-[16/11]"}`}>
@@ -143,10 +183,10 @@ export function SceneCard({ id, i = 0, size = "md" }: { id: string; i?: number; 
       <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_45%,rgb(0_0_0/0.75))]" />
       <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
         <span>
-          <span className="flex items-center gap-2 text-[15px] font-medium text-white"><span className="size-2 rounded-full" style={{ background: s.accent }} />{s.name}</span>
-          <span className="mt-0.5 block text-[12.5px] leading-snug text-white/65">{s.blurb}</span>
+          <span className="flex items-center gap-2 text-[15px] font-medium text-white"><span className="size-2 rounded-full" style={{ background: s.accent }} />{title ?? s.name}</span>
+          <span className="mt-0.5 block text-[12.5px] leading-snug text-white/65">{blurb ?? s.blurb}</span>
         </span>
-        <PlanBadge plan={s.plan} className="shrink-0" />
+        <PlanBadge plan={s.plan} label={planLabel} className="shrink-0" />
       </figcaption>
     </figure>
   );

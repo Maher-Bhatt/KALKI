@@ -15,11 +15,21 @@ function Bag() {
  * "Get it from the Microsoft Store" once the listing exists (SITE.storeUrl); until then an honest
  * "coming soon" note, never a dead link.
  */
-export function StoreButton({ compact = false }: { compact?: boolean }) {
+export function StoreButton({
+  compact = false,
+  prefix = "Get it from the",
+  storeName = "Microsoft Store",
+  comingSoon = "Coming soon to the Microsoft Store",
+}: {
+  compact?: boolean;
+  prefix?: string;
+  storeName?: string;
+  comingSoon?: string;
+}) {
   if (!SITE.storeUrl) {
     return compact ? null : (
       <span className="inline-flex items-center gap-2 rounded-xl border border-dashed border-white/[0.14] px-4 py-2.5 text-[13px] text-neutral-400">
-        <Bag /> Coming soon to the Microsoft Store
+        <Bag /> {comingSoon}
       </span>
     );
   }
@@ -32,8 +42,8 @@ export function StoreButton({ compact = false }: { compact?: boolean }) {
     >
       <Bag />
       <span className="leading-tight">
-        <span className="block text-[10.5px] uppercase tracking-[0.12em] text-neutral-400">Get it from the</span>
-        <span className="block text-[14.5px] font-semibold text-white">Microsoft Store</span>
+        <span className="block text-[10.5px] uppercase tracking-[0.12em] text-neutral-400">{prefix}</span>
+        <span className="block text-[14.5px] font-semibold text-white">{storeName}</span>
       </span>
     </TrackedLink>
   );
