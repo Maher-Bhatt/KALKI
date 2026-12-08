@@ -4,6 +4,7 @@ import { breadcrumbJsonLd, faqJsonLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 import { FunnelView } from "./FunnelBeacon";
 import { JsonLd } from "./JsonLd";
+import { LanguageLink } from "./LanguageSwitcher";
 import { Icon } from "./SiteArt";
 import { Band, CtaBand, Faq, FeatureGrid, Hero, PrimaryLink, SecondaryLink, stagger } from "./SiteUI";
 import { StoreButton } from "./StoreButton";
@@ -108,10 +109,9 @@ export function LocalizedLanding({ locale }: { locale: LocaleCode }) {
           <ul className="mt-3 flex flex-wrap gap-2">
             {LANGUAGE_LINKS.map((l) => (
               <li key={l.code}>
-                <Link
+                <LanguageLink
                   href={l.href}
-                  hrefLang={l.code}
-                  lang={l.code}
+                  code={l.code}
                   className={`inline-block rounded-lg border px-3 py-1.5 text-xs transition-colors ${
                     l.code === c.code
                       ? "border-sun/60 bg-sun/10 text-sun-soft"
@@ -119,7 +119,7 @@ export function LocalizedLanding({ locale }: { locale: LocaleCode }) {
                   }`}
                 >
                   {l.label}
-                </Link>
+                </LanguageLink>
               </li>
             ))}
           </ul>

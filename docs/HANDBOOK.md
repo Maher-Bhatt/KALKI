@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-06 (`v2.4.1` · Engine cold-start fix, onboarding queue, alerts portal, pixel billing & receipt PDFs — releasing on GitHub Releases & Vercel) · branch `main`
+Last updated: 2026-12-08 (`v2.4.1` · Automatic geo/browser-language routing on `/` + header language switcher — ready for Vercel deploy) · branch `main`
 
 ---
 
@@ -156,6 +156,11 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **Automatic visitor language routing & header switcher (2026-12-08, `main`):**
+  - **Geo + `Accept-Language` auto-routing (`web/lib/localeDetect.ts`, `web/proxy.ts`):** Visitors hitting `/` automatically open in their matching localized landing page (`/hi`, `/es`, `/de`, `/fr`, `/ja`, `/nl`) using browser `Accept-Language` quality weights first and Vercel IP country (`x-vercel-ip-country` / dev `KALKI_DEV_COUNTRY`) second, with multilingual-country handling (`IN`, `CH`, `BE`, `LU`, `CA`). Search/AI crawlers, router prefetches, Clerk auth handshakes, and subpages are never redirected, and redirect responses carry `Cache-Control: private, no-store` + `Vary: Accept-Language, Cookie, x-vercel-ip-country`.
+  - **Persistent language choice & switcher (`web/app/LanguageSwitcher.tsx`, `web/app/layout.tsx`, `web/app/LocalizedLanding.tsx`):** Added a compact header language dropdown (`<LanguageSwitcher />`, wrapped in `<Suspense>` for `cacheComponents: true`) and cookie-persisting `<LanguageLink>` across the header, footer, and localized landing pills (`kalki_lang` cookie + `?lang=` query support) so switching back to English (`/`) or any language is remembered.
+  - **Tests:** Added `web/tests/locale.test.ts` (4 suites, 50/50 total web tests passing, `tsc --noEmit`, `eslint` 0 errors, `next build` clean).
 
 - **International SEO, multilingual landing & Microsoft Store `2.4.1` sync (2026-12-08, `main`):**
   - **Global SEO & AI search discovery (`web/public/llms.txt`, `web/lib/seo.ts`, `web/app/layout.tsx`, `web/app/sitemap.ts`):** Added `/llms.txt`, switched default OpenGraph locale to `en_US` with `en_GB`/`en_IN` alternates, enriched `SoftwareApplication` JSON-LD with `inLanguage` (9 supported speech regions) and full USD+INR monthly/yearly `Offer`s, and added `/ai-voice-assistant` (`web/app/ai-voice-assistant/page.tsx`) targeting global Windows voice/multilingual queries.
@@ -605,6 +610,7 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (in order, unless the owner says otherwise)
 
+- **Vercel deploy & live geo check:** Deploy `web/` to Vercel and verify `/` auto-redirects from non-English IPs/browsers (e.g. `DE` → `/de`, `JP` → `/ja`, `hi-IN` → `/hi`), switching back to English sets `kalki_lang=en`, and Googlebot/subpages stay untouched.
 - **Physical QA on `v2.4.1`:** Install `KALKI-2.4.1-win-x64.exe` (or auto-update over `2.4.0`) to confirm faster cold start, queued onboarding, unclipped alerts popover, and verify `/account/billing`, `/account/invoices`, and PDF receipt download styling on `getkalki.xyz`.
 - **Site 2.4 review:** Next: give docs, FAQ, about, legal and remaining account pages the same display type and motion.
 - **Owner:** submit the latest MSIX (`2.4.1.0`) to the Microsoft Store, then sign in from an installed Store build to confirm `kalki://` handback. Vercel firewall: `/api/desktop/*` answered normally; if challenges return, add bypass rules for `/api/desktop/*` and the Razorpay webhook.

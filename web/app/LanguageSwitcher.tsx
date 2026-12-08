@@ -1,0 +1,117 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, TRANSLATED_LOCALES, type SiteLocale } from "@/lib/localeDetect";
+
+function writeLocaleCookie(code: string) {
+  if (typeof document === "undefined") return;
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${LOCALE_COOKIE}=${encodeURIComponent(code)}; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+}
+
+function activeLocaleForPath(pathname: string | null): SiteLocale {
+  const seg = pathname?.split("/")[1] ?? "";
+  return (TRANSLATED_LOCALES as readonly string[]).includes(seg) ? (seg as SiteLocale) : "en";
+}
+
+export function LanguageLink({
+  href,
+  code,
+  className,
+  onSelect,
+  children,
+}: {
+  href: string;
+  code: string;
+  className?: string;
+  onSelect?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      hrefLang={code}
+      lang={code}
+      prefetch={false}
+      onClick={() => {
+        writeLocaleCookie(code);
+        onSelect?.();
+      }}
+      className={className}
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function LanguageSwitcher() {
+  const pathname = usePathname();
+  const active = activeLocaleForPath(pathname);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label="Choose language"
+        className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-300 transition-colors hover:border-white/20 hover:text-white"
+      >
+        <svg viewBox="0 0 16 16" className="size-3.5 text-sun-soft" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.25" />
+          <ellipse cx="8" cy="8" rx="2.7" ry="6" fill="none" stroke="currentColor" strokeWidth="1.1" />
+          <path d="M2.3 6h11.4M2.3 10h11.4" fill="none" stroke="currentColor" strokeWidth="1.1" />
+        </svg>
+        <span>{active}</span>
+      </button>
+      {open && (
+        <nav
+          aria-label="Language selector"
+          className="absolute right-0 mt-2 flex w-44 origin-top-right flex-col rounded-2xl border border-white/[0.08] bg-[#13100e] p-1.5 shadow-2xl"
+        >
+          {LANGUAGE_LINKS.map((l) => {
+            const isCurrent = l.code === active;
+            return (
+              <LanguageLink
+                key={l.code}
+                href={l.href}
+                code={l.code}
+                onSelect={() => setOpen(false)}
+                className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs transition-colors ${
+                  isCurrent
+                    ? "bg-sun/10 text-sun-soft"
+                    : "text-neutral-300 hover:bg-white/[0.05] hover:text-white"
+                }`}
+              >
+                <span>{l.label}</span>
+                <span className="font-mono text-[10px] uppercase text-neutral-500">{l.code}</span>
+              </LanguageLink>
+            );
+          })}
+        </nav>
+      )}
+    </div>
+  );
+}
