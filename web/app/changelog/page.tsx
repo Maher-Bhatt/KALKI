@@ -14,6 +14,7 @@ const RELEASES: { version: string; date: string; items: string[] }[] = [
     version: "2.4.1",
     date: "December 2026",
     items: [
+      "Updated on the Microsoft Store (v2.4.1) with Store sign-in handback and signed automatic Windows updates.",
       "Faster local engine startup with lazy telemetry imports, single server boot, and graceful cold-start waiting while Windows scans a fresh install.",
       "Onboarding queues setup answers cleanly if the engine is still warming up, and the sidebar Alerts popover no longer clips behind frosted glass.",
       "Pixel-themed PDF receipts, web receipt pages, and Invoices table matching the Plan & Billing pixel card — with real customer names and plan titles on admin receipts.",

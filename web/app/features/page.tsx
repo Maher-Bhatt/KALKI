@@ -26,7 +26,7 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
       { title: "Faster spoken replies", text: "KALKI gets its voice ready while you're still talking, so answers start sooner, and every sentence is spoken." },
       { title: "Music where you say", text: "“Play lo-fi on Spotify”, “…on YouTube” or “…on Apple Music”: KALKI opens that app, not just any player." },
       { title: "Offline commands", text: "Volume, brightness, media, apps, timers, notes, focus mode and power commands work without the internet." },
-      { title: "English, Hinglish and Hindi", text: "“awaaz 40 kar do” and “brightness badhao” work just like the English versions." },
+      { title: "9 languages & native neural voices", text: "Speaks naturally with regional neural voices across US/UK/Indian English, Spanish (Spain & Mexico), French, German, Japanese, Dutch/Flemish, Hindi, and Hinglish (“awaaz 40 kar do”)." },
       { title: "Chat", text: "Type or talk with KALKI in the Chat page. Pick a personality (buddy, savage or calm) and how long replies should be." },
       { title: "Screen understanding", text: "Ask “what's on my screen?” and KALKI looks once to answer. Every capture is listed in Activities, and none is kept." },
     ],

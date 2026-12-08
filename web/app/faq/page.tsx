@@ -46,7 +46,7 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
   {
     title: "Troubleshooting",
     items: [
-      { q: "Windows says it doesn't recognise the installer.", a: <>The installer isn&apos;t code-signed yet. Download only from the <L href="/download">download page</L>, then choose More info → Run anyway.</> },
+      { q: "Windows says it doesn't recognise the installer.", a: <>Install from the Microsoft Store (<code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[12.5px]">v2.4.1</code> signed by Microsoft) to skip SmartScreen completely. If using the standalone GitHub <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[12.5px]">.exe</code> from the <L href="/download">download page</L>, choose More info → Run anyway.</> },
       { q: "KALKI doesn't hear me.", a: "Check Settings → Voice in KALKI, then Windows Settings → Privacy & security → Microphone, and make sure desktop apps are allowed." },
       { q: "How do I report a bug?", a: "In KALKI, open Help Centre → Report a bug. It attaches the technical details we need with keys and passwords removed." },
     ],
@@ -68,7 +68,7 @@ const FAQ_SCHEMA = [
   { q: "Can I get a refund?", a: `Only for your first payment for a plan, and only if you ask within ${LEGAL.refundHours} hours of paying. Renewals aren't refundable, so cancel before your renewal date if you don't want to continue. A charge made in error is always corrected.` },
   { q: "I paid but the app still shows Free.", a: "Switch back to KALKI (or restart it) and it checks your plan again. If it still shows Free after a few minutes, write to us with your payment ID." },
   { q: "Do you give GST invoices?", a: "You get a payment receipt for every payment, from Razorpay by email and in your account. These are receipts, not tax invoices." },
-  { q: "Windows says it doesn't recognise the installer.", a: "The installer isn't code-signed yet. Download only from the download page, then choose More info -> Run anyway." },
+  { q: "Windows says it doesn't recognise the installer.", a: "Install from the Microsoft Store (v2.4.1 signed by Microsoft) to skip SmartScreen completely. If using the standalone GitHub .exe from the download page, choose More info -> Run anyway." },
   { q: "KALKI doesn't hear me.", a: "Check Settings -> Voice in KALKI, then Windows Settings -> Privacy & security -> Microphone, and make sure desktop apps are allowed." },
   { q: "How do I report a bug?", a: "In KALKI, open Help Centre -> Report a bug. It attaches the technical details we need with keys and passwords removed." },
 ] as const;

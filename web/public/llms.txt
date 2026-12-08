@@ -1,0 +1,32 @@
+# KALKI — AI Desktop Assistant for Windows 10 & 11
+
+> KALKI (https://www.getkalki.xyz) is an independent, local-first AI desktop assistant for Windows 10 and Windows 11 (64-bit). It combines hold-to-talk voice control in 9 languages, an interactive top-screen notch, animated desktop pets, atmospheric live scenes, a daily planner, private screen time, and Shield security checks.
+
+## Key Links
+
+- Website: https://www.getkalki.xyz
+- Microsoft Store (v2.4.1, signed, auto-updating): https://apps.microsoft.com/detail/9P6HJPQZBGFQ
+- Download & Installers (.exe / .msi / Store): https://www.getkalki.xyz/download
+- All Features: https://www.getkalki.xyz/features
+- Windows Notch (Dynamic Island for Windows): https://www.getkalki.xyz/windows-notch
+- AI Voice Assistant (English, Spanish, French, German, Japanese, Dutch, Hindi & Hinglish): https://www.getkalki.xyz/ai-voice-assistant
+- Hindi & Hinglish Voice Assistant: https://www.getkalki.xyz/hindi-voice-assistant
+- Interactive Desktop Pets & Live Scenes: https://www.getkalki.xyz/desktop-pets
+- Pricing (Free, Pro, Ultra): https://www.getkalki.xyz/pricing
+- Getting Started Docs: https://www.getkalki.xyz/docs
+- FAQ: https://www.getkalki.xyz/faq
+- Changelog: https://www.getkalki.xyz/changelog
+
+## Core Capabilities
+
+- **Hold-to-Talk Voice Assistant:** Bind any keyboard key or mouse button. Simple PC controls (volume, brightness, apps, media, timers, focus mode, cancellable power, undo) run offline on your PC. Deeper questions route to KALKI Cloud with fast neural voice replies in US English, UK English, Indian English, Spanish (Spain & Mexico), French, German, Japanese, Dutch/Flemish, Hindi, and Hinglish.
+- **Music by App:** Say "play lo-fi on Spotify", "on YouTube", or "on Apple Music" to route playback to the requested player with synced lyrics and EQ in the notch.
+- **Interactive Windows Notch:** Compact top-screen pill expanding into music controls, timers, volume/brightness/focus toggles, 10-item clipboard history, and a drag-and-drop file shelf with fullscreen auto-hide.
+- **Desktop Companions & Scenes:** Bolt (free), Cat, Dog (Pro), Fox, Bunny, and Panda (Ultra) walk the taskbar, dock into the notch, dance on beat, and pair with 12 live dark scenes and 13 palettes.
+- **Shield Security:** Microsoft Defender quick/file scans, LinkGuard URL phishing & homoglyph inspection (redirects, RDAP age, lookalikes), clipboard command guard, and encrypted quarantine.
+
+## Pricing (Global USD & India INR)
+
+- **Free ($0 / ₹0 forever):** Full local app, offline voice controls, notch, Bolt, Campfire Night, 3 palettes, plus 40 cloud AI messages and 20 cloud voice turns/day.
+- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** 400 cloud AI messages/day, 200 voice turns/day, 3 pets, 5 scenes, 8 palettes, all neural voices.
+- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** 1,500 cloud AI messages/day, 800 voice turns/day, all 6 pets, 12 scenes, 13 palettes.

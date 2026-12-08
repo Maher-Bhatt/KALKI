@@ -7,6 +7,7 @@ const PRIORITY: Record<string, number> = {
   "/features": 0.9,
   "/pricing": 0.9,
   "/windows-notch": 0.85,
+  "/ai-voice-assistant": 0.9,
   "/hindi-voice-assistant": 0.85,
   "/desktop-pets": 0.85,
   "/docs": 0.8,

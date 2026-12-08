@@ -17,9 +17,20 @@ test("pageMetadata produces distinct canonical, OpenGraph and Twitter fields", (
   assert.equal(pricing.openGraph?.url, `${SITE.url}/pricing`);
   assert.equal(pricing.openGraph?.title, "Pricing · KALKI for Windows");
   assert.equal(pricing.twitter?.title, "Pricing · KALKI for Windows");
+  assert.equal(pricing.openGraph?.locale, "en_US");
   assert.ok(Array.isArray(pricing.openGraph?.images) && pricing.openGraph.images.length === 1);
   assert.ok(Array.isArray(pricing.twitter?.images) && pricing.twitter.images.length === 1);
   assert.ok(Array.isArray(pricing.keywords) && pricing.keywords.length === CORE_KEYWORDS.length + 1);
+});
+
+test("llms.txt and layout Schema.org declare global languages, Store installUrl, and USD offers", () => {
+  assert.ok(existsSync(webPath("public/llms.txt")), "public/llms.txt must exist");
+  const llms = readFileSync(webPath("public/llms.txt"), "utf8");
+  assert.match(llms, /9P6HJPQZBGFQ/);
+  assert.match(llms, /\$6\.99\/mo/);
+  const layout = readFileSync(webPath("app/layout.tsx"), "utf8");
+  assert.match(layout, /inLanguage:/);
+  assert.match(layout, /priceCurrency:\s*"USD"/);
 });
 
 test("breadcrumbJsonLd and faqJsonLd generate valid Schema.org payloads", () => {
