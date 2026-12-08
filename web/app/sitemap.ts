@@ -1,8 +1,15 @@
 import type { MetadataRoute } from "next";
+import { LANGUAGE_ALTERNATES } from "@/lib/seo";
 import { PUBLIC_PAGES, SITE } from "@/lib/site";
 
 const PRIORITY: Record<string, number> = {
   "/": 1,
+  "/hi": 0.85,
+  "/es": 0.85,
+  "/de": 0.85,
+  "/fr": 0.85,
+  "/ja": 0.85,
+  "/nl": 0.85,
   "/download": 0.95,
   "/features": 0.9,
   "/pricing": 0.9,
@@ -17,7 +24,11 @@ const PRIORITY: Record<string, number> = {
   "/support": 0.6,
 };
 
-const LAST_MODIFIED = new Date("2026-12-07T00:00:00.000Z");
+const LAST_MODIFIED = new Date("2026-12-08T00:00:00.000Z");
+const MULTILINGUAL = new Set(["/", "/hi", "/es", "/de", "/fr", "/ja", "/nl"]);
+const SITEMAP_LANGUAGES = Object.fromEntries(
+  Object.entries(LANGUAGE_ALTERNATES).map(([k, v]) => [k, `${SITE.url}${v === "/" ? "" : v}`]),
+);
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return PUBLIC_PAGES.map((path) => ({
@@ -25,5 +36,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified: LAST_MODIFIED,
     changeFrequency: path === "/" || path === "/changelog" || path === "/download" ? "weekly" : "monthly",
     priority: PRIORITY[path] ?? 0.3,
+    ...(MULTILINGUAL.has(path) ? { alternates: { languages: SITEMAP_LANGUAGES } } : {}),
   }));
 }

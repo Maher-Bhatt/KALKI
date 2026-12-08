@@ -196,7 +196,9 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
           ))}
         </div>
         <p className="text-[13px] text-neutral-500">
-          {currency === "INR" ? "Prices for India, in rupees. The price shown is what you pay." : "Prices in US dollars."}
+          {currency === "INR"
+            ? "India pricing in rupees (UPI · Cards · Netbanking). The price shown is what you pay."
+            : "International pricing in US dollars (Visa · Mastercard · American Express)."}
           {status.test && open && <span className="ml-2 rounded bg-amber-500/10 px-1.5 py-px font-mono text-[11px] text-amber-300">TEST MODE</span>}
         </p>
       </div>

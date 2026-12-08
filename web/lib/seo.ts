@@ -33,16 +33,34 @@ const OG_IMAGE = {
   alt: "KALKI — AI desktop assistant for Windows 10 and 11",
 } as const;
 
+/** Bidirectional hreflang alternates across English and the 6 native-language landing pages. */
+export const LANGUAGE_ALTERNATES: Record<string, string> = {
+  en: "/",
+  hi: "/hi",
+  es: "/es",
+  de: "/de",
+  fr: "/fr",
+  ja: "/ja",
+  nl: "/nl",
+  "x-default": "/",
+};
+
+const ALL_OG_LOCALES = ["en_US", "en_GB", "en_IN", "hi_IN", "es_ES", "de_DE", "fr_FR", "ja_JP", "nl_NL"] as const;
+
 export function pageMetadata({
   path,
   title,
   description,
   keywords = [],
+  locale = "en_US",
+  languages,
 }: {
   path: string;
   title: string;
   description: string;
   keywords?: readonly string[];
+  locale?: string;
+  languages?: Record<string, string>;
 }): Metadata {
   const fullTitle = path === "/" ? title : `${title} · KALKI for Windows`;
   const url = path === "/" ? SITE.url : `${SITE.url}${path}`;
@@ -50,15 +68,18 @@ export function pageMetadata({
     title: path === "/" ? { absolute: title } : title,
     description,
     keywords: [...CORE_KEYWORDS, ...keywords],
-    alternates: { canonical: path },
+    alternates: {
+      canonical: path,
+      ...(languages ? { languages } : {}),
+    },
     openGraph: {
       type: "website",
       siteName: SITE.name,
       url,
       title: fullTitle,
       description,
-      locale: "en_US",
-      alternateLocale: ["en_GB", "en_IN"],
+      locale,
+      alternateLocale: ALL_OG_LOCALES.filter((l) => l !== locale),
       ...(path === "/" ? {} : { images: [OG_IMAGE] }),
     },
     twitter: {

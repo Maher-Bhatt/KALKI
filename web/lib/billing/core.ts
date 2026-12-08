@@ -42,9 +42,30 @@ export const PRICES: Record<Currency, Record<PaidPlan, Record<Period, number>>> 
   USD: { pro: { monthly: 6.99, yearly: 69.99 }, ultra: { monthly: 24.99, yearly: 249.99 } },
 };
 
+/** Validate an ISO-3166-1 alpha-2 country code from an edge header (rejects unknown/Tor codes XX, T1). */
+export function resolveCountryCode(country: string | null | undefined): string | null {
+  const code = String(country ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
+  return code;
+}
+
 /** Rupees for India, dollars for everyone else (country from the visitor's IP, set by Vercel). */
 export function currencyFor(country: string | null | undefined): Currency {
   return !country || country.toUpperCase() === "IN" ? "INR" : "USD";
+}
+
+/**
+ * Server-side currency resolution for HTTP requests.
+ * When `failClosedToUsd` is true (production), missing or unknown country codes resolve to USD
+ * so stripped/missing geo headers never fall back to the discounted INR rate.
+ */
+export function currencyForRequest(
+  country: string | null | undefined,
+  { failClosedToUsd = false }: { failClosedToUsd?: boolean } = {},
+): Currency {
+  const code = resolveCountryCode(country);
+  if (!code) return failClosedToUsd ? "USD" : "INR";
+  return code === "IN" ? "INR" : "USD";
 }
 
 /**

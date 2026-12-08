@@ -74,7 +74,8 @@ export const FOOTER = [
 
 /** Every public page, for the sitemap. */
 export const PUBLIC_PAGES = [
-  "/", "/features", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
+  "/", "/hi", "/es", "/de", "/fr", "/ja", "/nl",
+  "/features", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
   "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",
 ] as const;

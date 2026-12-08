@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 import {
-  applySubscription, buildSubscriptionSummary, cleanBilling, currencyFor, effectivePlan, PRICES, GRACE_MS, subscriptionOwner,
+  applySubscription, buildSubscriptionSummary, cleanBilling, currencyFor, currencyForRequest, effectivePlan, PRICES, GRACE_MS, resolveCountryCode, subscriptionOwner,
   verifyRazorpayCheckout, verifyRazorpayWebhook, type Billing, type PlanIdMap,
 } from "../lib/billing/core.ts";
 
@@ -94,6 +94,20 @@ test("India pays in rupees, everyone else in dollars, same plans everywhere", ()
   assert.equal(PRICES.USD.pro.monthly, 6.99);
   assert.equal(PRICES.USD.ultra.monthly, 24.99);
   assert.deepEqual(Object.keys(PRICES.INR), Object.keys(PRICES.USD));
+});
+
+test("request geo fails closed to USD in production when country is missing or Tor/unknown", () => {
+  assert.equal(resolveCountryCode("in"), "IN");
+  assert.equal(resolveCountryCode("US"), "US");
+  assert.equal(resolveCountryCode("XX"), null);
+  assert.equal(resolveCountryCode("T1"), null);
+  assert.equal(resolveCountryCode("invalid"), null);
+  assert.equal(currencyForRequest("IN", { failClosedToUsd: true }), "INR");
+  assert.equal(currencyForRequest("US", { failClosedToUsd: true }), "USD");
+  assert.equal(currencyForRequest(null, { failClosedToUsd: true }), "USD");
+  assert.equal(currencyForRequest("XX", { failClosedToUsd: true }), "USD");
+  assert.equal(currencyForRequest("T1", { failClosedToUsd: true }), "USD");
+  assert.equal(currencyForRequest(null, { failClosedToUsd: false }), "INR");
 });
 
 test("buildSubscriptionSummary computes monthsPaid, totalPaid, dates and payment history accurately", () => {

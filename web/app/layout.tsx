@@ -6,6 +6,7 @@ import Script from "next/script";
 import { Suspense } from "react";
 import { PRICES } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
+import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { CORE_KEYWORDS } from "@/lib/seo";
 import { FOOTER, NAV, SITE } from "@/lib/site";
 import { INTRO_SCRIPT, Intro } from "./fx/Intro";
@@ -228,7 +229,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </nav>
               ))}
             </div>
-            <p className="mx-auto mt-12 max-w-6xl border-t border-white/[0.05] pt-6">© 2026 {LEGAL.brand} · {LEGAL.operator}. KALKI is an independent software product.</p>
+            <div className="mx-auto mt-12 flex max-w-6xl flex-col gap-4 border-t border-white/[0.05] pt-6 sm:flex-row sm:items-center sm:justify-between">
+              <p>© 2026 {LEGAL.brand} · {LEGAL.operator}. KALKI is an independent software product.</p>
+              <nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {LANGUAGE_LINKS.map((l) => (
+                  <Link key={l.code} href={l.href} hrefLang={l.code} lang={l.code} className="transition-colors hover:text-sun-soft">
+                    {l.label}
+                  </Link>
+                ))}
+              </nav>
+            </div>
           </footer>
         </ClerkProvider>
       </body>
