@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-08 (`v2.4.1` · Automatic geo/browser-language routing on `/` + header language switcher — ready for Vercel deploy) · branch `main`
+Last updated: 2026-12-08 (`v2.4.1` · Full 6-language home parity + translated header/footer chrome + geo/browser-language auto-routing) · branch `main`
 
 ---
 
@@ -156,6 +156,11 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **Full 6-language home parity & translated chrome (2026-12-08, `main`):**
+  - **Full visual & interactive parity (`web/app/LocalizedLanding.tsx`, `web/lib/i18n/{types,chrome,hi,es,de,fr,ja,nl}.ts`, `web/lib/i18n-landing.ts`):** Upgraded `/hi`, `/es`, `/de`, `/fr`, `/ja`, and `/nl` from summary pages to full 13-band parity with `/` (`Embers`, `DesktopStage`, `Marquee`, `Reel` showreel, `Fact` counters, `NewCard` 2.4.1 grid, `VoiceDemo`, interactive `NotchDemo`, 7-moment `DayTimeline`, 6 `SceneCard`s, `Crew` pets stage, 6 `Everyday` cards, `GeoHomePricingGrid`, 5 FAQs, and Campfire `CtaBand`).
+  - **Typography & localized component props (`web/app/globals.css`, `web/app/HomeArt.tsx`, `web/app/SiteArt.tsx`, `web/app/NotchDemo.tsx`, `web/app/fx/Reel.tsx`, `web/app/StoreButton.tsx`, `web/app/HomePricingCards.tsx`, `web/app/LocalizedChrome.tsx`, `web/app/layout.tsx`):** Added word-level `Split` animation and bold non-clipped `.kl-display` rules for Hindi/Japanese (`[lang="hi"]`/`[lang="ja"]`), localized all interactive visual demos, and translated header nav + footer chrome via `LocalizedChrome` under `<Suspense>`.
+  - **Tests:** Expanded `web/tests/locale.test.ts` to assert full section & chrome parity across all 6 languages (`51/51` web tests, `tsc --noEmit`, `eslint` 0 errors, `next build` clean).
 
 - **Automatic visitor language routing & header switcher (2026-12-08, `main`):**
   - **Geo + `Accept-Language` auto-routing (`web/lib/localeDetect.ts`, `web/proxy.ts`):** Visitors hitting `/` automatically open in their matching localized landing page (`/hi`, `/es`, `/de`, `/fr`, `/ja`, `/nl`) using browser `Accept-Language` quality weights first and Vercel IP country (`x-vercel-ip-country` / dev `KALKI_DEV_COUNTRY`) second, with multilingual-country handling (`IN`, `CH`, `BE`, `LU`, `CA`). Search/AI crawlers, router prefetches, Clerk auth handshakes, and subpages are never redirected, and redirect responses carry `Cache-Control: private, no-store` + `Vary: Accept-Language, Cookie, x-vercel-ip-country`.

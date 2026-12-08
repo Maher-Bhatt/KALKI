@@ -13,6 +13,17 @@ import { stagger } from "./SiteUI";
 /** Display type that rises in letter by letter (one span per letter, read as one word). */
 export function Split({ text, className = "", delay = 0 }: { text: string; className?: string; delay?: number }) {
   let i = delay;
+  if (/[\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) {
+    return (
+      <span aria-label={text} role="text">
+        {text.split(" ").map((word, w) => (
+          <span key={`${w}-${word}`} aria-hidden="true" className={`kl-split-word inline-block whitespace-nowrap ${className}`} style={{ "--i": i++ } as CSSProperties}>
+            {w > 0 ? `\u00a0${word}` : word}
+          </span>
+        ))}
+      </span>
+    );
+  }
   return (
     <span aria-label={text} role="text">
       {text.split(" ").map((word, w) => (
@@ -101,7 +112,7 @@ export function DayTimeline({ moments }: { moments: Moment[] }) {
 }
 
 /** The whole crew dancing on a lit stage, from the app's own animation (with outfits). */
-export function Crew() {
+export function Crew({ petNames, planLabels }: { petNames?: Record<string, string>; planLabels?: Record<"free" | "pro" | "ultra", string> } = {}) {
   return (
     <div className="kl-stage-light relative overflow-hidden rounded-[32px] border border-white/[0.07] bg-[#0d0a09] px-4 pb-10 pt-16 sm:px-10">
       <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-around" aria-hidden="true">
@@ -110,25 +121,28 @@ export function Crew() {
         ))}
       </div>
       <ul className="relative grid grid-cols-3 gap-y-8 sm:grid-cols-6">
-        {PETS.map((p, i) => (
-          <li key={p.id} data-reveal style={stagger(i)} className="kl-crew-pet flex flex-col items-center text-center">
-            <img src={`/art/dance/${p.id}.webp`} alt={`${p.name} dancing, a KALKI desktop pet`} width={280} height={280} loading="lazy" className="h-auto w-full max-w-[170px] drop-shadow-[0_18px_24px_rgba(0,0,0,0.55)]" />
-            <span className="mt-1 h-2 w-16 rounded-[50%] bg-black/60 blur-[3px]" aria-hidden="true" />
-            <p className="kl-display mt-3 text-[26px] text-white">{p.name}</p>
-            <PlanBadge plan={p.plan} className="mt-2" />
-          </li>
-        ))}
+        {PETS.map((p, i) => {
+          const name = petNames?.[p.id] ?? p.name;
+          return (
+            <li key={p.id} data-reveal style={stagger(i)} className="kl-crew-pet flex flex-col items-center text-center">
+              <img src={`/art/dance/${p.id}.webp`} alt={`${name}, KALKI`} width={280} height={280} loading="lazy" className="h-auto w-full max-w-[170px] drop-shadow-[0_18px_24px_rgba(0,0,0,0.55)]" />
+              <span className="mt-1 h-2 w-16 rounded-[50%] bg-black/60 blur-[3px]" aria-hidden="true" />
+              <p className="kl-display mt-3 text-[26px] text-white">{name}</p>
+              <PlanBadge plan={p.plan} label={planLabels?.[p.plan]} className="mt-2" />
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
 }
 
 /** A numbered card for the "new in this version" grid. */
-export function NewCard({ n, title, children, i }: { n: number; title: string; children: ReactNode; i: number }) {
+export function NewCard({ n, title, children, i, badgePrefix = "New" }: { n: number; title: string; children: ReactNode; i: number; badgePrefix?: string }) {
   return (
     <div data-reveal style={stagger(i)} className="kl-card kl-spot kl-lift group relative overflow-hidden rounded-3xl p-6">
       <span className="kl-display absolute -right-2 -top-6 text-[120px] text-white/[0.04] transition-colors duration-500 group-hover:text-sun/15" aria-hidden="true">{String(n).padStart(2, "0")}</span>
-      <p className="kl-mono-label !text-sun">New · {String(n).padStart(2, "0")}</p>
+      <p className="kl-mono-label !text-sun">{badgePrefix} · {String(n).padStart(2, "0")}</p>
       <p className="mt-4 text-[18px] font-semibold text-white">{title}</p>
       <p className="mt-2 text-[14.5px] leading-relaxed text-neutral-400">{children}</p>
     </div>

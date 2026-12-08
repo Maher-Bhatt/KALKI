@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isBotUserAgent, parseAcceptLanguage, resolveVisitorLocale } from "../lib/localeDetect.ts";
+import { CHROME_COPY, LOCALIZED_PAGES } from "../lib/i18n-landing.ts";
+import { isBotUserAgent, parseAcceptLanguage, resolveVisitorLocale, TRANSLATED_LOCALES } from "../lib/localeDetect.ts";
 
 test("parseAcceptLanguage respects quality weights, region subtags, and tie order", () => {
   assert.deepEqual(parseAcceptLanguage("de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"), ["de", "en"]);
@@ -142,4 +143,26 @@ test("resolveVisitorLocale handles multilingual countries, cookies, explicit ?la
     resolveVisitorLocale({ pathname: "/de", acceptLanguage: "en-US", country: "US" }),
     { locale: "de", redirectTo: null, persistCookie: null },
   );
+});
+
+test("every translated landing page has full section and chrome parity with English", () => {
+  assert.ok(CHROME_COPY.en.footer.tagline);
+  for (const code of TRANSLATED_LOCALES) {
+    const c = LOCALIZED_PAGES[code];
+    assert.ok(c, `missing ${code}`);
+    assert.equal(c.facts.length, 4, `${code} facts`);
+    assert.equal(c.newItems.length, 4, `${code} newItems`);
+    assert.equal(c.voiceBullets.length, 3, `${code} voiceBullets`);
+    assert.equal(c.voiceDemoLines.length, 3, `${code} voiceDemoLines`);
+    assert.equal(c.moments.length, 7, `${code} moments`);
+    for (const sceneId of ["campfire", "pookie", "rain", "synthwave", "aurora", "sakura"]) {
+      assert.ok(c.sceneCards[sceneId]?.name && c.sceneCards[sceneId]?.blurb, `${code} scene ${sceneId}`);
+    }
+    for (const petId of ["bolt", "cat", "dog", "fox", "bunny", "panda"]) {
+      assert.ok(c.petNames[petId], `${code} pet ${petId}`);
+    }
+    assert.equal(c.everyday.length, 6, `${code} everyday`);
+    assert.equal(c.faqs.length, 5, `${code} faqs`);
+    assert.ok(CHROME_COPY[code].footer.tagline, `${code} chrome tagline`);
+  }
 });

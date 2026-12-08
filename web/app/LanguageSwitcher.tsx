@@ -12,7 +12,7 @@ function writeLocaleCookie(code: string) {
   document.cookie = `${LOCALE_COOKIE}=${encodeURIComponent(code)}; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
 }
 
-function activeLocaleForPath(pathname: string | null): SiteLocale {
+export function activeLocaleForPath(pathname: string | null): SiteLocale {
   const seg = pathname?.split("/")[1] ?? "";
   return (TRANSLATED_LOCALES as readonly string[]).includes(seg) ? (seg as SiteLocale) : "en";
 }

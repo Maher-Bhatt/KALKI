@@ -12,6 +12,7 @@ import { FOOTER, NAV, SITE } from "@/lib/site";
 import { Intro, INTRO_SCRIPT } from "./fx/Intro";
 import { JsonLd } from "./JsonLd";
 import { LanguageLink, LanguageSwitcher } from "./LanguageSwitcher";
+import { ChromeFooterColumn, ChromeFooterLink, ChromeFooterText, ChromeNavLabel } from "./LocalizedChrome";
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
 import "./globals.css";
@@ -20,6 +21,13 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 const anton = Anton({ variable: "--font-anton", subsets: ["latin"], weight: "400" });
 
+const NAV_KEYS = {
+  "/features": "features",
+  "/pricing": "pricing",
+  "/docs": "docs",
+  "/support": "support",
+  "/download": "download",
+} as const;
 const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
 const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
 
@@ -173,7 +181,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </Link>
               <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
                 {NAV.map((n) => (
-                  <Link key={n.href} href={n.href} className="kl-navlink rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:text-white">{n.label}</Link>
+                  <Link key={n.href} href={n.href} className="kl-navlink rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:text-white">
+                    <Suspense fallback={n.label}>
+                      <ChromeNavLabel k={NAV_KEYS[n.href]} fallback={n.label} />
+                    </Suspense>
+                  </Link>
                 ))}
               </nav>
               <div className="ml-auto flex items-center gap-2 text-sm">
@@ -183,25 +195,37 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <Suspense>
                   <Show when="signed-out">
                     <SignInButton>
-                      <button type="button" className="rounded-lg px-3 py-1.5 text-neutral-300 transition-colors hover:text-white">Sign in</button>
+                      <button type="button" className="rounded-lg px-3 py-1.5 text-neutral-300 transition-colors hover:text-white">
+                        <ChromeNavLabel k="signIn" fallback="Sign in" />
+                      </button>
                     </SignInButton>
                   </Show>
                   <Show when="signed-in">
-                    <Link href="/account" className="rounded-lg px-3 py-1.5 text-neutral-300 transition-colors hover:text-white">Account</Link>
+                    <Link href="/account" className="rounded-lg px-3 py-1.5 text-neutral-300 transition-colors hover:text-white">
+                      <ChromeNavLabel k="account" fallback="Account" />
+                    </Link>
                     <UserButton />
                   </Show>
                 </Suspense>
                 <Link href="/download" className="kl-press hidden rounded-lg bg-sun px-3.5 py-1.5 font-semibold text-[#1a0f04] shadow-[0_6px_20px_-8px_rgba(240,162,79,0.6)] hover:bg-sun-soft sm:inline-block">
-                  Download
+                  <Suspense fallback="Download">
+                    <ChromeNavLabel k="download" fallback="Download" />
+                  </Suspense>
                 </Link>
                 <details className="group relative md:hidden">
                   <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-neutral-300 hover:text-white [&::-webkit-details-marker]:hidden" aria-label="Menu">
                     <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true"><path d="M2.5 5h11M2.5 11h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="origin-center transition-transform duration-200" /></svg>
-                    Menu
+                    <Suspense fallback="Menu">
+                      <ChromeNavLabel k="menu" fallback="Menu" />
+                    </Suspense>
                   </summary>
                   <nav aria-label="Main (mobile)" className="absolute right-0 mt-2 flex w-56 origin-top-right flex-col rounded-2xl border border-white/[0.08] bg-[#13100e] p-2 shadow-2xl">
-                    {[...NAV, { href: "/download", label: "Download" }].map((n) => (
-                      <Link key={n.href} href={n.href} className="rounded-lg px-3 py-2.5 text-neutral-300 transition-colors hover:bg-white/[0.05] hover:text-white">{n.label}</Link>
+                    {([...NAV, { href: "/download", label: "Download" }] as const).map((n) => (
+                      <Link key={n.href} href={n.href} className="rounded-lg px-3 py-2.5 text-neutral-300 transition-colors hover:bg-white/[0.05] hover:text-white">
+                        <Suspense fallback={n.label}>
+                          <ChromeNavLabel k={NAV_KEYS[n.href]} fallback={n.label} />
+                        </Suspense>
+                      </Link>
                     ))}
                   </nav>
                 </details>
@@ -213,20 +237,42 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
               <div>
                 <Link href="/" className="flex items-center gap-2.5"><Logo /><span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-200">KALKI</span></Link>
-                <p className="mt-3 max-w-xs leading-relaxed">{SITE.tagline}. Made in India for Windows 10 and 11.</p>
+                <p className="mt-3 max-w-xs leading-relaxed">
+                  <Suspense fallback={`${SITE.tagline}. Made in India for Windows 10 and 11.`}>
+                    <ChromeFooterText part="tagline" fallback={`${SITE.tagline}. Made in India for Windows 10 and 11.`} />
+                  </Suspense>
+                </p>
                 <Link href="/download" className="group mt-5 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-1.5 text-[12.5px] text-neutral-300 transition-colors hover:border-white/25 hover:text-white">
-                  Download KALKI {SITE.version}
+                  <Suspense fallback={`Download KALKI ${SITE.version}`}>
+                    <ChromeFooterText part="downloadVersion" fallback={`Download KALKI ${SITE.version}`} version={SITE.version} />
+                  </Suspense>
                 </Link>
               </div>
               {FOOTER.map((col) => (
                 <nav key={col.title} aria-label={col.title}>
-                  <p className="mb-3 font-medium text-neutral-300">{col.title}</p>
+                  <p className="mb-3 font-medium text-neutral-300">
+                    <Suspense fallback={col.title}>
+                      <ChromeFooterColumn title={col.title} />
+                    </Suspense>
+                  </p>
                   <ul className="space-y-2">
                     {col.links.map((l) => (
                       <li key={l.href}>
                         {l.href.startsWith("http")
-                          ? <a href={l.href} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-sun-soft">{l.label}</a>
-                          : <Link href={l.href} className="transition-colors hover:text-sun-soft">{l.label}</Link>}
+                          ? (
+                            <a href={l.href} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-sun-soft">
+                              <Suspense fallback={l.label}>
+                                <ChromeFooterLink href={l.href} label={l.label} />
+                              </Suspense>
+                            </a>
+                          )
+                          : (
+                            <Link href={l.href} className="transition-colors hover:text-sun-soft">
+                              <Suspense fallback={l.label}>
+                                <ChromeFooterLink href={l.href} label={l.label} />
+                              </Suspense>
+                            </Link>
+                          )}
                       </li>
                     ))}
                   </ul>
@@ -234,7 +280,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               ))}
             </div>
             <div className="mx-auto mt-12 flex max-w-6xl flex-col gap-4 border-t border-white/[0.05] pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <p>© 2026 {LEGAL.brand} · {LEGAL.operator}. KALKI is an independent software product.</p>
+              <p>
+                © 2026 {LEGAL.brand} · {LEGAL.operator}.{" "}
+                <Suspense fallback="KALKI is an independent software product.">
+                  <ChromeFooterText part="copyright" fallback="KALKI is an independent software product." />
+                </Suspense>
+              </p>
               <nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {LANGUAGE_LINKS.map((l) => (
                   <LanguageLink key={l.code} href={l.href} code={l.code} className="transition-colors hover:text-sun-soft">
