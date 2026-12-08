@@ -9,8 +9,9 @@ import { LEGAL } from "@/lib/legal";
 import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { CORE_KEYWORDS } from "@/lib/seo";
 import { FOOTER, NAV, SITE } from "@/lib/site";
-import { INTRO_SCRIPT, Intro } from "./fx/Intro";
+import { Intro, INTRO_SCRIPT } from "./fx/Intro";
 import { JsonLd } from "./JsonLd";
+import { LanguageLink, LanguageSwitcher } from "./LanguageSwitcher";
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
 import "./globals.css";
@@ -176,6 +177,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 ))}
               </nav>
               <div className="ml-auto flex items-center gap-2 text-sm">
+                <Suspense fallback={<span className="inline-flex h-7 w-12 rounded-lg border border-white/[0.08] bg-white/[0.02]" aria-hidden="true" />}>
+                  <LanguageSwitcher />
+                </Suspense>
                 <Suspense>
                   <Show when="signed-out">
                     <SignInButton>
@@ -233,9 +237,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <p>© 2026 {LEGAL.brand} · {LEGAL.operator}. KALKI is an independent software product.</p>
               <nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {LANGUAGE_LINKS.map((l) => (
-                  <Link key={l.code} href={l.href} hrefLang={l.code} lang={l.code} className="transition-colors hover:text-sun-soft">
+                  <LanguageLink key={l.code} href={l.href} code={l.code} className="transition-colors hover:text-sun-soft">
                     {l.label}
-                  </Link>
+                  </LanguageLink>
                 ))}
               </nav>
             </div>
