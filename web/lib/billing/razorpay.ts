@@ -2,7 +2,7 @@ import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { forgetPlan } from "@/lib/plans";
 import {
-  buildSubscriptionSummary, cleanBilling, isPaidPlan, isPeriod, PAID_PLANS,
+  buildSubscriptionSummary, cleanBilling, currencyForRequest, isPaidPlan, isPeriod, PAID_PLANS, resolveCountryCode,
   type Billing, type Currency, type PaidPlan, type Period, type PlanIdMap,
   type RazorpaySubscription, type SubscriptionSummary,
 } from "@/lib/billing/core";
@@ -49,6 +49,14 @@ export function planIdFor(cfg: RazorpayConfig, plan: PaidPlan, period: Period, c
   return Object.entries(cfg.planIds).find(([, m]) => m.plan === plan && m.period === period && m.currency === currency)?.[0] ?? "";
 }
 
+/** Resolve visitor country & currency strictly from trusted Vercel edge headers (never client body). */
+export function requestGeo(h: Headers): { country: string | null; currency: Currency } {
+  const isProd = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+  const raw = h.get("x-vercel-ip-country") ?? (!isProd ? process.env.KALKI_DEV_COUNTRY : undefined);
+  const country = resolveCountryCode(raw);
+  return { country, currency: currencyForRequest(country, { failClosedToUsd: isProd }) };
+}
+
 /** Which currencies can be bought right now (a currency is open once all four of its plans exist). */
 export function openCurrencies(cfg: RazorpayConfig | null): Currency[] {
   if (!cfg) return [];
@@ -71,14 +79,27 @@ async function call<T>(cfg: RazorpayConfig, method: "GET" | "POST", path: string
   return data;
 }
 
-export function createSubscription(cfg: RazorpayConfig, userId: string, plan: PaidPlan, period: Period, currency: Currency) {
+export function createSubscription(
+  cfg: RazorpayConfig,
+  userId: string,
+  plan: PaidPlan,
+  period: Period,
+  currency: Currency,
+  country?: string | null,
+) {
   const planId = planIdFor(cfg, plan, period, currency);
   if (!planId) throw new Error(`No Razorpay plan is set up for ${plan} ${period} in ${currency}.`);
   return call<RazorpaySubscription & { short_url?: string }>(cfg, "POST", "/subscriptions", {
     plan_id: planId,
     total_count: period === "monthly" ? 120 : 10,
     customer_notify: 1,
-    notes: { kalki_user: userId, kalki_plan: plan, kalki_period: period, kalki_currency: currency },
+    notes: {
+      kalki_user: userId,
+      kalki_plan: plan,
+      kalki_period: period,
+      kalki_currency: currency,
+      kalki_country: country || "UNKNOWN",
+    },
   });
 }
 

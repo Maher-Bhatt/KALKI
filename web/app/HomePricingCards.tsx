@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { currencyFor, type Currency } from "@/lib/billing/core";
+import { type Currency } from "@/lib/billing/core";
+import { requestGeo } from "@/lib/billing/razorpay";
 import { PLAN_LOOKS, PLAN_PRICE, type SitePlan } from "@/lib/site";
 import { PlanBadge } from "./SiteArt";
 import { stagger } from "./SiteUI";
@@ -53,8 +54,6 @@ export function HomePricingGrid({ currency }: { currency: Currency }) {
 
 /** Shows USD by default for international visitors and INR when Vercel detects India (`IN`). */
 export async function GeoHomePricingGrid() {
-  const h = await headers();
-  const country = h.get("x-vercel-ip-country");
-  const currency: Currency = country ? currencyFor(country) : "USD";
+  const { currency } = requestGeo(await headers());
   return <HomePricingGrid currency={currency} />;
 }

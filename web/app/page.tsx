@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { faqJsonLd, pageMetadata } from "@/lib/seo";
+import { faqJsonLd, LANGUAGE_ALTERNATES, pageMetadata } from "@/lib/seo";
 import { PETS, PLAN_LOOKS, SCENES, SITE } from "@/lib/site";
 import { Embers } from "./fx/Embers";
 import { Reel } from "./fx/Reel";
@@ -17,6 +17,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/",
   title: "KALKI: AI desktop assistant for Windows | GetKalki",
   description: SITE.description,
+  languages: LANGUAGE_ALTERNATES,
 });
 
 /** What's new in 2.4 (the same list as the 2.4 entry on /changelog). */

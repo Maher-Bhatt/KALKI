@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { breadcrumbJsonLd, CORE_KEYWORDS, faqJsonLd, pageMetadata } from "../lib/seo.ts";
+import { breadcrumbJsonLd, CORE_KEYWORDS, faqJsonLd, LANGUAGE_ALTERNATES, pageMetadata } from "../lib/seo.ts";
 import { PUBLIC_PAGES, SITE } from "../lib/site.ts";
 
 const webPath = (p: string) => new URL(`../${p}`, import.meta.url);
@@ -73,4 +73,20 @@ test("every public page has a canonical metadata entry and an OpenGraph image ex
     assert.match(src, /pageMetadata\(/, `${file} should use pageMetadata`);
     assert.ok(src.includes(`path: "${path}"`), `${file} should set path: "${path}"`);
   }
+});
+
+test("multilingual landing pages declare bidirectional hreflang alternates and native OG locales", () => {
+  for (const code of ["en", "hi", "es", "de", "fr", "ja", "nl", "x-default"]) {
+    assert.ok(LANGUAGE_ALTERNATES[code], `LANGUAGE_ALTERNATES missing ${code}`);
+  }
+  const es = pageMetadata({
+    path: "/es",
+    title: "Asistente de voz IA para Windows",
+    description: "Descarga gratis",
+    locale: "es_ES",
+    languages: LANGUAGE_ALTERNATES,
+  });
+  assert.equal(es.openGraph?.locale, "es_ES");
+  assert.equal((es.alternates?.languages as Record<string, string>)?.["x-default"], "/");
+  assert.equal((es.alternates?.languages as Record<string, string>)?.ja, "/ja");
 });

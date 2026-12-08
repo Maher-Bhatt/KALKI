@@ -17,6 +17,15 @@
 - FAQ: https://www.getkalki.xyz/faq
 - Changelog: https://www.getkalki.xyz/changelog
 
+## Regional & Native-Language Pages
+
+- Hindi (हिन्दी): https://www.getkalki.xyz/hi
+- Spanish (Español): https://www.getkalki.xyz/es
+- German (Deutsch): https://www.getkalki.xyz/de
+- French (Français): https://www.getkalki.xyz/fr
+- Japanese (日本語): https://www.getkalki.xyz/ja
+- Dutch (Nederlands): https://www.getkalki.xyz/nl
+
 ## Core Capabilities
 
 - **Hold-to-Talk Voice Assistant:** Bind any keyboard key or mouse button. Simple PC controls (volume, brightness, apps, media, timers, focus mode, cancellable power, undo) run offline on your PC. Deeper questions route to KALKI Cloud with fast neural voice replies in US English, UK English, Indian English, Spanish (Spain & Mexico), French, German, Japanese, Dutch/Flemish, Hindi, and Hinglish.
