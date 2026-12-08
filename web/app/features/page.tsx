@@ -10,7 +10,7 @@ import { Band, CtaBand, FeatureGrid, Hero, PrimaryLink, SecondaryLink } from "..
 export const metadata: Metadata = pageMetadata({
   path: "/features",
   title: "Features",
-  description: "What the KALKI desktop assistant does on Windows: hold-to-talk voice, the notch, desktop pets, live scenes and palettes, Planner, Shield security checks, music, screen time, memory and routines.",
+  description: "Explore KALKI for Windows 10 & 11: hold-to-talk voice in 9 languages, top-screen notch, desktop pets, live scenes, Planner, screen time & Shield checks.",
 });
 
 type IconName = Parameters<typeof Icon>[0]["name"];

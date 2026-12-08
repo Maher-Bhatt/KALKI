@@ -23,6 +23,23 @@ test("pageMetadata produces distinct canonical, OpenGraph and Twitter fields", (
   assert.ok(Array.isArray(pricing.keywords) && pricing.keywords.length === CORE_KEYWORDS.length + 1);
 });
 
+test("every public page keeps descriptions under 160 chars and uses stable public favicons", () => {
+  for (const icon of ["public/favicon-48x48.png", "public/favicon-96x96.png", "public/favicon-192x192.png", "public/favicon.ico", "public/icon.png"]) {
+    assert.ok(existsSync(webPath(icon)), `${icon} must exist`);
+  }
+  const siteSrc = readFileSync(webPath("lib/site.ts"), "utf8");
+  const siteDesc = siteSrc.match(/description:\s*\n\s*"([^"]+)"/)?.[1] ?? "";
+  assert.ok(siteDesc.length > 50 && siteDesc.length <= 160, `SITE.description length=${siteDesc.length}`);
+
+  const legal = new Set(["/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery"]);
+  for (const path of PUBLIC_PAGES) {
+    const file = path === "/" ? "app/page.tsx" : legal.has(path) ? `app/(legal)${path}/page.tsx` : `app${path}/page.tsx`;
+    const src = readFileSync(webPath(file), "utf8");
+    const m = src.match(/description:\s*(?:\n\s*)?"([^"]+)"/);
+    if (m) assert.ok(m[1].length <= 160, `${file} description too long (${m[1].length} chars)`);
+  }
+});
+
 test("llms.txt and layout Schema.org declare global languages, Store installUrl, and USD offers", () => {
   assert.ok(existsSync(webPath("public/llms.txt")), "public/llms.txt must exist");
   const llms = readFileSync(webPath("public/llms.txt"), "utf8");

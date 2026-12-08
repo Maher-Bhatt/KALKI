@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/ai-voice-assistant",
   title: "AI Voice Assistant for Windows 11 & 10",
   description:
-    "A fast, hold-to-talk AI voice assistant for Windows 10 and 11. Offline PC controls plus cloud AI with native neural voices across US/UK English, Spanish, French, German, Japanese, Dutch, Hindi & Hinglish — no API keys needed.",
+    "Hold-to-talk AI voice assistant for Windows 10 & 11. Offline PC control plus neural voices in English, Spanish, French, German, Japanese, Dutch & Hindi.",
   keywords: [
     "AI voice assistant for Windows 11",
     "Jarvis alternative for Windows",
