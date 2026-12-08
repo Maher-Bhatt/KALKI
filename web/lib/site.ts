@@ -10,7 +10,7 @@ export const SITE = {
   url: "https://www.getkalki.xyz",
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
-    "KALKI is a desktop AI assistant for Windows 10 and 11: a voice assistant you hold-to-talk to, a notch with your music, timers and quick toggles, desktop pets, live scenes, a planner, screen time and Shield security checks. Free on your PC, with Pro and Ultra for more cloud AI, pets and scenes.",
+    "Hold-to-talk AI assistant for Windows 10 & 11: top-screen music notch, 9-language voice control, desktop pets, live scenes & Shield security. Free.",
   version: "2.4.1",
   downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */

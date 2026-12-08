@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/hindi-voice-assistant",
   title: "Hindi, Hinglish & English Voice Assistant for Windows",
   description:
-    "Hold a key and speak naturally in English, Hinglish, or Hindi. Control PC volume, brightness, apps, timers, Spotify, YouTube, and Apple Music offline, or ask KALKI Cloud anything.",
+    "Speak in English, Hinglish, or Hindi on Windows 10 & 11. Control PC volume, brightness, apps, timers, Spotify & YouTube offline, or ask KALKI Cloud.",
   keywords: [
     "Hindi voice assistant for Windows",
     "Hinglish AI voice assistant PC",

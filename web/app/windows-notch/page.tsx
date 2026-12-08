@@ -12,7 +12,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/windows-notch",
   title: "Windows Notch & Dynamic Island for Windows 10 and 11",
   description:
-    "KALKI adds a Dynamic Island-style notch at the top of your Windows 10 or 11 screen: live music with synced lyrics, timers, quick toggles, 10-item clipboard history, a drag-and-drop file shelf, and fullscreen auto-hide.",
+    "Add a Dynamic Island notch to Windows 10 & 11: live Spotify & YouTube lyrics, timers, quick toggles, clipboard history, file shelf & fullscreen auto-hide.",
   keywords: [
     "Windows notch app",
     "Dynamic Island for Windows 11",

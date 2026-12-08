@@ -13,7 +13,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/desktop-pets",
   title: "Interactive Desktop Pets & Live Scenes for Windows",
   description:
-    "Meet Bolt, Cat, Dog, Fox, Bunny, and Panda: animated desktop pets for Windows 10 and 11 that walk your taskbar, dance to Spotify or YouTube music, dock in the notch, and live over 12 atmospheric scenes.",
+    "Meet Bolt, Cat, Dog, Fox, Bunny & Panda: animated Windows 10 & 11 desktop pets that dance to music, dock in the notch & pair with 12 atmospheric scenes.",
   keywords: [
     "desktop pet for Windows",
     "animated Windows desktop companion",
