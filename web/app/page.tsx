@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { faqJsonLd, pageMetadata } from "@/lib/seo";
-import { PETS, PLAN_LOOKS, PLAN_PRICE, SCENES, SITE, type SitePlan } from "@/lib/site";
+import { PETS, PLAN_LOOKS, SCENES, SITE } from "@/lib/site";
 import { Embers } from "./fx/Embers";
 import { Reel } from "./fx/Reel";
 import { Crew, DayTimeline, Fact, Marquee, NewCard, Split, type Moment } from "./HomeArt";
+import { GeoHomePricingGrid, HomePricingGrid } from "./HomePricingCards";
 import { JsonLd } from "./JsonLd";
 import { NotchDemo } from "./NotchDemo";
-import { DesktopStage, Icon, PlanBadge, SceneCard, VoiceDemo } from "./SiteArt";
+import { DesktopStage, Icon, SceneCard, VoiceDemo } from "./SiteArt";
 import { Band, CtaBand, Faq, PrimaryLink, SecondaryLink, SectionMark, TextLink, stagger } from "./SiteUI";
 import { StoreButton } from "./StoreButton";
 
@@ -46,21 +48,15 @@ const EVERYDAY: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text:
 
 const FAQ = [
   { q: "Is KALKI free?", a: <>Yes. The app, the notch, Bolt, the Campfire scene, offline voice commands and everything else on your PC are free, with 40 cloud AI messages and 20 voice turns a day. <Link href="/pricing" className="text-sun-soft hover:underline">Pro and Ultra</Link> raise those limits and add pets, palettes and scenes.</> },
-  { q: "Which Windows versions does it run on?", a: "Windows 10 and Windows 11, 64-bit." },
+  { q: "Which Windows versions does it run on?", a: "Windows 10 and Windows 11, 64-bit — available on the Microsoft Store (v2.4.1) and via direct installer." },
   { q: "Do I need my own AI key?", a: "No. KALKI Cloud answers questions for you within your plan's daily limits. There is nothing to set up." },
   { q: "Is KALKI related to the Kalki film?", a: "No. KALKI (getkalki.xyz) is an independent desktop software product for Windows and has no connection to any film." },
   { q: "What leaves my PC?", a: <>Only what&apos;s needed for cloud features: your account, the messages you send to the cloud AI, and synced chats if sync is on (encrypted per account). The <Link href="/privacy" className="text-sun-soft hover:underline">privacy policy</Link> lists everything.</> },
 ];
 
-const PLAN_LINES: Record<SitePlan, string[]> = {
-  free: ["40 AI messages · 20 voice turns a day", `Bolt, Campfire Night, ${PLAN_LOOKS.free.palettes} palettes`],
-  pro: ["400 AI messages · 200 voice turns a day", `${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.scenes} scenes, premium voices`],
-  ultra: ["1,500 AI messages · 800 voice turns a day", `All ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.scenes} scenes, ${PLAN_LOOKS.ultra.palettes} palettes`],
-};
-
 const FAQ_SCHEMA = [
   { q: "Is KALKI free?", a: "Yes. The app, the notch, Bolt, the Campfire scene, offline voice commands and everything else on your PC are free, with 40 cloud AI messages and 20 voice turns a day. Pro and Ultra raise those limits and add pets, palettes and scenes." },
-  { q: "Which Windows versions does it run on?", a: "Windows 10 and Windows 11, 64-bit." },
+  { q: "Which Windows versions does it run on?", a: "Windows 10 and Windows 11, 64-bit — available on the Microsoft Store (v2.4.1) and via direct installer." },
   { q: "Do I need my own AI key?", a: "No. KALKI Cloud answers questions for you within your plan's daily limits. There is nothing to set up." },
   { q: "Is KALKI related to the Kalki film?", a: "No. KALKI (getkalki.xyz) is an independent desktop software product for Windows and has no connection to any film." },
   { q: "What leaves my PC?", a: "Only what's needed for cloud features: your account, the messages you send to the cloud AI, and synced chats if sync is on (encrypted per account). The privacy policy lists everything." },
@@ -152,13 +148,16 @@ export default function Home() {
       <Band index={2} className="overflow-hidden" eyebrow="Voice" title={<>Hold a key. <span className="kl-shine">Say it.</span> Let go.</>}>
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div data-reveal>
-            <p className="max-w-lg text-pretty text-[16px] leading-relaxed text-neutral-400">Any key or mouse button can be your talk key. Commands like &ldquo;volume 40&rdquo;, &ldquo;open Spotify&rdquo; or &ldquo;timer for 10 minutes&rdquo; run on your PC, in English, Hinglish and Hindi. Questions go to KALKI Cloud, and the answer is spoken in a natural neural voice.</p>
+            <p className="max-w-lg text-pretty text-[16px] leading-relaxed text-neutral-400">Any key or mouse button can be your talk key. Commands like &ldquo;volume 40&rdquo;, &ldquo;open Spotify&rdquo; or &ldquo;timer for 10 minutes&rdquo; run offline on your PC. Questions go to KALKI Cloud with native neural speech across English, Spanish, French, German, Japanese, Dutch, Hindi and Hinglish.</p>
             <ul className="mt-6 space-y-2.5 text-[14.5px] text-neutral-300">
-              {["“Play it on Spotify, YouTube or Apple Music” goes to that app", "Offline commands for volume, brightness, media, apps, timers and power", "A native voice for Hindi and every language KALKI speaks"].map((t) => (
+              {["“Play it on Spotify, YouTube or Apple Music” goes to that app", "Offline commands for volume, brightness, media, apps, timers and power", "Native regional voices for 9 languages with zero API keys"].map((t) => (
                 <li key={t} className="flex gap-3"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-sun" />{t}</li>
               ))}
             </ul>
-            <p className="mt-6"><TextLink href="/hindi-voice-assistant">Explore Hindi &amp; English voice</TextLink></p>
+            <p className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
+              <TextLink href="/ai-voice-assistant">Global voice &amp; languages</TextLink>
+              <TextLink href="/hindi-voice-assistant">Hindi &amp; Hinglish commands</TextLink>
+            </p>
           </div>
           <div data-reveal="scale" style={stagger(1)}><VoiceDemo /></div>
         </div>
@@ -208,19 +207,9 @@ export default function Home() {
 
       {/* ───────── Pricing teaser ───────── */}
       <Band index={8} eyebrow="Pricing" title={<>Free on your PC. <span className="kl-shine">More</span> when you want it.</>} intro="Every plan runs the whole app on your PC. Pro and Ultra raise your daily cloud AI and voice, and add pets, palettes and scenes. Cancel any time.">
-        <div className="grid gap-4 md:grid-cols-3">
-          {(["free", "pro", "ultra"] as const).map((p, i) => (
-            <Link key={p} href="/pricing" data-reveal style={stagger(i)} className={`kl-card kl-spot kl-lift group block rounded-3xl p-7 ${p === "pro" ? "kl-glow-border" : ""}`}>
-              <div className="flex items-center justify-between"><PlanBadge plan={p} />{p === "pro" && <span className="text-[11.5px] text-sun-soft">Most popular</span>}</div>
-              <p className="mt-6 flex items-baseline gap-1.5"><span className="kl-display text-[56px] tabular-nums text-white">{PLAN_PRICE[p].inr}</span><span className="text-sm text-neutral-500">{p === "free" ? "forever" : "/ month"}</span></p>
-              <p className="h-5 text-[12.5px] text-neutral-500">{p !== "free" && `${PLAN_PRICE[p].usd} a month outside India`}</p>
-              <ul className="mt-5 space-y-2 text-[14px] text-neutral-300">
-                {PLAN_LINES[p].map((l) => <li key={l} className="flex gap-2.5"><span className="mt-2 size-1 shrink-0 rounded-full bg-sun" />{l}</li>)}
-              </ul>
-              <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-sun-soft">Compare plans<span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span></span>
-            </Link>
-          ))}
-        </div>
+        <Suspense fallback={<HomePricingGrid currency="USD" />}>
+          <GeoHomePricingGrid />
+        </Suspense>
       </Band>
 
       <Band index={9} eyebrow="Questions" title="Good to know">

@@ -87,7 +87,7 @@ export default function PricingPage() {
         <Suspense fallback={<div className="mt-12 h-[420px] animate-pulse rounded-2xl bg-white/[0.02] motion-reduce:animate-none" />}>
           <UpgradeClient extras={false} defaultPeriod="monthly" />
         </Suspense>
-        <p className="mt-6 text-center text-[13px] text-neutral-500">Monthly: Pro ₹299 ($6.99 outside India), Ultra ₹799 ($24.99 outside India). Yearly plans cost about ten months of the monthly price.</p>
+        <p className="mt-6 text-center text-[13px] text-neutral-500">Monthly: Pro $6.99 (₹299 in India), Ultra $24.99 (₹799 in India). Yearly plans cost about ten months of the monthly price.</p>
       </div>
 
       <Band eyebrow="Compare" title="What's in each plan" className="mt-16">

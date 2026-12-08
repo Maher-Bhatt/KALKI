@@ -157,6 +157,11 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **International SEO, multilingual landing & Microsoft Store `2.4.1` sync (2026-12-08, `main`):**
+  - **Global SEO & AI search discovery (`web/public/llms.txt`, `web/lib/seo.ts`, `web/app/layout.tsx`, `web/app/sitemap.ts`):** Added `/llms.txt`, switched default OpenGraph locale to `en_US` with `en_GB`/`en_IN` alternates, enriched `SoftwareApplication` JSON-LD with `inLanguage` (9 supported speech regions) and full USD+INR monthly/yearly `Offer`s, and added `/ai-voice-assistant` (`web/app/ai-voice-assistant/page.tsx`) targeting global Windows voice/multilingual queries.
+  - **Geo-aware Home pricing & Microsoft Store `2.4.1` elevation (`web/app/HomePricingCards.tsx`, `web/app/{page,download/page,faq/page,changelog/page,features/page,pricing/page,upgrade/page}.tsx`):** Defaults static/international SSR pricing to USD while streaming INR for `IN` visitors (`x-vercel-ip-country`), promoted signed Microsoft Store `v2.4.1` (`9P6HJPQZBGFQ`) across Download/FAQ/Changelog, and aligned `/upgrade` with `Hero`.
+  - **Tests:** Expanded `web/tests/seo.test.ts` (testing `public/llms.txt`, `en_US` OG locale, `inLanguage`, and USD offers).
+
 - **Search landing pages, IndexNow, 2.4.1 interactive proofs, funnel telemetry & visual parity (2026-12-07, `main`):**
   - **Search landing pages (`web/app/{windows-notch,hindi-voice-assistant,desktop-pets}/page.tsx`, `web/lib/site.ts`, `web/app/sitemap.ts`):** Added dedicated SEO landing pages with `FAQPage` + `BreadcrumbList` JSON-LD, registered in `PUBLIC_PAGES` (`sitemap.ts` priority `0.85`), and cross-linked from Home and Footer.
   - **Search verification & IndexNow (`web/app/layout.tsx`, `web/lib/indexnow.ts`, `web/app/indexnow-key.txt/route.ts`, `web/app/api/admin/indexnow/route.ts`, `web/app/admin/IndexNowButton.tsx`):** Added env-driven `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` / `NEXT_PUBLIC_BING_SITE_VERIFICATION` verification metadata plus `KALKI_INDEXNOW_KEY` serving `/indexnow-key.txt` and an admin-only `"Ping IndexNow"` submission flow.
