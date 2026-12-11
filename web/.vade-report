@@ -1,0 +1,36 @@
+Vercel Speed Insights Installation and Configuration
+
+Successfully installed and configured Vercel Speed Insights for this Next.js project.
+
+## Changes Made:
+
+### 1. Package Installation
+- Installed `@vercel/speed-insights` package (version 1.1.0) using npm
+- Updated package.json and package-lock.json with the new dependency
+
+### 2. Code Changes
+Modified: web/app/layout.tsx
+- Added import statement: `import { SpeedInsights } from "@vercel/speed-insights/next";`
+- Added `<SpeedInsights />` component before the closing `</body>` tag in the RootLayout component
+
+## Implementation Details:
+
+The installation follows the official Vercel Speed Insights quickstart guide (https://vercel.com/docs/speed-insights/quickstart) for Next.js App Router applications.
+
+The SpeedInsights component was placed inside the body tag, after the ClerkProvider closing tag, which ensures it tracks performance metrics across all pages while maintaining the existing structure and hierarchy of the application.
+
+## Verification:
+
+✅ Build completed successfully with no errors
+✅ Linter passed with no new errors (2 pre-existing warnings in AdminClient.tsx unrelated to this change)
+✅ All 51 tests passed successfully
+✅ Package lock file updated correctly
+
+## Next Steps:
+
+Once deployed to Vercel, the Speed Insights component will automatically:
+- Track Core Web Vitals (FCP, LCP, CLS, FID, TTFB)
+- Collect real user performance metrics
+- Make data available in the Vercel dashboard after several days of visitor traffic
+
+No additional configuration is required. The component is framework-aware and optimized for Next.js App Router applications.
