@@ -5,6 +5,9 @@ import { cleanBilling, effectivePlan } from "@/lib/billing/core";
 import { rateLimit } from "@/lib/rateLimit";
 import { upsertUserProfile } from "@/lib/userDirectory";
 
+const DIRECTORY_SYNC_TTL_MS = 15 * 60_000;
+const lastDirectorySync = new Map<string, { plan: string; at: number }>();
+
 /** Who the desktop app is signed in as, and the KALKI profile saved with the account. */
 export async function GET(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
@@ -19,8 +22,15 @@ export async function GET(request: Request) {
     const meta = user.privateMetadata as Record<string, unknown>;
     const billing = cleanBilling(meta?.kalkiBilling);
     // The plan comes from billing (written only after a verified payment), never from the profile.
-    const profile = { ...cleanProfile(meta?.kalki), plan: effectivePlan(billing) };
-    void upsertUserProfile({ userId, email, displayName: name }, profile).catch(() => undefined);
+    const plan = effectivePlan(billing);
+    const profile = { ...cleanProfile(meta?.kalki), plan };
+    const prevSync = lastDirectorySync.get(userId);
+    const now = Date.now();
+    if (!prevSync || prevSync.plan !== plan || now - prevSync.at > DIRECTORY_SYNC_TTL_MS) {
+      lastDirectorySync.set(userId, { plan, at: now });
+      if (lastDirectorySync.size > 5_000) lastDirectorySync.delete(lastDirectorySync.keys().next().value as string);
+      void upsertUserProfile({ userId, email, displayName: name }, profile).catch(() => undefined);
+    }
     return Response.json(
       {
         id: user.id,

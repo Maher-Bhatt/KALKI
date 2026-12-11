@@ -1,6 +1,7 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudAiConfigured, startCloudChatStream, type ChatMessage } from "@/lib/cloudAi";
 import { consumeQuota, getQuota, recordTokens, refundQuota, todayKey } from "@/lib/quota";
+import { dailyToolContinuationLimit, isValidToolContinuationMessages } from "@/lib/chatQuota";
 import { limitMessage, planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
 
@@ -65,8 +66,7 @@ export async function POST(request: Request) {
   }
 
   const day = todayKey();
-  const lastRole = messages[messages.length - 1]?.role;
-  const isToolContinuation = body.toolContinuation === true && lastRole === "tool";
+  const isToolContinuation = body.toolContinuation === true && isValidToolContinuationMessages(messages);
   try {
     if (isToolContinuation) {
       const q = await getQuota(userId, plan);
@@ -74,6 +74,18 @@ export async function POST(request: Request) {
         return Response.json(
           {
             error: limitMessage(plan, q.messagesLimit),
+            code: "QUOTA_EXCEEDED",
+            quota: q,
+          },
+          { status: 429, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      const contLimit = dailyToolContinuationLimit(q.messagesLimit);
+      const contLimited = await rateLimit(request, `ai_tool_cont:${day}`, contLimit, 24 * 60 * 60_000, userId);
+      if (contLimited) {
+        return Response.json(
+          {
+            error: limitMessage(plan, contLimit, "tool continuations"),
             code: "QUOTA_EXCEEDED",
             quota: q,
           },

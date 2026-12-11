@@ -1,13 +1,10 @@
 import "server-only";
-import { neon } from "@neondatabase/serverless";
+import { getNeonDb } from "@/lib/db";
 import { aggregateFunnelRows, emptyFunnelSummary, type FunnelEvent, type FunnelSummary } from "@/lib/funnelCore";
 
 let ready: Promise<void> | null = null;
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  return url ? neon(url) : null;
-}
+const db = getNeonDb;
 
 function ensureTable(): Promise<void> {
   const sql = db();

@@ -1,5 +1,5 @@
 import "server-only";
-import { neon } from "@neondatabase/serverless";
+import { getNeonDb } from "@/lib/db";
 
 /**
  * Simple fixed-window rate limiter backed by Neon Postgres (zero extra services or cost).
@@ -8,11 +8,7 @@ import { neon } from "@neondatabase/serverless";
 
 let ready: Promise<void> | null = null;
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  if (!url) return null;
-  return neon(url);
-}
+const db = getNeonDb;
 
 function ensureTable(): Promise<void> {
   const sql = db();
