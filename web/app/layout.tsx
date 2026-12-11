@@ -4,6 +4,8 @@ import { Anton, Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import Script from "next/script";
 import { Suspense } from "react";
+import { SpeedInsights } from "@vercel/speed-insights/next";
+import { Analytics } from "@vercel/analytics/next";
 import { PRICES } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
 import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
@@ -296,6 +298,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </footer>
         </ClerkProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
