@@ -22,6 +22,7 @@ import routes_ecosystem
 import runtime_security
 import search_fts
 import server as legacy_server
+import version as kalki_version
 import voice_turn
 
 MAX_BODY_BYTES = getattr(legacy_server.Handler, "MAX_BODY", 32 * 1024 * 1024)
@@ -129,7 +130,7 @@ def _client_ip_from_scope(scope: Dict[str, Any]) -> str:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="KALKI Sidecar API", version="2.4.1")
+    app = FastAPI(title="KALKI Sidecar API", version=kalki_version.DISPLAY_VERSION)
     legacy_server.events.set_status_builder(legacy_server.build_status_payload)
 
     @app.middleware("http")
