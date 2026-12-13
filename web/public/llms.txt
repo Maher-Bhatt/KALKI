@@ -33,8 +33,9 @@
 - **Interactive Windows Notch:** Compact top-screen panel expanding into music controls, timers, volume/brightness/focus toggles, 10-item clipboard history, and a drag-and-drop file shelf with fullscreen auto-hide.
 - **Optional Desktop Companions & Scenes:** Bolt (free), Cat, Dog (Pro), Fox, Bunny, and Panda (Ultra) with 12 live dark scenes and 13 palettes (optional customization).
 
-## Pricing (Global USD & India INR — Planned Optimization in Progress)
+## Pricing (Global USD & India INR)
 
-- **Free ($0 / ₹0 forever):** Offline PC voice commands, notch, Bolt, and daily cloud AI/voice usage without API keys.
-- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr — planned ₹199 / $4.99 revision in 90-day roadmap):** Higher daily cloud AI/voice quotas, premium voices, and full companion/scene customization.
-- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas and all companions/scenes.
+- **Free ($0 / ₹0):** Offline PC voice commands without login, Windows notch, Bolt desktop companion, and daily starter cloud AI/voice usage (`30 messages / 15 voice turns per day`), plus a one-time **3-day Ultra trial** on account creation — no API keys required.
+- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** Higher daily cloud AI/voice quotas (`250 messages / 100 voice turns per day`), premium voices, and 3 desktop companions + 5 scenes.
+- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas (`800 messages / 350 voice turns per day`) and all 6 companions + 12 scenes.
+- **Founders Circle:** The first 100 verified paid subscribers receive a sequential founder slot and a 1-on-1 online onboarding call with founder Maher Bhatt.

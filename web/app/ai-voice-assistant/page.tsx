@@ -72,7 +72,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Do I need an OpenAI, Anthropic, or Gemini API key?",
-    a: "No. KALKI Cloud runs out of the box right after sign-in, with 40 free cloud AI messages and 20 voice turns every day plus unlimited offline PC commands.",
+    a: "No. Offline PC commands work without an account, and KALKI Cloud works out of the box after sign-in with an automatic 3-day Ultra trial followed by 30 free cloud AI messages and 15 voice turns every day.",
   },
   {
     q: "Which countries and currencies are supported?",
