@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, BarChart3, Bell, Brain, CalendarDays, ChevronRight,
-  CreditCard, HelpCircle, Home, MessageSquare, Music2, Palette, PanelLeft, Plug,
+  CreditCard, HelpCircle, Home, Music2, Palette, PanelLeft, Plug,
   Search, Settings, Shield, Sparkles, Workflow,
 } from 'lucide-react'
 import { kalki, type AccountState, type Prefs, type UpdateState } from '@/lib/bridge'
@@ -45,22 +45,30 @@ interface NavItem {
   icon: typeof Home
 }
 
+export const LAB_PAGES = ['designs', 'routines', 'activities', 'system', 'analytics'] as const satisfies readonly Page[]
+
+export function isLabPage(page: Page): boolean {
+  return LAB_PAGES.some((lab) => lab === page)
+}
+
 const PRIMARY_NAV: NavItem[] = [
-  { page: 'home', label: 'Home', icon: Home },
-  { page: 'chat', label: 'Chat', icon: MessageSquare },
+  { page: 'home', label: 'Home / Chat', icon: Home },
+  { page: 'music', label: 'Music', icon: Music2 },
   { page: 'planner', label: 'Planner', icon: CalendarDays },
   { page: 'memory', label: 'Memory', icon: Brain },
-  { page: 'integrations', label: 'Integrations', icon: Plug },
-  { page: 'routines', label: 'Routines', icon: Workflow },
-  { page: 'music', label: 'Music', icon: Music2 },
-  { page: 'designs', label: 'Designs', icon: Palette },
 ]
 
-const SYSTEM_NAV: NavItem[] = [
+const LAB_NAV: NavItem[] = [
+  { page: 'integrations', label: 'Integrations', icon: Plug },
+  { page: 'routines', label: 'Routines', icon: Workflow },
+  { page: 'designs', label: 'Designs', icon: Palette },
   { page: 'activities', label: 'Activities', icon: Activity },
   { page: 'alerts', label: 'Alerts', icon: Bell },
   { page: 'system', label: 'System & Security', icon: Shield },
   { page: 'analytics', label: 'Analytics', icon: BarChart3 },
+]
+
+const SYSTEM_NAV: NavItem[] = [
   { page: 'help', label: 'Help Centre', icon: HelpCircle },
   { page: 'settings', label: 'Settings', icon: Settings },
 ]
@@ -156,6 +164,7 @@ export function Shell({
     return () => window.removeEventListener('kalki:app-tour', start)
   }, [])
   const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [celebrate, setCelebrate] = useState<{ plan: 'pro' | 'ultra'; founderNumber?: number | null; meetUrl?: string } | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const coldGreetedRef = useRef(false)
   const lastGreetAtRef = useRef(0)
@@ -219,6 +228,26 @@ export function Shell({
   usePlanSync(sidecar.phase === 'ready')
   const entitlement = usePlan()
   const scene = effectiveScene(prefs?.scene, entitlement.plan)
+
+  useEffect(() => {
+    const b = user?.billing
+    if (!b || b.provider !== 'razorpay') return
+    if (b.plan !== 'pro' && b.plan !== 'ultra') return
+    if (b.status !== 'active' && b.status !== 'cancelled') return
+    if (b.until <= Date.now()) return
+    const key = `kalki:celebrate:${user.id}:${b.plan}:${b.until}`
+    try {
+      if (localStorage.getItem(key)) return
+      localStorage.setItem(key, '1')
+    } catch { /* ignore storage restrictions */ }
+    setCelebrate({
+      plan: b.plan,
+      founderNumber: user.founderMember?.memberNumber ?? null,
+      meetUrl: user.founderMember?.meetUrl || user.founderMember?.bookingUrl || '',
+    })
+    play('pop')
+    kalki().pet.cue({ pose: 'happy' })
+  }, [user?.id, user?.billing, user?.founderMember])
 
   let connState = { dot: 'bg-lst', text: 'Starting engine' }
   if (sidecar.phase === 'failed') connState = { dot: 'bg-dng', text: 'Service stopped' }
@@ -293,12 +322,13 @@ export function Shell({
 
         <nav aria-label="Main" className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
           <div className="space-y-0.5">
-            {PRIMARY_NAV.map((it) => (
+            {(prefs?.labsEnabled ? [...PRIMARY_NAV, ...LAB_NAV] : PRIMARY_NAV).map((it) => (
               <RailButton
                 key={it.page}
                 label={it.label}
                 icon={it.icon}
-                active={page === it.page}
+                badge={it.page === 'alerts' ? unreadAlertsCount + (status?.pendingApprovals ?? 0) : undefined}
+                active={page === it.page || (page === 'chat' && it.page === 'home')}
                 collapsed={collapsed}
                 onClick={() => onPage(it.page)}
               />
@@ -313,7 +343,6 @@ export function Shell({
                 key={it.page}
                 label={it.label}
                 icon={it.icon}
-                badge={it.page === 'alerts' ? unreadAlertsCount + (status?.pendingApprovals ?? 0) : undefined}
                 active={page === it.page}
                 collapsed={collapsed}
                 onClick={() => onPage(it.page)}
@@ -477,6 +506,74 @@ export function Shell({
           {children}
         </main>
       </div>
+
+      {celebrate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Welcome to KALKI ${celebrate.plan === 'ultra' ? 'Ultra' : 'Pro'}`}
+          className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-sm"
+        >
+          <div className="glass-card w-full max-w-md space-y-4 border border-fil/50 p-6 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <span className="rounded-full bg-fil/20 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-fil">
+                Plan unlocked
+              </span>
+              <Bolt pose="happy" size={28} headOnly />
+            </div>
+            <div>
+              <h2 className="m-0 font-display text-[24px] font-semibold text-text">
+                Welcome to KALKI {celebrate.plan === 'ultra' ? 'Ultra' : 'Pro'}!
+              </h2>
+              <p className="m-0 mt-1.5 text-[13px] leading-relaxed text-mut">
+                Thank you for backing KALKI. Your higher daily limits, new desktop companions, scenes, and palettes are live right now.
+              </p>
+            </div>
+            {celebrate.founderNumber && (
+              <div className="rounded-xl border border-fil/40 bg-fil/10 p-3.5 text-[12.5px]">
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-fil">
+                  Founders Circle · Member #{celebrate.founderNumber} / 100
+                </div>
+                <p className="m-0 mt-1 text-t2">
+                  You unlocked a 1-on-1 online meet with founder Maher Bhatt! Open your account page to pick your slot.
+                </p>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              {celebrate.founderNumber && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void kalki().openExternal?.(celebrate.meetUrl || 'https://getkalki.xyz/account')
+                    setCelebrate(null)
+                  }}
+                  className="kl-btn-press rounded-xl border border-fil/40 bg-fil/15 px-3.5 py-2 text-[12.5px] font-semibold text-fil hover:bg-fil/25"
+                >
+                  Schedule Founder Meet
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  play('tick')
+                  setCelebrate(null)
+                  onPage('designs')
+                }}
+                className="kl-btn-press rounded-xl bg-fil px-4 py-2 text-[12.5px] font-semibold text-on-fil hover:opacity-90"
+              >
+                Explore pets &amp; scenes
+              </button>
+              <button
+                type="button"
+                onClick={() => setCelebrate(null)}
+                className="rounded-xl bg-raised px-3.5 py-2 text-[12.5px] text-t2 hover:text-text"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -44,22 +44,25 @@ const MEET_STAGES: Stage[] = ['personality', 'talk', 'notch']
 
 const LANGUAGES: Array<{ code: string; label: string }> = [
   { code: 'en-IN', label: 'English' },
+  { code: 'hi-Latn', label: 'Hinglish' },
   { code: 'hi-IN', label: 'हिन्दी (Hindi)' },
   { code: 'es-ES', label: 'Español' },
   { code: 'fr-FR', label: 'Français' },
   { code: 'de-DE', label: 'Deutsch' },
   { code: 'ja-JP', label: '日本語 (Japanese)' },
+  { code: 'nl-NL', label: 'Nederlands (Dutch)' },
 ]
 
 function matchSpokenLanguage(low: string): { code: string; label: string } {
   const norm = low.normalize('NFD').replace(/[̀-ͯ]/g, '')
   const pick = (code: string) => LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[0]
-  if (norm.includes('hinglish') || norm.includes('hindi english')) return pick('en-IN')
+  if (norm.includes('hinglish') || norm.includes('hindi english')) return pick('hi-Latn')
   if (norm.includes('hindi') || low.includes('हिन्दी') || low.includes('हिंदी')) return pick('hi-IN')
   if (norm.includes('spanish') || norm.includes('espanol') || norm.includes('es-es')) return pick('es-ES')
   if (norm.includes('french') || norm.includes('francais') || norm.includes('fr-fr')) return pick('fr-FR')
   if (norm.includes('german') || norm.includes('deutsch') || norm.includes('de-de')) return pick('de-DE')
   if (norm.includes('japanese') || norm.includes('nihongo') || low.includes('日本語') || norm.includes('ja-jp')) return pick('ja-JP')
+  if (norm.includes('dutch') || norm.includes('nederlands') || norm.includes('nl-nl')) return pick('nl-NL')
   return pick('en-IN')
 }
 
@@ -278,6 +281,34 @@ const OB_COPY: Record<string, ObCopy> = {
       talk: 'トークボタンを決めよう。押しっぱなしで話して離すだけ。',
       notch: '画面の上にクイック操作バーを置く？上を見てみて。',
       try: `準備完了、${first}！${talkLabel}を押したまま何か話しかけてみて。`,
+    }),
+  },
+  'nl-NL': {
+    back: 'Terug', skip: 'Overslaan', cont: 'Doorgaan', finish: 'Setup voltooien',
+    voiceBtn: 'Of antwoord met je stem', voiceListen: 'Aan het luisteren… klik als je klaar bent', voiceWait: 'Je antwoord begrijpen…',
+    sourceTitle: 'Hoe heb je KALKI gevonden?',
+    focusGreet: (f) => `Hoi ${f}, ik ben KALKI`,
+    focusSub: 'Waar gebruik je je pc meestal voor?',
+    personalityTitle: 'Hoe wil je dat ik praat?',
+    talkTitle: 'Hoe je tegen me praat',
+    talkSub: 'Houd je spreektoets ingedrukt terwijl je praat en laat los. KALKI luistert over elke app heen, zelfs games op volledig scherm.',
+    notchTitle: 'Wil je snelle bediening boven aan je scherm?',
+    trySample: '“Hoe laat is het en wat staat er vandaag op mijn planning?”',
+    personaSample: {
+      buddy: 'Buddy-modus actief — altijd aan jouw kant.',
+      savage: 'Savage-modus actief. Geen filters, direct raak — laten we aan de slag gaan.',
+      calm: 'Kalm-modus ingesteld. Helder, rustig en zonder gedoe.',
+    },
+    lines: (first, talkLabel) => ({
+      name: "Hi, I'm KALKI. What should I call you?",
+      lang: `Nice to meet you, ${first}. What language should I use?`,
+      source: `Fijn je te ontmoeten, ${first}. Hoe heb je over KALKI gehoord?`,
+      focus: `Hé ${first}, waarvoor gebruik je je pc meestal?`,
+      look: 'Licht, donker of zoals Windows? Kies hoe ik eruitzie.',
+      personality: 'Kies hoe ik met je moet praten.',
+      talk: 'Kies je spreekknop. Overal ingedrukt houden, zeggen wat je nodig hebt en loslaten.',
+      notch: 'Wil je snelle bediening boven aan je scherm? Kijk maar omhoog.',
+      try: `Helemaal klaar, ${first}! Houd ${talkLabel} ingedrukt en vraag me iets.`,
     }),
   },
 }

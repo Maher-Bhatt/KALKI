@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import { kalki, type Prefs } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
-import { Shell, type Page } from '@/components/Shell'
+import { isLabPage, Shell, type Page } from '@/components/Shell'
 import { SearchPalette } from '@/components/SearchPalette'
 import { PersistentMusicPlayer } from '@/components/PersistentMusicPlayer'
 import { Home } from '@/pages/Home'
@@ -70,7 +70,8 @@ function MainApp() {
   const newConversation = useStore((s) => s.newConversation)
   const loadThread = useStore((s) => s.loadThread)
 
-  const page = history[idx] ?? 'home'
+  const requestedPage = history[idx] ?? 'home'
+  const page = !prefs?.labsEnabled && isLabPage(requestedPage) ? 'settings' : requestedPage
 
   const navigate = useCallback((next: Page, subTab?: string) => {
     if (next === 'planner' && (subTab === 'today' || subTab === 'notes' || subTab === 'tasks' || subTab === 'reminders')) {
@@ -150,13 +151,14 @@ function MainApp() {
         {page === 'help' && <HelpPage />}
         {page === 'planner' && <PlannerPage initialTab={plannerTab} />}
         {page === 'memory' && <MemoryPage />}
-        {page === 'integrations' && <IntegrationsPage />}
+        {page === 'integrations' && <IntegrationsPage key={String(prefs?.labsEnabled)} labsEnabled={prefs?.labsEnabled === true} />}
         {page === 'routines' && <RoutinesPage />}
         {page === 'music' && <MusicPage />}
         {page === 'system' && <SystemPage />}
-        {page === 'settings' && <SettingsPage />}
+        {page === 'settings' && <SettingsPage key={requestedPage} onOpenIntegrations={() => navigate('integrations')} openLabPage={navigate} fromLabPage={isLabPage(requestedPage)} />}
       </Shell>
       <SearchPalette
+        labsEnabled={prefs?.labsEnabled === true}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onNavigate={navigate}

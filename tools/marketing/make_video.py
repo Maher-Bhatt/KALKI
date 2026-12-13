@@ -39,8 +39,8 @@ SCENES = [
      "Setup takes three minutes, with a guide for every key.", 58),
     ("security", "light/07_security_checkup", "Safer, with Windows Defender.", "Plain answers. Never made-up threats.",
      "And it works with Windows Defender to keep your PC safe.", 45),
-    ("outro", None, "Free for Windows.", "Open source<br><span style=\"white-space:nowrap\">github.com/Maher-Bhatt/KALKI</span>",
-     "KALKI. Free for Windows, and open source.", 50),
+    ("outro", None, "Free for Windows.", "Source-available<br><span style=\"white-space:nowrap\">github.com/Maher-Bhatt/KALKI</span>",
+     "KALKI. Free for Windows, and source-available.", 50),
 ]
 
 

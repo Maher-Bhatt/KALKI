@@ -33,7 +33,10 @@ _CONVERSATION = re.compile(
     r"best practices|versus|difference between|licen[cs]es?|why|"
     r"how (?:do|does|did|to|can|could|should|would|is|are)|"
     r"should i|would you|could you explain|what (?:is|are|was|were) (?:a|an|the)\b|"
-    r"what's the difference|who (?:is|was|are))\b"
+    r"what's the difference|who (?:is|was|are)|"
+    r"kya hota hai|kya hoti hai|kya hote hain?|kaise kaam karta hai|kaise kaam karti hai|"
+    r"kise kehte hain?|samjhao|samjha do|batao kaise)\b|"
+    r"(?:क्या होता है|कैसे काम करता है|समझाओ|समझा दो)"
 )
 
 _OPENING_PROSE = re.compile(

@@ -9,6 +9,8 @@ export interface ModelRoute {
   reasoningEffort?: "low" | "medium";
 }
 
+export type TrackModelRefresh = (refresh: Promise<void>) => void;
+
 interface ModelConfig {
   fast: ModelRoute[];
   reasoning: ModelRoute[];
@@ -94,7 +96,7 @@ async function fetchConfig(url: string): Promise<ModelConfig | null> {
   }
 }
 
-export async function getModelConfig(): Promise<ModelConfig> {
+export async function getModelConfig(trackRefresh?: TrackModelRefresh): Promise<ModelConfig> {
   const rawUrl = process.env.KALKI_MODEL_CONFIG_URL?.trim();
   if (!rawUrl) return defaults;
   let url: URL;
@@ -115,5 +117,6 @@ export async function getModelConfig(): Promise<ModelConfig> {
     });
   }
   if (!entry.config) await entry.pending;
+  else if (entry.pending) trackRefresh?.(entry.pending);
   return entry.config ?? defaults;
 }

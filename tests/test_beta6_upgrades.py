@@ -28,10 +28,10 @@ AUTH_HEADERS = {"X-KALKI-Token": server.API_TOKEN}
 
 
 class TestBeta6VoiceAndOnboarding(unittest.TestCase):
-    def test_neural_defaults_and_legacy_migration(self):
-        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "edge")
+    def test_local_defaults_and_legacy_migration(self):
+        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "piper")
         self.assertEqual(settings_schema.SCHEMA["TTS_VOICE"].default, "en-US-AndrewNeural")
-        self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_PROVIDER"], "edge")
+        self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_PROVIDER"], "piper")
         self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_VOICE"], "en-US-AndrewNeural")
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -41,7 +41,7 @@ class TestBeta6VoiceAndOnboarding(unittest.TestCase):
                     mock.patch.object(server.config, "TTS_VOICE", "en-US-AndrewMultilingualNeural", create=True), \
                     mock.patch.object(server.config, "TTS_SAPI_VOICE", "david", create=True):
                 server._migrate_legacy_tts_defaults()
-                self.assertEqual(server.config.TTS_PROVIDER, "edge")
+                self.assertEqual(server.config.TTS_PROVIDER, "piper")
                 self.assertEqual(server.config.TTS_VOICE, "en-US-AndrewNeural")
 
             with open(cfg_path, "w", encoding="utf-8") as f:
@@ -97,18 +97,15 @@ class TestBeta6VoiceAndOnboarding(unittest.TestCase):
             r, p, _ = server.analyze_speech_emotion("Awesome, we nailed it!", persona_name="savage")
             self.assertEqual((r, p), ("+0%", "+0Hz"))
 
-    def test_build_tts_bytes_prefers_edge_over_sapi_when_default(self):
-        server._tts_cache().clear()
-        with mock.patch.object(server.config, "TTS_PROVIDER", "edge", create=True), \
-                mock.patch.object(server.config, "TTS_VOICE", "en-US-AndrewNeural", create=True), \
-                mock.patch.object(server, "_speak_async_bytes", return_value=b"ID3-neural") as edge_mock, \
-                mock.patch.object(server, "_build_fast_sapi_bytes") as sapi_mock:
-            data, mime, prov = server._build_tts_bytes("Testing online humanized delivery.")
-        self.assertEqual(data, b"ID3-neural")
-        self.assertEqual(mime, "audio/mpeg")
-        self.assertEqual(prov, "edge")
-        edge_mock.assert_called_once()
-        sapi_mock.assert_not_called()
+    def test_default_piper_does_not_send_speech_to_cloud(self):
+        import piper_speech
+
+        with mock.patch.object(server.config, "TTS_PROVIDER", "piper", create=True), \
+                mock.patch.object(piper_speech, "synthesize", return_value=(b"RIFF-local", "audio/wav", "piper")) as piper, \
+                mock.patch.object(server.cloud_ai, "speak_bytes") as cloud:
+            self.assertEqual(server._build_tts_bytes("Testing local speech."), (b"RIFF-local", "audio/wav", "piper"))
+        piper.assert_called_once()
+        cloud.assert_not_called()
 
     def test_tts_voices_route_and_onboarding_fields(self):
         client = TestClient(api_app.create_app(), base_url=f"http://127.0.0.1:{server.config.PORT}")

@@ -1,5 +1,6 @@
 import "server-only";
-import { getModelConfig, type ModelRoute } from "./modelConfig.ts";
+import { tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
+import { getModelConfig, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
 
 /**
  * Hosted chat, vision, Whisper STT, and TTS using server-held keys.
@@ -245,12 +246,12 @@ function extractGeminiSseContent(rawEvent: string): {
   token: string;
   toolCalls: Array<Record<string, unknown>>;
   done: boolean;
-  totalTokens?: number;
+  usage?: TokenUsage;
 } {
   let token = "";
   const toolCalls: Array<Record<string, unknown>> = [];
   let done = false;
-  let totalTokens: number | undefined;
+  let usage: TokenUsage | undefined;
   let toolIdx = 0;
 
   for (const line of rawEvent.split(/\r?\n/)) {
@@ -272,7 +273,7 @@ function extractGeminiSseContent(rawEvent: string): {
           };
           finishReason?: string;
         }>;
-        usageMetadata?: { totalTokenCount?: number };
+        usageMetadata?: { totalTokenCount?: number; promptTokenCount?: number };
       };
       const candidate = parsed.candidates?.[0];
       const parts = candidate?.content?.parts;
@@ -294,13 +295,16 @@ function extractGeminiSseContent(rawEvent: string): {
       }
       if (candidate?.finishReason) done = true;
       if (typeof parsed.usageMetadata?.totalTokenCount === "number") {
-        totalTokens = parsed.usageMetadata.totalTokenCount;
+        usage = {
+          totalTokens: parsed.usageMetadata.totalTokenCount,
+          inputTokens: parsed.usageMetadata.promptTokenCount,
+        };
       }
     } catch {
       // Skip malformed chunk.
     }
   }
-  return { token, toolCalls, done, totalTokens };
+  return { token, toolCalls, done, usage };
 }
 
 function sseLine(payload: Record<string, unknown>): Uint8Array {
@@ -311,12 +315,12 @@ function extractSseContent(rawEvent: string): {
   token: string;
   toolCalls: Array<Record<string, unknown>>;
   done: boolean;
-  totalTokens?: number;
+  usage?: TokenUsage;
 } {
   let token = "";
   const toolCalls: Array<Record<string, unknown>> = [];
   let done = false;
-  let totalTokens: number | undefined;
+  let usage: TokenUsage | undefined;
   for (const line of rawEvent.split(/\r?\n/)) {
     if (!line.startsWith("data:")) continue;
     const body = line.slice(5).trim();
@@ -328,17 +332,21 @@ function extractSseContent(rawEvent: string): {
     try {
       const parsed = JSON.parse(body) as {
         choices?: Array<{ delta?: { content?: string; tool_calls?: Array<Record<string, unknown>> } }>;
-        usage?: { total_tokens?: number };
+        usage?: { total_tokens?: number; prompt_tokens?: number };
+        x_groq?: { usage?: { total_tokens?: number; prompt_tokens?: number } };
       };
       const delta = parsed.choices?.[0]?.delta;
       if (typeof delta?.content === "string" && delta.content) token += delta.content;
       if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0) toolCalls.push(...delta.tool_calls);
-      if (typeof parsed.usage?.total_tokens === "number") totalTokens = parsed.usage.total_tokens;
+      const reported = parsed.usage ?? parsed.x_groq?.usage;
+      if (typeof reported?.total_tokens === "number") {
+        usage = { totalTokens: reported.total_tokens, inputTokens: reported.prompt_tokens };
+      }
     } catch {
       // Skip malformed chunk.
     }
   }
-  return { token, toolCalls, done, totalTokens };
+  return { token, toolCalls, done, usage };
 }
 
 /**
@@ -353,14 +361,15 @@ export async function startCloudChatStream(
     temperature?: number;
     tools?: unknown[];
     toolChoice?: unknown;
-    onDone?: (tokensUsed: number) => Promise<void> | void;
+    onDone?: (tokensUsed: number, costMicroUsd: number) => Promise<void> | void;
+    trackModelRefresh?: TrackModelRefresh;
   },
 ): Promise<{ model: string; stream: ReadableStream<Uint8Array> } | null> {
   const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
   const usesTools = Boolean(opts.tools?.length) || messages.some((m) => m.role === "tool" || m.tool_calls?.length);
   // The desktop's fast flag sets the voice timeout and token budget. Route by the work in the turn.
   const fast = !usesTools && promptChars < LONG_CONTEXT_CHARS;
-  const config = await getModelConfig();
+  const config = await getModelConfig(opts.trackModelRefresh);
   const list = chatCandidates(fast ? config.fast : config.reasoning, usesTools);
   if (list.length === 0) return null;
 
@@ -396,6 +405,9 @@ export async function startCloudChatStream(
       }
       const parseEvent = useGeminiNative ? extractGeminiSseContent : extractSseContent;
 
+      if (cand.provider === "openai" || cand.provider === "openrouter") {
+        reqBody.stream_options = { include_usage: true };
+      }
       const requestBody = JSON.stringify(reqBody);
       const { response: res, key } = await requestProvider(cand, (key) => {
         const headers = new Headers({ "Content-Type": "application/json" });
@@ -419,7 +431,7 @@ export async function startCloudChatStream(
       let firstToken = "";
       const firstTools: Array<Record<string, unknown>> = [];
       let upstreamDone = false;
-      let reportedTokens: number | undefined;
+      let reportedUsage: TokenUsage | undefined;
 
       // Read until we get real non-whitespace content or tool calls so silent/whitespace completions fail over cleanly.
       while (!firstToken.trim() && firstTools.length === 0 && !upstreamDone) {
@@ -434,7 +446,7 @@ export async function startCloudChatStream(
           const ev = buffer.slice(0, cut);
           buffer = buffer.slice(cut + 2);
           const parsed = parseEvent(ev);
-          if (parsed.totalTokens !== undefined) reportedTokens = parsed.totalTokens;
+          if (parsed.usage) reportedUsage = parsed.usage;
           if (parsed.token) firstToken += parsed.token;
           if (parsed.toolCalls.length > 0) firstTools.push(...parsed.toolCalls);
           if (parsed.done) upstreamDone = true;
@@ -451,6 +463,7 @@ export async function startCloudChatStream(
       clearTimeout(timeout);
       const activeReader = reader;
       let replyChars = firstToken.length;
+      let cancelled = false;
 
       const stream = new ReadableStream<Uint8Array>({
         async start(streamCtrl) {
@@ -479,7 +492,7 @@ export async function startCloudChatStream(
                   const ev = buffer.slice(0, cut);
                   buffer = buffer.slice(cut + 2);
                   const parsed = parseEvent(ev);
-                  if (parsed.totalTokens !== undefined) reportedTokens = parsed.totalTokens;
+                  if (parsed.usage) reportedUsage = parsed.usage;
                   if (parsed.toolCalls.length > 0) {
                     streamCtrl.enqueue(sseLine({ tool_calls: parsed.toolCalls }));
                   }
@@ -492,16 +505,26 @@ export async function startCloudChatStream(
               }
             }
             streamCtrl.enqueue(sseLine({ done: true, model: `kalki-cloud (${cand.model})` }));
-            streamCtrl.close();
           } catch (err) {
-            streamCtrl.enqueue(sseLine({ error: err instanceof Error ? err.message : "Upstream stream interrupted", done: true }));
-            streamCtrl.close();
+            if (!cancelled) {
+              streamCtrl.enqueue(sseLine({ error: err instanceof Error ? err.message : "Upstream stream interrupted", done: true }));
+            }
           } finally {
-            const estTokens = reportedTokens ?? Math.ceil((promptChars + replyChars) / 4);
-            await opts.onDone?.(estTokens);
+            const estimatedInput = Math.ceil(requestBody.length / 4);
+            const tokens = reportedUsage?.totalTokens ?? estimatedInput + Math.ceil(replyChars / 4);
+            const costTokens = reportedUsage?.totalTokens ?? estimatedInput + Math.max(Math.ceil(replyChars / 4), opts.maxTokens ?? 1024);
+            const cost = tokenCostMicroUsd(
+              cand.provider, cand.model, costTokens, reportedUsage ? reportedUsage.inputTokens : estimatedInput,
+            );
+            try {
+              await opts.onDone?.(tokens, cost);
+            } finally {
+              if (!cancelled) streamCtrl.close();
+            }
           }
         },
         cancel() {
+          cancelled = true;
           controller.abort();
           void activeReader.cancel().catch(() => {});
         },
@@ -547,8 +570,10 @@ function whisperParamsForLanguage(language: string, prompt: string): { lang: str
   return { lang: /^[a-z]{2,3}$/.test(iso) ? iso : "", prompt: cleanPrompt || "KALKI" };
 }
 
-export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI", language = ""): Promise<string | null> {
-  const { stt: model } = await getModelConfig();
+export async function cloudTranscribe(
+  wav: Uint8Array, prompt = "KALKI", language = "", trackModelRefresh?: TrackModelRefresh,
+): Promise<{ text: string; model: string } | null> {
+  const { stt: model } = await getModelConfig(trackModelRefresh);
   const { lang: wLang, prompt: wPrompt } = whisperParamsForLanguage(language, prompt);
   for (const cand of availableCandidates([{ provider: "groq", model }])) {
     try {
@@ -570,7 +595,7 @@ export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI", languag
       }));
       if (!res.ok) continue;
       const data = (await res.json()) as { text?: unknown };
-      return typeof data.text === "string" ? data.text.trim() : "";
+      return { text: typeof data.text === "string" ? data.text.trim() : "", model };
     } catch {
       // Try next key.
     }
@@ -627,8 +652,8 @@ export async function cloudSpeak(
 export async function cloudVision(
   imageBase64: string,
   prompt: string,
-  opts: { system?: string; mimeType?: string; jsonMode?: boolean; maxTokens?: number } = {},
-): Promise<{ content: string; model: string; totalTokens?: number } | null> {
+  opts: { system?: string; mimeType?: string; jsonMode?: boolean; maxTokens?: number; trackModelRefresh?: TrackModelRefresh } = {},
+): Promise<{ content: string; model: string; totalTokens: number; costMicroUsd: number } | null> {
   const mime = opts.mimeType === "image/png" || opts.mimeType === "image/webp" ? opts.mimeType : "image/jpeg";
   const maxTokens = Math.min(2048, Math.max(128, Math.floor(opts.maxTokens ?? 900)));
   const messages: Array<Record<string, unknown>> = [];
@@ -643,7 +668,7 @@ export async function cloudVision(
     ],
   });
 
-  const { vision } = await getModelConfig();
+  const { vision } = await getModelConfig(opts.trackModelRefresh);
   for (const cand of availableCandidates(vision)) {
     try {
       const payload: Record<string, unknown> = {
@@ -667,14 +692,22 @@ export async function cloudVision(
       if (!res.ok) continue;
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: unknown } }>;
-        usage?: { total_tokens?: number };
+        usage?: { total_tokens?: number; prompt_tokens?: number };
       };
       const text = data.choices?.[0]?.message?.content;
       if (typeof text === "string" && text.trim()) {
+        const usage = data.usage;
+        // Budget for image tokens conservatively when an upstream response omits usage.
+        const estimatedInput = Math.ceil(((opts.system?.length ?? 0) + prompt.length) / 4) + 1_500;
+        const totalTokens = usage?.total_tokens ?? estimatedInput + Math.ceil(text.length / 4);
         return {
           content: text.trim(),
           model: `kalki-cloud (${cand.model})`,
-          totalTokens: typeof data.usage?.total_tokens === "number" ? data.usage.total_tokens : undefined,
+          totalTokens,
+          costMicroUsd: tokenCostMicroUsd(
+            cand.provider, cand.model, usage?.total_tokens ?? estimatedInput + maxTokens,
+            usage?.total_tokens === undefined ? estimatedInput : usage.prompt_tokens,
+          ),
         };
       }
     } catch {

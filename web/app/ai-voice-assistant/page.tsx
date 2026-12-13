@@ -51,7 +51,7 @@ const ITEMS = [
   {
     icon: <Icon name="shield" />,
     title: "Zero API key setup",
-    text: "Works immediately after sign-in via the Microsoft Store or installer. Free includes 40 cloud AI messages and 20 voice turns daily.",
+    text: "Works immediately after sign-in via the Microsoft Store or installer. Free includes 30 cloud AI messages and 15 voice turns daily.",
   },
 ];
 

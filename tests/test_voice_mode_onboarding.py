@@ -36,6 +36,19 @@ def wav_bytes(seconds=0.2):
 
 
 class Transcribe(unittest.TestCase):
+    def test_guest_recognition_stays_offline_even_when_native_speech_fails(self):
+        wav = wav_bytes()
+        body = {"audio": base64.b64encode(wav).decode(), "language": "en-IN", "localOnly": True}
+        with mock.patch.object(voice_turn, "_windows_transcribe", side_effect=["volume thirty", OSError("no recognizer")]) as native, \
+                mock.patch.object(voice_turn, "_google") as online, \
+                mock.patch.object(voice_turn, "_whisper") as whisper:
+            result, status = voice_turn.transcribe_route(body)
+            self.assertEqual((result["text"], result["engine"], status), ("volume thirty", "windows-local", 200))
+            self.assertFalse(voice_turn.transcribe_route(body)[0]["ok"])
+        native.assert_called_with(wav, "en-IN")
+        online.assert_not_called()
+        whisper.assert_not_called()
+
     def test_bad_input_is_refused(self):
         self.assertEqual(voice_turn.transcribe_route({"audio": "%%%"})[1], 400)
         self.assertEqual(voice_turn.transcribe_route({"audio": base64.b64encode(b"not a wav").decode()})[1], 400)
@@ -72,6 +85,11 @@ class Transcribe(unittest.TestCase):
 
 
 class Speak(unittest.TestCase):
+    def test_guest_audio_uses_local_speech_with_a_cloud_provider_selected(self):
+        with mock.patch.object(server, "_tts_provider", return_value="openai"), \
+                mock.patch.object(server, "_build_local_tts", return_value=(b"WAV", "audio/wav", "sapi")):
+            self.assertEqual(voice_turn.speech_audio_bytes("hello", local_only=True), (b"WAV", "audio/wav", "sapi", ""))
+
     def test_returns_audio_and_cleans_up(self):
         path = os.path.join(os.environ.get("TEMP", "."), "vt_test.mp3")
         with open(path, "wb") as f:
@@ -88,6 +106,23 @@ class Speak(unittest.TestCase):
 
 
 class ChatInVoiceMode(unittest.TestCase):
+    def test_guest_command_runs_and_cloud_request_defers_without_network(self):
+        def request(text):
+            return server.run_chat_turn({
+                "localOnly": True, "clientSpeech": True, "messages": [{"role": "user", "content": text}],
+            })
+
+        with mock.patch.object(server, "handle_local", side_effect=[(True, "Volume set to 30%"), (False, None)]), \
+                mock.patch.object(server.config, "JOKE_OFFERS_ENABLED", False, create=True), \
+                mock.patch.object(server, "append_history"), \
+                mock.patch.object(server, "_remember_from_turn") as remember, \
+                mock.patch.object(server, "ask_ai_stream") as cloud:
+            self.assertEqual(request("volume thirty"), ({"reply": "Volume set to 30%", "source": "local"}, 200))
+            response, status = request("Explain the origin of the solar system")
+            self.assertEqual((response["code"], status), ("CLOUD_SIGN_IN_REQUIRED", 403))
+        cloud.assert_not_called()
+        remember.assert_not_called()
+
     def test_voice_mode_asks_for_short_spoken_replies(self):
         source = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
         self.assertIn('if body.get("voiceMode"):', source)

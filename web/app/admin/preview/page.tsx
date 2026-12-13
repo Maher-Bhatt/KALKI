@@ -50,6 +50,7 @@ function sample(): AdminMetrics {
     activityBuckets: [],
     paymentOutcomes: [],
     funnel: {
+      desktopTotals: { app_installed: 91, first_launch: 83, first_command_success: 41, daily_active: 246 },
       totals: { landing_view: 312, download_click: 148, store_click: 64, pricing_view: 194, upgrade_start: 43 },
       byDay: series(30, (i) => 12 + i * 0.6 + wave(i, 4)),
     },

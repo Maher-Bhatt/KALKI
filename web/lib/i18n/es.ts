@@ -172,9 +172,9 @@ export const ES_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "en la India / mes",
     comparePlans: "Comparar planes",
     planLines: {
-      free: ["40 mensajes IA · 20 turnos de voz al día", "Bolt, Campfire Night y 3 paletas"],
-      pro: ["400 mensajes IA · 200 turnos de voz al día", "3 mascotas, 5 escenas y todas las voces"],
-      ultra: ["1.500 mensajes IA · 800 turnos de voz al día", "Las 6 mascotas, 12 escenas y 13 paletas"],
+      free: ["30 mensajes IA · 15 turnos de voz al día", "Bolt, Campfire Night y 3 paletas"],
+      pro: ["250 mensajes IA · 100 turnos de voz al día", "3 mascotas, 5 escenas y voz en inglés alojada"],
+      ultra: ["800 mensajes IA · 350 turnos de voz al día", "Las 6 mascotas, 12 escenas y 13 paletas"],
     },
   },
 
@@ -183,7 +183,7 @@ export const ES_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "¿KALKI es gratis?",
-      a: "Sí. La app, el notch, Bolt, la escena Campfire, los comandos de voz sin conexión y todo lo que funciona en tu PC son gratis, con 40 mensajes IA y 20 turnos de voz al día. Pro y Ultra amplían esos límites y añaden mascotas y escenas.",
+      a: "Sí. La app, el notch, Bolt, la escena Campfire, los comandos de voz sin conexión y todo lo que funciona en tu PC son gratis, con 30 mensajes IA y 15 turnos de voz al día. Pro y Ultra amplían esos límites y añaden mascotas y escenas.",
     },
     {
       q: "¿En qué versiones de Windows funciona?",

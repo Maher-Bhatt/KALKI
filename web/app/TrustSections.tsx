@@ -243,3 +243,22 @@ export function ComparisonSection({
     </Band>
   );
 }
+
+/**
+ * Localized 3-Day Ultra Trial + First-100 Founders Circle online meet strip for all 7 locales.
+ */
+export function PricingPerksStrip({ locale = "en" }: { locale?: ChromeLocale }) {
+  const p = getCopy(locale).pricingPerks;
+  return (
+    <div className="mb-6 grid gap-3 sm:grid-cols-2">
+      <div className="rounded-2xl border border-sun/30 bg-sun/[0.07] px-5 py-4">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun">{p.trialBadge}</p>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-neutral-200">{p.trialText}</p>
+      </div>
+      <div className="rounded-2xl border border-white/[0.12] bg-white/[0.03] px-5 py-4">
+        <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun-soft">{p.foundersBadge}</p>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-neutral-200">{p.foundersText}</p>
+      </div>
+    </div>
+  );
+}

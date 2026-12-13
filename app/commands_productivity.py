@@ -33,7 +33,10 @@ _CLEAR_DONE_TASKS = {"clear completed tasks", "clear done tasks", "clear my comp
                      "clear done task"}
 _ALL_WORDS = {"all", "every", "everything", "pending", "my", "the"}
 
-_LIST_REMINDERS = {"list reminders", "my reminders", "show reminders"}
+_LIST_REMINDERS = {
+    "list reminders", "list my reminders", "my reminders", "show reminders", "show my reminders",
+    "what are my reminders", "reminders",
+}
 _SNOOZE = re.compile(r"^snooze(?:\s+(?:it|that|the reminder))?(?:\s+(?:for\s+)?(\d+)\s*(?:min(?:ute)?s?)?)?$")
 _DELETE_REMINDER = re.compile(r"^(?:delete|remove|cancel)\s+(?:the\s+)?reminder\s+(?:to\s+|about\s+)?(.+)$")
 

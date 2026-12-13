@@ -97,18 +97,13 @@ def _origin_allowed(headers: Any, port: int) -> bool:
     return origin.strip().lower() in {f"http://{a}" for a in _own_authorities(port)}
 
 
-def _extract_token(headers: Any, query_params: Any = None) -> str:
-    candidate = headers.get(runtime_security.TOKEN_HEADER.lower()) or headers.get(runtime_security.TOKEN_HEADER) or ""
-    if not candidate and query_params is not None:
-        candidate = query_params.get("token") or ""
-    if not candidate:
-        cookie = headers.get("cookie") or ""
-        for item in cookie.split(";"):
-            name, sep, value = item.strip().partition("=")
-            if sep and name == runtime_security.TOKEN_COOKIE:
-                candidate = value
-                break
-    return candidate
+def _extract_token(headers: Any) -> str:
+    return headers.get(runtime_security.TOKEN_HEADER.lower()) or headers.get(runtime_security.TOKEN_HEADER) or ""
+
+
+def _websocket_token(websocket: WebSocket) -> str:
+    # Electron's WebSocket client cannot set custom handshake headers.
+    return _extract_token(websocket.headers) or websocket.query_params.get("token", "")
 
 
 def _is_public_path(path: str) -> bool:
@@ -166,7 +161,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health")
     async def health() -> Dict[str, Any]:
-        return {"ok": True}
+        return legacy_server.health_payload()
 
     @app.get("/api/status")
     async def status_route(hidden: Optional[str] = None, client: str = "") -> Dict[str, Any]:
@@ -208,7 +203,7 @@ def create_app() -> FastAPI:
     @app.post("/api/tts/language_voice")
     async def tts_language_voice(request: Request) -> JSONResponse:
         """Pick the voice used for one language ("" = automatic, same gender as the main voice)."""
-        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+        if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         try:
             body = json.loads((await request.body()).decode("utf-8") or "{}")
@@ -271,7 +266,10 @@ def create_app() -> FastAPI:
 
         def _synth():
             t0 = time.perf_counter()
-            data, mime, provider, err = voice_turn.speech_audio_bytes(text)
+            if body.get("localOnly") is True:
+                data, mime, provider, err = voice_turn.speech_audio_bytes(text, local_only=True)
+            else:
+                data, mime, provider, err = voice_turn.speech_audio_bytes(text)
             latency_ms = (time.perf_counter() - t0) * 1000.0
             _record_voice_analytics(
                 "voice_tts",
@@ -303,7 +301,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
 
         def _run_stt():
-            # Load the reply voice on Edge while speech is transcribed (its first call is slow).
+            # Start the local voice worker while speech is transcribed.
             with contextlib.suppress(Exception):
                 legacy_server.warm_tts_voice()
             t0 = time.perf_counter()
@@ -666,21 +664,21 @@ def create_app() -> FastAPI:
 
     @app.get("/api/system/capabilities")
     async def system_capabilities(request: Request) -> JSONResponse:
-        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+        if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         data = await anyio.to_thread.run_sync(legacy_server.get_system_capabilities)
         return JSONResponse(data)
 
     @app.get("/api/system/bluetooth")
     async def system_bluetooth_get(request: Request) -> JSONResponse:
-        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+        if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         data = await anyio.to_thread.run_sync(legacy_server.get_radios_status)
         return JSONResponse({"ok": True, **data})
 
     @app.post("/api/system/bluetooth")
     async def system_bluetooth_set(request: Request) -> JSONResponse:
-        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+        if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         raw = await request.body()
         try:
@@ -698,7 +696,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/system/power")
     async def system_power_action(request: Request) -> JSONResponse:
-        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+        if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         raw = await request.body()
         try:
@@ -718,7 +716,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/system/lock_workstation")
     async def system_lock_workstation(request: Request) -> Response:
-        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+        if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "initiated": False, "error": "unauthorized"}, status_code=401)
         raw = await request.body()
         try:
@@ -737,7 +735,7 @@ def create_app() -> FastAPI:
     async def api_greeting_startup(request: Request) -> JSONResponse:
         with contextlib.suppress(Exception):
             legacy_server.warm_tts_voice(force=True)
-        if not runtime_security.token_matches(_extract_token(request.headers, request.query_params)):
+        if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         raw = await request.body()
         try:
@@ -1045,7 +1043,7 @@ def create_app() -> FastAPI:
         if (
             not _host_allowed(websocket.headers, port)
             or not _origin_allowed(websocket.headers, port)
-            or not runtime_security.token_matches(_extract_token(websocket.headers, websocket.query_params))
+            or not runtime_security.token_matches(_websocket_token(websocket))
         ):
             await websocket.close(code=1008)
             return
@@ -1105,7 +1103,7 @@ def create_app() -> FastAPI:
         if (
             not _host_allowed(websocket.headers, port)
             or not _origin_allowed(websocket.headers, port)
-            or not runtime_security.token_matches(_extract_token(websocket.headers, websocket.query_params))
+            or not runtime_security.token_matches(_websocket_token(websocket))
         ):
             await websocket.close(code=1008)
             return

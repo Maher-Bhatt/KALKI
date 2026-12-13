@@ -25,12 +25,13 @@ def get_youtube_play_url(query: str) -> str:
     except Exception:
         return f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(clean)}&sp=EgIQAQ%3D%3D"
 
-_PAUSE = ("pause", "pause music", "pause song", "pause spotify", "pause the music")
+_PAUSE = ("pause", "pause music", "pause song", "pause spotify", "pause the music", "pause audio", "hold the music")
 _RESUME = ("resume", "resume music", "resume song", "play music", "play the music", "play some music", "play any music",
-           "play a song", "play the song", "continue music", "continue the music", "play spotify")
+           "play a song", "play the song", "continue music", "continue the music", "play spotify",
+           "keep playing", "start some music", "put some music on", "surprise me with music")
 _AGAIN = ("play it again", "play it", "play that again")
-_NEXT = ("next", "next song", "next track", "skip", "skip song")
-_PREVIOUS = ("previous", "previous song", "previous track", "last song", "go back song")
+_NEXT = ("next", "next song", "next track", "skip", "skip song", "forward track")
+_PREVIOUS = ("previous", "previous song", "previous track", "last song", "go back song", "go back a song", "prev track", "back a track")
 _NOW = ("what's playing", "what is playing", "current song", "now playing", "what song is this")
 _SHUFFLE = ("shuffle", "shuffle on", "turn shuffle on")
 _GENERIC = ("music", "song", "songs", "track", "tracks", "playlist", "spotify", "something")
@@ -41,22 +42,26 @@ _CONTACTS = ("list contacts", "list my contacts", "show contacts", "show my cont
 
 _POLITE = re.compile(r"^(?:(?:hey|ok|okay|hi)\s+)?(?:kalki[\s,]+)?(?:please\s+|can you\s+|could you\s+|would you\s+)*|"
                      r"(?:\s+(?:please|for me|now|right now|na|yaar|plz))+$")
-_SONG = r"(?:music|song|track|songs|gaana|gana|playback|it|this)"
+_SONG = r"(?:music|song|track|songs|audio|playback|gaana|gana|it|this)"
 # Natural phrasings (English, Hinglish, Hindi) -> the canonical command music_command knows.
 _INTENTS = (
-    ("pause", re.compile(rf"^pause(?:\s+(?:the|this|my))?(?:\s+{_SONG})?$|"
-                         r"^stop(?:\s+(?:the|this|my))?\s+(?:music|song|track|songs|gaana|gana|playback)$|"
-                         r"^(?:gaana|gana)\s+(?:band|roko|ruko|rok)(?:\s+(?:karo|kar do|do))?$|^(?:music\s+)?band\s+karo$|"
+    ("pause", re.compile(rf"^(?:pause|hold)(?:\s+(?:the|this|my))?(?:\s+{_SONG})?$|"
+                         r"^stop(?:\s+(?:the|this|my))?\s+(?:music|song|track|songs|audio|gaana|gana|playback)$|"
+                         r"^(?:gaana|gana|music|song|playback)\s+(?:pause|band|roko|ruko|rok)(?:\s+(?:karo|kar do|kar de|do|de))?$|^(?:music\s+)?band\s+karo$|"
                          r"^गाना\s+(?:बंद|रोको|रोक)(?:\s+(?:करो|कर दो|दो))?$")),
-    ("resume", re.compile(rf"^(?:resume|continue|unpause)(?:\s+(?:the|my))?(?:\s+(?:playing|{_SONG}))?$|^play$|"
-                          r"^(?:gaana|gana|music)\s+(?:chalao|bajao|chala do|baja do|play karo)$|"
+    ("resume", re.compile(rf"^(?:resume|continue|unpause|keep)(?:\s+(?:the|my))?(?:\s+(?:playing|{_SONG}))?$|^play$|"
+                          r"^(?:start\s+some\s+music|put\s+some\s+music\s+on|surprise\s+me\s+with\s+music)$|"
+                          r"^(?:gaana|gana|music|song)\s+(?:resume|continue|chalu|chalao|bajao|chala do|baja do|play|start)(?:\s+(?:karo|kar do|do))?$|"
+                          r"^(?:chalao|chala\s*do|bajao)\s+(?:wapas|phir\s*se|again)$|"
                           r"^गाना\s+(?:चलाओ|बजाओ|चला दो|बजा दो)$")),
-    ("next", re.compile(rf"^(?:next|skip)(?:\s+(?:one|this|the|this one))?(?:\s+{_SONG})?$|"
+    ("next", re.compile(rf"^(?:next|skip|forward)(?:\s+(?:one|this|the|this one))?(?:\s+{_SONG})?$|"
                         r"^(?:play|go to)\s+(?:the\s+)?next(?:\s+(?:one|song|track))?$|"
-                        r"^(?:agla|agla wala)\s+(?:gaana|gana|song)(?:\s+(?:chalao|bajao|lagao))?$|^अगला\s+गाना(?:\s+(?:चलाओ|बजाओ|लगाओ))?$")),
-    ("previous", re.compile(r"^previous(?:\s+(?:one|song|track))?$|^(?:go\s+)?back\s+(?:one\s+)?(?:song|track)$|"
+                        r"^(?:next|agla|agla wala)\s+(?:gaana|gana|song|track)(?:\s+(?:chalao|bajao|lagao))?$|"
+                        r"^(?:gaana|gana|music|song|track)\s+(?:skip|next)(?:\s+(?:karo|kar do|do))?$|"
+                        r"^अगला\s+गाना(?:\s+(?:चलाओ|बजाओ|लगाओ))?$")),
+    ("previous", re.compile(r"^(?:previous|prev)(?:\s+(?:one|song|track))?$|^(?:go\s+)?back\s+(?:a\s+|one\s+)?(?:song|track)$|"
                             r"^(?:play|go to)\s+(?:the\s+)?(?:previous|last)(?:\s+(?:one|song|track))?$|"
-                            r"^(?:pichla|pichhla|pichla wala)\s+(?:gaana|gana|song)(?:\s+(?:chalao|bajao|lagao))?$|"
+                            r"^(?:pichla|pichhla|pichla wala|pehle wala|previous)\s+(?:gaana|gana|song|track)(?:\s+(?:chalao|bajao|lagao))?$|"
                             r"^पिछला\s+गाना(?:\s+(?:चलाओ|बजाओ|लगाओ))?$")),
     ("what's playing", re.compile(r"^(?:what|which)(?:'s| is)?\s+(?:song|track|music)\s+(?:is\s+)?(?:this|playing|on)(?:\s+now)?$|"
                                   r"^what(?:'s| is)\s+(?:this\s+)?(?:song|playing)(?:\s+now)?$|^song name$|"
@@ -69,11 +74,20 @@ _INTENTS = (
                                 r"^(?:इसके|इस)\s+जैसे?\s+(?:और\s+)?गाने?(?:\s+(?:चलाओ|बजाओ|लगाओ|सुनाओ))?$")),
 )
 _VOLUME_STEPS = (
-    (+10, re.compile(r"^(?:volume\s+up|turn\s+(?:it|the volume|the music|music|volume)\s+up|louder|increase(?:\s+the)?\s+volume|"
-                     r"raise(?:\s+the)?\s+volume|(?:awaaz|awaz|volume)\s+(?:badhao|tez karo|badha do|zyada karo)|आवाज़?\s+बढ़ाओ)$")),
-    (-10, re.compile(r"^(?:volume\s+down|turn\s+(?:it|the volume|the music|music|volume)\s+down|quieter|softer|lower(?:\s+the)?\s+volume|"
-                     r"decrease(?:\s+the)?\s+volume|reduce(?:\s+the)?\s+volume|(?:awaaz|awaz|volume)\s+(?:kam karo|dheere karo|ghatao|kam kar do)|"
-                     r"आवाज़?\s+(?:कम|धीमी)\s+करो)$")),
+    (+10, re.compile(
+        r"^(?:volume\s+up|turn\s+(?:it|the volume|the music|the sound|music|volume|sound|audio)\s+up|"
+        r"turn\s+up\s+(?:the\s+)?(?:volume|sound|audio|music)|"
+        r"(?:make\s+it\s+|volume\s+)?louder|volume\s+higher|turn\s+volume\s+higher|more\s+volume|crank\s+it\s+up|"
+        r"(?:increase|raise|pump\s+up|boost|up)(?:\s+the)?\s+(?:volume|sound|audio)|"
+        r"(?:awaaz|awaz|volume)\s+(?:badhao|tez karo|badha do|zyada karo)|आवाज़?\s+बढ़ाओ)$"
+    )),
+    (-10, re.compile(
+        r"^(?:volume\s+down|turn\s+(?:it|the volume|the music|the sound|music|volume|sound|audio)\s+down|"
+        r"turn\s+down\s+(?:the\s+)?(?:volume|sound|audio|music)|"
+        r"(?:make\s+it\s+|volume\s+)?(?:quieter|softer)|volume\s+lower|turn\s+volume\s+lower|less\s+volume|"
+        r"(?:decrease|lower|reduce|drop|down)(?:\s+the)?\s+(?:volume|sound|audio)|"
+        r"(?:awaaz|awaz|volume)\s+(?:kam karo|dheere karo|dhire karo|ghatao|kam kar do)|आवाज़?\s+(?:कम|धीमी)\s+करो)$"
+    )),
 )
 
 
@@ -277,7 +291,7 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
             return True, spotify.set_volume(level)
         return True, f"Volume set to {level}%." if deps["set_volume"](level) else "I couldn't change the volume."
 
-    m = re.match(r"^play\s+(.+?)$", t)
+    m = re.match(r"^(?:play|put\s+on|listen\s+to|start\s+playing)\s+(.+?)$", t)
     if m:
         query = m.group(1).strip()
         target = ""

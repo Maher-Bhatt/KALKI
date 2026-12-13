@@ -22,7 +22,6 @@ import piper_speech
 def test_native_voice_routing(text, tag, prefix):
     assert server._text_script_tag(text) == tag
     assert server._select_speech_voice(text, "en-US-AndrewNeural").startswith(prefix)
-    assert server._edge_fallbacks_for("en-US-AndrewNeural", text)[0].startswith(prefix)
 
 
 @pytest.mark.parametrize("provider", ["elevenlabs", "openai"])
@@ -64,13 +63,15 @@ def test_provider_request_and_response_validation(provider):
             speech_providers.synthesize(provider, "hello", "secret")
 
 
-def test_cache_reports_actual_fallback_provider():
-    with mock.patch.object(server, "_TTS_BYTES_CACHE", None), \
-         mock.patch.object(server.config, "TTS_PROVIDER", "hybrid"), \
-         mock.patch.object(server, "_select_speech_voice", return_value="voice"), \
-         mock.patch.object(server, "analyze_speech_emotion", return_value=("rate", "pitch", "volume")):
-        server._cache_tts_put(("hybrid", "voice", "rate", "pitch", "volume", "hello"), b"audio", "audio/mpeg", "edge")
-        assert server._build_tts_bytes("hello")[2] == "edge-cache"
+def test_piper_silence_falls_back_to_matching_windows_voice():
+    with mock.patch.object(server.os, "name", "nt"), \
+         mock.patch.object(piper_speech, "synthesize", side_effect=RuntimeError("No model")), \
+         mock.patch.object(server, "_fallback_voice_allowed", return_value=True), \
+         mock.patch.object(server, "_build_fast_sapi_bytes", return_value=b"windows") as sapi, \
+         mock.patch.object(server.cloud_ai, "speak_bytes") as cloud:
+        assert server._build_local_tts("नमस्ते", "hi-IN", "piper") == (b"windows", "audio/wav", "windows-sapi")
+    sapi.assert_called_once_with("नमस्ते", "hi-IN")
+    cloud.assert_not_called()
 
 
 def test_incomplete_security_scan_does_not_claim_clean():
@@ -137,3 +138,29 @@ def test_piper_routes_hindi_locally_and_file_is_wav():
             cloud.assert_not_called()
         finally:
             Path(path).unlink()
+
+
+def test_hinglish_piper_uses_english_model_and_dutch_routes_properly(tmp_path):
+    assert server.persona.normalize_language_code("nl-NL") == "nl-NL"
+    assert server.persona.normalize_language_code("nl") == "nl-NL"
+    assert server._LOCALE_DEFAULT_VOICES["nl-NL"].startswith("nl-NL-")
+    # hi-Latn looks for en_*.onnx rather than hi_*.onnx so Romanised Hinglish speaks cleanly
+    (tmp_path / "en_IN-test-medium.onnx").touch()
+    with pytest.raises(RuntimeError, match="for en_IN"):
+        piper_speech.synthesize("Haan bhai!", "hi-Latn", str(tmp_path))
+
+
+def test_groq_tts_error_falls_back_to_local_tts():
+    with mock.patch.object(server.config, "TTS_PROVIDER", "groq"), \
+         mock.patch.object(server.config, "ACCOUNT_PLAN", "pro"), \
+         mock.patch.object(server.config, "STT_LANGUAGE", "en-IN"), \
+         mock.patch.object(server.config, "GROQ_API_KEY", ""), \
+         mock.patch.object(server.cloud_ai, "configured", return_value=True), \
+         mock.patch.object(server.cloud_ai, "speak_bytes", side_effect=RuntimeError("429 rate limited")), \
+         mock.patch.object(server, "_fallback_voice_allowed", return_value=True), \
+         mock.patch.object(server, "_build_local_tts", return_value=(b"RIFFlocal", "audio/wav", "piper")) as local_tts:
+        audio, mime, prov = server._build_tts_bytes("Hello there")
+    assert audio == b"RIFFlocal"
+    assert mime == "audio/wav"
+    assert prov == "piper"
+    local_tts.assert_called_once()

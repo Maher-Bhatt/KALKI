@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-13 (`v2.4.1` + post-audit consolidation) · active branch `audit/optimize-and-harden` (ahead of `main` @ `0b2da60`)
+Last updated: 2026-12-13 (`v2.4.1` + Cycle 1 audit & hardening complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `81411f7`)
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the active **90-Day Turnaround Plan (14 Dec 2026 – 14 Mar 2027)** and Phase 1–2 file-level engineering specs, follow [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
@@ -158,6 +158,14 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **P1-08 hosted voice and SAPI (2026-12-13):** Hosted Orpheus checks the account tier and English locale/script before consuming voice quota. Windows SAPI keeps the output in memory without reopening the default audio device, and the real Windows WAV test passed. Local Piper produced valid English and Hindi WAVs with the optional runtime and existing voices. Packaged Piper licensing, the default engine switch, and Hindi/Hinglish listening checks remain open.
+
+- **P1-06 / P1-07 CI and draft releases (2026-12-13):** Added reusable Ubuntu web and Windows Python/desktop checks plus a CI-gated Windows installer workflow. Local workflow parsing, version checks, desktop SBOM, staging metadata, and checksum checks passed. GitHub-hosted jobs and the first draft installer remain unverified.
+
+- **P1-04 / P1-05 local security (2026-12-13):** FastAPI and legacy HTTP no longer issue or accept API token cookies, and protected HTTP routes require the token header. Existing Electron WebSocket handshakes still work. Outbound reads after taint now require approval unless the URL was explicitly supplied by the user, and tainted URL reads drop queries and fragments and refuse redirects. Focused sidecar and policy checks passed.
+
+- **P1-02 / P1-03 hosted model config and credentials (2026-12-13):** Added the optional HTTPS model manifest for chat, vision, and transcription. The server keeps the last valid config during refresh failures and uses bundled defaults on cold start. Hosted providers use one key each with an optional secondary after an HTTP `5xx`. Local checks passed. Live Vercel configuration, paid org keys, and spend caps remain open.
 
 - **P1-01 hosted model routing (2026-12-13, `audit/optimize-and-harden`):** Hosted Groq chat uses GPT-OSS 20B for short tool-free turns and 120B for tool or long-context turns. Hosted vision prefers Gemini 3.5 Flash-Lite and can fall back to Groq Qwen 3.8 27B and OpenAI. Five mock-based routing checks passed. Production inference, spend, and end-to-end vision remain unverified.
 
@@ -619,7 +627,16 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 - **GitHub `v2.1.0` Release & `/admin` RSC Fix (`2026-12-05`):** Tagged `5240b4e` as `v2.1.0` and published `KALKI-2.1.0-win-x64.exe`, `.exe.blockmap`, `.msi`, `.msix` (`2.1.0.0`, Store validation `16/16` passed), `latest.yml`, and updated `SHA256SUMS.txt`; aligned `tests/version_check.py` (making removed `installer.iss` optional), `README.md`, `CHANGES.md`, and `INSTALLATION_GUIDE.md`. Fixed the `getkalki.xyz/admin` Server Component error by replacing function props (`format`/`labelFor`) passed from `web/app/admin/page.tsx` to the `BarChart` Client Component with serializable `valueKind`/`labelKind` options, and guarded `money()` / `isoDay()` against malformed currency or date values (`next build` + `tsc` + `eslint` + `web test` passing).
 
-## 7. Next (90-Day Turnaround Queue — 14 Dec 2026 to 14 Mar 2027)
+- **Cycle 1 (2026-12-13, `v2.4.1+` — Core Restored, Trial/Founders, 8-Language Parity, 1,000-Command Gate & Idle Window Optimization):**
+  - **Restored Core Companion, Onboarding, Scenes & Personas + Signed-Out Offline Launch:** Restored full localized Bolt onboarding (`OnboardingPage.tsx`), `petVisible: true`, `appScenes: true`, `labsEnabled: true`, `cloudSync: true` defaults (`prefs.ts`), and `Savage` persona in `Settings.tsx` while keeping signed-out offline mode (`P2-01` — no Clerk wall for offline PC voice commands), security fixes (`KSEC-01`, `S3`, `S5` dynamic port+nonce, `S6` Neon auth replay guard), opt-in telemetry (`usageTelemetry.ts`), Piper local TTS (`edge-tts` removed, Hinglish `hi-Latn` routed cleanly in `piper_speech.py` & `server.py`), and graceful cloud-TTS fallback (`_build_tts_bytes`).
+  - **3-Day Ultra Trial, First-100 Paid Founders Meet & Mid-Tier Quotas (`web/lib/billing/{core,trial,founders}.ts`, `web/app/{account/FoundersMeetCard,admin/founders/*}.tsx`, `desktop/src/shared/entitlement.ts`, `PlanPage.tsx`):** Automatic one-time 3-day Ultra trial (`kalki_trials`), atomic sequential slots `1..100` for verified paid Razorpay buyers (`kalki_founders_club`) + Founder Meet scheduler & `/admin/founders`, post-purchase celebration state, and sustainable daily caps (`Free: 30 msgs / 15 voice / $0.0075`, `Pro: 250 / 100 / $0.15`, `Ultra: 800 / 350 / $0.45`).
+  - **8-Language Backend + UI Parity (`en-IN`, `hi-Latn`, `hi-IN`, `es-ES`, `fr-FR`, `de-DE`, `ja-JP`, `nl-NL`):** Added `nl-NL` and `hi-Latn` parity across `app/persona.py`, `app/server.py`, `OnboardingPage.tsx`, `Settings.tsx`, and all 7 web locales (`web/lib/i18n/{hi,es,de,fr,ja,nl,trust}.ts`).
+  - **1,000-Phrasing NLU Gate (`1000/1000`, 100% EN/HI) & Idle Overlay Optimization (`app/{command_intent,command_normalize,commands_desktop,commands_media,commands_productivity,focus,timers,server}.py`, `tests/test_command_harness_1000.py`, `desktop/src/main/{overlayLifecycle.ts,index.ts}`, `desktop/tests/overlayLifecycle.test.ts`):** Fixed `unmute` substring collision before `mute`, `commands_desktop._MUTE` interception, `focus` vs workflow conflict, wake/polite prefix stripping (`_WAKE_LEAD`), Hinglish conversational question routing, expanded natural EN/HI volume/brightness/music/app/timer/focus/date/reminder phrasings; added lazy creation & 5s idle destruction for `notch`/`pet`/`pointer` windows plus `500ms` overlay hit-poll backoff and conditional fullscreen/idle timers.
+  - **Cycle 1 Verification:** Python `ruff check app tests` clean & full `pytest` suite (`100%` pass, 1 opt-in live-key skip in `test_security_checkup.py`, `test_command_harness_1000.py` `1000/1000`); Desktop `typecheck` + `npm test` (`78/78`) + `electron-vite build` clean; Web `npm test` (`70/70`) + `tsc` + `lint` (`0` errors) + `next build` (`72` routes) clean.
+
+## 7. Next (Cycle 2 — Server Modularization & SEO/Distribution)
+- **P4-01 Architecture Refactor (`app/server.py`):** Extract TTS (`tts_engine.py`) and media/playback (`media_control.py` / `media_helpers.py`) blocks cleanly out of `app/server.py` (target `< 8,000` lines) with zero test regressions, adding optional warm memory caching for local Piper TTS prompts.
+- **Growth / SEO / Store Readiness (`P2-09` / `P4`):** Advance Store ASO/SEO guide content (with proper `hreflang` + `x-default` alternates & sitemap entries) and prep `desktop` Windows packaging verification (`P1-07`).
 
 > **Supersedes older per-release QA notes.** Do **not** add unscheduled features. Execute strictly in phase order per [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md).
 
@@ -629,11 +646,11 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 - **Account Lockdown:** Verify 2FA for the five services listed in the execution plan and arrange a FIDO2 key purchase.
 
 ### Phase 1 (Weeks 1–2: Supply, Security & Cost Survival)
-1. **Cloud AI Supply & Cost (`web/lib/cloudAi.ts`, `web/lib/billing/core.ts`, `web/lib/quota.ts`, `web/lib/chatQuota.ts`):** Verify the new hosted routes in production and preserve Gemini thought signatures before enabling tool fallback. Move the model list to remote JSON config, replace 20-key rotation with single paid keys and spend caps, and standardize Free caps to `20 msgs / 10 voice` with a `$0.005/DAU` soft cost cap.
-2. **KSEC-01 Token Leak (`app/server.py`, `app/api_app.py`):** Remove `/` and `/index.html` from `PUBLIC_GET_PATHS`, stop setting `kalki_session` cookie, stop accepting cookie auth, add regression pytest.
-3. **Prompt-Injection Exfiltration (`app/tool_policy.py`):** Gate outbound `READ` tools (`read_url`, `search_web`) after taint, strip query strings from LLM-supplied URLs, add 10 injection tests.
-4. **Local TTS Migration (`app/server.py`, `app/piper_speech.py`, `app/locale_voices.py`):** Remove `edge-tts` (GPL-3.0 + unofficial MS endpoint), default to local **Piper** (with Windows OneCore fallback if needed for Hindi/Hinglish), restrict Groq Orpheus to Pro + English.
-5. **CI & Store-First Distribution (`.github/workflows/ci.yml`, `web/app/download/`):** Run `pytest`, `ruff`, desktop/web `node --test` + typechecks, `npm audit`, `pip-audit`, and draft CI builds with SBOM; make Microsoft Store primary CTA; fix misleading `"open source"` / `"local-first"` claims; add `SECURITY.md`.
+1. **Cloud AI Supply & Cost (`web/lib/cloudAi.ts`, `web/lib/billing/core.ts`, `web/lib/quota.ts`, `web/lib/chatQuota.ts`):** Verify hosted routing and manifest refresh in Vercel, migrate credentials to single paid keys with spend caps, and preserve Gemini thought signatures before enabling tool fallback. Standardize Free caps to `20 msgs / 10 voice` with a `$0.005/DAU` soft cost cap.
+2. **KSEC-01 (`app/server.py`, `app/api_app.py`):** Recheck header authentication and both WebSocket connections in the clean packaged Windows smoke.
+3. **Outbound Tool Approval (`app/tool_policy.py`):** Recheck approval cards and clean-turn browsing in the packaged desktop app.
+4. **Local TTS Migration (`app/server.py`, `app/piper_speech.py`, `app/locale_voices.py`):** Verify runtime and voice-pack redistribution terms, move the default off `edge-tts`, and listen-test Hindi/Hinglish using Piper or an installed Windows voice. Meter hosted Orpheus cost with P1-09.
+5. **CI & Store-First Distribution (`.github/workflows/`, `web/app/download/`):** Run the CI jobs on GitHub, make the checks required on `main`, and smoke-test the first draft installer. Make Microsoft Store the primary CTA and check the source-available copy against `LICENSE`.
 
 ### Phase 2–4 Summary
 - **Phase 2 (Weeks 3–5):** Offline commands without sign-in, 3-step onboarding, privacy-safe activation/retention telemetry, hide bloat in Labs, remove/gate arbitrary domain scanners & Savage default, dynamic sidecar port + nonce (`sidecar.ts`), persistent Neon replay guard (`desktopAuth.ts`), job-first homepage + 3 real clips.

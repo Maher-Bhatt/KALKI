@@ -19,7 +19,9 @@ import wake_detect
 from runtime_paths import prepare_runtime
 
 _runtime = prepare_runtime()
-runtime_security.TOKEN_PATH = os.path.join(_runtime.user_data_dir, "data", "api_token.txt")
+runtime_security.TOKEN_PATH = os.path.join(
+    os.environ.get("KALKI_SANDBOX_DATA_DIR", "").strip() or os.path.join(_runtime.user_data_dir, "data"), "api_token.txt",
+)
 
 BASE_DIR = _runtime.app_root
 ENTRY_DIR = _runtime.entry_dir
@@ -50,7 +52,9 @@ except Exception as e:
     sys.exit(1)
 
 
-SERVER     = f"http://127.0.0.1:{config.PORT}"
+_port_override = os.environ.get("KALKI_PORT", "").strip()
+_port = int(_port_override) if _port_override.isdigit() and 0 < int(_port_override) <= 65535 else config.PORT
+SERVER = f"http://127.0.0.1:{_port}"
 STOP_WORDS = ["stop", "stop talking", "shut up", "be quiet", "silence",
               "quiet", "shush", "cancel"]
 WAKE_WORDS = [w.lower() for w in config.WAKE_WORDS]

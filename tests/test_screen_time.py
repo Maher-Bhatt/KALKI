@@ -24,7 +24,7 @@ import settings_schema  # noqa: E402
 import routes_screen_time as rst  # noqa: E402
 from core import productivity as p  # noqa: E402
 
-TODAY = date(2026, 11, 14)
+TODAY = date.today()
 
 
 class ScreenTimeTest(unittest.TestCase):

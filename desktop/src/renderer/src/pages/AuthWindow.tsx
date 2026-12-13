@@ -1,5 +1,5 @@
 /**
- * The only thing a signed-out KALKI shows: a small sign-in window. Each button opens the
+ * The account window opens on demand. Each button opens the
  * user's browser straight at that provider; when they finish, the browser hands the app a
  * one-time code and this window closes into the app.
  */
@@ -70,7 +70,7 @@ export function AuthWindow() {
         <div className="no-drag flex items-center gap-1">
           <button type="button" aria-label="Minimise" onClick={() => kalki().authWindow.minimize()}
             className="grid size-8 place-items-center rounded-lg text-mut hover:bg-overlay hover:text-text"><Minus size={15} /></button>
-          <button type="button" aria-label="Close KALKI" onClick={() => kalki().authWindow.close()}
+          <button type="button" aria-label="Close sign-in" onClick={() => kalki().authWindow.close()}
             className="grid size-8 place-items-center rounded-lg text-mut hover:bg-[#e06a5f]/85 hover:text-white"><X size={15} /></button>
         </div>
       </div>

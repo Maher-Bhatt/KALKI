@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 import {
-  applySubscription, buildSubscriptionSummary, cleanBilling, currencyFor, currencyForRequest, effectivePlan, PRICES, GRACE_MS, resolveCountryCode, subscriptionOwner,
-  verifyRazorpayCheckout, verifyRazorpayWebhook, type Billing, type PlanIdMap,
+  applySubscription, buildSubscriptionSummary, cleanBilling, currencyFor, currencyForRequest, effectivePlan,
+  FOUNDERS_CLUB_LIMIT, GRACE_MS, isEligibleForAutoTrial, isTrial, PRICES, resolveCountryCode,
+  sanitizeMeetUrl, subscriptionOwner, trialBilling, verifyRazorpayCheckout, verifyRazorpayWebhook,
+  type Billing, type PlanIdMap,
 } from "../lib/billing/core.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -136,4 +138,35 @@ test("buildSubscriptionSummary computes monthsPaid, totalPaid, dates and payment
   assert.equal(yearlySummary.monthsPaid, 24);
   assert.equal(yearlySummary.currency, "USD");
   assert.equal(yearlySummary.totalPaid, 499.98);
+});
+
+test("3-day Ultra trial unlocks Ultra without grace and transitions cleanly on Razorpay payment", () => {
+  const trial = trialBilling(NOW);
+  assert.equal(isTrial(trial), true);
+  assert.equal(cleanBilling(trial)?.provider, "trial");
+  assert.equal(effectivePlan(trial, NOW), "ultra");
+  assert.equal(effectivePlan(trial, NOW + 3 * DAY - 1), "ultra");
+  assert.equal(effectivePlan(trial, NOW + 3 * DAY), "free");
+
+  // Pending subscription shouldn't cut short an active trial; active paid Razorpay replaces it at once.
+  const pendingSub = applySubscription(trial, sub({ status: "pending" }), IDS, NOW + 1000, NOW + 1000);
+  assert.equal(pendingSub, trial);
+
+  const paid = applySubscription(trial, sub({ status: "active" }), IDS, NOW + 1000, NOW + 1000)!;
+  assert.equal(paid.provider, "razorpay");
+  assert.equal(paid.plan, "pro");
+  assert.equal(effectivePlan(paid, NOW + 2000), "pro");
+});
+
+test("auto-trial eligibility and Founders Circle meet URL validation", () => {
+  assert.equal(FOUNDERS_CLUB_LIMIT, 100);
+  assert.equal(isEligibleForAutoTrial({ billing: null, hasTrialRow: false, hasPaidEvent: false }), true);
+  assert.equal(isEligibleForAutoTrial({ billing: trialBilling(NOW), hasTrialRow: false, hasPaidEvent: false }), false);
+  assert.equal(isEligibleForAutoTrial({ billing: null, hasTrialRow: true, hasPaidEvent: false }), false);
+  assert.equal(isEligibleForAutoTrial({ billing: null, hasTrialRow: false, hasPaidEvent: true }), false);
+
+  assert.equal(sanitizeMeetUrl("https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
+  assert.equal(sanitizeMeetUrl("   "), "");
+  assert.equal(sanitizeMeetUrl("http://meet.google.com/abc"), null);
+  assert.equal(sanitizeMeetUrl("javascript:alert(1)"), null);
 });

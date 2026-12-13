@@ -198,7 +198,7 @@ def build_html():
 </div>
 <div class="scene" id="s8">
   <div class="prom" id="p1" style="top:640px">{check}<span>Free.</span></div>
-  <div class="prom" id="p2" style="top:860px">{check}<span>Open source.</span></div>
+  <div class="prom" id="p2" style="top:860px">{check}<span>Source-available.</span></div>
   <div class="prom" id="p3" style="top:1080px">{check}<span>Your data stays<br>on your PC.</span></div>
 </div>
 <div class="scene" id="s9">

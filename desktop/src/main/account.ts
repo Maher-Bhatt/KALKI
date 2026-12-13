@@ -39,7 +39,33 @@ export interface Profile {
   appVersion?: string
   osInfo?: string
 }
-export interface User { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: Profile }
+export interface FounderMemberInfo {
+  memberNumber: number
+  meetStatus: string
+  userNote: string
+  meetUrl: string
+  bookingUrl: string
+}
+export interface UserBilling {
+  plan: 'pro' | 'ultra'
+  period: 'monthly' | 'yearly'
+  status: string
+  until: number
+  startedAt?: number | null
+  cyclesPaid?: number | null
+  currency?: string | null
+  provider?: 'razorpay' | 'manual' | 'trial'
+}
+export interface User {
+  id: string
+  name: string
+  firstName: string
+  email: string
+  imageUrl: string
+  profile: Profile
+  billing?: UserBilling | null
+  founderMember?: FounderMemberInfo | null
+}
 
 export type AccountState =
   | { phase: 'checking' }

@@ -1,4 +1,5 @@
 import { applySubscription, subscriptionOwner, verifyRazorpayWebhook, type RazorpaySubscription } from "@/lib/billing/core";
+import { claimFoundersSpot } from "@/lib/billing/founders";
 import { razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
 import { BillingBusy, eventSeen, markEvent, withBillingLock } from "@/lib/billing/ledger";
 import { after } from "next/server";
@@ -44,6 +45,17 @@ export async function POST(request: Request) {
     const kind = String(event.event);
     const billing = saved as ReturnType<typeof applySubscription>;
     const payment = event.payload?.payment?.entity;
+    let founderNumber: number | undefined;
+    if (billing && billing.provider === "razorpay" && (kind === "subscription.charged" || kind === "subscription.activated")) {
+      const claim = await claimFoundersSpot({
+        userId,
+        plan: billing.plan,
+        period: billing.period,
+        subscriptionId: billing.subscriptionId,
+        paymentId: payment?.id || "",
+      });
+      if (claim) founderNumber = claim.member.memberNumber;
+    }
     if (billing && (kind === "subscription.charged" || kind === "subscription.cancelled")) {
       after(async () => {
         const who = await recipientOf(userId);
@@ -55,6 +67,7 @@ export async function POST(request: Request) {
               planName,
               amount: payment?.amount ? money(payment.amount / 100, (payment.currency || "INR").toUpperCase()) : `KALKI ${planName}`,
               renewsOn: billing.status === "active" ? longDate(billing.until) : "",
+              founderNumber,
             })
           : cancelledEmail({ name: who.name, planName, until: longDate(billing.until) });
         await sendEmail({ to: who.email, ...mail, idempotencyKey: `${kind}:${payment?.id || sub.id}:${eventId}` });

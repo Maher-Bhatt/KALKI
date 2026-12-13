@@ -20,7 +20,7 @@ Main link: https://github.com/Maher-Bhatt/KALKI · Account &amp; Cloud Portal: h
 > 🛡️ Works with Windows Defender to keep you safe
 > 🔒 Your chats and notes stay on your PC
 >
-> Free and open source. Link in bio.
+> Free and source-available. Link in bio.
 >
 > #AI #AIassistant #Windows11 #productivity #opensource #voiceassistant #tech #madeinindia
 
@@ -36,7 +36,7 @@ Main link: https://github.com/Maher-Bhatt/KALKI · Account &amp; Cloud Portal: h
 >
 > It plans your day, plays your music, opens your apps, and asks before anything important. English, Hindi and Hinglish.
 >
-> Free and open source 👇
+> Free and source-available 👇
 > github.com/Maher-Bhatt/KALKI
 
 **Follow-up thread ideas:** voice mode (image `instagram/02_voice_1080x1080.png`), the morning briefing (`03_today`), the security check-up that never invents threats (`05_security`).
@@ -54,7 +54,7 @@ Main link: https://github.com/Maher-Bhatt/KALKI · Account &amp; Cloud Portal: h
 >
 > What I cared about most: it asks before anything consequential, keeps your data on your PC, and lets you choose the AI (Gemini, Groq, OpenAI, Claude, or fully offline with Ollama).
 >
-> It's free and open source. Feedback welcome: github.com/Maher-Bhatt/KALKI
+> It's free and source-available. Feedback welcome: github.com/Maher-Bhatt/KALKI
 >
 > #AI #ProductDevelopment #Windows #OpenSource #Productivity
 
@@ -64,7 +64,7 @@ Main link: https://github.com/Maher-Bhatt/KALKI · Account &amp; Cloud Portal: h
 **Title:** KALKI: the AI assistant for Windows you can just talk to
 
 **Description:**
-> KALKI is a free, open-source personal AI assistant for Windows. Talk to it naturally: it plans your day, reads your morning briefing, plays music, opens apps and keeps your PC safe with Windows Defender.
+> KALKI is a free, source-available personal AI assistant for Windows. Talk to it naturally: it plans your day, reads your morning briefing, plays music, opens apps and keeps your PC safe with Windows Defender.
 >
 > 0:00 Meet KALKI
 > 0:06 Just talk

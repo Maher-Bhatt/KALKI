@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { isPalette, isScene, isThemeMode, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
 import { cleanPets, type PetProfile } from '../shared/pets'
+import { UiohookKey } from './uiohookKeys'
 
 
 export interface TalkKey {
@@ -26,6 +27,9 @@ export interface NotchShortcut {
 export interface Prefs {
   onboarded: boolean
   talkKey: TalkKey | null
+  usageTelemetry: boolean
+  usageTelemetryMarks: Record<string, string>
+  labsEnabled: boolean
   petVisible: boolean
   /** The pet is curled up in the notch instead of on the desktop. */
   petDocked: boolean
@@ -96,7 +100,10 @@ export interface Prefs {
 
 const DEFAULTS: Prefs = {
   onboarded: false,
-  talkKey: null,
+  talkKey: { kind: 'key', code: UiohookKey.AltRight, label: 'Right Alt' },
+  usageTelemetry: false,
+  usageTelemetryMarks: {},
+  labsEnabled: true,
   petVisible: true,
   petDocked: false,
   petPosition: null,
@@ -161,6 +168,7 @@ function valid(value: unknown): Partial<Prefs> {
   const v = value as Record<string, unknown>
   const out: Partial<Prefs> = {}
   if (typeof v.onboarded === 'boolean') out.onboarded = v.onboarded
+  if (typeof v.labsEnabled === 'boolean') out.labsEnabled = v.labsEnabled
   if (typeof v.petVisible === 'boolean') out.petVisible = v.petVisible
   if (typeof v.petDocked === 'boolean') out.petDocked = v.petDocked
   if (typeof v.launchAtLogin === 'boolean') out.launchAtLogin = v.launchAtLogin
@@ -217,6 +225,17 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
   if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
+  if (typeof v.usageTelemetry === 'boolean') out.usageTelemetry = v.usageTelemetry
+  if (v.usageTelemetryMarks && typeof v.usageTelemetryMarks === 'object') {
+    const marks = v.usageTelemetryMarks as Record<string, unknown>
+    out.usageTelemetryMarks = {}
+    for (const event of ['app_installed', 'first_launch', 'talk_key_set', 'first_command_success', 'first_cloud_answer']) {
+      if (marks[event] === 'recorded') out.usageTelemetryMarks[event] = 'recorded'
+    }
+    if (typeof marks.daily_active === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(marks.daily_active)) {
+      out.usageTelemetryMarks.daily_active = marks.daily_active
+    }
+  }
   if (typeof v.rageLockEnabled === 'boolean') out.rageLockEnabled = v.rageLockEnabled
   if (v.rageLockConsentAt === null) out.rageLockConsentAt = null
   else if (typeof v.rageLockConsentAt === 'number' && Number.isFinite(v.rageLockConsentAt)) {

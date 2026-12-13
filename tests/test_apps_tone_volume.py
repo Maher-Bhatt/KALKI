@@ -73,7 +73,7 @@ class Tone(unittest.TestCase):
 
     def test_savage_mode(self):
         with mock.patch.object(server.config, "ROAST_MODE", True, create=True), \
-                mock.patch.object(server.config, "PERSONA", "", create=True):
+                mock.patch.object(server.config, "PERSONA", "savage", create=True):
             block = server._tone_block()
         self.assertIn("Personality: Savage", block)
         self.assertIn("Never use slurs", block)

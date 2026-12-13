@@ -49,7 +49,7 @@ type ConfigTarget =
   | 'telegram'
   | null
 
-export function IntegrationsPage() {
+export function IntegrationsPage({ labsEnabled }: { labsEnabled: boolean }) {
   const status = useStore((s) => s.status)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
   const [skills, setSkills] = useState<SkillItem[]>([])
@@ -467,7 +467,7 @@ export function IntegrationsPage() {
           <div>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Integrations & Skills</h1>
             <p className="m-0 mt-1 text-[13px] text-mut">
-              Connect Google Calendar, Gmail, Discord, Telegram, Spotify & GitHub with real connection tests and permission controls.
+              {labsEnabled ? 'Manage Google Calendar, Spotify, Gmail, Discord, Telegram and GitHub.' : 'Connect Google Calendar and Spotify.'}
             </p>
           </div>
           {msg && <span className="surface-pill kl-toast-in rounded-full px-3 py-1 text-[12px] text-text">{msg}</span>}
@@ -820,7 +820,7 @@ export function IntegrationsPage() {
 
         {/* Integrations Grid */}
         <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map((c) => {
+          {cards.filter((card) => labsEnabled || card.id === 'calendar' || card.id === 'spotify').map((c) => {
             const Icon = c.icon
             const isHubItem = ['discord', 'telegram', 'email'].includes(c.id)
             const targetHubId = c.hubId ?? c.id

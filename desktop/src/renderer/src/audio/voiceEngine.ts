@@ -325,7 +325,7 @@ function wav(samples: Float32Array[], sourceRate = micSampleRate): string {
   return btoa(binary)
 }
 
-export async function stopMicCaptureAndTranscribe(opts?: { language?: string }): Promise<{ ok: boolean; text: string; error?: string }> {
+export async function stopMicCaptureAndTranscribe(opts?: { language?: string; localOnly?: boolean }): Promise<{ ok: boolean; text: string; error?: string }> {
   wantListening = false
   if (captureOpening) {
     return { ok: false, text: '', error: 'Mic waking up — hold button slightly longer.' }
@@ -355,8 +355,9 @@ export async function stopMicCaptureAndTranscribe(opts?: { language?: string }):
   const reqLanguage = opts && 'language' in opts
     ? (opts.language ?? '').trim()
     : (activeLanguageHint || String(useStore.getState().status?.sttLanguage ?? '').trim())
-  const body: { audio: string; language?: string } = { audio: wav(recorded, sampleRateSnap) }
+  const body: { audio: string; language?: string; localOnly?: boolean } = { audio: wav(recorded, sampleRateSnap) }
   if (reqLanguage) body.language = reqLanguage
+  if (opts?.localOnly) body.localOnly = true
   const heard = await kalki().post<{ ok: boolean; text?: string; error?: string }>('/api/voice/transcribe', body)
   const text = heard.data?.text?.trim() ?? ''
   if (!heard.ok || !heard.data?.ok || !text) {

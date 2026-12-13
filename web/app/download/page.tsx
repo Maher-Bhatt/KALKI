@@ -11,12 +11,12 @@ import { StoreButton } from "../StoreButton";
 export const metadata: Metadata = pageMetadata({
   path: "/download",
   title: "Download KALKI for Windows",
-  description: "Download the KALKI desktop assistant for Windows 10 and 11 (64-bit). Free to install and use, via the Windows installer or Microsoft Store.",
+  description: "Get KALKI for Windows 10 and 11 from the Microsoft Store. A standalone Windows installer is also available on GitHub.",
   keywords: ["download KALKI", "KALKI exe download", "KALKI Microsoft Store"],
 });
 
 const STEPS: { title: string; text: ReactNode }[] = [
-  { title: "Run the installer", text: <>Open <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and follow the steps. KALKI starts when it&apos;s done.</> },
+  { title: "Install KALKI", text: <>Select Install in the Microsoft Store. For direct installs, open <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and follow Windows setup.</> },
   { title: "Sign in", text: "Sign in with Google, Microsoft, GitHub or email in your browser. You can create an account in the same step." },
   { title: "Meet Bolt", text: "Bolt walks you through setup: your name, a personality, how KALKI looks, and your talk key, captured live." },
   { title: "Hold the key and talk", text: <>Say &ldquo;what can you do?&rdquo;. Everything after that is up to you.</> },
@@ -24,10 +24,10 @@ const STEPS: { title: string; text: ReactNode }[] = [
 
 const NOTES: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text: ReactNode }[] = [
   { icon: "windows", title: "System requirements", text: "Windows 10 or 11, 64-bit. About 1 GB of free space. A microphone for voice; speakers or headphones for spoken replies." },
-  { icon: "windows", title: "Microsoft Store (recommended)", text: SITE.storeUrl ? <>Live now on <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">v{SITE.version}</code>: <a href={SITE.storeUrl} target="_blank" rel="noopener noreferrer" className="text-sun-soft hover:underline">Get KALKI from the Microsoft Store</a>. It is signed by Microsoft, updates automatically via Windows, and skips SmartScreen warnings.</> : "KALKI is coming to the Microsoft Store, signed by Microsoft and updated by Windows." },
-  { icon: "download", title: "Direct GitHub installer", text: <>Prefer standalone setup? Download <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-…-win-x64.exe</code> or the <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">.msi</code> for managed installs.</> },
-  { icon: "shield", title: "SmartScreen on direct .exe", text: "The standalone GitHub .exe isn't code-signed yet, so Windows SmartScreen may ask for confirmation (More info → Run anyway). Installing via the Microsoft Store avoids this completely." },
-  { icon: "lock", title: "Smart App Control", text: "On PCs with Smart App Control turned on, the Microsoft Store package is recommended because it is signed by Microsoft; since 2.2 the standalone installer also starts safely." },
+  { icon: "windows", title: "Microsoft Store (recommended)", text: SITE.storeUrl ? <>Get the <a href={SITE.storeUrl} target="_blank" rel="noopener noreferrer" className="text-sun-soft hover:underline">KALKI Store package</a> with updates managed by the Microsoft Store.</> : "KALKI is coming to the Microsoft Store." },
+  { icon: "download", title: "Direct GitHub installer", text: <>The GitHub release includes <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and an MSI for managed installs.</> },
+  { icon: "shield", title: "SmartScreen on direct downloads", text: "Windows may warn about the unsigned standalone installer. Use the Microsoft Store if Windows blocks it or reports it as unrecognized." },
+  { icon: "lock", title: "Smart App Control", text: "If Smart App Control blocks the standalone installer, install KALKI from the Microsoft Store." },
   { icon: "spark", title: "Updates", text: "KALKI checks for new versions and installs them when you close the app. Your settings, chats, pets and memories are kept." },
   { icon: "user", title: "Your data", text: <>Everyday commands run on your PC. The <Link href="/privacy" className="text-sun-soft hover:underline">privacy policy</Link> lists exactly what goes to the cloud and why.</> },
 ];
@@ -62,10 +62,12 @@ export default function DownloadPage() {
           </div>
         }
       >
-        <StoreButton />
-        <PrimaryLink href={SITE.downloadUrl} track="download_click">Direct installer (.exe)</PrimaryLink>
+        <StoreButton primary />
+        {SITE.storeUrl
+          ? <SecondaryLink href={SITE.downloadUrl} track="download_click">Direct installer (.exe)</SecondaryLink>
+          : <PrimaryLink href={SITE.downloadUrl} track="download_click">Direct installer (.exe)</PrimaryLink>}
         <SecondaryLink href="/docs">Setup guide</SecondaryLink>
-        <span className="w-full text-[13px] text-neutral-500">Recommended: Microsoft Store (v{SITE.version}, signed by Microsoft, auto-updates globally) or the direct GitHub release. Free · no card needed.</span>
+        {SITE.storeUrl && <span className="w-full text-[13px] text-neutral-400">The direct installer may show a Windows SmartScreen warning.</span>}
       </Hero>
 
       <Band eyebrow="Setup" title="Up and talking in four steps">

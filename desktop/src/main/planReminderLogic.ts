@@ -11,7 +11,7 @@ export interface BillingInfo {
   plan: 'pro' | 'ultra'
   status: 'active' | 'pending' | 'cancelled' | 'halted'
   until: number
-  provider?: 'razorpay' | 'manual'
+  provider?: 'razorpay' | 'manual' | 'trial'
 }
 
 export interface Reminder {
@@ -30,7 +30,8 @@ export function cleanBillingInfo(v: unknown): BillingInfo | null {
   const b = v as Record<string, unknown>
   if ((b.plan !== 'pro' && b.plan !== 'ultra') || typeof b.until !== 'number' || !Number.isFinite(b.until)) return null
   if (!['active', 'pending', 'cancelled', 'halted'].includes(String(b.status))) return null
-  return { plan: b.plan, status: b.status as BillingInfo['status'], until: b.until, provider: b.provider === 'manual' ? 'manual' : 'razorpay' }
+  const provider = b.provider === 'manual' ? 'manual' : b.provider === 'trial' ? 'trial' : 'razorpay'
+  return { plan: b.plan, status: b.status as BillingInfo['status'], until: b.until, provider }
 }
 
 function dayStamp(ms: number): string {
@@ -42,6 +43,7 @@ export function dueReminder(b: BillingInfo | null, now: number, shown: ReadonlyS
   if (!b) return null
   const name = PLAN[b.plan]
   const gift = b.provider === 'manual'
+  const trial = b.provider === 'trial'
   const left = b.until - now
   const once = (key: string, title: string, body: string): Reminder | null => (shown.has(key) ? null : { key, title, body })
 
@@ -53,21 +55,22 @@ export function dueReminder(b: BillingInfo | null, now: number, shown: ReadonlyS
   // Plans that renew by themselves don't need a reminder.
   if (b.status !== 'cancelled') return null
 
-  const ends = gift ? 'Your gifted' : 'Your'
+  const ends = trial ? 'Your 3-day' : gift ? 'Your gifted' : 'Your'
+  const suffix = trial ? ' trial' : ''
   if (left <= 0) {
     if (left < -2 * DAY) return null
-    return once(`ended:${b.until}`, `KALKI ${name} has ended`,
-      'You are on Free now. Everything on your PC still works. Get it back anytime on getkalki.xyz.')
+    return once(`ended:${b.until}`, trial ? `Your KALKI ${name} trial has ended` : `KALKI ${name} has ended`,
+      'You are on Free now. Everything on your PC still works. Upgrade anytime on getkalki.xyz.')
   }
   if (left <= 8 * HOUR) {
-    return once(`today:${b.until}`, `${ends} KALKI ${name} ends today`, 'Renew on getkalki.xyz to keep your pets, scenes and higher limits.')
+    return once(`today:${b.until}`, `${ends} KALKI ${name}${suffix} ends today`, 'Subscribe on getkalki.xyz to keep your pets, scenes and higher limits.')
   }
   if (left <= DAY + 2 * HOUR) {
-    return once(`1d:${b.until}`, `${ends} KALKI ${name} ends tomorrow`, 'Renew on getkalki.xyz to keep everything as it is.')
+    return once(`1d:${b.until}`, `${ends} KALKI ${name}${suffix} ends tomorrow`, 'Subscribe on getkalki.xyz to keep everything unlocked.')
   }
   if (left <= 3 * DAY) {
     const days = Math.ceil(left / DAY)
-    return once(`3d:${b.until}`, `${ends} KALKI ${name} ends in ${days} days`, 'Renew on getkalki.xyz whenever you are ready. Nothing changes until then.')
+    return once(`3d:${b.until}`, `${ends} KALKI ${name}${suffix} ends in ${days} days`, 'Choose Pro or Ultra on getkalki.xyz whenever you are ready.')
   }
   return null
 }
