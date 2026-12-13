@@ -112,6 +112,9 @@ HIDDEN_IMPORTS = [
     "pc_hardware",
     "web_search_mod",
     "media_apple",
+    "tool_dispatch",
+    "llm_providers",
+    "http_legacy",
 ]
 
 EXCLUDES = [

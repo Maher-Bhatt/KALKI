@@ -6,6 +6,7 @@ import os
 import re
 import json
 import logging
+import shlex
 import subprocess
 import threading
 import webbrowser
@@ -576,7 +577,10 @@ def _run_mode_steps(mode_name, *, speak_fn=None, set_volume_fn=None,
                     step_entry["status"] = "failed"
                     run_status = "failed"
                 else:
-                    subprocess.Popen(args[0], shell=True)
+                    parts = shlex.split(str(args[0] or ""), posix=(os.name != "nt"))
+                    if not parts:
+                        raise ValueError("empty command")
+                    subprocess.Popen(parts, shell=False)
                     detail = f"ran command {args[0][:20]}"
                 log.append(detail)
                 step_entry["detail"] = detail

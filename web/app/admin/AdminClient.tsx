@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import type { AdminOverviewData } from "@/lib/adminOverview";
 import { BarChart } from "./BarChart";
@@ -253,7 +254,14 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
                           onClick={() => setZoomShot(src)}
                           className="overflow-hidden rounded-xl border border-white/15 bg-black/40 transition hover:border-amber-400/60"
                         >
-                          <img src={src} alt={`Bug screenshot ${idx + 1}`} className="h-32 w-52 object-cover" />
+                          <Image
+                            src={src}
+                            alt={`Bug screenshot ${idx + 1}`}
+                            width={208}
+                            height={128}
+                            unoptimized
+                            className="h-32 w-52 object-cover"
+                          />
                         </button>
                       ))}
                     </div>
@@ -355,10 +363,13 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6"
           onClick={() => setZoomShot(null)}
         >
-          <img
+          <Image
             src={zoomShot}
             alt="Full bug screenshot"
-            className="max-h-[90vh] max-w-[92vw] rounded-2xl border border-white/20 shadow-2xl"
+            width={1600}
+            height={900}
+            unoptimized
+            className="max-h-[90vh] max-w-[92vw] w-auto h-auto rounded-2xl border border-white/20 shadow-2xl"
           />
         </div>
       )}

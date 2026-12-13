@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-13 (`v2.4.1` + Cycle 1 audit & hardening complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `81411f7`)
+Last updated: 2026-12-13 (`v2.4.1` + Cycles 1–4 audit, hardening & modularization complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `81411f7`)
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the active **90-Day Turnaround Plan (14 Dec 2026 – 14 Mar 2027)** and Phase 1–2 file-level engineering specs, follow [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
@@ -639,6 +639,11 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Piper Short-Phrase LRU WAV Cache (`app/piper_speech.py`):** Added 32-entry bounded WAV cache (`clear_wav_cache`) for repeated short offline voice prompts (`<= 96` chars) with model-switch invalidation (`tests/test_audit_regressions.py`).
   - **SEO / Store ASO Parity (`web/public/llms.txt`, `web/app/{ai,hindi}-voice-assistant/page.tsx`, `marketing/store/LISTING.md`):** Removed stale `free forever` and `40/20` quota strings, synced `30/250/800` caps + 3-day Ultra trial + Founders Circle, and updated Store ASO title (`KALKI – Voice Assistant for Windows`), support/privacy URLs, and offline feature list.
   - **Cycle 2 Verification:** `ruff` clean, full `pytest` 100% pass (1 opt-in skip), `desktop` `typecheck` & `npm test` (`78/78`) clean, `web` `tsc` + `lint` (`0` errors) + `npm test` (`70/70`) + `next build` (`72` routes) clean.
+
+- **Cycle 4 (2026-12-13, Deep Re-Audit, Security Hardening, Strangler Extractions & Desktop Monolith Split):**
+  - **Further Modularized `app/server.py` (`7,911 -> 5,264` lines):** Extracted `app/tool_dispatch.py` (`495` lines), `app/llm_providers.py` (`781` lines), and `app/http_legacy.py` (`1,571` lines) with dynamic `_srv` lookup + re-exports and registered all three in `tools/build_sidecar.py` `HIDDEN_IMPORTS` (updating `tests/test_research_skills_learning.py` route wiring check to inspect `app/http_legacy.py`).
+  - **Security & Lint Cleanup:** Removed the final `shell=True` call in `app/workflows.py` using `shlex.split` (`shell=False`), and converted `web/app/admin/AdminClient.tsx` bug-screenshot `<img>` tags to `next/image` `<Image unoptimized />` so `eslint` reports `0` errors and `0` warnings.
+  - **Desktop Monolith Reduction:** Extracted `desktop/src/renderer/src/components/settings/{settingsData.ts,SettingsControls.tsx}` from `Settings.tsx` (`2,685 -> 2,275` lines) and `desktop/src/renderer/src/components/system/{systemHelpers.ts,SystemPrimitives.tsx}` from `SystemPage.tsx` (`2,764 -> 2,354` lines).
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
 - **Live Cloud/Installer Hardware Sign-Off:** Push/promote verified branch when ready, verify Vercel live env + Stripe/Razorpay production webhooks + single paid AI provider keys (`P1-01..P1-03`), trigger GitHub CI/Release (`P1-06..P1-07`) for a physical Windows 10/11 clean-profile smoke test, and fill Store Partner Center rating / community URLs in `web/`.
