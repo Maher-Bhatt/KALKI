@@ -124,9 +124,9 @@ class ChatInVoiceMode(unittest.TestCase):
         remember.assert_not_called()
 
     def test_voice_mode_asks_for_short_spoken_replies(self):
-        source = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
+        source = (ROOT / "app" / "chat_engine.py").read_text(encoding="utf-8")
         self.assertIn('if body.get("voiceMode"):', source)
-        self.assertIn("voice_turn.VOICE_STYLE", source)
+        self.assertIn("VOICE_STYLE", source)
 
 
 class Onboarding(unittest.TestCase):

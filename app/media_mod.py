@@ -61,6 +61,12 @@ def _run_coro(coro, timeout: float = 3.0):
         with _winrt_exec_lock:
             _winrt_exec = None
         raise TimeoutError("WinRT GSMTC call timed out")
+    except Exception:
+        try:
+            coro.close()
+        except Exception as exc:
+            _ = exc
+        raise
 
 
 async def _get_manager():

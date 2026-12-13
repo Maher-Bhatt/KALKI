@@ -1,0 +1,108 @@
+# KALKI Master Roadmap & Task-by-Task Execution Plan
+
+**Last Updated:** 2026-12-13 (`v2.4.1`, branch `audit/optimize-and-harden`, Cycle 5 `W1-01`/`W1-02`/`W2-01` complete)  
+**Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
+**Product Guardrail:** Execute strictly in order; never add unverified claims, fake social proof, or hardcoded API secrets; verify Python, Desktop, and Web suites after each batch of code changes and sync docs in the same commit.
+
+---
+
+## Baseline Already Shipped (M1–M7 + Cycles 1–4)
+
+- **Core Desktop & Architecture (`M1–M6`):** Electron 45 + React 19 + FastAPI/Uvicorn sidecar (`app/api_app.py`) on dynamic ephemeral port `0` + per-launch cryptographic nonce, SQLite FTS5 memory/threads, 12-tile Notch, Bolt 2D SVG companion (`44` poses), 12 App Scenes, 13 palettes, Piper local neural TTS default (`edge-tts` removed, `32`-entry short-phrase WAV cache, `hi-Latn` routed cleanly), Focus Mode + Windows DND, Music Studio (`yt_resolver` + SMTC + `music_taste`), Planner, System & Security Center.
+- **Account, Billing & Localization (`M7 + Cycle 1`):** Clerk auth (`kalki://` + Neon Postgres replay guard), Razorpay INR/USD subscriptions + HMAC webhook ledger + PDF receipts, **3-day Ultra Trial** (`kalki_trials`), **First-100 Paid Founders Circle** + Meet card (`kalki_founders_club`, `/admin/founders`), daily quotas (`Free: 30 msgs / 15 voice / $0.0075`, `Pro: 250 / 100 / $0.15`, `Ultra: 800 / 350 / $0.45`), and **8-language Desktop / 7-locale Web parity** (`en-IN`, `hi-Latn`, `hi-IN`, `es-ES`, `fr-FR`, `de-DE`, `ja-JP`, `nl-NL`).
+- **Hardening & Refactoring (`Cycles 1–4`):** `1000/1000` NLU phrasing harness (`tests/test_command_harness_1000.py`), `KSEC-01` & `S3` taint/exfiltration guards, lazy overlay window lifecycle (`overlayLifecycle.ts`), `app/server.py` shrunk from `9,373` → **`5,264`** lines via `tts_service.py`, `pc_hardware.py`, `web_search_mod.py`, `media_apple.py`, `tool_dispatch.py`, `llm_providers.py`, `http_legacy.py`, eliminated `shell=True` in `app/workflows.py`, zero ESLint warnings in `web/` (`AdminClient.tsx`), and split Desktop helper layers (`components/settings/` + `components/system/`).
+
+**Current Codebase Footprint (`v2.4.1+` post-W1-01/02 & W2-01):**
+- `app/`: `129` Python files · `44,782` lines (`server.py`: `4,284` lines)
+- `desktop/src/`: `96` files · `36,010` lines (`SystemPage.tsx`: `1,997`, `Settings.tsx`: `2,275`, `main/index.ts`: `2,019`, `NotchWindow.tsx`: `1,747`, `PlannerPage.tsx`: `1,647`, `OnboardingPage.tsx`: `1,375`, `MusicPage.tsx`: `1,230`)
+- `web/`: `192` files · `20,323` lines (`trust.ts`: `722`, `cloudAi.ts`: `718`, `LocalizedLanding.tsx`: `466`, `UpgradeClient.tsx`: `456`)
+
+---
+
+## Wave 1 — Backend Modularity, Warning Cleanup & Exception Hygiene (`app/`)
+
+*Goal: Drop `app/server.py` below `2,500` lines, make every backend failure observable, eliminate test RuntimeWarnings, and remove third-party scanning risk before public launch.*
+
+| ID | Task | Status | Target Files | Done When |
+|---|---|---|---|---|
+| **W1-01** | Fix unawaited `_async_get_all_info` coroutine warning during tests/media probes | `Done (Verified)` | `app/media_mod.py`, `tests/test_music_seek_lyrics.py` | `pytest -q` finished with `0` `RuntimeWarning: coroutine '_async_get_all_info' was never awaited` |
+| **W1-02** | Extract chat engine & streaming loop (`_apply_mood`, `build_system_prompt`, `_stream_openai_with_tools`, `_stream_cloud_with_tools`, `ask_ai_stream`, `ask_ai`, `run_chat_turn`, etc.) out of `app/server.py` | `Done (Verified)` | `app/chat_engine.py`, `app/server.py`, `tools/build_sidecar.py` | `server.py` dropped `5,264 -> 4,284` lines; `chat_engine.py` (`1,012` lines) added with `_srv` dispatch & green tests (`test_mood.py`, `test_research_skills_learning.py`, `test_voice_mode_onboarding.py` synced) |
+| **W1-03** | Extract offline command router (`_handle_local_core` `944` lines + local helpers) into dedicated module | `Pending` | `app/local_commands.py`, `app/server.py`, `tools/build_sidecar.py` | `server.py` drops below `~3,500` lines; `test_command_harness_1000.py` stays `1000/1000` |
+| **W1-04** | Extract topic memory extractor (`_auto_extract_topic_memory`), background mail/alert pollers, and `main()` boot sequence | `Pending` | `app/memory_hooks.py`, `app/lifecycle.py`, `app/server.py`, `tools/build_sidecar.py` | `server.py` `< 2,500` lines (pure shared state + facade) |
+| **W1-05** | Replace top silent `except Exception: pass` handlers (`server.py` 15, `listener.py` 9, `pc_hardware.py` 9, `orchestrator.py` 8, `tts_service.py` 8, `http_legacy.py` 6) with specific exceptions or `log(...)` diagnostics | `Pending` | `app/{server,listener,pc_hardware,orchestrator,tts_service,http_legacy}.py` | Zero silent `pass` handlers in core runtime paths |
+| **W1-06** | Audit & replace remaining silent `except Exception: pass` across secondary modules (`webscan.py`, `cybertools.py`, `spotify_mod.py`, `launcher.py`, `clipboard_mod.py`, etc.) | `Pending` | `app/*.py` (`49` files total) | Total silent `except ...: pass` across `app/` drops `< 15` (documented best-effort only) |
+| **W1-07** | Gate or remove unverified external scanning exposure (`webscan.py`, `deepscan.py`, `shodan_mod.py`) to owned/DNS-verified hosts + Labs opt-in | `Pending` | `app/{webscan,deepscan,shodan_mod,cybertools,routes_ecosystem}.py`, `tests/` | Zero unconsented external domain probing; regression tests confirm block/gate |
+| **W1-08** | Remove `ALLOW_HOST_CODE_EXECUTION` / `/api/system/exec` bypassable denylist surface or lock behind explicit signed confirmation + warning | `Pending` | `app/{http_legacy,server,tools}.py` | Safe default confirmed & tested |
+
+---
+
+## Wave 2 — Desktop Renderer & Electron Main-Process Splits (`desktop/`)
+
+*Goal: Keep every UI page and main-process module under `~700` lines, strictly single-responsibility, and verify zero runtime regressions.*
+
+| ID | Task | Status | Target Files | Done When |
+|---|---|---|---|---|
+| **W2-01** | Extract Cyber & Network Toolkit (`hash`, `dns`, `headers`, `codec`, `password` audit) from `SystemPage.tsx` | `Done (Verified)` | `desktop/src/renderer/src/components/system/CyberToolkitPanel.tsx`, `SystemPage.tsx` | `SystemPage.tsx` dropped `2,354 -> 1,997` lines; `CyberToolkitPanel.tsx` (`377` lines) passes `typecheck`, `78/78` tests & `electron-vite build` |
+| **W2-02** | Extract remaining `SystemPage.tsx` security tabs (`ProtectionPanel`, `WifiSecurityPanel`, `WatchdogPanel`, `PersonalVaultPanel`) & Hardware telemetry strip | `Pending` | `desktop/src/renderer/src/components/system/*.tsx`, `SystemPage.tsx` | `SystemPage.tsx` `< 700` lines |
+| **W2-03** | Extract `Settings.tsx` 8 tab panels (`GeneralTab`, `VoiceTab`, `AiTab`, `CompanionTab`, `AlertsTab`, `PrivacyTab`, `AccountTab`, `LabsTab`) | `Pending` | `desktop/src/renderer/src/components/settings/*Tab.tsx`, `Settings.tsx` | `Settings.tsx` `< 450` lines (search/header shell + tab router) |
+| **W2-04** | Split Electron `main/index.ts` (`2,019` lines) into `windowFactory.ts`, `ipcHandlers.ts`, `trayMenu.ts`, and `dndRegistry.ts` | `Pending` | `desktop/src/main/{index,windowFactory,ipcHandlers,trayMenu,dndRegistry}.ts` | `main/index.ts` `< 500` lines; `tsc -p tsconfig.node.json` & all main tests pass |
+| **W2-05** | Split `NotchWindow.tsx` (`1,747` lines) tile sub-cards & media/focus/music views into `notch/tiles/` | `Pending` | `desktop/src/renderer/src/notch/{NotchWindow,tiles/*}.tsx` | `NotchWindow.tsx` `< 650` lines; reduced-motion & music tint intact |
+| **W2-06** | Split `PlannerPage.tsx` (`1,647`), `OnboardingPage.tsx` (`1,375`), `MusicPage.tsx` (`1,230`), `SceneBackdrop.tsx` (`1,042`) into modular section files | `Pending` | `desktop/src/renderer/src/{pages,components}/` | No renderer page file exceeds `~750` lines |
+| **W2-07** | Add `"type": "module"` (or clean Vitest/TS config) if safe for Electron/Node tooling to eliminate Node `MODULE_TYPELESS_PACKAGE_JSON` test overhead warnings | `Pending` | `desktop/package.json`, `desktop/tsconfig.*.json` | Desktop test runner runs clean with `0` module reparsing warnings (while `electron-builder` packaging stays intact) |
+
+---
+
+## Wave 3 — Web Portal, Real Proof Data, SEO & Billing Readiness (`web/`)
+
+*Goal: Fill real Store/social proof once live, lock down SEO indexing, and verify live production billing & AI routing end-to-end.*
+
+| ID | Task | Status | Target Files | Done When |
+|---|---|---|---|---|
+| **W3-01** | Verify live Vercel deployment (`getkalki.xyz`) after push: Clerk sign-in, `/pricing`, `/download`, `/upgrade`, `/admin/founders`, `/admin/bugs`, `/sitemap.xml`, `/llms.txt` | `Pending` *(Live Ops)* | Vercel dashboard, `web/` | All live HTTP routes return expected status; no runtime errors in Vercel logs |
+| **W3-02** | Verify single paid AI provider keys (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) + monthly spend caps (`$20–50/mo`), hosted `KALKI_MODEL_CONFIG_URL` manifest, and Gemini thought-signature handling for tool turns | `Pending` *(Owner + Live)* | `web/lib/cloudAi.ts`, `web/lib/modelConfig.ts`, Vercel env, provider consoles | Live hosted chat + vision + STT succeed under hard spend cap |
+| **W3-03** | Execute live Razorpay production webhook & test checkout verification (`₹299` Pro / `₹799` Ultra / INR+USD), confirming automatic 3-day Ultra trial, Founders Circle slot assignment (`1..100`), celebration state, and PDF invoice download | `Pending` *(Owner + Live)* | `web/app/api/billing/razorpay/*`, `web/lib/billing/*`, `web/app/account/` | End-to-end paid purchase verified in Neon + Clerk + `/account` |
+| **W3-04** | Populate real Microsoft Store rating (`STORE_RATING`, `STORE_RATING_COUNT`), verified testimonials (`TESTIMONIALS`, max 3), and verified community URLs (`X`, `Instagram`, `YouTube`, `Discord`) — never fabricate numbers | `Pending` *(Owner)* | `web/lib/trustData.ts`, `web/lib/site.ts` | Hero proof strip & footer render live Store rating + social links |
+| **W3-05** | Verify Google Search Console & IndexNow submissions (`/sitemap.xml`, all 7 locales `/`, `/hi`, `/es`, `/de`, `/fr`, `/ja`, `/nl`, `/ai-voice-assistant`, `/hindi-voice-assistant`) | `Pending` *(Owner + Live)* | `web/app/sitemap.ts`, `/api/admin/indexnow` | Search Console fetches sitemap cleanly; key landing routes indexed |
+| **W3-06** | Run full Lighthouse / Core Web Vitals & cross-viewport visual audit against production (`1440x900`, `1920x906`, `390x844`, reduced-motion enabled) | `Pending` | `web/` | Performance & Accessibility ≥ 90, zero horizontal overflow, hero CTA above fold |
+
+---
+
+## Wave 4 — CI/CD, Security Supply Chain & Installer Verification
+
+*Goal: Green automated CI on GitHub, zero high/moderate dependency advisories, reproducible signed builds, and verified upgrades.*
+
+| ID | Task | Status | Target Files | Done When |
+|---|---|---|---|---|
+| **W4-01** | Merge `audit/optimize-and-harden` -> `main` once live gates pass, trigger `.github/workflows/ci.yml` (`web`, `python`, `desktop`), and enforce required branch checks | `Pending` *(Live GitHub)* | `.github/workflows/ci.yml` | Green CI badge on `main` across Ubuntu + Windows runners |
+| **W4-02** | Resolve Dependabot alert `dependabot/19` (`glob@7.2.3` via `electron-builder` -> `@electron/asar`) via clean lockfile upgrade/override + re-verify `npm audit` and `pip-audit` | `Pending` | `desktop/package.json`, `desktop/package-lock.json`, `app/requirements.lock.txt` | `0` open moderate/high advisories in GitHub Security tab & clean `electron-builder` packaging |
+| **W4-03** | Run `.github/workflows/release.yml` on release tag (`v2.4.x`), inspect CycloneDX SBOM & `SHA256SUMS.txt`, and smoke-test draft NSIS EXE, MSI & MSIX installers in Windows Sandbox | `Pending` *(Owner + CI)* | `.github/workflows/release.yml`, `tools/build_sidecar.py`, `microsoft_store/` | Clean sandbox install + sidecar boot + checksum match |
+| **W4-04** | Validate N-1 → N auto-update path with `stagingPercentage: 20` in `electron-updater` and confirm `< 1%` update failure in Windows Sandbox | `Pending` *(Owner + CI)* | `desktop/electron-builder.yml`, `desktop/src/main/updater.ts` | Live staged upgrade completes without corrupting user prefs or local DB |
+| **W4-05** | Owner account & key security lockdown: FIDO2 hardware key (`~₹2,000`) + 2FA verified across GitHub, Vercel, Clerk, Neon, and Razorpay | `Pending` *(Owner)* | Security consoles | All 5 production accounts hardware-2FA protected |
+
+---
+
+## Wave 5 — Physical Windows 10/11 Hardware Soak & Proof Media
+
+*Goal: Certify everything automated tests cannot cover (physical microphone, Windows APIs, multi-DPI, audio hardware, and authentic video).*
+
+| ID | Task | Status | Target Files | Done When |
+|---|---|---|---|---|
+| **W5-01** | Clean Windows 11 profile smoke soak (`KALKI_SANDBOX_DATA_DIR`): verify signed-out launch, physical `Mouse 5` hold-to-talk, wake word, `"volume 30"`, `"open Chrome"`, `"set timer 2m"`, SMTC music, and signed-in Cloud chat + Screen Guide | `Pending` *(Hardware)* | Runtime Windows QA | Zero blockers across cold boot, hold-to-talk, and command execution |
+| **W5-02** | Listen-test Piper + Windows neural voices across all 8 languages (`en-IN`, `hi-Latn`, `hi-IN`, `es-ES`, `fr-FR`, `de-DE`, `ja-JP`, `nl-NL`) and check Bluetooth headset sleep/resume mic recovery | `Pending` *(Hardware)* | `app/piper_speech.py`, `app/locale_voices.py`, `desktop/src/renderer/src/audio/voiceEngine.ts` | Natural voice clarity across locales; mic recovers after sleep/BT reconnect |
+| **W5-03** | High-DPI (`125%`, `150%`) & multi-monitor Notch/Bolt overlay soak: verify `overlayContains` click-through, Notch pull-out drag, fullscreen Cinema Quiet auto-hide, and measure real idle RAM & CPU | `Pending` *(Hardware)* | `desktop/src/main/{overlayHitTest,overlayLifecycle,fullscreen}.ts` | Published idle RAM/CPU benchmarks & glitch-free click-through |
+| **W5-04** | Record unedited real proof media: `1x` 30-second hero demo + `3x` 10-second command clips (EN, Hinglish, Music/Notch) + `5` Store screenshots; ship to site & Partner Center | `Pending` *(Media)* | `web/public/reel/`, `microsoft_store/`, Store Partner Center | Real clips live on homepage (`/`) & Microsoft Store (`9P6HJPQZBGFQ`) |
+
+---
+
+## Wave 6 — Campus Beta, Store ASO & Public Growth Launch
+
+*Goal: Reach `50+` active testers, `>= 95%` real-mic command accuracy, `D7 >= 20%`, and run the public monetisation & launch test.*
+
+| ID | Task | Status | Target Files / Channels | Done When |
+|---|---|---|---|---|
+| **W6-01** | Launch community Discord (`#start-here`, `#bugs`, `#ideas`, `#wins`, `#hinglish-phrases`) and recruit **15 Founding Student Testers** (`Store` installs) | `Pending` *(Community)* | Discord, `web/lib/site.ts` | 15 verified student installs + Discord invite live in footer |
+| **W6-02** | Collect telemetry + `/admin/bugs` reports, expand real-mic Hinglish/EN corpus beyond `1,000` test phrasings, and ship weekly *"You asked, we shipped"* patches | `Pending` | `app/command_*.py`, `tests/test_command_harness_1000.py`, `/admin/bugs` | Real-mic offline command success `>= 95%` |
+| **W6-03** | Expand beta to **50 students** across partner campuses + `r/developersIndia` tester thread; measure `WAU` and `D7` retention | `Pending` *(Community)* | Discord, Neon telemetry | `>= 30 WAU` and `D7 >= 20%` verified |
+| **W6-04** | Finalize Microsoft Store ASO listing (*"KALKI – Voice Assistant for Windows"*, screenshots, 30s video) and evaluate **OV code-signing cert (`~$219/yr`) vs Store-only (`$0`)** | `Pending` *(Owner)* | `marketing/store/LISTING.md`, Partner Center | Store conversion baseline recorded |
+| **W6-05** | Run 30-day content & creator sprint (`3 Shorts/Reels/wk`, `10` Hinglish creator demo kits with Pro keys, weekly SEO pages) and run **Pro pricing test (`₹199/mo` / `$4.99/mo` + 50% student discount)** while keeping existing payers grandfathered | `Pending` *(Growth)* | `marketing/`, `docs/GROWTH_AND_POSITIONING_PLAYBOOK.md`, `web/lib/billing/` | `>= 3` creator videos published & paid conversion rate measured |
+| **W6-06** | Execute public launch (**Reddit** `r/Windows11`/`r/desktops`, **LinkedIn** build story, **Product Hunt**), evaluate **Paddle** (`5% + $0.50`) for international taxes, and run **Day-90 Go/Pivot/Portfolio KPI Review** (`1,000` installs, `D30 >= 10%`, `2–3%` paid, cost/DAU `<= $0.01`, crash-free `>= 99.5%`) | `Pending` *(Launch)* | Launch channels, billing decision | Written Day-90 decision recorded |

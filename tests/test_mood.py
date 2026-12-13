@@ -82,8 +82,8 @@ class LockingThePc(unittest.TestCase):
         lock.assert_not_called()
 
     def test_both_chat_paths_use_the_same_check(self):
-        source = Path(server.__file__).read_text(encoding="utf-8")
-        self.assertEqual(source.count("sys_prompt += _tone_block() + _apply_mood(last_user)"), 2)
+        source = (Path(server.__file__).resolve().parent / "chat_engine.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count('sys_prompt += _srv("_tone_block")() + _srv("_apply_mood")(last_user)'), 2)
         self.assertNotIn("vulgar_keywords", source)
 
 

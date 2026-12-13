@@ -286,10 +286,10 @@ class ServerWiringTests(unittest.TestCase):
         self.assertNotIn("/api/skills/toggle", skills.POST_ROUTES)  # the Workbench owns that one
         self.assertIn("/api/learning/feedback", learning.POST_ROUTES)
         http_src = (ROOT / "app" / "http_legacy.py").read_text(encoding="utf-8")
-        src = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
+        chat_src = (ROOT / "app" / "chat_engine.py").read_text(encoding="utf-8")
         self.assertIn('skillsmod").POST_ROUTES.get(path)', http_src)
         self.assertIn('learning").GET_ROUTES.get(path)', http_src)
-        self.assertIn("_research_stream(user_text) if wants_research", src)
+        self.assertIn('_srv("_research_stream")(user_text) if wants_research', chat_src)
 
     def test_prompt_includes_skills_and_lessons(self):
         with mock.patch.object(server.skillsmod, "prompt_block", return_value=("\n\nSKILL TEXT", ["x"])), \

@@ -4,9 +4,9 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-13 (`v2.4.1` + Cycles 1–4 audit, hardening & modularization complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `81411f7`)
+Last updated: 2026-12-13 (`v2.4.1` + Master Roadmap `W1-01`/`W1-02`/`W2-01` complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `81411f7`)
 
-> **Active Execution Authority:** Architecture and UI rules live here. For the active **90-Day Turnaround Plan (14 Dec 2026 – 14 Mar 2027)** and Phase 1–2 file-level engineering specs, follow [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
+> **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
 ---
 
@@ -644,6 +644,13 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Further Modularized `app/server.py` (`7,911 -> 5,264` lines):** Extracted `app/tool_dispatch.py` (`495` lines), `app/llm_providers.py` (`781` lines), and `app/http_legacy.py` (`1,571` lines) with dynamic `_srv` lookup + re-exports and registered all three in `tools/build_sidecar.py` `HIDDEN_IMPORTS` (updating `tests/test_research_skills_learning.py` route wiring check to inspect `app/http_legacy.py`).
   - **Security & Lint Cleanup:** Removed the final `shell=True` call in `app/workflows.py` using `shlex.split` (`shell=False`), and converted `web/app/admin/AdminClient.tsx` bug-screenshot `<img>` tags to `next/image` `<Image unoptimized />` so `eslint` reports `0` errors and `0` warnings.
   - **Desktop Monolith Reduction:** Extracted `desktop/src/renderer/src/components/settings/{settingsData.ts,SettingsControls.tsx}` from `Settings.tsx` (`2,685 -> 2,275` lines) and `desktop/src/renderer/src/components/system/{systemHelpers.ts,SystemPrimitives.tsx}` from `SystemPage.tsx` (`2,764 -> 2,354` lines).
+
+- **Cycle 5 (2026-12-13, Master Roadmap Waves 1–6 + First Execution Wave `W1-01`/`W1-02`/`W2-01`):**
+  - Authored unlimited task-by-task Master Execution Plan in [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) (`W1-01..W6-06`) and linked [`ROADMAP.md`](ROADMAP.md).
+  - **`W1-01`:** Closed unawaited `_async_get_all_info()` coroutines cleanly in `app/media_mod.py` & `tests/test_music_seek_lyrics.py`, eliminating the `RuntimeWarning` in full `pytest`.
+  - **`W1-02`:** Extracted `app/chat_engine.py` (`1,012` lines) from `app/server.py` (`5,264 -> 4,284` lines) with dynamic `_srv` hook routing + `"chat_engine"` in `tools/build_sidecar.py` `HIDDEN_IMPORTS`.
+  - **`W2-01`:** Extracted `desktop/src/renderer/src/components/system/CyberToolkitPanel.tsx` (`377` lines) from `SystemPage.tsx` (`2,354 -> 1,997` lines).
+  - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
 - **Live Cloud/Installer Hardware Sign-Off:** Push/promote verified branch when ready, verify Vercel live env + Stripe/Razorpay production webhooks + single paid AI provider keys (`P1-01..P1-03`), trigger GitHub CI/Release (`P1-06..P1-07`) for a physical Windows 10/11 clean-profile smoke test, and fill Store Partner Center rating / community URLs in `web/`.
