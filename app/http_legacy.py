@@ -156,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
             # Drain a little so the socket isn't left half-read, then bail.
             try:
                 self.rfile.read(min(length, 4096))
-            except Exception:
+            except OSError:
                 pass
             return {"__too_large__": True}
         raw = self.rfile.read(length)
@@ -178,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                                   detail=str(e), trace=traceback.format_exc(limit=8))
             try:
                 self._json({"ok": False, "error": str(e)}, status=500)
-            except Exception:
+            except OSError:
                 pass
 
     # ── GET ─────────────────────────────────────────
@@ -239,8 +239,10 @@ class Handler(BaseHTTPRequestHandler):
                         self._text(html, ctype="text/html; charset=utf-8")
                         return
                     else:
-                        try: os.remove(lock_path)
-                        except Exception: pass
+                        try:
+                            os.remove(lock_path)
+                        except OSError as exc:
+                            _srv("log")(f"stale updating.lock removal skipped: {exc}")
 
                 # The v1 browser interface is gone: KALKI's interface is the desktop app.
                 self._text(LOCAL_SERVICE_PAGE, ctype="text/html; charset=utf-8")

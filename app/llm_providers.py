@@ -465,14 +465,16 @@ def ask_anthropic_stream(user_messages, model=None):
             line_str = line.decode("utf-8").strip()
             if line_str.startswith("data:"):
                 data_body = line_str[5:].strip()
+                if not data_body or data_body == "[DONE]":
+                    continue
                 try:
                     chunk = json.loads(data_body)
                     if chunk.get("type") == "content_block_delta":
                         token = chunk["delta"].get("text", "")
                         if token:
                             yield token
-                except Exception:
-                    pass
+                except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+                    _srv("log")(f"[llm_providers] skipped malformed Anthropic SSE chunk: {exc}")
 
 
 def _chat_groq_models():

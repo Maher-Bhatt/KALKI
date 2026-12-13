@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-13 (`v2.4.1` + Master Roadmap `W1-01`/`W1-02`/`W2-01` complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `81411f7`)
+Last updated: 2026-12-13 (`v2.4.1` + Master Roadmap Wave 2 complete + Wave 1/2 audit upgrades) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
@@ -158,6 +158,10 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **Wave 2 modularization & Wave 1/2 audit upgrades (2026-12-13, `audit/optimize-and-harden`):**
+  - Completed `W2-02`..`W2-07`: `SystemPage.tsx` (`569`), `Settings.tsx` (`433`), `main/index.ts` (`337`), `NotchWindow.tsx` (`560`), `PlannerPage.tsx` (`688`), `OnboardingPage.tsx` (`442`), `MusicPage.tsx` (`514`), `SceneBackdrop.tsx` (`48`), and eliminated Node `MODULE_TYPELESS_PACKAGE_JSON` warnings via `desktop/{src,tests}/package.json` (`type: module`) while preserving CJS `out/main/index.js` for `electron-builder`.
+  - Added Wave 1/2 audit upgrades: React 19 `lazy` + `Suspense` + `startTransition` route/overlay splitting (`main-*.js` reduced from `1,996.81 kB` → `418.35 kB`), strict `URL` origin + resolved `file://` `OWN_RENDERER_FILES` allowlist in `windowFactory.ts`, `overlay.dispose()` interval teardown on exit, and exception hygiene in `app/{tool_dispatch,llm_providers,http_legacy}.py`.
 
 - **P1-08 hosted voice and SAPI (2026-12-13):** Hosted Orpheus checks the account tier and English locale/script before consuming voice quota. Windows SAPI keeps the output in memory without reopening the default audio device, and the real Windows WAV test passed. Local Piper produced valid English and Hindi WAVs with the optional runtime and existing voices. Packaged Piper licensing, the default engine switch, and Hindi/Hinglish listening checks remain open.
 
