@@ -1,121 +1,40 @@
-# KALKI v2 Roadmap — from today to a product people pay for
+# KALKI Roadmap — Foundation to Sustainable Product
 
-Written 2026-11-30. Order matters: each milestone builds on the one before. Keep costs at or
-near zero until people pay (the owner is a student). Details of what exists today are in
-`docs/HANDBOOK.md`; this file is the plan ahead. Agents: when a milestone is done, mark it
-here and update the handbook's Status/Next in the same commit.
-
-Legend — **Owner:** things only Maher can do (accounts, payments, legal, signing in).
-**Done when:** the check that proves it.
+**Updated:** 13 Dec 2026 (`v2.4.1`, branch `audit/optimize-and-harden`)
+**Active Execution Plan:** [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) (14 Dec 2026 – 14 Mar 2027)
+**Technical Specs:** [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · **Growth & Positioning:** [`GROWTH_AND_POSITIONING_PLAYBOOK.md`](GROWTH_AND_POSITIONING_PLAYBOOK.md)
 
 ---
 
-## M1 · Harden accounts and chat sync (done 2026-11-30)
-- [x] Shared-PC privacy: the chat list shows only the signed-in account's chats (use the sync
-  owner map; unowned legacy chats go to the first account that claims them, with a notice).
-- [x] Sync performance: a lightweight local "ids + updatedAt" list (or `changedSince`) in the
-  Python service; fetch full threads only when changed.
-- [x] Edit-and-resend: `/api/threads/save` gets a "replace messages" mode so truncation syncs;
-  pytest for it.
-- [x] Sign-out on this PC clears the local chat list view and pauses sync cleanly.
-- [x] **Owner:** finish the pet setup, sign out, sign in again (profile restore test).
-- **Done when:** two-profile sandbox test passes for create, edit-and-resend, delete and a
-  second account on the same PC (verified); profile restore confirmed; all checks green.
+## Completed Foundations (`M1 – M7`, Nov–Dec 2026)
 
-## M2 · Put accounts online (done 2026-11-30)
-- [x] Deploy `web/` to **Vercel** (free) — live at `https://www.getkalki.xyz` (`getkalki.xyz` redirects 308 → `www.getkalki.xyz`).
-- [x] Clerk **production** instance on `getkalki.xyz`; own OAuth apps for Google and GitHub (free tier allows up to 3 social providers; Discord/Microsoft left off in `AuthWindow.tsx` for now).
-- [x] Set all env vars on Vercel (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `KALKI_DESKTOP_SECRET`, `KALKI_DATA_KEY`, `DATABASE_URL`). `KALKI_DATA_KEY` and `KALKI_DESKTOP_SECRET` backed up by owner.
-- [x] `ACCOUNT_URL` for packaged builds points at `https://www.getkalki.xyz`.
-- [x] Basic protection on `/api/desktop/*`: fixed-window rate limits per user/IP backed by Neon (`web/lib/rateLimit.ts`), request size limits already exist.
-- [x] **Owner:** created the Vercel project, bought `getkalki.xyz`, registered Google + GitHub OAuth apps, switched Clerk to Production, verified live Google sign-in.
-- [x] **Done when:** desktop app signed in against `https://www.getkalki.xyz`, restored profile, and synced chats to Neon.
+- [x] **M1 · Account isolation & chat sync:** Shared-PC chat owner isolation (`sync-owners.json`), delta sync (`summary`/`since`/`ids`), `replaceMessages` edit-and-resend, clean sign-out.
+- [x] **M2 · Cloud portal (`getkalki.xyz`):** Next.js 16 + Clerk Production + Neon Postgres + Vercel rate limiting (`web/lib/rateLimit.ts`).
+- [x] **M3 · Hosted Cloud AI proxy:** `/api/desktop/ai/{chat,transcribe,tts}` with Postgres daily quota enforcement.
+- [x] **M4 · Backend modernization:** FastAPI + Uvicorn ASGI sidecar (`app/api_app.py`), `/ws/events`, `/ws/voice`, SQLite FTS5 (`app/search_fts.py`).
+- [x] **M5 · Desktop app & Notch:** 12-tile Notch, music/lyrics/SMTC, Focus DND, Planner, Memory, Routines, Settings, Command Palette (`Ctrl+K`).
+- [x] **M6 · Companion & Notch polish:** Sound governor, low-latency voice turn, Screen Guide pointer overlay, Bolt 2D rig. *(Physical multi-monitor / sleep soak still pending owner verification.)*
+- [x] **M7 · Packaging & Billing launch (`v2.0` → `v2.4.1`):** NSIS/MSI/MSIX installers, Microsoft Store listing (`9P6HJPQZBGFQ`), Electron fuses, Razorpay subscriptions + HMAC webhooks + idempotent ledger + PDF receipts, plus `9b714cb` quota/Neon CPU hardening.
 
-## M3 · Hosted AI — "no API keys needed" (done 2026-11-30)
-- [x] Account-site endpoint `/api/desktop/ai/chat` (streaming) that calls a cheap provider
-  (Groq free/low-cost tier first; Gemini Flash as fallback). Server holds the provider keys
-  (supports comma-separated `GROQ_API_KEYS`/`GROQ_API_KEY` and `GEMINI_API_KEYS`/`GEMINI_API_KEY`).
-- [x] Per-user daily quotas in Neon (`kalki_daily_usage`: messages, voice turns, tokens),
-  enforced server-side; clear "limit reached" message in the app.
-- [x] Python service: a new provider "KALKI Cloud" (`app/cloud_ai.py`) used automatically when
-  the user has no own key; own keys and Ollama keep working and never touch our server.
-- [x] Same for speech: hosted Whisper (`/api/desktop/ai/transcribe`) and TTS fallback
-  (`/api/desktop/ai/tts`), metered.
-- [x] **Owner:** saved `GROQ_API_KEY` / `GEMINI_API_KEY` in Vercel env vars and merged to `main`.
-- [x] **Done when:** verified live against `https://www.getkalki.xyz` with zero local keys
-  (streamed chat, hosted Whisper STT, and daily quota stop at 30 messages / 20 voice turns).
+---
 
-## M4 · Backend modernisation (done 2026-12-01)
-- [x] FastAPI sidecar replacing `server.py`'s `http.server` (`app/api_app.py`), same
-  Host/Origin/token security contract, in-memory legacy bridge (`dispatch_legacy_http`) for
-  unported routes, and single-OS-thread streaming (`run_chat_turn` keeps `tool_policy` taint
-  state and `_tool_cards` on one thread).
-- [x] `/ws/events` replaces the 1.5 s `/api/status` polling across desktop windows (`sidecar.ts`
-  WebSocket client → `kalki:event` IPC → `store.ts`); `/ws/voice` streams voice turns end to end
-  in `voiceEngine.ts` with mid-turn `stop` cancellation.
-- [x] SQLite FTS5 search (`db.py` migration 6 + `app/search_fts.py`) across chats (`threads_fts`,
-  `thread_messages_fts`) and notes (`notes_fts`), plus RAM-only decrypted search for `memories`
-  (never indexed in plaintext).
-- [x] **Done when:** full pytest green (`616 passed`), desktop builds and runs without 1.5 s
-  polling (`npm --prefix desktop run typecheck` + `build`), live Electron CDP `/ws/events` & FTS5
-  `/api/search/all` verified against the sandboxed FastAPI sidecar.
+## Active 90-Day Turnaround (`14 Dec 2026 – 14 Mar 2027`)
 
-## M5 · Finish the desktop app (done 2026-12-01)
-- [x] Port core screens into the new app: Planner (Today briefing, tasks, reminders, calendar,
-  Notes with tags/search/export), Memory, Integrations (native Email, Spotify, GitHub, Google Calendar),
-  Routines (create & delete), Music (queue `next`/`prev`, playlist URL & screenshot import),
-  System & Security (Workbench telemetry/processes + antivirus scanner + approvals), tabbed Settings
-  (General, AI & Keys vault editor + model/TTS routes + backups/reset, Companion modes, Alerts, Account).
-- [x] Notch: coalesced notifications (bursts within 6 s), inline approvals (approve/deny without
-  leaving your app), customizable tile deck, screen-share hiding (`setContentProtection`), focus
-  and music controls + resting live music pill.
-- [x] Command palette (`Ctrl+K` / `/api/search/all`), Back/Forward keyboard navigation, and Light/Dark themes.
-- [x] Voice, Sync & Screen intelligence: RMS-normalized compressed TTS + sentence-streamed playback,
-  local speech-band gate, encrypted Neon memory sync, conversational voice onboarding, multi-action
-  agent orchestration (`music` + `companion` + `focus` + `screen`).
-- [x] Zero remaining `openClassic` links across the desktop UI.
+> **Rule:** Strict **90-day feature freeze**. No new features unless required by a phase gate below.
 
-## M6 · Pet and notch polish (core implemented — awaiting owner multi-day soak)
-- [x] Sound governor (quiet hours schedule, per-minute alert/SFX rate cap, Windows
-  `SHQueryUserNotificationState` fullscreen/call DND detection).
-- [x] Low-latency voice turnaround (compound greeting fast-path, binary `/api/voice/speak_raw`, warm mic standby, streamed tool calls).
-- [x] Interactive Screen Guide & multi-monitor pointer overlay (`?win=pointer`, `[ymin, xmin, ymax, xmax]` UI grounding, `uiohook` click-to-advance) plus expanded pet reactions (`dash`/`point`/`inspect`/`nod`).
-- [ ] Full multi-monitor soak, physical `LockWorkStation()` screen-lock unlock verification, and fullscreen-game safety check on physical hardware (multi-DPI 125%/150% layout check, Cinema Quiet guard, and Playwright Notch/Glitch captures passed headless).
-- **Done when:** a week of daily use with no focus stealing, no stuck overlays, no drift.
+| Phase | Dates | Focus | Exit Gate |
+|---|---|---|---|
+| **Day 0** | 14 Dec | Emergency triage | Live Groq/Gemini model check + clean Windows 11 smoke test |
+| **Phase 1** | 14–27 Dec (W1–2) | Supply, cost & critical security | Working paid/capped AI models, Piper default TTS (`edge-tts` removed), Free caps `20/10` + `$0.005/day` cost cap, `KSEC-01` & `tool_policy.py` fixed, Windows CI green, Store-first download |
+| **Phase 2** | 28 Dec – 17 Jan (W3–5) | Focus, activation & trust | Offline commands without sign-in, 3-step onboarding, privacy-safe funnel telemetry, bloat moved to Labs, domain scanner & Savage removed/gated, dynamic sidecar port + Neon replay guard, job-first homepage + 3 real clips |
+| **Phase 3** | 18 Jan – 14 Feb (W6–9) | Reliability proof & campus beta | `≥95%` pass on 1,000 English/Hinglish commands, 50 student beta testers in Discord (`≥30` weekly actives, `D7 ≥ 20%`), idle RAM/CPU measured, staged rollouts (`20%`), OV cert vs Store-only decision |
+| **Phase 4** | 15 Feb – 14 Mar (W10–13) | Growth & monetisation test | Store ASO, 30-day Reels/Shorts + 4 SEO pages, 10 creator outreach (`≥3` videos), `₹199` Pro + 50% student test, Reddit/LinkedIn + Product Hunt launch, `server.py` < 8k lines, Day-90 Go/No-Go review |
 
-## M7 · Packaging and updates (`v2.0.0` general release shipped)
-- [x] `electron-builder` NSIS `.exe` + `.msi` Windows x64 installers and Microsoft Store `.msix` (`2.0.0.0`); lean PyInstaller `--onedir`
-  multi-EXE Python sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`) bundled with per-user
-  `%APPDATA%\KALKI` runtime isolation.
-- [x] Installer registers `kalki://`, desktop/start-menu shortcuts, clean uninstall; Store MSIX disables GitHub auto-updater via `store_build.txt`.
-- [x] Electron fuses locked (`RunAsNode` off, `NODE_OPTIONS` off, inspect off, ASAR integrity on,
-  only-load-from-ASAR on, cookie encryption on); `SOURCE_MAPS=0` verified inside `app.asar`.
-- [x] Auto-update via GitHub Releases (`electron-updater` channel promoted from `v2.0.0-beta.10`–`beta.13` to stable `v2.0.0`): includes Bolt 2D robot companion, compact golden-hour Notch (`~0.85%` idle CPU, fullscreen hide, app scenes, clipboard history, file shelf, quick toggles, timers), beat-synced music/lyrics/playlists, natural English/Hinglish/Hindi commands & `app/power.py`, undo, screen log, and Free/Pro/Ultra Razorpay billing.
-- [x] Crash reporting (opt-in redacted local reports in `%APPDATA%\KALKI\desktop\crashes` +
-  `KALKI_SENTRY_DSN` Sentry envelope transport when opted in, default off).
-- [ ] Code signing: Azure Trusted Signing (~$10/month) **only once selling**; until then accept
-  SmartScreen warnings for beta testers.
-- **Done when:** a fresh Windows PC installs `v2.0.0-beta.1`, signs in, syncs, and pulls subsequent
-  beta updates cleanly.
+---
 
-## M8 · Plans and payments
-- Free vs Pro (e.g. Pro: higher AI quota, chat/memory sync across PCs, premium voices, more
-  pet characters). Decide prices with the owner.
-- Razorpay (India) and Lemon Squeezy (international, handles tax) checkout pages on the
-  account site; webhooks write the plan to Neon + Clerk metadata; entitlements enforced
-  server-side.
-- Settings → Plan & billing in the app; pricing page on the site.
-- **Owner:** create Razorpay and Lemon Squeezy accounts (KYC), approve prices.
-- **Done when:** a test payment upgrades an account and raises its quota; cancel downgrades it.
+## Deferred Until After Day 90
 
-## M9 · Launch
-- Landing page with download, screenshots, privacy and terms rewritten for cloud sync and
-  hosted AI (plain language), support/feedback form.
-- Legal: a lawyer reviews Dexter's EULA against how it was studied (behaviour only).
-- Closed beta (10–30 users), opt-in analytics, fix what they hit, then public launch.
-- **Done when:** beta users stay a week and pay.
-
-## Later
-- Optional end-to-end encryption for chats with a user passphrase.
-- macOS build. A phone companion app.
-- Skills/plugins marketplace, more pet characters, themes.
+- Optional user-passphrase E2EE for synced threads
+- Ultra tier expansion (hidden until >5% of Pro users hit caps)
+- macOS / mobile companion apps
+- Third-party plugin/skills marketplace
