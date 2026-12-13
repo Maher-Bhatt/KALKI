@@ -1,7 +1,7 @@
 # KALKI Feature & Risk Matrix
 
-**Updated:** 13 Dec 2026 (`v2.4.1+`, branch `audit/optimize-and-harden`, Cycle 1 complete)
-**Active Execution Plan:** [`PLAN_90_DAY_EXECUTION.md`](../PLAN_90_DAY_EXECUTION.md)
+**Updated:** 13 Dec 2026 (`v2.4.1+`, branch `audit/optimize-and-harden`, Cycles 1–5 complete)
+**Active Execution Plan:** [`MASTER_ROADMAP.md`](../MASTER_ROADMAP.md) · [`PLAN_90_DAY_EXECUTION.md`](../PLAN_90_DAY_EXECUTION.md)
 
 > **Evidence Rule:** Automated tests and source inspection do **not** certify physical Windows runtime behavior. Every feature is tagged with both its current status and its **90-Day Scope Decision** (`KEEP_CORE`, `KEEP_OPT_IN`, `LABS`, `GATE_OR_REMOVE`, `FIX_P0`).
 

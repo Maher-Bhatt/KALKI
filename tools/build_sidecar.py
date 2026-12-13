@@ -115,6 +115,7 @@ HIDDEN_IMPORTS = [
     "tool_dispatch",
     "llm_providers",
     "http_legacy",
+    "chat_engine",
 ]
 
 EXCLUDES = [
