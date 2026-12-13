@@ -138,22 +138,24 @@
 
 /* ---------- Entrances ---------- */
 
-/* Page-load entrance (hero): pure CSS, so it runs before any JavaScript. */
-@keyframes kl-rise { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
-.kl-rise { animation: kl-rise var(--dur-scene) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 60ms); }
+/* Page-load entrance (hero): pure CSS transform only — never blurs or hides first-paint content. */
+@keyframes kl-rise { from { transform: translate3d(0, 10px, 0); } }
+.kl-rise { animation: kl-rise var(--dur-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 55ms); }
 
-/* Scroll entrance. It used to be scrubbed by the scroll position, which left cards half-faded and
- * blurred whenever the page couldn't scroll far enough (the bottom of a page, a short section).
- * Now MotionRoot marks each element `data-in` once it is on screen and it plays to the end, on a
- * timer. Content is only hidden once the script is running (`data-motion`), so it can never stay
- * hidden; reduced motion never sets `data-motion`. */
-/* Scroll entrance: subtle 18px travel, 500ms ease-out, staggered per grid child. */
-[data-reveal] {
-  transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out), border-color var(--dur-fast) var(--ease-out);
-  transition-delay: calc(min(var(--i, 0), 8) * 65ms), calc(min(var(--i, 0), 8) * 65ms), 0ms;
+/* Scroll entrance: content is ALWAYS visible on initial render (even with JS disabled/slow);
+ * IntersectionObserver enhances visibility with a subtle upward glide once in view. */
+@keyframes kl-reveal-in {
+  from { opacity: 0.78; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-:root[data-motion] [data-reveal]:not([data-in]) { opacity: 0; transform: translate3d(0, 18px, 0); }
-:root[data-motion] [data-reveal="scale"]:not([data-in]) { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.97); }
+[data-reveal] {
+  opacity: 1;
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+:root[data-motion] [data-reveal][data-in] {
+  animation: kl-reveal-in 480ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 55ms);
+}
 
 /* ---------- Ambient loops (all stopped for reduced motion, below) ---------- */
 
@@ -336,7 +338,7 @@ body::after {
 
 @media (prefers-reduced-motion: reduce) {
   .kl-intro { display: none !important; }
-  .kl-split > span, .kl-split-word, .kl-shine, .kl-scroll-cue, .kl-marquee-rev, .kl-spot-beam, .kl-glow-border::after, .kl-rule, .kl-reel, .kl-day-line, .kl-scene-drift, .kl-page-fade { animation: none !important; }
+  .kl-split > span, .kl-split-word, .kl-shine, .kl-scroll-cue, .kl-marquee-rev, .kl-spot-beam, .kl-glow-border::after, .kl-rule, .kl-reel, .kl-day-line, .kl-scene-drift, .kl-page-fade, :root[data-motion] [data-reveal][data-in] { animation: none !important; }
   .kl-tilt, .kl-parallax, .kl-magnetic, .kl-btn-primary:hover { transform: none !important; }
   .kl-cursor { display: none; }
   .kl-pet-peek { transform: none !important; opacity: 1 !important; transition: none !important; }

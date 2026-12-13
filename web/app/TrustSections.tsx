@@ -1,8 +1,9 @@
 /* eslint-disable @next/next/no-img-element -- reuses existing static pet sprite */
+import { getGitHubStars } from "@/lib/githubStats";
 import { TRUST_COPY, type TrustCopy } from "@/lib/i18n/trust";
 import type { ChromeLocale } from "@/lib/i18n/types";
 import { SITE } from "@/lib/site";
-import { TESTIMONIALS, TRUST_METRICS } from "@/lib/trustData";
+import { STORE_RATING, STORE_RATING_COUNT, TESTIMONIALS } from "@/lib/trustData";
 import { Band, TextLink, stagger } from "./SiteUI";
 
 function getCopy(locale: ChromeLocale): TrustCopy {
@@ -11,14 +12,14 @@ function getCopy(locale: ChromeLocale): TrustCopy {
 
 /**
  * Compact proof strip directly beneath hero CTAs.
- * Never fabricates ratings, stars, or user counts: renders verified numbers if populated
- * in `web/lib/trustData.ts`, otherwise links honestly to live Store/GitHub listings.
+ * GitHub stars are fetched at build time / revalidated daily via `getGitHubStars()`,
+ * falling back cleanly to the text pill if unavailable. Microsoft Store rating renders
+ * only when real Partner Center values are filled in `web/lib/trustData.ts`.
  */
-export function ProofStrip({ locale = "en" }: { locale?: ChromeLocale }) {
+export async function ProofStrip({ locale = "en" }: { locale?: ChromeLocale }) {
   const t = getCopy(locale).proofStrip;
-  const rating = TRUST_METRICS.storeRating;
-  const stars = TRUST_METRICS.githubStars;
-  const users = TRUST_METRICS.userCount;
+  const stars = await getGitHubStars();
+  const hasStoreRating = STORE_RATING !== null && STORE_RATING_COUNT !== null;
 
   return (
     <div
@@ -35,7 +36,11 @@ export function ProofStrip({ locale = "en" }: { locale?: ChromeLocale }) {
         <span className="size-1.5 rounded-full bg-sage" aria-hidden="true" />
         <span className="font-medium text-white">{t.storeLabel}</span>
         <span className="text-neutral-300">
-          {rating ? `${rating.score.toFixed(1)} ★ (${rating.count} ${t.storeReviews})` : t.storeFallback}
+          {hasStoreRating
+            ? t.storeRatingTemplate
+                .replace("{score}", STORE_RATING!.toFixed(1))
+                .replace("{count}", STORE_RATING_COUNT!.toLocaleString())
+            : t.storeFallback}
         </span>
       </a>
 
@@ -45,14 +50,20 @@ export function ProofStrip({ locale = "en" }: { locale?: ChromeLocale }) {
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.03] px-3 py-1 transition-colors hover:border-sun/45 hover:text-white"
       >
-        <span className="font-medium text-white">{t.githubLabel}</span>
-        <span className="text-neutral-300">
-          {stars !== null ? `${stars.toLocaleString()} ★ ${t.githubStars}` : t.githubFallback}
-        </span>
+        {stars !== null ? (
+          <span className="font-medium text-white">
+            {t.githubStarsTemplate.replace("{count}", stars.toLocaleString())}
+          </span>
+        ) : (
+          <>
+            <span className="font-medium text-white">{t.githubLabel}</span>
+            <span className="text-neutral-300">{t.githubFallback}</span>
+          </>
+        )}
       </a>
 
       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.02] px-3 py-1 text-neutral-300">
-        {users ?? t.usersFallback}
+        {t.usersFallback}
       </span>
     </div>
   );

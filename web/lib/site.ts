@@ -73,7 +73,6 @@ export const FOOTER = [
     links: [
       { href: "/about", label: "About" },
       { href: "/account", label: "Your account" },
-      { href: "https://github.com/Maher-Bhatt/KALKI", label: "GitHub" },
     ],
   },
   {

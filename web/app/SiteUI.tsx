@@ -46,7 +46,7 @@ export function SectionMark({ index, children, center = false }: { index?: numbe
 export function Band({ id, index, eyebrow, title, intro, children, className = "", center = false }: { id?: string; index?: number; eyebrow?: string; title?: ReactNode; intro?: ReactNode; children: ReactNode; className?: string; center?: boolean }) {
   return (
     <section id={id} className={`relative border-t border-[var(--hairline)] ${className}`}>
-      <div className="mx-auto w-full max-w-6xl px-6 py-20 sm:py-28">
+      <div className="mx-auto w-full max-w-6xl px-6 py-14 sm:py-20">
         {(eyebrow || title || intro) && (
           <div data-reveal className={center ? "mx-auto max-w-3xl text-center" : "max-w-3xl"}>
             {eyebrow && <SectionMark index={index} center={center}>{eyebrow}</SectionMark>}
@@ -54,7 +54,7 @@ export function Band({ id, index, eyebrow, title, intro, children, className = "
             {intro && <p className="mt-4 text-pretty text-[16px] leading-relaxed text-neutral-400">{intro}</p>}
           </div>
         )}
-        <div className={title || intro ? "mt-12" : ""}>{children}</div>
+        <div className={title || intro ? "mt-10" : ""}>{children}</div>
       </div>
     </section>
   );

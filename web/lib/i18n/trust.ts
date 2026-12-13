@@ -4,9 +4,9 @@ export interface TrustCopy {
   proofStrip: {
     storeLabel: string;
     storeFallback: string;
-    storeReviews: string;
+    storeRatingTemplate: string;
     githubLabel: string;
-    githubStars: string;
+    githubStarsTemplate: string;
     githubFallback: string;
     usersFallback: string;
   };
@@ -45,9 +45,9 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
     proofStrip: {
       storeLabel: "Microsoft Store",
       storeFallback: "Listing live · Signed MSIX",
-      storeReviews: "reviews",
+      storeRatingTemplate: "{score} ★ ({count} ratings)",
       githubLabel: "GitHub",
-      githubStars: "stars",
+      githubStarsTemplate: "★ {count} on GitHub",
       githubFallback: "Source-available · Maher-Bhatt/KALKI",
       usersFallback: "Windows 10 & 11 · Free plan available",
     },
@@ -135,9 +135,9 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
     proofStrip: {
       storeLabel: "Microsoft Store",
       storeFallback: "लाइव लिस्टिंग · साइन्ड MSIX",
-      storeReviews: "समीक्षाएँ",
+      storeRatingTemplate: "{score} ★ ({count} रेटिंग)",
       githubLabel: "GitHub",
-      githubStars: "स्टार्स",
+      githubStarsTemplate: "GitHub पर ★ {count}",
       githubFallback: "सोर्स उपलब्ध · Maher-Bhatt/KALKI",
       usersFallback: "Windows 10 और 11 · निःशुल्क प्लान उपलब्ध",
     },
@@ -225,9 +225,9 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
     proofStrip: {
       storeLabel: "Microsoft Store",
       storeFallback: "Publicado · MSIX firmado",
-      storeReviews: "reseñas",
+      storeRatingTemplate: "{score} ★ ({count} valoraciones)",
       githubLabel: "GitHub",
-      githubStars: "estrellas",
+      githubStarsTemplate: "★ {count} en GitHub",
       githubFallback: "Código visible · Maher-Bhatt/KALKI",
       usersFallback: "Windows 10 y 11 · Plan gratuito disponible",
     },
@@ -315,9 +315,9 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
     proofStrip: {
       storeLabel: "Microsoft Store",
       storeFallback: "Live-Eintrag · Signiertes MSIX",
-      storeReviews: "Bewertungen",
+      storeRatingTemplate: "{score} ★ ({count} Bewertungen)",
       githubLabel: "GitHub",
-      githubStars: "Sterne",
+      githubStarsTemplate: "★ {count} auf GitHub",
       githubFallback: "Quelloffen einsehbar · Maher-Bhatt/KALKI",
       usersFallback: "Windows 10 & 11 · Gratis-Tarif verfügbar",
     },
@@ -405,9 +405,9 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
     proofStrip: {
       storeLabel: "Microsoft Store",
       storeFallback: "Fiche en ligne · MSIX signé",
-      storeReviews: "avis",
+      storeRatingTemplate: "{score} ★ ({count} avis)",
       githubLabel: "GitHub",
-      githubStars: "étoiles",
+      githubStarsTemplate: "★ {count} sur GitHub",
       githubFallback: "Code consultable · Maher-Bhatt/KALKI",
       usersFallback: "Windows 10 & 11 · Offre gratuite disponible",
     },
@@ -495,9 +495,9 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
     proofStrip: {
       storeLabel: "Microsoft Store",
       storeFallback: "公開中 · 署名済み MSIX",
-      storeReviews: "件の評価",
+      storeRatingTemplate: "{score} ★ ({count} 件の評価)",
       githubLabel: "GitHub",
-      githubStars: "スター",
+      githubStarsTemplate: "GitHub で ★ {count}",
       githubFallback: "ソース公開 · Maher-Bhatt/KALKI",
       usersFallback: "Windows 10 / 11 · 無料プランあり",
     },
@@ -585,9 +585,9 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
     proofStrip: {
       storeLabel: "Microsoft Store",
       storeFallback: "Live vermelding · Ondertekende MSIX",
-      storeReviews: "beoordelingen",
+      storeRatingTemplate: "{score} ★ ({count} beoordelingen)",
       githubLabel: "GitHub",
-      githubStars: "sterren",
+      githubStarsTemplate: "★ {count} op GitHub",
       githubFallback: "Broncode inzichtelijk · Maher-Bhatt/KALKI",
       usersFallback: "Windows 10 & 11 · Gratis pakket beschikbaar",
     },
