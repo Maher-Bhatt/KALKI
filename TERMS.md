@@ -1,9 +1,9 @@
 # KALKI Terms and Conditions
 
-**Version:** 2.0.0-beta.11  
-**Last updated:** December 3, 2026
+**Version:** 2.4.1  
+**Last updated:** December 13, 2026
 
-These Terms and Conditions govern the installation and use of **KALKI**, a local-first AI desktop companion for Windows built on Electron and Python/FastAPI, together with its optional web account and cloud-sync portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
+These Terms and Conditions govern the installation and use of **KALKI**, a source-available voice-first AI assistant for Windows built on Electron and Python/FastAPI, together with its web account, cloud AI, and billing portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
 
 ## 1. Responsible and Authorized Use
 
@@ -11,7 +11,7 @@ You may use KALKI only for lawful purposes and only with systems, accounts, devi
 
 You must not use KALKI to bypass access controls, compromise systems, deploy malware, harass or surveil people, send unauthorized messages, exfiltrate information, damage data, violate privacy, or violate third-party platform terms.
 
-## 2. Local-First Operation, Account Sync & Backups
+## 2. Local Storage, Account Sync & Backups
 
 KALKI stores local settings, SQLite conversation history, semantic memories, tasks, notes, reminders, routine schedules, logs, and encrypted secrets (protected with Windows DPAPI and AES-256-GCM) inside `%APPDATA%\KALKI\` and `%APPDATA%\KALKI\desktop\`.
 
@@ -42,7 +42,7 @@ Generative AI outputs, translations, summaries, code snippets, routine plans, an
 
 ## 7. Distribution & Updates
 
-KALKI **v2.0.0-beta.11** is distributed via [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) (Windows `.exe`/`.msi` with `electron-updater`) and the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (where Store policies govern delivery and updates). Pre-release beta builds may change rapidly or contain rough edges on untested hardware configurations.
+KALKI **v2.4.1** is distributed via the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (recommended, Store-signed) and [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) (Windows `.exe`/`.msi` with `electron-updater`). Direct GitHub builds are currently unsigned beta-stage artifacts and may change rapidly on untested hardware configurations.
 
 ## 8. License, No Warranty & Limitation of Liability
 

@@ -1,0 +1,138 @@
+# KALKI — 90-Day Master Execution Plan
+
+**Window:** Monday, 14 Dec 2026 → Sunday, 14 Mar 2027 (13 Weeks)
+**Baseline:** `v2.4.1` · branch `audit/optimize-and-harden` (`7f45e1f`)
+**Capacity:** 1 developer @ **~25 hours/week** (alongside college)
+**Effort Scale:** `S` ≤ 0.5 day · `M` 1–2 days · `L` 3–4 days
+**Priorities:** `P0` Existential/Blocker · `P1` High · `P2` Medium · `P3` Low
+
+---
+
+## Executive Guardrails (Read Before Every Work Session)
+
+1. **Strict 90-Day Feature Freeze:** Zero new features, scenes, pets, cyber tools, or integrations unless explicitly listed below.
+2. **One Standardized Economics Target:** Free tier = **unlimited offline PC commands** + **20 cloud messages / 10 cloud voice turns per day** + **`$0.005/DAU` soft cost cap**, powered by **local Piper TTS (`$0`)** and **`gpt-oss-20b` default routing**.
+3. **No Public Marketing Until Proven:** The 30-day Reels/Shorts/SEO sprint starts in **Week 10**, *only after* Phase 1 fixes, offline-first onboarding, and the 1,000-phrasing Hinglish reliability gate (`≥95%`) pass.
+4. **Weekly Release Discipline:** Once CI is live in Week 2, every release comes from GitHub Actions (`windows-latest`), tested in Windows Sandbox before publishing.
+
+---
+
+## Day 0 — Emergency Triage (Mon, 14 Dec 2026 | ~3 Hours)
+
+Before changing code, resolve the two biggest unknowns left open by the audit:
+
+- [ ] **D0.1 — Provider Console Check (`P0`, 1h):** Log into Groq, Gemini, Cerebras, and OpenRouter dashboards. Confirm which models succeed right now (check if Llama 3.1/3.3/4 are failing with 404/400 and whether the 14 Dec free-tier limits hit), and enable billing/spend caps (`$20–50/mo` max).
+- [ ] **D0.2 - Clean Windows 11 Smoke Test (`P0`, 1.5h):** Use a clean Windows 11 profile or VM with `KALKI_SANDBOX_DATA_DIR`. Record the signed-out launch result, then use a test account for flows gated by the v2.4.1 sign-in screen. Verify physical hold-to-talk capture, offline `volume 30` and `open Chrome`, online `play lo-fi`, cloud chat, vision (`inspect_screen` using a blank test desktop), and Notch clicks and click-through with the companion disabled. Log every broken flow.
+- [ ] **D0.3 — Account Lockdown (`P0`, 0.5h):** Order a FIDO2 hardware security key (`~₹2,000`) and verify strong 2FA is active on GitHub, Vercel, Clerk, Neon, and Razorpay.
+
+### Preflight evidence (13 Dec 2026)
+
+| Check | Verified | Still open |
+|---|---|---|
+| **D0.1 Provider supply** | Groq retired the listed Llama chat models for free/developer tiers and deprecated the Scout/Maverick vision IDs. Google reroutes `gemini-2.5-flash` to `gemini-3.5-flash-lite` at the replacement rates. The visible AI Studio default project is on the free tier and its connection to KALKI production is unverified. [Groq deprecations](https://console.groq.com/docs/deprecations) · [Gemini deprecations](https://aistudio.google.com/docs/deprecations) | Groq, Cerebras, and OpenRouter require sign-in. The local web environment has no configured keys for the four providers. Verify the deployed project's actual models, rates, December 14 limits, and billing caps using the correct accounts. |
+| **D0.2 Windows smoke** | Version alignment passed for `2.4.1` (MSIX `2.4.1.0`). Four isolated Python command suites and all 73 desktop tests passed. The isolated FastAPI health endpoint returned HTTP `200`. The desktop launch code routes signed-out users to the Clerk sign-in window. | Windows Sandbox was unavailable on the host. Complete the clean Windows desktop run, including microphone, OS actions, cloud chat/vision, and physical Notch clicks. |
+| **D0.3 Account lockdown** | The GitHub CLI could not reach the GitHub API from this session. | Verify 2FA on the listed accounts and select and purchase a FIDO2 key. |
+
+---
+
+## Phase 1 — Supply, Security & Cost Survival (Weeks 1–2 | 14–27 Dec 2026)
+
+*Objective: Make cloud AI reliable and margin-positive, close the two high-severity local/agent vulnerabilities, eliminate GPL/ToS TTS risk, and establish automated CI.*
+
+### Week 1 (14–20 Dec) — AI Supply & Critical Security
+
+| ID | Task | Pri | Effort | Target Files | Done When |
+|---|---|---|---|---|---|
+| **P1-01** | Replace retired Groq Llama IDs; route fast/short turns to `gpt-oss-20b`, complex/tools to `gpt-oss-120b`, vision to Gemini Flash | P0 | S | `web/lib/cloudAi.ts` | 0 calls to retired models; vision works end-to-end |
+| **P1-02** | Move model routing list to remote JSON config with local fallback | P0 | M | `web/lib/cloudAi.ts`, `web/lib/modelConfig.ts` | Model swap requires config update only, no desktop release |
+| **P1-03** | Replace 20-key rotation (`NAME_API_KEY_1..20`) & `:free` OpenRouter models with single paid org keys + hard spend caps | P0 | S | `web/lib/cloudAi.ts`, Vercel env | Clean single-key config; spend capped at provider console |
+| **P1-04** | **Fix KSEC-01:** Remove `/` & `/index.html` from `PUBLIC_GET_PATHS`, delete `Set-Cookie`, refuse cookie auth in FastAPI | P0 | S | `app/server.py`, `app/api_app.py`, `tests/` | Regression pytest proves `/` returns no token cookie & cookie auth fails `401` |
+| **P1-05** | **Fix S3 Exfiltration:** Gate outbound `READ` tools (`read_url`, `search_web`) after taint; strip URL query strings chosen by LLM | P0 | M | `app/tool_policy.py`, `tests/` | 10 prompt-injection unit tests pass |
+
+**P1-01 implementation and verification (13 Dec 2026):** Hosted chat now selects Groq GPT-OSS 20B for short turns without tool schemas/history and GPT-OSS 120B for tool turns or at least 12,000 characters of context. Tool-free chat falls back to Gemini 3.5 Flash-Lite. Hosted vision tries Gemini first, then Groq Qwen 3.8 27B, then OpenAI when configured. Cerebras and OpenRouter require explicit model IDs. Five mocked checks cover routing and fallbacks. Most existing desktop chat turns advertise tools and therefore select 120B. Gemini tool continuations need an update to preserve provider thought signatures before that fallback can be enabled. Close P1-01 after live chat and vision checks on the deployed account. P1-02 remote config and P1-03 key migration/spend caps remain open.
+
+### Week 2 (21–27 Dec) — CI Pipeline, Local TTS & Cost Structure
+
+| ID | Task | Pri | Effort | Target Files | Done When |
+|---|---|---|---|---|---|
+| **P1-06** | Add GitHub Actions CI on `windows-latest`: `ruff`, `pytest`, desktop/web `node --test` + typechecks, `npm audit`, `pip-audit` | P0 | M | `.github/workflows/ci.yml` | Green CI badge required on PRs/main |
+| **P1-07** | Add CI release workflow: build PyInstaller sidecar + electron-builder installers, generate CycloneDX SBOM, upload draft release | P1 | M | `.github/workflows/release.yml` | First CI-drafted installer tested in Windows Sandbox |
+| **P1-08** | **Switch TTS Default to Local Piper & Remove `edge-tts`:** Bundle/lazy-fetch Piper voices (+ Windows OneCore fallback for Hindi/Hinglish if needed); gate Groq Orpheus to Pro + English | P0 | L | `app/server.py`, `app/piper_speech.py`, `app/locale_voices.py`, `app/requirements*.txt`, `web/app/api/desktop/ai/tts/route.ts` | `edge-tts` removed from code & lockfile; Free users incur `$0` TTS cost |
+| **P1-09** | **Enforce Sustainable Quotas:** Set Free caps to `20 msgs / 10 voice turns / day`; add daily USD cost tracking & `$0.005/DAU` Free soft cap | P0 | S | `web/lib/billing/core.ts`, `web/lib/quota.ts`, `web/lib/chatQuota.ts` | Unit tests + Postgres ledger track cost/DAU ≤ `$0.005` on Free |
+| **P1-10** | **Store-First Download & Truthful Docs:** Promote Microsoft Store CTA above direct EXE on `/download` with SmartScreen note; ensure all docs/site copy match `LICENSE` (`source-available`) | P0 | S | `web/app/download/page.tsx`, `web/app/faq/page.tsx` | Store is primary CTA; zero `"open source"`/`"local-first"` contradictions |
+
+**Phase 1 Exit Gate:** Cloud error rate `< 2%` · `S1` & `S3` tests green · CI passing · `edge-tts` removed · modelled Free cost/DAU `≤ $0.005`.
+
+---
+
+## Phase 2 — Product Focus, Activation & Trust (Weeks 3–5 | 28 Dec 2026 – 17 Jan 2027)
+
+*Adjusted across 3 weeks to respect the `25 hrs/week` solo budget. Objective: Cut time-to-first-command under 60 seconds, remove bloat/legal liabilities, and harden desktop/web auth.*
+
+### Week 3 (28 Dec – 3 Jan) — Offline-First Launch & Analytics
+
+| ID | Task | Pri | Effort | Target Files | Done When |
+|---|---|---|---|---|---|
+| **P2-01** | **Unlock Signed-Out Offline Mode:** Open main window & allow offline PC voice commands without Clerk sign-in; prompt sign-in only on first cloud AI call | P1 | L | `desktop/src/main/index.ts`, `desktop/src/main/account.ts`, `desktop/src/renderer/` | Fresh install runs `"volume 30"` with zero internet & zero login |
+| **P2-02** | **Privacy-Safe Activation & Retention Telemetry:** Add opt-in anonymous events (`app_installed`, `first_launch`, `talk_key_set`, `first_command_success`, `first_cloud_answer`, `command_failed`, `daily_active`, `crash`) — zero prompt/audio/path content | P1 | M | `desktop/src/main/`, `web/lib/funnelCore.ts`, `web/app/api/telemetry/` | Funnel dashboard shows download → launch → first command conversion |
+| **P2-03** | **3-Step Onboarding:** Replace 16-page tour with: `(1) Pick Talk Key → (2) Say "volume thirty" → (3) Ask one question` | P1 | M | `desktop/src/renderer/src/pages/OnboardingPage.tsx` | ≥60% onboarding completion in internal/sandbox tests |
+
+### Week 4 (4–10 Jan) — Declutter, Legal Risk Removal & Auth Hardening
+
+| ID | Task | Pri | Effort | Target Files | Done When |
+|---|---|---|---|---|---|
+| **P2-04** | **Labs Declutter:** Move Designs, Analytics, Activities, Rage Lock, Vault, Shield widgets, and secondary Integrations (keep Spotify + Google Calendar) behind opt-in **Labs** toggle (off by default); keep Pets & Scenes off by default | P1 | M | `desktop/src/renderer/src/components/Shell.tsx`, `prefs.ts`, `Settings.tsx` | Default sidebar shows ≤6 core items |
+| **P2-05** | **Remove/Gate High-Risk Tools:** Remove or DNS-verify gate `webscan.py` / `deepscan.py` / `shodan_mod.py`; remove `"Savage"` swearing from defaults; remove `/api/system/exec` or strip bypassable denylist | P1 | M | `app/webscan.py`, `app/deepscan.py`, `app/shodan_mod.py`, `app/persona.py`, `app/server.py` | Zero unverified third-party scanning; clean default tone |
+| **P2-06** | **Fix S5 (Dynamic Port + Nonce):** Bind sidecar to port `0` (`127.0.0.1:0`), pass port + per-launch cryptographic nonce cleanly to Electron | P1 | M | `desktop/src/main/sidecar.ts`, `app/server.py`, `app/api_app.py` | Zero conflict with Jupyter on `:8888`; port-squatting blocked |
+| **P2-07** | **Fix S6 / KSEC-07 (Persistent Replay Guard):** Store redeemed desktop auth code digests in Neon Postgres with unique index & TTL cleanup | P1 | S | `web/lib/desktopAuth.ts`, `web/lib/db.ts`, `web/tests/` | Replay fails across separate serverless processes |
+
+### Week 5 (11–17 Jan) — Job-First Homepage & Proof Clips
+
+| ID | Task | Pri | Effort | Target Files | Done When |
+|---|---|---|---|---|---|
+| **P2-08** | **Reposition Homepage (`getkalki.xyz`):** Update H1 to *"Talk to your PC. It actually listens."*, add "Offline vs Cloud" table, Store-first CTA, hide Ultra, frame Pets/Scenes as optional | P1 | L | `web/app/page.tsx`, `web/app/pricing/page.tsx`, `web/lib/billing/core.ts` | Live site passes 5-second clarity test |
+| **P2-09** | **Capture Real Proof Media:** Record 1× 30-second hero demo + 3× 10-second unedited command clips (English, Hinglish, Music/Notch) + 5 Store screenshots | P1 | M | `web/public/reel/`, `microsoft_store/` | Real clips embedded on homepage & ready for Store |
+
+**Phase 2 Exit Gate:** Signed-out first command < 60s · zero legal/scanner exposure · dynamic port + Neon replay guard live · job-first site deployed.
+
+---
+
+## Phase 3 — Reliability Proof & Private Campus Beta (Weeks 6–9 | 18 Jan – 14 Feb 2027)
+
+*Objective: Turn engineering into verified quality (`≥95%` command accuracy, `D7 ≥ 20%`) with 50 real Windows students.*
+
+| Week | Dates | Task | Pri | Effort | Done When |
+|---|---|---|---|---|---|
+| **6** | 18–24 Jan | Build **1,000-phrasing command harness** (700 EN + 300 Hinglish) & fix top 20 matcher failures | P1 | L | Offline command success **`≥90%`** |
+| **6** | 18–24 Jan | Launch Discord (`#start-here`, `#bugs`, `#ideas`, `#wins`, `#hinglish-phrases`) & recruit **15 students** (own class/hackathons) | P1 | M | 15 active Founding Testers installed via Store |
+| **7** | 25–31 Jan | Benchmark idle RAM/CPU; lazy-create pet/scene/glitch windows only when toggled on | P2 | L | Published idle RAM & CPU measurements |
+| **7** | 25–31 Jan | Ship weekly *"You asked, we shipped"* patch cycle from Bug Report modal + Discord | P2 | S/wk | Weekly feedback loop live |
+| **8** | 1–7 Feb | Enable `stagingPercentage: 20` in `electron-updater` + N-1 → N update test in Windows Sandbox | P2 | M | Failed updates `< 1%` |
+| **8** | 1–7 Feb | Expand beta to **50 students** (2 partner campuses via friends + 1 `r/developersIndia` tester post) | P1 | M | 50 total testers; ≥30 weekly actives |
+| **9** | 8–14 Feb | Push command harness to **`≥95%`**, review `D7` cohort retention, & decide **OV cert (`~$219/yr`) vs. Store-only (`$0`)** | P1 | M | **Go/No-Go:** `≥30 WAU`, `D7 ≥ 20%`, `≥95%` command reliability |
+
+**Phase 3 Exit Gate (Required Before Phase 4 Public Push):** `50 testers` · `≥30 WAU` · `D7 ≥ 20%` · `≥95%` offline command accuracy.
+
+---
+
+## Phase 4 — Public Growth & Monetisation Test (Weeks 10–13 | 15 Feb – 14 Mar 2027)
+
+*Objective: Scale verified value via free channels, test `₹199` pricing, clean up `server.py`, and make the Day-90 strategic decision.*
+
+| Week | Dates | Task | Pri | Effort | Done When |
+|---|---|---|---|---|---|
+| **10** | 15–21 Feb | **Store ASO + Start 30-Day Content Sprint:** Update Store title (*"KALKI – Voice Assistant for Windows"*), 5 screenshots, 30s video; start 3 Shorts/Reels/wk + 1 SEO page/wk | P1 | M | Store updated; Week 1 of [`GROWTH_AND_POSITIONING_PLAYBOOK.md`](GROWTH_AND_POSITIONING_PLAYBOOK.md) published |
+| **11** | 22–28 Feb | **Creator Outreach + Pricing Test:** Send demo kits + Pro keys to 10 Hinglish tech creators; test **Pro `₹199/mo` (`₹1,799/yr`) / `$4.99/mo`** + **50% student discount**; hide Ultra; grandfather existing payers | P1 | M | `≥3` creator videos scheduled; conversion baseline tracked |
+| **12** | 1–7 Mar | **Public Launch:** Reddit (`r/Windows11`, `r/desktops`) + LinkedIn build story with published `95%+` reliability stats, followed by **Product Hunt**; evaluate **Paddle** (`5% + $0.50`) for USD taxes | P2 | L | Launch week installs + Product Hunt feedback collected |
+| **13** | 8–14 Mar | **Architecture Refactor + Day-90 Review:** Extract TTS & media blocks out of `app/server.py` (`< 8,000` lines); evaluate 90-day KPIs (`1,000` installs, `D30 ≥ 10%`, `2–3%` conversion, cost/DAU `≤ $0.01`, crash-free `≥99.5%`) | P0 | L | Written Go / Pivot / Portfolio decision |
+
+---
+
+## Minimum 90-Day Budget
+
+| Item | Planned Spend | Free / Zero-Cash Fallback |
+|---|---|---|
+| Hardware FIDO2 key | `~₹2,000` one-off | Authenticator app + passkeys (weaker) |
+| Paid AI API cap (Groq + Gemini) | `$20–50/mo` hard cap | Required — free-key rotation is not viable |
+| OV Code-Signing Certificate | `~$219/yr` (optional in W9) | **Store-only distribution (`$0`, signed by Microsoft)** |
+| CI, Discord, Store, Neon/Vercel/Clerk | `$0` | Included in existing free/public tiers |
