@@ -23,7 +23,6 @@ BASE_DIR = os.path.dirname(os.path.abspath(
 ))
 TOKEN_PATH = os.path.join(_resolve_data_dir(), "api_token.txt")
 TOKEN_HEADER = "X-KALKI-Token"
-TOKEN_COOKIE = "kalki_session"
 
 
 def _restrict_file(path):

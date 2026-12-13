@@ -36,7 +36,7 @@ def test_ico_assets_contain_all_standard_frames():
     targets = [
         ROOT / "assets" / "kalki_icon.ico",
         ROOT / "app" / "assets" / "kalki_icon.ico",
-        ROOT / "web" / "app" / "favicon.ico",
+        ROOT / "web" / "public" / "favicon.ico",
         ROOT / "marketing" / "favicon.ico",
         ROOT / "marketing" / "assets" / "kalki_icon.ico",
     ]
@@ -46,8 +46,8 @@ def test_ico_assets_contain_all_standard_frames():
         assert expected.issubset(set(im.info.get("sizes") or ())), f"Missing sizes in {path}: {im.info.get('sizes')}"
 
     for png_path, req_size in [
-        (ROOT / "web" / "app" / "icon.png", (512, 512)),
-        (ROOT / "web" / "app" / "apple-icon.png", (180, 180)),
+        (ROOT / "web" / "public" / "icon.png", (512, 512)),
+        (ROOT / "web" / "public" / "apple-icon.png", (180, 180)),
         (ROOT / "microsoft_store" / "assets" / "LargeTile.png", (310, 310)),
         (ROOT / "marketing" / "store" / "logos" / "tile_icon_300x300.png", (300, 300)),
     ]:

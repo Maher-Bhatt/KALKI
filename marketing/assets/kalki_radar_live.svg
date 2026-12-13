@@ -34,7 +34,7 @@
     <circle cx="14" cy="12" r="3.5" fill="#22c55e"/>
     <text x="24" y="16" fill="#4ade80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="600">LOOPBACK // 127.0.0.1</text>
 
-    <text x="0" y="54" fill="#f3f4f6" font-family="Inter, Segoe UI, sans-serif" font-size="20" font-weight="800">Local-First Protection</text>
+    <text x="0" y="54" fill="#f3f4f6" font-family="Inter, Segoe UI, sans-serif" font-size="20" font-weight="800">Windows Security checks</text>
     <text x="0" y="76" fill="#9ca3af" font-family="Inter, Segoe UI, sans-serif" font-size="12.5">Windows DPAPI secret encryption, Defender</text>
     <text x="0" y="94" fill="#9ca3af" font-family="Inter, Segoe UI, sans-serif" font-size="12.5">exit-code verification &amp; 12 local checks.</text>
 

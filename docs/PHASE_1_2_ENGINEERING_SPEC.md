@@ -36,6 +36,22 @@
      - `ultra` (hidden from public pricing UI until demand): `{ messages: 500, voice: 200, tokens: 1_200_000, costMicroUsd: 350_000 }`
    - Add `cost_micro_usd` column to `kalki_daily_usage` in `web/lib/quota.ts` and compute cost from response `usage` tokens + model rate card inside `recordTokens` / `chat/route.ts`. When `cost_micro_usd >= limit`, gracefully suggest offline PC commands or next-day reset.
 
+### Hosted configuration contract
+
+Set `KALKI_MODEL_CONFIG_URL` to an operator-controlled HTTPS endpoint serving version 1 JSON. It receives no provider credentials. The worker caches a valid response for five minutes, revalidates in the background, and retries a failed refresh after one minute. A failed refresh keeps the last valid manifest. A cold worker without a valid manifest uses its built-in routes.
+
+```json
+{
+  "version": 1,
+  "fast": [{ "provider": "groq", "model": "openai/gpt-oss-20b", "reasoningEffort": "low" }],
+  "reasoning": [{ "provider": "groq", "model": "openai/gpt-oss-120b", "reasoningEffort": "medium" }],
+  "vision": [{ "provider": "gemini", "model": "gemini-3.5-flash-lite" }],
+  "stt": "whisper-large-v3-turbo"
+}
+```
+
+Chat lists accept `groq`, `gemini`, and `openai` in priority order, with Cerebras and OpenRouter still available through explicit server model settings. `"vision": []` disables hosted vision inference. Set `PROVIDER_API_KEY` to one key and optionally set `PROVIDER_API_KEY_FALLBACK` for HTTP `5xx` failover. Migrate any numbered or pooled secrets before rolling out the server change.
+
 ---
 
 ## 2. `P1-04`: Fix `KSEC-01` Local API Token Disclosure
@@ -87,6 +103,8 @@
    - Untrusted document → `search_web` with sensitive file contents (must require approval).
    - Clean (untainted) turn → `search_web` / `read_url` still runs freely without friction.
 
+The implemented exception for a tainted URL read requires an explicit URL from the current user turn with matching scheme, host, port, and path. The outbound request drops the query and fragment before the approval card is built and cannot follow redirects. Tainted `check_link_safety` requests also require approval because the existing tool makes outbound requests with model-supplied URLs.
+
 ---
 
 ## 4. `P1-08`: Remove `edge-tts` & Default to Local Piper TTS
@@ -99,6 +117,8 @@
    - Bundle default lightweight English Piper ONNX model or auto-download on first voice use into `%APPDATA%\KALKI\voices\`.
    - For Hindi/Hinglish (`hi-IN`, `hi-Latn`), verify Piper Hindi voice quality on Day 0/Week 2; if unintelligible, route local non-English fallback through **Windows OneCore / SAPI** (`winrt` / `pyttsx3` COM SAPI) at `$0` cost and clean licensing.
 3. Gate `web/app/api/desktop/ai/tts/route.ts` (Groq Orpheus) strictly to **Pro/Ultra accounts + English text**, metered against daily voice/cost caps.
+
+The hosted route checks the declared English locale and script before charging voice quota. Script checks cannot verify that all Romanized text is English. The installed `piper-tts==1.4.1` is GPL-3.0-or-later, so it remains optional for local evaluation while the runtime and voice-pack redistribution terms are verified. [Piper license](https://github.com/OHF-Voice/piper1-gpl)
 
 ---
 

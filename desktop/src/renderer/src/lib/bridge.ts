@@ -49,6 +49,8 @@ export interface NotchShortcut {
 }
 
 export interface Prefs {
+  usageTelemetry: boolean
+  labsEnabled: boolean
   onboarded: boolean
   /** The 15-second notch tour ran; the full app tour was finished or skipped. */
   tourDone?: boolean
@@ -182,7 +184,32 @@ export interface AccountProfile {
   plan?: 'free' | 'pro' | 'ultra'
 }
 
-export interface AccountUser { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: AccountProfile }
+export interface AccountFounderMember {
+  memberNumber: number
+  meetStatus: string
+  userNote: string
+  meetUrl: string
+  bookingUrl: string
+}
+
+export interface AccountBillingSummary {
+  plan: 'free' | 'pro' | 'ultra'
+  period: 'monthly' | 'yearly'
+  status: string
+  until: number
+  provider?: 'razorpay' | 'manual' | 'trial'
+}
+
+export interface AccountUser {
+  id: string
+  name: string
+  firstName: string
+  email: string
+  imageUrl: string
+  profile: AccountProfile
+  billing?: AccountBillingSummary | null
+  founderMember?: AccountFounderMember | null
+}
 
 export type AccountState =
   | { phase: 'checking' }

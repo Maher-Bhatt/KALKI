@@ -2,6 +2,8 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cleanProfile } from "@/lib/profile";
 import { cleanBilling, effectivePlan } from "@/lib/billing/core";
+import { getFounderMember } from "@/lib/billing/founders";
+import { ensureUserTrial } from "@/lib/billing/trial";
 import { rateLimit } from "@/lib/rateLimit";
 import { upsertUserProfile } from "@/lib/userDirectory";
 
@@ -20,8 +22,12 @@ export async function GET(request: Request) {
     const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0];
     const meta = user.privateMetadata as Record<string, unknown>;
-    const billing = cleanBilling(meta?.kalkiBilling);
-    // The plan comes from billing (written only after a verified payment), never from the profile.
+    let billing = cleanBilling(meta?.kalkiBilling);
+    if (!billing) {
+      billing = await ensureUserTrial(userId, "desktop", null);
+    }
+    const founderMember = await getFounderMember(userId);
+    // The plan comes from billing (written only after a verified payment or DB-guarded trial), never from the profile.
     const plan = effectivePlan(billing);
     const profile = { ...cleanProfile(meta?.kalki), plan };
     const prevSync = lastDirectorySync.get(userId);
@@ -48,6 +54,13 @@ export async function GET(request: Request) {
           cyclesPaid: billing.cyclesPaid ?? null,
           currency: billing.currency ?? null,
           provider: billing.provider,
+        },
+        founderMember: founderMember && {
+          memberNumber: founderMember.memberNumber,
+          meetStatus: founderMember.meetStatus,
+          userNote: founderMember.userNote,
+          meetUrl: founderMember.meetUrl,
+          bookingUrl: founderMember.bookingUrl,
         },
       },
       { headers: { "Cache-Control": "no-store" } },

@@ -172,9 +172,9 @@ export const FR_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "en Inde / mois",
     comparePlans: "Comparer les offres",
     planLines: {
-      free: ["40 messages IA · 20 voix par jour", "Bolt, Campfire Night et 3 palettes"],
-      pro: ["400 messages IA · 200 voix par jour", "3 compagnons, 5 scènes, toutes les voix"],
-      ultra: ["1 500 messages IA · 800 voix par jour", "Les 6 compagnons, 12 scènes, 13 palettes"],
+      free: ["30 messages IA · 15 voix par jour", "Bolt, Campfire Night et 3 palettes"],
+      pro: ["250 messages IA · 100 voix par jour", "3 compagnons, 5 scènes, voix anglaise hébergée"],
+      ultra: ["800 messages IA · 350 voix par jour", "Les 6 compagnons, 12 scènes, 13 palettes"],
     },
   },
 
@@ -183,7 +183,7 @@ export const FR_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "KALKI est-il gratuit ?",
-      a: "Oui. L’app, l’encoche, Bolt, la scène Campfire, les commandes vocales hors ligne et tout ce qui tourne en local sont gratuits, avec 40 messages IA cloud et 20 requêtes vocales par jour. Pro et Ultra augmentent ces limites et ajoutent compagnons et scènes.",
+      a: "Oui. L’app, l’encoche, Bolt, la scène Campfire, les commandes vocales hors ligne et tout ce qui tourne en local sont gratuits, avec 30 messages IA cloud et 15 requêtes vocales par jour. Pro et Ultra augmentent ces limites et ajoutent compagnons et scènes.",
     },
     {
       q: "Sur quelles versions de Windows fonctionne-t-il ?",

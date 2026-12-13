@@ -386,9 +386,9 @@ def _changed(running: bool) -> None:
 # ── Spoken and typed commands ────────────────────────────────────────────
 
 _START = re.compile(
-    r"^(?:please\s+)?(?:start|begin|set)?\s*(?:a|an|my)?\s*"
+    r"^(?:please\s+)?(?:(?:start|begin|set|turn\s+on|enable|activate|enter|go\s+into)\s+)?(?:a|an|my)?\s*"
     r"(?:(?P<n1>\d{1,3})[\s-]*(?P<u1>minutes?|mins?|hours?|hrs?)\s+)?"
-    r"focus(?:\s+(?:session|timer|mode))?"
+    r"(?:deep\s+)?focus(?:\s+(?:session|timer|mode))?"
     r"(?:\s+on\s+(?P<label>.+?))?"
     r"(?:\s+for\s+(?P<n2>\d{1,3}|an?|half\s+an?)\s*(?P<u2>minutes?|mins?|hours?|hrs?))?\s*$")
 _STOP = ("end focus session", "stop focus", "cancel focus", "finish focus", "stop focus session", "end focus",
@@ -445,7 +445,7 @@ def command(t: str) -> Optional[str]:
         return (f"You focused for {_duration(h['todayMinutes'])} today across "
                 f"{h['completed'] + h['stopped']} session{'s' if h['completed'] + h['stopped'] != 1 else ''}.")
     m = _START.match(t)
-    if not m or not (t.startswith(("start", "begin", "set", "focus", "please")) or m.group("n1")):
+    if not m or not (t.startswith(("start", "begin", "set", "turn on", "enable", "activate", "enter", "go into", "focus", "deep focus", "please")) or m.group("n1")):
         return None
     if t in ("focus", "focus mode"):  # too vague: "focus mode" is also a workflow
         return None

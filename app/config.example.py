@@ -34,13 +34,12 @@ OWNER_STATE   = "YourState"
 OWNER_COUNTRY = "YourCountry"
 AUTO_IP_LOCATION = False  # Explicit opt-in only; never sends IP to 3rd party by default
 
-# ── VOICE (edge-tts) ────────────────────────────────────────
-# Edge neural TTS is the primary humanized voice path in the desktop build so
-# every connected user hears the same natural expressive voice across devices.
-TTS_PROVIDER = "edge"
+# ── VOICE ──────────────────────────────────────────────────
+# Piper uses locally installed voice packs. Windows SAPI is the default fallback.
+TTS_PROVIDER = "piper"
 TTS_PIPER_MODEL_DIR = ""
 TTS_GROQ_TIMEOUT_SEC = 3
-# Signature expressive neural voice used across Free (Pro unlocks more later).
+# Default voice preference for hosted speech.
 TTS_VOICE  = "en-US-AndrewNeural"
 TTS_SAPI_VOICE = "david"
 TTS_EMOTIONS = True
@@ -70,7 +69,7 @@ LOG_TRANSCRIPTS = False
 PERSONALITY_SPICE = False
 ROAST_MODE = False  # Opt-in humorous roast mode; never locks workstation
 WELCOME_BACK_GREETING = False  # A "welcome back" line (a roast in Savage mode) when you reopen the window
-PERSONA = ""  # buddy, savage or calm. Empty: Savage if ROAST_MODE, otherwise Buddy
+PERSONA = "buddy"  # buddy or calm for new setups
 HUMOR_LEVEL = 1  # 0 none, 1 light, 2 high
 REPLY_LENGTH = "normal"  # short, normal or detailed
 BEHAVIOR_NOTES = ""  # Your own notes on how KALKI should behave, up to 800 characters

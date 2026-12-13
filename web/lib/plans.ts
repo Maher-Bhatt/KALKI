@@ -23,6 +23,7 @@ export function planLimits(plan: Plan): PlanLimits {
     messages: envInt(`KALKI_${p}_DAILY_MESSAGES`, d.messages),
     voice: envInt(`KALKI_${p}_DAILY_VOICE`, d.voice),
     tokens: envInt(`KALKI_${p}_DAILY_TOKENS`, d.tokens),
+    costMicroUsd: envInt(`KALKI_${p}_DAILY_COST_MICRO_USD`, d.costMicroUsd),
   };
 }
 

@@ -20,13 +20,14 @@ export interface PlanLimits {
   messages: number;
   voice: number;
   tokens: number;
+  costMicroUsd: number;
 }
 
 /** Daily cloud limits. Each can be overridden per plan with env vars (see lib/plans.ts). */
 export const DEFAULT_LIMITS: Record<Plan, PlanLimits> = {
-  free: { messages: 40, voice: 20, tokens: 100_000 },
-  pro: { messages: 400, voice: 200, tokens: 1_000_000 },
-  ultra: { messages: 1_500, voice: 800, tokens: 4_000_000 },
+  free: { messages: 30, voice: 15, tokens: 60_000, costMicroUsd: 7_500 },
+  pro: { messages: 250, voice: 100, tokens: 600_000, costMicroUsd: 150_000 },
+  ultra: { messages: 800, voice: 350, tokens: 2_000_000, costMicroUsd: 450_000 },
 };
 
 export type Currency = "INR" | "USD";
@@ -82,19 +83,19 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     features: [
       "Notch, Bolt, music control, timers, screen time and Shield",
       "Offline voice commands in English, Hinglish and Hindi",
-      "40 AI messages and 20 voice turns a day",
+      "30 AI messages and 15 voice turns a day",
       "Screen understanding, research and sync within those limits",
       "The Campfire Night scene and 3 dark palettes, including Rose Quartz",
-      "KALKI's signature neural voice",
+      "Local speech with Piper or Windows voices",
     ],
   },
   pro: {
     name: "Pro",
     tagline: "For everyday use.",
     features: [
-      "400 AI messages and 200 voice turns a day, ten times Free",
-      "1 million AI tokens a day for long chats and research",
-      "Every premium neural voice",
+      "250 AI messages and 100 voice turns a day",
+      "600,000 AI tokens a day for long chats and research",
+      "Hosted English voice",
       "Up to 3 pets: Bolt, Cat and Dog",
       "8 palettes and 5 live scenes, including Pookie Pink and Midnight Rain",
       "Everything in Free",
@@ -104,8 +105,8 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     name: "Ultra",
     tagline: "For people who live in KALKI all day.",
     features: [
-      "1,500 AI messages and 800 voice turns a day",
-      "4 million AI tokens a day",
+      "800 AI messages and 350 voice turns a day",
+      "2 million AI tokens a day",
       "All 6 pets: adds Fox, Bunny and Panda",
       "All 13 palettes and all 12 live scenes",
       "Everything in Pro",
@@ -124,7 +125,7 @@ export interface Billing {
   status: BillingStatus;
   /** Paid through this time (ms since epoch). */
   until: number;
-  provider: "razorpay" | "manual";
+  provider: "razorpay" | "manual" | "trial";
   subscriptionId: string;
   /** Time of the newest event applied (ms), so an older, replayed or out-of-order event can't win. */
   eventAt: number;
@@ -151,7 +152,7 @@ export interface SubscriptionSummary {
   plan: PaidPlan;
   period: Period;
   status: BillingStatus;
-  provider: "razorpay" | "manual";
+  provider: "razorpay" | "manual" | "trial";
   subscriptionId: string;
   until: number;
   startedAt: number | null;
@@ -169,6 +170,52 @@ export interface SubscriptionSummary {
 /** A failed renewal keeps the plan this long past the paid-through time while the card is retried. */
 export const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 
+/** Length of the automatic one-time Ultra trial for new or un-claimed free accounts. */
+export const TRIAL_DAYS = 3;
+export const TRIAL_DURATION_MS = TRIAL_DAYS * 24 * 60 * 60 * 1000;
+
+export const isTrial = (b: Billing | null | undefined): boolean => b?.provider === "trial";
+
+/**
+ * First 100 paid subscribers unlock Founders Circle + a 1-on-1 online meet with founder Maher Bhatt.
+ */
+export const FOUNDERS_CLUB_LIMIT = 100;
+
+export function sanitizeMeetUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.length > 300) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isEligibleForAutoTrial(opts: {
+  billing: Billing | null;
+  hasTrialRow: boolean;
+  hasPaidEvent: boolean;
+}): boolean {
+  return opts.billing === null && !opts.hasTrialRow && !opts.hasPaidEvent;
+}
+
+/** Billing record for a one-time 3-day Ultra trial (ends automatically, no auto-charge or grace). */
+export function trialBilling(now = Date.now()): Billing {
+  return {
+    plan: "ultra",
+    period: "monthly",
+    status: "cancelled",
+    until: now + TRIAL_DURATION_MS,
+    provider: "trial",
+    subscriptionId: "",
+    eventAt: now,
+    startedAt: now,
+  };
+}
+
 const STATUSES = new Set<BillingStatus>(["active", "pending", "cancelled", "halted"]);
 
 /** Accept only a well-formed record; anything else is "no paid plan". */
@@ -177,7 +224,7 @@ export function cleanBilling(value: unknown): Billing | null {
   const v = value as Record<string, unknown>;
   if (!isPaidPlan(v.plan) || !isPeriod(v.period) || !STATUSES.has(v.status as BillingStatus)) return null;
   if (typeof v.until !== "number" || !Number.isFinite(v.until)) return null;
-  if (v.provider !== "razorpay" && v.provider !== "manual") return null;
+  if (v.provider !== "razorpay" && v.provider !== "manual" && v.provider !== "trial") return null;
   const out: Billing = {
     plan: v.plan,
     period: v.period,

@@ -158,7 +158,7 @@ def run_headless_setup() -> int:
         "OWNER_STATE": os.environ.get("KALKI_OWNER_STATE", ""),
         "OWNER_COUNTRY": os.environ.get("KALKI_OWNER_COUNTRY", ""),
         "PERSONALITY_SPICE": "professional",
-        "TTS_PROVIDER": "edge",
+        "TTS_PROVIDER": "piper",
         "TTS_VOICE": "en-US-AndrewMultilingualNeural",
         "TTS_RATE": "+0%",
         "TTS_PITCH": "+0Hz",

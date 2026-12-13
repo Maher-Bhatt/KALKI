@@ -7,7 +7,7 @@ MSI/EXE listing guide are noted next to each field; everything below is within t
 KALKI · AI Assistant
 
 ## Short description (under 270 characters; shown in search results)
-A personal AI assistant that lives on your Windows PC. Talk to it like a person: it plans your day, plays your music, opens your apps and keeps you safe with Windows Defender. Free and open source.
+A personal AI assistant that lives on your Windows PC. Talk to it like a person: it plans your day, plays your music, opens your apps and keeps you safe with Windows Defender. Free and source-available.
 
 ## Description (under 10,000 characters)
 KALKI is a personal AI assistant for Windows. Talk to it or type, and it helps with your day: answers questions, plans your schedule, sets reminders, plays music, opens apps and keeps an eye on your PC's security. It always asks before doing anything important.
@@ -69,7 +69,7 @@ Asks before sending, deleting or running anything
 Google Calendar, Gmail, Telegram and GitHub connections
 A desktop companion pet that shows when KALKI needs you
 Light and dark themes
-Free and open source
+Free and source-available
 
 ## Search terms (up to 7; 30 characters each to satisfy both Microsoft limits; 21 words total)
 AI assistant

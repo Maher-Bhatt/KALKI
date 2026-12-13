@@ -11,7 +11,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { join, resolve } from 'node:path'
-import { Sidecar, type SidecarState } from './sidecar'
+import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, Sidecar, type SidecarState } from './sidecar'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setRageCancelEscape, setTalkKey, startHotkey, stopHotkey, watchScreenGuideTarget } from './hotkey'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
@@ -27,6 +27,7 @@ import { clearClipHistory, clipHistory, copyClip, startClipHistory, stopClipHist
 import { filterOwnedThreads, initSync, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, dismissWhatsNew, initUpdater, installDownloadedUpdate, updateState } from './updater'
 import { clearCrashLogs, diagnosticsState, initCrashReporting, openCrashFolder, recordCrash } from './crash'
+import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
 import { captureBugScreenshot, getBugDashboard, submitBugReport } from './bugs'
 import { LockController } from './lockController'
 import type { GuardReason, RageState } from './rageLockLogic'
@@ -36,6 +37,7 @@ import { planReminderOnAccount } from './planReminder'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { sceneFor, shouldPlay } from './appScene'
+import { computeHitPollMs, shouldCreateNotchWindow, shouldKeepPetWindow, shouldPollFullscreen } from './overlayLifecycle'
 
 type Win = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
 
@@ -48,6 +50,7 @@ let draggingPet = false
 let voicePhase = 'idle'
 let activeThreadId = ''
 const chats = new Map<string, AbortController>()
+const voiceTurns = new Map<string, AbortController>()
 const startedHidden = process.argv.includes('--hidden')
 
 const NOTCH = { width: 580, height: 440 }
@@ -214,7 +217,7 @@ if (!app.requestSingleInstanceLock()) {
       void handleDeepLink(link)
       windows.auth?.show()
       windows.auth?.focus()
-    } else showForAccount()
+    } else showMain()
   })
   app.whenReady().then(boot)
 }
@@ -314,6 +317,32 @@ function windowOf(contents: WebContents): Win | null {
   return null
 }
 
+let pointerDestroyTimer: ReturnType<typeof setTimeout> | null = null
+let petIdleDestroyTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearPetIdleDestroy(): void {
+  if (petIdleDestroyTimer) {
+    clearTimeout(petIdleDestroyTimer)
+    petIdleDestroyTimer = null
+  }
+}
+
+function destroyOverlay(kind: 'notch' | 'pet' | 'pointer' | 'glitch'): void {
+  const win = windows[kind]
+  if (win && !win.isDestroyed()) {
+    try {
+      win.removeAllListeners('close')
+      win.destroy()
+    } catch { /* noop */ }
+  }
+  delete windows[kind]
+  if (kind !== 'pointer') {
+    hitState[kind].rects = []
+    hitState[kind].catching = false
+    hitState[kind].locked = false
+  }
+}
+
 // ── Main window ──────────────────────────────────────────────────────────────
 
 /** Windows 11 (build 22000+) has the acrylic backdrop; elsewhere the window is solid. */
@@ -405,6 +434,7 @@ function runTour(): void {
 }
 
 function showMain(route?: string): void {
+  reportDesktopActive()
   const created = !windows.main || windows.main.isDestroyed()
   if (created) windows.main = createMain()
   const win = windows.main!
@@ -541,7 +571,7 @@ function createPet(): BrowserWindow {
   lockDown(win)
   win.once('ready-to-show', () => {
     const p = prefs()
-    if ((p.petVisible && !p.petDocked) || !p.onboarded) win.showInactive()
+    if (((p.petVisible && !p.petDocked) || !p.onboarded) && p.companionVisibility !== 'hidden') win.showInactive()
   })
   win.on('blur', () => { if (prefs().onboarded) win.setFocusable(false) })
   win.on('closed', () => { delete windows.pet })
@@ -647,7 +677,7 @@ let lastRageState: RageState = {
 }
 
 const lockController = new LockController({
-  getPrefs: prefs,
+  getPrefs: () => ({ ...prefs(), rageLockEnabled: prefs().labsEnabled && prefs().rageLockEnabled }),
   isSystemLocked: () => {
     try { return powerMonitor.getSystemIdleState(1) === 'locked' } catch { return false }
   },
@@ -693,6 +723,10 @@ function handleGuideEvent(raw: Record<string, unknown>): void {
     clearTimeout(pointerHideTimer)
     pointerHideTimer = null
   }
+  if (pointerDestroyTimer) {
+    clearTimeout(pointerDestroyTimer)
+    pointerDestroyTimer = null
+  }
   const active = Boolean(raw.active)
   const petBounds = windows.pet && !windows.pet.isDestroyed() ? windows.pet.getBounds() : null
   const stopGuide = (): void => { void sidecar.request('POST', '/api/guide/stop') }
@@ -710,6 +744,9 @@ function handleGuideEvent(raw: Record<string, unknown>): void {
       pointerHideTimer = setTimeout(() => {
         if (!latestGuideState.active) windows.pointer?.hide()
       }, 420)
+      pointerDestroyTimer = setTimeout(() => {
+        if (!latestGuideState.active) destroyOverlay('pointer')
+      }, 5000)
     }
     return
   }
@@ -804,18 +841,25 @@ function dockPet(): void {
 }
 
 function undockPet(): void {
+  clearPetIdleDestroy()
   lockController.recordNonTap()
-  const pet = windows.pet
   dragLockUntil = 0
   hitState.pet.locked = false
   hitState.pet.catching = false
   applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
+  const pet = windows.pet
   if (!pet || pet.isDestroyed()) return
   const n = notchBounds()
   placePet(pet, Math.round(n.x + (n.width - PET.width) / 2), n.y + 42 - (PET.height - PET_FIGURE))
   pet.showInactive()
   pet.moveTop()
-  pet.webContents.send('pet:undocked')
+  if (pet.webContents.isLoadingMainFrame()) {
+    pet.once('ready-to-show', () => {
+      if (!pet.isDestroyed()) pet.webContents.send('pet:undocked')
+    })
+  } else {
+    pet.webContents.send('pet:undocked')
+  }
 }
 
 /** Ends the cursor-following drag in progress, if any (drops the pet where it is). */
@@ -919,7 +963,8 @@ function refreshTray(): void {
     { label: 'Sign out', click: () => signOut() },
     quit,
   ] : [
-    { label: 'Sign in to KALKI', click: () => showForAccount() },
+    { label: 'Open KALKI', click: () => showMain() },
+    { label: 'Sign in to KALKI', click: () => showSignIn() },
     { type: 'separator' },
     quit,
   ]))
@@ -929,7 +974,7 @@ function createTray(): void {
   const icon = iconPath()
   tray = new Tray(icon ? nativeImage.createFromPath(icon) : nativeImage.createEmpty())
   tray.setToolTip('KALKI')
-  tray.on('click', () => showForAccount())
+  tray.on('click', () => showMain())
   refreshTray()
 }
 
@@ -978,8 +1023,10 @@ function watchFullscreen(): void {
   const played = new Map<string, number>()
   let lastSceneKey = ''
   setInterval(() => {
+    const p = prefs()
+    if (!shouldPollFullscreen(p, fullscreenAside)) return
     // The app in front picks the notch's scene; the same app again within a few minutes doesn't replay.
-    if (prefs().appScenes !== false && !fullscreenAside && prefs().onboarded) {
+    if (p.appScenes !== false && !fullscreenAside && p.onboarded && p.notchMode !== 'off') {
       const fg = foregroundApp()
       const scene = fg ? sceneFor(fg.exe, fg.title) : null
       const key = scene ? `${scene.kind}:${scene.name}` : ''
@@ -991,7 +1038,7 @@ function watchFullscreen(): void {
         }
       }
     }
-    const want = prefs().hideInFullscreen !== false && isRealFullscreen({
+    const want = p.hideInFullscreen !== false && isRealFullscreen({
       busy: otherAppFullscreen(),
       exe: foregroundApp()?.exe,
       geometry: foregroundGeometry(),
@@ -1012,7 +1059,7 @@ function watchFullscreen(): void {
 }
 
 function applyPrefs(p: Prefs): void {
-  if (!p.rageLockEnabled || !p.rageLockConsentAt) {
+  if (!p.labsEnabled || !p.rageLockEnabled || !p.rageLockConsentAt) {
     const cur = lockController.state()
     if (!cur.preview && (cur.phase === 'countdown' || cur.phase === 'locking')) {
       lockController.cancel('Rage lock disabled')
@@ -1024,8 +1071,13 @@ function applyPrefs(p: Prefs): void {
   setTalkKey(p.talkKey)
   sidecar.setWakeListener(Boolean(p.wakeWordEnabled))
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
-  const notch = windows.notch
   const asideForFullscreen = fullscreenAside && p.onboarded
+  if (!shouldCreateNotchWindow(p)) {
+    destroyOverlay('notch')
+  } else if (inApp && (!windows.notch || windows.notch.isDestroyed())) {
+    windows.notch = createNotch()
+  }
+  const notch = windows.notch
   if (notch && !notch.isDestroyed()) {
     const bounds = notch.getBounds()
     const target = notchBounds()
@@ -1033,15 +1085,25 @@ function applyPrefs(p: Prefs): void {
       notch.setBounds(target)
     }
     notch.setContentProtection(Boolean(p.notchContentProtected))
-    if (p.notchMode === 'off' || asideForFullscreen) notch.hide()
+    if (asideForFullscreen) notch.hide()
     else if (!notch.isVisible()) notch.showInactive()
+  }
+  const wantPet = shouldKeepPetWindow(p, inApp)
+  if (wantPet) {
+    clearPetIdleDestroy()
+    if (!windows.pet || windows.pet.isDestroyed()) windows.pet = createPet()
+  } else if (!asideForFullscreen && windows.pet && !windows.pet.isDestroyed() && !petIdleDestroyTimer) {
+    petIdleDestroyTimer = setTimeout(() => {
+      petIdleDestroyTimer = null
+      if (!shouldKeepPetWindow(prefs(), inApp)) destroyOverlay('pet')
+    }, 5000)
   }
   const pet = windows.pet
   if (pet && !pet.isDestroyed()) {
     pet.setContentProtection(Boolean(p.notchContentProtected))
     if (asideForFullscreen && !draggingPet) {
       pet.hide()
-    } else if ((p.petVisible && p.companionVisibility !== 'hidden' && !p.petDocked) || !p.onboarded) {
+    } else if (wantPet) {
       pet.showInactive()
     } else {
       pet.hide()
@@ -1079,7 +1141,17 @@ function registerIpc(): void {
         if (isForeignThread(payload.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
       }
     }
-    const res = await sidecar.request(method, requestPath, body)
+    const localTurn = method === 'POST' && (pathOnly === '/api/chat' || pathOnly === '/api/voice/transcribe')
+    const turnBody = body && typeof body === 'object' ? body as Record<string, unknown> : {}
+    const payload = localTurn ? { ...turnBody, localOnly: turnBody.localOnly === true || accountState().phase !== 'signedIn' } : body
+    const res = await sidecar.request(method, requestPath, payload)
+    if (localTurn) {
+      const turn = res.data as { ok?: boolean; source?: string } | null
+      if (pathOnly === '/api/chat' && res.ok) reportTurn(turnBody.voiceMode ? 'voice' : 'chat', turn?.source)
+      if (pathOnly === '/api/voice/transcribe' && (!res.ok || !turn?.ok)) {
+        void reportUsage({ event: 'command_failed', category: 'voice', errorCode: 'stt_failed' })
+      }
+    }
     if (method === 'POST' && res.ok) {
       if (pathOnly === '/api/alerts/ack' || pathOnly === '/api/alerts/dismiss' || pathOnly === '/api/alerts/clear') {
         broadcast('kalki:event', { type: 'alerts_changed', ts: Date.now() })
@@ -1121,6 +1193,7 @@ function registerIpc(): void {
     if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || chats.has(id)) return false
     if (body && typeof body === 'object' && typeof (body as { threadId?: unknown }).threadId === 'string') {
       const tid = ((body as { threadId: string }).threadId).trim().slice(0, 64)
+      if (isForeignThread(tid)) return false
       if (tid) {
         activeThreadId = tid
         broadcast('kalki:activeThread', activeThreadId)
@@ -1129,11 +1202,27 @@ function registerIpc(): void {
     const controller = new AbortController()
     chats.set(id, controller)
     const sender = event.sender
-    sidecar.stream(body, (payload) => {
+    const frame = (payload: Record<string, unknown>): void => {
+      if (payload.done === true) reportTurn('chat', payload.source)
       if (!sender.isDestroyed()) sender.send('kalki:chat:frame', { id, payload })
-    }, controller.signal)
+    }
+    const request = async (): Promise<void> => {
+      const localOnly = accountState().phase !== 'signedIn'
+      const payload = { ...(body && typeof body === 'object' ? body : {}), localOnly }
+      try {
+        await sidecar.stream(payload, frame, controller.signal)
+      } catch (error) {
+        if (!localOnly || !(error instanceof CloudSignInRequired) || controller.signal.aborted) throw error
+        if (!(await waitForCloudSignIn(controller.signal))) throw error
+        await sidecar.stream({ ...payload, localOnly: false }, frame, controller.signal)
+      }
+    }
+    void request()
       .then(() => { if (!sender.isDestroyed()) sender.send('kalki:chat:end', { id }) })
       .catch((error: Error) => {
+        if (!controller.signal.aborted && !(error instanceof CloudSignInRequired)) {
+          void reportUsage({ event: 'command_failed', category: 'chat', errorCode: 'turn_failed' })
+        }
         if (sender.isDestroyed()) return
         sender.send('kalki:chat:end', controller.signal.aborted ? { id, stopped: true } : { id, error: error.message })
       })
@@ -1147,7 +1236,6 @@ function registerIpc(): void {
     return true
   })
 
-  const voiceTurns = new Map<string, AbortController>()
   ipcMain.handle('kalki:voice:ask', async (event, id: unknown, body: unknown) => {
     if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || voiceTurns.has(id)) {
       return { ok: false, reply: '', error: 'invalid voice turn' }
@@ -1158,9 +1246,20 @@ function registerIpc(): void {
     try {
       const payload = (body && typeof body === 'object' ? { ...(body as Record<string, unknown>) } : {}) as Record<string, unknown>
       if (!payload.threadId && activeThreadId) payload.threadId = activeThreadId
-      return await sidecar.voiceTurn(payload, (token) => {
+      if (isForeignThread(payload.threadId)) return { ok: false, reply: '', error: 'Not your conversation.' }
+      const localOnly = accountState().phase !== 'signedIn'
+      const onToken = (token: string): void => {
         if (!sender.isDestroyed()) sender.send('kalki:voice:token', { id, token })
-      }, controller.signal)
+      }
+      let result = await sidecar.voiceTurn({ ...payload, localOnly }, onToken, controller.signal)
+      if (localOnly && result.code === CLOUD_SIGN_IN_REQUIRED && !controller.signal.aborted && await waitForCloudSignIn(controller.signal)) {
+        result = await sidecar.voiceTurn({ ...payload, localOnly: false }, onToken, controller.signal)
+      }
+      if (result.ok && result.reply) reportTurn('voice', result.source)
+      else if (!controller.signal.aborted && result.code !== CLOUD_SIGN_IN_REQUIRED) {
+        void reportUsage({ event: 'command_failed', category: 'voice', errorCode: 'turn_failed' })
+      }
+      return result
     } finally {
       voiceTurns.delete(id)
     }
@@ -1173,7 +1272,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('kalki:voice:speak', async (_e, text: unknown) => {
     if (typeof text !== 'string' || !text.trim()) return null
-    const buf = await sidecar.speakBytes(text)
+    const buf = await sidecar.speakBytes(text, accountState().phase !== 'signedIn')
     return buf ? new Uint8Array(buf) : null
   })
   ipcMain.handle('kalki:voice:diag', () => ({
@@ -1213,8 +1312,13 @@ function registerIpc(): void {
 
   // Preferences.
   ipcMain.handle('kalki:prefs', () => ({ ...prefs(), hotkeyAvailable: hotkeyAvailable(), ...(shortcutWarning ? { shortcutWarning } : {}) }))
-  ipcMain.handle('kalki:prefs:set', (_e, patch: unknown) => {
+  ipcMain.handle('kalki:prefs:set', async (_e, patch: unknown) => {
     const rawPatch = patch && typeof patch === 'object' ? { ...(patch as Record<string, unknown>) } : {}
+    delete rawPatch.usageTelemetryMarks
+    if (rawPatch.cloudSync === true && accountState().phase !== 'signedIn') {
+      const prompt = new AbortController()
+      if (!(await waitForCloudSignIn(prompt.signal))) delete rawPatch.cloudSync
+    }
     // Palettes are a Pro/Ultra benefit: the plan comes from the server, never from the page.
     if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
     if ('scene' in rawPatch && !sceneAllowed(rawPatch.scene, currentPlan())) delete rawPatch.scene
@@ -1232,13 +1336,18 @@ function registerIpc(): void {
       rawPatch.pets = applyPetsPatch(roster, roster, undefined, cur.activePet, currentPlan()).pets
     }
     const next = updatePrefs(rawPatch)
+    if (rawPatch.usageTelemetry === true) {
+      reportDesktopActive()
+      if (next.talkKey && next.onboarded) void reportUsage({ event: 'talk_key_set' })
+    }
+    if ('talkKey' in rawPatch && next.talkKey) void reportUsage({ event: 'talk_key_set' })
     const pet = windows.pet
     if (pet && !pet.isDestroyed()) {
       if (typeof rawPatch.companionCorner === 'string' && rawPatch.companionCorner !== 'custom') {
         const pos = cornerPosition(next.companionCorner)
         placePet(pet, pos.x, pos.y)
       }
-      if ((next.petVisible && next.companionVisibility !== 'hidden' && !next.petDocked) || !next.onboarded) {
+      if (next.petVisible && next.companionVisibility !== 'hidden' && !next.petDocked) {
         pet.showInactive()
       } else {
         pet.hide()
@@ -1250,7 +1359,7 @@ function registerIpc(): void {
       else stopSync()
     }
     if (typeof rawPatch.clipboardHistory === 'boolean') {
-      if (next.clipboardHistory && inApp) startClipHistory(clipChanged)
+      if (next.clipboardHistory && accountState().phase === 'signedIn') startClipHistory(clipChanged)
       else { stopClipHistory(); clipChanged() }
     }
     if (sidecar.state.phase === 'ready' && ('inputDeviceId' in rawPatch || 'outputDeviceId' in rawPatch || 'cinemaQuietEnabled' in rawPatch)) {
@@ -1352,7 +1461,7 @@ function registerIpc(): void {
     if (pet) petMenu().popup({ window: pet })
   })
   ipcMain.handle('pet:rageTap', () => lockController.tap())
-  ipcMain.handle('pet:ragePreview', () => lockController.startPreview())
+  ipcMain.handle('pet:ragePreview', () => prefs().labsEnabled ? lockController.startPreview() : { started: false })
   ipcMain.handle('pet:rageCancel', (_e, reason: unknown) => {
     const msg = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 80) : 'Cancelled by user'
     return lockController.cancel(msg)
@@ -1395,9 +1504,8 @@ function registerIpc(): void {
   ipcMain.on('pet:onboarded', () => {
     void syncProfileFromLocal(true)
     applyPrefs(updatePrefs({ onboarded: true }))
+    if (prefs().talkKey) void reportUsage({ event: 'talk_key_set' })
     windows.pet?.setFocusable(false)
-    // Right after onboarding, once: a short tour of the real notch, Bolt and the talk key.
-    if (!prefs().tourDone) setTimeout(runTour, 1500)
   })
   ipcMain.handle('kalki:tour:start', () => { runTour(); return true })
   // The app tour (renderer/components/AppTour.tsx) puts each step's line in the notch pill.
@@ -1445,7 +1553,10 @@ function registerIpc(): void {
   ipcMain.handle('kalki:guide:autoRun', (_e, enabled: unknown) => {
     return sidecar.request('POST', '/api/guide/auto_run', { enabled: Boolean(enabled) })
   })
-  ipcMain.on('kalki:auth:close', () => { quitting = true; app.quit() })
+  ipcMain.on('kalki:auth:close', () => {
+    if (accountState().phase === 'waiting') cancelSignIn()
+    windows.auth?.close()
+  })
   ipcMain.on('kalki:auth:minimize', () => windows.auth?.minimize())
 
   // Voice: the notch page runs the microphone and playback; everyone else hears about it.
@@ -1534,11 +1645,15 @@ function watchOverlayHits(): void {
   // path that toggled click-through directly) a notch or pet stayed click-through until KALKI
   // was restarted. Re-apply the real state every 2 s and on wake; the next tick re-measures.
   const reassert = (): void => {
-    bump()
+    let anyVisible = false
     for (const kind of kinds) {
       const win = windows[kind]
-      if (win && !win.isDestroyed() && win.isVisible()) win.setIgnoreMouseEvents(!hitState[kind].catching, { forward: true })
+      if (win && !win.isDestroyed() && win.isVisible()) {
+        anyVisible = true
+        win.setIgnoreMouseEvents(!hitState[kind].catching, { forward: true })
+      }
     }
+    if (anyVisible) bump()
   }
   setInterval(reassert, 2000).unref()
   powerMonitor.on('resume', reassert)
@@ -1547,7 +1662,12 @@ function watchOverlayHits(): void {
   let lastSig = ''
   let lastPoll = 0
   setInterval(() => {
-    const interval = prefs().lowEndMode ? 100 : 40
+    const hasVisibleOverlay = kinds.some((k) => {
+      const w = windows[k]
+      return Boolean(w && !w.isDestroyed() && w.isVisible())
+    })
+    const anyCatching = kinds.some((k) => hitState[k].catching || hitState[k].locked)
+    const interval = computeHitPollMs(Boolean(prefs().lowEndMode), hasVisibleOverlay, anyCatching)
     const now = Date.now()
     if (now - lastPoll < interval - 5) return
     lastPoll = now
@@ -1555,6 +1675,7 @@ function watchOverlayHits(): void {
       hitState.pet.locked = false
       dragLockUntil = 0
     }
+    if (!hasVisibleOverlay) return
     let sig = ''
     const rects: unknown[] = []
     for (const kind of kinds) {
@@ -1579,11 +1700,16 @@ function watchOverlayHits(): void {
 }
 
 function watchIdle(): void {
-  // How long since the user last touched the keyboard or mouse: the pet naps when you're away.
-  setInterval(() => broadcast('kalki:idle', powerMonitor.getSystemIdleTime()), 5000)
+  // How long since the user last touched the keyboard or mouse: only query when a consumer is visible.
+  setInterval(() => {
+    const petVisible = Boolean(windows.pet && !windows.pet.isDestroyed() && windows.pet.isVisible())
+    if (!petVisible && isMainHidden()) return
+    broadcast('kalki:idle', powerMonitor.getSystemIdleTime())
+  }, 5000)
 }
 
 async function boot(): Promise<void> {
+  reportDesktopActive()
   restoreFocusDndSync()
   app.setAppUserModelId('xyz.getkalki.desktop')
   allowMicrophone()
@@ -1644,6 +1770,7 @@ async function boot(): Promise<void> {
   onAccountChange(onAccount)
   onAccountChange(planReminderOnAccount)
   void sidecar.start()
+  enterApp()
   // Started by the sign-in link itself: restore the saved account first, so its slower
   // network check can't overwrite the sign-in the link is finishing.
   const coldLink = deepLinkIn(process.argv)
@@ -1677,8 +1804,7 @@ async function boot(): Promise<void> {
 }
 
 // ── Account gate ─────────────────────────────────────────────────────────────
-// Signed out: only the small sign-in window. Signed in: the app. A returning account
-// restores its profile and skips setup; a new one starts the pet's first-run setup.
+// The local workspace opens for everyone. The account window is used on demand.
 
 let inApp = false
 
@@ -1695,13 +1821,37 @@ function createAuth(): BrowserWindow {
   return win
 }
 
-function showForAccount(): void {
-  if (accountState().phase === 'signedIn') showMain()
-  else {
-    if (!windows.auth || windows.auth.isDestroyed()) windows.auth = createAuth()
-    windows.auth.show()
-    windows.auth.focus()
+function showSignIn(): BrowserWindow {
+  const win = windows.auth && !windows.auth.isDestroyed() ? windows.auth : createAuth()
+  windows.auth = win
+  win.show()
+  win.focus()
+  return win
+}
+
+async function waitForCloudSignIn(signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return false
+  if (accountState().phase !== 'signedIn') {
+    const win = showSignIn()
+    const signedIn = await new Promise<boolean>((resolve) => {
+      const finish = (): void => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        win.removeListener('closed', finish)
+        unsubscribe()
+        resolve(!signal.aborted && accountState().phase === 'signedIn')
+      }
+      const unsubscribe = onAccountChange((state) => {
+        if (state.phase === 'signedIn' || (state.phase === 'signedOut' && !state.error)) finish()
+      })
+      const timer = setTimeout(finish, 10 * 60_000)
+      signal.addEventListener('abort', finish, { once: true })
+      win.once('closed', finish)
+    })
+    if (!signedIn) return false
   }
+  if (signal.aborted || !(await pushCloudSession())) return false
+  return !signal.aborted && accountState().phase === 'signedIn'
 }
 
 function clipChanged(): void {
@@ -1710,9 +1860,15 @@ function clipChanged(): void {
 
 function leaveApp(): void {
   inApp = false
+  clearPetIdleDestroy()
+  if (pointerHideTimer) { clearTimeout(pointerHideTimer); pointerHideTimer = null }
+  if (pointerDestroyTimer) { clearTimeout(pointerDestroyTimer); pointerDestroyTimer = null }
   lockController.dispose()
   for (const controller of chats.values()) controller.abort()
   chats.clear()
+  for (const controller of voiceTurns.values()) controller.abort()
+  voiceTurns.clear()
+  activeThreadId = ''
   stopSync()
   stopClipHistory() // the next account must not see this one's copies
   clearShelf()
@@ -1727,26 +1883,25 @@ function leaveApp(): void {
   }
 }
 
-function enterApp(user: User): void {
+function enterApp(user?: User, keepSetupOpen = false): void {
   inApp = true
-  const p = user.profile
-  if (p.onboarded) {
+  const p = user?.profile
+  if (user && p?.onboarded) {
     // Returning account: no setup again, and its choices come back on this PC.
-    applyPrefs(updatePrefs({ onboarded: true, ...(p.talkKey ? { talkKey: p.talkKey } : {}) }))
+    if (!keepSetupOpen) applyPrefs(updatePrefs({ onboarded: true, ...(p.talkKey ? { talkKey: p.talkKey } : {}) }))
     void restoreLocalSettings(user)
-  } else {
-    // New account: the pet introduces itself and sets things up.
-    updatePrefs({ onboarded: false, petDocked: false, petVisible: true })
   }
-  windows.notch = createNotch()
-  windows.pet = createPet()
-  windows.main = createMain()
+  if (shouldCreateNotchWindow(prefs()) && (!windows.notch || windows.notch.isDestroyed())) windows.notch = createNotch()
+  if (!windows.main || windows.main.isDestroyed()) windows.main = createMain()
   applyPrefs(prefs())
-  startSync()
-  if (prefs().clipboardHistory !== false) startClipHistory(clipChanged)
+  if (user) {
+    startSync()
+    if (prefs().clipboardHistory !== false) startClipHistory(clipChanged)
+  }
 }
 
 let lastPlan = ''
+let activeAccountId = ''
 
 /** The signed-in account's plan as the server reported it; Free when signed out or unknown. */
 function currentPlan(): Plan {
@@ -1759,17 +1914,31 @@ function onAccount(state: AccountState): void {
   refreshTray()
   void pushCloudSession()
   if (state.phase === 'signedIn') {
+    const keepSetupOpen = Boolean(windows.auth && !prefs().onboarded)
     windows.auth?.close()
     const plan = normalizePlan(state.user.profile.plan)
-    if (!inApp) enterApp(state.user)
-    else if (plan !== lastPlan) {
+    if (activeAccountId !== state.user.id) {
+      if (activeAccountId) leaveApp()
+      activeAccountId = state.user.id
+      enterApp(state.user, keepSetupOpen)
+    }
+    if (plan !== lastPlan) {
       // A plan bought or cancelled on the website: the local service gates features on it too.
-      void serviceReady(5000).then(async (ok) => { if (ok) await sidecar.request('POST', '/api/settings/save', { ACCOUNT_PLAN: plan }) })
+      void serviceReady().then(async (ok) => {
+        if (ok && activeAccountId === state.user.id && currentPlan() === plan) {
+          await sidecar.request('POST', '/api/settings/save', { ACCOUNT_PLAN: plan })
+        }
+      })
     }
     lastPlan = plan
   } else if (state.phase === 'signedOut') {
-    if (inApp) leaveApp()
-    showForAccount()
+    if (activeAccountId) {
+      activeAccountId = ''
+      lastPlan = ''
+      if (inApp) leaveApp()
+      enterApp()
+      void serviceReady(5000).then(async (ok) => { if (ok && accountState().phase !== 'signedIn') await sidecar.request('POST', '/api/settings/save', { ACCOUNT_PLAN: 'free' }) })
+    }
   }
 }
 
@@ -1780,15 +1949,16 @@ async function serviceReady(ms = 45_000): Promise<boolean> {
 }
 
 /** Share the signed-in account URL + token in memory with the sidecar for KALKI Cloud AI. */
-async function pushCloudSession(): Promise<void> {
-  if (sidecar.state.phase !== 'ready') return
+async function pushCloudSession(): Promise<boolean> {
+  if (sidecar.state.phase !== 'ready') return false
   const creds = cloudCredentials()
-  await sidecar.request('POST', '/api/cloud/session', creds ?? { url: '', token: '' })
+  const result = await sidecar.request('POST', '/api/cloud/session', creds ?? { url: '', token: '' })
+  return result.ok && Boolean(creds)
 }
 
 /** Put the account's saved name, personality, language, plan, and voice into KALKI's local service. */
 async function restoreLocalSettings(user: User): Promise<void> {
-  if (!(await serviceReady())) return
+  if (!(await serviceReady()) || activeAccountId !== user.id) return
   const p = user.profile
   const patch: Record<string, unknown> = { OWNER_NAME: p.name || user.firstName || user.name }
   if (p.persona) Object.assign(patch, { PERSONA: p.persona, ROAST_MODE: p.persona === 'savage' })
@@ -1812,7 +1982,7 @@ async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null>
   if (accountState().phase !== 'signedIn' || !(await serviceReady(5000))) return null
   const r = await sidecar.request('GET', '/api/settings/get')
   const v = ((r.data as { settings?: Record<string, unknown> })?.settings ?? {}) as Record<string, unknown>
-  const persona = ['buddy', 'savage', 'calm'].includes(String(v.PERSONA)) ? String(v.PERSONA) : v.ROAST_MODE ? 'savage' : ''
+  const persona = ['buddy', 'savage', 'calm'].includes(String(v.PERSONA)) ? String(v.PERSONA) : 'buddy'
   const patch: Record<string, unknown> = {
     name: String(v.OWNER_NAME ?? '').replace(/^YourName$/, ''),
     persona,
@@ -1839,6 +2009,7 @@ app.on('before-quit', () => {
   lockController.dispose()
   try { globalShortcut.unregisterAll() } catch { /* noop */ }
   for (const controller of chats.values()) controller.abort()
+  for (const controller of voiceTurns.values()) controller.abort()
   stopSync()
   stopHotkey()
   sidecar.stop()

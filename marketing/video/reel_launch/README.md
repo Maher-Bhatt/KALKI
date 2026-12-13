@@ -22,7 +22,7 @@ keystroke. It is free to post anywhere, with no copyright claims.
 | 0:10 | **Break:** "This is KALKI." The real app swings in, in a Windows 11 window, with a light sweep |
 | 0:12 | **Drop 2:** "Everything you need." Six feature tiles pop in on the half beats |
 | 0:14 | "And if you're rude…" Savage mode roasts "bro you're kinda useless ngl" 💀 |
-| 0:16 | Free. Open source. Your data stays on your PC. Each one ticked on the beat |
+| 0:16 | Free. Source-available. Offline PC commands. Each one ticked on the beat |
 | 0:18 | The logo draws itself, "KALKI · Your AI assistant for Windows · Free · link in bio" |
 
 ## Caption
@@ -31,7 +31,7 @@ keystroke. It is free to post anywhere, with no copyright claims.
 > meet KALKI: a free AI assistant for Windows. it briefs your day, plays your music, opens your
 > apps… and roasts you if you're rude 💀
 >
-> free + open source, link in bio
+> free + source-available, link in bio
 >
 > #ai #aiassistant #windows11 #productivity #techtok #pcsetup #opensource #fyp
 

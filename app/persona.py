@@ -3,8 +3,7 @@
 One setting picks the persona, and the same block goes into every reply: the app, voice,
 Telegram. Users pick it in first-run or Settings and can change it any time.
 
-Older installs only had Savage mode (ROAST_MODE). With no PERSONA saved, ROAST_MODE on
-still means Savage, so nobody's KALKI changes character after an update.
+An explicit saved persona is preserved. Unset or unrecognized choices use Buddy.
 """
 
 import collections
@@ -179,6 +178,11 @@ LANGUAGE_PROFILES: Dict[str, Dict[str, str]] = {
         "instruction": ("Preferred language: natural conversational Japanese (日本語). Match persona energy natively (friendly casual/desu-masu mix for Buddy, "
                         "sharp confident colloquial/tsukkomi edge for Savage — never robotic machine-translated politeness)."),
     },
+    "nl-NL": {
+        "name": "Dutch",
+        "instruction": ("Preferred language: natural everyday Dutch (Nederlands). Use direct, warm conversational phrasing (je/jij) and idiomatic expressions "
+                        "rather than literal English translations."),
+    },
 }
 
 
@@ -202,6 +206,7 @@ def normalize_language_code(raw: Any) -> str:
         ("fr", "fr-FR"),
         ("de", "de-DE"),
         ("ja", "ja-JP"),
+        ("nl", "nl-NL"),
         ("en", "en-IN"),
     ):
         if prefix == fallback[0]:
@@ -222,11 +227,11 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
 def current(cfg: Any) -> str:
-    """The persona in use, falling back to Savage mode from older installs."""
+    """The persona in use, with Buddy as the default."""
     chosen = str(_cfg_get(cfg, "PERSONA", "") or "").strip().lower()
     if chosen in PERSONAS:
         return chosen
-    return "savage" if _bool_attr(cfg, "ROAST_MODE", False) else DEFAULT_PERSONA
+    return DEFAULT_PERSONA
 
 
 def _humor(cfg: Any) -> int:

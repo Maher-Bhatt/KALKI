@@ -147,7 +147,6 @@ class TestMultilingualAndSavageBackend(unittest.TestCase):
 
         # Broken en-IN-PrabhatNeural is never returned or attempted via fallback.
         self.assertNotIn("en-IN-PrabhatNeural", [v["id"] for v in server.VOICE_CATALOG])
-        self.assertNotIn("en-IN-PrabhatNeural", server._edge_fallbacks_for("en-IN-PrabhatNeural", "Hello there"))
 
         # Locale-specific free routing works for Spanish/French/German/Hinglish/Japanese.
         for code, prefix in (

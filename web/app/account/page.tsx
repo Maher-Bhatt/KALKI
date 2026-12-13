@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { currentAccount, longDate, PLAN_NAME, planSentence } from "@/lib/account";
+import { getFounderMember } from "@/lib/billing/founders";
+import { FoundersMeetCard } from "./FoundersMeetCard";
 import { PageTitle, SignInPrompt } from "./SignInPrompt";
 
 export default function AccountOverviewPage() {
@@ -14,6 +16,7 @@ export default function AccountOverviewPage() {
 async function Overview() {
   const a = await currentAccount();
   if (!a) return <SignInPrompt what="your account" />;
+  const founder = await getFounderMember(a.userId);
   return (
     <>
       <PageTitle title={`Hi, ${a.name.split(" ")[0]}`} sub={`${a.email} · member since ${longDate(a.createdAt)}`} />
@@ -30,6 +33,18 @@ async function Overview() {
           </Link>
         </div>
       </section>
+
+      {founder && (
+        <FoundersMeetCard
+          initial={{
+            memberNumber: founder.memberNumber,
+            meetStatus: founder.meetStatus,
+            userNote: founder.userNote,
+            meetUrl: founder.meetUrl,
+            bookingUrl: founder.bookingUrl,
+          }}
+        />
+      )}
 
       <section aria-label="Shortcuts" className="grid gap-4 py-8 sm:grid-cols-2">
         <Shortcut href="/download" title="Get the desktop app" text="KALKI runs on Windows 10 and 11. Sign in there with this account." />

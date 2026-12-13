@@ -1,5 +1,4 @@
-"""KALKI keeps talking: it follows Windows' current speaker or headset, retries the natural
-voice once, and uses the Windows voice instead of going silent (unless that's turned off)."""
+"""KALKI keeps talking: it follows Windows' current speaker or headset, and retries synthesis once."""
 
 import os as _os
 import sys as _sys
@@ -60,24 +59,15 @@ class Output(unittest.TestCase):
 
 
 class Fallback(unittest.TestCase):
-    def speak_with(self, build, fallback_setting=True):
+    def speak_with(self, build):
         with mock.patch.object(server.threading, "Thread", InlineThread), \
                 mock.patch.object(server, "_build_tts_file", side_effect=build), \
-                mock.patch.object(server, "_speak_with_windows_sapi") as sapi, \
-                mock.patch.object(server.time, "sleep"), \
-                mock.patch.object(server.config, "TTS_WINDOWS_FALLBACK", fallback_setting, create=True), \
-                mock.patch.object(server.config, "TTS_VOICE", "en-US-AndrewMultilingualNeural", create=True):
+                mock.patch.object(server.time, "sleep"):
             getattr(server, "_original_speak", server.speak)("hello there")
-        return sapi
 
-    def test_natural_voice_failing_uses_the_windows_voice(self):
-        sapi = self.speak_with(RuntimeError("No audio was received."))
-        sapi.assert_called_once()
-        self.assertEqual(server.STATE["last_tts_provider"], "windows-sapi")
-
-    def test_turning_the_fallback_off_keeps_it_silent(self):
-        sapi = self.speak_with(RuntimeError("No audio was received."), fallback_setting=False)
-        sapi.assert_not_called()
+    def test_synthesis_failure_is_reported(self):
+        self.speak_with(RuntimeError("No local voice is installed."))
+        self.assertIn("No local voice is installed.", server.STATE["last_tts_error"])
 
     def test_one_dropped_request_is_retried(self):
         calls = []

@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { prefs } from './prefs'
+import { reportUsage } from './usageTelemetry'
 import { parseSentryDsn, redactCrashText } from './redact'
 
 export interface DiagnosticsState {
@@ -131,6 +132,7 @@ export function recordCrash(kind: string, err: unknown): void {
     detail: redacted,
   }
   writeLocalReport(payload)
+  void reportUsage({ event: 'crash' })
   void sendToSentry(kind, firstLine, redacted)
 }
 

@@ -51,4 +51,5 @@ publish:
   provider: github
   owner: Maher-Bhatt
   repo: KALKI
-  releaseType: release
+  # The tag workflow adds optional staging metadata and creates a draft after CI passes.
+  releaseType: draft

@@ -138,9 +138,11 @@ function BentoCard({ children, className = '' }: { children: ReactNode; classNam
 function Cards({
   onConnectCalendar,
   onNavigate,
+  labsEnabled,
 }: {
   onConnectCalendar: () => void
   onNavigate: (page: Page) => void
+  labsEnabled: boolean
 }) {
   const status = useStore((s) => s.status)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
@@ -383,7 +385,7 @@ function Cards({
           ))}
         </div>
 
-        <button
+        {labsEnabled && <button
           type="button"
           onClick={() => { play('tick'); onNavigate('system') }}
           className="group flex items-center justify-between text-left text-[11px] text-mut hover:text-text"
@@ -392,7 +394,7 @@ function Cards({
             {status?.osLabel || 'Windows'}{status?.ramTotalGb ? ` · ${status.ramTotalGb} GB` : ''}
           </span>
           <ChevronRight size={12} className="shrink-0 text-faint group-hover:translate-x-0.5 group-hover:text-text" />
-        </button>
+        </button>}
       </BentoCard>
     </div>
   )
@@ -506,7 +508,7 @@ export function Home({
     { label: 'Plan my day', icon: CalendarDays, color: 'text-sea', onClick: () => void send('Plan my day') },
     { label: 'Play music', icon: Music2, color: 'text-sage', onClick: () => void send('Play upbeat music and dance') },
     { label: 'Analyse screen', icon: Search, color: 'text-sea', onClick: () => void send("What's on my screen?") },
-    { label: 'Create routine', icon: Settings, color: 'text-mut', onClick: () => { play('tick'); onNavigate('routines') } },
+    ...(prefs?.labsEnabled ? [{ label: 'Create routine', icon: Settings, color: 'text-mut', onClick: () => { play('tick'); onNavigate('routines') } }] : []),
   ]
 
   return (
@@ -756,7 +758,7 @@ export function Home({
             </div>
 
             {/* 4-Card Bento Telemetry Row */}
-            <Cards onConnectCalendar={onOpenIntegrations} onNavigate={onNavigate} />
+            <Cards onConnectCalendar={onOpenIntegrations} onNavigate={onNavigate} labsEnabled={prefs?.labsEnabled === true} />
 
             {/* Recent Conversations */}
             <section aria-label="Recent conversations" className="pt-1">

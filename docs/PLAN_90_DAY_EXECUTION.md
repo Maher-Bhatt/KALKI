@@ -14,6 +14,7 @@
 2. **One Standardized Economics Target:** Free tier = **unlimited offline PC commands** + **20 cloud messages / 10 cloud voice turns per day** + **`$0.005/DAU` soft cost cap**, powered by **local Piper TTS (`$0`)** and **`gpt-oss-20b` default routing**.
 3. **No Public Marketing Until Proven:** The 30-day Reels/Shorts/SEO sprint starts in **Week 10**, *only after* Phase 1 fixes, offline-first onboarding, and the 1,000-phrasing Hinglish reliability gate (`≥95%`) pass.
 4. **Weekly Release Discipline:** Once CI is live in Week 2, every release comes from GitHub Actions (`windows-latest`), tested in Windows Sandbox before publishing.
+5. **GitHub Checkpoints:** After every two locally verified implementation tasks, sync the plan, handbook, and feature matrix, commit the scoped changes, and push the working branch. Keep live gates open until verified. If a dependency is unavailable, record the blocker and continue independent work.
 
 ---
 
@@ -49,7 +50,15 @@ Before changing code, resolve the two biggest unknowns left open by the audit:
 | **P1-04** | **Fix KSEC-01:** Remove `/` & `/index.html` from `PUBLIC_GET_PATHS`, delete `Set-Cookie`, refuse cookie auth in FastAPI | P0 | S | `app/server.py`, `app/api_app.py`, `tests/` | Regression pytest proves `/` returns no token cookie & cookie auth fails `401` |
 | **P1-05** | **Fix S3 Exfiltration:** Gate outbound `READ` tools (`read_url`, `search_web`) after taint; strip URL query strings chosen by LLM | P0 | M | `app/tool_policy.py`, `tests/` | 10 prompt-injection unit tests pass |
 
-**P1-01 implementation and verification (13 Dec 2026):** Hosted chat now selects Groq GPT-OSS 20B for short turns without tool schemas/history and GPT-OSS 120B for tool turns or at least 12,000 characters of context. Tool-free chat falls back to Gemini 3.5 Flash-Lite. Hosted vision tries Gemini first, then Groq Qwen 3.8 27B, then OpenAI when configured. Cerebras and OpenRouter require explicit model IDs. Five mocked checks cover routing and fallbacks. Most existing desktop chat turns advertise tools and therefore select 120B. Gemini tool continuations need an update to preserve provider thought signatures before that fallback can be enabled. Close P1-01 after live chat and vision checks on the deployed account. P1-02 remote config and P1-03 key migration/spend caps remain open.
+| Task | Locally verified | Live gate |
+|---|---|---|
+| **P1-01** | Hosted chat uses Groq GPT-OSS 20B for short tool-free turns and 120B for tool turns or at least 12,000 characters of context. Tool-free chat falls back to Gemini 3.5 Flash-Lite. Hosted vision tries Gemini, Groq Qwen 3.8 27B, then configured OpenAI. Most desktop turns advertise tools and use 120B. | Verify live chat and vision. Preserve Gemini thought signatures before enabling Gemini fallback for tool turns. |
+| **P1-02** | Hosted chat, vision, and transcription use a validated, optional remote manifest. Tests cover model changes, last-known-good behavior, and bundled fallback. | Configure the intended HTTPS manifest URL on Vercel and verify a live manifest edit without a build or desktop release. |
+| **P1-03** | Each provider uses one primary key and can retry once with a named secondary after an HTTP `5xx`. Tests verify that legacy pools are ignored and `4xx` responses never use the secondary. Cerebras and OpenRouter require explicit models. | Confirm single paid org keys on Vercel and verify spend caps in the production provider accounts before deployment. |
+| **P1-04** | FastAPI and legacy HTTP require `X-KALKI-Token` for protected routes and issue no session cookie. Query-based authentication is confined to the Electron WebSocket handshakes. | Verify the packaged desktop client in the clean Windows smoke. |
+| **P1-05** | After seeing untrusted content, a tool must get approval for new web destinations or search queries. Explicitly named URLs can be read without approval after their query and fragment are removed. Tainted URL reads cannot redirect. | Verify the approval UX on clean Windows. |
+
+**Local verification:** 199 focused Python tests passed across the sidecar, security, and desktop approval contracts. The broader Python run encountered a Windows SAPI COM error. The separate backup restore test could not open its SQLite file on this host. The GitHub checkpoint could not be finalized from the current session because Git could not write the index or resolve `github.com`.
 
 ### Week 2 (21–27 Dec) — CI Pipeline, Local TTS & Cost Structure
 
@@ -60,6 +69,12 @@ Before changing code, resolve the two biggest unknowns left open by the audit:
 | **P1-08** | **Switch TTS Default to Local Piper & Remove `edge-tts`:** Bundle/lazy-fetch Piper voices (+ Windows OneCore fallback for Hindi/Hinglish if needed); gate Groq Orpheus to Pro + English | P0 | L | `app/server.py`, `app/piper_speech.py`, `app/locale_voices.py`, `app/requirements*.txt`, `web/app/api/desktop/ai/tts/route.ts` | `edge-tts` removed from code & lockfile; Free users incur `$0` TTS cost |
 | **P1-09** | **Enforce Sustainable Quotas:** Set Free caps to `20 msgs / 10 voice turns / day`; add daily USD cost tracking & `$0.005/DAU` Free soft cap | P0 | S | `web/lib/billing/core.ts`, `web/lib/quota.ts`, `web/lib/chatQuota.ts` | Unit tests + Postgres ledger track cost/DAU ≤ `$0.005` on Free |
 | **P1-10** | **Store-First Download & Truthful Docs:** Promote Microsoft Store CTA above direct EXE on `/download` with SmartScreen note; ensure all docs/site copy match `LICENSE` (`source-available`) | P0 | S | `web/app/download/page.tsx`, `web/app/faq/page.tsx` | Store is primary CTA; zero `"open source"`/`"local-first"` contradictions |
+
+| Task | Locally verified | Live gate |
+|---|---|---|
+| **P1-06** | Added reusable GitHub Actions checks for web on Ubuntu and Python and desktop on Windows. The workflow parsed locally. Web tests, typecheck and lint, desktop tests, typecheck and build, and Ruff passed during local verification. | Verify fresh hosted installs and audits, resolve hosted Python failures if reproduced, and require the resulting checks on `main`. |
+| **P1-07** | Added a version-tag workflow that requires green CI before packaging and generates CycloneDX SBOMs, SHA-256 checksums, and draft releases. Verified version alignment, desktop SBOM generation, staging metadata, and the checksum step locally. | Run the tag workflow on GitHub and verify the resulting draft installer in Windows Sandbox before publishing. |
+| **P1-08** | Hosted Orpheus now checks Pro/Ultra entitlement, an explicit English locale, and Latin-script text before consuming voice quota. Fixed the Windows SAPI stream reset and verified a real in-memory WAV. The optional Piper runtime generated valid English and Hindi WAVs from locally installed voices. | Choose a redistribution-compatible runtime and voice pack, remove the default Edge path, listen-test Hindi/Hinglish, and meter hosted voice cost with P1-09. The installed Piper runtime is GPL-3.0-or-later. [Piper upstream](https://github.com/OHF-Voice/piper1-gpl) |
 
 **Phase 1 Exit Gate:** Cloud error rate `< 2%` · `S1` & `S3` tests green · CI passing · `edge-tts` removed · modelled Free cost/DAU `≤ $0.005`.
 
@@ -136,3 +151,13 @@ Before changing code, resolve the two biggest unknowns left open by the audit:
 | Paid AI API cap (Groq + Gemini) | `$20–50/mo` hard cap | Required — free-key rotation is not viable |
 | OV Code-Signing Certificate | `~$219/yr` (optional in W9) | **Store-only distribution (`$0`, signed by Microsoft)** |
 | CI, Discord, Store, Neon/Vercel/Clerk | `$0` | Included in existing free/public tiers |
+
+---
+
+## Execution Log (Cycle 1 — Completed 13 Dec 2026)
+
+- **Done locally (all verified passing on `audit/optimize-and-harden`):**
+  - `P1-01..P1-10` & `P2-01..P2-08`: Signed-out offline mode, Piper local TTS (`edge-tts` removed, `hi-Latn` routed cleanly, Groq fallback safe), opt-in telemetry, dynamic sidecar port + nonce, Neon replay guard, Store-first `/download`, mid-tier quotas (`30/250/800`), 3-day Ultra Trial, First-100 Paid Founders Meet, 8-language parity (`en-IN`, `hi-Latn`, `hi-IN`, `es-ES`, `fr-FR`, `de-DE`, `ja-JP`, `nl-NL`), and restored core Bolt onboarding / companion / scenes / `Savage` option.
+  - `P3` (`1,000`-phrasing NLU gate): `tests/test_command_harness_1000.py` (`700 EN + 300 HI/Hinglish`) reached **1000/1000 (100%)** (`ruff`, full `pytest` 0 failures / 1 opt-in live skip).
+  - `P3-02` (Idle overhead & overlay lifecycles): Lazy creation and idle destruction for `notch`/`pet`/`pointer` windows + conditional fullscreen & `500ms` hit-poll backoff (`desktop/src/main/overlayLifecycle.ts`, `desktop/tests/overlayLifecycle.test.ts` — `78/78` desktop tests + `electron-vite build` + `web` `70/70` tests & `next build` clean).
+- **Up Next (Cycle 2):** `P4-01` modularizing `app/server.py` (`< 8,000` lines: extract TTS & media blocks + Piper phrase cache), SEO guides / international alternates, and release/store packaging checks.

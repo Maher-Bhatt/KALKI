@@ -13,6 +13,14 @@ type Period = "monthly" | "yearly";
 type Currency = "INR" | "USD";
 interface Limits { messages: number; voice: number; tokens: number }
 
+interface FounderMemberView {
+  memberNumber: number;
+  meetStatus: string;
+  userNote?: string;
+  meetUrl: string;
+  bookingUrl: string;
+}
+
 interface Status {
   signedIn: boolean;
   plan: Plan;
@@ -23,7 +31,9 @@ interface Status {
   prices: Record<Currency, Record<Paid, Record<Period, number>>>;
   copy: Record<Plan, { name: string; tagline: string; features: string[] }>;
   limits: Record<Plan, Limits>;
-  billing?: { plan: Plan; period: Period; status: string; until: number } | null;
+  billing?: { plan: Plan; period: Period; status: string; until: number; provider?: "razorpay" | "manual" | "trial" } | null;
+  founders?: { total: number; claimed: number; remaining: number };
+  founderMember?: FounderMemberView | null;
 }
 
 interface RazorpayResult { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string }
@@ -105,7 +115,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
   const [period, setPeriod] = useState<Period>(defaultPeriod);
   const [busy, setBusy] = useState<Paid | "cancel" | null>(null);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ plan: Paid; pending: boolean } | null>(null);
+  const [done, setDone] = useState<{ plan: Paid; pending: boolean; founderMember?: FounderMemberView | null } | null>(null);
 
   const load = useCallback(
     () => fetch("/api/billing/status", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setLiveStatus(d); }),
@@ -147,7 +157,11 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
           handler: async (r: RazorpayResult) => {
             const v = await post("/api/billing/razorpay/verify", r);
             if (!v.ok && v.status !== 202) { reject(new Error(String(v.data.error || "We couldn't confirm that payment. If money was taken, write to us and we'll sort it out."))); return; }
-            setDone({ plan, pending: Boolean(v.data.pending) || v.status === 202 });
+            setDone({
+              plan,
+              pending: Boolean(v.data.pending) || v.status === 202,
+              founderMember: (v.data.founderMember as FounderMemberView | null | undefined) ?? null,
+            });
             resolve();
           },
         });
@@ -174,31 +188,130 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
   const { currency } = status;
   const current = status.plan;
   const b = status.billing;
+  const onTrial = b?.provider === "trial" && current !== "free";
   const open = status.open.includes(currency);
   const locked = current !== "free" && b?.status !== "cancelled";
   const yearlySave = Math.round((1 - status.prices[currency].pro.yearly / (status.prices[currency].pro.monthly * 12)) * 100);
 
   if (done) {
+    const unlockedPerks = done.plan === "ultra"
+      ? ["800 AI messages & 350 voice turns every day", "2 million daily AI tokens", "All 6 desktop pets & all 12 live scenes", "All 13 palettes + hosted English voice"]
+      : ["250 AI messages & 100 voice turns every day", "600,000 daily AI tokens", "3 desktop pets (Bolt, Cat, Dog) & 5 live scenes", "8 dark palettes + hosted English voice"];
+    const founder = done.founderMember;
+    const meetLink = founder?.meetUrl || founder?.bookingUrl || "/account";
     return (
-      <div className="kl-card mx-auto mt-12 max-w-lg rounded-3xl p-10 text-center">
-        <div className="mx-auto grid size-12 place-items-center rounded-full bg-emerald-500/15 text-emerald-300">
-          <svg viewBox="0 0 16 16" className="size-6" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <div className="kl-card relative mx-auto mt-12 max-w-2xl overflow-hidden rounded-3xl border border-sun/45 bg-gradient-to-b from-sun/[0.14] via-[#120e0b] to-[#0b0908] p-8 text-center shadow-[0_32px_90px_-36px_rgba(240,162,79,0.55)] sm:p-11">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-40 overflow-hidden" aria-hidden="true">
+          {[
+            { left: "12%", cx: "-18px", cr: "190deg", bg: "#f0a24f", delay: "0ms" },
+            { left: "24%", cx: "14px", cr: "-160deg", bg: "#ffd9a8", delay: "70ms" },
+            { left: "36%", cx: "-12px", cr: "240deg", bg: "#8fcf9f", delay: "40ms" },
+            { left: "48%", cx: "10px", cr: "-210deg", bg: "#f0a24f", delay: "90ms" },
+            { left: "60%", cx: "-14px", cr: "170deg", bg: "#ff8f6b", delay: "30ms" },
+            { left: "72%", cx: "16px", cr: "-200deg", bg: "#b9a4ff", delay: "60ms" },
+            { left: "86%", cx: "-20px", cr: "220deg", bg: "#ffd9a8", delay: "20ms" },
+          ].map((c, idx) => (
+            <span
+              key={idx}
+              className="kl-confetti absolute top-2 block h-2.5 w-1.5 rounded-sm"
+              style={{ left: c.left, background: c.bg, animationDelay: c.delay, ["--cx" as string]: c.cx, ["--cr" as string]: c.cr }}
+            />
+          ))}
         </div>
-        <h2 className="mt-5 text-2xl font-semibold text-white">{done.pending ? "Payment received" : `Welcome to ${NAMES[done.plan]}`}</h2>
-        <p className="mt-2 text-[15px] leading-relaxed text-neutral-400">
-          {done.pending
-            ? "Your plan switches on in a minute or two. Razorpay is emailing you the receipt."
-            : "KALKI on your PC picks up the new plan within a minute. Razorpay is emailing you the receipt."}
+
+        <div className="relative mx-auto grid size-14 place-items-center rounded-2xl border border-sun/45 bg-sun/20 text-sun shadow-[0_0_28px_-6px_rgba(240,162,79,0.75)]">
+          <svg viewBox="0 0 16 16" className="size-7" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </div>
+
+        <p className="relative mt-5 font-mono text-[11px] uppercase tracking-[0.22em] text-sun-soft">
+          {done.pending ? "Payment confirmed" : "Plan unlocked"}
         </p>
-        <button type="button" onClick={() => setDone(null)} className="mt-7 rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.14]">
-          Back to plans
-        </button>
+        <h2 className="relative kl-display mt-2 text-4xl text-white sm:text-5xl">
+          {done.pending ? "Payment received!" : `Welcome to KALKI ${NAMES[done.plan]}!`}
+        </h2>
+        <p className="relative mx-auto mt-3 max-w-lg text-[15px] leading-relaxed text-neutral-300">
+          {done.pending
+            ? "Your plan is switching on right now. KALKI on Windows updates automatically in a minute, and Razorpay is emailing your receipt."
+            : "Thank you for backing KALKI! Your desktop app picks up your upgrade automatically within a minute, and your receipt is ready in your account."}
+        </p>
+
+        {founder && (
+          <div className="relative mt-6 rounded-2xl border border-sun/45 bg-sun/[0.11] p-5 text-left">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-sun">
+                Founders Circle · Member #{founder.memberNumber} / 100
+              </span>
+              <span className="rounded-full bg-sun/20 px-2.5 py-0.5 text-[11px] font-medium text-sun-soft">
+                1-on-1 Meet Unlocked
+              </span>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-neutral-200">
+              You are one of KALKI&apos;s first 100 paid members! That unlocks a private 1-on-1 online meet with founder Maher Bhatt. Share your best time or join directly from your account.
+            </p>
+            <div className="mt-3.5">
+              {meetLink.startsWith("http") ? (
+                <a href={meetLink} target="_blank" rel="noopener noreferrer" className="kl-press inline-flex items-center gap-1.5 rounded-xl bg-sun px-4 py-2 text-xs font-semibold text-[#1a0f04] hover:bg-sun-soft">
+                  Book your Founder Meet →
+                </a>
+              ) : (
+                <Link href="/account#founder-meet-note" className="kl-press inline-flex items-center gap-1.5 rounded-xl bg-sun px-4 py-2 text-xs font-semibold text-[#1a0f04] hover:bg-sun-soft">
+                  Schedule your 1-on-1 Founder Meet →
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        <ul className="relative mt-6 grid gap-2.5 text-left text-sm text-neutral-200 sm:grid-cols-2">
+          {unlockedPerks.map((item) => (
+            <li key={item} className="flex items-start gap-2 rounded-xl border border-white/[0.08] bg-black/35 px-3.5 py-2.5">
+              <Check />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="relative mt-7 flex flex-wrap items-center justify-center gap-3">
+          <Link href="/account/billing" className="kl-press rounded-xl bg-sun px-5 py-2.5 text-sm font-semibold text-[#1a0f04] shadow-[0_12px_30px_-10px_rgba(240,162,79,0.6)] hover:bg-sun-soft">
+            View Plan Pass &amp; Receipts
+          </Link>
+          <button type="button" onClick={() => setDone(null)} className="rounded-xl border border-white/[0.12] bg-white/[0.05] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.12]">
+            Back to plans
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="mt-10">
+      <div className="mb-8 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-sun/30 bg-sun/[0.07] px-5 py-4">
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun">
+            {onTrial && b ? `3-Day Ultra Trial Active · Until ${date(b.until)}` : "3-Day Ultra Trial"}
+          </p>
+          <p className="mt-1 text-sm text-neutral-200">
+            {onTrial
+              ? "You are currently enjoying full KALKI Ultra for 3 days free. Pick Pro or Ultra below whenever you are ready."
+              : "Every new account starts with 3 days of full KALKI Ultra unlocked — zero card needed."}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/[0.12] bg-white/[0.03] px-5 py-4">
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun-soft">
+            {status.founderMember
+              ? `Founders Circle · Your spot: #${status.founderMember.memberNumber} / 100`
+              : status.founders
+                ? `Founders Circle · ${status.founders.remaining} of ${status.founders.total} spots left`
+                : "Founders Circle · First 100 Paid Users"}
+          </p>
+          <p className="mt-1 text-sm text-neutral-200">
+            {status.founderMember
+              ? "Your 1-on-1 online meet with founder Maher Bhatt is unlocked on your Account page."
+              : "The first 100 paid members unlock a private 1-on-1 online meet with founder Maher Bhatt."}
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-col items-center gap-3">
         <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] p-1 text-sm">
           {(["monthly", "yearly"] as const).map((p) => (
@@ -226,14 +339,16 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
           const copy = status.copy[plan];
           const price = plan === "free" ? 0 : status.prices[currency][plan][period];
           const isCurrent = status.signedIn && current === plan;
+          const isPaidCurrent = isCurrent && !onTrial;
           const featured = plan === "pro";
           return (
             <section key={plan} aria-labelledby={`plan-${plan}`}
               className={`kl-card kl-spot kl-lift relative flex flex-col rounded-3xl p-7 ${featured ? "bg-gradient-to-b from-sun/[0.1] to-transparent ring-1 ring-sun/40 shadow-[0_30px_80px_-40px_rgba(240,162,79,0.45)]" : ""}`}>
               <div className="flex items-center justify-between">
                 <h2 id={`plan-${plan}`} className="text-[17px] font-semibold text-neutral-100">{copy.name}</h2>
-                {featured && <span className="rounded-full bg-sun/15 px-2.5 py-0.5 text-[11px] font-medium text-sun-soft">Most popular</span>}
-                {isCurrent && !featured && <span className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] text-neutral-300">Current</span>}
+                {isCurrent && onTrial && <span className="rounded-full bg-sun/20 px-2.5 py-0.5 text-[11px] font-medium text-sun-soft">3-day trial</span>}
+                {featured && !(isCurrent && onTrial) && <span className="rounded-full bg-sun/15 px-2.5 py-0.5 text-[11px] font-medium text-sun-soft">Most popular</span>}
+                {isPaidCurrent && !featured && <span className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] text-neutral-300">Current</span>}
               </div>
               <p className="mt-1.5 text-sm text-neutral-400">{copy.tagline}</p>
               <div className="mt-6 flex items-baseline gap-1.5">
@@ -247,11 +362,11 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
               </p>
 
               <div className="mt-6">
-                {isCurrent ? (
+                {isPaidCurrent ? (
                   <p className="rounded-xl border border-white/[0.1] py-2.5 text-center text-sm text-neutral-300">
                     {plan === "free" ? "Your current plan" : b?.status === "cancelled" ? `Active until ${date(b.until)}` : `Renews ${b ? date(b.until) : ""}`}
                   </p>
-                ) : status.signedIn && current !== "free" && RANK[plan] < RANK[current] ? (
+                ) : status.signedIn && current !== "free" && !onTrial && RANK[plan] < RANK[current] ? (
                   // A paid plan includes every plan below it: Ultra is never offered "Get Pro".
                   <p className="rounded-xl border border-white/[0.06] py-2.5 text-center text-sm text-neutral-500">
                     Included in {current === "ultra" ? "Ultra" : "Pro"}

@@ -30,7 +30,7 @@ export interface PlanBillingDetails {
   period: 'monthly' | 'yearly'
   status: string
   until: number
-  provider?: 'razorpay' | 'manual'
+  provider?: 'razorpay' | 'manual' | 'trial'
   subscriptionId?: string
   startedAt?: number | null
   currentPeriodStart?: number | null

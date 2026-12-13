@@ -74,6 +74,12 @@ export function Overview({ m }: { m: AdminMetrics }) {
         <Mini label="Store clicks (30d)" value={m.funnel.totals.store_click} note="Microsoft Store CTA clicks" />
         <Mini label="Pricing → Checkout (30d)" value={m.funnel.totals.upgrade_start} note={`${m.funnel.totals.pricing_view.toLocaleString("en-IN")} pricing page views`} />
       </section>
+      <section aria-label="Opt-in desktop activation" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Mini label="Desktop installs (30d)" value={m.funnel.desktopTotals.app_installed ?? 0} note="Packaged app observed after opt-in" />
+        <Mini label="First launches (30d)" value={m.funnel.desktopTotals.first_launch ?? 0} note="Opt-in desktop launches" />
+        <Mini label="First commands (30d)" value={m.funnel.desktopTotals.first_command_success ?? 0} note="Opt-in successful local commands" />
+        <Mini label="Active desktop days (30d)" value={m.funnel.desktopTotals.daily_active ?? 0} note="Sum of anonymous daily counts" />
+      </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Newest users" href="/admin/users" link="All users">

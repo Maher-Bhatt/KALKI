@@ -54,7 +54,7 @@ CUTS = [
     (20, 23.75, "01_ask_home", (0.52, 0.40), 0.30, None),      # zoom out, words per beat below
     (24, 25, "09_savage_roast", (0.71, 0.16), 0.22, "FREE."),
     (25, 26, "05_onboarding", (0.57, 0.40), 0.30, "OFFLINE MODE"),
-    (26, 27, "07_security_checkup", (0.40, 0.30), 0.30, "OPEN SOURCE"),
+    (26, 27, "07_security_checkup", (0.40, 0.30), 0.30, "SOURCE-AVAILABLE"),
     (27, 28, "04_voice_mode", (0.50, 0.30), 0.17, "NO CAP 🥶"),
     (28, 32, "04_voice_mode", (0.50, 0.30), 0.22, None),       # "JUST SAY HEY KALKI"
 ]

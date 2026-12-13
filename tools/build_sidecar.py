@@ -59,7 +59,6 @@ HIDDEN_IMPORTS = [
     "gcal",
     "spotify_mod",
     "github_mod",
-    "edge_tts",
     "speech_recognition",
     "pytesseract",
     "spotipy",

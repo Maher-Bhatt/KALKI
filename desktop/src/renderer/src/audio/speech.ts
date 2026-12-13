@@ -185,7 +185,7 @@ function playBufferOnContext(
     source.playbackRate.value = Math.max(0.85, Math.min(1.25, opts.playbackRate))
   }
 
-  // Makeup normalization brings quiet Edge/cloud neural voices up to comfortable speaking loudness.
+  // Makeup normalization brings quiet synthesized voices up to comfortable speaking loudness.
   const normGain = ctx.createGain()
   normGain.gain.value = computeMakeupGain(buffer)
 

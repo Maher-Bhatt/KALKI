@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudTranscribe, groqConfigured } from "@/lib/cloudAi";
-import { consumeQuota, refundQuota, todayKey } from "@/lib/quota";
-import { limitMessage, planOf } from "@/lib/plans";
+import { transcriptionCostMicroUsd, wavDurationSeconds } from "@/lib/cloudCost";
+import { consumeQuota, quotaDenialMessage, recordTokens, refundQuota, todayKey } from "@/lib/quota";
+import { planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
@@ -34,14 +36,15 @@ export async function POST(request: Request) {
   }
 
   const wav = Buffer.from(audioB64, "base64");
-  if (wav.length === 0 || wav.length > MAX_AUDIO_BYTES || wav.subarray(0, 4).toString("ascii") !== "RIFF") {
+  const seconds = wav.length <= MAX_AUDIO_BYTES ? wavDurationSeconds(wav) : null;
+  if (seconds === null) {
     return Response.json({ error: "Audio must be a valid WAV recording." }, { status: 400 });
   }
 
   const day = todayKey();
   let quota: Awaited<ReturnType<typeof consumeQuota>>;
   try {
-    quota = await consumeQuota(userId, "voice", plan);
+    quota = await consumeQuota(userId, "voice", plan, day);
   } catch (err) {
     console.error("transcribe quota lookup failed:", err instanceof Error ? err.message : err);
     return Response.json({ error: "Quota service is temporarily unavailable." }, { status: 503 });
@@ -49,7 +52,7 @@ export async function POST(request: Request) {
   if (!quota.ok) {
     return Response.json(
       {
-        error: limitMessage(plan, quota.quota.voiceLimit, "voice turns"),
+        error: quotaDenialMessage(quota.quota, "voice"),
         code: "QUOTA_EXCEEDED",
         quota: quota.quota,
       },
@@ -59,17 +62,18 @@ export async function POST(request: Request) {
 
   const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 120) : "KALKI";
   const language = typeof body.language === "string" ? body.language.trim().slice(0, 20) : "";
-  const text = await cloudTranscribe(wav, prompt, language);
-  if (text === null) {
+  const result = await cloudTranscribe(wav, prompt, language, after);
+  if (result === null) {
     await refundQuota(userId, "voice", day);
     return Response.json(
       { error: "Hosted speech couldn't reach Whisper right now." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
+  await recordTokens(userId, 0, day, transcriptionCostMicroUsd(result.model, seconds));
 
   return Response.json(
-    { ok: true, text, engine: "kalki-cloud", quota: quota.quota },
+    { ok: true, text: result.text, engine: "kalki-cloud", quota: quota.quota },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

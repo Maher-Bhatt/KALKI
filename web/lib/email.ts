@@ -97,13 +97,17 @@ function layout(title: string, paragraphs: string[], cta?: { label: string; url:
   return { html, text };
 }
 
-export function paymentReceiptEmail(v: { name: string; planName: string; amount: string; renewsOn: string }) {
+export function paymentReceiptEmail(v: { name: string; planName: string; amount: string; renewsOn: string; founderNumber?: number }) {
   const hi = v.name ? `Hi ${esc(v.name)},` : "Hi,";
+  const founderLine = v.founderNumber
+    ? [`<strong>Founders Circle #${v.founderNumber} / 100:</strong> As one of KALKI's first 100 paid members, you unlocked a 1-on-1 online meet with founder Maher Bhatt. Open your <a href="${esc(`${SITE.url}/account`)}" style="color:#b85b00">account page</a> to share your preferred time or join your scheduled call.`]
+    : [];
   return {
-    subject: `Your KALKI ${v.planName} payment receipt`,
+    subject: v.founderNumber ? `Welcome to KALKI ${v.planName} (Founders Circle #${v.founderNumber}/100)` : `Your KALKI ${v.planName} payment receipt`,
     ...layout("Payment received, thank you", [
       hi,
       `We've received <strong>${esc(v.amount)}</strong> for KALKI <strong>${esc(v.planName)}</strong>. Your plan is active${v.renewsOn ? ` and renews on <strong>${esc(v.renewsOn)}</strong>` : ""}.`,
+      ...founderLine,
       "Your receipt is in your account, where you can view or print it any time. This is a payment receipt, not a GST tax invoice.",
       "Refunds: you can ask for a full refund within 24 hours of your first payment. After that, payments are not refunded, but you can cancel any time and keep your plan until the end of the period you paid for.",
     ], { label: "View your receipts", url: `${SITE.url}/account/receipts` }),

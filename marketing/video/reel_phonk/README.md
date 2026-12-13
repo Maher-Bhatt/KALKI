@@ -18,7 +18,7 @@ KALKI, music included, so you can post it anywhere with no copyright claims.
 | 0:03.2 | **Drop 1:** invert flash, distorted 808 and drums. "IT TALKS", "IT ROASTS 💀", then one feature per beat |
 | 0:06.4 | Cuts twice per beat: calendar, tasks, answers, focus, any AI, Defender, voice |
 | 0:08 | Zoom out: "ALL. IN. ONE. APP." with a snare roll into a silent gap |
-| 0:09.6 | **Drop 2:** strobe and harder bells: "FREE.", "OFFLINE MODE", "OPEN SOURCE", "NO CAP 🥶" |
+| 0:09.6 | **Drop 2:** strobe and harder bells: "FREE.", "OFFLINE MODE", "SOURCE-AVAILABLE", "NO CAP 🥶" |
 | 0:11.2 | "JUST SAY HEY KALKI" with the vocal again |
 | 0:12.8 | **Logo hit:** KALKI, "free AI assistant for Windows", "LINK IN BIO", then a tape stop |
 

@@ -41,7 +41,7 @@
 ---
 
 > [!IMPORTANT]
-> **Project Status (13 Dec 2026 — 90-Day Focus & Hardening Sprint):** KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE))—it is **not** open source, and cloud AI requires an account/internet connection while offline PC commands run locally. We are currently under a **90-day feature freeze** focused on model supply & unit-economics fixes, security hardening (`KSEC-01`, `tool_policy.py`), CI/signing, offline-first onboarding, and proving ≥95% command reliability. See [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md).
+> **Project Status (13 Dec 2026 — 90-Day Focus & Hardening Sprint):** KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)). Cloud AI requires an account/internet connection while offline PC commands run locally. We are currently under a **90-day feature freeze** focused on model supply & unit-economics fixes, security hardening (`KSEC-01`, `tool_policy.py`), CI/signing, offline-first onboarding, and proving ≥95% command reliability. See [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md).
 
 ---
 

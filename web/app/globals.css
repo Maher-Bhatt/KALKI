@@ -367,4 +367,12 @@ body::after {
 }
 .kl-grow-x { transform-origin: left; animation: kl-grow-x 900ms var(--ease-out) both; }
 @keyframes kl-grow-x { from { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) { .kl-grow-x { animation: none !important; } }
+@keyframes kl-confetti-fall {
+  0% { transform: translate3d(var(--cx, 0px), -14px, 0) rotate(0deg) scale(0.7); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate3d(calc(var(--cx, 0px) * 1.4), 140px, 0) rotate(var(--cr, 220deg)) scale(1); opacity: 0; }
+}
+.kl-confetti { animation: kl-confetti-fall 1.8s var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  .kl-grow-x, .kl-confetti { animation: none !important; }
+}

@@ -1,6 +1,7 @@
 import "server-only";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { cleanBilling, effectivePlan, GRACE_MS, type Billing, type Plan } from "@/lib/billing/core";
+import { ensureUserTrial } from "@/lib/billing/trial";
 
 /**
  * Everything the account pages show about the signed-in person, read on the server from Clerk.
@@ -16,7 +17,7 @@ export interface AccountView {
   plan: Plan;
   billing: Billing | null;
   /** Human state of the subscription, from the stored status and dates. */
-  state: "free" | "active" | "gift" | "cancelling" | "retrying" | "grace" | "ended";
+  state: "free" | "active" | "trial" | "gift" | "cancelling" | "retrying" | "grace" | "ended";
 }
 
 export async function currentAccount(): Promise<AccountView | null> {
@@ -25,7 +26,10 @@ export async function currentAccount(): Promise<AccountView | null> {
   const client = await clerkClient();
   const user = await client.users.getUser(userId);
   const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
-  const billing = cleanBilling((user.privateMetadata as Record<string, unknown>)?.kalkiBilling);
+  let billing = cleanBilling((user.privateMetadata as Record<string, unknown>)?.kalkiBilling);
+  if (!billing) {
+    billing = await ensureUserTrial(userId, "account", null);
+  }
   const plan = effectivePlan(billing);
   return {
     userId,
@@ -42,6 +46,7 @@ export async function currentAccount(): Promise<AccountView | null> {
 export function stateOf(billing: Billing | null, plan: Plan, now = Date.now()): AccountView["state"] {
   if (!billing) return "free";
   if (plan === "free") return "ended";
+  if (billing.provider === "trial") return "trial";
   if (billing.provider === "manual") return "gift";
   if (billing.status === "cancelled") return "cancelling";
   if (billing.status === "pending" || billing.status === "halted") return now > billing.until && now <= billing.until + GRACE_MS ? "grace" : "retrying";
@@ -71,6 +76,8 @@ export function planSentence(a: AccountView): string {
       return "You're on Free. Everything on your PC works, with a daily allowance of cloud AI and voice.";
     case "active":
       return `Renews on ${longDate(b!.until)}, ${b!.period === "yearly" ? "yearly" : "monthly"}.`;
+    case "trial":
+      return `Your 3-day KALKI Ultra trial is active until ${longDate(b!.until)}. Nothing is charged, and it moves to Free after that unless you subscribe.`;
     case "gift":
       return `${PLAN_NAME[a.plan]} is a gift from KALKI until ${longDate(b!.until)}. Nothing is charged, and it moves to Free after that unless you subscribe.`;
     case "cancelling":

@@ -558,16 +558,12 @@ class TestDesktopV2Endpoints(unittest.TestCase):
         foc_stop = server._run_tool_call("manage_focus", {"action": "stop"})
         self.assertTrue("stopped" in foc_stop.lower() or "focus" in foc_stop.lower())
 
-    def test_tts_falls_back_to_windows_sapi_when_edge_fails(self):
-        with mock.patch.object(server, "_tts_provider", return_value="edge"), \
-                mock.patch.object(server, "_build_edge_tts_file", side_effect=RuntimeError("edge offline")), \
-                mock.patch.object(server, "_groq_tts_available", return_value=False), \
-                mock.patch.object(server.cloud_ai, "configured", return_value=False), \
-                mock.patch.object(server, "_fallback_voice_allowed", return_value=True), \
-                mock.patch.object(server, "_build_windows_sapi_wav", return_value="fallback_sapi.wav"), \
-                mock.patch.object(server.os, "name", "nt"):
+    def test_tts_fallback_audio_uses_a_wav_file(self):
+        with mock.patch.object(server, "_build_tts_bytes", return_value=(b"RIFF", "audio/wav", "windows-sapi")):
             path, engine = server._build_tts_file("Testing voice fallback")
-        self.assertEqual(path, "fallback_sapi.wav")
+        self.addCleanup(Path(path).unlink)
+        self.assertEqual(Path(path).suffix, ".wav")
+        self.assertEqual(Path(path).read_bytes(), b"RIFF")
         self.assertEqual(engine, "windows-sapi")
 
     def test_music_queue_next_prev_add_track_and_playlist_extraction(self):

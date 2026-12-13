@@ -14,6 +14,7 @@ import glob
 import socket
 import threading
 import hashlib
+import hmac
 import traceback
 import ssl
 import re
@@ -33,7 +34,6 @@ import shutil
 import asyncio
 import concurrent.futures
 import ctypes
-from collections import OrderedDict
 from typing import Optional, Tuple
 
 # Enable Per-Monitor DPI Awareness v2 on Windows so screen guide/vision pixel coordinates stay crisp at 125%/150% scaling
@@ -71,8 +71,9 @@ except Exception:
     pass
 
 import config
-if os.environ.get("KALKI_PORT", "").strip().isdigit():
-    config.PORT = int(os.environ["KALKI_PORT"].strip())
+_port_override = os.environ.get("KALKI_PORT", "").strip()
+_launch_nonce = os.environ.pop("KALKI_LAUNCH_NONCE", "")
+_launch_port = 0
 import oversight
 import notify
 from core import api_vault
@@ -82,7 +83,7 @@ for _k, _v in api_vault.list_secrets().items():
 
 _CONFIG_DEFAULTS = {
     "CURRENT_VERSION": getattr(config, "CURRENT_VERSION", "v1.3.0"),
-    "TTS_PROVIDER": "edge",
+    "TTS_PROVIDER": "piper",
     "TTS_GROQ_TIMEOUT_SEC": 3,
     "TTS_VOICE": "en-US-AndrewNeural",
     "TTS_SAPI_VOICE": "david",
@@ -109,7 +110,6 @@ for _cfg_key, _cfg_value in _CONFIG_DEFAULTS.items():
     if not hasattr(config, _cfg_key):
         setattr(config, _cfg_key, _cfg_value)
 import github_mod
-import shodan_mod
 import vault
 import vision
 import coder
@@ -127,7 +127,6 @@ import webscan
 import browser_url
 import clipboard_mod
 import watchdog
-import deepscan
 import runtime_log
 import runtime_security
 import semantic_memory
@@ -191,13 +190,16 @@ except Exception:
     pass
 
 SETTINGS_PROBLEMS = settings_schema.apply_user_config(config, getattr(config, "_USER_CONFIG_PATH", ""))
+if _port_override.isdigit() and 0 <= int(_port_override) <= 65535:
+    config.PORT = int(_port_override)
 
 
 def _migrate_legacy_tts_defaults() -> None:
-    """Promote older beta.3-5 hardcoded 'sapi'/'AndrewMultilingual' template defaults to live Neural."""
+    """Migrate retired speech engines while retaining explicit Windows voice choices."""
     saved_cfg, _ = settings_schema.read_raw_user_config(getattr(config, "_USER_CONFIG_PATH", ""))
-    if "TTS_PROVIDER" not in saved_cfg and str(getattr(config, "TTS_PROVIDER", "") or "").lower() == "sapi":
-        config.TTS_PROVIDER = "edge"
+    configured = str(getattr(config, "TTS_PROVIDER", "") or "").strip().lower()
+    if configured in ("edge", "hybrid") or (configured == "sapi" and "TTS_PROVIDER" not in saved_cfg):
+        config.TTS_PROVIDER = "piper"
     raw_voice = str(getattr(config, "TTS_VOICE", "") or "").strip()
     low_voice = raw_voice.lower()
     if low_voice in ("zira", "sapi-female") and "TTS_SAPI_VOICE" not in saved_cfg:
@@ -211,11 +213,6 @@ _migrate_legacy_tts_defaults()
 # ─────────────────────────────────────────────────────────────
 # Optional dependencies — degrade gracefully if missing
 # ─────────────────────────────────────────────────────────────
-try:
-    import edge_tts
-except Exception:
-    edge_tts = None
-
 try:
     import pygame
     PYGAME_OK = True
@@ -331,7 +328,6 @@ spotify_mod.CACHE_PATH = os.path.join(DATA_DIR, "spotify_token.json")
 whatsapp_mod.CONTACTS_PATH = os.path.join(DATA_DIR, "contacts.json")
 webscan.SCANS_DIR = os.path.join(DATA_DIR, "scans")
 watchdog.WATCHLIST_PATH = os.path.join(DATA_DIR, "watchlist.json")
-deepscan.SCANS_DIR = os.path.join(DATA_DIR, "scans")
 # All privileged state and API authentication live in the same writable runtime
 # directory in both source and Store builds.
 runtime_security.TOKEN_PATH = os.path.join(DATA_DIR, "api_token.txt")
@@ -1136,71 +1132,6 @@ def _desktop_dir():
     return None
 
 
-def copy_scan_to_desktop(result):
-    """Copy a scan's report (and the captured source/inspect, if any) to
-    Desktop\\Kalki data\\. Returns the report copy path or None."""
-    import shutil
-    desk = _desktop_dir()
-    if not desk:
-        return None
-    out = os.path.join(desk, "Kalki data")
-    try:
-        os.makedirs(out, exist_ok=True)
-    except Exception:
-        return None
-    report = result.get("report_path")
-    dst = None
-    if report and os.path.exists(report):
-        try:
-            dst = os.path.join(out, os.path.basename(report))
-            shutil.copy2(report, dst)
-        except Exception:
-            dst = None
-            
-    # Also copy the captured source file if it exists (from web scans)
-    source = result.get("source_path")
-    if source and os.path.exists(source):
-        try:
-            shutil.copy2(source, os.path.join(out, os.path.basename(source)))
-        except Exception:
-            pass
-            
-    # Deep-scan also drops a folder of the captured "inside files".
-    fd = result.get("files_dir")
-    if fd and os.path.isdir(fd):
-        try:
-            tgt = os.path.join(out, os.path.basename(fd))
-            if os.path.isdir(tgt):
-                shutil.rmtree(tgt, ignore_errors=True)
-            shutil.copytree(fd, tgt)
-        except Exception:
-            pass
-    return dst
-
-
-# ─────────────────────────────────────────────────────────────
-# TTS — edge-tts (non-blocking)
-# ─────────────────────────────────────────────────────────────
-_EDGE_TTS_CACHE = {"requested": None, "voice": None, "no_ssl": False}
-_TTS_BYTES_CACHE: Optional[OrderedDict[tuple, Tuple[bytes, str, str]]] = None
-_TTS_BYTES_LOCK = threading.Lock()
-
-
-def _tts_cache():
-    global _TTS_BYTES_CACHE
-    if _TTS_BYTES_CACHE is None:
-        _TTS_BYTES_CACHE = OrderedDict()
-    return _TTS_BYTES_CACHE
-
-
-async def _collect_edge_bytes(communicate) -> bytes:
-    buf = bytearray()
-    async for chunk in communicate.stream():
-        if chunk.get("type") == "audio" and chunk.get("data"):
-            buf.extend(chunk["data"])
-    return bytes(buf)
-
-
 def _text_script_tag(text: str) -> str:
     s = str(text or "")
     # Kana takes precedence over Han in mixed Japanese sentences.
@@ -1232,205 +1163,13 @@ _SCRIPT_VOICES = {
 }
 
 
-def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
-    requested = str(voice or "").strip()
-    if requested.lower() in ("", "david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
-        requested = "en-US-AndrewNeural"
-    script = _text_script_tag(text)
-    candidates: list[str] = []
-
-    if script in _SCRIPT_VOICES:
-        candidates.append(requested if requested.lower().startswith(script + "-") else _SCRIPT_VOICES[script])
-    elif script == "deva":
-        # Monolingual en-US-AndrewNeural & en-IN-PrabhatNeural fail on Devanagari; Multilingual & hi-IN voices work natively.
-        if "Multilingual" in requested or requested.startswith("hi-"):
-            candidates.append(requested)
-        candidates.extend([
-            "hi-IN-MadhurNeural",
-            "hi-IN-SwaraNeural",
-            "en-US-BrianMultilingualNeural",
-            "en-US-AvaMultilingualNeural",
-            "en-US-EmmaMultilingualNeural",
-            "hi-IN-MadhurNeural",
-            "hi-IN-SwaraNeural",
-        ])
-    elif script == "ja":
-        if requested.startswith("ja-") or ("Multilingual" in requested and requested != "en-US-AndrewMultilingualNeural"):
-            candidates.append(requested)
-        candidates.extend([
-            "ja-JP-KeitaNeural",
-            "ja-JP-NanamiNeural",
-            "en-US-BrianMultilingualNeural",
-            "en-US-AvaMultilingualNeural",
-        ])
-    else:
-        candidates.append(requested)
-        if "Multilingual" in requested:
-            alt = requested.replace("MultilingualNeural", "Neural")
-            if alt not in candidates:
-                candidates.append(alt)
-        low = requested.lower()
-        if low.startswith("es-"):
-            candidates.extend(["es-ES-AlvaroNeural", "es-MX-JorgeNeural", "es-ES-ElviraNeural", "en-US-BrianMultilingualNeural"])
-        elif low.startswith("fr-"):
-            candidates.extend(["fr-FR-YvesNeural", "fr-FR-YvetteNeural", "en-US-BrianMultilingualNeural"])
-        elif low.startswith("de-"):
-            candidates.extend(["de-DE-ChristophNeural", "de-DE-TanjaNeural", "en-US-BrianMultilingualNeural"])
-        elif low.startswith("ja-"):
-            candidates.extend(["ja-JP-KeitaNeural", "ja-JP-NanamiNeural", "en-US-BrianMultilingualNeural"])
-        elif low.startswith("hi-"):
-            candidates.extend(["hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "en-IN-NeerjaNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
-        elif low.startswith("en-in"):
-            candidates.extend(["en-IN-NeerjaNeural", "hi-IN-MadhurNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
-        elif low.startswith("en-gb"):
-            candidates.extend(["en-GB-RyanNeural", "en-GB-SoniaNeural", "en-US-AndrewNeural"])
-        for fallback_voice in ("en-US-AndrewNeural", "en-US-BrianMultilingualNeural", "en-US-GuyNeural", "en-US-AriaNeural"):
-            candidates.append(fallback_voice)
-
-    seen: set[str] = set()
-    out: list[str] = []
-    for c in candidates:
-        if c and c not in seen and c.lower() != "en-in-prabhatneural":
-            seen.add(c)
-            out.append(c)
-    if requested.lower() == "en-in-prabhatneural":
-        # Broken upstream on Bing Edge readaloud; prefer working Indian/Multilingual neural first.
-        out = [v for v in out]
-    return out
-
-
-_EDGE_TOTAL_BUDGET = 9.0   # seconds for one sentence across every Edge voice tried
-_EDGE_HEDGE_AFTER = 1.8    # start a second, parallel request if the first hasn't finished by now
-_EDGE_WARM: dict = {}      # voice -> last time it produced audio (Edge is slow on a voice's first call)
-
-
-async def _edge_once(text, voice, rate, volume, pitch) -> bytes:
-    communicate = edge_tts.Communicate(text, voice, rate=rate, volume=volume, pitch=pitch)
-    audio = await _collect_edge_bytes(communicate)
-    if not audio:
-        raise RuntimeError(f"Edge returned no audio for {voice}")
-    return audio
-
-
-async def _edge_hedged(text, voice, rate, volume, pitch, *, budget: float, hedge: bool) -> bytes:
-    """Synthesize with Edge; if `hedge`, race a second request when the first is slow."""
-    loop = asyncio.get_running_loop()
-    end = loop.time() + max(0.5, budget)
-    tasks = {asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch))}
-    hedged = not hedge
-    last_exc: Exception | None = None
-    try:
-        while tasks:
-            wait_for = end - loop.time()
-            if not hedged:
-                wait_for = min(wait_for, _EDGE_HEDGE_AFTER)
-            if wait_for <= 0:
-                break
-            done, tasks = await asyncio.wait(tasks, timeout=wait_for, return_when=asyncio.FIRST_COMPLETED)
-            for t in done:
-                if t.exception() is None:
-                    return t.result()
-                last_exc = t.exception()
-            if not hedged and loop.time() < end - 0.5:
-                hedged = True
-                tasks.add(asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch)))
-            elif not done and hedged and not tasks:
-                break
-        raise last_exc or TimeoutError(f"Edge TTS timed out for {voice}")
-    finally:
-        for t in tasks:
-            t.cancel()
-
-
 def warm_tts_voice(force: bool = False) -> None:
-    """Make Edge load the chosen voice before it's needed (its first call can take 2 to 7 s).
-    Runs in the background; called at startup, when the voice changes and when the mic opens."""
-    if edge_tts is None or _tts_provider() not in ("edge", "hybrid"):
-        return
-    try:
-        voice = _resolve_tts_voice()
-    except Exception:
-        return
-    if not voice:
-        return
-    voice = _FAST_TWINS.get(voice, voice)
-    if not force and time.time() - _EDGE_WARM.get(voice, 0) < 240:
-        return
-    _EDGE_WARM[voice] = time.time()
-
-    def _run():
-        try:
-            asyncio.run(_edge_hedged("Hi.", voice, "+0%", "+0%", "+0Hz", budget=8.0, hedge=False))
-            _EDGE_WARM[voice] = time.time()
-        except Exception as exc:
-            _EDGE_WARM.pop(voice, None)
-            log(f"TTS warm-up failed for {voice}: {exc}")
-
-    threading.Thread(target=_run, name="kalki-tts-warm", daemon=True).start()
+    """Start the local Windows speech worker without sending text to a provider."""
+    if os.name == "nt" and _tts_provider() in ("piper", "sapi"):
+        _ensure_sapi_worker()
 
 
-# Edge's Multilingual voices take 1 to 6 s per sentence; the same speaker's English-only model
-# answers in about 1 s. For English text use the fast twin first; the Multilingual voice stays
-# the fallback and is still used for Hindi, Japanese and other scripts.
-_FAST_TWINS = {
-    "en-US-AvaMultilingualNeural": "en-US-AvaNeural",
-    "en-US-BrianMultilingualNeural": "en-US-BrianNeural",
-    "en-US-EmmaMultilingualNeural": "en-US-EmmaNeural",
-    "en-US-AndrewMultilingualNeural": "en-US-AndrewNeural",
-}
-
-
-def _fast_twin_voices(voice: str, text: str, voices: list[str]) -> list[str]:
-    twin = _FAST_TWINS.get(str(voice or ""))
-    if not twin or _text_script_tag(text) != "latin":
-        return voices
-    return [twin] + [v for v in voices if v != twin]
-
-
-async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
-    script = _text_script_tag(text)
-    voices_to_try = _fast_twin_voices(voice, text, _edge_fallbacks_for(voice, text))
-    cache_key = (voice, script)
-    cached_v = _EDGE_TTS_CACHE.get("voice") if _EDGE_TTS_CACHE.get("requested") == cache_key else None
-    if cached_v and cached_v in voices_to_try:
-        voices_to_try = [cached_v] + [v for v in voices_to_try if v != cached_v]
-
-    # One overall budget that stays well under the app's 15 s request timeout. The chosen voice
-    # gets a hedged request (a second copy starts if the first is slow, since Edge often stalls on
-    # one connection); fallback voices only get what's left. No nested retries: a sentence that
-    # can't be voiced fails fast so the next one, or another engine, can speak instead.
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + _EDGE_TOTAL_BUDGET
-    last_exc = None
-    for idx, target_voice in enumerate(voices_to_try):
-        remaining = deadline - loop.time()
-        if remaining <= 0.4:
-            break
-        try:
-            audio = await _edge_hedged(
-                text, target_voice, rate, volume, pitch,
-                budget=remaining if idx == 0 else min(remaining, 4.0),
-                hedge=idx == 0,
-            )
-            if audio:
-                _EDGE_TTS_CACHE["requested"] = cache_key
-                _EDGE_TTS_CACHE["voice"] = target_voice
-                _EDGE_TTS_CACHE["no_ssl"] = False
-                _EDGE_WARM[target_voice] = time.time()
-                return audio
-        except Exception as exc:
-            last_exc = exc
-    raise last_exc or RuntimeError("Edge TTS failed for candidate voices")
-
-
-async def _speak_async(text, voice, rate, volume, pitch="+0Hz"):
-    audio = await _speak_async_bytes(text, voice, rate, volume, pitch)
-    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
-        f.write(audio)
-        return f.name
-
-
-# Strip markdown so edge-tts doesn't pronounce "asterisk asterisk"
+# Strip formatting before synthesis.
 _SPEECH_FILTERS = [
     (re.compile(r"\[(?:TASK|REMIND|NOTE|ACTION):[\s\S]*?\]", re.IGNORECASE), " "),
     (re.compile(r"\[[A-Z_]+:\s*[^\]]+\]"), " "),
@@ -1585,6 +1324,7 @@ _LOCALE_DEFAULT_VOICES = {
     "fr-FR": "fr-FR-YvesNeural",
     "de-DE": "de-DE-ChristophNeural",
     "ja-JP": "ja-JP-KeitaNeural",
+    "nl-NL": "nl-NL-MaartenNeural",
     "en-GB": "en-GB-RyanNeural",
 }
 
@@ -1611,7 +1351,7 @@ def _resolve_tts_voice(plan: str | None = None) -> str:
 
 
 def _select_speech_voice(text: str, base_voice: Optional[str] = None) -> str:
-    """Adapt the effective Edge voice automatically for non-Latin scripts or non-US active locales."""
+    """Adapt the effective cloud voice automatically for non-Latin scripts or non-US active locales."""
     voice = str(base_voice or _resolve_tts_voice() or DEFAULT_NEURAL_VOICE).strip()
     script = _text_script_tag(text)
     if script in _SCRIPT_VOICES:
@@ -1727,10 +1467,45 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
 
 
 def _tts_provider():
-    raw = str(getattr(config, "TTS_PROVIDER", "edge") or "edge").strip().lower()
-    if raw in ("edge", "hybrid", "sapi", "groq", "elevenlabs", "openai", "piper"):
-        return raw
-    return "edge"
+    raw = str(getattr(config, "TTS_PROVIDER", "piper") or "piper").strip().lower()
+    return raw if raw in ("sapi", "groq", "elevenlabs", "openai") else "piper"
+
+
+def _speech_language(text: str) -> str:
+    chosen = str(getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").replace("_", "-")
+    script = _text_script_tag(text)
+    if script == "deva":
+        return chosen if chosen.split("-")[0].lower() in ("hi", "mr", "ne") else "hi-IN"
+    return chosen if script == "latin" else script
+
+
+def _sapi_voice_token(voice, language: str, preference: str):
+    from locale import windows_locale
+
+    # Romanised Hinglish (hi-Latn) uses Latin script; match Indian/English SAPI voices cleanly.
+    eff_lang = "en-IN" if language.strip().lower().replace("_", "-") == "hi-latn" else language
+    family = eff_lang.split("-")[0].lower()
+    normalized = eff_lang.replace("-", "_").lower()
+    candidates = []
+    tokens = voice.GetVoices()
+    for index in range(tokens.Count):
+        token = tokens.Item(index)
+        try:
+            locales = [
+                windows_locale.get(int(value, 16), "").lower()
+                for value in str(token.GetAttribute("Language")).split(";") if value.strip()
+            ]
+        except (ValueError, OSError):
+            continue
+        if family and not any(tag.split("_")[0] == family for tag in locales):
+            continue
+        label = str(token.GetDescription() or "").lower()
+        candidates.append(((normalized in locales, bool(preference and preference in label)), token))
+    if not candidates:
+        if family:
+            raise RuntimeError(f"No Windows speech voice is installed for {language}.")
+        return voice.Voice
+    return max(candidates, key=lambda candidate: candidate[0])[1]
 
 
 _SAPI_REQ_Q = None
@@ -1739,7 +1514,7 @@ _SAPI_WORKER_STARTED = False
 
 
 def _parse_tts_rate_to_sapi(rate_str: str) -> int:
-    """Convert Edge-style '+15%' / '-10%' rate string into SAPI Rate (-6..8)."""
+    """Convert percentage '+15%' / '-10%' rate string into SAPI Rate (-6..8)."""
     try:
         pct = int(str(rate_str or "0").replace("%", "").replace("+", "").strip() or 0)
         return max(-6, min(8, round((pct + 10) / 12.0)))
@@ -1753,41 +1528,40 @@ def _sapi_worker_loop(req_q) -> None:
 
     comtypes.CoInitialize()
     voice = None
-    last_voice_pref = None
+    last_voice_choice = None
     try:
         while True:
             item = req_q.get()
             if item is None:
                 break
-            text, voice_pref, sapi_rate, reply_q = item
+            text, voice_pref, language, sapi_rate, reply_q = item
             try:
                 if voice is None:
                     voice = comtypes.client.CreateObject("SAPI.SpVoice")
-                want_low = str(voice_pref or "").lower()
-                if want_low != last_voice_pref:
-                    last_voice_pref = want_low
+                    last_voice_choice = None
+                preference = str(voice_pref or "").lower()
+                if preference in ("sapi-female", "female"):
+                    preference = "zira"
+                choice = (language, preference)
+                if choice != last_voice_choice:
                     try:
-                        tokens = voice.GetVoices()
-                        chosen = None
-                        for idx in range(tokens.Count):
-                            tok = tokens.Item(idx)
-                            desc = str(tok.GetDescription() or "").lower()
-                            if want_low in ("sapi-female", "zira", "female") and "zira" in desc:
-                                chosen = tok
-                                break
-                            if "david" in desc:
-                                chosen = tok
-                        if chosen is not None:
-                            voice.Voice = chosen
-                    except Exception as exc:
-                        _ = exc
+                        voice.Voice = _sapi_voice_token(voice, language, preference)
+                    except (comtypes.COMError, RuntimeError):
+                        if language and language.split("-")[0].lower() != "en":
+                            raise RuntimeError(f"Windows could not select a speech voice for {language}.") from None
+                        # Some packaged or headless sessions can synthesize with the default
+                        # Windows voice but cannot enumerate or select other voice tokens.
+                        if last_voice_choice is not None:
+                            voice = comtypes.client.CreateObject("SAPI.SpVoice")
+                    last_voice_choice = choice
                 stream = comtypes.client.CreateObject("SAPI.SpMemoryStream")
                 wf = stream.Format.GetWaveFormatEx()
                 voice.Rate = sapi_rate
                 voice.AudioOutputStream = stream
                 # 16 == SVSFIsNotXML: prevent literal '<' / '&' from being parsed as SSML markup
                 voice.Speak(text, 16)
-                voice.AudioOutputStream = None
+                # Rebind on the next request. Resetting the stream to None can reopen
+                # the default audio device, which is unavailable on headless hosts.
                 pcm = bytes(stream.GetData() or b"")
                 buf = io.BytesIO()
                 with wave.open(buf, "wb") as wav_out:
@@ -1816,7 +1590,7 @@ def _ensure_sapi_worker():
         return _SAPI_REQ_Q
 
 
-def _build_fast_sapi_bytes(text: str) -> bytes:
+def _build_fast_sapi_bytes(text: str, language: str = "") -> bytes:
     """In-memory Windows SAPI synthesis (~10-15ms warm, zero subprocess spawn)."""
     if os.name != "nt":
         raise RuntimeError("Windows SAPI is unavailable on this platform")
@@ -1825,7 +1599,7 @@ def _build_fast_sapi_bytes(text: str) -> bytes:
     reply_q = _q.Queue(maxsize=1)
     voice_pref = str(getattr(config, "TTS_SAPI_VOICE", "") or getattr(config, "TTS_VOICE", "") or "")
     sapi_rate = _parse_tts_rate_to_sapi(getattr(config, "TTS_RATE", "+0%"))
-    req_q.put((text, voice_pref, sapi_rate, reply_q))
+    req_q.put((text, voice_pref, language, sapi_rate, reply_q))
     ok, payload = reply_q.get(timeout=8.0)
     if not ok:
         raise payload
@@ -1835,12 +1609,7 @@ def _build_fast_sapi_bytes(text: str) -> bytes:
 
 
 def _prewarm_tts() -> None:
-    if edge_tts is not None and _tts_provider() in ("edge", "hybrid"):
-        with contextlib.suppress(Exception):
-            _ = asyncio.run(_speak_async_bytes("Ready.", _resolve_tts_voice(), "+0%", "+0%", "+0Hz"))
-    if os.name == "nt":
-        with contextlib.suppress(Exception):
-            _build_fast_sapi_bytes(" ")
+    warm_tts_voice()
 
 
 def _groq_tts_available():
@@ -1852,20 +1621,6 @@ def _tts_timeout_seconds():
         return max(1, min(10, float(getattr(config, "TTS_GROQ_TIMEOUT_SEC", 3))))
     except Exception:
         return 3
-
-
-def _build_edge_tts_file(text):
-    if edge_tts is None:
-        raise RuntimeError("edge-tts is not installed")
-    voice = _select_speech_voice(text, _resolve_tts_voice())
-    rate, pitch, volume = analyze_speech_emotion(text)
-    return asyncio.run(_speak_async(
-        text,
-        voice,
-        rate,
-        volume,
-        pitch,
-    ))
 
 
 def _build_groq_tts_bytes(text: str) -> bytes:
@@ -1896,203 +1651,80 @@ def _build_groq_tts_bytes(text: str) -> bytes:
     return data
 
 
-def _build_groq_tts_file(text):
-    data = _build_groq_tts_bytes(text)
-    fd, tmp = tempfile.mkstemp(suffix=".wav")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        return tmp
-    except Exception:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
+def _build_local_tts(text: str, language: str, provider: str) -> tuple[bytes, str, str]:
+    piper_error = None
+    if provider == "piper":
+        import piper_speech
+
+        voice_home = os.path.join(_runtime.user_data_dir, "voices")
+        try:
+            return piper_speech.synthesize(
+                text, language, getattr(config, "TTS_PIPER_MODEL_DIR", ""), voice_home=voice_home,
+            )
+        except (RuntimeError, OSError, ValueError) as exc:
+            piper_error = exc
+    if os.name == "nt":
+        if provider == "sapi" or _fallback_voice_allowed():
+            return _build_fast_sapi_bytes(text, language), "audio/wav", "windows-sapi"
+    else:
+        executable = shutil.which("espeak-ng") or shutil.which("espeak")
+        if executable:
+            result = subprocess.run(
+                [executable, "--stdout", "-v", language, "--stdin"],
+                input=text.encode("utf-8"), capture_output=True, check=True, timeout=15,
+            )
+            if result.stdout.startswith(b"RIFF"):
+                return result.stdout, "audio/wav", "linux-local"
+    if piper_error is not None:
+        raise piper_error
+    raise RuntimeError("No local speech engine is installed for this language.")
 
 
-def _build_windows_sapi_wav(text):
-    if os.name != "nt":
-        raise RuntimeError("Windows SAPI fallback is unavailable on this platform")
-    try:
-        wav_bytes = _build_fast_sapi_bytes(text)
-        fd, tmp = tempfile.mkstemp(suffix=".wav")
-        with os.fdopen(fd, "wb") as f:
-            f.write(wav_bytes)
-        return tmp
-    except Exception:
-        pass
-    tmp = tempfile.mktemp(suffix=".wav")
-    encoded = base64.b64encode(text.encode("utf-16le")).decode("ascii")
-    tmp_escaped = tmp.replace("'", "''")
-    script = (
-        "Add-Type -AssemblyName System.Speech; "
-        "$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        f"$v.SetOutputToWaveFile('{tmp_escaped}'); "
-        f"$v.Speak([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{encoded}'))); "
-        "$v.Dispose()"
-    )
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-        check=True,
-        timeout=25,
-        creationflags=flags,
-    )
-    return tmp
-
-
-def _cache_tts_put(cache_key, audio: bytes, mime: str, provider: str = "edge") -> None:
-    if cache_key is None or not audio:
-        return
-    with _TTS_BYTES_LOCK:
-        c = _tts_cache()
-        c[cache_key] = (audio, mime, provider)
-        while len(c) > 48:
-            c.popitem(last=False)
-
-
-def _build_tts_bytes(text: str) -> tuple[bytes, str, str]:
-    """Synthesize expressive neural speech first; fall back to Groq/Cloud/SAPI offline -> (bytes, mime, provider)."""
+def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str, str]:
+    """Render WAV or MP3 using the selected engine."""
     clean_text = str(text or "").strip()
     if not clean_text:
         raise ValueError("empty text")
     provider = _tts_provider()
-    if provider == "piper":
-        import piper_speech
-        script = _text_script_tag(clean_text)
-        language = str(getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN")
-        if script == "deva":
-            language = language if language.startswith(("hi", "mr", "ne")) else "hi-IN"
-        elif script != "latin":
-            language = script
-        return piper_speech.synthesize(clean_text, language, getattr(config, "TTS_PIPER_MODEL_DIR", ""))
+    language = _speech_language(clean_text)
+    if local_only:
+        return _build_local_tts(clean_text, language, "sapi" if provider == "sapi" else "piper")
     if provider in ("elevenlabs", "openai"):
-        # Explicit paid providers never silently send speech to another vendor.
         from speech_providers import synthesize
+
         key_name = "ELEVENLABS_API_KEY" if provider == "elevenlabs" else "OPENAI_API_KEY"
         key = getattr(config, key_name, "") or api_vault.get_secret(key_name)
         return synthesize(provider, clean_text, key, timeout=_tts_timeout_seconds())
-    voice = _select_speech_voice(clean_text, _resolve_tts_voice())
-    rate, pitch, volume = analyze_speech_emotion(clean_text)
-    cache_key = (provider, voice, rate, pitch, volume, clean_text) if len(clean_text) <= 160 else None
-    if cache_key is not None:
-        with _TTS_BYTES_LOCK:
-            hit = _tts_cache().get(cache_key)
-            if hit:
-                _tts_cache().move_to_end(cache_key)
-                return hit[0], hit[1], f"{hit[2]}-cache"
-
-    if provider == "sapi" and os.name == "nt":
+    if provider == "groq" and _active_plan() in ("pro", "ultra") and language.split("-")[0].lower() == "en":
         try:
-            audio = _build_fast_sapi_bytes(clean_text)
-            _cache_tts_put(cache_key, audio, "audio/wav", "windows-sapi")
-            return audio, "audio/wav", "windows-sapi"
-        except Exception as e_sapi:
-            log(f"Fast Windows SAPI bytes failed, trying fallback: {e_sapi}")
-
-    is_english_latin = _text_script_tag(clean_text) == "latin" and persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN")) in ("", "en-IN", "en-US", "en-GB")
-    if provider == "groq" and is_english_latin and _groq_tts_available():
-        try:
-            audio = _build_groq_tts_bytes(clean_text)
-            _cache_tts_put(cache_key, audio, "audio/wav", "groq")
-            return audio, "audio/wav", "groq"
-        except Exception as e_groq:
-            log(f"Groq Orpheus bytes failed, falling back to Edge Neural: {e_groq}")
-
-    last_err = None
-    if edge_tts is not None:
-        try:
-            audio = asyncio.run(_speak_async_bytes(clean_text, voice, rate, volume, pitch))
-            _cache_tts_put(cache_key, audio, "audio/mpeg")
-            return audio, "audio/mpeg", "edge"
-        except Exception as e_edge:
-            last_err = e_edge
-            log(f"Edge TTS failed ({voice}): {e_edge}")
-
-    if _groq_tts_available() and provider != "groq" and is_english_latin:
-        try:
-            audio = _build_groq_tts_bytes(clean_text)
-            _cache_tts_put(cache_key, audio, "audio/wav", "groq")
-            return audio, "audio/wav", "groq"
-        except Exception as e_groq_fb:
-            log(f"Groq TTS fallback failed: {e_groq_fb}")
-
-    if cloud_ai.configured() and _text_script_tag(clean_text) == "latin":
-        try:
-            audio, mime, cloud_provider = cloud_ai.speak_bytes(
-                clean_text,
-                voice=voice,
-                language=str(getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN"),
-                persona=persona.current(config),
-            )
-            return audio, mime, cloud_provider
-        except Exception as e_cloud:
-            log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
-
-    if _fallback_voice_allowed() and os.name == "nt" and is_english_latin:
-        path = _build_windows_sapi_wav(clean_text)
-        try:
-            with open(path, "rb") as f:
-                return f.read(), "audio/wav", "windows-sapi"
-        finally:
-            with contextlib.suppress(OSError):
-                os.unlink(path)
-
-    if last_err is not None:
-        raise last_err
-    raise RuntimeError("No TTS engine available")
+            if _groq_tts_available():
+                return _build_groq_tts_bytes(clean_text), "audio/wav", "groq"
+            if cloud_ai.configured():
+                return cloud_ai.speak_bytes(
+                    clean_text, voice=_select_speech_voice(clean_text), language=language, persona=persona.current(config),
+                )
+        except Exception as exc:
+            if not _fallback_voice_allowed():
+                raise
+            log(f"[tts] hosted fallback after groq error: {exc}")
+    return _build_local_tts(clean_text, language, "sapi" if provider == "sapi" else "piper")
 
 
 def _build_tts_file(text):
-    provider = _tts_provider()
-    if provider in ("elevenlabs", "openai", "piper"):
-        audio, mime, used_provider = _build_tts_bytes(text)
-        fd, tmp = tempfile.mkstemp(suffix=".wav" if mime == "audio/wav" else ".mp3")
-        with os.fdopen(fd, "wb") as f:
-            f.write(audio)
-        return tmp, used_provider
-    is_english_latin = _text_script_tag(text) == "latin" and persona.normalize_language_code(getattr(config, "STT_LANGUAGE", "en-IN")) in ("", "en-IN", "en-US", "en-GB")
-    if provider == "sapi" and os.name == "nt":
-        try:
-            return _build_windows_sapi_wav(text), "windows-sapi"
-        except Exception as e_sapi:
-            STATE["last_tts_error"] = f"Windows SAPI failed, falling back to Edge: {e_sapi}"
-            log(STATE["last_tts_error"])
-    if provider == "groq" and is_english_latin:
-        try:
-            return _build_groq_tts_file(text), "groq"
-        except Exception as e:
-            STATE["last_tts_error"] = f"Groq TTS failed, falling back to Edge: {e}"
-            log(STATE["last_tts_error"])
+    audio, mime, provider = _build_tts_bytes(text)
+    fd, path = tempfile.mkstemp(suffix=".wav" if mime == "audio/wav" else ".mp3")
     try:
-        return _build_edge_tts_file(text), "edge"
-    except Exception as e_edge:
-        STATE["last_tts_error"] = f"Edge TTS failed: {e_edge}"
-        if _groq_tts_available() and provider != "groq" and is_english_latin:
-            try:
-                return _build_groq_tts_file(text), "groq"
-            except Exception as e_g:
-                log(f"Groq TTS fallback failed: {e_g}")
-        if cloud_ai.configured() and _text_script_tag(text) == "latin":
-            try:
-                audio, mime, used_provider = cloud_ai.speak_bytes(
-                    text,
-                    language=str(getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN"),
-                    persona=persona.current(config),
-                )
-                suffix = ".wav" if "wav" in mime else ".mp3"
-                fd, tmp = tempfile.mkstemp(suffix=suffix)
-                with os.fdopen(fd, "wb") as f:
-                    f.write(audio)
-                return tmp, used_provider
-            except Exception as e_cloud:
-                log(f"KALKI Cloud TTS fallback failed: {e_cloud}")
-        if _fallback_voice_allowed() and os.name == "nt" and is_english_latin:
-            return _build_windows_sapi_wav(text), "windows-sapi"
-        raise e_edge
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(audio)
+        return path, provider
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+        raise
 
 
 def _play_audio_file_linux(path: str) -> None:
-    """Play an Edge-generated MP3 through a desktop Linux player."""
+    """Play a synthesized audio file through a desktop Linux player."""
     if os.name == "nt":
         raise RuntimeError("Linux audio fallback is not available on Windows")
     for command, args in (
@@ -2111,31 +1743,7 @@ def _play_audio_file_linux(path: str) -> None:
             stderr=subprocess.DEVNULL,
         )
         return
-    raise RuntimeError("No Linux MP3 player found; install ffmpeg, mpv, or mpg123")
-
-
-def _speak_local_linux(text: str) -> bool:
-    """Use an installed local synthesizer when Edge TTS is unavailable."""
-    if os.name == "nt":
-        return False
-    executable = shutil.which("espeak-ng") or shutil.which("espeak")
-    if not executable:
-        return False
-
-    def _run_local():
-        try:
-            subprocess.run(
-                [executable, "-v", "en", text],
-                check=True,
-                timeout=30,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception as exc:
-            log(f"Linux local TTS failed: {exc}")
-
-    threading.Thread(target=_run_local, name="kalki-linux-tts", daemon=True).start()
-    return True
+    raise RuntimeError("No Linux audio player found; install ffmpeg, mpv, or mpg123")
 
 
 def _default_output_id():
@@ -2234,31 +1842,6 @@ def _init_tts_mixer():
     raise RuntimeError("audio output init failed: " + "; ".join(errors))
 
 
-def _speak_with_windows_sapi(text):
-    """Use Windows' built-in voice when cloud TTS or pygame playback fails."""
-    if os.name != "nt":
-        raise RuntimeError("Windows SAPI fallback is unavailable on this platform")
-    try:
-        # Calling SpeechSynthesizer through Windows PowerShell avoids a
-        # pywin32/comtypes runtime dependency in the frozen server bundle.
-        # Base64 keeps user-provided text out of the PowerShell command line.
-        encoded = base64.b64encode(text.encode("utf-16le")).decode("ascii")
-        script = (
-            "Add-Type -AssemblyName System.Speech; "
-            "$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-            f"$voice.Speak([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{encoded}')))"
-        )
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            check=True,
-            timeout=30,
-            creationflags=flags,
-        )
-    except Exception as e:
-        raise RuntimeError(f"Windows SAPI fallback failed: {e}") from e
-
-
 def is_urgent(text):
     text_lower = text.lower()
     # 1. Zero-delay keywords
@@ -2303,15 +1886,6 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
     text = clean_for_speech(text)
     if not text:
         return False
-    if edge_tts is None and _tts_provider() == "edge":
-        if _speak_local_linux(text):
-            STATE["last_tts_provider"] = "linux-local"
-            STATE["last_tts_error"] = ""
-            return True
-        STATE["last_tts_error"] = "edge-tts is not installed and no local Linux synthesizer is available"
-        log(f"[TTS missing] {text} ({STATE['last_tts_error']})")
-        return False
-
     def _play_one_file(path):
         if not path or not os.path.exists(path) or _stop_speaking_flag.is_set():
             return
@@ -2355,7 +1929,7 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
                     return
 
                 first_file = None
-                provider = "edge"
+                provider = _tts_provider()
                 
                 # Check if we have preloaded first chunk
                 if preloaded_first and first_chunk and clean_for_speech(first_chunk) == chunks[0]:
@@ -2403,31 +1977,8 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
                         log(f"TTS rest chunk error: {re_err}")
 
             except Exception as e:
-                edge_error = str(e)
-                log(f"TTS primary provider failed: {edge_error}")
-                # Silence is worse than a plainer voice: unless the user turned it off
-                # (TTS_WINDOWS_FALLBACK), the Windows voice says it instead.
-                configured_voice = (getattr(config, "TTS_VOICE", "") or "").lower()
-                use_sapi = configured_voice in ("sapi", "windows", "david", "zira") or _fallback_voice_allowed()
-                use_sapi = use_sapi and _tts_provider() not in ("elevenlabs", "openai", "piper") and _text_script_tag(text) == "latin"
-                if use_sapi and not _stop_speaking_flag.is_set():
-                    try:
-                        if os.name != "nt" and temp_files:
-                            _play_audio_file_linux(temp_files[0])
-                            STATE["last_tts_provider"] = "edge-linux-player"
-                            STATE["last_tts_error"] = ""
-                            return
-                        _speak_with_windows_sapi(text)
-                        STATE["last_tts_provider"] = "windows-sapi"
-                        STATE["last_tts_error"] = ""
-                        STATE["last_tts_latency_ms"] = int((time.perf_counter() - started_at) * 1000)
-                        STATE["last_tts_notice"] = f"The natural voice failed ({edge_error}), so the Windows voice was used."
-                        log("TTS fallback: Windows SAPI")
-                    except Exception as fallback_error:
-                        STATE["last_tts_error"] = f"{edge_error}; {fallback_error}"
-                        log(f"TTS error: {STATE['last_tts_error']}")
-                else:
-                    STATE["last_tts_error"] = f"Neural TTS notice: {edge_error}"
+                STATE["last_tts_error"] = str(e)
+                log(f"TTS error: {e}")
             finally:
                 # Release the audio device so a shared BT headset can switch
                 # back to the phone the moment KALKI stops talking.
@@ -2574,6 +2125,7 @@ def maybe_add_joke_offer(user_text, reply):
         "fr-FR": " Tu veux une vanne ?",
         "de-DE": " Bock auf einen Spruch?",
         "ja-JP": " 冗談も一つ聞く？",
+        "nl-NL": " Wil je een mop horen?",
     }.get(lang, " Want a joke?")
     return (reply.rstrip() + offer).strip()
 
@@ -3385,9 +2937,11 @@ def handle_local(text):
 
 
 _BRIGHTNESS_SET = _re_local.compile(
-    r"^(?:set\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(?:to\s+|at\s+)?(\d{1,3})\s*(?:%|percent)?$"
-    r"|^(?:set\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(up|down)$"
-    r"|^(increase|raise|decrease|lower|reduce|dim)\s+(?:the\s+)?(?:screen\s+|display\s+)?brightness$"
+    r"^(?:(?:set|change|adjust|make|put|keep)\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(?:level\s+)?(?:to\s+|at\s+)?(\d{1,3})\s*(?:%|percent)?$"
+    r"|^(?:(?:set|turn|put)\s+)?(?:the\s+)?(?:screen\s+|display\s+)?brightness\s+(up|down|higher|lower|more|less)$"
+    r"|^turn\s+(up|down)\s+(?:the\s+)?(?:screen\s+|display\s+)?brightness$"
+    r"|^(increase|raise|boost|more|brighter|decrease|lower|reduce|less|dim|dimmer)\s+(?:the\s+)?(?:screen\s+|display\s+)?(?:brightness|screen|display)$"
+    r"|^(?:make\s+)?(?:it\s+|(?:the\s+)?(?:screen|display)\s+)?(brighter|dimmer)$"
 )
 
 
@@ -3400,7 +2954,8 @@ def _brightness_command(t):
     if m.group(1):
         level = int(m.group(1))
     else:
-        step = 15 if (m.group(2) == "up" or m.group(3) in ("increase", "raise")) else -15
+        word = m.group(2) or m.group(3) or m.group(4) or m.group(5)
+        step = 15 if word in ("up", "higher", "more", "increase", "raise", "boost", "brighter") else -15
         if before is None:
             return True, "I can't read this display's brightness, so I can't step it."
         level = int(before) + step
@@ -3411,16 +2966,34 @@ def _brightness_command(t):
     return True, msg
 
 
+_WAKE_LEAD = _re_local.compile(
+    r"^(?:(?:hey|ok|okay|hi)\s+)?kalki[\s,]+|^(?:hey|ok|okay|hi|please|plz|pls|can\s+you|could\s+you|would\s+you)[\s,]+",
+    _re_local.IGNORECASE,
+)
+_POLITE_TRAIL = _re_local.compile(r"[\s,]+(?:please|plz|pls|for\s+me|now|right\s+now)$", _re_local.IGNORECASE)
+
+
 def _handle_local_core(text):
     if not text:
         return False, ""
     import clipboard_mod, cybertools
     import notes as notesmod
-    t = text.lower().strip()
     raw = text.strip()
+    t = raw.lower()
     # Ordinary sentences or multi-action / companion / screen requests go to the AI orchestrator.
     if not STATE.get("pending_note_capture") and command_intent.is_conversation(raw):
         return False, ""
+    if not STATE.get("pending_note_capture"):
+        for _ in range(3):
+            stripped_raw = _WAKE_LEAD.sub("", raw, count=1).strip(" ,")
+            if stripped_raw == raw:
+                break
+            raw = stripped_raw
+        t = raw.lower()
+        if not t.startswith(("take a note", "take note", "note ", "add note", "add task", "new task", "remind ")):
+            t_clean = _POLITE_TRAIL.sub("", t).strip(" ,.!")
+            if t_clean:
+                t = t_clean
     import orchestrator
     if not STATE.get("pending_note_capture") and orchestrator.has_compound_or_orchestrated_intent(raw):
         if _has_own_cloud_key() or cloud_ai.configured() or pick_ollama_model():
@@ -3569,9 +3142,9 @@ def _handle_local_core(text):
     _explicit = ("://" in t
                  or _re_local.search(r"\b[a-z0-9][a-z0-9-]*\.[a-z]{2,}\b", t)
                  or _re_local.search(
-                     r"^(scan|analyz|analys|inspect|audit|play|open|remind|"
+                     r"^(scan|analyz|analys|inspect|audit|play|open|launch|quit|exit|kill|mute|unmute|remind|"
                      r"download|decode|encode|hash|crack|watch|search|send|add|"
-                     r"show|set|take|lookup|find|check|what|when|where|who|how)\b",
+                     r"show|set|take|lookup|find|check|what|when|where|who|how|turn|enable)\b",
                      t))
     mode_matched = None if _explicit else workflows.find_mode(t)
     if mode_matched:
@@ -3594,79 +3167,8 @@ def _handle_local_core(text):
         return _run_workflow()
 
     # ════════════════════════════════════════════════════
-    # WEB VULNERABILITY SCAN (authorized, non-destructive)
+    # CLIPBOARD AND WATCHED SITES
     # ════════════════════════════════════════════════════
-    scan_intent = (any(k in t for k in ("scan", "vulnerab", "audit",
-                                        "security", "secure", "analyz", "analys",
-                                        "inspect", "deep scan"))
-                   or ("bug" in t and any(w in t for w in
-                       ("site", "website", "page", "url", "web"))))
-    # Deep = drive a real headless browser (DevTools-level: all loaded files,
-    # rendered DOM, cookies, storage). Triggered by analyze/inspect/deep/"all".
-    deep = deepscan.available() and any(k in t for k in (
-        "analyz", "analys", "inspect", "deep", "all the vuln", "all vulnerab",
-        "everything", "inside file", "find all", "all the file"))
-    target = None
-    # "scan THIS website / find vulnerabilities on this page / scan the current tab"
-    if scan_intent and _re_local.search(
-            r"\b(this|current|the)\s+(web\s*site|website|site|page|web\s*page|tab|url)\b",
-            t, _re_local.IGNORECASE):
-        target = browser_url.get_active_url()
-        if not target:
-            return True, ("I couldn't read your browser's address bar"
-                          f"{_owner_addr()}. Say scan, then the website name.")
-    if target is None:
-        m = _re_local.search(
-            r"(?:scan|audit|security\s*scan|check|analy\w+|inspect|find\s+(?:vulnerabilit|bug|issue)\w*\s+(?:in|on|of))"
-            r"\s+(?:the\s+)?(?:website\s+|site\s+|web\s*site\s+|url\s+)?"
-            r"([a-z0-9.\-]+\.[a-z]{2,}(?:/\S*)?|https?://\S+)"
-            r"(?:\s+for\s+(?:vulnerabilit|bug|issue|security)\w*)?",
-            t, _re_local.IGNORECASE,
-        )
-        if not m:
-            m = _re_local.search(
-                r"(?:is\s+)?([a-z0-9.\-]+\.[a-z]{2,}|https?://\S+)\s+"
-                r"(?:secure|vulnerable|safe)\b",
-                t, _re_local.IGNORECASE,
-            )
-        if m and scan_intent:
-            target = m.group(1).strip().rstrip(".?!")
-    if target:
-        host = target.replace("https://", "").replace("http://", "").split("/")[0]
-        try:
-            if deep:
-                speak(f"Deep-inspecting {host}{_owner_addr()}. Loading it in "
-                      f"a real browser and reading every file — give me a moment.")
-                result = deepscan.deep_scan(target)
-                spoken = _clean_title_punct(deepscan.summarize(result, getattr(config, "OWNER_TITLE", "")))
-            else:
-                speak(f"Scanning {host} now{_owner_addr()}. Give me a minute: encryption, "
-                      f"exposed files, cookies, and injection points.")
-                result = webscan.scan(target)
-                spoken = _clean_title_punct(webscan.summarize_for_speech(result, getattr(config, "OWNER_TITLE", "")))
-                if result.get("source_path"):
-                    spoken += " Source code saved too."
-        except Exception as e:
-            return True, f"Scan failed{_owner_addr()}: {e}"
-        STATE["last_scan"] = result
-        if result.get("files_dir"):
-            spoken += f" I saved all {result.get('resource_count', 0)} loaded files."
-        # Always drop a copy on the Desktop.
-        if copy_scan_to_desktop(result):
-            spoken += " A copy is on your Desktop."
-        # Append the full report fenced: clean_for_speech strips fenced blocks,
-        # so the voice says only the summary while the HUD shows every finding.
-        report_txt = ""
-        try:
-            if result.get("report_path"):
-                with open(result["report_path"], "r", encoding="utf-8") as fh:
-                    report_txt = fh.read()
-        except OSError as e:
-            log(f"couldn't read the scan report: {e}")
-        if report_txt:
-            return True, f"{spoken}\n\n```\n{report_txt}\n```"
-        return True, spoken
-
     result = commands_desktop.clipboard_and_sites_command(t, raw, {
         "clipboard": clipboard_mod, "watchdog": watchdog, "browser_url": browser_url, "speak": speak})
     if result is not None:
@@ -3799,14 +3301,10 @@ def _handle_local_core(text):
     if result is not None:
         return result
 
-    # ── GITHUB & SHODAN ──
+    # GitHub account notifications.
     if t in ("check my github", "check github", "any github notifications", "github notifications", "read my github"):
         return True, github_mod.check_notifications(limit=5)
     
-    if t.startswith("scan ip ") or t.startswith("shodan scan ip "):
-        ip = t.replace("shodan scan ip ", "").replace("scan ip ", "").strip()
-        return True, shodan_mod.scan_ip(ip)
-
     # Calendar, microphone and "who am I" live in commands_assistant.py.
     reply = (commands_assistant.calendar_command(t) or commands_assistant.listener_command(t, STATE)
              or commands_assistant.owner_command(t, load_memory))
@@ -4017,11 +3515,11 @@ def _handle_local_core(text):
         return _queue_confirmation(f"Run this {lang} code", _run_inline)
 
     # ── Time / Date ─────────────────────────────────────
-    if "what time" in t or "current time" in t or t == "time":
+    if "what time" in t or "current time" in t or t in ("time", "time check"):
         now = datetime.now().strftime("%I:%M %p").lstrip("0")
         return True, f"It is {now}{_owner_addr()}."
 
-    if "what date" in t or "what's the date" in t or t == "date" or "today's date" in t:
+    if "what date" in t or "what's the date" in t or t in ("date", "tell me the date", "date check") or "today's date" in t:
         d = datetime.now().strftime("%A, %B %d, %Y")
         return True, f"Today is {d}{_owner_addr()}."
 
@@ -4059,12 +3557,12 @@ def _handle_local_core(text):
 
     # ── Open / Close app ────────────────────────────────
     _open_cmd = _re_local.match(
-        r"^(?:(?:hey|hi|ok|okay|kalki|please|can\s+you|could\s+you|would\s+you)\s+)*open\s+(.+)$",
+        r"^(?:open|launch|start|run)\s+(.+)$",
         t,
     )
     _open_non_cmd = bool(
         _open_cmd and _re_local.match(
-            r"^(?:source\b|questions?\b|mind(?:ed)?\b|(?:a|an|the|this|that)\s+"
+            r"^(?:source\b|questions?\b|mind(?:ed)?\b|over\b|away\b|errands\b|(?:a|an|the|this|that)\s+"
             r"(?:pr|pull\s+request|issue|ticket|branch|discussion|chapter|debate|conversation|topic|tab\s+about)\b)",
             _open_cmd.group(1).strip(),
         )
@@ -4145,8 +3643,13 @@ def _handle_local_core(text):
         webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote(after)}")
         return True, f"Searching for {after}{_owner_addr()}."
 
-    if t.startswith("close "):
-        target = t.replace("close ", "").strip()
+    _close_cmd = _re_local.match(r"^(close|quit|exit|kill|shut\s+down)\s+(.+)$", t)
+    _close_raw_target = _close_cmd.group(2).strip() if _close_cmd else ""
+    if _close_cmd and not (
+        _close_cmd.group(1).startswith("shut")
+        and _close_raw_target in ("pc", "the pc", "my pc", "computer", "the computer", "my computer", "laptop", "the laptop", "my laptop", "system", "the system", "machine", "the machine")
+    ):
+        target = _re_local.sub(r"\s+(?:app|application|program|window)$", "", _close_raw_target).strip()
         exe = APP_MAP.get(target, target if target.endswith(".exe") else target + ".exe")
         if psutil:
             killed = 0
@@ -4179,6 +3682,18 @@ def _handle_local_core(text):
             _offer_volume_undo(before, f"Turned the volume {'up' if step > 0 else 'down'} to {lvl}%", "voice")
             return True, f"Volume {'up' if step > 0 else 'down'} to {lvl} percent{_owner_addr()}."
         return True, "I couldn't change the volume."
+    _vol_m = _re_local.match(
+        r"^(?:(?:set|put|make|change|turn|adjust|keep)\s+)?(?:the\s+)?(?:system\s+|audio\s+)?(?:volume|sound)"
+        r"(?:\s+level)?\s*(?:to|at|=)?\s*(\d{1,3})\s*(?:%|percent)?$",
+        t,
+    )
+    if _vol_m:
+        lvl = int(_vol_m.group(1))
+        before = _volume_snapshot()
+        if 0 <= lvl <= 100 and set_volume(lvl):
+            _offer_volume_undo(before, f"Set the volume to {lvl}%", "voice")
+            return True, f"Volume set to {lvl} percent{_owner_addr()}."
+        return True, "Please specify a volume between zero and one hundred."
     if t.startswith("volume") or "set volume" in t:
         digits = "".join(c for c in t if c.isdigit())
         if digits:
@@ -4189,16 +3704,31 @@ def _handle_local_core(text):
                 return True, f"Volume set to {lvl} percent{_owner_addr()}."
         return True, "Please specify a volume between zero and one hundred."
 
-    if t == "mute" or "mute audio" in t or "mute the volume" in t:
-        before = _volume_snapshot()
-        set_mute(True)
-        _offer_volume_undo(before, "Muted the PC", "voice")
-        return True, "Muted."
-    if t == "unmute" or "unmute audio" in t:
+    _unmute_rx = _re_local.match(
+        r"^(?:unmute(?:\s+(?:the\s+|my\s+)?(?:pc|computer|laptop|system|audio|sound|volume|speakers?))?|"
+        r"turn\s+(?:back\s+)?on\s+(?:the\s+)?(?:sound|audio|volume)|"
+        r"turn\s+(?:the\s+)?(?:sound|audio|volume)\s+(?:back\s+)?on|"
+        r"restore\s+(?:the\s+)?(?:sound|audio)|bring\s+back\s+(?:the\s+)?(?:sound|audio)|"
+        r"enable\s+(?:the\s+)?(?:sound|audio)|(?:sound|audio)\s+on)$",
+        t,
+    )
+    if _unmute_rx:
         before = _volume_snapshot()
         set_mute(False)
         _offer_volume_undo(before, "Unmuted the PC", "voice")
         return True, "Unmuted."
+    _mute_rx = _re_local.match(
+        r"^(?:mute(?:\s+(?:the\s+|my\s+)?(?:pc|computer|laptop|system|audio|sound|volume|speakers?|mic))?|"
+        r"silence\s+(?:the\s+)?(?:sound|audio|volume)|quiet\s+(?:the\s+)?(?:audio|sound)|"
+        r"(?:turn|shut)\s+(?:off\s+(?:the\s+)?(?:sound|audio|volume)|(?:the\s+)?(?:sound|audio|volume)\s+off)|"
+        r"go\s+silent|(?:audio|sound)\s+mute)$",
+        t,
+    )
+    if _mute_rx:
+        before = _volume_snapshot()
+        set_mute(True)
+        _offer_volume_undo(before, "Muted the PC", "voice")
+        return True, "Muted."
 
     # ── Screenshot ──────────────────────────────────────
     if "screenshot" in t or "screen shot" in t:
@@ -4603,7 +4133,11 @@ def _focus_changed(running):
 
 
 focus.configure(_focus_changed)
-voice_turn.configure(lambda text: _build_tts_file(clean_for_speech(text)), log, lambda text: _build_tts_bytes(clean_for_speech(text)))
+voice_turn.configure(
+    lambda text: _build_tts_file(clean_for_speech(text)),
+    log,
+    lambda text, *, local_only=False: _build_tts_bytes(clean_for_speech(text), local_only=local_only),
+)
 briefing.configure(lambda: (getattr(config, "BRIEFING_SECTIONS", None), getattr(config, "OWNER_TITLE", "")), log)
 
 
@@ -4611,14 +4145,20 @@ class _PublicRedirectsOnly(urllib.request.HTTPRedirectHandler):
     """Check every redirect. Otherwise a public page could point the fetch at a private
     address, such as a router or this PC, after the first check had passed."""
 
+    def __init__(self, allow_redirects=True):
+        super().__init__()
+        self.allow_redirects = allow_redirects
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not self.allow_redirects:
+            raise ValueError("This read cannot follow a redirect after reading untrusted content.")
         if not _safe_public_url(newurl):
             raise ValueError("redirected to a non-public address")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _open_public_url(request, timeout):
-    return urllib.request.build_opener(_PublicRedirectsOnly).open(request, timeout=timeout)
+def _open_public_url(request, timeout, *, allow_redirects=True):
+    return urllib.request.build_opener(_PublicRedirectsOnly(allow_redirects)).open(request, timeout=timeout)
 
 
 def _http_get(url, timeout=8):
@@ -4891,6 +4431,12 @@ def execute_tool_call(tool_name, tool_args):
             args = {}
     except (TypeError, ValueError):
         args = {}
+    args = tool_policy.prepare_args(tool_name, args)
+    restrict_redirects = tool_name == "read_url" and tool_policy.is_tainted()
+
+    def execute():
+        return _run_tool_call(tool_name, args, restrict_redirects=restrict_redirects)
+
     risk = tool_policy.risk_for(tool_name, args)
     refused = tool_policy.refusal(tool_name, args)
     if refused:
@@ -4903,7 +4449,7 @@ def execute_tool_call(tool_name, tool_args):
         exec_id = action_registry.start_execution(tool_name, description=description, args=args, risk=risk, status="waiting")
 
         def _approved():
-            result = _run_tool_call(tool_name, args)
+            result = execute()
             failed = str(result).startswith(("Error", "Failed"))
             action_registry.finish_execution(
                 exec_id,
@@ -4925,7 +4471,7 @@ def execute_tool_call(tool_name, tool_args):
                 f"Tell the user what you want to do and that they can say confirm, or approve it in "
                 f"Activity, within {AI_APPROVAL_SECONDS} seconds. Don't say it has been done.")
     exec_id = action_registry.start_execution(tool_name, description=tool_policy.tool_card(tool_name, args, "done")["label"], args=args, risk=risk, status="running")
-    result = _run_tool_call(tool_name, args)
+    result = execute()
     res_str = str(result)
     waiting_confirm = res_str.startswith("Not done yet:") or ("Say confirm within " in res_str)
     failed = (not waiting_confirm) and res_str.startswith(("Error", "Failed", "Security Sandbox: Blocked"))
@@ -4946,7 +4492,7 @@ def execute_tool_call(tool_name, tool_args):
     return tool_policy.label_output(tool_name, result)
 
 
-def _run_tool_call(tool_name, args):
+def _run_tool_call(tool_name, args, *, restrict_redirects=False):
     try:
         skill_map = {
             "search_web": "search",
@@ -5247,7 +4793,8 @@ def _run_tool_call(tool_name, args):
                 if not _safe_public_url(target_url):
                     return "Blocked: URL must be a public HTTP(S) destination."
                 req = urllib.request.Request(target_url, headers={'User-Agent': 'Mozilla/5.0'})
-                html = _open_public_url(req, 10).read().decode('utf-8', 'ignore')
+                with _open_public_url(req, 10, allow_redirects=not restrict_redirects) as response:
+                    html = response.read().decode('utf-8', 'ignore')
                 text = re.sub(r'<style[^>]*>.*?</style>', '', html, flags=re.IGNORECASE | re.DOTALL)
                 text = re.sub(r'<script[^>]*>.*?</script>', '', text, flags=re.IGNORECASE | re.DOTALL)
                 text = re.sub(r'<[^>]+>', ' ', text)
@@ -6523,6 +6070,7 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
         try:
             ctx = web_context_block(clean_q, n=3 if voice_mode else 6)
             if ctx:
+                ctx = tool_policy.label_output("search_web", ctx)
                 sys_prompt += (
                     f"\n\n[LIVE SEARCH RESULTS FOR '{clean_q}']:\n{ctx}\n"
                     "[INSTRUCTION: Answer using the factual web search results above. "
@@ -6767,11 +6315,12 @@ def ask_ai(user_messages, force_search=False):
     if last_user and (force_search or needs_web(last_user)):
         ctx = web_context_block(last_user, n=5)
         if ctx:
-            sys_prompt += ctx
+            sys_prompt += tool_policy.label_output("search_web", ctx)
 
     if last_user and needs_mail(last_user):
         try:
             em = mailmod.summary_for_speech(limit=5)
+            em = tool_policy.label_output("read_emails", em)
             sys_prompt += f"\n\nCURRENT INBOX SUMMARY:\n{em}\n"
         except Exception as e:
             sys_prompt += f"\n\nCURRENT INBOX SUMMARY:\nCould not fetch mail: {e}\n"
@@ -7110,11 +6659,24 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
 events.set_status_builder(lambda: build_status_payload(hidden=None, is_listener=False, consume_wake=False))
 
 
+def health_payload() -> dict:
+    payload = {"ok": True}
+    if _launch_nonce and _launch_port:
+        payload["launchProof"] = hmac.new(
+            runtime_security.get_api_token().encode("ascii"), f"{_launch_nonce}:{_launch_port}".encode("ascii"), hashlib.sha256,
+        ).hexdigest()
+    return payload
+
+
 def run_chat_turn(body: dict, emit=None, cancel_event=None):
     """Execute a complete chat turn on a single OS thread so thread-local taint & tool cards hold."""
     tool_policy.reset()
     _take_tool_cards()
     raw_messages = body.get("messages") or []
+    for message in reversed(raw_messages):
+        if message.get("role") == "user" and str(message.get("content") or "").strip():
+            tool_policy.trust_user_urls(str(message["content"]))
+            break
     req_thread_id = str(body.get("threadId") or "").strip() or None
     if req_thread_id:
         threads.set_active(req_thread_id)
@@ -7170,6 +6732,7 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
             if shared_source and str(reply_text or "").strip():
                 _share_exchange(user_text, reply_text, shared_source, thread_id=req_thread_id)
 
+        local_only = body.get("localOnly") is True
         wants_research = research.is_research_request(user_text) and not body.get("voiceMode")
         handled, local_reply = (False, None) if wants_research else handle_local(user_text)
         if handled:
@@ -7178,12 +6741,16 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
                 speak(local_reply)
             append_history(user_text, local_reply)
             _record_exchange(local_reply)
-            _remember_from_turn(user_text, local_reply)
+            if not local_only:
+                _remember_from_turn(user_text, local_reply)
             if stream_req:
                 emit({"token": local_reply})
-                emit({"done": True, "reply": local_reply})
+                emit({"done": True, "reply": local_reply, "source": "local"})
                 return None
             return {"reply": local_reply, "source": "local"}, 200
+
+        if local_only:
+            return {"ok": False, "code": "CLOUD_SIGN_IN_REQUIRED", "error": "Sign in to ask KALKI Cloud."}, 403
 
         if stream_req:
             start_time = time.time()
@@ -7278,7 +6845,7 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
             except Exception as e:
                 log(f"usage tracking failed: {e}")
 
-            emit({"done": True, "model": STATE["model"]})
+            emit({"done": True, "model": STATE["model"], "source": "ai"})
             return None
 
         start_time = time.time()
@@ -7465,23 +7032,13 @@ class Handler(BaseHTTPRequestHandler):
     # Only the local HUD may talk to the API. Blocks a malicious website you
     # visit from POSTing to localhost:8888 (which could run code / read vault).
     MAX_BODY = 32 * 1024 * 1024   # 32 MB cap (images come through here)
-    PUBLIC_GET_PATHS = {
-        "/", "/index.html", "/api/health", "/favicon.ico",
-    }
+    PUBLIC_GET_PATHS = {"/api/health", "/favicon.ico"}
 
     def _is_public_path(self, path):
         return path in self.PUBLIC_GET_PATHS or path.startswith("/assets/")
 
     def _authorized(self):
-        candidate = self.headers.get(runtime_security.TOKEN_HEADER, "")
-        if not candidate:
-            cookie = self.headers.get("Cookie", "")
-            for item in cookie.split(";"):
-                name, sep, value = item.strip().partition("=")
-                if sep and name == runtime_security.TOKEN_COOKIE:
-                    candidate = value
-                    break
-        return runtime_security.token_matches(candidate)
+        return runtime_security.token_matches(self.headers.get(runtime_security.TOKEN_HEADER, ""))
 
     def _require_auth(self, path):
         if self._is_public_path(path):
@@ -7542,16 +7099,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self._cors()
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _public_html(self, html):
-        body = html.encode("utf-8") if isinstance(html, str) else html
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Set-Cookie", f"{runtime_security.TOKEN_COOKIE}={runtime_security.get_api_token()}; HttpOnly; SameSite=Strict; Path=/")
         self._cors()
         self.end_headers()
         self.wfile.write(body)
@@ -7632,25 +7179,23 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._json({"ok": True, "ts": time.time()}); return
+            self._json({**health_payload(), "ts": time.time()}); return
 
         if path == "/" or path == "/index.html":
             try:
                 crash_log_path = os.path.join(DATA_DIR, "crash.log")
                 if os.path.exists(crash_log_path):
-                    # KSEC-05: the public recovery page shows no log contents (they can hold
+                    # KSEC-05: the recovery page shows no log contents (they can hold
                     # paths and user text, and were rendered as raw HTML). The log stays on disk.
                     crash_details = "Details are saved in crash.log in KALKI's data folder."
                     html = f"""<!DOCTYPE html><html><head><title>KALKI Recovery</title><style>
                     body {{ background: #111; color: #fff; font-family: monospace; padding: 2rem; }}
-                    button {{ background: #2da44e; color: #fff; border: none; padding: 10px 20px; font-weight: bold; cursor: pointer; }}
                     </style></head><body>
                     <h1>KALKI Safe Mode</h1>
                     <p style="color:#ff5555;">System recovered from a critical error.</p>
                     <pre style="background:#000; padding:1rem; border:1px solid #333; overflow-x:auto;">{crash_details}</pre>
-                    <button onclick="fetch('/api/recovery/clear', {{method:'POST'}}).then(()=>location.reload())">Clear Log & Reboot</button>
                     </body></html>"""
-                    self._public_html(html)
+                    self._text(html, ctype="text/html; charset=utf-8")
                     return
                 
                 lock_path = os.path.join(DATA_DIR, "updating.lock")
@@ -7660,14 +7205,14 @@ class Handler(BaseHTTPRequestHandler):
                         <meta http-equiv="refresh" content="3">
                         <style>body { background: #111; color: #fff; font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; }</style>
                         </head><body><h2>KALKI is updating... Please wait.</h2></body></html>"""
-                        self._public_html(html)
+                        self._text(html, ctype="text/html; charset=utf-8")
                         return
                     else:
                         try: os.remove(lock_path)
                         except Exception: pass
 
                 # The v1 browser interface is gone: KALKI's interface is the desktop app.
-                self._public_html(LOCAL_SERVICE_PAGE)
+                self._text(LOCAL_SERVICE_PAGE, ctype="text/html; charset=utf-8")
             except Exception as e:
                 self._text(f"KALKI's local service hit an error: {e}", status=500)
             return
@@ -8386,55 +7931,6 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         # ── Sovereign Desktop System Operations ───────────
-        if path == "/api/system/exec":
-            if not getattr(config, "ALLOW_HOST_CODE_EXECUTION", False):
-                self._json({
-                    "ok": False,
-                    "error": "Host command execution is disabled by policy. Enable ALLOW_HOST_CODE_EXECUTION in settings to permit shell execution."
-                }, status=403)
-                return
-            cmd = (body.get("cmd") or "").strip()
-            cwd = body.get("cwd") or WORKSPACE_DIR
-            if not cmd:
-                self._json({"ok": False, "error": "command required"}, status=400)
-                return
-            lower_cmd = cmd.lower()
-            dangerous_patterns = [
-                "format ", "del /s", "del /f /s", "rmdir /s /q", "rd /s /q",
-                "rm -rf /", "mkfs", "diskpart", ":(){ :|:& };:", "powershell -enc"
-            ]
-            if any(p in lower_cmd for p in dangerous_patterns):
-                if not body.get("confirmed"):
-                    self._json({
-                        "ok": False,
-                        "error": "Destructive system command blocked by safety policy. Confirmation required."
-                    }, status=400)
-                    return
-            try:
-                t0 = time.time()
-                safe_cwd = cwd if os.path.exists(cwd) else WORKSPACE_DIR
-                res = subprocess.run(
-                    cmd,
-                    shell=True,
-                    cwd=safe_cwd,
-                    capture_output=True,
-                    text=True,
-                    timeout=30
-                )
-                dur = round((time.time() - t0) * 1000)
-                self._json({
-                    "ok": True,
-                    "exit_code": res.returncode,
-                    "stdout": res.stdout,
-                    "stderr": res.stderr,
-                    "duration_ms": dur
-                })
-            except subprocess.TimeoutExpired:
-                self._json({"ok": False, "error": "Command timed out after 30 seconds."}, status=408)
-            except Exception as e:
-                self._json({"ok": False, "error": str(e)}, status=500)
-            return
-
         if path == "/api/system/files/list":
             req_path = body.get("path") or WORKSPACE_DIR
             safe_target, err = _validate_safe_path(req_path)
@@ -9270,6 +8766,7 @@ def _refresh_ui_cache() -> None:
 
 
 def main():
+    global _launch_port
     use_legacy = os.environ.get("KALKI_LEGACY_HTTP") == "1"
     server = None
     bound_sock = None
@@ -9279,6 +8776,7 @@ def main():
         for attempt in range(8):
             try:
                 server = ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler)
+                config.PORT = server.server_address[1]
                 break
             except OSError as e:
                 try:
@@ -9296,6 +8794,7 @@ def main():
                     sys.exit(1)
     else:
         bound_sock = _bind_server_socket(config.PORT)
+        config.PORT = bound_sock.getsockname()[1]
         # Build the web layer now, before the background threads below start (media and beat
         # watchers, voice warm-up, ...). Built after them, FastAPI's route setup competed with
         # them for the CPU and took ~6 s instead of ~1 s, with the app on "Starting engine".
@@ -9303,6 +8802,9 @@ def main():
         import api_app
         web_app = api_app.create_app()
 
+    if _launch_nonce:
+        _launch_port = config.PORT
+        print(json.dumps({"type": "kalki-sidecar-ready", "port": _launch_port}), flush=True)
     print(f"KALKI server online -> http://localhost:{config.PORT}")
 
     try:

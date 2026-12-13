@@ -4,7 +4,7 @@ This is decided here, in code, never by the model. Text from web pages, email or
 documents can try to instruct the model, and nothing the model says can change
 these rules. So the protection doesn't depend on the model noticing an attack:
 
-- READ runs freely.
+- READ runs freely, except outbound reads after this request has read untrusted content.
 - REVERSIBLE runs freely, unless this request has already read untrusted content.
 - CONSEQUENTIAL always waits for the user, whatever the settings say.
 
@@ -13,8 +13,10 @@ Tools this file doesn't know, including plugins, are treated as consequential.
 
 import fnmatch
 import json
+import re
 import threading
 from typing import Any, Dict
+from urllib.parse import urlsplit
 
 READ = "read"
 REVERSIBLE = "reversible"
@@ -54,6 +56,10 @@ KNOWN_TOOLS = set(_FIXED_RISK) | {
 # Output of these can contain instructions written by someone else.
 UNTRUSTED_SOURCES = {"search_web", "read_url", "read_emails", "read_local_document",
                      "get_calendar_events", "get_daily_briefing", "inspect_screen", "guide_on_screen"}
+_URL_READ_TOOLS = {"read_url", "check_link_safety"}
+OUTBOUND_READ_TOOLS = _URL_READ_TOOLS | {"search_web"}
+_REVIEW_LIMIT = 500
+_PROMPT_URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
 # system_control holds its own risky actions for approval, with its own wording.
 SELF_GATED = {"system_control"}
@@ -77,6 +83,36 @@ def risk_for(tool: str, args: Dict[str, Any]) -> str:
 
 def reset() -> None:
     _request.tainted = False
+    _request.trusted_urls = set()
+
+
+def _url_target(url: str) -> tuple[str, str, int | None, str] | None:
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme in {"http", "https"} and parsed.hostname and parsed.username is None:
+            return parsed.scheme, parsed.hostname, parsed.port, parsed.path or "/"
+    except ValueError:
+        pass
+    return None
+
+
+def trust_user_urls(prompt: str) -> None:
+    """Register explicit URLs from the current user turn before adding model or retrieved context."""
+    _request.trusted_urls = {
+        target for url in _PROMPT_URL.findall(prompt)
+        if (target := _url_target(url.rstrip(".,!?)]}"))) is not None
+    }
+
+
+def prepare_args(tool: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    """Strip query strings and fragments before approval or execution of a tainted URL read."""
+    if tool not in _URL_READ_TOOLS or not is_tainted() or not isinstance(args.get("url"), str):
+        return args
+    try:
+        url = urlsplit(args["url"])._replace(query="", fragment="").geturl()
+    except ValueError:
+        url = ""
+    return {**args, "url": url}
 
 
 def is_tainted() -> bool:
@@ -89,6 +125,10 @@ def refusal(tool: str, args: Dict[str, Any]) -> str:
     """Requests that are never offered for approval. Empty if there's no problem."""
     if tool == "create_routine" and "run_cmd" in json.dumps(args, default=str):
         return "Failed: raw commands are not allowed in routines the AI creates."
+    if is_tainted() and tool in OUTBOUND_READ_TOOLS:
+        value = args.get("url" if tool in _URL_READ_TOOLS else "query")
+        if not isinstance(value, str) or not value.strip() or len(value) > _REVIEW_LIMIT:
+            return "Failed: provide a nonempty URL or search query of at most 500 characters for review."
     return ""
 
 
@@ -96,6 +136,11 @@ def needs_approval(tool: str, args: Dict[str, Any]) -> bool:
     if tool in SELF_GATED and risk_for(tool, args) == CONSEQUENTIAL:
         return False
     risk = risk_for(tool, args)
+    if is_tainted() and tool in OUTBOUND_READ_TOOLS:
+        if tool != "read_url":
+            return True
+        url = args.get("url")
+        return not isinstance(url, str) or _url_target(url) not in getattr(_request, "trusted_urls", set())
     return risk == CONSEQUENTIAL or (risk == REVERSIBLE and is_tainted())
 
 
@@ -171,7 +216,13 @@ def tool_card(tool: str, args: Dict[str, Any], status: str) -> Dict[str, str]:
 
 def describe(tool: str, args: Dict[str, Any]) -> str:
     """What the approval shows: the exact content, so the user approves what will happen."""
-    get = lambda key: str(args.get(key) or "")[:500]  # noqa: E731
+    get = lambda key: str(args.get(key) or "")[:_REVIEW_LIMIT]  # noqa: E731
+    if tool == "search_web":
+        return f"Send this search query to the web: {get('query')}"
+    if tool == "read_url":
+        return f"Read this web address: {get('url')}"
+    if tool == "check_link_safety":
+        return f"Check this web address: {get('url')}"
     if tool == "send_email":
         return f"Send email to {get('to_address')}\nSubject: {get('subject')}\n{get('body')}"
     if tool == "create_calendar_event":

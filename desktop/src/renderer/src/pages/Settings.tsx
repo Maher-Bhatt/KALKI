@@ -34,9 +34,10 @@ import { Companion3DPreview } from '@/components/Companion3DPreview'
 import { PetRoster } from '@/components/PetRoster'
 import { petsForPlan, rosterOf } from '../../../shared/pets'
 import { useStore } from '@/state/store'
+import type { Page } from '@/components/Shell'
 
 type Values = Record<string, unknown>
-type SettingsTab = 'general' | 'voice' | 'ai' | 'companion' | 'alerts' | 'privacy' | 'account'
+type SettingsTab = 'general' | 'voice' | 'ai' | 'companion' | 'alerts' | 'privacy' | 'account' | 'labs'
 
 interface VoiceCatalogItem {
   id: string
@@ -65,6 +66,7 @@ const TABS: Array<[SettingsTab, string, typeof Sliders, string]> = [
   ['alerts', 'Alerts', Bell, 'Mail, sites, reminders'],
   ['privacy', 'Privacy', Shield, 'Data, sync, Shield'],
   ['account', 'Account', UserCircle2, 'Plan, sign-in, updates'],
+  ['labs', 'Labs', ShieldAlert, 'Optional tools and integrations'],
 ]
 
 /**
@@ -110,11 +112,13 @@ type LanguageVoice = { id: string; label: string; gender: 'm' | 'f'; note: strin
 /** One English (pick the accent with the voice below) and no separate Hinglish: English understands Hinglish. */
 const LANGUAGES = [
   ['en-IN', 'English'],
+  ['hi-Latn', 'Hinglish'],
   ['hi-IN', 'Hindi (हिन्दी)'],
   ['es-ES', 'Spanish (Español)'],
   ['fr-FR', 'French (Français)'],
   ['de-DE', 'German (Deutsch)'],
   ['ja-JP', 'Japanese (日本語)'],
+  ['nl-NL', 'Dutch (Nederlands)'],
 ]
 
 const TEST_VOICE_LINES: Record<string, Record<string, string>> = {
@@ -147,6 +151,11 @@ const TEST_VOICE_LINES: Record<string, Record<string, string>> = {
     savage: '音声チェック完了、キレも抜群だ。さあ、本気のタスクを持ってきな。',
     buddy: 'KALKIの音声チェック完了、バッチリ聞こえてるよ！',
     calm: '音声チェック完了です。落ち着いていつでもどうぞ。',
+  },
+  'nl-NL': {
+    savage: 'Geluid staat strak en helder — klaar met testen, geef me nu iets echt lastigs.',
+    buddy: 'KALKI stemtest geslaagd — kraakhelder en klaar wanneer jij dat bent!',
+    calm: 'Spraaktest compleet. Rustig, helder en klaar om te beginnen.',
   },
   default: {
     savage: 'Audio check locked and loaded — quit stalling and hand me something worth my CPU.',
@@ -467,9 +476,13 @@ function stringList(raw: unknown, fallback: string[] = []): string[] {
   return Array.isArray(raw) ? raw.map((item) => String(item).trim()).filter(Boolean) : fallback
 }
 
-export function SettingsPage() {
+export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage }: {
+  onOpenIntegrations: () => void
+  openLabPage: (page: Page) => void
+  fromLabPage?: boolean
+}) {
   const sidecar = useStore((s) => s.sidecar)
-  const [tab, setTab] = useState<SettingsTab>('general')
+  const [tab, setTab] = useState<SettingsTab>(fromLabPage ? 'labs' : 'general')
   const [query, setQuery] = useState('')
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const show = (id: SettingsTab) => (words.length ? true : tab === id)
@@ -764,7 +777,7 @@ export function SettingsPage() {
     )
   }
 
-  const persona = ['buddy', 'savage', 'calm'].includes(String(values.PERSONA)) ? String(values.PERSONA) : values.ROAST_MODE ? 'savage' : 'buddy'
+  const persona = ['buddy', 'savage', 'calm'].includes(String(values.PERSONA)) ? String(values.PERSONA) : 'buddy'
   const humor = [0, 1, 2].includes(Number(values.HUMOR_LEVEL)) ? Number(values.HUMOR_LEVEL) : 1
   const length = ['short', 'normal', 'detailed'].includes(String(values.REPLY_LENGTH)) ? String(values.REPLY_LENGTH) : 'normal'
   const briefingSelected = stringList(values.BRIEFING_SECTIONS, ['calendar', 'reminders', 'tasks', 'weather'])
@@ -1333,29 +1346,25 @@ export function SettingsPage() {
                   </button>
                 </div>
               </Row>
-              <Row title="Voice synthesis engine" hint="AI-generated speech. Neural HD selects regional voices. ElevenLabs (Multilingual v2 / George) and OpenAI (mini TTS / Marin) send text to the selected provider and require its API key and billing. Quality varies by language; test your language before choosing.">
-                <Segmented label="TTS engine" value={String(values.TTS_PROVIDER || 'edge')}
-                  options={[['edge', 'Neural HD · no key'], ['piper', 'Piper · offline'], ['hybrid', 'Hybrid'], ['sapi', 'Offline Fast'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
+              <Row title="Voice synthesis engine" hint="Piper and Windows voices run on this PC. Groq speaks English on Pro and Ultra. ElevenLabs and OpenAI use your provider key.">
+                <Segmented label="TTS engine" value={['sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) ? String(values.TTS_PROVIDER) : 'piper'}
+                  options={[['piper', 'Piper · offline'], ['sapi', 'Windows · offline'], ['groq', 'Groq · English'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
                   onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
               </Row>
-              {values.TTS_PROVIDER === 'piper' && <TextInputRow
+              {!['sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) && <TextInputRow
                 title="Offline Piper voices" label="Piper model directory"
-                hint="No account or API key. Install the optional Piper runtime and download language-specific .onnx + .onnx.json voices once. Speech stays on this PC. Blank uses app/models/piper. Each language needs a matching pack."
+                hint="Piper uses a matching .onnx and .onnx.json pair from your KALKI voices folder or the path below. Windows uses a matching installed voice if Piper is unavailable."
                 value={String(values.TTS_PIPER_MODEL_DIR || '')} placeholder="Default model directory"
                 maxLength={1024} onCommit={(v) => void save({ TTS_PIPER_MODEL_DIR: v }, 'Offline voice folder saved')}
               />}
-              <div className="rule-b py-3.5">
+              {values.TTS_PROVIDER === 'groq' && <div className="rule-b py-3.5">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-[13.5px] text-text">KALKI voice</div>
-                    <div className="mt-0.5 text-[12px] leading-5 text-mut">
-                      {hasPlan(voicePlan, 'pro')
-                        ? `${PLAN_LABEL[normalizePlan(voicePlan)]} unlocked — choose any neural voice across your devices.`
-                        : 'Signature voice on Free (auto-switches to native regional neural voices when you pick Hindi, Hinglish, Spanish, French, German, or Japanese).'}
-                    </div>
+                    <div className="text-[13.5px] text-text">Groq voice</div>
+                    <div className="mt-0.5 text-[12px] leading-5 text-mut">Use a Groq voice for English speech.</div>
                   </div>
                   <span className="shrink-0 rounded-full bg-overlay px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-fil">
-                    {hasPlan(voicePlan, 'pro') ? PLAN_LABEL[normalizePlan(voicePlan)] : 'Free · 1 Voice'}
+                    {hasPlan(voicePlan, 'pro') ? PLAN_LABEL[normalizePlan(voicePlan)] : 'Free · local voice'}
                   </span>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1394,11 +1403,11 @@ export function SettingsPage() {
                     )
                   })}
                 </div>
-              </div>
-              {langVoices.options.length > 0 && (
+              </div>}
+              {values.TTS_PROVIDER === 'groq' && hasPlan(voicePlan, 'pro') && langVoices.language.startsWith('en-') && langVoices.options.length > 0 && (
                 <Row
                   title={`Voice for ${LANGUAGES.find(([c]) => c === langVoices.language)?.[1] ?? langVoices.language}`}
-                  hint={`Free native voices for this language. Automatic uses ${langVoices.options.find((o) => o.id === langVoices.auto)?.label ?? 'the native voice'}, matching your KALKI voice. Each language remembers its own pick.`}
+                  hint="Choose an English regional voice preference for hosted speech."
                 >
                   <select
                     aria-label="Voice for this language"
@@ -1421,10 +1430,6 @@ export function SettingsPage() {
                   </select>
                 </Row>
               )}
-              <Row title="Emotional voice expression" hint="Automatically inflects tone, pacing, and pitch for excitement, humor, questions, calm, and urgent alerts.">
-                <Toggle label="Emotional voice expression" on={values.TTS_EMOTIONS !== false}
-                  onChange={(v) => void save({ TTS_EMOTIONS: v }, 'Voice emotion setting saved')} />
-              </Row>
               <Row title="Voice output texture" hint="Choose natural warm vocal playback or subtle volume-normalized electronic character resonance.">
                 <Segmented
                   label="Voice output texture"
@@ -1433,7 +1438,7 @@ export function SettingsPage() {
                   onChange={(v) => void setPref({ voiceTexture: v }, `Voice texture: ${v}`)}
                 />
               </Row>
-              <Row title="Offline Windows voice" hint="Instant local fallback when offline or using Offline Fast.">
+              <Row title="Offline Windows voice" hint="Choose a preferred English voice. Other languages use a matching installed voice.">
                 <Segmented label="Offline Windows voice" value={String(values.TTS_SAPI_VOICE || 'david').toLowerCase().includes('zira') ? 'zira' : 'david'}
                   options={[['david', 'David (Male)'], ['zira', 'Zira (Female)']]}
                   onChange={(v) => void save({ TTS_SAPI_VOICE: v }, 'Offline fallback voice saved')} />
@@ -1629,7 +1634,7 @@ export function SettingsPage() {
               </Row>
             </Group>
 
-            <Group title="Integrations & mail">
+            {prefs.labsEnabled && <Group title="Integrations & mail">
               <Row
                 title="Integration credentials & mail server"
                 hint={`${vaultConfiguredCount} saved, encrypted on this PC. Only needed for Spotify, Google Calendar, GitHub or your own mail server.`}
@@ -1784,7 +1789,7 @@ export function SettingsPage() {
                   />
                 </div>
               )}
-            </Group>
+            </Group>}
           </div>
         )}
 
@@ -1984,12 +1989,12 @@ export function SettingsPage() {
                 </div>
               </Row>
               <Row title="Replay onboarding" hint="Replays the welcome introduction and hardware setup.">
-                <button type="button" onClick={() => void setPref({ onboarded: false, petVisible: true, petDocked: false, companionVisibility: 'always' }, 'Starting setup…')}
+                <button type="button" onClick={() => void setPref({ onboarded: false }, 'Starting setup…')}
                   className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">Replay</button>
               </Row>
             </Group>
 
-            <Group title="Fun / Rage Lock">
+            {prefs.labsEnabled && <Group title="Fun / Rage Lock">
               <Row
                 title="Companion Rage Lock drawer"
                 hint={
@@ -2102,7 +2107,7 @@ export function SettingsPage() {
                   </Row>
                 </div>
               )}
-            </Group>
+            </Group>}
           </div>
         )}
 
@@ -2237,22 +2242,24 @@ export function SettingsPage() {
           </div>
         )}
 
+        {show('labs') && (
+          <div className="kl-content-in">
+            <Group title="Labs">
+              <Row title="Enable Labs" hint="Show Designs, Activities, Analytics, Routines, Shield, Rage Lock and extra integrations.">
+                <Toggle label="Enable Labs" on={prefs.labsEnabled} onChange={(enabled) => void setPref({ labsEnabled: enabled })} />
+              </Row>
+              {prefs.labsEnabled && (
+                <Row title="Shield dashboard" hint="Manage Windows security diagnostics and live protection tools.">
+                  <button type="button" className="rounded-lg bg-raised px-3 py-1.5 text-t2" onClick={() => openLabPage('system')}>Open Shield</button>
+                </Row>
+              )}
+            </Group>
+          </div>
+        )}
+
         {show('privacy') && (
           <div className="kl-content-in">
             <Group title="Permissions & Safety">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium text-text">Real-Time Protection &amp; Defender Shields</div>
-                  <div className="mt-0.5 text-[12px] text-mut">Inspect active process scans, Wi-Fi audit, and link safety in System &amp; Security.</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { play('tick'); void kalki().showMain('system') }}
-                  className="shrink-0 rounded-lg bg-fil px-3.5 py-1.5 text-[12.5px] font-medium text-on-fil hover:opacity-90"
-                >
-                  Manage Real-Time Shields -&gt; System &amp; Security
-                </button>
-              </div>
               <Row title="Screen awareness permission" hint="Allow KALKI to inspect your active window and screen when asked.">
                 <Toggle label="Screen awareness" on={values.ALLOW_SCREEN_AWARENESS !== false}
                   onChange={(v) => void save({ ALLOW_SCREEN_AWARENESS: v })} />
@@ -2269,10 +2276,10 @@ export function SettingsPage() {
                 <Toggle label="Confirm dangerous actions" on={values.REQUIRE_DANGEROUS_CONFIRMATION !== false}
                   onChange={(v) => void save({ REQUIRE_DANGEROUS_CONFIRMATION: v })} />
               </Row>
-              <Row title="Allow host code execution" hint="Permit tools to execute code directly on this PC (requires explicit OS confirmation).">
+              {prefs.labsEnabled && <Row title="Allow local workflow scripts" hint="Permit explicitly approved coding and workflow features to run scripts on this PC.">
                 <Toggle label="Allow host code execution" on={Boolean(values.ALLOW_HOST_CODE_EXECUTION)}
                   onChange={(v) => void save({ ALLOW_HOST_CODE_EXECUTION: v })} />
-              </Row>
+              </Row>}
               <Row title="Mood lock protection" hint="Warn and lock Windows if repeated abusive prompts cross the safety threshold.">
                 <Toggle label="Mood lock protection" on={values.MOOD_LOCK_ENABLED !== false}
                   onChange={(v) => void save({ MOOD_LOCK_ENABLED: v })} />
@@ -2320,12 +2327,21 @@ export function SettingsPage() {
                 <Toggle label="Anonymous telemetry" on={Boolean(values.TELEMETRY_ENABLED)}
                   onChange={(v) => void save({ TELEMETRY_ENABLED: v })} />
               </Row>
+              <Row title="Share anonymous usage counts" hint="Sends setup, activity, command outcome and crash counts. Conversation text, audio and file paths stay out of these events.">
+                <Toggle label="Share anonymous usage counts" on={prefs?.usageTelemetry === true}
+                  onChange={(v) => void kalki().prefs.set({ usageTelemetry: v }).then(setPrefs)} />
+              </Row>
             </Group>
           </div>
         )}
 
         {show('account') && (
           <div className="kl-content-in">
+            <Group title="Connected apps">
+              <Row title="Spotify and Google Calendar" hint="Set up music playback and calendar access.">
+                <button type="button" className="rounded-lg bg-raised px-3 py-1.5 text-t2" onClick={onOpenIntegrations}>Open integrations</button>
+              </Row>
+            </Group>
             <Group title="Account & Cloud Sync">
               {account.phase === 'signedIn' ? (
                 <Row title={account.user.name}
@@ -2358,9 +2374,9 @@ export function SettingsPage() {
                   </button>
                 </Row>
               )}
-              <Row title="Sync chats and memories" hint="When on and signed in, chats and memories are encrypted and kept in your account so a new PC gets them. When off, nothing leaves this PC.">
-                <Toggle label="Sync chats and memories" on={prefs.cloudSync !== false}
-                  onChange={(v) => void setPref({ cloudSync: v }, v ? 'Sync turned on' : 'Sync turned off. Everything stays on this PC')} />
+              <Row title="Sync chats and memories" hint="Sign in to keep encrypted copies of chats and memories in your account for your other PCs.">
+                <Toggle label="Sync chats and memories" on={prefs.cloudSync === true}
+                  onChange={(v) => void kalki().prefs.set({ cloudSync: v }).then(setPrefs)} />
               </Row>
               <SecretRow
                 secretKey="CLOUD_SYNC_PASSPHRASE"

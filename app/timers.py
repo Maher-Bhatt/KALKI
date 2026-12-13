@@ -41,9 +41,10 @@ _NUM = r"(\d+(?:\.\d+)?|" + "|".join(sorted((re.escape(w) for w in _WORD_NUMBERS
 _PART = re.compile(rf"{_NUM}\s*-?\s*({'|'.join(u for _s, u in _UNITS)})\b")
 _HALF_HOUR = re.compile(r"\b(?:half an hour|half hour|aadha ghanta|आधा घंटा)\b")
 
-_TIMER_WORD = r"(?:timer|टाइमर)"
-_CANCEL = re.compile(rf"^(?:cancel|stop|clear|delete|remove|end)\s+(?:the\s+|my\s+|all\s+(?:the\s+)?)?{_TIMER_WORD}s?$|"
-                     rf"^{_TIMER_WORD}\s+(?:band|cancel|hatao|khatam)\s*(?:karo|kar do|do)?$|^{_TIMER_WORD}\s+(?:बंद|हटाओ)\s*(?:करो|कर दो)?$")
+_TIMER_WORD = r"(?:timer|countdown|टाइमर)"
+_CANCEL = re.compile(rf"^(?:cancel|stop|clear|delete|remove|end|turn\s+off|switch\s+off)\s+(?:the\s+|my\s+|all\s+(?:the\s+)?)?{_TIMER_WORD}s?$|"
+                     rf"^{_TIMER_WORD}\s+(?:band|cancel|hatao|hata|khatam|off)\s*(?:karo|kar do|kar de|do)?$|"
+                     rf"^{_TIMER_WORD}\s+(?:बंद|हटाओ)\s*(?:करो|कर दो)?$")
 _LEFT = re.compile(rf"^(?:how (?:much time|long) (?:is )?(?:left|remaining)(?: on (?:the |my )?{_TIMER_WORD})?|"
                    rf"(?:time )?left on (?:the |my )?{_TIMER_WORD}|{_TIMER_WORD} status|"
                    rf"{_TIMER_WORD} (?:mein )?kitna (?:time )?(?:bacha|baaki) hai|kitna time bacha hai|"

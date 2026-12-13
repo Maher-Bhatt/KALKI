@@ -172,9 +172,9 @@ export const NL_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "in India / maand",
     comparePlans: "Vergelijk pakketten",
     planLines: {
-      free: ["40 AI-berichten · 20 spraakbeurten per dag", "Bolt, Campfire Night en 3 paletten"],
-      pro: ["400 AI-berichten · 200 spraakbeurten per dag", "3 huisdieren, 5 scènes, alle stemmen"],
-      ultra: ["1.500 AI-berichten · 800 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 13 paletten"],
+      free: ["30 AI-berichten · 15 spraakbeurten per dag", "Bolt, Campfire Night en 3 paletten"],
+      pro: ["250 AI-berichten · 100 spraakbeurten per dag", "3 huisdieren, 5 scènes, gehoste Engelse stem"],
+      ultra: ["800 AI-berichten · 350 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 13 paletten"],
     },
   },
 
@@ -183,7 +183,7 @@ export const NL_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "Is KALKI gratis?",
-      a: "Ja. De app, de notch, Bolt, de Campfire-scène, offline spraakopdrachten en alles lokaal zijn gratis, met 40 cloud-AI-berichten en 20 spraakbeurten per dag. Pro en Ultra verhogen die limieten en voegen huisdieren en scènes toe.",
+      a: "Ja. De app, de notch, Bolt, de Campfire-scène, offline spraakopdrachten en alles lokaal zijn gratis, met 30 cloud-AI-berichten en 15 spraakbeurten per dag. Pro en Ultra verhogen die limieten en voegen huisdieren en scènes toe.",
     },
     {
       q: "Op welke Windows-versies werkt het?",

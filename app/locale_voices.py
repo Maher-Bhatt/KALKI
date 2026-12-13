@@ -1,10 +1,7 @@
 """Native speaking voices for every KALKI language.
 
-All voices here are Microsoft neural voices served free through the Edge read-aloud service
-(the same no-key engine KALKI already uses). Each language lists its own native voices, and
-every KALKI catalog voice maps to the same-gender native voice, so switching the app to German
-never reads German in an American accent. The person can also pick a specific native voice per
-language; that choice is remembered separately for each language.
+The identifiers preserve existing cloud voice preferences. Local synthesis uses the
+selected Piper model or the operating system's installed voices.
 """
 from __future__ import annotations
 
