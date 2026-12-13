@@ -505,8 +505,9 @@ def _collect_candidates(region: str) -> List[Dict[str, Any]]:
                     "offline": False,
                     "thumbnail": f"https://i.ytimg.com/vi/{st['videoId']}/hqdefault.jpg",
                 })
-        except Exception:
-            pass
+        except (ImportError, OSError, ValueError, KeyError) as exc:
+            import logging
+            logging.getLogger(__name__).debug("Radio candidate seed skipped: %s", exc)
     return candidates
 
 

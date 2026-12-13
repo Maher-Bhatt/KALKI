@@ -1242,28 +1242,111 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         # ── Code generation / execution ────────────────
+        if path == "/api/system/exec":
+            self._json({
+                "ok": False,
+                "error": "Direct /api/system/exec execution is removed; use confirmation-gated workflows.",
+                "blocked": "endpoint_removed",
+            }, status=403); return
+
+        if path == "/api/code/confirm":
+            coder_mod = _srv("coder")
+            if not coder_mod.host_execution_enabled():
+                self._json({
+                    "ok": False,
+                    "error": "Host code execution is disabled (ALLOW_HOST_CODE_EXECUTION=False).",
+                    "blocked": "host_execution_disabled",
+                    "warning": coder_mod.HOST_EXEC_WARNING,
+                }, status=403); return
+            code = body.get("code") or ""
+            lang = (body.get("lang") or body.get("language") or "python").strip()
+            if not code.strip():
+                self._json({"ok": False, "error": "code required"}, status=400); return
+            if not _srv("ask_native_permission")(f"authorize running {lang} code on this PC ({len(code)} chars)", always=True):
+                self._json({"ok": False, "error": "Execution confirmation declined.", "blocked": "denied"}, status=403); return
+            token = coder_mod.issue_exec_confirmation_token(coder_mod.code_digest(code, lang))
+            self._json({"ok": True, "execToken": token, "warning": coder_mod.HOST_EXEC_WARNING}); return
+
         if path == "/api/code/generate":
+            coder_mod = _srv("coder")
             prompt = (body.get("prompt") or "").strip()
             lang = (body.get("lang") or "python").strip()
             should_run = bool(body.get("run"))
             if not prompt:
                 self._json({"ok": False, "error": "prompt required"}, status=400); return
             try:
-                code, raw = _srv("coder").generate_code(_srv("ask_ai"), prompt, lang=lang)
-                path_out = _srv("coder").save_script(prompt.replace(" ", "_")[:30] or "script", code, lang)
+                code, raw = coder_mod.generate_code(_srv("ask_ai"), prompt, lang=lang)
+                path_out = coder_mod.save_script(prompt.replace(" ", "_")[:30] or "script", code, lang)
                 run_result = None
                 if should_run:
-                    run_result = _srv("coder").run_script(path_out, lang)
+                    if not coder_mod.host_execution_enabled():
+                        self._json({
+                            "ok": False,
+                            "code": code,
+                            "path": path_out,
+                            "error": "Script generated and saved, but host execution is disabled.",
+                            "blocked": "host_execution_disabled",
+                            "warning": coder_mod.HOST_EXEC_WARNING,
+                        }, status=403); return
+                    exec_token = str(body.get("execToken") or "").strip()
+                    native_ok = False
+                    if body.get("confirmed") is True and not exec_token:
+                        native_ok = bool(_srv("ask_native_permission")(
+                            f"run generated {lang} script ({os.path.basename(path_out)}) on this PC", always=True
+                        ))
+                    elif not exec_token or body.get("confirmed") is not True:
+                        self._json({
+                            "ok": False,
+                            "code": code,
+                            "path": path_out,
+                            "requiresConfirmation": True,
+                            "blocked": "confirmation_required",
+                            "error": "Explicit confirmed: true and signed execToken (or native approval) required to execute generated code.",
+                            "warning": coder_mod.HOST_EXEC_WARNING,
+                        }, status=403); return
+                    run_result = coder_mod.run_script(path_out, lang, confirm_token=exec_token, native_approved=native_ok)
+                    if run_result.get("blocked"):
+                        self._json({"ok": False, "code": code, "path": path_out, **run_result}, status=403); return
                 self._json({"ok": True, "code": code, "path": path_out, "run": run_result})
             except Exception as e:
                 self._json({"ok": False, "error": str(e)}, status=500)
             return
 
         if path == "/api/code/run":
+            coder_mod = _srv("coder")
             code = body.get("code") or ""
-            lang = (body.get("lang") or "python").strip()
-            out = _srv("coder").run_inline(code, lang=lang)
-            self._json({"ok": True, **out}); return
+            lang = (body.get("lang") or body.get("language") or "python").strip()
+            if not coder_mod.host_execution_enabled():
+                self._json({
+                    "ok": False,
+                    "error": "Host code execution is disabled (ALLOW_HOST_CODE_EXECUTION=False).",
+                    "blocked": "host_execution_disabled",
+                    "warning": coder_mod.HOST_EXEC_WARNING,
+                }, status=403); return
+            exec_token = str(body.get("execToken") or "").strip()
+            if body.get("confirmed") is not True:
+                self._json({
+                    "ok": False,
+                    "requiresConfirmation": True,
+                    "blocked": "confirmation_required",
+                    "error": "Explicit confirmed: true and signed confirmation required to execute host code.",
+                    "warning": coder_mod.HOST_EXEC_WARNING,
+                }, status=403); return
+            native_ok = False
+            if not exec_token:
+                native_ok = bool(_srv("ask_native_permission")(
+                    f"execute {lang} code directly on this PC ({len(code)} chars)", always=True
+                ))
+                if not native_ok:
+                    self._json({
+                        "ok": False,
+                        "blocked": "confirmation_required",
+                        "error": "Execution declined or missing signed execToken.",
+                        "warning": coder_mod.HOST_EXEC_WARNING,
+                    }, status=403); return
+            out = coder_mod.run_inline(code, lang=lang, confirm_token=exec_token, native_approved=native_ok)
+            status_code = 403 if out.get("blocked") else 200
+            self._json({"ok": not bool(out.get("error") or out.get("blocked")), **out}, status=status_code); return
 
         # ── Cyber toolkit ──────────────────────────────
         if path == "/api/cyber/hash":
@@ -1284,6 +1367,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cyber/portscan":
             host = (body.get("host") or "").strip()
             ports = body.get("ports") or None
+            allowed, reason = _srv("cybertools").authorize_scan_target(host)
+            if not allowed:
+                self._json({"ok": False, "host": host, "error": reason, "blocked": "unverified_target"}, status=403); return
             r = _srv("cybertools").port_scan(host, ports=ports)
             self._json({"ok": True, "host": host, "open": r}); return
 
@@ -1474,8 +1560,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cyber/cve":
             self._json({"ok": True, **_srv("cybertools").cve_lookup(body.get("id") or "")}); return
         if path == "/api/cyber/subdomains":
-            self._json({"ok": True, **_srv("cybertools").subdomain_enum(
-                body.get("domain") or "", limit=int(body.get("limit") or 50))}); return
+            res = _srv("cybertools").subdomain_enum(
+                body.get("domain") or "", limit=int(body.get("limit") or 50))
+            if res.get("blocked") == "unverified_target":
+                self._json({"ok": False, **res}, status=403); return
+            self._json({"ok": "error" not in res, **res}); return
         if path == "/api/cyber/revshell":
             self._json({
                 "ok": False,
@@ -1491,6 +1580,8 @@ class Handler(BaseHTTPRequestHandler):
                 include_subdomains=bool(body.get("includeSubdomains")),
                 timeout=getattr(_srv("config"), "CYBER_SCAN_TIMEOUT_SEC", 0.45),
             )
+            if result.get("blocked") == "unverified_target":
+                self._json({"ok": False, **result}, status=403); return
             self._json({
                 "ok": "error" not in result,
                 **result,

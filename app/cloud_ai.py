@@ -131,8 +131,8 @@ def _parse_http_error(exc: urllib.error.HTTPError) -> Exception:
     raw = ""
     try:
         raw = exc.read().decode("utf-8", "replace")
-    except Exception:
-        pass
+    except (OSError, ValueError, UnicodeDecodeError):
+        raw = ""
     msg = f"KALKI Cloud error (HTTP {exc.code})."
     code = ""
     try:

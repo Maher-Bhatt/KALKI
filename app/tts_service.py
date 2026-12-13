@@ -162,12 +162,12 @@ def stop_speaking():
             try:
                 pygame.mixer.music.stop()
                 pygame.mixer.music.unload()
-            except Exception:
-                pass
+            except (OSError, RuntimeError) as exc:
+                log(f"tts stop/unload warning: {exc}")
             try:
                 pygame.mixer.quit()   # release the BT/audio device immediately
-            except Exception:
-                pass
+            except (OSError, RuntimeError) as exc:
+                log(f"tts mixer quit warning: {exc}")
         state["speaking"] = False
         if events is not None:
             events.publish("speaking", {"speaking": False})
@@ -679,7 +679,7 @@ def _default_output_id():
     try:
         import comtypes
         comtypes.CoInitialize()
-    except Exception:
+    except (ImportError, OSError):
         pass
     try:
         device = audio_utils.GetSpeakers()
@@ -710,7 +710,7 @@ def _ensure_own_volume_audible():
     try:
         import comtypes
         comtypes.CoInitialize()
-    except Exception:
+    except (ImportError, OSError):
         pass
     changed = []
     target_pids = {os.getpid()}
@@ -718,7 +718,7 @@ def _ensure_own_volume_audible():
         ppid = os.getppid()
         if ppid > 1:
             target_pids.add(ppid)
-    except Exception:
+    except OSError:
         pass
     try:
         for session in audio_utils.GetAllSessions():
@@ -760,7 +760,7 @@ def _init_tts_mixer():
             try:
                 if pygame.mixer.get_init():
                     pygame.mixer.quit()
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
             if dev:
                 pygame.mixer.init(devicename=dev)
@@ -800,8 +800,8 @@ def is_urgent(text):
             reply = ans["choices"][0]["message"]["content"].strip().upper()
             if "URGENT" in reply:
                 return True
-    except Exception:
-        pass
+    except Exception as exc:
+        _srv("log", print)(f"urgency check fallback: {exc}")
     return False
 
 
@@ -901,8 +901,8 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
                     rest_text = " ".join(chunks[1:])
                     try:
                         rest_future = tts_executor.submit(build_fn, rest_text)
-                    except Exception:
-                        pass
+                    except RuntimeError as exc:
+                        log(f"tts rest chunk submit skipped: {exc}")
 
                 _play_one_file(first_file)
 

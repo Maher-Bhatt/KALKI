@@ -55,8 +55,9 @@ def get_embedding(text):
             res = json.loads(response.read().decode("utf-8"))
             if "data" in res and len(res["data"]) > 0:
                 return res["data"][0]["embedding"]
-    except Exception:
-        pass
+    except (OSError, ValueError, KeyError) as exc:
+        import logging
+        logging.getLogger(__name__).debug("Embedding request skipped: %s", exc)
     return None
 
 

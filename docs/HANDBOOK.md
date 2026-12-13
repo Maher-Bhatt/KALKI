@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-13 (`v2.4.1` + Master Roadmap Wave 2 complete + Wave 1/2 audit upgrades) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
+Last updated: 2026-12-13 (`v2.4.1` + Master Roadmap Wave 1 & Wave 2 complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
@@ -158,6 +158,12 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **Wave 1 backend modularization, exception hygiene & security hardening complete (2026-12-13, `audit/optimize-and-harden`):**
+  - Completed `W1-03` & `W1-04`: extracted `app/local_commands.py` (`1,078`), `app/memory_hooks.py` (`431`), and `app/lifecycle.py` (`855`) with `_srv(...)` monkeypatch routing + PyInstaller `HIDDEN_IMPORTS` in `tools/build_sidecar.py`, slimming `app/server.py` from `4,284` → **`2,039`** lines (`< 2,500`).
+  - Completed `W1-05` & `W1-06`: reduced broad silent `except ...: pass` across `app/` from `129` → **`0`** across core (`server`, `listener`, `pc_hardware`, `orchestrator`, `tts_service`) and secondary modules with specific exceptions and structured diagnostics.
+  - Completed `W1-07` & `W1-08`: added fail-closed `cybertools.authorize_scan_target` (`SECURITY_LABS_ENABLED`, `VERIFIED_SCAN_DOMAINS`, DNS TXT proof, loopback-only default, blocking link-local/metadata `169.254.169.254`/multicast IPs) across `webscan`, `deepscan`, `shodan_mod`, `cybertools`, `/api/cyber/*`, and voice routes; hardened host execution in `app/{coder,http_legacy,workflows,local_commands}.py` with single-use payload-bound HMAC `execToken`, removed PowerShell `-ExecutionPolicy Bypass`, added `/api/system/exec` `403` tombstone, and added explicit UI/API warnings (`PrivacyLabsTabs.tsx`).
+  - Verified cleanly across every tier: `ruff check app tests` (`All checks passed!`), `tests/version_check.py` (`2.4.1`/`2.4.1.0`), full `pytest -q` (`0` failures, `1` opt-in skip), Desktop `typecheck` + `78/78` tests + `electron-vite build`, and Web `tsc` + `0`-warning `eslint` + `57 + 12` tests + `72/72`-route `next build`.
 
 - **Wave 2 modularization & Wave 1/2 audit upgrades (2026-12-13, `audit/optimize-and-harden`):**
   - Completed `W2-02`..`W2-07`: `SystemPage.tsx` (`569`), `Settings.tsx` (`433`), `main/index.ts` (`337`), `NotchWindow.tsx` (`560`), `PlannerPage.tsx` (`688`), `OnboardingPage.tsx` (`442`), `MusicPage.tsx` (`514`), `SceneBackdrop.tsx` (`48`), and eliminated Node `MODULE_TYPELESS_PACKAGE_JSON` warnings via `desktop/{src,tests}/package.json` (`type: module`) while preserving CJS `out/main/index.js` for `electron-builder`.

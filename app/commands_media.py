@@ -132,8 +132,9 @@ def _pick_taste_query(default: str = "upbeat music") -> str:
         picked = music_taste.pick_generic_query()
         if picked:
             return picked
-    except Exception:
-        pass
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        import logging
+        logging.getLogger(__name__).debug("music_taste pick skipped: %s", exc)
     return default
 
 

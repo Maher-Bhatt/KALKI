@@ -58,8 +58,9 @@ def _describe_403():
                 return ("Your Spotify login was missing a permission KALKI now needs. "
                         "I've cleared the old login — say the command again and it'll "
                         "re-authorize (a browser tab will open once).")
-        except Exception:
-            pass
+        except (OSError, ValueError, KeyError) as exc:
+            import logging
+            logging.getLogger(__name__).debug("Spotify token cache scope check skipped: %s", exc)
     return ("Spotify returned 403 (forbidden) on that action. If your login already "
             "has the right permissions, this almost always means playback control "
             "needs Spotify Premium — free accounts can't be controlled through the "
@@ -93,8 +94,9 @@ def _ensure_active_device(sp):
     target = next((d for d in items if not d.get("is_restricted")), items[0])
     try:
         sp.transfer_playback(target["id"], force_play=False)
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("Spotify initial transfer skipped: %s", exc)
     return target["id"]
 
 
@@ -132,8 +134,9 @@ def _try_launch_spotify():
     try:
         os.startfile("spotify:")
         return "uri"
-    except Exception:
-        pass
+    except OSError as exc:
+        import logging
+        logging.getLogger(__name__).debug("Spotify URI launch failed: %s", exc)
 
     # Final fallback: open the web player
     try:
@@ -186,8 +189,9 @@ def play(query=None):
     # Make sure our target is the active device.
     try:
         sp.transfer_playback(device_id, force_play=False)
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("Spotify transfer_playback skipped: %s", exc)
     if launched:
         _time.sleep(1.5)   # let the fresh app settle before commanding it
 
@@ -218,8 +222,9 @@ def play(query=None):
                                  or "Device not found" in msg.lower()):
                 try:
                     sp.transfer_playback(device_id, force_play=True)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    import logging
+                    logging.getLogger(__name__).debug("Spotify force transfer skipped: %s", exc)
                 _time.sleep(2.0)
                 continue
             if "403" in msg:

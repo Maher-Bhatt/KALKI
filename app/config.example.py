@@ -63,6 +63,9 @@ MAX_HISTORY = 20
 REQUIRE_DANGEROUS_CONFIRMATION = True
 # Direct host execution is disabled by default; use an isolated runner instead.
 ALLOW_HOST_CODE_EXECUTION = False
+SECURITY_LABS_ENABLED = False
+VERIFIED_SCAN_DOMAINS = []
+VERIFIED_SCAN_TXT_TOKEN = ""
 LOG_TRANSCRIPTS = False
 
 # Personality seasoning. Keep these low so KALKI feels personal, not noisy.
@@ -197,7 +200,8 @@ try:
         "LATITUDE", "LONGITUDE", "AUTO_IP_LOCATION",
         "TTS_PROVIDER", "TTS_PIPER_MODEL_DIR", "TTS_VOICE", "TTS_RATE", "TTS_PITCH", "TTS_VOLUME", "TTS_OUTPUT_DEVICE",
         "PORT", "BROWSER", "DEFAULT_MODEL", "GROQ_MODEL", "OLLAMA_URL", "MAX_HISTORY",
-        "REQUIRE_DANGEROUS_CONFIRMATION", "ALLOW_HOST_CODE_EXECUTION", "LOG_TRANSCRIPTS",
+        "REQUIRE_DANGEROUS_CONFIRMATION", "ALLOW_HOST_CODE_EXECUTION", "SECURITY_LABS_ENABLED",
+        "VERIFIED_SCAN_DOMAINS", "VERIFIED_SCAN_TXT_TOKEN", "LOG_TRANSCRIPTS",
         "PERSONALITY_SPICE", "SPICY_REPLY_CHANCE", "JOKE_OFFERS_ENABLED", "JOKE_OFFER_CHANCE",
         "JOKE_MIN_INTERVAL_MINUTES", "ROAST_MODE", "PERSONA", "HUMOR_LEVEL", "REPLY_LENGTH", "BEHAVIOR_NOTES",
         "THEME_PRESET", "THEME_MODE", "THEME_PRIMARY", "THEME_PEACOCK", "THEME_INDIGO",
@@ -234,10 +238,12 @@ try:
         for _k, _v in api_vault.list_secrets().items():
             if _k in ALLOWED_CONFIG_KEYS and not _k.startswith("_"):
                 globals()[_k] = _v
-    except Exception as _vault_err:
-        pass
-except Exception as _e:
-    pass
+    except (ImportError, OSError, ValueError) as _vault_err:
+        import logging
+        logging.getLogger(__name__).debug("Vault load skipped: %s", _vault_err)
+except (OSError, ValueError, RuntimeError) as _e:
+    import logging
+    logging.getLogger(__name__).debug("User config load skipped: %s", _e)
 
 # Desktop Companion Floating Overlay (False by default for clean single-window taskbar)
 ENABLE_DESKTOP_PET = False
