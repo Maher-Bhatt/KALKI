@@ -119,6 +119,8 @@ HIDDEN_IMPORTS = [
     "local_commands",
     "memory_hooks",
     "lifecycle",
+    "events",
+    "version",
     "safe_json",
     "secure_store",
     "link_intel",

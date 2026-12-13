@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-13 (`v2.4.1` + Waves 1–2 + `W4-02`/SBOM/NLU/Packaging polish complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
+Last updated: 2026-12-13 (`v2.4.2` built & smoke-tested + Waves 1–2 complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
@@ -158,6 +158,11 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **`v2.4.2` release bump & Windows installer build verified locally (2026-12-13, `audit/optimize-and-harden`):**
+  - Bumped release version across [app/version.py](app/version.py), [app/api_app.py](app/api_app.py) (`version=kalki_version.DISPLAY_VERSION`), [app/config.example.py](app/config.example.py), [app/build_tools/file_version_info.txt](app/build_tools/file_version_info.txt), [microsoft_store/AppxManifest.xml](microsoft_store/AppxManifest.xml), [desktop/package.json](desktop/package.json), [desktop/package-lock.json](desktop/package-lock.json), and [desktop/src/renderer/src/components/Shell.tsx](desktop/src/renderer/src/components/Shell.tsx) (`tests/version_check.py`: `2.4.2` / MSIX `2.4.2.0`).
+  - Added `"version"` and `"events"` to `HIDDEN_IMPORTS` in [tools/build_sidecar.py](tools/build_sidecar.py), built the PyInstaller sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`), and packaged `desktop/dist/2.4.2/KALKI-2.4.2-win-x64.exe` & `KALKI-2.4.2-win-x64.msi` via `electron-builder` 26.18.0 (`afterPack` Electron fuses + ASAR integrity locked).
+  - Verified frozen `KALKI_Server.exe` sandbox startup (`/api/health` `200`, `KSEC-01` `401` unauthenticated / `200` on `/api/system/capabilities` with `X-KALKI-Token`), full `pytest -q` (`0` failures, `1` opt-in skip), `ruff`, and Desktop `typecheck` + `78/78` tests.
 
 - **Supply chain (`W4-02`), CycloneDX SBOM, PyInstaller sidecar & Hinglish NLU polish (2026-12-13, `audit/optimize-and-harden`):**
   - Resolved Dependabot `dependabot/19` (`GHSA-c6wh-w8c3-cv3g`, `glob@7.2.3`) in [desktop/package.json](desktop/package.json) & `desktop/package-lock.json` via `app-builder-lib` overrides (`@electron/asar@^4.3.4` → `glob@14.0.9`, `rimraf@^6.1.4` → `rimraf@6.1.5`): `desktop` and `web` `npm audit` both report `0` vulnerabilities, `@electron/asar` packed `41` entries cleanly, and `npm --prefix desktop sbom --sbom-format=cyclonedx --package-lock-only` now exits `0` (fixed transitive `ESBOMPROBLEMS` before `.github/workflows/release.yml` runs).

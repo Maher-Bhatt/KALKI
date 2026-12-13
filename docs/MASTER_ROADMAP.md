@@ -1,6 +1,6 @@
 # KALKI Master Roadmap & Task-by-Task Execution Plan
 
-**Last Updated:** 2026-12-13 (`v2.4.1`, branch `audit/optimize-and-harden`, Cycle 8 **Waves 1–2 + Local Security/SBOM/NLU/Packaging Polish complete**; Live Ops, Owner Consoles & Physical Hardware remain open)  
+**Last Updated:** 2026-12-13 (`v2.4.2`, branch `audit/optimize-and-harden`, Cycle 8 **Waves 1–2 + `v2.4.2` sidecar/EXE build verified**; Live Ops, Owner Consoles & Physical Hardware remain open)  
 **Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
 **Product Guardrail:** Execute strictly in order; never add unverified claims, fake social proof, or hardcoded API secrets; verify Python, Desktop, and Web suites after each batch of code changes and sync docs in the same commit.
 
