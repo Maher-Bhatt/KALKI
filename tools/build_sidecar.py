@@ -108,6 +108,10 @@ HIDDEN_IMPORTS = [
     "screen_log",
     "timers",
     "undo",
+    "tts_service",
+    "pc_hardware",
+    "web_search_mod",
+    "media_apple",
 ]
 
 EXCLUDES = [

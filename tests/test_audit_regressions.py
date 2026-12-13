@@ -164,3 +164,29 @@ def test_groq_tts_error_falls_back_to_local_tts():
     assert mime == "audio/wav"
     assert prov == "piper"
     local_tts.assert_called_once()
+
+
+def test_piper_short_phrase_wav_cache_avoids_resynthesis(tmp_path):
+    (tmp_path / "en_IN-test-medium.onnx").touch()
+    (tmp_path / "en_IN-test-medium.onnx.json").write_text("{}", encoding="utf-8")
+    synth_calls = 0
+
+    class FakeVoice:
+        def synthesize_wav(self, text, wav_file):
+            nonlocal synth_calls
+            synth_calls += 1
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(22050)
+            wav_file.writeframes(b"\x01\x00" * 16)
+
+    fake_piper_mod = mock.Mock()
+    fake_piper_mod.PiperVoice.load.return_value = FakeVoice()
+    piper_speech.clear_wav_cache()
+    with mock.patch.dict(sys.modules, {"piper": fake_piper_mod}):
+        b1, m1, p1 = piper_speech.synthesize("Muted.", "en-IN", str(tmp_path))
+        b2, m2, p2 = piper_speech.synthesize("Muted.", "en-IN", str(tmp_path))
+    assert b1 == b2 and b1.startswith(b"RIFF")
+    assert (m1, p1) == (m2, p2) == ("audio/wav", "piper")
+    assert synth_calls == 1
+    piper_speech.clear_wav_cache()

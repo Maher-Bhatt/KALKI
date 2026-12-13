@@ -1,4 +1,5 @@
 """Optional local neural speech; synthesis never downloads or sends text anywhere."""
+from collections import OrderedDict
 import io
 import threading
 import wave
@@ -7,7 +8,16 @@ from pathlib import Path
 _lock = threading.Lock()
 _cached_path = None
 _cached_voice = None
+_WAV_CACHE: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+_WAV_CACHE_MAX_ENTRIES = 32
+_WAV_CACHE_MAX_CHARS = 96
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent / "models" / "piper"
+
+
+def clear_wav_cache() -> None:
+    """Drop in-memory synthesized Piper WAV cache entries cleanly."""
+    with _lock:
+        _WAV_CACHE.clear()
 
 
 def synthesize(text, language="en-IN", model_dir="", *, voice_home=""):
@@ -35,14 +45,25 @@ def synthesize(text, language="en-IN", model_dir="", *, voice_home=""):
         from piper import PiperVoice
     except ImportError as exc:
         raise RuntimeError("Piper runtime is not installed. Install app/requirements-piper.txt in the sidecar Python environment.") from exc
+    cache_key = (str(model), str(text))
+    can_cache = isinstance(text, str) and 0 < len(text) <= _WAV_CACHE_MAX_CHARS
     with _lock:
+        if can_cache and cache_key in _WAV_CACHE:
+            _WAV_CACHE.move_to_end(cache_key)
+            return _WAV_CACHE[cache_key], "audio/wav", "piper"
         # One cached model bounds memory when switching languages.
         if _cached_path != str(model):
             _cached_voice = None
             _cached_path = None
+            _WAV_CACHE.clear()
             _cached_voice = PiperVoice.load(str(model), use_cuda=False)
             _cached_path = str(model)
         output = io.BytesIO()
         with wave.open(output, "wb") as wav:
             _cached_voice.synthesize_wav(text, wav)
-        return output.getvalue(), "audio/wav", "piper"
+        wav_bytes = output.getvalue()
+        if can_cache:
+            _WAV_CACHE[cache_key] = wav_bytes
+            if len(_WAV_CACHE) > _WAV_CACHE_MAX_ENTRIES:
+                _WAV_CACHE.popitem(last=False)
+        return wav_bytes, "audio/wav", "piper"
