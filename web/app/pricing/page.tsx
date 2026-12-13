@@ -43,7 +43,7 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
     rows: [
       { label: "Desktop pets you can keep", free: `${PLAN_LOOKS.free.pets} (Bolt)`, pro: `${PLAN_LOOKS.pro.pets} (+ Cat, Dog)`, ultra: `${PLAN_LOOKS.ultra.pets} (+ Fox, Bunny, Panda)` },
       { label: "Dark palettes", free: String(PLAN_LOOKS.free.palettes), pro: String(PLAN_LOOKS.pro.palettes), ultra: String(PLAN_LOOKS.ultra.palettes) },
-      { label: <>Live scenes <span className="block text-[12.5px] text-neutral-500">Free: {sceneNames("free")}. Pro adds {sceneNames("pro")}.</span></>, free: String(PLAN_LOOKS.free.scenes), pro: String(PLAN_LOOKS.pro.scenes), ultra: `All ${PLAN_LOOKS.ultra.scenes}` },
+      { label: <>Live scenes <span className="block text-[12.5px] text-neutral-400">Free: {sceneNames("free")}. Pro adds {sceneNames("pro")}.</span></>, free: String(PLAN_LOOKS.free.scenes), pro: String(PLAN_LOOKS.pro.scenes), ultra: `All ${PLAN_LOOKS.ultra.scenes}` },
       { label: "A notch in your palette and scene", free: YES, pro: YES, ultra: YES },
     ],
   },
@@ -87,7 +87,7 @@ export default function PricingPage() {
         <Suspense fallback={<div className="mt-12 h-[420px] animate-pulse rounded-2xl bg-white/[0.02] motion-reduce:animate-none" />}>
           <UpgradeClient extras={false} defaultPeriod="monthly" />
         </Suspense>
-        <p className="mt-6 text-center text-[13px] text-neutral-500">Monthly: Pro $6.99 (₹299 in India), Ultra $24.99 (₹799 in India). Yearly plans cost about ten months of the monthly price.</p>
+        <p className="mt-6 text-center text-[13px] text-neutral-400">Monthly: Pro $6.99 (₹299 in India), Ultra $24.99 (₹799 in India). Yearly plans cost about ten months of the monthly price.</p>
       </div>
 
       <Band eyebrow="Compare" title="What's in each plan" className="mt-16">
@@ -103,7 +103,7 @@ export default function PricingPage() {
             </thead>
             {GROUPS.map((g) => (
               <tbody key={g.title} className="divide-y divide-white/[0.05]">
-                <tr><th scope="rowgroup" colSpan={4} className="px-5 pb-2 pt-6 font-mono text-[10.5px] font-medium uppercase tracking-[0.2em] text-neutral-500">{g.title}</th></tr>
+                <tr><th scope="rowgroup" colSpan={4} className="px-5 pb-2 pt-6 font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-400">{g.title}</th></tr>
                 {g.rows.map((r, i) => (
                   <tr key={i} className="transition-colors hover:bg-white/[0.02]">
                     <th scope="row" className="sticky left-0 z-10 w-[44%] bg-[#15120f] px-5 py-3.5 font-normal text-neutral-300 md:static md:bg-transparent">{r.label}</th>
@@ -116,7 +116,7 @@ export default function PricingPage() {
             ))}
           </table>
         </div>
-        <p className="mt-4 text-[13px] text-neutral-500">Daily limits reset at midnight UTC.</p>
+        <p className="mt-4 text-[13px] text-neutral-400">Daily limits reset at midnight UTC.</p>
       </Band>
 
       <Band eyebrow="Looks" title="Pets and scenes come with your plan" intro="Campfire Night and Bolt are free for everyone. Pro and Ultra unlock more of the app's hand-drawn scenes and animal companions.">

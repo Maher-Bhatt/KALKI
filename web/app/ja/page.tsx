@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LANGUAGE_ALTERNATES, pageMetadata } from "@/lib/seo";
+import { pageMetadata, REGIONAL_ALTERNATES } from "@/lib/seo";
 import { LocalizedLanding } from "../LocalizedLanding";
 
 export const metadata: Metadata = pageMetadata({
@@ -8,7 +8,7 @@ export const metadata: Metadata = pageMetadata({
   description:
     "Windows 10/11対応の日本語AI音声アシスタント。Spotify・YouTube・タイマー・アプリ操作、画面上部ノッチ、ペット、Shieldセキュリティを無料で利用可能。",
   locale: "ja_JP",
-  languages: LANGUAGE_ALTERNATES,
+  languages: REGIONAL_ALTERNATES,
   keywords: [
     "Windows 11 AI 音声アシスタント",
     "PC 音声操作 日本語",

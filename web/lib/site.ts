@@ -19,6 +19,24 @@ export const SITE = {
   os: "Windows 10, Windows 11",
 } as const;
 
+export type SocialKey = "github" | "x" | "instagram" | "youtube" | "discord";
+
+/**
+ * Community & social links rendered in the footer.
+ * Entries with an empty `href` stay hidden until their real URL is added.
+ */
+export const SOCIAL_LINKS: readonly { key: SocialKey; label: string; href: string }[] = [
+  { key: "github", label: "GitHub", href: SITE.repoUrl },
+  // TODO: Add verified X (Twitter) profile URL (e.g. "https://x.com/...")
+  { key: "x", label: "X", href: "" },
+  // TODO: Add verified Instagram profile URL (e.g. "https://instagram.com/...")
+  { key: "instagram", label: "Instagram", href: "" },
+  // TODO: Add verified YouTube channel URL (e.g. "https://youtube.com/@...")
+  { key: "youtube", label: "YouTube", href: "" },
+  // TODO: Add verified Discord community invite URL (e.g. "https://discord.gg/...")
+  { key: "discord", label: "Discord", href: "" },
+];
+
 export const NAV = [
   { href: "/features", label: "Features" },
   { href: "/pricing", label: "Pricing" },

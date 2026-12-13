@@ -1,7 +1,8 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { faqJsonLd, LANGUAGE_ALTERNATES, pageMetadata } from "@/lib/seo";
+import { faqJsonLd, pageMetadata, REGIONAL_ALTERNATES } from "@/lib/seo";
 import { PETS, PLAN_LOOKS, SCENES, SITE } from "@/lib/site";
 import { Embers } from "./fx/Embers";
 import { Reel } from "./fx/Reel";
@@ -12,12 +13,13 @@ import { NotchDemo } from "./NotchDemo";
 import { DesktopStage, Icon, SceneCard, VoiceDemo } from "./SiteArt";
 import { Band, CtaBand, Faq, PrimaryLink, SecondaryLink, SectionMark, TextLink, stagger } from "./SiteUI";
 import { StoreButton } from "./StoreButton";
+import { ComparisonSection, MakerStorySection, ProofStrip, TestimonialsSection } from "./TrustSections";
 
 export const metadata: Metadata = pageMetadata({
   path: "/",
   title: "KALKI: AI desktop assistant for Windows | GetKalki",
   description: SITE.description,
-  languages: LANGUAGE_ALTERNATES,
+  languages: REGIONAL_ALTERNATES,
 });
 
 /** What's new in 2.4 (the same list as the 2.4 entry on /changelog). */
@@ -69,42 +71,49 @@ export default function Home() {
     <main>
       <JsonLd data={faqJsonLd(FAQ_SCHEMA)} />
       {/* ───────── Hero ───────── */}
-      <section className="relative isolate -mt-16 overflow-hidden pt-16">
+      <section className="kl-parallax-host relative isolate -mt-16 overflow-hidden pt-16">
         <Embers className="absolute inset-0 -z-10 size-full" />
-        <div className="absolute inset-0 -z-20 bg-[radial-gradient(70rem_40rem_at_65%_45%,rgb(240_162_79/0.16),transparent_65%),radial-gradient(40rem_30rem_at_10%_10%,rgb(185_164_255/0.08),transparent_70%)]" aria-hidden="true" />
-        <div className="pointer-events-none absolute inset-x-0 top-20 mx-auto flex max-w-7xl justify-between px-6" aria-hidden="true">
-          <span className="kl-mono-label kl-rise" style={stagger(0)}>KALKI — v{SITE.version}</span>
-          <span className="kl-mono-label kl-rise hidden sm:block" style={stagger(1)}>Windows 10 · 11 · Free</span>
-        </div>
-        <div className="mx-auto grid min-h-[calc(100svh-4rem)] max-w-7xl items-center gap-12 px-6 pb-20 pt-20 lg:grid-cols-[1.1fr_1fr]">
-          <div>
-            <Link href="/changelog" className="kl-rise group inline-flex items-center gap-2 rounded-full border border-sun/25 bg-sun/[0.07] py-1 pl-1 pr-3 text-[12.5px] text-sun-soft backdrop-blur-md transition-colors hover:border-sun/45" style={stagger(1)}>
-              <span className="rounded-full bg-sun px-2 py-0.5 text-[11px] font-semibold text-[#1a0f04]">{SITE.version}</span>
-              Music by app, smarter link checks, a tour with your pet
-              <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>
-            </Link>
-            <h1 className="kl-display mt-7 text-[56px] text-white sm:text-[92px] xl:text-[112px]">
-              <Split text="Your desktop," />
-              <br />
-              <span className="kl-split-word inline-block" style={stagger(13)}><span className="kl-shine">alive.</span></span>
-            </h1>
-            <p className="kl-rise mt-7 max-w-xl text-pretty text-[17.5px] leading-relaxed text-neutral-300" style={stagger(4)}>
-              KALKI is the AI assistant that lives on your Windows desktop. Hold a key and talk. Music, timers and toggles wait in a notch at the top of your screen, and a pet keeps you company by the taskbar.
-            </p>
-            <div className="kl-rise mt-9 flex flex-wrap items-center gap-3" style={stagger(5)}>
-              <PrimaryLink href="/download">Download for Windows</PrimaryLink>
-              <StoreButton compact />
-              <SecondaryLink href="#reel">Watch it move</SecondaryLink>
+        <div
+          className="kl-parallax absolute inset-0 -z-20 bg-[radial-gradient(70rem_40rem_at_65%_45%,rgb(240_162_79/0.16),transparent_65%),radial-gradient(40rem_30rem_at_10%_10%,rgb(185_164_255/0.08),transparent_70%)]"
+          style={{ "--depth": -0.6 } as CSSProperties}
+          aria-hidden="true"
+        />
+        <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-7xl flex-col justify-center px-6 pb-8 pt-6 lg:pb-10 lg:pt-8">
+          <div className="mb-4 flex items-center justify-between" aria-hidden="true">
+            <span className="kl-mono-label kl-rise" style={stagger(0)}>KALKI — v{SITE.version}</span>
+            <span className="kl-mono-label kl-rise hidden sm:block" style={stagger(1)}>Windows 10 · 11 · Free</span>
+          </div>
+          <div className="grid items-center gap-8 lg:grid-cols-[1.12fr_1fr] lg:gap-10">
+            <div className="kl-parallax" style={{ "--depth": 0.35 } as CSSProperties}>
+              <Link href="/changelog" className="kl-rise group inline-flex items-center gap-2 rounded-full border border-sun/25 bg-sun/[0.07] py-1 pl-1 pr-3 text-[12.5px] text-sun-soft backdrop-blur-md transition-colors hover:border-sun/45" style={stagger(1)}>
+                <span className="rounded-full bg-sun px-2 py-0.5 text-[11px] font-semibold text-[#1a0f04]">{SITE.version}</span>
+                Music by app, smarter link checks, a tour with your pet
+                <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>
+              </Link>
+              <h1 className="kl-display mt-4 text-[46px] text-white sm:text-[74px] xl:text-[88px]">
+                <Split text="Your desktop," />
+                <br />
+                <span className="kl-split-word inline-block" style={stagger(13)}><span className="kl-shine">alive.</span></span>
+              </h1>
+              <p className="kl-rise mt-4 max-w-xl text-pretty text-[16px] leading-relaxed text-neutral-300 sm:text-[17px]" style={stagger(4)}>
+                KALKI is the AI assistant that lives on your Windows desktop. Hold a key and talk. Music, timers and toggles wait in a notch at the top of your screen, and a pet keeps you company by the taskbar.
+              </p>
+              <div className="kl-rise mt-6 flex flex-wrap items-center gap-3" style={stagger(5)}>
+                <PrimaryLink href="/download">Download for Windows</PrimaryLink>
+                <StoreButton compact />
+                <SecondaryLink href="#reel">Watch it move</SecondaryLink>
+              </div>
+              <p className="kl-rise mt-3 text-[13px] text-neutral-400" style={stagger(6)}>Free · Windows 10 and 11 · No API keys</p>
+              <ProofStrip locale="en" />
             </div>
-            <p className="kl-rise mt-5 text-[13px] text-neutral-500" style={stagger(6)}>Free · Windows 10 and 11 · No API keys</p>
-          </div>
-          <div className="kl-rise" style={stagger(4)}>
-            <div className="kl-tilt"><DesktopStage /></div>
+            <div className="kl-rise kl-parallax" style={{ ...stagger(4), "--depth": 0.65 } as CSSProperties}>
+              <div className="kl-tilt"><DesktopStage /></div>
+            </div>
           </div>
         </div>
-        <a href="#reel" className="absolute bottom-6 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-2 md:flex" aria-label="Scroll to the showreel">
+        <a href="#reel" className="absolute bottom-3 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1.5 xl:flex" aria-label="Scroll to the showreel">
           <span className="kl-mono-label">Scroll</span>
-          <span className="h-10 w-px overflow-hidden bg-white/10"><span className="kl-scroll-cue block h-full w-full bg-sun" /></span>
+          <span className="h-7 w-px overflow-hidden bg-white/10"><span className="kl-scroll-cue block h-full w-full bg-sun" /></span>
         </a>
       </section>
 
@@ -180,7 +189,7 @@ export default function Home() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {featured.map((id, i) => <SceneCard key={id} id={id} i={i} />)}
         </div>
-        <p data-reveal className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-neutral-500">
+        <p data-reveal className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-neutral-400">
           <span>And {SCENES.length - featured.length} more: {SCENES.filter((s) => !featured.includes(s.id)).map((s) => s.name).join(", ")}.</span>
           <TextLink href="/features#looks">All scenes and palettes</TextLink>
         </p>
@@ -206,14 +215,23 @@ export default function Home() {
         <p className="mt-8" data-reveal><TextLink href="/features">All features</TextLink></p>
       </Band>
 
+      {/* ───────── Comparison ───────── */}
+      <ComparisonSection index={8} locale="en" />
+
+      {/* ───────── Maker Story & Bolt Peek ───────── */}
+      <MakerStorySection index={9} locale="en" />
+
+      {/* ───────── Testimonials (empty-safe) ───────── */}
+      <TestimonialsSection index={10} locale="en" />
+
       {/* ───────── Pricing teaser ───────── */}
-      <Band index={8} eyebrow="Pricing" title={<>Free on your PC. <span className="kl-shine">More</span> when you want it.</>} intro="Every plan runs the whole app on your PC. Pro and Ultra raise your daily cloud AI and voice, and add pets, palettes and scenes. Cancel any time.">
+      <Band index={11} eyebrow="Pricing" title={<>Free on your PC. <span className="kl-shine">More</span> when you want it.</>} intro="Every plan runs the whole app on your PC. Pro and Ultra raise your daily cloud AI and voice, and add pets, palettes and scenes. Cancel any time.">
         <Suspense fallback={<HomePricingGrid currency="USD" />}>
           <GeoHomePricingGrid />
         </Suspense>
       </Band>
 
-      <Band index={9} eyebrow="Questions" title="Good to know">
+      <Band index={12} eyebrow="Questions" title="Good to know">
         <Faq items={FAQ} />
         <p className="mt-8 text-sm text-neutral-400">More in the <Link href="/faq" className="text-sun-soft hover:underline">FAQ</Link> or on the <Link href="/support" className="text-sun-soft hover:underline">support page</Link>.</p>
       </Band>

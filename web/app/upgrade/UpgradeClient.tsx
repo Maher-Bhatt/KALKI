@@ -195,7 +195,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
             </button>
           ))}
         </div>
-        <p className="text-[13px] text-neutral-500">
+        <p className="text-[13px] text-neutral-400">
           {currency === "INR"
             ? "India pricing in rupees (UPI · Cards · Netbanking). The price shown is what you pay."
             : "International pricing in US dollars (Visa · Mastercard · American Express)."}
@@ -227,9 +227,9 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
                 <span className="text-4xl font-semibold tracking-tight tabular-nums text-white">
                   {plan === "free" ? money(0, currency) : money(period === "yearly" ? perMonth(price, currency) : price, currency)}
                 </span>
-                <span className="text-sm text-neutral-500">{plan === "free" ? "forever" : "/ month"}</span>
+                <span className="text-sm text-neutral-400">{plan === "free" ? "Free plan" : "/ month"}</span>
               </div>
-              <p className="mt-1 h-5 text-[13px] text-neutral-500">
+              <p className="mt-1 h-5 text-[13px] text-neutral-400">
                 {plan !== "free" && (period === "yearly" ? `${money(price, currency)} billed once a year` : "Billed monthly")}
               </p>
 
@@ -269,7 +269,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
         })}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-neutral-500">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-neutral-400">
         <span className="flex items-center gap-1.5"><Lock />Secure checkout by Razorpay</span>
         <span>{currency === "INR" ? "UPI · Cards · Netbanking" : "Visa · Mastercard · American Express"}</span>
         <span>Cancel any time</span>
@@ -287,11 +287,11 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
       {extras && <>
       <section aria-labelledby="compare" className="mx-auto mt-20 max-w-3xl">
         <h2 id="compare" className="text-center text-xl font-semibold text-neutral-100">Daily cloud limits</h2>
-        <p className="mt-1 text-center text-sm text-neutral-500">Everything that runs on your PC has no limit on any plan.</p>
+        <p className="mt-1 text-center text-sm text-neutral-400">Everything that runs on your PC has no limit on any plan.</p>
         <div className="kl-card mt-6 overflow-hidden rounded-2xl">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-white/[0.07] text-neutral-500">
+              <tr className="border-b border-white/[0.07] text-neutral-400">
                 <th scope="col" className="px-5 py-3 font-medium">Per day</th>
                 {(["free", "pro", "ultra"] as const).map((p) => <th key={p} scope="col" className="px-5 py-3 text-right font-medium text-neutral-200">{NAMES[p]}</th>)}
               </tr>

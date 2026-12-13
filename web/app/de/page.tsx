@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LANGUAGE_ALTERNATES, pageMetadata } from "@/lib/seo";
+import { pageMetadata, REGIONAL_ALTERNATES } from "@/lib/seo";
 import { LocalizedLanding } from "../LocalizedLanding";
 
 export const metadata: Metadata = pageMetadata({
@@ -8,7 +8,7 @@ export const metadata: Metadata = pageMetadata({
   description:
     "KI-Sprachassistent für Windows 10 & 11 auf Deutsch. Steuere Spotify, Timer, Apps, Desktop-Notch, animierte Pets und Shield-Sicherheit lokal. Kostenlos.",
   locale: "de_DE",
-  languages: LANGUAGE_ALTERNATES,
+  languages: REGIONAL_ALTERNATES,
   keywords: [
     "KI Sprachassistent Windows 11",
     "Sprachsteuerung PC Deutsch",

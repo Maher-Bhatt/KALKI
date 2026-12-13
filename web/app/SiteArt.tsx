@@ -109,7 +109,7 @@ export function DesktopStage({
         </div>
         <div className="absolute bottom-10 right-4 h-6 text-right sm:right-5" aria-hidden="true">
           {scenes.map((s, k) => (
-            <span key={s.id} className="kl-cycle-4 absolute bottom-0 right-0 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-black/55 px-3 py-1 text-[11px] text-white/90 backdrop-blur-md" style={{ "--k": k } as CSSProperties} {...(k === 0 ? { "data-first": "" } : {})}>
+            <span key={s.id} className="kl-cycle-4 absolute bottom-0 right-0 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-black/65 px-3 py-1 text-[11px] text-white/95 backdrop-blur-md transition-[transform,opacity] duration-300" style={{ "--k": k } as CSSProperties} {...(k === 0 ? { "data-first": "" } : {})}>
               <span className="size-1.5 rounded-full" style={{ background: s.accent }} />{sceneNames?.[s.id] ?? s.name}<PlanBadge plan={s.plan} label={planLabels?.[s.plan]} className="!px-1.5 !text-[9px]" />
             </span>
           ))}
@@ -142,7 +142,7 @@ export function VoiceDemo({
       <div className="flex items-center gap-5">
         <div className="kl-keypress grid h-14 w-16 shrink-0 place-items-center rounded-xl border border-white/10 bg-[#201b17] font-mono text-sm font-semibold text-neutral-200">F9</div>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-500">{holdToTalkLabel}</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-400">{holdToTalkLabel}</p>
           <Wave bars={28} className="mt-2 h-8 w-full text-sun" />
         </div>
       </div>
@@ -184,7 +184,7 @@ export function SceneCard({
       <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
         <span>
           <span className="flex items-center gap-2 text-[15px] font-medium text-white"><span className="size-2 rounded-full" style={{ background: s.accent }} />{title ?? s.name}</span>
-          <span className="mt-0.5 block text-[12.5px] leading-snug text-white/65">{blurb ?? s.blurb}</span>
+          <span className="mt-0.5 block text-[12.5px] leading-snug text-white/80">{blurb ?? s.blurb}</span>
         </span>
         <PlanBadge plan={s.plan} label={planLabel} className="shrink-0" />
       </figcaption>
@@ -199,7 +199,7 @@ export function PetRow({ compact = false }: { compact?: boolean }) {
         <li key={p.id} data-reveal style={stagger(i)} className="kl-card kl-spot kl-hop-on-hover kl-lift flex flex-col items-center rounded-2xl px-3 pb-4 pt-3 text-center">
           <div className="kl-hop-target w-full max-w-[130px]"><PetImg id={p.id} size={180} className="h-auto w-full" /></div>
           <p className="mt-1 font-medium text-neutral-100">{p.name}</p>
-          {!compact && <p className="mb-3 mt-1 text-[12.5px] leading-snug text-neutral-500">{p.blurb}</p>}
+          {!compact && <p className="mb-3 mt-1 text-[12.5px] leading-snug text-neutral-400">{p.blurb}</p>}
           <PlanBadge plan={p.plan} className="mt-auto" />
         </li>
       ))}
