@@ -1,7 +1,11 @@
 import { requireAdmin } from "@/lib/adminAuth";
 import { updateBugReportStatus } from "@/lib/bugReports";
+import { refuseCrossSite } from "@/lib/sameOrigin";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const cross = refuseCrossSite(request);
+  if (cross) return cross;
+
   const check = await requireAdmin();
   if (!check.ok) {
     return Response.json(

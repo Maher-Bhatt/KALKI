@@ -4,7 +4,9 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-08 (`v2.4.1` · Full 6-language home parity + translated header/footer chrome + geo/browser-language auto-routing) · branch `main`
+Last updated: 2026-12-13 (`v2.4.1` + post-audit consolidation) · active branch `audit/optimize-and-harden` (ahead of `main` @ `0b2da60`)
+
+> **Active Execution Authority:** Architecture and UI rules live here. For the active **90-Day Turnaround Plan (14 Dec 2026 – 14 Mar 2027)** and Phase 1–2 file-level engineering specs, follow [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
 ---
 
@@ -156,6 +158,10 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **P1-01 hosted model routing (2026-12-13, `audit/optimize-and-harden`):** Hosted Groq chat uses GPT-OSS 20B for short tool-free turns and 120B for tool or long-context turns. Hosted vision prefers Gemini 3.5 Flash-Lite and can fall back to Groq Qwen 3.8 27B and OpenAI. Five mock-based routing checks passed. Production inference, spend, and end-to-end vision remain unverified.
+
+- **Day 0 preflight (2026-12-13, `audit/optimize-and-harden`):** Release version alignment, four isolated Python command suites, and all 73 desktop tests passed. Provider docs confirmed outdated defaults in Groq, Cerebras, and Gemini. The engineering spec now names the documented Gemini replacement. See the [preflight evidence](PLAN_90_DAY_EXECUTION.md#preflight-evidence-13-dec-2026) for pending production and Windows checks.
 
 - **Full 6-language home parity & translated chrome (2026-12-08, `main`):**
   - **Full visual & interactive parity (`web/app/LocalizedLanding.tsx`, `web/lib/i18n/{types,chrome,hi,es,de,fr,ja,nl}.ts`, `web/lib/i18n-landing.ts`):** Upgraded `/hi`, `/es`, `/de`, `/fr`, `/ja`, and `/nl` from summary pages to full 13-band parity with `/` (`Embers`, `DesktopStage`, `Marquee`, `Reel` showreel, `Fact` counters, `NewCard` 2.4.1 grid, `VoiceDemo`, interactive `NotchDemo`, 7-moment `DayTimeline`, 6 `SceneCard`s, `Crew` pets stage, 6 `Everyday` cards, `GeoHomePricingGrid`, 5 FAQs, and Campfire `CtaBand`).
@@ -613,38 +619,28 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 - **GitHub `v2.1.0` Release & `/admin` RSC Fix (`2026-12-05`):** Tagged `5240b4e` as `v2.1.0` and published `KALKI-2.1.0-win-x64.exe`, `.exe.blockmap`, `.msi`, `.msix` (`2.1.0.0`, Store validation `16/16` passed), `latest.yml`, and updated `SHA256SUMS.txt`; aligned `tests/version_check.py` (making removed `installer.iss` optional), `README.md`, `CHANGES.md`, and `INSTALLATION_GUIDE.md`. Fixed the `getkalki.xyz/admin` Server Component error by replacing function props (`format`/`labelFor`) passed from `web/app/admin/page.tsx` to the `BarChart` Client Component with serializable `valueKind`/`labelKind` options, and guarded `money()` / `isoDay()` against malformed currency or date values (`next build` + `tsc` + `eslint` + `web test` passing).
 
-## 7. Next (in order, unless the owner says otherwise)
+## 7. Next (90-Day Turnaround Queue — 14 Dec 2026 to 14 Mar 2027)
 
-- **Vercel deploy & live geo check:** Deploy `web/` to Vercel and verify `/` auto-redirects from non-English IPs/browsers (e.g. `DE` → `/de`, `JP` → `/ja`, `hi-IN` → `/hi`), switching back to English sets `kalki_lang=en`, and Googlebot/subpages stay untouched.
-- **Physical QA on `v2.4.1`:** Install `KALKI-2.4.1-win-x64.exe` (or auto-update over `2.4.0`) to confirm faster cold start, queued onboarding, unclipped alerts popover, and verify `/account/billing`, `/account/invoices`, and PDF receipt download styling on `getkalki.xyz`.
-- **Site 2.4 review:** Next: give docs, FAQ, about, legal and remaining account pages the same display type and motion.
-- **Owner:** submit the latest MSIX (`2.4.1.0`) to the Microsoft Store, then sign in from an installed Store build to confirm `kalki://` handback. Vercel firewall: `/api/desktop/*` answered normally; if challenges return, add bypass rules for `/api/desktop/*` and the Razorpay webhook.
-- **Vercel keys:** add `GROQ_API_KEY_1..7` and `GEMINI_API_KEY_1..5` (or `GROQ_API_KEYS` / `GEMINI_API_KEYS`), redeploy.
+> **Supersedes older per-release QA notes.** Do **not** add unscheduled features. Execute strictly in phase order per [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md).
 
-- **Windows QA (2.3.1 notch and headset fixes):** Verify notch hover, toolbar and tiles with the companion off, then repeat with a live scene and an overlapping companion. Check chat input, drag and click-through outside the notch. Test the Bluetooth headset paired to both PC and phone, with push-to-talk selected, before and after a voice reply.
+### Immediate (Day 0 — Mon 14 Dec 2026)
+- **Provider Console Audit:** Verify actual inference, the December 14 limits, and spend controls for the deployed accounts. Test `gemini-3.5-flash-lite` explicitly at its published rates.
+- **Clean Windows Smoke Test:** Record signed-out launch, then verify hold-to-talk, local PC commands, online playback, cloud chat, Screen Guide, and Notch click-through with the companion disabled from a clean Windows 11 profile. Resolve these baseline checks before starting Phase 1 edits.
+- **Account Lockdown:** Verify 2FA for the five services listed in the execution plan and arrange a FIDO2 key purchase.
 
-- **KALKI launch media:** Capture the installed Windows build for the final Store submission, including a live hold-to-talk turn and desktop notch and pet interactions, then refresh the preview assets as needed.
+### Phase 1 (Weeks 1–2: Supply, Security & Cost Survival)
+1. **Cloud AI Supply & Cost (`web/lib/cloudAi.ts`, `web/lib/billing/core.ts`, `web/lib/quota.ts`, `web/lib/chatQuota.ts`):** Verify the new hosted routes in production and preserve Gemini thought signatures before enabling tool fallback. Move the model list to remote JSON config, replace 20-key rotation with single paid keys and spend caps, and standardize Free caps to `20 msgs / 10 voice` with a `$0.005/DAU` soft cost cap.
+2. **KSEC-01 Token Leak (`app/server.py`, `app/api_app.py`):** Remove `/` and `/index.html` from `PUBLIC_GET_PATHS`, stop setting `kalki_session` cookie, stop accepting cookie auth, add regression pytest.
+3. **Prompt-Injection Exfiltration (`app/tool_policy.py`):** Gate outbound `READ` tools (`read_url`, `search_web`) after taint, strip query strings from LLM-supplied URLs, add 10 injection tests.
+4. **Local TTS Migration (`app/server.py`, `app/piper_speech.py`, `app/locale_voices.py`):** Remove `edge-tts` (GPL-3.0 + unofficial MS endpoint), default to local **Piper** (with Windows OneCore fallback if needed for Hindi/Hinglish), restrict Groq Orpheus to Pro + English.
+5. **CI & Store-First Distribution (`.github/workflows/ci.yml`, `web/app/download/`):** Run `pytest`, `ruff`, desktop/web `node --test` + typechecks, `npm audit`, `pip-audit`, and draft CI builds with SBOM; make Microsoft Store primary CTA; fix misleading `"open source"` / `"local-first"` claims; add `SECURITY.md`.
 
-- **Private repo plan (needs owner approval, storage costs money):** electron-updater reads GitHub releases, so a private repo breaks auto-update for direct installs. First host installers + `latest.yml` on R2 or Vercel Blob, switch `publish` to `provider: generic`, ship that in a release from the still-public repo, add an admin "Publish release" page (direct-to-storage uploads; Vercel's body limit is ~4.5 MB) that also drives the Download button; only then make the repo private. Store installs are unaffected.
+### Phase 2–4 Summary
+- **Phase 2 (Weeks 3–5):** Offline commands without sign-in, 3-step onboarding, privacy-safe activation/retention telemetry, hide bloat in Labs, remove/gate arbitrary domain scanners & Savage default, dynamic sidecar port + nonce (`sidecar.ts`), persistent Neon replay guard (`desktopAuth.ts`), job-first homepage + 3 real clips.
+- **Phase 3 (Weeks 6–9):** 1,000-phrasing Hinglish/English command test harness (`≥95%` pass target), 50-student Discord beta, idle RAM/CPU measurement + lazy overlay windows, staged rollouts (`stagingPercentage: 20`), OV cert vs Store-only decision.
+- **Phase 4 (Weeks 10–13):** Store ASO, launch 30-day Reels/Shorts + weekly SEO calendar, 10 Hinglish tech creator outreach, `₹199` Pro pricing + 50% student discount test, Reddit/LinkedIn → Product Hunt launch, start `server.py` strangler extraction, Day-90 Go/No-Go review.
 
-- **Owner QA of 2.2.0, then release:** install `desktop/dist/KALKI-2.2.0-win-x64.exe`, test voice with Andrew, Ava and Neerja (first words within ~2 s, every sentence spoken, "Hey KALKI" several times in a row), the new scenes, the notch colours and music pill, the Plan page. On the owner's go: merge `feat/v2.2-voice`, push, publish the GitHub release, submit the MSIX to the Store. Sign the installers (Azure Trusted Signing) so Smart App Control stops blocking them.
-- **getkalki.xyz redesign:** done on `feat/v2.2-site` (see Status). Owner reviews it (`npm --prefix web run dev`), then merge after `feat/v2.2-voice`, publish the 2.2 release first (the site says 2.2), and deploy. Next: redraw the app's live scenes to a higher standard (owner feedback: they look basic), then rerun `marketing/website-2.2` to refresh the site art; restyle docs/FAQ/about/legal and account pages to match.
-- **Physical QA on `v2.1.0`:** Install `KALKI-2.1.0-win-x64.exe` (or auto-update over `v2.0.0`), check the plan badge on a Pro/Ultra account, animal pets, illustrated scenes, notch buttons, fullscreen detection, and verify `KALKI-2.1.0-win-x64.msix` submission / local sideloading.
-- **Owner setup on Vercel:** `KALKI_ADMIN_EMAILS`; `RESEND_API_KEY` + `EMAIL_FROM` after verifying the sending domain in Resend; Razorpay international payments (IEC or the service-exporter route).
-
-- **v2.1 (rest of the spec, see `docs/upgrade/IMPLEMENTATION_PLAN_V2_1.md`):** Themes, scenes, animal pets, the Settings and Planner redesign, animation tokens, email and the v1 UI removal are done (see Status). owner submits international cards and merges `release/v2.1`; one real purchase and cancel; remaining audit items (KSEC-01, 03, 06, 07, 08, 10, 11, 12); account dashboard (profile, payment history, cancel flow), receipts without GST, transactional email, admin metrics; then settings redesign, themes, multiple Pets (backend-enforced via `featuresOf(plan).pets`), Planner, animation tokens, website pages and SEO; then v2.1 EXE/MSIX and marketing.
-
-- Address the four high-priority findings and verify the final installer signatures before the next public distribution. Use the [security audit](upgrade/SECURITY_AUDIT_2026-12-05.md#next-build) for follow-up checks.
-
-- **Plan v3 (`docs/KALKI_PLAN_V3.md` section 8):** Razorpay test keys and plan ids from the owner, then a real test payment; the rest of the PC-control audit, the codebase cleanup, notch and Bolt scenes part 2 with the music polish, then the marketing site and SEO. Owner decisions are listed in that file (price, provider keys on Vercel, payment accounts, the account subdomain).
-
-- **Physical QA on `v2.0.0`:** Test auto-update from `beta.13` -> `2.0.0`, install and run `KALKI-2.0.0-win-x64.exe` / `.msi` / `.msix`, verify Bolt pull-out drag, beat-synced dance, 2+ min corner nap, fullscreen auto-hide, app scenes, clipboard history, file shelf, `"shut down"`/`"yes"`/`"cancel"` flow, German/Hindi/Hinglish voice switching, mixed-DPI Notch clicks, and live Windows Defender EICAR matrix (`AUDIT_2026-12-04.md`).
-
-- **Bolt companion:** run physical Windows drag/dock, music dance with Spotify/Apple Music/YouTube, corner nap after 2 min idle, rage lock (and lock-then-sleep), multi-monitor and quiet-state soak. Tune poses in `npm --prefix desktop run petlab`.
-
-0. **Audit follow-through (`docs/AUDIT_2026-12-03.md`):** Automated routine triggers, schedule validation, atomic claim deduplication, routine/memory error reporting, and decrypt safety are landed and covered in unit/integration tests; add sandboxed two-account sync conflict and full-journey Playwright E2E coverage next.
-1. **M8 · Plans & Payments (Live Razorpay Keys & Test Purchase):** Set Razorpay test/live keys & plan IDs in Vercel, run live test-mode INR & USD purchases on `getkalki.xyz/upgrade`, verify webhook grace/cancel/halt transitions, and switch `KALKI_BILLING_LIVE=1` when approved.
-2. **M9 · Pre-Launch & Commercial Signing:** Set `KALKI_SENTRY_DSN` for live Sentry telemetry when desired, enable Azure Trusted Signing when selling publicly, complete Store submission with `KALKI.msix` (`2.0.0.0`), and launch publicly.
+*(Already-landed quota/CPU hardening on `audit/optimize-and-harden` is in commit `9b714cb`.)*
 
 ## 8. Accounts (built: Clerk) and KALKI Cloud (next)
 
@@ -694,12 +690,12 @@ Trusted Signing once selling.
 
 ## 9. Working rules for agents
 
-- Read this file and `docs/KALKI_V2_PLAN.md` before changing anything.
-- Small, verified steps; run `pytest` and `npm run typecheck` before every commit.
+- Read [`HANDBOOK.md`](HANDBOOK.md), [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md), and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) before changing anything.
+- **Strict Feature Freeze:** Do not add new features outside the 90-day plan.
+- Small, verified steps; run `pytest` (on Windows), `ruff`, `npm --prefix desktop run typecheck && npm --prefix desktop test`, and `npm --prefix web test` before every commit.
 - Commit with clear messages; push to the working branch; never force-push.
-- Update §6 Status and §7 Next in the same commit as the work.
-- Ask the owner before: new paid services, changing product direction, deleting data,
-  anything that sends data off the user's PC.
+- Update §6/§7 in `HANDBOOK.md`, `PLAN_90_DAY_EXECUTION.md`, and `docs/upgrade/FEATURE_MATRIX.md` in the same commit as the work.
+- Ask the owner before: new paid services, changing product direction, deleting user data, or introducing new outbound network egress.
 
 ## 10. Chat sync (done)
 

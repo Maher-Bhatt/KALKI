@@ -166,7 +166,7 @@ export const ES_CONTENT: LocalizedPageContent = {
     "Cada plan ejecuta la app completa en tu PC. Pro y Ultra amplían los mensajes de IA y turnos de voz diarios, y añaden mascotas, paletas y escenas. Cancela cuando quieras.",
   pricingCardCopy: {
     mostPopular: "Más popular",
-    forever: "para siempre",
+    forever: "Plan gratuito",
     perMonth: "/ mes",
     outsideIndiaLabel: "fuera de la India / mes",
     inIndiaLabel: "en la India / mes",

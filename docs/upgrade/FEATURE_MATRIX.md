@@ -1,47 +1,30 @@
-# KALKI closed beta feature matrix
+# KALKI Feature & Risk Matrix
 
-> Historical evidence. The active consolidated execution plan is [MASTER_PLAN.md](MASTER_PLAN.md).
+**Updated:** 13 Dec 2026 (`v2.4.1`, branch `audit/optimize-and-harden` @ `7f45e1f`)
+**Active Execution Plan:** [`PLAN_90_DAY_EXECUTION.md`](../PLAN_90_DAY_EXECUTION.md)
 
-Baseline for `main` at `351b3bf`, 2026-12-03. A row covers the scope named in its first column. Automated evidence does not certify live Windows or cloud behavior.
+> **Evidence Rule:** Automated tests and source inspection do **not** certify physical Windows runtime behavior. Every feature is tagged with both its current status and its **90-Day Scope Decision** (`KEEP_CORE`, `KEEP_OPT_IN`, `LABS`, `GATE_OR_REMOVE`, `FIX_P0`).
 
-| Area | Status | Current evidence and remaining check |
-| --- | --- | --- |
-| Chat, providers, streaming | PARTIAL | `server.py`, `cloud_ai.py`, `api_app.py`; mocked streaming and cancellation coverage. Validate local provider and cloud fallback end to end. |
-| Action cards and approvals | WORKING_AUTOMATED_ONLY | `action_registry.py`, `tool_policy.py`, `Conversation.tsx`; approval and execution tests. Exercise UI state transitions. |
-| History, FTS, retry and chat sync | PARTIAL | `threads.py`, `search_fts.py`, `sync.ts`; local tests. Run two-account isolation, conflicts and offline recovery. |
-| Memory CRUD, search and sync | PARTIAL | `MemoryPage.tsx`, `semantic_memory.py`, `web/lib/memoryStore.ts`; local hybrid retrieval and encryption tests. Mutation error feedback and sync verification remain. |
-| Voice, wake word, devices and DSP | PARTIAL | `voiceEngine.ts`, `speech.ts`, `listener.py`; mocked STT, TTS and cancellation. Physical audio and sleep/resume remain. |
-| Personas and preferences | WORKING_AUTOMATED_ONLY | `persona.py`, `Settings.tsx`; persona and settings tests. Check consistency across desktop and voice. |
-| Companion movement, dock and modes | PARTIAL | `PetWindow.tsx`, `Mascot.tsx`, `Companion3DPreview.tsx`; Sentinel GLB and sprite atlas tests. Original cat art and runtime acceptance are open. |
-| Rage Lock and glitch | WORKING_AUTOMATED_ONLY | `lockController.ts`, `rageLockLogic.ts`, `GlitchOverlay.tsx`; six desktop tests plus Python checks. Real lock and unlock require owner-approved hardware test. |
-| Separate companion sleep action | NOT_PRESENT | Proposed independently of the lock feature. |
-| 12-tile Notch | PARTIAL | `NotchWindow.tsx`, `prefs.ts`; layout and bindings exist. Verify all tiles, DPI, drag/dock, hover and hit regions in Electron. |
-| Planner, tasks, notes, calendar | PARTIAL | `PlannerPage.tsx` and Python feature tests. Desktop CRUD, recurrence, and calendar provider tests remain. |
-| Focus and reminders | WORKING_AUTOMATED_ONLY | `focus.py`, `tasks.py`; focused tests. Verify Windows notification delivery and resume. |
-| Daily briefing | WORKING_AUTOMATED_ONLY | `briefing.py` and tests. Check partial source failures and startup delivery. |
-| Music and media controls | PARTIAL | `MusicPage.tsx`, `media_mod.py`, `commands_media.py`; classification tests exist. Suite entered real Windows media code during a mocked turn. |
-| Integrations, mail and messaging | BLOCKED_EXTERNAL | `IntegrationsPage.tsx`, `integrations_hub.py`; Gmail/IMAP, Google/iCal, Spotify, GitHub, Discord and Telegram need isolated live credentials for provider verification. |
-| Routines and schedules | BROKEN | `RoutinesPage.tsx`, `scheduler_mod.py`; non-time schedules save but are never consumed, invalid times save, and deduplication has an edge case. |
-| Designs Studio | PARTIAL | `DesignsPage.tsx`, `image_gen.py`; verify provider generation, asset persistence and export. |
-| Activities and analytics | PARTIAL | `ActivitiesPage.tsx`, `AnalyticsPage.tsx`, `analytics_mod.py`; backend tests. Trace a real action through both views. |
-| Alerts and system telemetry | PARTIAL | Alerts and System pages, oversight and API routes. Verify dismissal, partial metrics and Defender status on a dedicated Windows profile. |
-| Security, screen guide and system actions | PARTIAL | `tool_policy.py`, `antivirus.py`, `screen_guide.py`; bounded unit and mocked API coverage. Physical permission and process confirmation checks remain. |
-| Settings, vault, backup and restore | PARTIAL | `settings_schema.py`, `secure_store.py`, backup route and settings tests. Packaged upgrade/restore cycle remains. |
-| Auth and onboarding | PARTIAL | `account.ts`, Auth and Onboarding pages, Clerk web routes. Test first run, offline startup and protocol ownership on a disposable Windows account. |
-| Help, beta reports and diagnostics | PARTIAL | `HelpPage.tsx`, `BugReportModal.tsx`, web admin and report routes. Validate redacted preview and submission with fixtures. |
-| Account site, hosted AI and quota | BLOCKED_EXTERNAL | Web typecheck and lint pass. Verify current deployment and provider contracts with isolated credentials. |
-| Billing | NOT_PRESENT | Plan/upgrade surfaces exist and describe future paid plans. Checkout and entitlement flows are later work. |
-| Installer, updater and uninstall | PARTIAL | beta.9 EXE/MSI, blockmap and update manifest present locally. Clean install, rollback and update were not run. |
-| Streamer-specific panel and tools | NOT_PRESENT | Removed before baseline in `e1182ab`; the reference screenshot is not evidence of a current KALKI feature. |
-
-## Checkout inventory
-
-- Desktop entry points: Home/Chat, Planner, Memory, Routines, Music, Integrations, Designs, Activities, Analytics, Alerts, System, Settings, Help, Plan, sign-in and onboarding. Additional windows: Notch, companion, screen pointer and glitch. See `desktop/src/renderer/src/pages`, `main.tsx` and `desktop/src/main/index.ts`.
-- Notch tiles: Talk, Chat, Music, Focus, Modes, Next, PC, Screen, Clipboard, Notifications, Tasks and Shortcuts. The default enables a subset. `desktop/src/main/prefs.ts` contains desktop flags and defaults. `app/settings_schema.py::SCHEMA` defines backend settings.
-- Python route sources: native FastAPI in `app/api_app.py` and `app/routes_ecosystem.py`, compatibility dispatch in `app/server.py` and `app/routes_*.py`; `/ws/events` and `/ws/voice` are native. The classic renderer under `app/ui` and the legacy HTTP fallback remain in the checkout. Keep them until supported entry points are explicitly assessed.
-- Tool contracts: `app/tools.py::TOOLS_SCHEMA`, policy in `app/tool_policy.py`, dispatch in `app/server.py` and execution history/catalog in `app/action_registry.py`. These sources are the item-level inventory for actions and configuration.
-- Web pages: landing, sign-in/up, desktop sign-in and completion, upgrade, admin. API groups: desktop token, me, profile, threads, memories, bugs, AI chat/transcribe/TTS/vision/usage, beta summary and admin overview/bug record.
-- Local SQLite: tasks, reminders, notes, legacy imports, history, simple memories, memories, activity, threads, thread messages, focus sessions, action executions, alerts, designs, integration state, routine runs, routine schedules and analytics events, plus three FTS tables for notes, threads and thread messages. SQL names and migration order are in `app/db.py`.
-- Web database: `kalki_threads`, `kalki_memories`, `kalki_beta_accounts`, `kalki_bug_reports`, `kalki_user_profiles`, `kalki_rate_limits` and `kalki_daily_usage` are defined in `web/lib`.
-- Background work: routine dispatch, reminders/focus, alerts, calendar alerts, UI cache, watchdog, Shield monitors, event snapshots and wake listener. The Electron main process also drives updater and account sync lifecycle.
-- Release inputs: `desktop/electron-builder.yml`, `desktop/scripts/afterPack.mjs`, `desktop/build/sidecar`, the canonical ICO under `assets`, and marketing and Microsoft Store assets under their respective directories. Local `desktop/dist` contains beta.9 EXE/MSI, blockmap, update manifest and checksums.
+| Area | Current Status | Code / Test Reality (13 Dec 2026) | Key Gap / Risk | 90-Day Scope Decision |
+|---|---|---|---|---|
+| **Offline PC Voice Commands** | `FNI` | `commands_*.py`, `power.py`, `media_mod.py`, `timers.py`; automated tests pass | Accuracy on real Hinglish/Indian accents unmeasured; currently gated behind Clerk login | **`KEEP_CORE` (P1):** Unlock signed-out use; prove `≥95%` on 1,000-phrasing harness |
+| **Hold-to-Talk & Audio Pipeline** | `FNI [U]` | `hotkey.ts` (`uiohook` + `koffi`), `voiceEngine.ts`, `pcmUtils.ts`, Whisper STT | Needs physical Windows soak across sleep/resume & Bluetooth headsets | **`KEEP_CORE` (P1):** Day-0 smoke test + beta telemetry |
+| **Cloud AI Chat & Vision** | `PI [U]` | `web/lib/cloudAi.ts` routes short tool-free chat to GPT-OSS 20B, tool or long turns to 120B, and vision to Gemini 3.5 Flash-Lite first. Mocked routing and failover checks pass. | Production inference and billing caps remain unverified. Gemini tool continuations require thought-signature support. | **`FIX_P0` (W1):** Verify live chat and vision, move routing to remote JSON, and use single paid keys with caps. [Day 0 evidence](../PLAN_90_DAY_EXECUTION.md#preflight-evidence-13-dec-2026) |
+| **Voice Synthesis (TTS)** | `COST_AND_LEGAL_RISK` | Local defaults to `edge-tts` (`server.py` L85/215); cloud uses Groq Orpheus (`$22/1M chars`) | Orpheus causes `-110%` gross margin; `edge-tts` is GPL-3.0 + unofficial MS endpoint | **`FIX_P0` (W2):** Remove `edge-tts`; default to local **Piper** (+ Windows OneCore fallback if needed); Orpheus Pro+English only |
+| **Windows Dynamic Notch** | `PI [U]` | `NotchWindow.tsx`, `overlayHitTest.ts`, 12 tiles | High-DPI & multi-monitor edge cases unverified on hardware | **`KEEP_CORE` (P2):** Core visual signature alongside voice; verify on physical Win 10/11 |
+| **Desktop Pets (Bolt + 5)** & **12 Scenes** | `FNI [U]` | `PetWindow.tsx`, `Bolt.tsx`, `SceneBackdrop.tsx` | GPU/RAM overhead unmeasured; homepage sells aesthetics over utility | **`KEEP_OPT_IN` (W4–7):** Off by default; lazy-create overlay windows; use in short demo hooks |
+| **Planner, Tasks, Notes & Reminders** | `PI` | `PlannerPage.tsx`, `tasks.py`, SQLite FTS5 | Recurrence & calendar provider edge cases unverified | **`KEEP_CORE` (P2):** Keep core timer/reminder voice loop; polish reliability |
+| **Routines & Scheduler** | `PI` | `RoutinesPage.tsx`, `scheduler_mod.py` (fixed in `v2.4.0` from earlier `BROKEN` state) | Complex routine triggers need end-to-end Windows verification | **`KEEP_OPT_IN`:** Stabilize basic time triggers; freeze new workflow features |
+| **Memory & Encrypted Sync** | `PI` | `semantic_memory.py`, `web/lib/memoryStore.ts`, `web/lib/chatStore.ts` | Two-account sync conflicts untested end-to-end | **`KEEP_CORE`:** Maintain existing sync (`9b714cb` optimized Neon CPU) |
+| **Music Studio & Taste Engine** | `FNI [U]` | `MusicPage.tsx`, `yt_resolver.py`, `media_mod.py` | Live GSMTC/Spotify/Apple Music switching needs physical Windows check | **`KEEP_CORE`:** Strong daily student hook (`"play lo-fi on Spotify"`) |
+| **Auth & Onboarding** | `FRICTION_HIGH` | Clerk + `kalki://` (`desktop/src/main/index.ts`, `web/lib/desktopAuth.ts`) | Mandatory login before offline use; in-memory `redeemedCodes` replay guard (`KSEC-07`) | **`FIX_P1` (W3–4):** Signed-out offline mode, 3-step onboarding, Neon replay guard |
+| **Local API Security (`server.py`/`api_app.py`)** | `VULN_OPEN` | FastAPI + `server.py` (9,871 lines) | **`KSEC-01` open:** `GET /` sets `kalki_session` cookie; fixed port `8888` (`sidecar.ts`) | **`FIX_P0` (W1–4):** Close `KSEC-01` immediately; dynamic port + nonce in W4; refactor `server.py` in W13 |
+| **AI Tool Policy (`tool_policy.py`)** | `VULN_OPEN` | Taint tracking + `REVERSIBLE`/`CONSEQUENTIAL` approval gates | **`S3` open:** Outbound `READ` tools (`read_url`, `search_web`) ungated after taint | **`FIX_P0` (W1):** Gate outbound `READ` after taint + strip query strings + 10 injection tests |
+| **Razorpay Billing & Quotas** | `FNI (UNPROFITABLE_CAPS)` | `web/lib/billing/*`, `web/lib/quota.ts`, PDF receipts (`9b714cb`) | Strong HMAC/ledger code, but `40/400/1500` caps lose money at list API prices | **`FIX_P0` (W2/W11):** Cut Free to `20/10` + `$0.005/day` cap; test `₹199` Pro + hide Ultra in W11 |
+| **Host Shell Exec (`/api/system/exec`)** | `DISABLED_BY_DEFAULT` | `ALLOW_HOST_CODE_EXECUTION=False`; substring denylist if enabled | Substring denylist is trivially bypassable | **`GATE_OR_REMOVE` (W4):** Remove or document as raw unsandboxed mode with strict per-command UI |
+| **Website Scanner, Deep Scan & Shodan** | `LEGAL_RISK` | `webscan.py`, `deepscan.py`, `shodan_mod.py` | Probing arbitrary third-party sites creates legal & Store policy exposure | **`GATE_OR_REMOVE` (W4):** Restrict to DNS-verified owned domains or remove completely |
+| **Shield / Antivirus / LinkGuard** | `FNI [U]` | `antivirus.py`, `link_intel.py`, `shield_monitors.py` | Raises trust expectations while Defender handles real AV | **`LABS` (W4):** Demote from primary homepage pitch to Settings/Labs |
+| **Savage Swearing Persona** | `BRAND_RISK` | `persona.py` | Clashes with trust-sensitive PC assistant & deity brand name | **`GATE_OR_REMOVE` (W4):** Remove from defaults / onboarding |
+| **Designs Studio, Analytics, Activities, Vault, Rage Lock, Extra Integrations** | `PI / EXP` | 10+ secondary sidebar pages & OAuth integrations | Choice paralysis (16 pages), maintenance burden, off-mission | **`LABS` (W4):** Move behind opt-in **Labs** toggle (off by default); keep Spotify + Calendar |
+| **Distribution, CI & Auto-Update** | `HIGH_RISK` | Store MSIX (`9P6HJPQZBGFQ`) + unsigned NSIS/MSI via GitHub (`updater.ts`) | **No CI workflows**, unsigned direct EXEs trigger SmartScreen, unverified GitHub updates | **`FIX_P0` (W2/W8):** Add `windows-latest` CI + SBOM; Store-first CTA; staged rollout + OV cert decision |
+| **Funnel & Product Analytics** | `PARTIAL` | 5 web funnel events (`funnelCore.ts`) + basic check-in | Missing `app_installed`, `first_launch`, `first_command_success`, `D1/D7/D30`, `crash` | **`FIX_P1` (W3):** Add privacy-safe activation & retention events |

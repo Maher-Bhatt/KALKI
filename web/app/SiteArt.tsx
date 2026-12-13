@@ -109,7 +109,7 @@ export function DesktopStage({
         </div>
         <div className="absolute bottom-10 right-4 h-6 text-right sm:right-5" aria-hidden="true">
           {scenes.map((s, k) => (
-            <span key={s.id} className="kl-cycle-4 absolute bottom-0 right-0 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-black/55 px-3 py-1 text-[11px] text-white/90 backdrop-blur-md" style={{ "--k": k } as CSSProperties} {...(k === 0 ? { "data-first": "" } : {})}>
+            <span key={s.id} className="kl-cycle-4 absolute bottom-0 right-0 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-black/65 px-3 py-1 text-[11px] text-white/95 backdrop-blur-md transition-[transform,opacity] duration-300" style={{ "--k": k } as CSSProperties} {...(k === 0 ? { "data-first": "" } : {})}>
               <span className="size-1.5 rounded-full" style={{ background: s.accent }} />{sceneNames?.[s.id] ?? s.name}<PlanBadge plan={s.plan} label={planLabels?.[s.plan]} className="!px-1.5 !text-[9px]" />
             </span>
           ))}
@@ -142,7 +142,7 @@ export function VoiceDemo({
       <div className="flex items-center gap-5">
         <div className="kl-keypress grid h-14 w-16 shrink-0 place-items-center rounded-xl border border-white/10 bg-[#201b17] font-mono text-sm font-semibold text-neutral-200">F9</div>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-500">{holdToTalkLabel}</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-400">{holdToTalkLabel}</p>
           <Wave bars={28} className="mt-2 h-8 w-full text-sun" />
         </div>
       </div>
@@ -184,7 +184,7 @@ export function SceneCard({
       <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
         <span>
           <span className="flex items-center gap-2 text-[15px] font-medium text-white"><span className="size-2 rounded-full" style={{ background: s.accent }} />{title ?? s.name}</span>
-          <span className="mt-0.5 block text-[12.5px] leading-snug text-white/65">{blurb ?? s.blurb}</span>
+          <span className="mt-0.5 block text-[12.5px] leading-snug text-white/80">{blurb ?? s.blurb}</span>
         </span>
         <PlanBadge plan={s.plan} label={planLabel} className="shrink-0" />
       </figcaption>
@@ -199,7 +199,7 @@ export function PetRow({ compact = false }: { compact?: boolean }) {
         <li key={p.id} data-reveal style={stagger(i)} className="kl-card kl-spot kl-hop-on-hover kl-lift flex flex-col items-center rounded-2xl px-3 pb-4 pt-3 text-center">
           <div className="kl-hop-target w-full max-w-[130px]"><PetImg id={p.id} size={180} className="h-auto w-full" /></div>
           <p className="mt-1 font-medium text-neutral-100">{p.name}</p>
-          {!compact && <p className="mb-3 mt-1 text-[12.5px] leading-snug text-neutral-500">{p.blurb}</p>}
+          {!compact && <p className="mb-3 mt-1 text-[12.5px] leading-snug text-neutral-400">{p.blurb}</p>}
           <PlanBadge plan={p.plan} className="mt-auto" />
         </li>
       ))}
@@ -230,4 +230,16 @@ export function Icon({ name, className = "size-[18px]" }: { name: "mic" | "notch
     music: <><path d="M9 17.5V6l10-2v11.5" /><circle cx="6.5" cy="17.5" r="2.5" /><circle cx="16.5" cy="15.5" r="2.5" /></>,
   };
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{p[name]}</svg>;
+}
+
+/** Line icons for community/social links matching KALKI's 1.6 stroke style. */
+export function SocialIcon({ name, className = "size-4" }: { name: "github" | "x" | "instagram" | "youtube" | "discord"; className?: string }) {
+  const paths: Record<string, ReactNode> = {
+    github: <path d="M9 19c-4.3 1.4-4.3-2.2-6-2.7m12 5.2v-3.5a3 3 0 0 0-.9-2.3c3-.3 6.2-1.5 6.2-6.7a5.2 5.2 0 0 0-1.4-3.6 4.8 4.8 0 0 0-.1-3.6s-1.1-.3-3.7 1.4a12.8 12.8 0 0 0-6.8 0C5.7 1.9 4.6 2.2 4.6 2.2a4.8 4.8 0 0 0-.1 3.6A5.2 5.2 0 0 0 3.1 9.4c0 5.2 3.2 6.4 6.2 6.7a3 3 0 0 0-.9 2.3v3.5" />,
+    x: <path d="M4.5 4.5 19.5 19.5M19.5 4.5 4.5 19.5" />,
+    instagram: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="0.8" fill="currentColor" stroke="none" /></>,
+    youtube: <><rect x="2.8" y="5.5" width="18.4" height="13" rx="3.5" /><path d="m10 9.2 5 2.8-5 2.8V9.2Z" /></>,
+    discord: <><path d="M8.5 6.5c2.2-.6 4.8-.6 7 0l1.6 1.2c1.4 2 2 4.3 1.9 6.8-.9 1.1-2.3 1.9-3.7 2.3l-.9-1.3M8.5 6.5 6.9 7.7c-1.4 2-2 4.3-1.9 6.8.9 1.1 2.3 1.9 3.7 2.3l.9-1.3" /><circle cx="9.3" cy="12.2" r="1" /><circle cx="14.7" cy="12.2" r="1" /></>,
+  };
+  return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }

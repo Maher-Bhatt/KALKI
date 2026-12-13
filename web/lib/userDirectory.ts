@@ -1,5 +1,5 @@
 import "server-only";
-import { neon } from "@neondatabase/serverless";
+import { requireNeonDb } from "@/lib/db";
 import type { DesktopProfile } from "./profile";
 
 /**
@@ -30,11 +30,7 @@ export interface UserDirectoryRow {
 
 let ready: Promise<void> | null = null;
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set.");
-  return neon(url);
-}
+const db = requireNeonDb;
 
 export function ensureUserDirectorySchema(): Promise<void> {
   ready ??= (async () => {

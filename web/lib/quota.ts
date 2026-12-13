@@ -1,5 +1,5 @@
 import "server-only";
-import { neon } from "@neondatabase/serverless";
+import { requireNeonDb } from "@/lib/db";
 import { planLimits, type Plan } from "@/lib/plans";
 
 /**
@@ -26,11 +26,7 @@ export function quotaLimits(plan: Plan = "free") {
   return planLimits(plan);
 }
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set.");
-  return neon(url);
-}
+const db = requireNeonDb;
 
 function ensureSchema(): Promise<void> {
   ready ??= (async () => {

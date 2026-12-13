@@ -1,5 +1,5 @@
 import { desktopUser } from "@/lib/desktopAuth";
-import { cloudTranscribe, groqKeys } from "@/lib/cloudAi";
+import { cloudTranscribe, groqConfigured } from "@/lib/cloudAi";
 import { consumeQuota, refundQuota, todayKey } from "@/lib/quota";
 import { limitMessage, planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   const limited = await rateLimit(request, "ai_stt", 20, 60_000, userId);
   if (limited) return limited;
 
-  if (groqKeys().length === 0) {
+  if (!groqConfigured()) {
     return Response.json(
       { error: "Hosted speech isn't configured on the server yet.", code: "NOT_CONFIGURED" },
       { status: 503 },

@@ -58,7 +58,7 @@
   box-shadow: inset 0 1px 0 rgb(255 240 220 / 0.06), 0 24px 48px -32px rgb(0 0 0 / 0.8);
 }
 
-/* Cursor-following light on cards (MotionRoot sets --mx/--my on hover, fine pointers only). */
+/* Cursor-following light and border glow on cards (MotionRoot sets --mx/--my on hover, fine pointers only). */
 .kl-spot { isolation: isolate; }
 .kl-spot::before {
   content: "";
@@ -66,17 +66,49 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: radial-gradient(22rem circle at var(--mx, 50%) var(--my, -20%), rgb(240 162 79 / 0.1), transparent 60%);
+  background: radial-gradient(22rem circle at var(--mx, 50%) var(--my, -20%), rgb(240 162 79 / 0.11), transparent 60%);
   opacity: 0;
   transition: opacity var(--dur-slow) var(--ease-out);
   pointer-events: none;
 }
-.kl-spot:hover::before { opacity: 1; }
+.kl-spot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: radial-gradient(14rem circle at var(--mx, 50%) var(--my, -20%), rgb(255 201 138 / 0.48), transparent 65%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+.kl-spot:hover::before, .kl-spot:hover::after { opacity: 1; }
 
 .kl-lift { transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
-.kl-lift:hover { transform: translateY(-3px); border-color: rgb(255 236 210 / 0.16); }
+.kl-lift:hover { transform: translateY(-3px); border-color: rgb(255 236 210 / 0.2); }
 .kl-press { transition: transform var(--dur-instant) var(--ease-out), background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .kl-press:active { transform: scale(0.97); }
+
+/* Primary CTA: warm orange-to-amber gradient shift + subtle magnetic pull */
+.kl-btn-primary {
+  background-image: linear-gradient(110deg, #f0a24f 0%, #ffb668 50%, #ffd9a8 100%);
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  transition: transform var(--dur-base) var(--ease-out), background-position 360ms var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+}
+.kl-btn-primary:hover {
+  background-position: 75% 50%;
+  transform: translate3d(var(--mag-x, 0px), calc(var(--mag-y, 0px) - 2px), 0);
+  box-shadow: 0 16px 38px -10px rgba(240, 162, 79, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.kl-magnetic {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: transform 280ms var(--ease-out);
+  will-change: transform;
+}
 
 .kl-gradient-text {
   background: linear-gradient(100deg, #ffd9a8 0%, #f0a24f 45%, #ff8f6b 100%);
@@ -106,21 +138,24 @@
 
 /* ---------- Entrances ---------- */
 
-/* Page-load entrance (hero): pure CSS, so it runs before any JavaScript. */
-@keyframes kl-rise { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
-.kl-rise { animation: kl-rise var(--dur-scene) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 60ms); }
+/* Page-load entrance (hero): pure CSS transform only — never blurs or hides first-paint content. */
+@keyframes kl-rise { from { transform: translate3d(0, 10px, 0); } }
+.kl-rise { animation: kl-rise var(--dur-slow) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 55ms); }
 
-/* Scroll entrance. It used to be scrubbed by the scroll position, which left cards half-faded and
- * blurred whenever the page couldn't scroll far enough (the bottom of a page, a short section).
- * Now MotionRoot marks each element `data-in` once it is on screen and it plays to the end, on a
- * timer. Content is only hidden once the script is running (`data-motion`), so it can never stay
- * hidden; reduced motion never sets `data-motion`. */
-[data-reveal] {
-  transition: opacity 800ms var(--ease-out), translate 800ms var(--ease-out), scale 800ms var(--ease-out), transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
-  transition-delay: calc(min(var(--i, 0), 8) * 70ms), calc(min(var(--i, 0), 8) * 70ms), calc(min(var(--i, 0), 8) * 70ms), 0ms, 0ms;
+/* Scroll entrance: content is ALWAYS visible on initial render (even with JS disabled/slow);
+ * IntersectionObserver enhances visibility with a subtle upward glide once in view. */
+@keyframes kl-reveal-in {
+  from { opacity: 0.78; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-:root[data-motion] [data-reveal]:not([data-in]) { opacity: 0; translate: 0 32px; }
-:root[data-motion] [data-reveal="scale"]:not([data-in]) { translate: 0 20px; scale: 0.95; }
+[data-reveal] {
+  opacity: 1;
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+:root[data-motion] [data-reveal][data-in] {
+  animation: kl-reveal-in 480ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 55ms);
+}
 
 /* ---------- Ambient loops (all stopped for reduced motion, below) ---------- */
 
@@ -149,7 +184,8 @@
 .kl-cycle-3 { animation: kl-cycle-3 12s var(--ease-out) infinite; animation-delay: calc(var(--k, 0) * 4s - 0.4s); opacity: 0; }
 @keyframes kl-marquee { to { transform: translateX(-50%); } }
 .kl-marquee { animation: kl-marquee 38s linear infinite; }
-.kl-marquee-wrap:hover .kl-marquee { animation-play-state: paused; }
+.kl-marquee-wrap:hover .kl-marquee,
+.kl-marquee-wrap:hover .kl-marquee-rev { animation-play-state: paused; }
 
 /* Scene cards: a still picture, the moving one loads and plays only on hover. */
 .kl-scene-card .kl-live { display: none; }
@@ -180,7 +216,7 @@ html { scroll-behavior: smooth; }
 @theme inline { --font-display: var(--font-anton); }
 .kl-display { font-family: var(--font-anton), Impact, sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: 0.005em; line-height: 0.92; }
 :where([lang="hi"], [lang="ja"]) .kl-display { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 800; text-transform: none; letter-spacing: -0.025em; line-height: 1.08; }
-.kl-mono-label { font-family: var(--font-geist-mono), monospace; font-size: 10.5px; letter-spacing: 0.28em; text-transform: uppercase; color: rgb(248 239 226 / 0.45); }
+.kl-mono-label { font-family: var(--font-geist-mono), monospace; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: rgb(248 239 226 / 0.68); }
 
 /* Film grain over everything (static, cheap). */
 body::after {
@@ -200,11 +236,11 @@ body::after {
   background: radial-gradient(closest-side, rgb(240 162 79 / 0.10), rgb(255 143 107 / 0.04) 45%, transparent 70%); transform: translate3d(var(--px, -999px), var(--py, -999px), 0); transition: opacity 400ms var(--ease-out); opacity: 0; }
 :root[data-pointer] .kl-cursor { opacity: 1; }
 
-/* ---------- Intro: once per browser session, pure CSS, ~2.4 s ---------- */
+/* ---------- Intro: hidden by default; active ONLY on homepage first-visit in session ---------- */
 @property --kl-p { syntax: "<integer>"; inherits: false; initial-value: 0; }
-.kl-intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #070605; color: var(--color-ink);
+.kl-intro { position: fixed; inset: 0; z-index: 100; display: none; place-items: center; background: #070605; color: var(--color-ink); pointer-events: none;
   animation: kl-intro-out 900ms var(--ease-in-out) 2.15s forwards; }
-:root[data-intro-seen] .kl-intro { display: none; }
+:root[data-intro-active] .kl-intro { display: grid; }
 @keyframes kl-intro-out { 0% { clip-path: inset(0 0 0 0); } 99% { clip-path: inset(0 0 100% 0); visibility: visible; } 100% { clip-path: inset(0 0 100% 0); visibility: hidden; } }
 .kl-intro-count { counter-reset: p var(--kl-p); animation: kl-count 1.95s cubic-bezier(0.65, 0, 0.2, 1) forwards; }
 .kl-intro-count::before { content: counter(p); }
@@ -221,7 +257,7 @@ body::after {
 .kl-split > span { display: inline-block; animation: kl-letter 900ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + var(--d, 0ms)); }
 /* A gradient word rises as one piece: background-clip:text skips animated inline-block children. */
 .kl-split-word { animation: kl-letter 1000ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + var(--d, 0ms)); }
-:root:not([data-intro-seen]) :is(.kl-split > span, .kl-split-word) { --d: 2300ms; }
+:root[data-intro-active] :is(.kl-split > span, .kl-split-word) { --d: 2300ms; }
 .kl-shine { background: linear-gradient(100deg, #ffd9a8 0%, #f0a24f 30%, #fff3e0 45%, #f0a24f 60%, #ff8f6b 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: kl-shine 5s linear infinite; }
 @keyframes kl-shine { from { background-position: 120% 0; } to { background-position: -130% 0; } }
 .kl-tilt { transform: perspective(1400px) rotateY(calc(var(--cx, 0) * -7deg)) rotateX(calc(var(--cy, 0) * 5deg)); transition: transform 600ms var(--ease-out); transform-style: preserve-3d; }
@@ -274,11 +310,39 @@ body::after {
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: kl-spin 6s linear infinite; opacity: 0.8; }
 @keyframes kl-spin { to { --kl-a: 360deg; } }
 
+@keyframes kl-drift {
+  0%, 100% { transform: scale(1.06) translate3d(0, 0, 0); }
+  50% { transform: scale(1.1) translate3d(-1.5%, -1%, 0); }
+}
+.kl-scene-drift { animation: kl-drift 22s var(--ease-in-out) infinite; will-change: transform; }
+
+.kl-parallax {
+  transform: translate3d(calc(var(--px, 0) * var(--depth, 1) * 18px), calc(var(--py, 0) * var(--depth, 1) * 12px), 0);
+  transition: transform 320ms var(--ease-out);
+  will-change: transform;
+}
+
+.kl-pet-peek {
+  transform: translate3d(24px, 16px, 0) rotate(6deg);
+  opacity: 0;
+  transition: transform 600ms var(--ease-spring), opacity 420ms var(--ease-out);
+}
+[data-in] .kl-pet-peek,
+:root:not([data-motion]) .kl-pet-peek {
+  transform: translate3d(0, 0, 0) rotate(-3deg);
+  opacity: 1;
+}
+
+@keyframes kl-page-fade { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+.kl-page-fade { animation: kl-page-fade 260ms var(--ease-out) both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .kl-intro { display: none; }
-  .kl-split > span, .kl-split-word, .kl-shine, .kl-scroll-cue, .kl-marquee-rev, .kl-spot-beam, .kl-glow-border::after, .kl-rule, .kl-reel, .kl-day-line { animation: none !important; }
-  .kl-tilt { transform: none; }
+  .kl-intro { display: none !important; }
+  .kl-split > span, .kl-split-word, .kl-shine, .kl-scroll-cue, .kl-marquee-rev, .kl-spot-beam, .kl-glow-border::after, .kl-rule, .kl-reel, .kl-day-line, .kl-scene-drift, .kl-page-fade, :root[data-motion] [data-reveal][data-in] { animation: none !important; }
+  .kl-tilt, .kl-parallax, .kl-magnetic, .kl-btn-primary:hover { transform: none !important; }
   .kl-cursor { display: none; }
+  .kl-pet-peek { transform: none !important; opacity: 1 !important; transition: none !important; }
+  [data-reveal] { transition: none !important; opacity: 1 !important; transform: none !important; }
 }
 
 /* ---------- Admin console (mission control) ---------- */
