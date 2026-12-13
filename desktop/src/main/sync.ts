@@ -102,7 +102,7 @@ interface MemoryPullResponse {
   error?: string
 }
 
-const SYNC_EVERY_MS = 60_000
+const SYNC_EVERY_MS = 5 * 60_000
 const BATCH_SIZE = 50
 
 let sidecarRef: Sidecar | null = null

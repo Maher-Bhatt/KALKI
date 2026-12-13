@@ -71,6 +71,7 @@ const usePlanStore = create<PlanStore>(() => ({
 
 let started = false
 let lastStatusFetch = 0
+let lastAccountRefresh = 0
 
 /** Read /api/plan/status from the local service (it asks KALKI Cloud). Throttled to once per 20 s. */
 export async function refreshPlanStatus(force = false): Promise<void> {
@@ -94,6 +95,9 @@ export function usePlanSync(sidecarReady: boolean): void {
       void refreshPlanStatus(true)
     })
     const onFocus = () => {
+      const now = Date.now()
+      if (now - lastAccountRefresh < 120_000) return
+      lastAccountRefresh = now
       void kalki().account.refresh?.()
       void refreshPlanStatus()
     }
@@ -104,7 +108,7 @@ export function usePlanSync(sidecarReady: boolean): void {
   useEffect(() => {
     if (!sidecarReady) return
     void refreshPlanStatus(true)
-    const t = setInterval(() => void refreshPlanStatus(), 60_000)
+    const t = setInterval(() => void refreshPlanStatus(), 5 * 60_000)
     return () => clearInterval(t)
   }, [sidecarReady])
 }

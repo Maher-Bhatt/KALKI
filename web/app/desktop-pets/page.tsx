@@ -49,7 +49,7 @@ const ITEMS = [
 const FAQ_ITEMS = [
   {
     q: "Which desktop pets come free with KALKI?",
-    a: "Bolt the robot companion, Campfire Night live scene, and 3 dark palettes are completely free forever. Pro unlocks Cat and Dog; Ultra adds Fox, Bunny, and Panda.",
+    a: "Bolt the robot companion, Campfire Night live scene, and 3 dark palettes are included in the Free plan. Pro unlocks Cat and Dog; Ultra adds Fox, Bunny, and Panda.",
   },
   {
     q: "Do desktop pets slow down my Windows PC or games?",
@@ -111,7 +111,7 @@ export default function DesktopPetsPage() {
         <Faq items={[...FAQ_ITEMS]} />
       </Band>
 
-      <CtaBand title={<>Meet Bolt on your <span className="kl-shine">desktop today.</span></>} intro="Bolt and Campfire Night are free forever on Windows 10 and 11." scene="aurora">
+      <CtaBand title={<>Meet Bolt on your <span className="kl-shine">desktop today.</span></>} intro="Bolt and Campfire Night are included in the Free plan on Windows 10 and 11." scene="aurora">
         <PrimaryLink href="/download">Download free</PrimaryLink>
         <SecondaryLink href="/pricing">See Pro &amp; Ultra</SecondaryLink>
       </CtaBand>

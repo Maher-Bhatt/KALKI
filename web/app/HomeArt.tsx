@@ -49,23 +49,25 @@ export function Marquee({ words }: { words: string[] }) {
     </div>
   );
   return (
-    <div className="kl-marquee-wrap relative -rotate-2 select-none overflow-hidden py-6" aria-hidden="true">
-      <div className="kl-marquee kl-marquee-fast flex w-max">{row(true)}{row(true)}</div>
-      <div className="kl-marquee-rev mt-2 flex w-max">{row(false)}{row(false)}</div>
+    <div className="overflow-x-clip" aria-hidden="true">
+      <div className="kl-marquee-wrap relative -rotate-2 select-none overflow-hidden py-6">
+        <div className="kl-marquee kl-marquee-fast flex w-max">{row(true)}{row(true)}</div>
+        <div className="kl-marquee-rev mt-2 flex w-max">{row(false)}{row(false)}</div>
+      </div>
     </div>
   );
 }
 
-/** A big real number that counts up as it scrolls in (shown as-is without scroll timelines). */
+/** A big real number that counts up on viewport entry (falls back gracefully to `n` without JS). */
 export function Fact({ n, label, note, i = 0 }: { n: number; label: string; note: string; i?: number }) {
   return (
     <div data-reveal style={stagger(i)} className="kl-card kl-spot relative overflow-hidden rounded-3xl p-6 sm:p-8">
       <p className="kl-display flex items-start text-[84px] text-white sm:text-[112px]">
-        <span className="kl-countup tabular-nums" data-n={n} style={{ "--to": n } as CSSProperties} aria-label={String(n)} />
+        <span className="tabular-nums" data-countup={n} aria-label={String(n)}>{n}</span>
       </p>
       <p className="mt-2 font-medium text-neutral-100">{label}</p>
-      <p className="mt-1 text-[13.5px] leading-relaxed text-neutral-500">{note}</p>
-      <span className="absolute -right-10 -top-10 size-40 rounded-full bg-sun/10 blur-3xl" aria-hidden="true" />
+      <p className="mt-1 text-[13.5px] leading-relaxed text-neutral-400">{note}</p>
+      <span className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-sun/10 blur-3xl" aria-hidden="true" />
     </div>
   );
 }

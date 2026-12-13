@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { getNeonDb } from "@/lib/db";
 
 /**
  * Billing ledger (KSEC-08). Two small Postgres tables on the existing Neon database:
@@ -17,10 +17,7 @@ import { neon } from "@neondatabase/serverless";
 
 let ready: Promise<void> | null = null;
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  return url ? neon(url) : null;
-}
+const db = getNeonDb;
 
 function ensureTables(): Promise<void> {
   const sql = db();

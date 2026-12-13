@@ -19,19 +19,21 @@ Official setup guide for **KALKI v2.4.1**, pairing an **Electron 45 + React 19**
 
 ## 2. Installing from a Release (End Users)
 
-Download the latest Windows installer directly from [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) or install via the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ):
+**Recommended:** Install directly from the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (Store-signed, automatic Store updates, no Windows SmartScreen warning).
+
+Alternatively, standalone installers are published on [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases):
 
 | Artifact | Purpose |
 |---|---|
-| `KALKI-2.4.1-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` auto-updates |
-| `KALKI-2.4.1-win-x64.msi` | Windows MSI enterprise / per-machine installer |
-| `KALKI-2.4.1-win-x64.msix` | Microsoft Store / Windows App Installer package (`2.4.1.0`, `store_build.txt` enabled) |
+| Microsoft Store (`9P6HJPQZBGFQ`) | **Recommended:** Signed MSIX (`2.4.1.0`, `store_build.txt` enabled), automatic Store updates |
+| `KALKI-2.4.1-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` auto-updates (**currently unsigned** — verify checksums if SmartScreen prompts) |
+| `KALKI-2.4.1-win-x64.msi` | Windows MSI per-user/enterprise installer (**currently unsigned**) |
 | `SHA256SUMS.txt` | Cryptographic verification checksums |
 
 ### First-Run Setup
 1. Launch **KALKI** after installation.
-2. Sign in through your browser at [getkalki.xyz](https://www.getkalki.xyz) (`kalki://` deep-link handoff) to activate your Free cloud AI quota (`40` messages / `20` voice turns per day) and cross-device chat sync—or upgrade anytime to **Pro** (`₹299/mo` or `$6.99/mo`) / **Ultra** (`₹799/mo` or `$24.99/mo`) on [getkalki.xyz/upgrade](https://www.getkalki.xyz/upgrade). All local PC features remain free forever.
-3. Choose your preferred name, language (`en-IN`/`US`/`GB`, Hinglish, Hindi, Spanish, French, German, Japanese, Dutch), persona preset (`Buddy`, `Savage`, `Calm`), native voice selection, and hold-to-talk key (`Mouse 5`, `F9`, or custom), followed by the interactive first-minute tour.
+2. Sign in through your browser at [getkalki.xyz](https://www.getkalki.xyz) (`kalki://` deep-link handoff) to activate your Free cloud AI quota and cross-device chat sync—or upgrade anytime on [getkalki.xyz/upgrade](https://www.getkalki.xyz/upgrade). *(Phase 2 of [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) removes the sign-in requirement for offline PC commands.)*
+3. Choose your preferred name, language (`en-IN`/`US`/`GB`, Hinglish, Hindi, Spanish, French, German, Japanese, Dutch), persona, voice, and hold-to-talk key (`Mouse 5`, `F9`, `Right Alt`, or custom).
 4. Verify your microphone in **Settings → Voice → Live Mic & Hook Diagnostics**.
 
 ---

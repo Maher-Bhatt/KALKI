@@ -1,8 +1,8 @@
 import "server-only";
+import { getModelConfig, type ModelRoute } from "./modelConfig.ts";
 
 /**
- * Hosted AI calls (chat, Whisper STT, and TTS fallback) using server-held keys.
- * Supports comma-separated key lists and falls back from Groq to Gemini Flash.
+ * Hosted chat, vision, Whisper STT, and TTS using server-held keys.
  */
 
 export interface ChatMessage {
@@ -13,18 +13,20 @@ export interface ChatMessage {
   name?: string;
 }
 
-interface Candidate {
-  provider: "groq" | "gemini" | "cerebras" | "openrouter" | "openai";
-  url: string;
-  model: string;
-  key: string;
-  disableThinking?: boolean;
-  extraHeaders?: Record<string, string>;
-}
+const completionUrls = {
+  groq: "https://api.groq.com/openai/v1/chat/completions",
+  gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  cerebras: "https://api.cerebras.ai/v1/chat/completions",
+  openrouter: "https://openrouter.ai/api/v1/chat/completions",
+  openai: "https://api.openai.com/v1/chat/completions",
+};
+type Provider = keyof typeof completionUrls;
+type Route = Omit<ModelRoute, "provider"> & { provider: Provider };
+type Candidate = Route & { key: string };
+const LONG_CONTEXT_CHARS = 12_000;
 
 // Per-worker ephemeral cooldowns so exhausted/429/404 keys are skipped immediately across concurrent requests.
 const badUntil = new Map<string, number>();
-let rrOffset = 0;
 
 function keyId(provider: string, key: string): string {
   return `${provider}:key:${key.slice(-8)}`;
@@ -61,146 +63,68 @@ function markFailure(provider: string, model: string, key: string, status: numbe
   }
 }
 
-function parseKeys(...rawValues: Array<string | undefined>): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of rawValues) {
-    if (!raw) continue;
-    for (const part of raw.split(/[,;\r\n]+/)) {
-      const k = part.trim();
-      if (!k || /^(PASTE_|YOUR_)/i.test(k) || seen.has(k)) continue;
-      seen.add(k);
-      out.push(k);
-    }
-  }
-  return out;
+function providerKey(provider: Provider, fallback = false): string | undefined {
+  const name = `${provider.toUpperCase()}_API_KEY${fallback ? "_FALLBACK" : ""}`;
+  const value = process.env[name]?.trim();
+  if (value && !/[,;\s]|^(PASTE_|YOUR_)/i.test(value)) return value;
 }
 
-/**
- * Every key for a provider: NAME_API_KEYS (comma-separated), NAME_API_KEY, and numbered
- * NAME_API_KEY_1 ... NAME_API_KEY_20 (one Vercel variable per key). Duplicates count once.
- * Keys take turns, and one that hits a rate limit rests while the others carry on.
- */
-function providerKeys(name: string): string[] {
-  const numbered: Array<string | undefined> = [];
-  for (let i = 1; i <= 20; i++) numbered.push(process.env[`${name}_API_KEY_${i}`]);
-  return parseKeys(process.env[`${name}_API_KEYS`], process.env[`${name}_API_KEY`], ...numbered);
-}
-
-function rotated<T>(items: T[]): T[] {
-  if (items.length <= 1) return items;
-  const start = rrOffset++ % items.length;
-  return [...items.slice(start), ...items.slice(0, start)];
-}
-
-export function groqKeys(): string[] {
-  return providerKeys("GROQ");
-}
-
-export function geminiKeys(): string[] {
-  return providerKeys("GEMINI");
-}
-
-export function cerebrasKeys(): string[] {
-  return providerKeys("CEREBRAS");
-}
-
-export function openrouterKeys(): string[] {
-  return providerKeys("OPENROUTER");
-}
-
-export function openaiKeys(): string[] {
-  return parseKeys(process.env.OPENAI_API_KEYS, process.env.OPENAI_API_KEY);
+export function groqConfigured(): boolean {
+  return Boolean(providerKey("groq"));
 }
 
 export function cloudAiConfigured(): boolean {
   return (
-    groqKeys().length > 0 ||
-    geminiKeys().length > 0 ||
-    cerebrasKeys().length > 0 ||
-    openrouterKeys().length > 0 ||
-    openaiKeys().length > 0
+    groqConfigured() ||
+    Boolean(providerKey("gemini")) ||
+    Boolean(process.env.CEREBRAS_MODEL?.trim() && providerKey("cerebras")) ||
+    Boolean(process.env.OPENROUTER_MODEL?.trim() && providerKey("openrouter")) ||
+    Boolean(providerKey("openai"))
   );
 }
 
-function candidates(fast: boolean, hasTools = false): Candidate[] {
-  const out: Candidate[] = [];
-  // Tool-calling & multi-turn conversations choke small 8B models quickly; keep 70B/20B ahead whenever tools are active.
-  const groqModels = fast
-    ? (hasTools
-        ? ["llama-3.3-70b-versatile", "openai/gpt-oss-20b", "qwen/qwen3-32b", "llama-3.1-8b-instant"]
-        : ["llama-3.1-8b-instant", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "qwen/qwen3-32b"])
-    : ["llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"];
-  const rGroq = rotated(groqKeys());
-  for (const model of groqModels) {
-    for (const key of rGroq) {
-      if (isCooling("groq", model, key)) continue;
-      out.push({
-        provider: "groq",
-        url: "https://api.groq.com/openai/v1/chat/completions",
-        model,
-        key,
-        disableThinking: fast && model.includes("qwen"),
-      });
-    }
+function availableCandidates(routes: Route[]): Candidate[] {
+  return routes.flatMap((route) => {
+    const key = providerKey(route.provider);
+    return key && !isCooling(route.provider, route.model, key) ? [{ ...route, key }] : [];
+  });
+}
+
+function chatCandidates(routes: ModelRoute[], usesTools: boolean): Candidate[] {
+  // The desktop protocol does not preserve the thought signatures Gemini needs for tool continuations.
+  const ordered: Route[] = routes.filter(({ provider }) => !usesTools || provider !== "gemini");
+  const cerebrasModel = process.env.CEREBRAS_MODEL?.trim();
+  const openrouterModel = process.env.OPENROUTER_MODEL?.trim();
+  if (cerebrasModel) ordered.push({ provider: "cerebras", model: cerebrasModel });
+  if (openrouterModel) ordered.push({ provider: "openrouter", model: openrouterModel });
+  if (!ordered.some(({ provider }) => provider === "openai")) {
+    ordered.push({ provider: "openai", model: "gpt-4o-mini" });
+  }
+  return availableCandidates(ordered);
+}
+
+async function requestProvider(
+  { provider, model, key }: Candidate,
+  request: (key: string) => Promise<Response>,
+): Promise<{ response: Response; key: string }> {
+  const primary = await request(key);
+  if (primary.ok) return { response: primary, key };
+
+  const fallback = primary.status >= 500 ? providerKey(provider, true) : undefined;
+  if (!fallback || fallback === key || isCooling(provider, model, fallback)) {
+    markFailure(provider, model, key, primary.status, primary.headers.get("retry-after"));
+    await primary.body?.cancel().catch(() => {});
+    return { response: primary, key };
   }
 
-  const cerebrasModels = fast && !hasTools ? ["llama3.1-8b", "llama-3.3-70b"] : ["llama-3.3-70b", "llama3.1-8b"];
-  const rCerebras = rotated(cerebrasKeys());
-  for (const model of cerebrasModels) {
-    for (const key of rCerebras) {
-      if (isCooling("cerebras", model, key)) continue;
-      out.push({
-        provider: "cerebras",
-        url: "https://api.cerebras.ai/v1/chat/completions",
-        model,
-        key,
-      });
-    }
+  await primary.body?.cancel().catch(() => {});
+  const response = await request(fallback);
+  if (!response.ok) {
+    markFailure(provider, model, key, primary.status, primary.headers.get("retry-after"));
+    markFailure(provider, model, fallback, response.status, response.headers.get("retry-after"));
+    await response.body?.cancel().catch(() => {});
   }
-
-  const rGemini = rotated(geminiKeys());
-  for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite"]) {
-    for (const key of rGemini) {
-      if (isCooling("gemini", model, key)) continue;
-      out.push({
-        provider: "gemini",
-        url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        model,
-        key,
-        disableThinking: fast,
-      });
-    }
-  }
-
-  const customOr = process.env.OPENROUTER_MODEL?.trim();
-  const orModels = customOr
-    ? [customOr, "meta-llama/llama-3.3-70b-instruct:free"]
-    : ["meta-llama/llama-3.3-70b-instruct:free", "google/gemini-2.0-flash-exp:free"];
-  const rOr = rotated(openrouterKeys());
-  for (const model of orModels) {
-    for (const key of rOr) {
-      if (isCooling("openrouter", model, key)) continue;
-      out.push({
-        provider: "openrouter",
-        url: "https://openrouter.ai/api/v1/chat/completions",
-        model,
-        key,
-        extraHeaders: { "HTTP-Referer": "https://www.getkalki.xyz", "X-Title": "KALKI" },
-      });
-    }
-  }
-
-  for (const key of rotated(openaiKeys())) {
-    if (isCooling("openai", "gpt-4o-mini", key)) continue;
-    out.push({
-      provider: "openai",
-      url: "https://api.openai.com/v1/chat/completions",
-      model: "gpt-4o-mini",
-      key,
-    });
-  }
-  return out;
+  return { response, key: fallback };
 }
 
 const SAVAGE_GEMINI_SAFETY_SETTINGS = [
@@ -231,7 +155,7 @@ function buildGeminiStreamPayload(
   messages: ChatMessage[],
   opts: { maxTokens?: number; tools?: unknown[]; toolChoice?: unknown },
   temp: number,
-  disableThinking: boolean,
+  thinkingLevel?: "low" | "medium",
 ): Record<string, unknown> {
   const systemParts: Array<{ text: string }> = [];
   const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
@@ -286,8 +210,8 @@ function buildGeminiStreamPayload(
     temperature: temp,
     maxOutputTokens: opts.maxTokens ?? 1024,
   };
-  if (disableThinking) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  if (thinkingLevel) {
+    generationConfig.thinkingConfig = { thinkingLevel: thinkingLevel.toUpperCase() };
   }
 
   const payload: Record<string, unknown> = {
@@ -432,11 +356,14 @@ export async function startCloudChatStream(
     onDone?: (tokensUsed: number) => Promise<void> | void;
   },
 ): Promise<{ model: string; stream: ReadableStream<Uint8Array> } | null> {
-  const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
-  const list = candidates(!!opts.fast, hasTools);
+  const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+  const usesTools = Boolean(opts.tools?.length) || messages.some((m) => m.role === "tool" || m.tool_calls?.length);
+  // The desktop's fast flag sets the voice timeout and token budget. Route by the work in the turn.
+  const fast = !usesTools && promptChars < LONG_CONTEXT_CHARS;
+  const config = await getModelConfig();
+  const list = chatCandidates(fast ? config.fast : config.reasoning, usesTools);
   if (list.length === 0) return null;
 
-  const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
   const temp = typeof opts.temperature === "number" && Number.isFinite(opts.temperature)
     ? Math.min(1.0, Math.max(0.2, opts.temperature))
     : 0.78;
@@ -450,19 +377,9 @@ export async function startCloudChatStream(
       const useGeminiNative = cand.provider === "gemini" && savageMode;
       const reqUrl = useGeminiNative
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cand.model)}:streamGenerateContent?alt=sse`
-        : cand.url;
-      const reqHeaders: Record<string, string> = useGeminiNative
-        ? {
-            "Content-Type": "application/json",
-            "x-goog-api-key": cand.key,
-          }
-        : {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${cand.key}`,
-            ...(cand.extraHeaders ?? {}),
-          };
+        : completionUrls[cand.provider];
       const reqBody: Record<string, unknown> = useGeminiNative
-        ? buildGeminiStreamPayload(messages, opts, temp, !!cand.disableThinking)
+        ? buildGeminiStreamPayload(messages, opts, temp, cand.reasoningEffort)
         : {
             model: cand.model,
             messages,
@@ -471,7 +388,7 @@ export async function startCloudChatStream(
             stream: true,
           };
       if (!useGeminiNative) {
-        if (cand.disableThinking) reqBody.reasoning_effort = "none";
+        if (cand.reasoningEffort) reqBody.reasoning_effort = cand.reasoningEffort;
         if (Array.isArray(opts.tools) && opts.tools.length > 0) {
           reqBody.tools = opts.tools;
           if (opts.toolChoice !== undefined) reqBody.tool_choice = opts.toolChoice;
@@ -479,15 +396,19 @@ export async function startCloudChatStream(
       }
       const parseEvent = useGeminiNative ? extractGeminiSseContent : extractSseContent;
 
-      const res = await fetch(reqUrl, {
-        method: "POST",
-        headers: reqHeaders,
-        body: JSON.stringify(reqBody),
-        signal: controller.signal,
+      const requestBody = JSON.stringify(reqBody);
+      const { response: res, key } = await requestProvider(cand, (key) => {
+        const headers = new Headers({ "Content-Type": "application/json" });
+        if (useGeminiNative) headers.set("x-goog-api-key", key);
+        else headers.set("Authorization", `Bearer ${key}`);
+        if (cand.provider === "openrouter") {
+          headers.set("HTTP-Referer", "https://www.getkalki.xyz");
+          headers.set("X-Title", "KALKI");
+        }
+        return fetch(reqUrl, { method: "POST", headers, body: requestBody, signal: controller.signal });
       });
 
       if (!res.ok || !res.body) {
-        markFailure(cand.provider, cand.model, cand.key, res.status, res.headers.get("retry-after"));
         clearTimeout(timeout);
         continue;
       }
@@ -521,7 +442,7 @@ export async function startCloudChatStream(
       }
 
       if (!firstToken.trim() && firstTools.length === 0) {
-        markFailure(cand.provider, cand.model, cand.key, 502, null);
+        markFailure(cand.provider, cand.model, key, 502, null);
         clearTimeout(timeout);
         await reader.cancel().catch(() => {});
         continue;
@@ -627,31 +548,27 @@ function whisperParamsForLanguage(language: string, prompt: string): { lang: str
 }
 
 export async function cloudTranscribe(wav: Uint8Array, prompt = "KALKI", language = ""): Promise<string | null> {
-  const keys = rotated(groqKeys());
+  const { stt: model } = await getModelConfig();
   const { lang: wLang, prompt: wPrompt } = whisperParamsForLanguage(language, prompt);
-  for (const key of keys) {
-    if (isCooling("groq", "whisper-large-v3-turbo", key)) continue;
+  for (const cand of availableCandidates([{ provider: "groq", model }])) {
     try {
       const form = new FormData();
       const copy = new Uint8Array(wav.byteLength);
       copy.set(wav);
       form.append("file", new Blob([copy.buffer], { type: "audio/wav" }), "speech.wav");
-      form.append("model", "whisper-large-v3-turbo");
+      form.append("model", model);
       form.append("response_format", "json");
       form.append("temperature", "0");
       if (wLang) form.append("language", wLang);
       if (wPrompt) form.append("prompt", wPrompt.slice(0, 120));
 
-      const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      const { response: res } = await requestProvider(cand, (key) => fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}` },
         body: form,
         signal: AbortSignal.timeout(30_000),
-      });
-      if (!res.ok) {
-        markFailure("groq", "whisper-large-v3-turbo", key, res.status, res.headers.get("retry-after"));
-        continue;
-      }
+      }));
+      if (!res.ok) continue;
       const data = (await res.json()) as { text?: unknown };
       return typeof data.text === "string" ? data.text.trim() : "";
     } catch {
@@ -681,28 +598,24 @@ export async function cloudSpeak(
   }
   const requested = opts.voice?.trim() || "";
   const voice = GROQ_VOICE_BY_EDGE[requested] ?? (opts.persona === "savage" || opts.persona === "calm" ? "daniel" : "troy");
-  const keys = rotated(groqKeys());
-  for (const key of keys) {
-    if (isCooling("groq", "canopylabs/orpheus-v1-english", key)) continue;
+  const model = "canopylabs/orpheus-v1-english";
+  for (const cand of availableCandidates([{ provider: "groq", model }])) {
     try {
-      const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+      const { response: res } = await requestProvider(cand, (key) => fetch("https://api.groq.com/openai/v1/audio/speech", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "canopylabs/orpheus-v1-english",
+          model,
           voice,
           input: text,
           response_format: "wav",
         }),
         signal: AbortSignal.timeout(20_000),
-      });
-      if (!res.ok) {
-        markFailure("groq", "canopylabs/orpheus-v1-english", key, res.status, res.headers.get("retry-after"));
-        continue;
-      }
+      }));
+      if (!res.ok) continue;
       return await res.arrayBuffer();
     } catch {
       // Try next key.
@@ -730,39 +643,8 @@ export async function cloudVision(
     ],
   });
 
-  const visionCandidates: Candidate[] = [];
-  for (const key of rotated(geminiKeys())) {
-    if (isCooling("gemini", "gemini-2.5-flash", key)) continue;
-    visionCandidates.push({
-      provider: "gemini",
-      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      model: "gemini-2.5-flash",
-      key,
-      disableThinking: true,
-    });
-  }
-  for (const key of rotated(groqKeys())) {
-    for (const vm of ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"]) {
-      if (isCooling("groq", vm, key)) continue;
-      visionCandidates.push({
-        provider: "groq",
-        url: "https://api.groq.com/openai/v1/chat/completions",
-        model: vm,
-        key,
-      });
-    }
-  }
-  for (const key of rotated(openaiKeys())) {
-    if (isCooling("openai", "gpt-4o-mini", key)) continue;
-    visionCandidates.push({
-      provider: "openai",
-      url: "https://api.openai.com/v1/chat/completions",
-      model: "gpt-4o-mini",
-      key,
-    });
-  }
-
-  for (const cand of visionCandidates) {
+  const { vision } = await getModelConfig();
+  for (const cand of availableCandidates(vision)) {
     try {
       const payload: Record<string, unknown> = {
         model: cand.model,
@@ -770,22 +652,19 @@ export async function cloudVision(
         max_tokens: maxTokens,
         temperature: opts.jsonMode ? 0.15 : 0.35,
       };
-      if (cand.disableThinking) payload.reasoning_effort = "none";
+      if (cand.reasoningEffort) payload.reasoning_effort = cand.reasoningEffort;
       if (opts.jsonMode) payload.response_format = { type: "json_object" };
 
-      const res = await fetch(cand.url, {
+      const { response: res } = await requestProvider(cand, (key) => fetch(completionUrls[cand.provider], {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${cand.key}`,
+          Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(30_000),
-      });
-      if (!res.ok) {
-        markFailure(cand.provider, cand.model, cand.key, res.status, res.headers.get("retry-after"));
-        continue;
-      }
+      }));
+      if (!res.ok) continue;
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: unknown } }>;
         usage?: { total_tokens?: number };

@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { requireNeonDb } from "@/lib/db";
 
 /**
  * Closed-beta bug reporting, screenshots, and user reward points stored in Neon Postgres.
@@ -46,11 +46,7 @@ const MAX_TOTAL_SCREENSHOT_CHARS = 3_600_000;
 
 let ready: Promise<void> | null = null;
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set.");
-  return neon(url);
-}
+const db = requireNeonDb;
 
 function ensureSchema(): Promise<void> {
   ready ??= (async () => {

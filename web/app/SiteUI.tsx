@@ -46,7 +46,7 @@ export function SectionMark({ index, children, center = false }: { index?: numbe
 export function Band({ id, index, eyebrow, title, intro, children, className = "", center = false }: { id?: string; index?: number; eyebrow?: string; title?: ReactNode; intro?: ReactNode; children: ReactNode; className?: string; center?: boolean }) {
   return (
     <section id={id} className={`relative border-t border-[var(--hairline)] ${className}`}>
-      <div className="mx-auto w-full max-w-6xl px-6 py-20 sm:py-28">
+      <div className="mx-auto w-full max-w-6xl px-6 py-14 sm:py-20">
         {(eyebrow || title || intro) && (
           <div data-reveal className={center ? "mx-auto max-w-3xl text-center" : "max-w-3xl"}>
             {eyebrow && <SectionMark index={index} center={center}>{eyebrow}</SectionMark>}
@@ -54,7 +54,7 @@ export function Band({ id, index, eyebrow, title, intro, children, className = "
             {intro && <p className="mt-4 text-pretty text-[16px] leading-relaxed text-neutral-400">{intro}</p>}
           </div>
         )}
-        <div className={title || intro ? "mt-12" : ""}>{children}</div>
+        <div className={title || intro ? "mt-10" : ""}>{children}</div>
       </div>
     </section>
   );
@@ -75,8 +75,8 @@ export function FeatureGrid({ items }: { items: { title: string; text: ReactNode
   );
 }
 
-const PRIMARY = "kl-press group inline-flex items-center gap-2 rounded-xl bg-sun px-5 py-2.5 text-sm font-semibold text-[#1a0f04] shadow-[0_10px_30px_-8px_rgba(240,162,79,0.55),inset_0_1px_0_rgba(255,255,255,0.35)] hover:bg-sun-soft";
-const SECONDARY = "kl-press inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.02] px-5 py-2.5 text-sm font-medium text-neutral-100 hover:border-white/30 hover:bg-white/[0.05]";
+const PRIMARY = "kl-press kl-btn-primary kl-magnetic group inline-flex items-center gap-2 rounded-xl bg-sun px-5 py-2.5 text-sm font-semibold text-[#1a0f04] shadow-[0_10px_30px_-8px_rgba(240,162,79,0.55),inset_0_1px_0_rgba(255,255,255,0.35)]";
+const SECONDARY = "kl-press inline-flex items-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-neutral-100 hover:border-white/30 hover:bg-white/[0.07]";
 
 export function Arrow() {
   return (
@@ -142,7 +142,7 @@ export function CtaBand({ title, intro, children, scene = "campfire" }: { title:
       <div data-reveal="scale" className="kl-glow-border relative mx-auto max-w-6xl overflow-hidden rounded-[28px] border border-[var(--hairline)]">
         <picture>
           <source srcSet={`/art/scenes/${scene}-still.svg`} media="(prefers-reduced-motion: reduce)" />
-          <img src={`/art/scenes/${scene}.svg`} alt="" loading="lazy" className="absolute inset-0 size-full object-cover object-[50%_78%]" />
+          <img src={`/art/scenes/${scene}.svg`} alt="" loading="lazy" decoding="async" className="kl-scene-drift absolute inset-0 size-full object-cover object-[50%_78%]" />
         </picture>
         <div className="absolute inset-0 bg-[linear-gradient(100deg,rgb(11_9_8/0.92)_0%,rgb(11_9_8/0.7)_50%,rgb(11_9_8/0.25)_100%)]" />
         <div className="relative px-8 py-16 sm:px-14 sm:py-20">

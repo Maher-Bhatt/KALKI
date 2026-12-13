@@ -1,7 +1,7 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { clerkClient } from "@clerk/nextjs/server";
-import { neon } from "@neondatabase/serverless";
+import { requireNeonDb } from "@/lib/db";
 
 /**
  * Chats synced with the account, stored encrypted in Neon (Postgres).
@@ -29,12 +29,10 @@ export interface SyncedThread {
 }
 
 let ready: Promise<void> | null = null;
+const KEY_CACHE_TTL_MS = 5 * 60_000;
+const keyCache = new Map<string, { key: Buffer; at: number }>();
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set.");
-  return neon(url);
-}
+const db = requireNeonDb;
 
 /** Create the table on first use. */
 function ensureSchema(): Promise<void> {
@@ -81,14 +79,22 @@ function open(key: Buffer, sealed: string, aad: string): Buffer {
   return Buffer.concat([decipher.update(raw.subarray(12, raw.length - 16)), decipher.final()]);
 }
 
-/** This account's chat key, created and stored (wrapped) the first time. */
+/** This account's chat key, created and stored (wrapped) the first time. Cached briefly per worker. */
 async function userKey(userId: string): Promise<Buffer> {
+  const cached = keyCache.get(userId);
+  if (cached && Date.now() - cached.at < KEY_CACHE_TTL_MS) return cached.key;
   const client = await clerkClient();
   const user = await client.users.getUser(userId);
   const wrapped = (user.privateMetadata as Record<string, unknown>)?.kalkiChatKey;
-  if (typeof wrapped === "string") return open(masterKey(), wrapped, `chat-key:${userId}`);
-  const key = randomBytes(32);
-  await client.users.updateUserMetadata(userId, { privateMetadata: { kalkiChatKey: seal(masterKey(), key, `chat-key:${userId}`) } });
+  let key: Buffer;
+  if (typeof wrapped === "string") {
+    key = open(masterKey(), wrapped, `chat-key:${userId}`);
+  } else {
+    key = randomBytes(32);
+    await client.users.updateUserMetadata(userId, { privateMetadata: { kalkiChatKey: seal(masterKey(), key, `chat-key:${userId}`) } });
+  }
+  keyCache.set(userId, { key, at: Date.now() });
+  if (keyCache.size > 2_000) keyCache.delete(keyCache.keys().next().value as string);
   return key;
 }
 
