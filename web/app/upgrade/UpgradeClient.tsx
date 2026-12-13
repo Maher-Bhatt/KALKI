@@ -2,8 +2,9 @@
 
 import { SignInButton, useUser } from "@clerk/nextjs";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { sendFunnelEvent } from "@/app/FunnelBeacon";
+import { DEFAULT_LIMITS, PLAN_COPY, PRICES } from "@/lib/billing/core";
 
 type Plan = "free" | "pro" | "ultra";
 const RANK: Record<Plan, number> = { free: 0, pro: 1, ultra: 2 };
@@ -85,27 +86,42 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
   );
 }
 
+const DEFAULT_STATUS: Status = {
+  signedIn: false,
+  plan: "free",
+  open: ["INR", "USD"],
+  currency: "USD",
+  test: false,
+  prices: PRICES,
+  copy: PLAN_COPY,
+  limits: DEFAULT_LIMITS,
+  billing: null,
+};
+
 /** `defaultPeriod` picks the first billing period shown. `extras` adds the daily-limits table and the billing FAQ (for /upgrade; /pricing has its own). */
 export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { extras?: boolean; defaultPeriod?: Period } = {}) {
   const { user } = useUser();
-  const [status, setStatus] = useState<Status | null>(null);
+  const [liveStatus, setLiveStatus] = useState<Status | null>(null);
   const [period, setPeriod] = useState<Period>(defaultPeriod);
   const [busy, setBusy] = useState<Paid | "cancel" | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ plan: Paid; pending: boolean } | null>(null);
 
   const load = useCallback(
-    () => fetch("/api/billing/status", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setStatus(d); }),
+    () => fetch("/api/billing/status", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setLiveStatus(d); }),
     [],
   );
   useEffect(() => {
     let alive = true;
     fetch("/api/billing/status", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (alive && d) setStatus(d); })
+      .then((d) => { if (alive && d) setLiveStatus(d); })
       .catch(() => undefined);
     return () => { alive = false; };
   }, []);
+
+  const status = liveStatus ?? DEFAULT_STATUS;
+  const ready = liveStatus !== null;
 
   const buy = async (plan: Paid) => {
     sendFunnelEvent("upgrade_start");
@@ -154,8 +170,6 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
     setBusy(null);
     await load();
   };
-
-  if (!status) return <div className="mt-12 h-[520px] animate-pulse rounded-3xl bg-white/[0.02] motion-reduce:animate-none" />;
 
   const { currency } = status;
   const current = status.plan;
@@ -215,7 +229,6 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
           const featured = plan === "pro";
           return (
             <section key={plan} aria-labelledby={`plan-${plan}`}
-              data-reveal style={{ "--i": ["free", "pro", "ultra"].indexOf(plan) } as CSSProperties}
               className={`kl-card kl-spot kl-lift relative flex flex-col rounded-3xl p-7 ${featured ? "bg-gradient-to-b from-sun/[0.1] to-transparent ring-1 ring-sun/40 shadow-[0_30px_80px_-40px_rgba(240,162,79,0.45)]" : ""}`}>
               <div className="flex items-center justify-between">
                 <h2 id={`plan-${plan}`} className="text-[17px] font-semibold text-neutral-100">{copy.name}</h2>
@@ -245,6 +258,10 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
                   </p>
                 ) : plan === "free" ? (
                   <Link href="/download" className="kl-press block rounded-xl border border-white/[0.1] py-2.5 text-center text-sm font-medium text-neutral-200 hover:border-white/25 hover:bg-white/[0.04]">Download free</Link>
+                ) : !ready ? (
+                  <Link href="/upgrade" className={`kl-press block rounded-xl py-2.5 text-center text-sm font-semibold ${featured ? "bg-sun text-[#1a0f04] shadow-[0_10px_30px_-10px_rgba(240,162,79,0.6)] hover:bg-sun-soft" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>
+                    Get {copy.name}
+                  </Link>
                 ) : !status.signedIn ? (
                   <SignInButton>
                     <button type="button" className={`kl-press w-full rounded-xl py-2.5 text-sm font-semibold ${featured ? "bg-sun text-[#1a0f04] shadow-[0_10px_30px_-10px_rgba(240,162,79,0.6)] hover:bg-sun-soft" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}`}>

@@ -6,6 +6,7 @@ import { LANGUAGE_LINKS, LOCALIZED_PAGES, type LocaleCode } from "@/lib/i18n-lan
 import { LEGAL } from "@/lib/legal";
 import { breadcrumbJsonLd, faqJsonLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
+import { TESTIMONIALS } from "@/lib/trustData";
 import { Embers } from "./fx/Embers";
 import { Reel } from "./fx/Reel";
 import { FunnelView } from "./FunnelBeacon";
@@ -26,6 +27,9 @@ export function LocalizedLanding({ locale }: { locale: LocaleCode }) {
   const c = LOCALIZED_PAGES[locale];
   const path = `/${c.code}`;
   const url = `${SITE.url}${path}`;
+  const hasTestimonials = TESTIMONIALS.length > 0;
+  const pricingIndex = hasTestimonials ? 11 : 10;
+  const faqIndex = hasTestimonials ? 12 : 11;
 
   const currency = c.code === "hi" ? "INR" : "USD";
   const pageJsonLd = {
@@ -390,7 +394,7 @@ export function LocalizedLanding({ locale }: { locale: LocaleCode }) {
 
       {/* ───────── Pricing teaser ───────── */}
       <Band
-        index={11}
+        index={pricingIndex}
         eyebrow={c.pricingEyebrow}
         title={
           <>
@@ -407,7 +411,7 @@ export function LocalizedLanding({ locale }: { locale: LocaleCode }) {
       </Band>
 
       {/* ───────── Questions ───────── */}
-      <Band index={12} eyebrow={c.faqEyebrow} title={c.faqTitle}>
+      <Band index={faqIndex} eyebrow={c.faqEyebrow} title={c.faqTitle}>
         <Faq items={[...c.faqs]} />
         <p className="mt-8 text-sm text-neutral-400">
           {c.faqMorePrefix}

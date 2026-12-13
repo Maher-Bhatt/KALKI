@@ -18,6 +18,7 @@ import { ChromeFooterColumn, ChromeFooterLink, ChromeFooterText, ChromeNavLabel 
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
 import { PageTransition } from "./PageTransition";
+import { SocialIcon } from "./SiteArt";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -264,16 +265,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   </Suspense>
                 </Link>
                 {SOCIAL_LINKS.some((s) => Boolean(s.href)) && (
-                  <div className="mt-5 flex flex-wrap items-center gap-2" aria-label="Community">
+                  <div className="mt-5 flex flex-wrap items-center gap-2" aria-label="Social links">
                     {SOCIAL_LINKS.filter((s) => Boolean(s.href)).map((s) => (
                       <a
                         key={s.key}
                         href={s.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-1 text-xs text-neutral-300 transition-colors hover:border-sun/40 hover:text-sun-soft"
+                        aria-label={`KALKI on ${s.label}`}
+                        title={s.label}
+                        className="inline-flex size-9 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] text-neutral-300 transition-colors hover:border-sun/45 hover:text-sun-soft"
                       >
-                        {s.label}
+                        <SocialIcon name={s.key} />
                       </a>
                     ))}
                   </div>

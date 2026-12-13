@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { faqJsonLd, pageMetadata, REGIONAL_ALTERNATES } from "@/lib/seo";
 import { PETS, PLAN_LOOKS, SCENES, SITE } from "@/lib/site";
+import { TESTIMONIALS } from "@/lib/trustData";
 import { Embers } from "./fx/Embers";
 import { Reel } from "./fx/Reel";
 import { Crew, DayTimeline, Fact, Marquee, NewCard, Split, type Moment } from "./HomeArt";
@@ -67,6 +68,9 @@ const FAQ_SCHEMA = [
 
 export default function Home() {
   const featured = ["campfire", "pookie", "rain", "synthwave", "aurora", "sakura"];
+  const hasTestimonials = TESTIMONIALS.length > 0;
+  const pricingIndex = hasTestimonials ? 11 : 10;
+  const faqIndex = hasTestimonials ? 12 : 11;
   return (
     <main>
       <JsonLd data={faqJsonLd(FAQ_SCHEMA)} />
@@ -225,13 +229,13 @@ export default function Home() {
       <TestimonialsSection index={10} locale="en" />
 
       {/* ───────── Pricing teaser ───────── */}
-      <Band index={11} eyebrow="Pricing" title={<>Free on your PC. <span className="kl-shine">More</span> when you want it.</>} intro="Every plan runs the whole app on your PC. Pro and Ultra raise your daily cloud AI and voice, and add pets, palettes and scenes. Cancel any time.">
+      <Band index={pricingIndex} eyebrow="Pricing" title={<>Free on your PC. <span className="kl-shine">More</span> when you want it.</>} intro="Every plan runs the whole app on your PC. Pro and Ultra raise your daily cloud AI and voice, and add pets, palettes and scenes. Cancel any time.">
         <Suspense fallback={<HomePricingGrid currency="USD" />}>
           <GeoHomePricingGrid />
         </Suspense>
       </Band>
 
-      <Band index={12} eyebrow="Questions" title="Good to know">
+      <Band index={faqIndex} eyebrow="Questions" title="Good to know">
         <Faq items={FAQ} />
         <p className="mt-8 text-sm text-neutral-400">More in the <Link href="/faq" className="text-sun-soft hover:underline">FAQ</Link> or on the <Link href="/support" className="text-sun-soft hover:underline">support page</Link>.</p>
       </Band>
