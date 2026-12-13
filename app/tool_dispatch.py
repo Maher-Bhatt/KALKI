@@ -323,8 +323,8 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
                         else:
                             subprocess.Popen([mapped])
                         return f"Opened {clean_target}."
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        _srv("log")(f"[tool_dispatch] mapped app launch failed for {clean_target}: {exc}")
                 if _srv("_open_app_by_name")(clean_target):
                     return f"Opened {clean_target}."
                 return f"I couldn't find '{clean_target}' installed on this PC."

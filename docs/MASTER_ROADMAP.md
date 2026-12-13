@@ -1,6 +1,6 @@
 # KALKI Master Roadmap & Task-by-Task Execution Plan
 
-**Last Updated:** 2026-12-13 (`v2.4.1`, branch `audit/optimize-and-harden`, Cycle 5 `W1-01`/`W1-02`/`W2-01` complete)  
+**Last Updated:** 2026-12-13 (`v2.4.1`, branch `audit/optimize-and-harden`, Cycle 6 **Wave 2 complete** + Wave 1/2 audit upgrades)  
 **Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
 **Product Guardrail:** Execute strictly in order; never add unverified claims, fake social proof, or hardcoded API secrets; verify Python, Desktop, and Web suites after each batch of code changes and sync docs in the same commit.
 
@@ -12,9 +12,9 @@
 - **Account, Billing & Localization (`M7 + Cycle 1`):** Clerk auth (`kalki://` + Neon Postgres replay guard), Razorpay INR/USD subscriptions + HMAC webhook ledger + PDF receipts, **3-day Ultra Trial** (`kalki_trials`), **First-100 Paid Founders Circle** + Meet card (`kalki_founders_club`, `/admin/founders`), daily quotas (`Free: 30 msgs / 15 voice / $0.0075`, `Pro: 250 / 100 / $0.15`, `Ultra: 800 / 350 / $0.45`), and **8-language Desktop / 7-locale Web parity** (`en-IN`, `hi-Latn`, `hi-IN`, `es-ES`, `fr-FR`, `de-DE`, `ja-JP`, `nl-NL`).
 - **Hardening & Refactoring (`Cycles 1–4`):** `1000/1000` NLU phrasing harness (`tests/test_command_harness_1000.py`), `KSEC-01` & `S3` taint/exfiltration guards, lazy overlay window lifecycle (`overlayLifecycle.ts`), `app/server.py` shrunk from `9,373` → **`5,264`** lines via `tts_service.py`, `pc_hardware.py`, `web_search_mod.py`, `media_apple.py`, `tool_dispatch.py`, `llm_providers.py`, `http_legacy.py`, eliminated `shell=True` in `app/workflows.py`, zero ESLint warnings in `web/` (`AdminClient.tsx`), and split Desktop helper layers (`components/settings/` + `components/system/`).
 
-**Current Codebase Footprint (`v2.4.1+` post-W1-01/02 & W2-01):**
-- `app/`: `129` Python files · `44,782` lines (`server.py`: `4,284` lines)
-- `desktop/src/`: `96` files · `36,010` lines (`SystemPage.tsx`: `1,997`, `Settings.tsx`: `2,275`, `main/index.ts`: `2,019`, `NotchWindow.tsx`: `1,747`, `PlannerPage.tsx`: `1,647`, `OnboardingPage.tsx`: `1,375`, `MusicPage.tsx`: `1,230`)
+**Current Codebase Footprint (`v2.4.1+` post-Wave 2 + Audit Upgrades):**
+- `app/`: `129` Python files · `44,786` lines (`server.py`: `4,284` lines)
+- `desktop/src/`: `131` files · `37,088` lines (`SystemPage.tsx`: `569`, `Settings.tsx`: `433`, `main/index.ts`: `337`, `NotchWindow.tsx`: `560`, `PlannerPage.tsx`: `688`, `OnboardingPage.tsx`: `442`, `MusicPage.tsx`: `514`, `SceneBackdrop.tsx`: `48`; main bundle `main-*.js` cut `1,996.81 kB -> 418.35 kB` via React `lazy` + `Suspense` + `manualChunks`)
 - `web/`: `192` files · `20,323` lines (`trust.ts`: `722`, `cloudAi.ts`: `718`, `LocalizedLanding.tsx`: `466`, `UpgradeClient.tsx`: `456`)
 
 ---
@@ -43,12 +43,12 @@
 | ID | Task | Status | Target Files | Done When |
 |---|---|---|---|---|
 | **W2-01** | Extract Cyber & Network Toolkit (`hash`, `dns`, `headers`, `codec`, `password` audit) from `SystemPage.tsx` | `Done (Verified)` | `desktop/src/renderer/src/components/system/CyberToolkitPanel.tsx`, `SystemPage.tsx` | `SystemPage.tsx` dropped `2,354 -> 1,997` lines; `CyberToolkitPanel.tsx` (`377` lines) passes `typecheck`, `78/78` tests & `electron-vite build` |
-| **W2-02** | Extract remaining `SystemPage.tsx` security tabs (`ProtectionPanel`, `WifiSecurityPanel`, `WatchdogPanel`, `PersonalVaultPanel`) & Hardware telemetry strip | `Pending` | `desktop/src/renderer/src/components/system/*.tsx`, `SystemPage.tsx` | `SystemPage.tsx` `< 700` lines |
-| **W2-03** | Extract `Settings.tsx` 8 tab panels (`GeneralTab`, `VoiceTab`, `AiTab`, `CompanionTab`, `AlertsTab`, `PrivacyTab`, `AccountTab`, `LabsTab`) | `Pending` | `desktop/src/renderer/src/components/settings/*Tab.tsx`, `Settings.tsx` | `Settings.tsx` `< 450` lines (search/header shell + tab router) |
-| **W2-04** | Split Electron `main/index.ts` (`2,019` lines) into `windowFactory.ts`, `ipcHandlers.ts`, `trayMenu.ts`, and `dndRegistry.ts` | `Pending` | `desktop/src/main/{index,windowFactory,ipcHandlers,trayMenu,dndRegistry}.ts` | `main/index.ts` `< 500` lines; `tsc -p tsconfig.node.json` & all main tests pass |
-| **W2-05** | Split `NotchWindow.tsx` (`1,747` lines) tile sub-cards & media/focus/music views into `notch/tiles/` | `Pending` | `desktop/src/renderer/src/notch/{NotchWindow,tiles/*}.tsx` | `NotchWindow.tsx` `< 650` lines; reduced-motion & music tint intact |
-| **W2-06** | Split `PlannerPage.tsx` (`1,647`), `OnboardingPage.tsx` (`1,375`), `MusicPage.tsx` (`1,230`), `SceneBackdrop.tsx` (`1,042`) into modular section files | `Pending` | `desktop/src/renderer/src/{pages,components}/` | No renderer page file exceeds `~750` lines |
-| **W2-07** | Add `"type": "module"` (or clean Vitest/TS config) if safe for Electron/Node tooling to eliminate Node `MODULE_TYPELESS_PACKAGE_JSON` test overhead warnings | `Pending` | `desktop/package.json`, `desktop/tsconfig.*.json` | Desktop test runner runs clean with `0` module reparsing warnings (while `electron-builder` packaging stays intact) |
+| **W2-02** | Extract remaining `SystemPage.tsx` security tabs (`ProtectionPanel`, `WifiSecurityPanel`, `WatchdogPanel`, `PersonalVaultPanel`) & Hardware telemetry strip | `Done (Verified)` | `desktop/src/renderer/src/components/system/*.tsx`, `SystemPage.tsx` | `SystemPage.tsx` `1,997 -> 569` lines (`< 700`) |
+| **W2-03** | Extract `Settings.tsx` 8 tab panels (`GeneralTab`, `VoiceTab`, `AiTab`, `CompanionTab`, `AlertsTab`, `PrivacyLabsTabs`, `AccountTab`) | `Done (Verified)` | `desktop/src/renderer/src/components/settings/*.tsx`, `Settings.tsx` | `Settings.tsx` `2,275 -> 433` lines (`< 450`) |
+| **W2-04** | Split Electron `main/index.ts` (`2,019` lines) into `windowFactory.ts`, `ipcHandlers.ts`, `overlayControllers.ts`, `accountLifecycle.ts`, `accountUtils.ts`, and `dndRegistry.ts` | `Done (Verified)` | `desktop/src/main/{index,windowFactory,ipcHandlers,overlayControllers,accountLifecycle,accountUtils,dndRegistry}.ts` | `main/index.ts` `2,019 -> 337` lines (`< 500`); strict URL/file `isOwnPage` origin check + `overlay.dispose()` interval cleanup + `test_beta7_upgrades.py` & `78/78` desktop tests green |
+| **W2-05** | Split `NotchWindow.tsx` (`1,747` lines) primitives, deck tiles, views & utility hooks into `notch/` (`NotchPrimitives`, `NotchTilesDeck`, `NotchViews`, `useNotchUtilities`) | `Done (Verified)` | `desktop/src/renderer/src/notch/{NotchWindow,NotchPrimitives,NotchTilesDeck,NotchViews,useNotchUtilities}.*` | `NotchWindow.tsx` `1,747 -> 560` lines (`< 650`); reduced-motion & music tint intact |
+| **W2-06** | Split `PlannerPage.tsx` (`1,647`), `OnboardingPage.tsx` (`1,375`), `MusicPage.tsx` (`1,230`), `SceneBackdrop.tsx` (`1,042`) into modular section files | `Done (Verified)` | `desktop/src/renderer/src/components/{planner,onboarding,music,scenes}/*` | `PlannerPage` `688`, `OnboardingPage` `442`, `MusicPage` `514`, `SceneBackdrop` `48` (all `<= 688` lines); plus React `lazy` + `Suspense` + `startTransition` code splitting (`main-*.js` cut `1,996.81 kB -> 418.35 kB`) |
+| **W2-07** | Add `"type": "module"` cleanly in `desktop/src/package.json` and `desktop/tests/package.json` while keeping `desktop/package.json` CJS for `electron-builder` packaging | `Done (Verified)` | `desktop/{src,tests}/package.json` | Desktop test runner runs clean (`78/78` pass, `0` `MODULE_TYPELESS_PACKAGE_JSON` warnings) and `out/main/index.js` remains valid CJS |
 
 ---
 

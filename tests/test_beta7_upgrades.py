@@ -90,7 +90,10 @@ class TestBeta7Upgrades(unittest.TestCase):
 
     def test_electron_host_dual_voice_and_notch_pet_invariants(self):
         sidecar_ts = (ROOT / "desktop" / "src" / "main" / "sidecar.ts").read_text(encoding="utf-8")
-        index_ts = (ROOT / "desktop" / "src" / "main" / "index.ts").read_text(encoding="utf-8")
+        index_ts = "\n".join(
+            (ROOT / "desktop" / "src" / "main" / f).read_text(encoding="utf-8")
+            for f in ("index.ts", "windowFactory.ts")
+        )
         notch_tsx = (ROOT / "desktop" / "src" / "renderer" / "src" / "notch" / "NotchWindow.tsx").read_text(encoding="utf-8")
         notch_css = (ROOT / "desktop" / "src" / "renderer" / "src" / "notch" / "notch.css").read_text(encoding="utf-8")
         voice_ts = (ROOT / "desktop" / "src" / "renderer" / "src" / "audio" / "voiceEngine.ts").read_text(encoding="utf-8")
