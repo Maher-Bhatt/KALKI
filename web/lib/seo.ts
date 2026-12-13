@@ -45,6 +45,21 @@ export const LANGUAGE_ALTERNATES: Record<string, string> = {
   "x-default": "/",
 };
 
+/** Extended hreflang map including regional locales (en-IN, en-US, en-GB, hi-IN, es-419, etc.). */
+export const REGIONAL_ALTERNATES: Record<string, string> = {
+  ...LANGUAGE_ALTERNATES,
+  "en-IN": "/",
+  "en-US": "/",
+  "en-GB": "/",
+  "hi-IN": "/hi",
+  "es-ES": "/es",
+  "es-419": "/es",
+  "de-DE": "/de",
+  "fr-FR": "/fr",
+  "ja-JP": "/ja",
+  "nl-NL": "/nl",
+};
+
 const ALL_OG_LOCALES = ["en_US", "en_GB", "en_IN", "hi_IN", "es_ES", "de_DE", "fr_FR", "ja_JP", "nl_NL"] as const;
 
 export function pageMetadata({
@@ -67,7 +82,7 @@ export function pageMetadata({
   return {
     title: path === "/" ? { absolute: title } : title,
     description,
-    keywords: [...CORE_KEYWORDS, ...keywords],
+    keywords: locale === "en_US" ? [...CORE_KEYWORDS, ...keywords] : [...keywords, ...CORE_KEYWORDS],
     alternates: {
       canonical: path,
       ...(languages ? { languages } : {}),

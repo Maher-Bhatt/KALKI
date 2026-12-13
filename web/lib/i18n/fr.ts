@@ -166,7 +166,7 @@ export const FR_CONTENT: LocalizedPageContent = {
     "Chaque offre exécute toute l’app sur votre PC. Pro et Ultra augmentent vos quotas cloud IA et voix quotidiens et ajoutent compagnons, palettes et scènes. Résiliable à tout moment.",
   pricingCardCopy: {
     mostPopular: "Le plus choisi",
-    forever: "à vie",
+    forever: "Offre gratuite",
     perMonth: "/ mois",
     outsideIndiaLabel: "hors d’Inde / mois",
     inIndiaLabel: "en Inde / mois",

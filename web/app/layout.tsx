@@ -10,13 +10,14 @@ import { PRICES } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
 import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { CORE_KEYWORDS } from "@/lib/seo";
-import { FOOTER, NAV, SITE } from "@/lib/site";
+import { FOOTER, NAV, SITE, SOCIAL_LINKS } from "@/lib/site";
 import { Intro, INTRO_SCRIPT } from "./fx/Intro";
 import { JsonLd } from "./JsonLd";
 import { LanguageLink, LanguageSwitcher } from "./LanguageSwitcher";
 import { ChromeFooterColumn, ChromeFooterLink, ChromeFooterText, ChromeNavLabel } from "./LocalizedChrome";
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
+import { PageTransition } from "./PageTransition";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -106,6 +107,13 @@ const structuredData = {
       logo: `${SITE.url}/icon.png`,
       email: LEGAL.email,
       sameAs: [SITE.repoUrl, SITE.storeUrl].filter(Boolean),
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "customer support",
+        email: LEGAL.email,
+        url: `${SITE.url}/support`,
+        availableLanguage: ["English", "Hindi", "Spanish", "French", "German", "Japanese", "Dutch"],
+      },
     },
     {
       "@type": "WebSite",
@@ -168,7 +176,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="kl-intro" strategy="beforeInteractive">{INTRO_SCRIPT}</Script>
         <Intro />
         <div className="kl-progress-bar" aria-hidden="true" />
-        <div className="kl-cursor" aria-hidden="true" />
+        <div className="pointer-events-none fixed inset-0 z-[1] overflow-hidden" aria-hidden="true">
+          <div className="kl-cursor" />
+        </div>
         <MotionRoot />
         <JsonLd data={structuredData} />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-black">
@@ -234,8 +244,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </div>
             </div>
           </header>
-          <div id="main" className="flex flex-1 flex-col">{children}</div>
-          <footer className="border-t border-[var(--hairline)] bg-[#0a0807] px-6 pb-10 pt-16 text-[13px] text-neutral-500">
+          <div id="main" className="flex flex-1 flex-col">
+            <Suspense fallback={<div className="flex flex-1 flex-col">{children}</div>}>
+              <PageTransition>{children}</PageTransition>
+            </Suspense>
+          </div>
+          <footer className="border-t border-[var(--hairline)] bg-[#0a0807] px-6 pb-10 pt-16 text-[13px] text-neutral-400">
             <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
               <div>
                 <Link href="/" className="flex items-center gap-2.5"><Logo /><span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-200">KALKI</span></Link>
@@ -244,15 +258,30 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     <ChromeFooterText part="tagline" fallback={`${SITE.tagline}. Made in India for Windows 10 and 11.`} />
                   </Suspense>
                 </p>
-                <Link href="/download" className="group mt-5 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-1.5 text-[12.5px] text-neutral-300 transition-colors hover:border-white/25 hover:text-white">
+                <Link href="/download" className="group mt-5 inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-[12.5px] text-neutral-200 transition-colors hover:border-white/30 hover:text-white">
                   <Suspense fallback={`Download KALKI ${SITE.version}`}>
                     <ChromeFooterText part="downloadVersion" fallback={`Download KALKI ${SITE.version}`} version={SITE.version} />
                   </Suspense>
                 </Link>
+                {SOCIAL_LINKS.some((s) => Boolean(s.href)) && (
+                  <div className="mt-5 flex flex-wrap items-center gap-2" aria-label="Community">
+                    {SOCIAL_LINKS.filter((s) => Boolean(s.href)).map((s) => (
+                      <a
+                        key={s.key}
+                        href={s.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-1 text-xs text-neutral-300 transition-colors hover:border-sun/40 hover:text-sun-soft"
+                      >
+                        {s.label}
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
               {FOOTER.map((col) => (
                 <nav key={col.title} aria-label={col.title}>
-                  <p className="mb-3 font-medium text-neutral-300">
+                  <p className="mb-3 font-medium text-neutral-200">
                     <Suspense fallback={col.title}>
                       <ChromeFooterColumn title={col.title} />
                     </Suspense>

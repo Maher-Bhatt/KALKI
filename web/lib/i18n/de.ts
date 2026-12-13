@@ -166,7 +166,7 @@ export const DE_CONTENT: LocalizedPageContent = {
     "Jeder Tarif bietet die volle App auf deinem PC. Pro und Ultra erhöhen dein tägliches Cloud-KI- & Sprach-Kontingent und schalten Pets, Paletten und Szenen frei. Jederzeit kündbar.",
   pricingCardCopy: {
     mostPopular: "Beliebteste Wahl",
-    forever: "dauerhaft",
+    forever: "Gratis-Tarif",
     perMonth: "/ Monat",
     outsideIndiaLabel: "außerhalb Indiens / Monat",
     inIndiaLabel: "in Indien / Monat",

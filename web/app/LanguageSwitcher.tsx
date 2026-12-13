@@ -13,8 +13,19 @@ function writeLocaleCookie(code: string) {
 }
 
 export function activeLocaleForPath(pathname: string | null): SiteLocale {
-  const seg = pathname?.split("/")[1] ?? "";
+  const seg = pathname?.replace(/^\/+|\/+$/g, "") ?? "";
   return (TRANSLATED_LOCALES as readonly string[]).includes(seg) ? (seg as SiteLocale) : "en";
+}
+
+function saveScrollRatio() {
+  if (typeof window === "undefined") return;
+  try {
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = maxScroll > 0 ? window.scrollY / maxScroll : 0;
+    if (ratio > 0.01) sessionStorage.setItem("kl-lang-scroll", ratio.toFixed(4));
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 export function LanguageLink({
@@ -38,6 +49,7 @@ export function LanguageLink({
       prefetch={false}
       onClick={() => {
         writeLocaleCookie(code);
+        saveScrollRatio();
         onSelect?.();
       }}
       className={className}
@@ -106,7 +118,7 @@ export function LanguageSwitcher() {
                 }`}
               >
                 <span>{l.label}</span>
-                <span className="font-mono text-[10px] uppercase text-neutral-500">{l.code}</span>
+                <span className="font-mono text-[10px] uppercase text-neutral-400">{l.code}</span>
               </LanguageLink>
             );
           })}

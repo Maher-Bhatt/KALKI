@@ -166,7 +166,7 @@ export const NL_CONTENT: LocalizedPageContent = {
     "Elk abonnement draait de hele app op je pc. Pro en Ultra verhogen je dagelijkse cloud-AI en spraakbeurten en voegen huisdieren, paletten en scènes toe. Altijd opzegbaar.",
   pricingCardCopy: {
     mostPopular: "Meest gekozen",
-    forever: "altijd gratis",
+    forever: "Gratis pakket",
     perMonth: "/ maand",
     outsideIndiaLabel: "buiten India / maand",
     inIndiaLabel: "in India / maand",

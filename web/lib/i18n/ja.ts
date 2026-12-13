@@ -166,7 +166,7 @@ export const JA_CONTENT: LocalizedPageContent = {
     "どのプランでも PC 上の全機能が動作します。Pro と Ultra では1日のクラウド AI・音声回数が増え、ペットやシーンも解放されます。いつでも解約可能です。",
   pricingCardCopy: {
     mostPopular: "一番人気",
-    forever: "ずっと無料",
+    forever: "無料プラン",
     perMonth: "/ 月",
     outsideIndiaLabel: "インド国外 / 月",
     inIndiaLabel: "インド国内 / 月",

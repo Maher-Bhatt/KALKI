@@ -25,7 +25,7 @@ export interface HomePricingCopy {
 
 const DEFAULT_PRICING_COPY: HomePricingCopy = {
   mostPopular: "Most popular",
-  forever: "forever",
+  forever: "Free plan",
   perMonth: "/ month",
   outsideIndia: (usd) => `${usd} a month outside India`,
   inIndia: (inr) => `${inr} a month in India`,
@@ -53,9 +53,9 @@ export function HomePricingGrid({ currency, copy }: { currency: Currency; copy?:
             </div>
             <p className="mt-6 flex items-baseline gap-1.5">
               <span className="kl-display text-[56px] tabular-nums text-white">{mainPrice}</span>
-              <span className="text-sm text-neutral-500">{p === "free" ? t.forever : t.perMonth}</span>
+              <span className="text-sm text-neutral-400">{p === "free" ? t.forever : t.perMonth}</span>
             </p>
-            <p className="h-5 text-[12.5px] text-neutral-500">{altNote}</p>
+            <p className="h-5 text-[12.5px] text-neutral-400">{altNote}</p>
             <ul className="mt-5 space-y-2 text-[14px] text-neutral-300">
               {t.planLines[p].map((l) => (
                 <li key={l} className="flex gap-2.5">

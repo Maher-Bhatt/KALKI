@@ -62,7 +62,7 @@ export function NotchDemo({ copy }: { copy?: NotchDemoCopy } = {}) {
                   <span className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.35),transparent_55%)]" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] uppercase tracking-[0.16em] text-white/50">{t.nowPlaying}</p>
+                  <p className="text-[11px] uppercase tracking-[0.16em] text-white/75">{t.nowPlaying}</p>
                   <p className="mt-0.5 truncate text-[14px] font-medium text-white">{t.songTitle}</p>
                   <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10"><div className="kl-progress h-full rounded-full" style={{ background: "var(--a)" }} /></div>
                   <p className="mt-1.5 truncate text-[12px]" style={{ color: "var(--a)" }}>{t.lyricsHint}</p>
@@ -71,9 +71,9 @@ export function NotchDemo({ copy }: { copy?: NotchDemoCopy } = {}) {
               </div>
               {/* Timer */}
               <div className="col-span-3 rounded-2xl bg-white/[0.06] p-3 sm:col-span-2">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-white/50">{t.timer}</p>
+                <p className="text-[11px] uppercase tracking-[0.16em] text-white/75">{t.timer}</p>
                 <p className="mt-1 font-mono text-[22px] font-semibold tabular-nums text-white">09:41</p>
-                <p className="text-[12px] text-white/55">{t.timerLabel}</p>
+                <p className="text-[12px] text-white/75">{t.timerLabel}</p>
               </div>
               {/* Talk */}
               <div className="col-span-3 flex items-center gap-2.5 rounded-2xl bg-white/[0.06] p-3 sm:col-span-2">
@@ -86,12 +86,12 @@ export function NotchDemo({ copy }: { copy?: NotchDemoCopy } = {}) {
               {/* Toggles */}
               {[t.volume, t.brightness].map((label, i) => (
                 <div key={label} className="col-span-3 rounded-2xl bg-white/[0.06] p-3 sm:col-span-1">
-                  <p className="text-[11px] text-white/55">{label}</p>
+                  <p className="text-[11px] text-white/75">{label}</p>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full transition-colors duration-500" style={{ width: i ? "70%" : "45%", background: "var(--a)" }} /></div>
                 </div>
               ))}
               <div className="col-span-6 flex items-center justify-between rounded-2xl bg-white/[0.06] px-3 py-2.5 sm:col-span-2">
-                <span className="text-[12px] text-white/70">{t.focus}</span>
+                <span className="text-[12px] text-white/80">{t.focus}</span>
                 <span className="flex h-5 w-9 items-center rounded-full p-0.5" style={{ background: "var(--a)" }}><span className="ml-auto size-4 rounded-full bg-white" /></span>
               </div>
             </div>
@@ -104,7 +104,7 @@ export function NotchDemo({ copy }: { copy?: NotchDemoCopy } = {}) {
             className={`kl-press flex items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] ${look.id === l.id ? "border-white/30 bg-white/[0.08] text-white" : "border-white/[0.08] text-neutral-400 hover:border-white/20 hover:text-neutral-200"}`}>
             <span className="size-2.5 rounded-full" style={{ background: l.accent }} />
             {t.lookNames?.[l.id] ?? l.name}
-            <span className="text-[10.5px] uppercase tracking-[0.1em] text-neutral-500">{t.planLabels?.[l.plan] ?? l.plan}</span>
+            <span className="text-[10.5px] uppercase tracking-[0.1em] text-neutral-400">{t.planLabels?.[l.plan] ?? l.plan}</span>
           </button>
         ))}
       </div>
