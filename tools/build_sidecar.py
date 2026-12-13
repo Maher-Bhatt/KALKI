@@ -119,6 +119,23 @@ HIDDEN_IMPORTS = [
     "local_commands",
     "memory_hooks",
     "lifecycle",
+    "safe_json",
+    "secure_store",
+    "link_intel",
+    "deepscan",
+    "shodan_mod",
+    "core.api_vault",
+    "core.cloud_sync",
+    "core.file_intelligence",
+    "core.location_provider",
+    "core.meeting_mode",
+    "core.model_manager",
+    "core.productivity",
+    "core.state",
+    "core.telegram_mod",
+    "core.telemetry",
+    "core.updater",
+    "core.vision_memory",
 ]
 
 EXCLUDES = [

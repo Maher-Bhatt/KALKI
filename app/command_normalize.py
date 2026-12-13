@@ -27,11 +27,19 @@ _POLITE = re.compile(
 DO = r"(?:kar\s*do|kar\s*dijiye|kar\s*de|karo|kardo|kijiye|करो|कर\s*दो|कर\s*दीजिए|कर\s*दें|कीजिए)"
 NUM = r"(\d{1,3})\s*(?:%|percent|pratishat|प्रतिशत|पर्सेंट|परसेंट)?"
 
-_VOLUME_WORD = r"(?:awaaz|aawaz|awaz|aawaaz|awaaj|aavaaz|volume|sound|voice|audio|आवाज|वॉल्यूम|वोल्यूम|साउंड)"
+_VOLUME_WORD = r"(?:awaaz|aawaz|awaz|aawaaz|awaaj|aavaaz|avaaz|avaz|avaaj|awaj|volume|volum|wallum|sound|voice|audio|आवाज|वॉल्यूम|वोल्यूम|साउंड)"
 _PC_WORD = r"(?:pc|computer|laptop|system|kampyutar|पीसी|कंप्यूटर|कम्प्यूटर|लैपटॉप|सिस्टम)"
-_BRIGHT_WORD = r"(?:brightness|roshni|screen\s+brightness|ब्राइटनेस|रोशनी|चमक)"
-_UP = r"(?:badhao|badha\s*do|badhaao|tez\s*karo|tez\s*kar\s*do|zyada\s*karo|upar\s*karo|बढ़ाओ|बढ़ा\s*दो|तेज़\s*करो|तेज़\s*कर\s*दो|ज़्यादा\s*करो)"
-_DOWN = r"(?:kam\s*karo|kam\s*kar\s*do|ghatao|ghata\s*do|dheere\s*karo|dhire\s*karo|dheemi\s*karo|neeche\s*karo|कम\s*करो|कम\s*कर\s*दो|घटाओ|घटा\s*दो|धीमी\s*करो|धीमा\s*करो)"
+_BRIGHT_WORD = r"(?:brightness|brightnes|roshni|roshani|ujala|screen\s+brightness|screen\s+light|ब्राइटनेस|रोशनी|चमक)"
+_UP = r"(?:badhao|badha\s*do|badhaao|badao|bada\s*do|badaao|tez\s*karo|tez\s*kar\s*do|zyada\s*karo|jyada\s*karo|upar\s*karo|up\s*karo|increase\s*karo|बढ़ाओ|बढ़ा\s*दो|तेज़\s*करो|तेज़\s*कर\s*दो|ज़्यादा\s*करो)"
+_DOWN = r"(?:kam\s*karo|kam\s*kar\s*do|kam\s*kar|km\s*karo|ghatao|ghata\s*do|dheere\s*karo|dhire\s*karo|dheemi\s*karo|neeche\s*karo|niche\s*karo|down\s*karo|कम\s*करो|कम\s*कर\s*दो|घटाओ|घटा\s*दो|धीमी\s*करो|धीमा\s*करो)"
+
+_HINDI_NUM_WORDS = {
+    "das": "10", "bees": "20", "bis": "20", "pachees": "25", "pachis": "25",
+    "tees": "30", "tis": "30", "chalis": "40", "chaalis": "40", "pachas": "50",
+    "pachaas": "50", "saath": "60", "sath": "60", "sattar": "70", "assi": "80",
+    "nabbe": "90", "sau": "100", "फुल": "100", "full": "100", "पचास": "50", "तीस": "30",
+    "दस": "10", "बीस": "20", "चालीस": "40", "साठ": "60", "सत्तर": "70", "अस्सी": "80", "नब्बे": "90", "सौ": "100",
+}
 
 # Common app and site names as Hindi speech-to-text writes them.
 _APP_NAMES = {
@@ -74,6 +82,16 @@ _EXACT = {
     **dict.fromkeys(("wapas karo", "waapas karo", "wapas kar do", "undo karo", "undo kar do", "undo last action", "वापस करो", "वापस कर दो", "अनडू करो"), "undo that"),
     # Battery
     **dict.fromkeys(("battery kitni hai", "battery kitna hai", "battery check karo", "बैटरी कितनी है", "बैटरी चेक करो"), "battery status"),
+    # Date & reminders
+    **dict.fromkeys((
+        "aaj ki date kya hai", "aaj tarikh kya hai", "aaj kya date hai", "aaj kaunsi tarikh hai",
+        "आज की तारीख क्या है", "आज क्या डेट है",
+    ), "what's the date"),
+    **dict.fromkeys(("mere reminders dikhao", "reminders dikhao", "रिमाइंडर दिखाओ"), "list my reminders"),
+    # Media quick controls
+    **dict.fromkeys(("gaana roko", "gaana rok do", "gaana pause karo", "music roko", "गाना रोको", "गाना पॉज़ करो"), "pause music"),
+    **dict.fromkeys(("agla gaana", "agla gaana bajao", "agla gaana chalao", "next song bajao", "अगला गाना", "अगला गाना बजाओ"), "next track"),
+    **dict.fromkeys(("pichla gaana", "pichla gaana bajao", "pichla gaana chalao", "पिछला गाना", "पिछला गाना बजाओ"), "previous track"),
     # Hinglish task list
     **dict.fromkeys(("aaj ke tasks dikhao", "mere tasks dikhao", "tasks dikhao", "tasks batao", "आज के टास्क दिखाओ", "मेरे टास्क दिखाओ"), "show my tasks"),
 }
@@ -111,10 +129,10 @@ _PLAY = re.compile(
     r"बजाओ|बजा\s*दो|चलाओ|चला\s*दो|लगाओ|लगा\s*दो|सुनाओ|सुना\s*दो|प्ले\s+करो|प्ले\s+कर\s*दो)$"
 )
 _OPEN = re.compile(
-    r"^(.+?)\s+(?:kholo|khol\s*do|open\s+karo|open\s+kar\s*do|chalu\s+karo|chalu\s+kar\s*do|start\s+karo|launch\s+karo|"
-    r"खोलो|खोल\s*दो|ओपन\s+करो|ओपन\s+कर\s*दो|चालू\s+करो|चालू\s+कर\s*दो)$"
+    r"^(.+?)\s+(?:kholo|khol\s*do|khol\s*de|khol|kohl|open\s+karo|open\s+kar\s*do|chalu\s+karo|chalu\s+kar\s*do|start\s+karo|launch\s+karo|"
+    r"खोलो|खोल\s*दो|खोल|ओपन\s+करो|ओपन\s+कर\s*दो|चालू\s+करो|चालू\s+कर\s*दो)$"
 )
-_CLOSE = re.compile(r"^(.+?)\s+(?:band\s+karo|band\s+kar\s*do|close\s+karo|close\s+kar\s*do|बंद\s+करो|बंद\s+कर\s*दो|क्लोज़?\s+करो)$")
+_CLOSE = re.compile(r"^(.+?)\s+(?:band\s+karo|band\s+kar\s*do|band\s+kar|close\s+karo|close\s+kar\s*do|बंद\s+करो|बंद\s+कर\s*दो|क्लोज़?\s+करो)$")
 _MUSIC_WORDS = r"(?:gaana|gana|gaane|gane|song|songs|music|गाना|गाने|संगीत|म्यूज़िक|म्यूजिक)"
 _PLAY_GENERIC = re.compile(rf"^(?:koi|kuch|ek|achha|accha|कोई|कुछ|एक|अच्छा)?\s*(?:sa\s+|सा\s+)?{_MUSIC_WORDS}?$")
 _PLAY_SKIP = re.compile(r"\b(?:agla|agle|pichla|pichle|next|previous|meri|mera|my|pasand)\b|अगला|पिछला|मेरी|मेरा|पसंद|playlist|प्लेलिस्ट")
@@ -142,6 +160,14 @@ def _app(name: str) -> str:
     return _APP_NAMES.get(name, name)
 
 
+def _replace_level_word(s: str) -> str:
+    """Rewrite spoken Hindi number words inside volume/brightness phrases only."""
+    if not re.search(rf"\b(?:{_VOLUME_WORD}|{_BRIGHT_WORD})\b|आवाज|वॉल्यूम|वोल्यूम|साउंड|ब्राइटनेस|रोशनी", s):
+        return s
+    parts = s.split()
+    return " ".join(_HINDI_NUM_WORDS.get(tok, tok) for tok in parts)
+
+
 def normalize(t: str) -> str | None:
     """The English command for an unambiguous Hinglish/Hindi command, else None."""
     s = _clean(t)
@@ -149,8 +175,9 @@ def normalize(t: str) -> str | None:
         return None
     if s in _EXACT:
         return _EXACT[s]
+    s_num = _replace_level_word(s)
     for pattern, template in _RULES:
-        m = pattern.match(s)
+        m = pattern.match(s_num)
         if m:
             out = template.format(*[g.strip() for g in m.groups()])
             return out if out != s else None
