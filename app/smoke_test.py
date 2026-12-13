@@ -50,7 +50,7 @@ def main():
                 if r.status == 200:
                     server_started = True
                     break
-        except Exception:
+        except (OSError, urllib.error.URLError, ValueError):
             pass
 
     if not server_started:

@@ -61,7 +61,7 @@ export function PrivacyTab({
           <Toggle label="Confirm dangerous actions" on={values.REQUIRE_DANGEROUS_CONFIRMATION !== false}
             onChange={(v) => void save({ REQUIRE_DANGEROUS_CONFIRMATION: v })} />
         </Row>
-        {prefs.labsEnabled && <Row title="Allow local workflow scripts" hint="Permit explicitly approved coding and workflow features to run scripts on this PC.">
+        {prefs.labsEnabled && <Row title="Allow local workflow scripts" hint="WARNING: Unsandboxed host execution — permitted scripts and commands run with your Windows user privileges after explicit confirmation. Disabled by default.">
           <Toggle label="Allow host code execution" on={Boolean(values.ALLOW_HOST_CODE_EXECUTION)}
             onChange={(v) => void save({ ALLOW_HOST_CODE_EXECUTION: v })} />
         </Row>}

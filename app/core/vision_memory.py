@@ -66,8 +66,8 @@ def _vision_loop():
                         semantic_memory.memory._save()
                         
         except Exception as e:
-            # Log error but don't spam. Wait next interval.
-            pass
+            import logging
+            logging.getLogger(__name__).debug("vision_memory prune iteration failed: %s", e)
             
         # Sleep for 60 seconds
         time.sleep(60)

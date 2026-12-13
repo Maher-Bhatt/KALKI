@@ -500,8 +500,9 @@ class KalkiSetupWizard(ctk.CTk):
                 self.config_data["OWNER_CITY"] = info.get("city", "")
                 self.config_data["OWNER_STATE"] = info.get("region", "")
                 self.config_data["OWNER_COUNTRY"] = info.get("country_name", "")
-        except Exception:
-            pass
+        except (ImportError, OSError, ValueError) as exc:
+            import logging
+            logging.getLogger(__name__).debug("Setup wizard location auto-detect skipped: %s", exc)
 
         self.config_data["MANAGED_AI_ENABLED"] = True
         self.managed_ai_var.set(True)

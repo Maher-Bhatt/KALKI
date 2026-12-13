@@ -254,7 +254,7 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
                     if m is not None:
                         try:
                             m.logout()
-                        except Exception:
+                        except OSError:
                             pass
             res = mailmod.test_connection(include_smtp=include_smtp)
             if isinstance(res, dict) and res.get("ok") and not res.get("message"):

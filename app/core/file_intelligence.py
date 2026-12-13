@@ -112,8 +112,9 @@ def parse_binary_document(filename: str, file_bytes: bytes) -> str:
                                 text_count += 1
                                 if text_count >= 5:
                                     break
-                        except Exception:
-                            pass
+                        except (OSError, KeyError, RuntimeError) as exc:
+                            import logging
+                            logging.getLogger(__name__).debug("Zip entry read skipped (%s): %s", name, exc)
                 
                 parts = [f"ZIP Archive contains {len(names)} files.\nStructure:\n{structure}"]
                 if file_contents:

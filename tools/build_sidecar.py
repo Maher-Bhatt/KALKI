@@ -116,6 +116,9 @@ HIDDEN_IMPORTS = [
     "llm_providers",
     "http_legacy",
     "chat_engine",
+    "local_commands",
+    "memory_hooks",
+    "lifecycle",
 ]
 
 EXCLUDES = [

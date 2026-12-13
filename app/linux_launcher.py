@@ -131,7 +131,7 @@ def listener_preflight() -> tuple[bool, str]:
         if audio is not None:
             try:
                 audio.terminate()
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
     return True, ""
 

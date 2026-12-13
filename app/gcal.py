@@ -332,8 +332,9 @@ def events_in_window(minutes_ahead=16):
                 singleEvents=True, orderBy="startTime", maxResults=10,
             ).execute()
             out.extend(r.get("items", []))
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).debug("Google Calendar event fetch failed: %s", exc)
     for ev in ical_events() or []:
         dt = ev.get("_dt")
         if dt and now <= dt <= end:

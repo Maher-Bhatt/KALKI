@@ -261,6 +261,9 @@ def save_settings(body: Dict[str, Any]) -> Result:
     if updates.get("ALLOW_HOST_CODE_EXECUTION") is True and not getattr(config, "ALLOW_HOST_CODE_EXECUTION", False):
         if not ask("let apps and tools run code directly on this PC", always=True):
             return {"ok": False, "kind": "denied", "error": "You declined the change."}, 403
+    if updates.get("SECURITY_LABS_ENABLED") is True and not getattr(config, "SECURITY_LABS_ENABLED", False):
+        if not ask("enable Security Labs active network scanning on verified domains", always=True):
+            return {"ok": False, "kind": "denied", "error": "You declined the change."}, 403
     if updates.get("REQUIRE_DANGEROUS_CONFIRMATION") is False and getattr(config, "REQUIRE_DANGEROUS_CONFIRMATION", True):
         if not ask("stop asking before risky actions", always=True):
             return {"ok": False, "kind": "denied", "error": "You declined the change."}, 403

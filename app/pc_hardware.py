@@ -32,9 +32,9 @@ def _get_volume_iface():
         import comtypes
         try:
             comtypes.CoInitialize()
-        except OSError:
+        except (OSError, RuntimeError):
             pass
-    except Exception:
+    except ImportError:
         pass
     devices = audio_utils.GetSpeakers()
     if not devices:
@@ -109,14 +109,15 @@ def _wmi_brightness_get():
         try:
             import pythoncom
             pythoncom.CoInitialize()
-        except Exception:
+        except (ImportError, OSError, RuntimeError):
             pass
         c = wmi.WMI(namespace="root\\wmi")
         items = c.WmiMonitorBrightness()
         if items:
             return max(0, min(100, int(items[0].CurrentBrightness)))
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("WMI brightness get failed: %s", exc)
     return None
 
 
@@ -126,15 +127,16 @@ def _wmi_brightness_set(level: int) -> bool:
         try:
             import pythoncom
             pythoncom.CoInitialize()
-        except Exception:
+        except (ImportError, OSError, RuntimeError):
             pass
         c = wmi.WMI(namespace="root\\wmi")
         methods = c.WmiMonitorBrightnessMethods()
         if methods:
             methods[0].WmiSetBrightness(int(level), 1)
             return True
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("WMI brightness set failed: %s", exc)
     return False
 
 
@@ -191,8 +193,9 @@ def _ddcci_brightness_get():
             finally:
                 try:
                     dxva2.DestroyPhysicalMonitor(h)
-                except Exception:
-                    pass
+                except (OSError, RuntimeError) as exc:
+                    import logging
+                    logging.getLogger(__name__).debug("DestroyPhysicalMonitor failed: %s", exc)
         return val
     except Exception:
         return None
@@ -218,8 +221,9 @@ def _ddcci_brightness_set(level: int) -> bool:
             finally:
                 try:
                     dxva2.DestroyPhysicalMonitor(h)
-                except Exception:
-                    pass
+                except (OSError, RuntimeError) as exc:
+                    import logging
+                    logging.getLogger(__name__).debug("DestroyPhysicalMonitor failed: %s", exc)
         return ok_count > 0
     except Exception:
         return False
@@ -408,8 +412,9 @@ def get_system_capabilities() -> dict:
             import hardware_detect
             hw = hardware_detect.detect_hardware()
             cfg.HARDWARE_PROFILE = hw
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).debug("Hardware profile refresh failed: %s", exc)
     try:
         import wifi_security
         wifi = {"connection": wifi_security.current_connection()} if wifi_security.is_supported() else {}

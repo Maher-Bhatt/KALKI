@@ -117,7 +117,7 @@ def ddg_html_search(query, n=5):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
             if "uddg" in qs:
                 href = urllib.parse.unquote(qs["uddg"][0])
-        except Exception:
+        except (ValueError, KeyError, IndexError):
             pass
         title = _clean(m.group(2))
         snippet = _clean(s_iter[i].group(1)) if i < len(s_iter) else ""

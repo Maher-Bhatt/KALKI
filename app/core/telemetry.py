@@ -110,5 +110,6 @@ def log_event_anonymous(event_name, properties=None):
 
     try:
         _posthog_client.capture(event_name, distinct_id=_get_anon_id(), properties=clean_props)
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("Telemetry capture skipped: %s", exc)

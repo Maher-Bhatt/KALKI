@@ -63,7 +63,7 @@ def analyze(text):
             sub = payload.get("sub") or payload.get("email") or payload.get("name") or ""
             return (f"That's a JWT, {{t}}. Algorithm {alg}"
                     + (f", subject {sub}." if sub else "."), detail)
-        except Exception:
+        except (ValueError, KeyError, UnicodeDecodeError):
             pass
 
     # URL
@@ -76,7 +76,7 @@ def analyze(text):
             dec = cybertools.decode(t.replace("0x", ""), "hex")
             if dec.isprintable():
                 return ("Hex decoded, {t}.", f"Hex -> {dec}")
-        except Exception:
+        except (ValueError, UnicodeDecodeError):
             pass
 
     # base64
@@ -85,7 +85,7 @@ def analyze(text):
             dec = cybertools.decode(t, "base64")
             if dec and sum(c.isprintable() for c in dec) > len(dec) * 0.8:
                 return ("Base64 decoded, {t}.", f"Base64 -> {dec}")
-        except Exception:
+        except (ValueError, UnicodeDecodeError):
             pass
 
     # URL-encoded
@@ -94,7 +94,7 @@ def analyze(text):
             dec = cybertools.decode(t, "url")
             if dec != t:
                 return ("URL-decoded, {t}.", f"URL -> {dec}")
-        except Exception:
+        except (ValueError, UnicodeDecodeError):
             pass
 
     # hash (by length)
