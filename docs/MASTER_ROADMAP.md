@@ -1,6 +1,6 @@
 # KALKI Master Roadmap & Task-by-Task Execution Plan
 
-**Last Updated:** 2026-12-13 (`v2.4.1`, branch `audit/optimize-and-harden`, Cycle 7 **Wave 1 + Wave 2 complete** + security/SSRF upgrades)  
+**Last Updated:** 2026-12-13 (`v2.4.1`, branch `audit/optimize-and-harden`, Cycle 8 **Waves 1–2 + Local Security/SBOM/NLU/Packaging Polish complete**; Live Ops, Owner Consoles & Physical Hardware remain open)  
 **Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
 **Product Guardrail:** Execute strictly in order; never add unverified claims, fake social proof, or hardcoded API secrets; verify Python, Desktop, and Web suites after each batch of code changes and sync docs in the same commit.
 
@@ -74,7 +74,7 @@
 | ID | Task | Status | Target Files | Done When |
 |---|---|---|---|---|
 | **W4-01** | Merge `audit/optimize-and-harden` -> `main` once live gates pass, trigger `.github/workflows/ci.yml` (`web`, `python`, `desktop`), and enforce required branch checks | `Pending` *(Live GitHub)* | `.github/workflows/ci.yml` | Green CI badge on `main` across Ubuntu + Windows runners |
-| **W4-02** | Resolve Dependabot alert `dependabot/19` (`glob@7.2.3` via `electron-builder` -> `@electron/asar`) via clean lockfile upgrade/override + re-verify `npm audit` and `pip-audit` | `Pending` | `desktop/package.json`, `desktop/package-lock.json`, `app/requirements.lock.txt` | `0` open moderate/high advisories in GitHub Security tab & clean `electron-builder` packaging |
+| **W4-02** | Resolve Dependabot alert `dependabot/19` (`glob@7.2.3` via `electron-builder` -> `@electron/asar`) via clean lockfile upgrade/override + re-verify `npm audit` and `pip-audit` | `Done (Verified Locally; GH UI clears after merge)` | `desktop/package.json`, `desktop/package-lock.json` | `@electron/asar@^4.3.4`, `glob@^14.0.9`, and `rimraf@^6.1.4` (`app-builder-lib` overrides): `desktop` & `web` `npm audit` = `0` vulnerabilities, `@electron/asar` packed 41 entries, and `npm sbom --sbom-format=cyclonedx` fixed (`ESBOMPROBLEMS` resolved) |
 | **W4-03** | Run `.github/workflows/release.yml` on release tag (`v2.4.x`), inspect CycloneDX SBOM & `SHA256SUMS.txt`, and smoke-test draft NSIS EXE, MSI & MSIX installers in Windows Sandbox | `Pending` *(Owner + CI)* | `.github/workflows/release.yml`, `tools/build_sidecar.py`, `microsoft_store/` | Clean sandbox install + sidecar boot + checksum match |
 | **W4-04** | Validate N-1 → N auto-update path with `stagingPercentage: 20` in `electron-updater` and confirm `< 1%` update failure in Windows Sandbox | `Pending` *(Owner + CI)* | `desktop/electron-builder.yml`, `desktop/src/main/updater.ts` | Live staged upgrade completes without corrupting user prefs or local DB |
 | **W4-05** | Owner account & key security lockdown: FIDO2 hardware key (`~₹2,000`) + 2FA verified across GitHub, Vercel, Clerk, Neon, and Razorpay | `Pending` *(Owner)* | Security consoles | All 5 production accounts hardware-2FA protected |

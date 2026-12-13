@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-13 (`v2.4.1` + Master Roadmap Wave 1 & Wave 2 complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
+Last updated: 2026-12-13 (`v2.4.1` + Waves 1–2 + `W4-02`/SBOM/NLU/Packaging polish complete) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
@@ -158,6 +158,13 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- **Supply chain (`W4-02`), CycloneDX SBOM, PyInstaller sidecar & Hinglish NLU polish (2026-12-13, `audit/optimize-and-harden`):**
+  - Resolved Dependabot `dependabot/19` (`GHSA-c6wh-w8c3-cv3g`, `glob@7.2.3`) in [desktop/package.json](desktop/package.json) & `desktop/package-lock.json` via `app-builder-lib` overrides (`@electron/asar@^4.3.4` → `glob@14.0.9`, `rimraf@^6.1.4` → `rimraf@6.1.5`): `desktop` and `web` `npm audit` both report `0` vulnerabilities, `@electron/asar` packed `41` entries cleanly, and `npm --prefix desktop sbom --sbom-format=cyclonedx --package-lock-only` now exits `0` (fixed transitive `ESBOMPROBLEMS` before `.github/workflows/release.yml` runs).
+  - Updated [tools/build_sidecar.py](tools/build_sidecar.py) `HIDDEN_IMPORTS` with `safe_json`, `secure_store`, `link_intel`, `deepscan`, `shodan_mod`, and all `12` `core.*` modules so PyInstaller cold packaging resolves every dynamic import.
+  - Expanded [app/command_normalize.py](app/command_normalize.py) & [tests/test_voice_commands_regression.py](tests/test_voice_commands_regression.py) (`W6-02` ASR tolerance: `badao`, `avaz`, `volum`, `roshani`, `kohl`, spoken Hindi level numbers `das..sau`, Devanagari/Hinglish shortcuts).
+  - Swept `12` built `web/` routes × `3` viewports (`1440x900`, `1920x906`, `390x844`) + `prefers-reduced-motion: reduce` via headless Edge Playwright (`200` status, zero horizontal overflow, zero page errors, security headers & `/sitemap.xml`/`/llms.txt`/`/robots.txt` verified).
+  - Final post-edit checks passed: `ruff check app tests tools/build_sidecar.py`, `tests/version_check.py` (`2.4.1`/`2.4.1.0`), full `pytest -q` (`0` failures, `1` opt-in skip), Desktop `npm audit` (`0`) + `npm sbom` + `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `eslint` + `npm audit` (`0`) + `57 + 12` tests.
 
 - **Wave 1 backend modularization, exception hygiene & security hardening complete (2026-12-13, `audit/optimize-and-harden`):**
   - Completed `W1-03` & `W1-04`: extracted `app/local_commands.py` (`1,078`), `app/memory_hooks.py` (`431`), and `app/lifecycle.py` (`855`) with `_srv(...)` monkeypatch routing + PyInstaller `HIDDEN_IMPORTS` in `tools/build_sidecar.py`, slimming `app/server.py` from `4,284` → **`2,039`** lines (`< 2,500`).
