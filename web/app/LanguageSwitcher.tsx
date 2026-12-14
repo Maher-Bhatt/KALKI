@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
-import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, TRANSLATED_LOCALES, type SiteLocale } from "@/lib/localeDetect";
+import { pageLocale, marketPath, marketDestination } from "@/lib/studioRoutes";
+import { CHROME_COPY, LANGUAGE_LINKS } from "@/lib/i18n-landing";
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, type SiteLocale } from "@/lib/localeDetect";
 
 function writeLocaleCookie(code: string) {
   if (typeof document === "undefined") return;
@@ -12,10 +13,7 @@ function writeLocaleCookie(code: string) {
   document.cookie = `${LOCALE_COOKIE}=${encodeURIComponent(code)}; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
 }
 
-export function activeLocaleForPath(pathname: string | null): SiteLocale {
-  const seg = pathname?.replace(/^\/+|\/+$/g, "") ?? "";
-  return (TRANSLATED_LOCALES as readonly string[]).includes(seg) ? (seg as SiteLocale) : "en";
-}
+export const activeLocaleForPath = pageLocale;
 
 function saveScrollRatio() {
   if (typeof window === "undefined") return;
@@ -36,20 +34,25 @@ export function LanguageLink({
   children,
 }: {
   href: string;
-  code: string;
+  code: SiteLocale;
   className?: string;
   onSelect?: () => void;
   children: ReactNode;
 }) {
+  const path = usePathname();
+  const isMarket = path === marketPath(pageLocale(path));
   return (
     <Link
-      href={href}
+      href={isMarket ? marketPath(code) : href}
       hrefLang={code}
       lang={code}
       prefetch={false}
-      onClick={() => {
+      onClick={(event) => {
         writeLocaleCookie(code);
-        saveScrollRatio();
+        if (isMarket && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+          event.preventDefault();
+          window.location.assign(marketDestination(code, new URLSearchParams(window.location.search)));
+        } else saveScrollRatio();
         onSelect?.();
       }}
       className={className}
@@ -87,8 +90,7 @@ export function LanguageSwitcher() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label="Choose language"
+        aria-label={CHROME_COPY[active].nav.chooseLanguage}
         className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-300 transition-colors hover:border-white/20 hover:text-white"
       >
         <svg viewBox="0 0 16 16" className="size-3.5 text-sun-soft" aria-hidden="true">
@@ -100,7 +102,7 @@ export function LanguageSwitcher() {
       </button>
       {open && (
         <nav
-          aria-label="Language selector"
+          aria-label={CHROME_COPY[active].nav.chooseLanguage}
           className="absolute right-0 mt-2 flex w-44 origin-top-right flex-col rounded-2xl border border-white/[0.08] bg-[#13100e] p-1.5 shadow-2xl"
         >
           {LANGUAGE_LINKS.map((l) => {

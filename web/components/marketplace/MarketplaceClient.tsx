@@ -4,6 +4,11 @@ import { Garment, Portrait, looks } from "./Couture";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { SignInButton, useAuth } from "@clerk/nextjs";
+import type { ChromeCopy } from "@/lib/i18n/types";
+import type { StudioCopy } from "@/lib/i18n/studio";
+import type { SiteLocale } from "@/lib/localeDetect";
+import { marketDestination } from "@/lib/studioRoutes";
 import type { MarketplaceItem, MarketplaceKind } from "@/lib/marketplace";
 
 interface CatalogItem extends MarketplaceItem {
@@ -42,31 +47,8 @@ declare global {
 }
 
 const PAGE_SIZE = 12;
-const KIND_TABS: Array<{ id: "all" | MarketplaceKind; label: string }> = [
-  { id: "all", label: "All Packs" },
-  { id: "theme", label: "Live Themes" },
-  { id: "pet", label: "Desktop Pets" },
-  { id: "outfit", label: "Outfits" },
-  { id: "bundle", label: "Bundles" },
-];
-
-const CATEGORY_TABS = [
-  { id: "all", label: "All Genres" },
-  { id: "free", label: "Starter Free" },
-  { id: "Pokemon-Style", label: "Pokémon-Style" },
-  { id: "Superhero HUD", label: "Superhero HUD" },
-  { id: "Gaming", label: "Gaming & Esports" },
-  { id: "Sci-Fi & Cyber", label: "Sci-Fi & Cyber" },
-  { id: "Anime & Nature", label: "Anime & Nature" },
-  { id: "Minimal Light", label: "Minimal Light" },
-] as const;
-
-const KIND_LABEL: Record<MarketplaceKind, string> = {
-  theme: "Live Theme Pack",
-  pet: "Collectible Pet",
-  outfit: "Outfit Kit",
-  bundle: "Value Bundle",
-};
+const kinds = ["all", "theme", "pet", "outfit", "bundle"] as const;
+const styles = ["Pokemon-Style", "Superhero HUD", "Gaming", "Sci-Fi & Cyber", "Anime & Nature", "Minimal Light"];
 
 function loadRazorpayCheckoutScript(): Promise<void> {
   if (typeof window !== "undefined" && window.Razorpay) return Promise.resolve();
@@ -85,7 +67,7 @@ function moneyLabel(amount: number, currency: "INR" | "USD"): string {
   return currency === "INR" ? `₹${Math.round(amount)}` : `$${amount.toFixed(2)}`;
 }
 
-function PackVisualPreview({ item }: { item: MarketplaceItem }) {
+function PackVisualPreview({ item, t: copy }: { item: MarketplaceItem; t: StudioCopy }) {
   if (item.kind === "theme" && item.themeTokens) {
     const t = item.themeTokens;
     const live = item.liveSpec;
@@ -96,7 +78,7 @@ function PackVisualPreview({ item }: { item: MarketplaceItem }) {
       >
         {live && <LiveShaderArt spec={live} mini className="absolute inset-0" />}
         <div className="relative mt-auto w-28 rounded-xl p-3 shadow-lg" style={{background:t.glassBg,color:t.text}}>
-          <span className="rounded-md px-2 py-1 text-[10px] font-semibold" style={{background:t.fil,color:t.onFil}}>Focus</span>
+          <span className="rounded-md px-2 py-1 text-[10px] font-semibold" style={{background:t.fil,color:t.onFil}}>{copy.focus}</span>
           <strong className="block text-xl tracking-tight">25:00</strong>
           <div className="flex h-5 items-end gap-1">{[25,60,45,90,70,40,85].map((v,i)=><i key={i} className="flex-1 rounded-sm" style={{height:v+'%',background:i===3?t.fil:t.mut}}/>)}</div>
         </div>
@@ -155,9 +137,9 @@ function PackVisualPreview({ item }: { item: MarketplaceItem }) {
       <div className="absolute inset-0 bg-black/30" />
       <div className="relative z-10 flex items-center justify-between">
         <span className="rounded-full border border-white/25 bg-black/45 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-white">
-          Collector Bundle
+          {copy.bundles}
         </span>
-        <span className="font-mono text-xs text-white/90">{item.includesSkuIds?.length ?? 0} packs</span>
+        <span className="font-mono text-xs text-white/90">{item.includesSkuIds?.length ?? 0}</span>
       </div>
       <div className="relative z-10 flex flex-wrap gap-1.5">
         {(item.includesSkuIds ?? []).map((cid) => (
@@ -170,10 +152,28 @@ function PackVisualPreview({ item }: { item: MarketplaceItem }) {
   );
 }
 
-export function MarketplaceClient({ previews }: { previews: readonly MarketplaceItem[] }) {
+type Props = {
+  previews: readonly MarketplaceItem[];
+  locale: SiteLocale;
+  nav: ChromeCopy["nav"];
+  t: StudioCopy;
+};
+
+export function MarketplaceClient(props: Props) {
+  const { userId, isLoaded } = useAuth();
+  // Session changes discard ownership, pending orders and old notices.
+  return <Collection key={userId || "guest"} {...props} ready={isLoaded} signedIn={!!userId} />;
+}
+
+function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { ready: boolean; signedIn: boolean }) {
+  const [initialized, setInitialized] = useState(false);
+  const [library, setLibrary] = useState(false);
+  const [freeOnly, setFreeOnly] = useState(false);
+  const [style, setStyle] = useState("");
+  const labels = { all: t.all, pet: t.pets, theme: t.themes, outfit: t.outfits, bundle: t.bundles };
   const [data, setData] = useState<CatalogResponse | null>(null);
   const [filter, setFilter] = useState<"all" | MarketplaceKind>("all");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -181,12 +181,17 @@ export function MarketplaceClient({ previews }: { previews: readonly Marketplace
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const [unavailable,setUnavailable]=useState(false)
+  useEffect(() => {
+    if (ready) return;
+    const delay = window.setTimeout(() => setUnavailable(true), 10000);
+    return () => window.clearTimeout(delay);
+  }, [ready]);
   const loadCatalog = useCallback(async () => {
     try {
       const r=await fetch('/api/marketplace/catalog',{cache:'no-store',signal:AbortSignal.timeout(9000)})
       if(!r.ok) throw new Error('Catalog unavailable')
       const json=await r.json() as CatalogResponse
-      if (!Array.isArray(json?.items) || !json.items.length || !Array.isArray(json.ownedIds)
+      if (json?.signedIn !== signedIn || !Array.isArray(json?.items) || !json.items.length || !Array.isArray(json.ownedIds)
         || json.items.some(i => !i?.id || !Array.isArray(i.tags) || typeof i.name !== "string"
           || typeof i.subtitle !== "string" || !Number.isFinite(i.pricing?.finalAmount)
           || !["INR", "USD"].includes(i.pricing.currency) || typeof i.owned !== "boolean")) {
@@ -199,38 +204,53 @@ export function MarketplaceClient({ previews }: { previews: readonly Marketplace
       setUnavailable(true)
       setData(null)
     }
-  },[])
+  },[signedIn])
   useEffect(()=>{
     const sp=new URLSearchParams(window.location.search)
     const kind=sp.get('kind')
-    const item=sp.get('item')?.trim()
+    const item = (sp.get("item") || sp.get("q"))?.trim();
+    const category = sp.get("category");
+    const view = sp.get("view");
     void Promise.resolve().then(()=>{
-      if(item) setQuery(item)
+      setInitialized(true);
+      if(item) setQuery(item.slice(0,100))
+      if(view === "library" && signedIn) setLibrary(true);
+      if(sp.get("free") === "1") setFreeOnly(true);
+      if(category && styles.includes(category)) setStyle(category);
       if(kind==='theme'||kind==='pet'||kind==='outfit'||kind==='bundle')setFilter(kind)
-    }).then(loadCatalog)
-  },[loadCatalog])
+    });
+  },[signedIn]);
+  useEffect(() => {
+    if (ready) void Promise.resolve().then(loadCatalog);
+  }, [ready, loadCatalog]);
 
   const matches = useCallback((it: MarketplaceItem, free: boolean) => {
       if (filter !== "all" && it.kind !== filter) return false;
-      if (categoryFilter === "free" && !free) return false;
-      if (categoryFilter !== "all" && categoryFilter !== "free" && !it.tags.includes(categoryFilter)) return false;
+      if (freeOnly && !free) return false;
+      if (style && !it.tags.includes(style)) return false;
       if (!query.trim()) return true;
       const q = query.trim().toLowerCase();
       return (
         it.id.toLowerCase().includes(q) ||
         it.name.toLowerCase().includes(q) ||
         it.subtitle.toLowerCase().includes(q) ||
-        it.tags.some((t) => t.toLowerCase().includes(q))
+        it.tags.some(tag => tag.toLowerCase().includes(q)) ||
+        styles.some((genre, i) => it.tags.includes(genre) && t.genres.split(",")[i]?.toLowerCase().includes(q))
       );
-  }, [filter, categoryFilter, query]);
+  }, [filter, freeOnly, style, query, t.genres]);
 
-  const items = useMemo(() => data?.items.filter(it => matches(it, it.pricing.isFree)) ?? [], [data, matches]);
-  const samples = data ? [] : previews.filter(it => matches(it, it.priceInr === 0));
+  const items = useMemo(() => data?.items.filter(it => (!library || it.owned) && matches(it, it.pricing.isFree)) ?? [], [data, matches, library]);
+  const samples = data || library ? [] : previews.filter(it => matches(it, it.priceInr === 0));
+  const visible = data ? items : samples;
+  const owned = data?.items.filter(it => it.owned).length ?? 0;
+  const reset = () => {
+    setFilter("all"); setQuery(""); setFreeOnly(false); setStyle(""); setLimit(PAGE_SIZE);
+  };
 
   const startAcquire = async (item: CatalogItem) => {
     setNotice(null);
     if (!data?.signedIn) {
-      setNotice({ kind: "err", text: "Sign in first (top-right) so purchased packs attach permanently to your KALKI account." });
+      setNotice({ kind: "err", text: t.guest });
       return;
     }
 
@@ -258,7 +278,7 @@ export function MarketplaceClient({ previews }: { previews: readonly Marketplace
       if (json.freeClaimed || json.alreadyOwned) {
         setNotice({
           kind: "ok",
-          text: `${item.name} is now in your account library. Click "Install in KALKI" to apply it immediately.`,
+          text: t.confirmed + " · " + item.name,
         });
         await loadCatalog();
         return;
@@ -276,7 +296,7 @@ export function MarketplaceClient({ previews }: { previews: readonly Marketplace
           amount: json.amountSmallest,
           currency: json.currency,
           name: "KALKI Marketplace",
-          description: `${item.name} · Permanent Account Unlock`,
+          description: `${item.name}`,
           image: `${window.location.origin}/icon.png`,
           theme: { color: "#f0a24f", backdrop_color: "#0b0908" },
           modal: { ondismiss: () => reject(new Error("")), confirm_close: true },
@@ -285,7 +305,7 @@ export function MarketplaceClient({ previews }: { previews: readonly Marketplace
         rz.open();
       });
       setPending(old=>Array.from(new Set([...old,item.id])));
-      setNotice({kind:'ok',text:'Checking your payment. Please don’t pay again.'});
+      setNotice({kind:'ok',text:t.pending});
       for (const delay of [0,1200,3000]) {
         if (delay) await new Promise(r=>setTimeout(r,delay));
         const result = await fetch('/api/marketplace/verify',{
@@ -296,250 +316,137 @@ export function MarketplaceClient({ previews }: { previews: readonly Marketplace
       }
       const confirmed=await loadCatalog();
       if (!confirmed?.ownedIds.includes(item.id)) {
-        setNotice({kind:'err',text:'Payment pending. Refresh ownership before taking any further action.'});
+        setNotice({kind:'err',text:t.pending});
         return;
       }
       setPending(old=>old.filter(id=>id!==item.id));
       setNotice({
         kind: "ok",
-        text: `Unlocked ${item.name}! Click "Install in KALKI" below or refresh KALKI on Windows.`,
+        text: t.confirmed + " · " + item.name,
       });
-      await loadCatalog();
     } catch (err) {
       const msg = (err as Error).message;
-      if (msg) setNotice({ kind: "err", text: msg });
+      if (msg) setNotice({ kind: "err", text: t.error });
     } finally {
       setBusyId("");
     }
   };
 
-  return (
-    <div className="space-y-7">
-      <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {KIND_TABS.map((tab) => {
-              const count = tab.id === "all" ? (data?.items.length ?? 0) : (data?.items.filter((i) => i.kind === tab.id).length ?? 0);
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => { setFilter(tab.id); setLimit(PAGE_SIZE); }}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                    filter === tab.id
-                      ? "bg-sun text-[#1a0f04] shadow-[0_0_20px_-6px_rgba(240,162,79,0.75)]"
-                      : "border border-white/[0.09] bg-white/[0.03] text-neutral-300 hover:border-white/20 hover:text-white"
-                  }`}
-                >
-                  {tab.label}{data ? ` (${count})` : ""}
-                </button>
-              );
-            })}
-          </div>
+  const destination = useMemo(() => {
+    const selection = new URLSearchParams();
+    if (library) selection.set("view", "library");
+    if (filter !== "all") selection.set("kind", filter);
+    if (query) selection.set("q", query);
+    if (freeOnly) selection.set("free", "1");
+    if (style) selection.set("category", style);
+    return marketDestination(locale, selection);
+  }, [locale, library, filter, query, freeOnly, style]);
 
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => { setQuery(e.target.value); setLimit(PAGE_SIZE); }}
-              placeholder="Search themes, pets, bundles..."
-              aria-label="Search marketplace items"
-              className="w-56 rounded-xl border border-white/[0.1] bg-black/30 px-3 py-1.5 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-sun/60 focus:outline-none"
-            />
-            {data && (
-              <span className="rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1 font-mono text-[11px] text-neutral-300">
-                {data.plan === "ultra"
-                  ? "Ultra · 35% off active"
-                  : data.plan === "pro"
-                    ? "Pro · 20% off active"
-                    : "Free plan · Pro 20% / Ultra 35% off"}
-              </span>
-            )}
-          </div>
-        </div>
+  useEffect(() => {
+    if (!initialized || !ready) return;
+    const current = new URL(window.location.href);
+    if (Array.from(current.searchParams.keys()).some(key => key.startsWith("__clerk"))) return;
+    const next = destination + current.hash;
+    if (current.pathname + current.search + current.hash !== next) {
+      window.history.replaceState(null, "", next);
+    }
+  }, [destination, initialized, ready]);
 
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
-          {CATEGORY_TABS.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => { setCategoryFilter(cat.id); setLimit(PAGE_SIZE); }}
-              className={`rounded-lg px-2.5 py-1 text-[11px] transition ${
-                categoryFilter === cat.id
-                  ? "bg-white/[0.14] font-semibold text-white"
-                  : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
+  function login(item?: MarketplaceItem) {
+    const target = item ? marketDestination(locale, new URLSearchParams({item:item.id})) : destination;
+    return <SignInButton forceRedirectUrl={target} signUpForceRedirectUrl={target}>
+      <button type="button" className="mk-action">{nav.signIn}</button>
+    </SignInButton>;
+  }
+
+  return <div className="dk-width">
+    <header className="mk-mast">
+      <div>
+        <p className="dk-tag">KALKI / {nav.marketplace}</p>
+        <h1>{library ? t.library : t.collection}</h1>
+        <p>{signedIn ? t.marketIntro : t.guest}</p>
       </div>
-
-      {notice && (
-        <div
-          role="status"
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            notice.kind === "ok"
-              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
-              : "border-amber-500/35 bg-amber-500/10 text-amber-200"
-          }`}
-        >
-          {notice.text}
-        </div>
-      )}
-
-      {unavailable && (
-        <div role="status" className="rounded-xl border border-white/15 p-6">
-          <p>We couldn’t load prices or ownership. Your installed themes are still available in KALKI.</p>
-          <button type="button" className="mt-4 rounded-lg bg-sun px-4 py-2 font-semibold text-black" onClick={()=>void loadCatalog()}>Retry catalog</button>
-        </div>
-      )}
-      {!data ? (
-        <>
-          {!unavailable && <p role="status" className="text-sm text-neutral-300">Previewing packs while prices and ownership load…</p>}
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {samples.slice(0, limit).map(item => (
-              <figure key={item.id} className="kl-market-card min-w-0 rounded-xl border border-white/10 p-3">
-                <PackVisualPreview item={item} />
-                <figcaption className="mt-3 text-sm">{item.name}</figcaption>
-              </figure>
-            ))}
-          </div>
-          {!samples.length && <p>No previews match your filters.</p>}
-        </>
-      ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-10 text-center text-sm text-neutral-400">
-          No marketplace packs matched your search filter.
-        </div>
-      ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {items.slice(0, limit).map((item) => {
-            const busy = busyId === item.id;
-            const free = item.pricing.isFree;
-            const outfit = item.petSpec ? looks[item.petSpec.id] : undefined;
-            return (
-              <article
-                key={item.id}
-                className="kl-market-card group flex flex-col justify-between rounded-2xl border border-white/[0.09] bg-[#13100e]/90 p-4 transition hover:border-sun/35"
-              >
-                <div>
-                  <PackVisualPreview item={item} />
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-sun-soft">
-                      {KIND_LABEL[item.kind]}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {item.badge && (
-                        <span className="rounded-full border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-neutral-200">
-                          {item.badge}
-                        </span>
-                      )}
-                      {item.owned && (
-                        <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-300">
-                          Owned
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <h3 className="mt-2 text-lg font-semibold text-white">{item.name}</h3>
-                  <p className="text-xs text-neutral-400">{outfit ? outfit[0] : item.subtitle}</p>
-                  <p className="mt-2 text-xs leading-relaxed text-neutral-300/90">{outfit ? 'A '+outfit[1]+' look with '+({cap:'a fitted cap',beanie:'a knit beanie',bow:'a statement bow',bucket:'a bucket hat',phones:'over-ear headphones',halo:'a floating halo',visor:'a mirrored visor',beret:'a tilted beret'}[outfit[2]])+' and matching sneakers.' : item.description}</p>
-                </div>
-
-                <div className="mt-5 border-t border-white/[0.08] pt-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-lg font-semibold text-white">
-                          {moneyLabel(item.pricing.finalAmount, item.pricing.currency)}
-                        </span>
-                        {item.pricing.discountPercent > 0 && !free && (
-                          <span className="text-xs text-neutral-500 line-through">
-                            {moneyLabel(item.pricing.baseAmount, item.pricing.currency)}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-neutral-500">
-                        {free
-                          ? "Free lifetime unlock"
-                          : item.pricing.discountPercent > 0
-                            ? `${item.pricing.discountPercent}% member discount applied`
-                            : "One-time purchase · yours forever"}
-                      </p>
-                    </div>
-
-                    {item.owned || free ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {!item.owned && data.signedIn && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void startAcquire(item)}
-                            className="kl-press rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
-                          >
-                            {busy ? "Claiming..." : "Claim Free"}
-                          </button>
-                        )}
-                        <a
-                          href={item.installUri}
-                          className="kl-press rounded-xl bg-sun px-3.5 py-1.5 text-xs font-semibold text-[#1a0f04] hover:bg-sun-soft"
-                        >
-                          Install in KALKI
-                        </a>
-                        <a
-                          href={item.downloadUrl}
-                          download
-                          className="rounded-xl border border-white/[0.12] px-2.5 py-1.5 text-xs text-neutral-300 hover:border-white/25 hover:text-white"
-                          title="Download JSON pack"
-                        >
-                          JSON
-                        </a>
-                      </div>
-                    ) : pending.includes(item.id) ? (
-                      <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={async()=>{
-                        const updated=await loadCatalog();
-                        if(updated?.ownedIds.includes(item.id)) setNotice({kind:'ok',text:'Purchase confirmed.'});
-                      }}>Refresh ownership</button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={Boolean(busyId) || !data.paymentsConfigured}
-                        onClick={() => void startAcquire(item)}
-                        className="kl-press rounded-xl bg-sun px-4 py-2 text-xs font-semibold text-[#1a0f04] shadow-[0_4px_16px_-6px_rgba(240,162,79,0.65)] hover:bg-sun-soft disabled:opacity-50"
-                      >
-                        {!data.paymentsConfigured ? "Checkout unavailable" : busy ? "Opening..." : `Unlock · ${moneyLabel(item.pricing.finalAmount, item.pricing.currency)}`}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {(data ? items : samples).length > limit && (
-        <button type="button" className="mx-auto block rounded-xl border border-white/20 px-6 py-3 text-sm hover:bg-white/10"
-          onClick={() => setLimit(count => count + PAGE_SIZE)}>
-          Show more packs ({limit} of {(data ? items : samples).length})
-        </button>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 text-xs text-neutral-400">
-        <div>
-          Owned packs stay unlocked permanently on your KALKI account even if your Pro or Ultra subscription changes. Looking for the 15 built-in palettes?{" "}
-          <Link href="/themes" className="text-sun-soft underline-offset-4 hover:underline">
-            Browse built-in Themes
-          </Link>
-          .
-        </div>
-        <Link href="/account" className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-neutral-200 hover:border-sun/40 hover:text-white">
-          View Owned Library →
-        </Link>
+      <div className="mk-access">
+        {signedIn ? <>
+          {data && <span>{data.plan.toUpperCase()}</span>}
+          <Link href="/account">{nav.account} ↗</Link>
+          <Link href="/account/billing">{t.billing} ↗</Link>
+        </> : login()}
+      </div>
+    </header>
+    <div className="mk-switch">
+      <button aria-pressed={!library} onClick={() => {setLibrary(false); reset();}}>{nav.marketplace} <small>{previews.length}</small></button>
+      {signedIn && <button aria-pressed={library} onClick={() => {setLibrary(true); reset();}}>{t.library} <small>{data ? owned : "…"}</small></button>}
+      <Link href="/themes">{t.palette} ↗</Link>
+    </div>
+    <div className="mk-controls">
+      <div className="mk-kinds">
+        {kinds.map(k => <button key={k} aria-pressed={filter === k} onClick={() => {setFilter(k);setLimit(PAGE_SIZE);}}>{labels[k]}</button>)}
+        <button aria-pressed={freeOnly} onClick={() => {setFreeOnly(!freeOnly);setLimit(PAGE_SIZE);}}>{t.free}</button>
+      </div>
+      <div className="mk-search">
+        <input type="search" maxLength={100} value={query} onChange={e => {setQuery(e.target.value);setLimit(PAGE_SIZE);}} aria-label={t.search} placeholder={t.search}/>
+        <select aria-label={t.styles} value={style} onChange={e => {setStyle(e.target.value);setLimit(PAGE_SIZE);}}>
+          <option value="">{t.styles}</option>
+          {styles.map((name, i) => <option key={name} value={name}>{t.genres.split(",")[i]}</option>)}
+        </select>
+        {(query || style || freeOnly || filter !== "all") && <button onClick={reset}>{t.clear}</button>}
       </div>
     </div>
-  );
+    {notice && <p className="mk-status" role="status">{notice.text}</p>}
+    {!data && <div className="mk-status" role="status">{unavailable ? t.unavailable : t.loading}
+      {unavailable && <button onClick={() => ready ? void loadCatalog() : window.location.reload()}>{t.retry}</button>}</div>}
+    {data && !visible.length && <div className="mk-empty">
+      <p>{library && !owned ? t.noItems : t.empty}</p>
+      <button className="mk-action" onClick={() => {reset();if(library && !owned){setLibrary(false);setFreeOnly(true);}}}>{library && !owned ? t.free : t.clear}</button>
+    </div>}
+    <div className="mk-grid">
+      {visible.slice(0, limit).map(item => {
+        const offer = "pricing" in item ? item as CatalogItem : undefined;
+        const free = offer?.pricing.isFree;
+        const busy = busyId === item.id;
+        const waiting = pending.includes(item.id);
+        const direct = offer?.owned || (free && item.kind === "theme");
+        const price = offer ? moneyLabel(offer.pricing.finalAmount,offer.pricing.currency) : "";
+        return <article key={item.id} className="kl-market-card">
+          <PackVisualPreview item={item} t={t}/>
+          <div className="mk-details">
+            <div className="mk-kind">{labels[item.kind]}
+              {offer?.owned && <span>✓ {t.owned}</span>}
+            </div>
+            <h2>{item.name}</h2>
+            {locale === "en" && <p>{item.subtitle}</p>}
+            {offer && <div className="mk-purchase">
+              {!offer.owned && <div className="mk-price">
+                <b>{free ? t.free : price}</b>
+                {!free && <small>{t.once}</small>}
+                {!free && offer.pricing.discountPercent > 0 && <small>{offer.pricing.discountPercent}% {t.discount}</small>}
+              </div>}
+              <div className="mk-buttons">
+                {direct && <>
+                  <a className="mk-action" href={offer.installUri}>{t.install}</a>
+                  <a download href={offer.downloadUrl} aria-label={item.name + " JSON"}>JSON ↓</a>
+                </>}
+                {!offer.owned && (waiting ?
+                  <button disabled={!!busyId} onClick={async () => {
+                    const up = await loadCatalog();
+                    if (up?.ownedIds.includes(item.id)) {
+                      setPending(old => old.filter(id => id !== item.id));
+                      setNotice({kind:"ok",text:t.confirmed});
+                    } else setNotice({kind:"err",text:t.pending});
+                  }}>{t.retry}</button>
+                : signedIn ?
+                  <button className={direct ? "" : "mk-action"} disabled={!!busyId || (!free && !data?.paymentsConfigured)}
+                    onClick={() => void startAcquire(offer)}>
+                    {busy ? "…" : free ? t.claim : !data?.paymentsConfigured ? t.checkout : t.unlock}
+                  </button>
+                : !direct && login(item))}
+              </div>
+            </div>}
+          </div>
+        </article>;
+      })}
+    </div>
+    {visible.length > limit && <button className="mk-more" onClick={() => setLimit(v => v + PAGE_SIZE)}>{t.more} · {limit} / {visible.length}</button>}
+  </div>;
 }

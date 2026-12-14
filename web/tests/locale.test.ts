@@ -166,3 +166,24 @@ test("every translated landing page has full section and chrome parity with Engl
     assert.ok(CHROME_COPY[code].footer.tagline, `${code} chrome tagline`);
   }
 });
+
+import { studio } from "../lib/i18n/studio.ts";
+import { homePath, marketDestination, marketPath, pageLocale } from "../lib/studioRoutes.ts";
+import { MARKET_ALTERNATES } from "../lib/seo.ts";
+
+test("each storefront has a localized home, matching switcher, and alternate URL", () => {
+  for (const code of ["en", ...TRANSLATED_LOCALES] as const) {
+    assert.equal(pageLocale(homePath(code)), code);
+    assert.equal(pageLocale(marketPath(code)), code);
+    assert.equal(MARKET_ALTERNATES[code], marketPath(code));
+    assert.deepEqual(Object.keys(studio[code]), Object.keys(studio.en));
+    assert.ok(Object.values(studio[code]).every(s => s.trim().length > 0));
+    assert.equal(studio[code].genres.split(",").length, 6);
+  }
+});
+
+test("sign-in targets preserve catalog selections and exclude unrelated parameters", () => {
+  const input = new URLSearchParams({kind:"pet", item:"pet-studio-manta", redirect_url:"/other", token:"test"});
+  assert.equal(marketDestination("hi", input), "/hi/marketplace?item=pet-studio-manta&kind=pet");
+  assert.equal(marketDestination("en", new URLSearchParams()), "/marketplace");
+});

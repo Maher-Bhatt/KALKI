@@ -369,20 +369,24 @@ export async function listUserMarketplaceOrders(userId: string): Promise<Marketp
   return merged.slice(0, 50);
 }
 
-export async function listAllMarketplaceOrders(limit = 400): Promise<MarketplaceOrderRecord[]> {
+export async function listAllMarketplaceOrders(limit = 400, onMissing?: (source: "ledger" | "ownership") => void): Promise<MarketplaceOrderRecord[]> {
   const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit)));
-  const sql = await ensureMarketplaceTables().catch(() => null);
-  const dbRows: MarketplaceOrderRecord[] = sql
-    ? (
+  let dbRows: MarketplaceOrderRecord[] = [];
+  try {
+    const sql = await ensureMarketplaceTables();
+    if (!sql) throw new Error("Ledger unavailable");
+    dbRows = (
         await sql`
           SELECT id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at
           FROM marketplace_orders
-          WHERE status IN ('paid', 'refunded', 'pending')
+          WHERE status IN ('paid', 'refunded', 'pending', 'failed')
           ORDER BY COALESCE(paid_at, created_at) DESC
           LIMIT ${safeLimit}
         `
-      ).map((row) => mapOrderRow(row as Record<string, unknown>))
-    : [];
+      ).map((row) => mapOrderRow(row as Record<string, unknown>));
+  } catch {
+    onMissing?.("ledger");
+  }
 
   // Merge any paid/claimed records stored only in Clerk metadata (e.g., prior to ledger table creation)
   const clerkRows: MarketplaceOrderRecord[] = [];
@@ -397,7 +401,7 @@ export async function listAllMarketplaceOrders(limit = 400): Promise<Marketplace
       if (page.data.length < 500) break;
     }
   } catch {
-    // keep DB rows if Clerk scan fails
+    onMissing?.("ownership");
   }
   return mergeOrders(dbRows, clerkRows).slice(0, safeLimit);
 }

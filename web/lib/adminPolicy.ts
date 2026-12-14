@@ -74,3 +74,18 @@ export function fallbackOrderFromRazorpayPayment(
     paidAt: ts,
   };
 }
+
+export type StoreOrderState = "pending" | "paid" | "refunded" | "failed" | "free";
+
+export function orderState(order: { status: Exclude<StoreOrderState, "free">; amount: number; provider: "free" | "razorpay" }): StoreOrderState {
+  if (order.status === "paid" && (order.provider === "free" || order.amount === 0)) return "free";
+  return order.status;
+}
+
+export function filterOrders<T extends { state: StoreOrderState; name: string; ref: string; contact: string; sku: string }>(
+  rows: readonly T[], status: StoreOrderState | "all", query: string,
+) {
+  const q = query.trim().toLowerCase();
+  return rows.filter(r => (status === "all" || r.state === status)
+    && (!q || [r.name, r.ref, r.contact, r.sku].some(value => value.toLowerCase().includes(q))));
+}

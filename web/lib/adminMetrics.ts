@@ -109,7 +109,7 @@ export interface AdminMetrics {
   };
   funnel: FunnelSummary;
   indexNowConfigured: boolean;
-  available: Record<"users" | "payments" | "activity" | "funnel", boolean>;
+  available: Record<"users" | "payments" | "activity" | "funnel" | "captures" | "ledger" | "ownership", boolean>;
   problems: string[];
 }
 
@@ -155,10 +155,11 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   const days30 = lastDays(30, now);
   const cfg = razorpayConfig();
 
-  const available = { users: true, activity: true, payments: true, funnel: true };
+  const available = { users: true, activity: true, payments: true, funnel: true, captures: true, ledger: true, ownership: true };
   function unavailable<K extends keyof typeof available, T>(source: K, fallback: T) {
+    if (!available[source]) return fallback;
     available[source] = false;
-    problems.push("Unavailable data source — " + source + ". Related figures are hidden.");
+    problems.push("Unavailable — " + source + ". Reports may be incomplete.");
     return fallback;
   }
   const [clerkUsers, usage, invoices, accountPayments, rawMarketplaceOrders, funnel] = await Promise.all([
@@ -168,12 +169,14 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       ? listAccountInvoices(cfg).catch(() => unavailable("payments", []))
       : unavailable("payments", []),
     cfg
-      ? listAccountPayments(cfg).catch(() => [] as RazorpayPaymentEntity[])
-      : ([] as RazorpayPaymentEntity[]),
-    listAllMarketplaceOrders(400).catch(() => [] as MarketplaceOrderRecord[]),
+      ? listAccountPayments(cfg).catch(() => unavailable("captures", [] as RazorpayPaymentEntity[]))
+      : unavailable("captures", [] as RazorpayPaymentEntity[]),
+    listAllMarketplaceOrders(400, source => unavailable(source, null)).catch(() => {
+      unavailable("ownership", null);
+      return unavailable("ledger", [] as MarketplaceOrderRecord[]);
+    }),
     loadFunnelSummary(days30).catch(() => unavailable("funnel", emptyFunnelSummary(days30))),
   ]);
-  if (!available.payments && (rawMarketplaceOrders.length > 0 || accountPayments.length > 0)) available.payments = true;
 
   // Usage per user and per day.
   const perUser = new Map<string, { messages: number; voice: number; last: string }>();
