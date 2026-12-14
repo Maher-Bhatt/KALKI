@@ -28,7 +28,8 @@ export default function DocsPage() {
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Docs", path: "/docs" }])} />
       <Hero eyebrow="Docs" title="Getting started with KALKI" intro="Everything you need for the first day. For anything not covered here, see the FAQ or write to us from the support page." />
-      <nav aria-label="On this page" className="mx-auto mb-6 flex w-full max-w-3xl flex-wrap gap-2 px-6">
+      <div className="dk-width guide">
+      <nav aria-label="On this page">
         {TOC.map(([id, label]) => (
           <a key={id} href={`#${id}`} className="rounded-full border border-white/[0.08] px-3 py-1 text-[13px] text-neutral-400 hover:border-white/25 hover:text-white">{label}</a>
         ))}
@@ -80,6 +81,7 @@ export default function DocsPage() {
           <li><strong>Still stuck:</strong> Help Centre → Report a bug sends us the details we need, with keys and passwords removed.</li>
         </ul>
       </Prose>
+      </div>
     </main>
   );
 }

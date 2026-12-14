@@ -369,13 +369,15 @@ function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { rea
       <div className="mk-access">
         {signedIn ? <>
           {data && <span>{data.plan.toUpperCase()}</span>}
-          <Link href="/account">{nav.account} ↗</Link>
-          <Link href="/account/billing">{t.billing} ↗</Link>
+          <button className="mk-summary" onClick={() => {setLibrary(!library); reset();}}>
+            <strong>{library ? (data?.items.length ?? previews.length) : (data ? owned : "…")}</strong>
+            <span>{library ? nav.marketplace : t.library} →</span>
+          </button>
         </> : login()}
       </div>
     </header>
     <div className="mk-switch">
-      <button aria-pressed={!library} onClick={() => {setLibrary(false); reset();}}>{nav.marketplace} <small>{previews.length}</small></button>
+      <button aria-pressed={!library} onClick={() => {setLibrary(false); reset();}}>{nav.marketplace} <small>{data?.items.length ?? previews.length}</small></button>
       {signedIn && <button aria-pressed={library} onClick={() => {setLibrary(true); reset();}}>{t.library} <small>{data ? owned : "…"}</small></button>}
       <Link href="/themes">{t.palette} ↗</Link>
     </div>
@@ -396,7 +398,7 @@ function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { rea
     {notice && <p className="mk-status" role="status">{notice.text}</p>}
     {!data && <div className="mk-status" role="status">{unavailable ? t.unavailable : t.loading}
       {unavailable && <button onClick={() => ready ? void loadCatalog() : window.location.reload()}>{t.retry}</button>}</div>}
-    {data && !visible.length && <div className="mk-empty">
+    {(data || !library) && !visible.length && <div className="mk-empty">
       <p>{library && !owned ? t.noItems : t.empty}</p>
       <button className="mk-action" onClick={() => {reset();if(library && !owned){setLibrary(false);setFreeOnly(true);}}}>{library && !owned ? t.free : t.clear}</button>
     </div>}

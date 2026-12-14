@@ -90,3 +90,25 @@ test("multilingual landing pages declare bidirectional hreflang alternates and n
   assert.equal((es.alternates?.languages as Record<string, string>)?.["x-default"], "/");
   assert.equal((es.alternates?.languages as Record<string, string>)?.ja, "/ja");
 });
+
+import { sectionAlternates } from "../lib/seo.ts";
+import { languagePath, sitePath, translatedSections } from "../lib/studioRoutes.ts";
+import { install } from "../lib/i18n/install.ts";
+
+test("every translated section has a reciprocal URL for all seven languages", () => {
+  const pages = new Set<string>(PUBLIC_PAGES);
+  assert.equal(pages.size, PUBLIC_PAGES.length);
+  for (const section of translatedSections) {
+    const urls = sectionAlternates(section);
+    assert.equal(urls["x-default"], "/" + section);
+    for (const locale of Object.keys(install) as (keyof typeof install)[]) {
+      assert.equal(urls[locale], sitePath(locale, "/" + section));
+      assert.ok(pages.has(urls[locale]));
+      for (const path of Object.values(urls)) assert.equal(languagePath(path,locale),urls[locale]);
+      assert.equal(install[locale].steps.length, 3);
+    }
+  }
+  assert.equal(languagePath("/admin/users", "hi"),"/hi");
+  assert.equal(sitePath("fr","/privacy"),"/privacy");
+  assert.equal(sitePath("nl","/account"),"/account");
+});

@@ -1,50 +1,58 @@
 "use client";
 
-import { Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { SignInButton, UserButton, useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { CHROME_COPY } from "@/lib/i18n/chrome";
-import { homePath, marketPath, pageLocale } from "@/lib/studioRoutes";
+import { homePath, marketPath, pageLocale, sitePath } from "@/lib/studioRoutes";
+import { studio } from "@/lib/i18n/studio";
 import { Logo } from "./Logo";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const { isSignedIn, isLoaded } = useAuth();
   const locale = pageLocale(pathname);
   const home = homePath(locale);
   const market = marketPath(locale);
-  const destination = pathname === market ? undefined : market;
+  const destination = pathname === market || pathname.startsWith("/admin") || pathname.startsWith("/account") || pathname.startsWith("/desktop/") ? undefined : market;
+  const download = sitePath(locale, "/download");
   const nav = CHROME_COPY[locale].nav;
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     document.documentElement.lang = locale;
     if (menu.current) menu.current.open = false;
   }, [locale, pathname]);
-  const links = [
-    [home + "#features", nav.features], [market, nav.marketplace], [home + "#pricing", nav.pricing],
+  const links = isSignedIn ? [
+    [market,nav.marketplace], [market+"?view=library",studio[locale].library],
+    ["/account",nav.account], ["/account/billing",studio[locale].billing], ["/support",nav.support],
+  ] : [
+    [sitePath(locale,"/features"), nav.features], [market, nav.marketplace], [sitePath(locale,"/pricing"), nav.pricing],
     ["/docs", nav.docs], ["/support", nav.support],
   ];
   const close = () => { if (menu.current) menu.current.open = false; };
+  function navigation(href: string, label: string) {
+    // Reload same-path collection links so filter state is initialized from the new URL.
+    if (href.includes("?") || (href === market && pathname === market))
+      return <a key={href} href={href} onClick={close}>{label}</a>;
+    return <Link key={href} href={href} onClick={close} aria-current={pathname === href ? "page" : undefined}>{label}</Link>;
+  }
   return <header className="dk-header" lang={locale}>
     <div className="dk-width">
       <Link href={home} className="dk-brand"><Logo className="size-8"/>KALKI</Link>
-      <nav className="dk-wide">{links.map(([href,label]) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>{label}</Link>)}</nav>
+      <nav className="dk-wide" aria-label="KALKI">{links.map(([href,label]) => navigation(href,label))}</nav>
       <div className="dk-user">
         <LanguageSwitcher/>
-        <Show when="signed-out">
+        {isSignedIn ? <UserButton/> : isLoaded ?
           <SignInButton forceRedirectUrl={destination} signUpForceRedirectUrl={destination}>
             <button type="button" className="dk-sign">{nav.signIn}</button>
           </SignInButton>
-        </Show>
-        <Show when="signed-in">
-          <Link className="dk-sign" href="/account">{nav.account}</Link>
-          <UserButton/>
-        </Show>
-        <Link className="dk-download" href="/download">{nav.download} ↓</Link>
+          : <Link className="dk-sign" href="/sign-in">{nav.signIn}</Link>}
+        <Link className="dk-download" href={download}>{nav.download} ↓</Link>
         <details ref={menu} onKeyDown={e => { if (e.key === "Escape") close(); }}>
           <summary aria-label={nav.menu}><svg width="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M2 7h20M2 16h20"/></svg></summary>
-          <nav>{[...links, ["/download", nav.download]].map(([href,label]) => <Link onClick={close} href={href} key={href}>{label}</Link>)}</nav>
+          <nav>{[...links, [download, nav.download]].map(([href,label]) => navigation(href,label))}</nav>
         </details>
       </div>
     </div>

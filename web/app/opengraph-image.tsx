@@ -17,7 +17,7 @@ export default function OpenGraphImage() {
           flexDirection: "column",
           justifyContent: "space-between",
           padding: "56px 64px",
-          background: "radial-gradient(circle at 80% 25%, rgba(240,162,79,0.22), transparent 55%), linear-gradient(135deg, #0b0908 0%, #15110e 100%)",
+          background: "#101415",
           color: "#f8efe2",
           fontFamily: "sans-serif",
         }}
@@ -36,7 +36,7 @@ export default function OpenGraphImage() {
                 justifyContent: "center",
                 fontSize: "28px",
                 fontWeight: 800,
-                color: "#f0a24f",
+                color: "#ffae7d",
               }}
             >
               K
@@ -61,17 +61,17 @@ export default function OpenGraphImage() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "960px" }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", fontSize: "66px", fontWeight: 800, lineHeight: 1.04, letterSpacing: "-0.03em", color: "#ffffff" }}>
-            <span>Your Windows desktop,</span>
-            <span style={{ color: "#f0a24f" }}>alive.</span>
+            <span>Your Windows</span>
+            <span style={{ color: "#ffae7d" }}>sidekick.</span>
           </div>
           <div style={{ display: "flex", fontSize: "26px", lineHeight: 1.4, color: "#b8aea2" }}>
-            {"Hold-to-talk AI voice assistant in English, Hinglish & Hindi · Interactive top-screen notch · Desktop pets & live scenes · Shield security checks"}
+            {"Control music, start a focus timer or open an app by voice. Try the notch, live themes and companions on Windows 10 and 11."}
           </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "24px", fontSize: "20px", color: "#a39a8f" }}>
           <span>getkalki.xyz · Free to download · No API keys needed</span>
-          <span style={{ color: "#f0a24f", fontWeight: 600 }}>Microsoft Store &amp; Installer</span>
+          <span style={{ color: "#ffae7d", fontWeight: 600 }}>Microsoft Store &amp; Installer</span>
         </div>
       </div>
     ),

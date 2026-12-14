@@ -8,7 +8,7 @@ import { Band, Hero, SecondaryLink, stagger } from "../SiteUI";
 
 export const metadata: Metadata = pageMetadata({
   path: "/support",
-  title: "Support",
+  title: "Support for installation, accounts and billing",
   description: "Get help with KALKI: account, payments, refunds, bugs, feature requests and security reports.",
 });
 

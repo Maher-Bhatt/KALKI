@@ -33,7 +33,7 @@ const DEFAULT_PRICING_COPY: HomePricingCopy = {
   planLines: PLAN_LINES,
 };
 
-export function HomePricingGrid({ currency, copy }: { currency: Currency; copy?: HomePricingCopy }) {
+export function HomePricingGrid({ currency, copy, href = "/pricing" }: { currency: Currency; href?: string; copy?: HomePricingCopy }) {
   const t = copy ?? DEFAULT_PRICING_COPY;
   return (
     <div className="grid gap-4 md:grid-cols-3">
@@ -46,10 +46,10 @@ export function HomePricingGrid({ currency, copy }: { currency: Currency; copy?:
               ? t.outsideIndia(PLAN_PRICE[p].usd)
               : t.inIndia(PLAN_PRICE[p].inr);
         return (
-          <Link key={p} href="/pricing" data-reveal style={stagger(i)} className={`kl-card kl-spot kl-lift group block rounded-3xl p-7 ${p === "pro" ? "kl-glow-border" : ""}`}>
+          <Link key={p} href={href} data-reveal style={stagger(i)} className={`kl-card kl-spot kl-lift group block rounded-3xl p-7 ${p === "pro" ? "kl-glow-border" : ""}`}>
             <div className="flex items-center justify-between">
               <PlanBadge plan={p} label={t.planLabels?.[p]} />
-              {p === "pro" && <span className="text-[11.5px] text-sun-soft">{t.mostPopular}</span>}
+
             </div>
             <p className="mt-6 flex items-baseline gap-1.5">
               <span className="kl-display text-[56px] tabular-nums text-white">{mainPrice}</span>
@@ -75,7 +75,7 @@ export function HomePricingGrid({ currency, copy }: { currency: Currency; copy?:
 }
 
 /** Shows USD by default for international visitors and INR when Vercel detects India (`IN`). */
-export async function GeoHomePricingGrid({ copy }: { copy?: HomePricingCopy } = {}) {
+export async function GeoHomePricingGrid({ copy, href }: { copy?: HomePricingCopy; href?: string } = {}) {
   const { currency } = requestGeo(await headers());
-  return <HomePricingGrid currency={currency} copy={copy} />;
+  return <HomePricingGrid currency={currency} copy={copy} href={href} />;
 }

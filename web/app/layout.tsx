@@ -10,13 +10,14 @@ import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { CORE_KEYWORDS } from "@/lib/seo";
 import { FOOTER, SITE, SOCIAL_LINKS } from "@/lib/site";
 import { JsonLd } from "./JsonLd";
-import { LanguageLink } from "./LanguageSwitcher";
+import { LocalLink, LanguageLink } from "./LanguageSwitcher";
 import { ChromeFooterColumn, ChromeFooterLink, ChromeFooterText, ChromeNavLabel } from "./LocalizedChrome";
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
 import { SocialIcon } from "./SiteArt";
 import "./globals.css";
 import "./studio.css";
+import "./edition.css";
 import { SiteHeader } from "./SiteHeader";
 
 
@@ -47,7 +48,7 @@ export const metadata: Metadata = {
     title: "KALKI: AI desktop assistant for Windows",
     description: SITE.description,
     locale: "en_US",
-    alternateLocale: ["en_GB", "en_IN"],
+
   },
   twitter: { card: "summary_large_image", title: "KALKI: AI desktop assistant for Windows", description: SITE.description },
   robots: { index: true, follow: true },
@@ -64,17 +65,17 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: "#0b0908", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#101415", colorScheme: "dark" };
 
 /** KALKI's look for Clerk's screens: warm charcoal with the golden-hour accent. */
 const appearance = {
   variables: {
-    colorPrimary: "#f0a24f",
+    colorPrimary: "#ffae7d",
     colorPrimaryForeground: "#1a0f04",
     colorBackground: "#13100e",
     colorForeground: "#f8efe2",
     colorMutedForeground: "#a39a8f",
-    colorInput: "#0b0908",
+    colorInput: "#101415",
     colorInputForeground: "#f8efe2",
     colorNeutral: "#f8efe2",
     colorBorder: "rgba(255,255,255,0.1)",
@@ -110,7 +111,7 @@ const structuredData = {
       name: "KALKI",
       alternateName: ["GetKalki", "KALKI for Windows"],
       url: `${SITE.url}/`,
-      inLanguage: "en",
+      inLanguage: ["en","hi","de","es","fr","nl","ja"],
       publisher: { "@id": `${SITE.url}/#org` },
     },
     {
@@ -176,8 +177,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div id="main" className="flex flex-1 flex-col">
             {children}
           </div>
-          <footer className="border-t border-[var(--hairline)] bg-[#0a0807] px-6 pb-10 pt-16 text-[13px] text-neutral-400">
-            <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+          <footer className="colophon">
+            <div className="dk-width grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
               <div>
                 <Link href="/" className="flex items-center gap-2.5"><Logo /><span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-200">KALKI</span></Link>
                 <p className="mt-3 max-w-xs leading-relaxed">
@@ -185,11 +186,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     <ChromeFooterText part="tagline" fallback={`${SITE.tagline}. Made in India for Windows 10 and 11.`} />
                   </Suspense>
                 </p>
-                <Link href="/download" className="group mt-5 inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-[12.5px] text-neutral-200 transition-colors hover:border-white/30 hover:text-white">
+                <LocalLink href="/download" className="group mt-5 inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-[12.5px] text-neutral-200 transition-colors hover:border-white/30 hover:text-white">
                   <Suspense fallback={`Download KALKI ${SITE.version}`}>
                     <ChromeFooterText part="downloadVersion" fallback={`Download KALKI ${SITE.version}`} version={SITE.version} />
                   </Suspense>
-                </Link>
+                </LocalLink>
                 {SOCIAL_LINKS.some((s) => Boolean(s.href)) && (
                   <div className="mt-5 flex flex-wrap items-center gap-2" aria-label="Social links">
                     {SOCIAL_LINKS.filter((s) => Boolean(s.href)).map((s) => (
@@ -227,11 +228,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                             </a>
                           )
                           : (
-                            <Link href={l.href} className="transition-colors hover:text-sun-soft">
+                            <LocalLink href={l.href} className="transition-colors hover:text-sun-soft">
                               <Suspense fallback={l.label}>
                                 <ChromeFooterLink href={l.href} label={l.label} />
                               </Suspense>
-                            </Link>
+                            </LocalLink>
                           )}
                       </li>
                     ))}
@@ -239,7 +240,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </nav>
               ))}
             </div>
-            <div className="mx-auto mt-12 flex max-w-6xl flex-col gap-4 border-t border-white/[0.05] pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="dk-width mt-12 flex flex-col gap-4 border-t border-white/[0.05] pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p>
                 © 2026 {LEGAL.brand} · {LEGAL.operator}.{" "}
                 <Suspense fallback="KALKI is an independent software product.">

@@ -15,17 +15,18 @@ export default clerkMiddleware((_auth, request) => {
   const queryLang = searchParams.get("lang");
   if (pathname !== "/" && !queryLang) return;
 
-  const isProd = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
-  const country = request.headers.get("x-vercel-ip-country") ?? (!isProd ? process.env.KALKI_DEV_COUNTRY : undefined);
+  // A public URL always serves its own language unless the visitor chose another.
+  const preference = request.cookies.get(LOCALE_COOKIE)?.value;
+  if (!queryLang && !preference) return;
   const purpose = `${request.headers.get("purpose") ?? ""} ${request.headers.get("sec-purpose") ?? ""}`.toLowerCase();
   const isPrefetch = request.headers.has("next-router-prefetch") || purpose.includes("prefetch");
 
   const decision = resolveVisitorLocale({
     pathname,
     queryLang,
-    cookieLocale: request.cookies.get(LOCALE_COOKIE)?.value,
-    acceptLanguage: request.headers.get("accept-language"),
-    country,
+    cookieLocale: preference,
+    acceptLanguage: null,
+    country: null,
     userAgent: request.headers.get("user-agent"),
     isPrefetch,
   });
@@ -44,7 +45,7 @@ export default clerkMiddleware((_auth, request) => {
       path: "/",
       maxAge: LOCALE_COOKIE_MAX_AGE,
       sameSite: "lax",
-      secure: isProd,
+      secure: process.env.NODE_ENV === "production" || process.env.VERCEL === "1",
     });
   }
   return res;

@@ -82,7 +82,7 @@ export default function HindiVoiceAssistantPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero
+      <Hero aside={<VoiceDemo/>}
         eyebrow="Voice Assistant for Windows"
         title={<>Speak in English, Hinglish <span className="kl-gradient-text">or Hindi.</span></>}
         intro="Hold a key, speak naturally, and let go. Everyday Windows controls run locally on your PC; deeper questions use KALKI Cloud with fast spoken replies."
@@ -92,13 +92,7 @@ export default function HindiVoiceAssistantPage() {
         <SecondaryLink href="/docs#commands">Command list</SecondaryLink>
       </Hero>
 
-      <Band eyebrow="How it works" title={<>Hold. <span className="kl-shine">Speak.</span> Done.</>} intro="Zero API key setup. Pick any key during Bolt's guided onboarding and start talking in under a minute.">
-        <div className="mx-auto max-w-2xl">
-          <VoiceDemo />
-        </div>
-      </Band>
-
-      <Band eyebrow="Capabilities" title="Built for real Indian & global Windows workflows.">
+      <Band eyebrow="Capabilities" title="Everyday commands in your language.">
         <FeatureGrid items={ITEMS} />
       </Band>
 

@@ -75,18 +75,18 @@ export default function DesktopPetsPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero
+      <Hero aside={<Crew/>}
         eyebrow="Desktop Companions"
         title={<>Desktop pets that <span className="kl-gradient-text">dance and dock.</span></>}
         intro="Bolt and the crew live right by your Windows taskbar, dock into the top notch, groove to whatever song is playing, and pair with 12 atmospheric scenes."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <StoreButton compact />
-        <SecondaryLink href="/pricing">Compare pets by plan</SecondaryLink>
+        <SecondaryLink href="/marketplace?kind=pet">Browse companions</SecondaryLink>
       </Hero>
 
-      <Band eyebrow="The crew" title={<>Six companions, <span className="kl-shine">ready to move.</span></>} intro="Animated directly from KALKI's desktop companion poses.">
-        <Crew />
+      <Band eyebrow="The crew" title={<>Six built-in companions, <span className="kl-shine">ready to move.</span></>} intro="Animated directly from KALKI's desktop companion poses.">
+
         <div className="mt-8">
           <PetRow />
         </div>

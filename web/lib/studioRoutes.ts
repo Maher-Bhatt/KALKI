@@ -19,3 +19,17 @@ export function marketDestination(locale: SiteLocale, params: URLSearchParams) {
   }
   return marketPath(locale) + (clean.size ? "?" + clean : "");
 }
+
+export const translatedSections = ["features", "pricing", "faq", "download", "marketplace"] as const;
+export type TranslatedSection = (typeof translatedSections)[number];
+export function sitePath(locale: SiteLocale, path: string) {
+  if (path === "/") return homePath(locale);
+  return translatedSections.some(section => path === "/" + section) && locale !== "en"
+    ? "/" + locale + path : path;
+}
+export function languagePath(path: string, locale: SiteLocale) {
+  const current = pageLocale(path);
+  const base = current === "en" ? path : path.slice(3);
+  return translatedSections.some(section => base === "/" + section)
+    ? sitePath(locale, base) : homePath(locale);
+}
