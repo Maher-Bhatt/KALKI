@@ -1,5 +1,6 @@
+import { Reel } from "../fx/Reel";
 import type { Metadata } from "next";
-import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { sectionAlternates, breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LOOKS, SCENES } from "@/lib/site";
 import { FeatureProofDemo } from "../FeatureProofDemo";
 import { JsonLd } from "../JsonLd";
@@ -8,8 +9,9 @@ import { Icon, PetRow, SceneCard, VoiceDemo } from "../SiteArt";
 import { Band, CtaBand, FeatureGrid, Hero, PrimaryLink, SecondaryLink } from "../SiteUI";
 
 export const metadata: Metadata = pageMetadata({
+  languages: sectionAlternates("features"),
   path: "/features",
-  title: "Features",
+  title: "Windows notch, voice commands and desktop pets",
   description: "Explore KALKI for Windows 10 & 11: hold-to-talk voice in 9 languages, top-screen notch, desktop pets, live scenes, Planner, screen time & Shield checks.",
 });
 
@@ -108,26 +110,26 @@ export default function FeaturesPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Features", path: "/features" }])} />
-      <Hero
+      <Hero aside={<Reel/>}
         eyebrow="Features"
-        title={<>Everything KALKI does <span className="kl-gradient-text">on your PC</span></>}
-        intro="Every feature here is in the current version for Windows 10 and 11. The whole app runs free on your PC; Pro and Ultra add more cloud AI and voice, pets and live scenes."
+        title={<>A closer look at <span className="kl-gradient-text">KALKI.</span></>}
+        intro="See the notch in action, try a voice command and meet the companions. Start free on Windows 10 or 11."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/pricing">Compare plans</SecondaryLink>
       </Hero>
-      <nav aria-label="Feature sections" className="sticky top-16 z-30 border-y border-[var(--hairline)] bg-[#0b0908]/80 backdrop-blur-md">
+      <nav aria-label="Feature sections" className="feature-jump sticky z-30 border-y border-[var(--hairline)] bg-[#0b0908]/80 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto px-6 py-3 [scrollbar-width:none]">
           {NAV.map((g) => (
-            <a key={g.id} href={`#${g.id}`} className="kl-press shrink-0 rounded-full border border-white/[0.08] px-3 py-1 text-[13px] text-neutral-400 hover:border-white/25 hover:text-white">{g.title}</a>
+            <a key={g.id} href={`#${g.id}`} className="kl-press shrink-0 rounded-full border border-white/[0.08] px-4 py-2 text-[15px] text-neutral-400 hover:border-white/25 hover:text-white">{g.title}</a>
           ))}
         </div>
       </nav>
       {GROUPS.map((g, gi) => (
         <div key={g.id}>
-          <Band id={g.id} eyebrow={g.title} title={g.intro} className="scroll-mt-28">
+          <Band id={g.id} title={g.title} intro={g.intro} className="scroll-mt-28">
             {g.visual && <div data-reveal="scale" className="mb-10">{g.visual === "voice" ? <div className="mx-auto max-w-2xl"><VoiceDemo /></div> : <NotchDemo />}</div>}
-            {g.id === "shield" && <div data-reveal="scale" className="mb-10"><FeatureProofDemo /></div>}
+            {g.id === "shield" && <div data-reveal="scale" className="mb-10 dk-feature-demo"><FeatureProofDemo /></div>}
             <FeatureGrid items={g.items} />
           </Band>
           {gi === 1 && (

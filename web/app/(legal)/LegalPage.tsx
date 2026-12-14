@@ -8,11 +8,13 @@ export function LegalPage({ title, intro, children }: { title: string; intro: st
   return (
     <main>
       <Hero eyebrow={`Policy · Last updated ${LEGAL.updated}`} title={title} intro={intro} />
-      <nav aria-label="Policies" className="mx-auto mb-8 flex w-full max-w-3xl flex-wrap gap-2 px-6">
+      <div className="dk-width guide">
+      <nav aria-label="Policies">
         {LEGAL_PAGES.map((p) => (
           <Link
             key={p.href}
             href={p.href}
+            aria-current={title === p.title ? "page" : undefined}
             className="kl-press rounded-full border border-white/[0.08] bg-white/[0.02] px-3 py-1 text-[13px] text-neutral-400 transition-colors hover:border-white/25 hover:text-white"
           >
             {p.title}
@@ -22,6 +24,7 @@ export function LegalPage({ title, intro, children }: { title: string; intro: st
       <Prose>
         <div className="legal-body space-y-10">{children}</div>
       </Prose>
+      </div>
     </main>
   );
 }

@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { CHROME_COPY, LOCALIZED_PAGES, type ChromeLocale } from "@/lib/i18n-landing";
 import { studio } from "@/lib/i18n/studio";
 import { marketPath } from "@/lib/studioRoutes";
-import { MARKETPLACE_CATALOG } from "@/lib/marketplace";
+import { featured } from "./FeaturedScenes";
+import { install } from "@/lib/i18n/install";
+import { sitePath } from "@/lib/studioRoutes";
 import { faqJsonLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 import { LiveShaderArt } from "@/components/marketplace/LiveShaderScenes";
@@ -14,11 +16,6 @@ import { DeskPreview } from "./DeskPreview";
 import { Icon } from "./SiteArt";
 import { Faq } from "./SiteUI";
 import { Reel } from "./fx/Reel";
-
-const featured = ["monsoon-local", "salt-lake", "jellyfish-radio", "kite-festival"].map(id => {
-  const item = MARKETPLACE_CATALOG.find(item => item.id === id)!;
-  return { id, name: item.name, live: item.liveSpec! };
-});
 
 const tasks = [
   { icon: "calendar", title: "Plan a session", text: "Write down one task, set a reminder and start a focus timer." },
@@ -53,23 +50,30 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
       <JsonLd data={faqJsonLd(faq)} />
       <section className="dk-hero dk-width">
         <div>
-          <p className="dk-tag"><Icon name="windows"/> Windows 10 + 11</p>
+          <p className="dk-tag"><Icon name="windows"/> Windows 10 + 11 · x64</p>
           <h1>{t.title} <em>{t.accent}</em></h1>
           <p className="dk-intro">{t.intro}</p>
           <div className="dk-actions">
-            <TrackedLink href={SITE.storeUrl || "/download"} external={!!SITE.storeUrl} event={SITE.storeUrl ? "store_click" : "download_click"} className="dk-primary"><Icon name="download"/>{t.get}</TrackedLink>
+            <TrackedLink href={sitePath(locale,"/download")} event="download_click" className="dk-primary"><Icon name="download"/>{t.get}</TrackedLink>
             <a href="#notch" className="dk-try">{t.tryDemo} <span aria-hidden>↗</span></a>
           </div>
-          <p className="dk-note">{t.controls}</p>
+          <p className="dk-note">{install[locale].trust}</p>
         </div>
         <DeskPreview t={t} scenes={featured}/>
       </section>
+      <nav className="proof dk-width" aria-label="KALKI">
+        {SITE.storeUrl && <TrackedLink href={SITE.storeUrl} event="store_click" external><Icon name="windows"/>Microsoft Store ↗</TrackedLink>}
+        <Link href="/changelog"><Icon name="clock"/>KALKI {SITE.version} · {install[locale].release}</Link>
+        <Link href="/privacy"><Icon name="shield"/>{CHROME_COPY[locale].footer.links["/privacy"] || "Privacy"}</Link>
+        <Link href="/support"><Icon name="user"/>{nav.support}</Link>
+      </nav>
       <section className="dk-rail" id="features">
         <div className="dk-width dk-row"><span className="dk-tag">01 / {nav.features}</span><h2>{t.features}</h2></div>
         <div className="dk-features dk-width">
           <div><Reel copy={c?.reelCopy}/><p className="mt-3 text-sm text-neutral-400">{t.video} · Windows</p></div>
           <div className="dk-tools">
             {features.map(f => <div key={f.icon}><Icon name={f.icon} className="size-5"/><div><h3>{f.title}</h3><p>{f.text}</p></div></div>)}
+            <Link className="dk-try" href={sitePath(locale,"/features")}>{nav.features} →</Link>
           </div>
         </div>
       </section>
@@ -90,10 +94,10 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
       <section className="dk-rail" id="pricing">
         <div className="dk-width">
           <h2>{nav.pricing}</h2>
-          <Suspense fallback={<HomePricingGrid copy={pricingCopy} currency={locale === "hi" ? "INR" : "USD"}/>}>
-            <GeoHomePricingGrid copy={pricingCopy}/>
+          <Suspense fallback={<HomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy} currency={locale === "hi" ? "INR" : "USD"}/>}>
+            <GeoHomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy}/>
           </Suspense>
-          <div className="dk-faq"><h2>{t.faq}</h2><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
+          <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
         </div>
       </section>
     </main>

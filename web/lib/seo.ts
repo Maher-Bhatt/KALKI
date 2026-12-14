@@ -45,26 +45,16 @@ export const LANGUAGE_ALTERNATES: Record<string, string> = {
   "x-default": "/",
 };
 
-/** Extended hreflang map including regional locales (en-IN, en-US, en-GB, hi-IN, es-419, etc.). */
-export const REGIONAL_ALTERNATES: Record<string, string> = {
-  ...LANGUAGE_ALTERNATES,
-  "en-IN": "/",
-  "en-US": "/",
-  "en-GB": "/",
-  "hi-IN": "/hi",
-  "es-ES": "/es",
-  "es-419": "/es",
-  "de-DE": "/de",
-  "fr-FR": "/fr",
-  "ja-JP": "/ja",
-  "nl-NL": "/nl",
-};
+// Use a language code once per translation, with English as the unmatched fallback.
+export const REGIONAL_ALTERNATES = LANGUAGE_ALTERNATES;
+export function sectionAlternates(section: string) {
+  return Object.fromEntries(Object.entries(LANGUAGE_ALTERNATES).map(([language, prefix]) =>
+    [language, (prefix === "/" ? "" : prefix) + "/" + section],
+  ));
+}
+export const MARKET_ALTERNATES = sectionAlternates("marketplace");
 
-export const MARKET_ALTERNATES = Object.fromEntries(
-  Object.entries(REGIONAL_ALTERNATES).map(([code, path]) => [code, (path === "/" ? "" : path) + "/marketplace"]),
-);
-
-const ALL_OG_LOCALES = ["en_US", "en_GB", "en_IN", "hi_IN", "es_ES", "de_DE", "fr_FR", "ja_JP", "nl_NL"] as const;
+const ALL_OG_LOCALES = ["en_US", "hi_IN", "es_ES", "de_DE", "fr_FR", "ja_JP", "nl_NL"] as const;
 
 export function pageMetadata({
   path,
@@ -81,10 +71,10 @@ export function pageMetadata({
   locale?: string;
   languages?: Record<string, string>;
 }): Metadata {
-  const fullTitle = path === "/" ? title : `${title} · KALKI for Windows`;
+  const fullTitle = /kalki/i.test(title) ? title : `${title} · KALKI for Windows`;
   const url = path === "/" ? SITE.url : `${SITE.url}${path}`;
   return {
-    title: path === "/" ? { absolute: title } : title,
+    title: { absolute: fullTitle },
     description,
     keywords: locale === "en_US" ? [...CORE_KEYWORDS, ...keywords] : [...keywords, ...CORE_KEYWORDS],
     alternates: {
@@ -98,7 +88,7 @@ export function pageMetadata({
       title: fullTitle,
       description,
       locale,
-      alternateLocale: ALL_OG_LOCALES.filter((l) => l !== locale),
+      ...(languages ? { alternateLocale: ALL_OG_LOCALES.filter((l) => l !== locale) } : {}),
       ...(path === "/" ? {} : { images: [OG_IMAGE] }),
     },
     twitter: {

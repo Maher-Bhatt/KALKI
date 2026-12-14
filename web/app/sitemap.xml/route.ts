@@ -1,30 +1,9 @@
-import { REGIONAL_ALTERNATES, MARKET_ALTERNATES } from "@/lib/seo";
+import { LANGUAGE_ALTERNATES, sectionAlternates } from "@/lib/seo";
 import { PUBLIC_PAGES, SITE } from "@/lib/site";
 
-const PRIORITY: Record<string, string> = {
-  "/": "1.0",
-  "/hi": "0.9",
-  "/es": "0.9",
-  "/de": "0.9",
-  "/fr": "0.9",
-  "/ja": "0.9",
-  "/nl": "0.9",
-  "/download": "0.95",
-  "/features": "0.9",
-  "/pricing": "0.9",
-  "/windows-notch": "0.85",
-  "/ai-voice-assistant": "0.9",
-  "/hindi-voice-assistant": "0.85",
-  "/desktop-pets": "0.85",
-  "/docs": "0.8",
-  "/faq": "0.8",
-  "/changelog": "0.7",
-  "/about": "0.6",
-  "/support": "0.6",
-};
+import { translatedSections } from "@/lib/studioRoutes";
 
-const LAST_MODIFIED = "2026-12-13T00:00:00.000Z";
-const MULTILINGUAL = new Set(["/", "/hi", "/es", "/de", "/fr", "/ja", "/nl"]);
+const MULTILINGUAL = new Set(Object.values(LANGUAGE_ALTERNATES));
 
 function esc(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -40,10 +19,10 @@ export function GET() {
     .join("\n");
 
   const urls = PUBLIC_PAGES.map((path) => {
-    const freq = path === "/" || path === "/changelog" || path === "/download" ? "weekly" : "monthly";
-    const pri = PRIORITY[path] ?? "0.3";
-    const alts = path.endsWith("/marketplace") ? "\n" + alternateLines(MARKET_ALTERNATES) : MULTILINGUAL.has(path) ? `\n${alternateLines(REGIONAL_ALTERNATES)}` : "";
-    return `  <url>\n    <loc>${esc(fullUrl(path))}</loc>${alts}\n    <lastmod>${LAST_MODIFIED}</lastmod>\n    <changefreq>${freq}</changefreq>\n    <priority>${pri}</priority>\n  </url>`;
+    const section = translatedSections.find(name => path.endsWith("/" + name));
+    const languages = section ? sectionAlternates(section) : MULTILINGUAL.has(path) ? LANGUAGE_ALTERNATES : null;
+    const alts = languages ? "\n" + alternateLines(languages) : "";
+    return `  <url>\n    <loc>${esc(fullUrl(path))}</loc>${alts}\n  </url>`;
   }).join("\n");
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`;

@@ -22,7 +22,7 @@ export async function AdminGate({ children }: { children: (admin: { email: strin
   if (check.reason === "unauthenticated") {
     return (
       <Notice eyebrow="Admin" title="Sign in to open the admin console">
-        <SignInButton>
+        <SignInButton forceRedirectUrl="/admin">
           <button type="button" className="mt-5 rounded-xl bg-[#efe3cf] px-5 py-2.5 text-sm font-semibold text-[#141210] hover:bg-white">
             Sign in
           </button>

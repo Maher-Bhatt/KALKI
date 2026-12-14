@@ -1,3 +1,6 @@
+import { DeskPreview } from "../DeskPreview";
+import { featured } from "../FeaturedScenes";
+import { studio } from "@/lib/i18n/studio";
 import type { Metadata } from "next";
 import { ThemesGallery } from "@/components/themes/ThemesGallery";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
@@ -12,11 +15,11 @@ export const metadata: Metadata = pageMetadata({
 
 export default function ThemesPage() {
   return (
-    <>
+    <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Themes", path: "/themes" }])} />
-      <Hero
-        eyebrow="Appearance · 15 curated packs"
-        title="Themes designed for real desktop focus"
+      <Hero aside={<DeskPreview t={studio.en} scenes={[...featured].reverse()}/>}
+        eyebrow="Appearance · 15 free palettes"
+        title="Pick your palette."
         intro="All 15 palettes are included for free. Choose a light or dark look for your windows and notch."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
@@ -36,6 +39,6 @@ export default function ThemesPage() {
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/features">Explore features</SecondaryLink>
       </CtaBand>
-    </>
+    </main>
   );
 }

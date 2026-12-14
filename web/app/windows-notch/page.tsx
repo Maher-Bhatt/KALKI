@@ -1,3 +1,6 @@
+import { DeskPreview } from "../DeskPreview";
+import { featured } from "../FeaturedScenes";
+import { studio } from "@/lib/i18n/studio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
@@ -83,9 +86,9 @@ export default function WindowsNotchPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero
+      <Hero aside={<DeskPreview t={studio.en} scenes={featured}/>}
         eyebrow="Windows Notch"
-        title={<>A Dynamic Island built for <span className="kl-gradient-text">Windows.</span></>}
+        title={<>One notch for <span className="kl-gradient-text">Windows.</span></>}
         intro="Hover the compact pill at the top of your screen for music, synced lyrics, timers, quick toggles, clipboard history, and a drag-and-drop file shelf — styled in your KALKI palette."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>

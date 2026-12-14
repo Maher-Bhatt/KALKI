@@ -93,9 +93,9 @@ export default function AiVoiceAssistantPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero
+      <Hero aside={<VoiceDemo/>}
         eyebrow="Global Voice Assistant · Windows 10 & 11"
-        title={<>An AI voice assistant built for <span className="kl-gradient-text">Windows.</span></>}
+        title={<>Voice control for <span className="kl-gradient-text">Windows.</span></>}
         intro="Hold a key, speak naturally, and let go. Instant offline PC commands meet fast cloud answers across English, Spanish, French, German, Japanese, Dutch, and Hindi."
       >
         <StoreButton />
@@ -103,13 +103,7 @@ export default function AiVoiceAssistantPage() {
         <SecondaryLink href="/docs#commands">Voice commands</SecondaryLink>
       </Hero>
 
-      <Band eyebrow="In action" title={<>Hold. <span className="kl-shine">Ask.</span> Done.</>} intro="Zero API key setup. Signed and updated automatically through the Microsoft Store.">
-        <div className="mx-auto max-w-2xl">
-          <VoiceDemo />
-        </div>
-      </Band>
-
-      <Band eyebrow="Why Windows users switch" title="Local speed with global cloud intelligence.">
+      <Band eyebrow="Voice commands" title="What runs on your PC?">
         <FeatureGrid items={ITEMS} />
       </Band>
 

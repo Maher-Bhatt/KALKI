@@ -10,7 +10,7 @@ export const SITE = {
   url: "https://www.getkalki.xyz",
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
-    "Hold-to-talk AI assistant for Windows 10 & 11: top-screen music notch, 9-language voice control, desktop pets, live scenes & Shield security. Free.",
+    "Download KALKI for Windows 10 and 11. Control music, start focus timers and open apps by voice. Try the notch, live themes and desktop companions for free.",
   version: "2.4.4",
   downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
@@ -96,6 +96,10 @@ export const FOOTER = [
 export const PUBLIC_PAGES = [
   "/", "/hi", "/es", "/de", "/fr", "/ja", "/nl",
   "/features", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
+  "/hi/features", "/es/features", "/de/features", "/fr/features", "/ja/features", "/nl/features",
+  "/hi/pricing", "/es/pricing", "/de/pricing", "/fr/pricing", "/ja/pricing", "/nl/pricing",
+  "/hi/faq", "/es/faq", "/de/faq", "/fr/faq", "/ja/faq", "/nl/faq",
+  "/hi/download", "/es/download", "/de/download", "/fr/download", "/ja/download", "/nl/download",
   "/hi/marketplace", "/es/marketplace", "/de/marketplace", "/fr/marketplace", "/ja/marketplace", "/nl/marketplace",
   "/themes", "/marketplace", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",

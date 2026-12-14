@@ -17,7 +17,7 @@ export function SignInPrompt({ what }: { what: string }) {
 
 export function PageTitle({ title, sub }: { title: string; sub?: string }) {
   return (
-    <header className="mb-8">
+    <header className="account-heading">
       <h1 className="kl-display text-[36px] text-white sm:text-[46px]">{title}</h1>
       {sub && <p className="mt-1.5 text-sm text-neutral-400">{sub}</p>}
     </header>

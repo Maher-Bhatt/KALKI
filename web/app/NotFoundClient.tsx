@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import type { ChromeLocale } from "@/lib/i18n/types";
+import { sitePath } from "@/lib/studioRoutes";
 import { TRANSLATED_LOCALES } from "@/lib/localeDetect";
 import { Arrow } from "./SiteUI";
 
@@ -132,14 +133,14 @@ export function NotFoundClient() {
 
   return (
     <main lang={locale} className="kl-glow relative flex flex-1 items-center overflow-x-clip px-6 py-20">
-      <div className="mx-auto grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1.2fr_0.8fr]">
+      <div className="dk-width grid items-center gap-10 lg:grid-cols-[1.2fr_0.8fr]">
         <div>
           <p className="kl-mono-label text-sun">{t.eyebrow}</p>
           <p className="kl-display mt-3 text-[88px] leading-none text-white sm:text-[136px]">
             4<span className="kl-shine">0</span>4
           </p>
           <h1 className="kl-display mt-4 text-[34px] text-white sm:text-[52px]">{t.title}</h1>
-          <p className="mt-4 max-w-xl text-pretty text-[16px] leading-relaxed text-neutral-300">{t.intro}</p>
+          <p className="mt-4 max-w-xl text-pretty text-[19px] leading-relaxed text-neutral-300">{t.intro}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               href={t.homeHref}
@@ -149,17 +150,17 @@ export function NotFoundClient() {
               <Arrow />
             </Link>
             <Link
-              href="/download"
+              href={sitePath(locale,"/download")}
               className="kl-press inline-flex items-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-neutral-100 hover:border-white/30 hover:bg-white/[0.07]"
             >
               {t.downloadLabel}
             </Link>
           </div>
           <nav aria-label="Helpful links" className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-neutral-300">
-            <Link href="/features" className="hover:text-sun-soft hover:underline">
+            <Link href={sitePath(locale,"/features")} className="hover:text-sun-soft hover:underline">
               {t.featuresLabel}
             </Link>
-            <Link href="/pricing" className="hover:text-sun-soft hover:underline">
+            <Link href={sitePath(locale,"/pricing")} className="hover:text-sun-soft hover:underline">
               {t.pricingLabel}
             </Link>
             <Link href="/support" className="hover:text-sun-soft hover:underline">

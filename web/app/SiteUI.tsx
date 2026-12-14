@@ -17,16 +17,15 @@ export function Eyebrow({ children, className = "" }: { children: ReactNode; cla
 
 export function Hero({ eyebrow, title, intro, children, aside, center = false }: { eyebrow?: ReactNode; title: ReactNode; intro?: ReactNode; children?: ReactNode; aside?: ReactNode; center?: boolean }) {
   return (
-    <section className="kl-glow relative overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgb(255_236_210/0.035)_1px,transparent_1px),linear-gradient(90deg,rgb(255_236_210/0.035)_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:radial-gradient(ellipse_at_50%_0%,#000_20%,transparent_70%)]" aria-hidden="true" />
-      <div className={`mx-auto grid w-full max-w-6xl gap-12 px-6 pb-14 pt-16 sm:pt-24 ${aside ? "lg:grid-cols-[1.05fr_1fr] lg:items-center" : ""} ${center ? "text-center" : ""}`}>
-        <div className={center ? "mx-auto max-w-3xl" : ""}>
+    <section className="page-lead">
+      <div className={`dk-width lead-grid${aside ? " lead-split" : ""}${center ? " lead-centered" : ""}`}>
+        <div className="lead-text">
           {eyebrow && <div className="kl-rise" style={stagger(0)}>{typeof eyebrow === "string" ? <Eyebrow>{eyebrow}</Eyebrow> : eyebrow}</div>}
-          <h1 className="kl-rise kl-display mt-5 max-w-4xl text-balance text-[48px] text-white sm:text-[76px]" style={stagger(1)}>{title}</h1>
-          {intro && <p className={`kl-rise mt-5 max-w-2xl text-pretty text-[17px] leading-relaxed text-neutral-400 ${center ? "mx-auto" : ""}`} style={stagger(2)}>{intro}</p>}
+          <h1 className="lead-title" style={stagger(1)}>{title}</h1>
+          {intro && <p className={`lead-description ${center ? "mx-auto" : ""}`} style={stagger(2)}>{intro}</p>}
           {children && <div className={`kl-rise mt-8 flex flex-wrap items-center gap-3 ${center ? "justify-center" : ""}`} style={stagger(3)}>{children}</div>}
         </div>
-        {aside && <div className="kl-rise" style={stagger(3)}>{aside}</div>}
+        {aside && <div className="lead-art" style={stagger(3)}>{aside}</div>}
       </div>
     </section>
   );
@@ -45,8 +44,8 @@ export function SectionMark({ index, children, center = false }: { index?: numbe
 
 export function Band({ id, index, eyebrow, title, intro, children, className = "", center = false }: { id?: string; index?: number; eyebrow?: string; title?: ReactNode; intro?: ReactNode; children: ReactNode; className?: string; center?: boolean }) {
   return (
-    <section id={id} className={`relative border-t border-[var(--hairline)] ${className}`}>
-      <div className="mx-auto w-full max-w-6xl px-6 py-14 sm:py-20">
+    <section id={id} className={`page-band relative border-t border-[var(--hairline)] ${className}`}>
+      <div className="dk-width py-14 sm:py-20">
         {(eyebrow || title || intro) && (
           <div data-reveal className={center ? "mx-auto max-w-3xl text-center" : "max-w-3xl"}>
             {eyebrow && <SectionMark index={index} center={center}>{eyebrow}</SectionMark>}
@@ -68,15 +67,15 @@ export function FeatureGrid({ items }: { items: { title: string; text: ReactNode
         <div key={f.title} data-reveal style={stagger(i)} className="kl-card kl-spot kl-lift rounded-2xl p-6">
           {f.icon && <div className="mb-4 grid size-9 place-items-center rounded-xl bg-sun/10 text-sun">{f.icon}</div>}
           <dt className="font-medium text-neutral-100">{f.title}</dt>
-          <dd className="mt-2 text-[14.5px] leading-relaxed text-neutral-400">{f.text}</dd>
+          <dd className="mt-2 text-[17px] leading-relaxed text-neutral-400">{f.text}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-const PRIMARY = "kl-press kl-btn-primary kl-magnetic group inline-flex items-center gap-2 rounded-xl bg-sun px-5 py-2.5 text-sm font-semibold text-[#1a0f04] shadow-[0_10px_30px_-8px_rgba(240,162,79,0.55),inset_0_1px_0_rgba(255,255,255,0.35)]";
-const SECONDARY = "kl-press inline-flex items-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-neutral-100 hover:border-white/30 hover:bg-white/[0.07]";
+const PRIMARY = "dk-primary group";
+const SECONDARY = "outline-link";
 
 export function Arrow() {
   return (
@@ -127,7 +126,7 @@ export function Faq({ items }: { items: { q: string; a: ReactNode }[] }) {
             {f.q}
             <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border border-white/10 text-neutral-400 transition-transform duration-300 group-open:rotate-45">+</span>
           </summary>
-          <div className="mt-3 max-w-3xl text-[14.5px] leading-relaxed text-neutral-400">{f.a}</div>
+          <div className="mt-3 max-w-3xl text-[17px] leading-relaxed text-neutral-400">{f.a}</div>
         </details>
       ))}
     </div>
@@ -135,7 +134,7 @@ export function Faq({ items }: { items: { q: string; a: ReactNode }[] }) {
 }
 
 export function Prose({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-3xl space-y-5 px-6 pb-20 text-[15.5px] leading-relaxed text-neutral-300 [&_h2]:mt-12 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-white [&_a]:text-sun-soft [&_a:hover]:underline [&_li]:ml-5 [&_li]:list-disc [&_code]:rounded [&_code]:bg-white/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-[13.5px]">{children}</div>;
+  return <div className="reading space-y-5 pb-20 text-[18px] leading-relaxed text-neutral-300 [&_h2]:mt-12 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-white [&_a]:text-sun-soft [&_a:hover]:underline [&_li]:ml-5 [&_li]:list-disc [&_code]:rounded [&_code]:bg-white/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-[13.5px]">{children}</div>;
 }
 
 /** A closing call to action over one of the app's scenes. */

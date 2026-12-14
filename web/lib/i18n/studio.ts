@@ -2,9 +2,9 @@ import type { SiteLocale } from "../localeDetect.ts";
 
 export const studio = {
   en: {
-    title: "Windows,",
-    accent: "from the top.",
-    intro: "Change the track, set a focus timer or turn down the volume. KALKI keeps those controls in a little notch above your work.",
+    title: "Your Windows",
+    accent: "sidekick.",
+    intro: "Control music, start a focus timer or open an app by voice. KALKI lives in a notch at the top of your screen, right where you need it.",
     get: "Get KALKI free",
     tryDemo: "Try the notch",
     demo: "Interactive preview",
@@ -116,7 +116,7 @@ export const studio = {
     choose: "संग्रह देखें",
   },
   es: {
-    title: "Windows,",
+    title: "Your Windows",
     accent: "desde arriba.",
     intro: "Cambia de canción, activa el temporizador o ajusta el volumen desde la muesca superior sin salir de la ventana en la que trabajas.",
     get: "Descarga KALKI gratis",
@@ -173,7 +173,7 @@ export const studio = {
     choose: "Explorar la colección",
   },
   de: {
-    title: "Windows,",
+    title: "Your Windows",
     accent: "oben im Blick.",
     intro: "Steuere Musik, Fokuszeit und Lautstärke über die kleine Leiste am oberen Bildschirmrand. Dein Arbeitsfenster bleibt offen.",
     get: "KALKI kostenlos holen",
@@ -230,7 +230,7 @@ export const studio = {
     choose: "Sammlung entdecken",
   },
   fr: {
-    title: "Windows,",
+    title: "Your Windows",
     accent: "tout en haut.",
     intro: "Changez de morceau, lancez un minuteur ou réglez le volume depuis la petite encoche en haut de l’écran, sans quitter votre fenêtre.",
     get: "Obtenir KALKI gratuitement",
@@ -344,7 +344,7 @@ export const studio = {
     choose: "コレクションを見る",
   },
   nl: {
-    title: "Windows,",
+    title: "Your Windows",
     accent: "bovenaan.",
     intro: "Wissel van nummer, start een focussessie of pas het volume aan in de kleine inkeping bovenaan. Je huidige venster blijft open.",
     get: "Download KALKI gratis",

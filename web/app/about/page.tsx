@@ -15,7 +15,7 @@ export default function AboutPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "About", path: "/about" }])} />
-      <Hero eyebrow="About" title="An assistant that belongs on your PC" />
+      <Hero eyebrow="About" title="Built in Gujarat for Windows users everywhere." intro="KALKI is an independent desktop app. Here’s who makes it and how it handles your everyday commands." />
       <Prose>
         <p>
           KALKI started from a simple idea: the computer you sit at all day should be able to do the small things for you
@@ -35,7 +35,7 @@ export default function AboutPage() {
         <ul>
           <li>Local first: if it can run on your PC, it does.</li>
           <li>Nothing hidden: every screen capture and action is listed in the app, and you can delete what KALKI remembers.</li>
-          <li>Fair plans: everything on your PC is free; paid plans only raise cloud limits.</li>
+          <li>The free plan includes offline commands and the notch. Paid plans expand voice and AI limits and add more companions and scenes. Some marketplace packs are sold separately.</li>
         </ul>
         <p>Questions or ideas? <Link href="/support">Get in touch</Link>.</p>
       </Prose>

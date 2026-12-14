@@ -20,9 +20,9 @@ async function Overview() {
   if (!a) return <SignInPrompt what="your account" />;
   const [founder, ownership] = await Promise.all([
     getFounderMember(a.userId),
-    readUserMarketplaceOwnership(a.userId).catch(() => ({ expandedIds: [] as string[], activeIds: [] as string[], revokedIds: [] as string[], records: [] })),
+    readUserMarketplaceOwnership(a.userId).catch(() => null),
   ]);
-  const ownedItems = ownership.expandedIds
+  const ownedItems = (ownership?.expandedIds ?? [])
     .map((id) => marketplaceItemById(id))
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
   return (
@@ -57,10 +57,10 @@ async function Overview() {
       <section aria-label="Marketplace library" className="mt-6 rounded-3xl border border-white/[0.08] bg-white/[0.02] p-6 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun">Marketplace Library</p>
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun">My collection</p>
             <p className="mt-1 text-sm text-neutral-300">
-              {ownedItems.length > 0
-                ? `${ownedItems.length} unlocked ${ownedItems.length === 1 ? "pack" : "packs"} attached permanently to your account.`
+              {!ownership ? "Your collection is temporarily unavailable. Open the marketplace to retry." : ownedItems.length > 0
+                ? `${ownedItems.length} unlocked ${ownedItems.length === 1 ? "pack" : "packs"} in your collection.`
                 : "Claim free starter themes & pets or unlock collector packs in KALKI Marketplace."}
             </p>
           </div>

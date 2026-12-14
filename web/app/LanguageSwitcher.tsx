@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { pageLocale, marketPath, marketDestination } from "@/lib/studioRoutes";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { pageLocale, marketPath, marketDestination, languagePath, sitePath } from "@/lib/studioRoutes";
 import { CHROME_COPY, LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, type SiteLocale } from "@/lib/localeDetect";
 
@@ -43,7 +43,7 @@ export function LanguageLink({
   const isMarket = path === marketPath(pageLocale(path));
   return (
     <Link
-      href={isMarket ? marketPath(code) : href}
+      href={path ? languagePath(path, code) : href}
       hrefLang={code}
       lang={code}
       prefetch={false}
@@ -113,7 +113,7 @@ export function LanguageSwitcher() {
                 href={l.href}
                 code={l.code}
                 onSelect={() => setOpen(false)}
-                className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs transition-colors ${
+                className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors ${
                   isCurrent
                     ? "bg-sun/10 text-sun-soft"
                     : "text-neutral-300 hover:bg-white/[0.05] hover:text-white"
@@ -128,4 +128,13 @@ export function LanguageSwitcher() {
       )}
     </div>
   );
+}
+
+type LocalLinkProps = {href:string; children:ReactNode; className?:string};
+export function LocalLink(props: LocalLinkProps) {
+  return <Suspense fallback={<Link {...props}/>}><RoutedLink {...props}/></Suspense>;
+}
+function RoutedLink({href, children, className}: LocalLinkProps) {
+  const locale = pageLocale(usePathname());
+  return <Link href={sitePath(locale, href)} className={className}>{children}</Link>;
 }

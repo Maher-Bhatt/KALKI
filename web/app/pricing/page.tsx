@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { DEFAULT_LIMITS } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
-import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { sectionAlternates, breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LOOKS, SCENES } from "@/lib/site";
 import { JsonLd } from "../JsonLd";
 import { FunnelView } from "../FunnelBeacon";
@@ -12,6 +12,7 @@ import { Band, CtaBand, Faq, Hero, PrimaryLink, SecondaryLink, stagger } from ".
 import { UpgradeClient } from "../upgrade/UpgradeClient";
 
 export const metadata: Metadata = pageMetadata({
+  languages: sectionAlternates("pricing"),
   path: "/pricing",
   title: "Pricing: Free, Pro and Ultra",
   description: "KALKI for Windows is free on your PC. Upgrade to Pro ($6.99/mo, ₹299 in India) or Ultra ($24.99/mo, ₹799) for higher cloud limits, pets, and scenes.",

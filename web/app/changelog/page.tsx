@@ -117,10 +117,12 @@ export default function ChangelogPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Changelog", path: "/changelog" }])} />
-      <Hero eyebrow="Changelog" title="What's new in KALKI" />
-      <div className="mx-auto w-full max-w-3xl px-6 pb-20">
+      <Hero eyebrow="Changelog" title="What’s new in KALKI" intro="Find the latest Windows fixes and see what changed in earlier versions.">
+        <a className="dk-primary" href="/download">Get KALKI {RELEASES[0].version} ↓</a>
+      </Hero>
+      <div className="dk-width release-list">
         {RELEASES.map((r) => (
-          <section key={r.version} className="border-t border-white/[0.08] py-10">
+          <section id={"v"+r.version} key={r.version} className="border-t border-white/[0.08] py-10">
             <h2 className="text-xl font-semibold text-white">KALKI {r.version}</h2>
             <p className="mt-1 text-sm text-neutral-500">{r.date}</p>
             <ul className="mt-5 list-disc space-y-2.5 pl-5 text-[15px] leading-relaxed text-neutral-300 marker:text-neutral-600">

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal";
-import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
+import { sectionAlternates, breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
 import { JsonLd } from "../JsonLd";
 import { Band, Faq, Hero } from "../SiteUI";
 
 export const metadata: Metadata = pageMetadata({
+  languages: sectionAlternates("faq"),
   path: "/faq",
-  title: "FAQ",
+  title: "FAQs on setup, privacy and plans",
   description: "Answers about the KALKI desktop assistant for Windows: what it does, privacy, plans, payments, cancelling and troubleshooting.",
 });
 
@@ -80,8 +81,11 @@ export default function FaqPage() {
     <main>
       <JsonLd data={[breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "FAQ", path: "/faq" }]), faqJsonLd(FAQ_SCHEMA)]} />
       <Hero eyebrow="FAQ" title="Frequently asked questions" intro={<>Can&apos;t find it here? <L href="/support">Contact support</L>.</>} />
-      {SECTIONS.map((s) => (
-        <Band key={s.title} title={s.title}>
+      <nav aria-label="Topics" className="dk-width question-links">
+        {SECTIONS.map((s,i)=><a key={s.title} href={"#topic-"+i}>{s.title}</a>)}
+      </nav>
+      {SECTIONS.map((s,i) => (
+        <Band id={"topic-"+i} key={s.title} title={s.title}>
           <Faq items={s.items} />
         </Band>
       ))}
