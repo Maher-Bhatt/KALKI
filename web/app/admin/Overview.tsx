@@ -1,3 +1,4 @@
+import { maskContact } from "@/lib/adminPolicy";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { AdminMetrics } from "@/lib/adminMetrics";
@@ -12,14 +13,15 @@ import { IndexNowButton } from "./IndexNowButton";
 /** The admin overview: four hero numbers, the conversion ring, then the charts and latest rows. */
 export function Overview({ m }: { m: AdminMetrics }) {
   const t = m.totals;
+  const show = m.available;
   const vals = (p: { value: number }[]) => p.map((x) => x.value);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="kl-display text-[30px] text-white">Overview</h1>
+        <h1 className="text-3xl font-medium tracking-tight text-white">Overview</h1>
         <div className="flex flex-wrap items-center gap-3">
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
-            Updated {new Date(m.generatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · reload for fresh numbers
+            Updated {new Date(m.generatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
           </p>
           <IndexNowButton configured={m.indexNowConfigured} />
         </div>
@@ -32,65 +34,65 @@ export function Overview({ m }: { m: AdminMetrics }) {
       )}
 
       <section aria-label="Key numbers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Hero i={0} label="Users" value={t.users} note={`${t.newUsers7} new this week · ${t.newUsers30} in 30 days`} spark={vals(m.usersTotalByDay)} accent={SERIES.gold} />
-        <Hero i={1} label="Active this week" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} spark={vals(m.activeByDay)} accent={SERIES.sage} />
-        <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra · paid invoices per month`} spark={vals(m.paymentsByMonth)} accent={SERIES.violet} />
-        <Hero i={3} label="Monthly recurring revenue" value={m.mrr.INR} kind="inr" note={m.mrr.USD ? `plus ${money(m.mrr.USD, "USD")}` : "Renewing plans; yearly counted as 1/12"} spark={vals(m.revenueByMonthINR)} accent={SERIES.coral} glow />
+        {show.users && <Hero i={0} label="Users" value={t.users} note={`${t.newUsers7} new this week · ${t.newUsers30} in 30 days`} spark={vals(m.usersTotalByDay)} accent={SERIES.gold} />}
+        {show.activity && <Hero i={1} label="Active this week" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} spark={vals(m.activeByDay)} accent={SERIES.sage} />}
+        {show.users && <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra`} spark={show.payments ? vals(m.paymentsByMonth) : undefined} accent={SERIES.violet} />}
+        {show.users && <Hero i={3} label="Monthly recurring revenue" value={m.mrr.INR} kind="inr" note={m.mrr.USD ? `plus ${money(m.mrr.USD, "USD")}` : "Renewing plans; yearly counted as 1/12"} spark={show.payments ? vals(m.revenueByMonthINR) : undefined} accent={SERIES.coral} glow />}
       </section>
 
       <section aria-label="More numbers" className="grid gap-3 lg:grid-cols-[1.2fr_2fr]">
-        <div className="kl-panel rounded-2xl p-5">
+        {show.users && <div className="kl-panel rounded-2xl p-5">
           <Ring pct={t.conversionPct} label="Free to paid" note={`${t.paid.toLocaleString("en-IN")} of ${t.users.toLocaleString("en-IN")} accounts pay for Pro or Ultra. Gifted plans are not counted.`} />
-        </div>
+        </div>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Mini label="Revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : "Paid invoices"} />
-          <Mini label="Revenue, all time" value={m.revenue.INR.allTime} kind="inr" note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : "Paid invoices"} />
-          <Mini label="Cancelling" value={t.cancelling} note="Plan on until the period ends" />
-          <Mini label="Lapsed" value={t.lapsed} note="Paid before, now on Free" />
+          {show.payments && <Mini label="Revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : "Paid invoices"} />}
+          {show.payments && <Mini label="Revenue, all time" value={m.revenue.INR.allTime} kind="inr" note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : "Paid invoices"} />}
+          {show.users && <Mini label="Cancelling" value={t.cancelling} note="Plan on until the period ends" />}
+          {show.users && <Mini label="Lapsed" value={t.lapsed} note="Paid before, now on Free" />}
         </div>
       </section>
 
-      <section aria-label="Growth" className="grid gap-4 lg:grid-cols-2">
+      {show.users && <section aria-label="Growth" className="grid gap-4 lg:grid-cols-2">
         <LineChart title="Total accounts (30 days)" points={m.usersTotalByDay} color="#f0a24f" />
         <ShareBar title="Accounts by plan" parts={[
           { label: "Pro", value: m.planMix.pro, color: SERIES.gold },
           { label: "Ultra", value: m.planMix.ultra, color: SERIES.violet },
           { label: "Free", value: m.planMix.free, color: SERIES.rest },
         ]} />
-      </section>
+      </section>}
 
       <section aria-label="Charts" className="grid gap-4 lg:grid-cols-2">
-        <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />
-        <BarChart title="Active users per day (30 days)" points={m.activeByDay} color={SERIES.sage} />
-        <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} color={SERIES.violet} />
-        <BarChart title="Voice turns per day (30 days)" points={m.voiceByDay} color={SERIES.coral} />
-        <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />
-        <BarChart title="Site funnel actions per day (30 days)" points={m.funnel.byDay} color={SERIES.gold} />
+        {show.users && <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />}
+        {show.activity && <BarChart title="Active users per day (30 days)" points={m.activeByDay} color={SERIES.sage} />}
+        {show.activity && <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} color={SERIES.violet} />}
+        {show.activity && <BarChart title="Voice turns per day (30 days)" points={m.voiceByDay} color={SERIES.coral} />}
+        {show.payments && <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />}
+        {show.funnel && <BarChart title="Site funnel actions per day (30 days)" points={m.funnel.byDay} color={SERIES.gold} />}
       </section>
 
-      <section aria-label="Site conversion funnel" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {show.funnel && <section aria-label="Site conversion funnel" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Mini label="Landing views (30d)" value={m.funnel.totals.landing_view} note="Feature & search landing pages" />
         <Mini label="Download clicks (30d)" value={m.funnel.totals.download_click} note="Direct installer clicks on /download" />
         <Mini label="Store clicks (30d)" value={m.funnel.totals.store_click} note="Microsoft Store CTA clicks" />
-        <Mini label="Pricing → Checkout (30d)" value={m.funnel.totals.upgrade_start} note={`${m.funnel.totals.pricing_view.toLocaleString("en-IN")} pricing page views`} />
-      </section>
-      <section aria-label="Opt-in desktop activation" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Mini label="Checkout starts (30d)" value={m.funnel.totals.upgrade_start} note={`${m.funnel.totals.pricing_view.toLocaleString("en-IN")} pricing page views`} />
+      </section>}
+      {show.funnel && <section aria-label="Opt-in desktop activation" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Mini label="Desktop installs (30d)" value={m.funnel.desktopTotals.app_installed ?? 0} note="Packaged app observed after opt-in" />
         <Mini label="First launches (30d)" value={m.funnel.desktopTotals.first_launch ?? 0} note="Opt-in desktop launches" />
         <Mini label="First commands (30d)" value={m.funnel.desktopTotals.first_command_success ?? 0} note="Opt-in successful local commands" />
         <Mini label="Active desktop days (30d)" value={m.funnel.desktopTotals.daily_active ?? 0} note="Sum of anonymous daily counts" />
-      </section>
+      </section>}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Newest users" href="/admin/users" link="All users">
+        {show.users && <Panel title="Newest users" href="/admin/users" link="All users">
           <ul className="divide-y divide-white/[0.05]">
             {m.users.slice(0, 8).map((u) => (
               <li key={u.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                 <span className="flex min-w-0 items-center gap-3">
-                  <Avatar name={u.name || u.email || u.id} />
+                  <Avatar name={u.name && !u.name.includes("@") ? u.name : "Member"} />
                   <span className="min-w-0">
-                    <span className="block truncate text-neutral-200">{u.name || u.email || u.id}</span>
-                    <span className="block truncate text-xs text-neutral-500">{u.email}</span>
+                    <span className="block truncate text-neutral-200">{u.name && !u.name.includes("@") ? u.name : "Member"}</span>
+                    <span className="block truncate text-xs text-neutral-500">{maskContact(u.email)}</span>
                   </span>
                 </span>
                 <span className="shrink-0 text-right text-xs text-neutral-500">
@@ -101,15 +103,15 @@ export function Overview({ m }: { m: AdminMetrics }) {
             ))}
             {!m.users.length && <li className="py-3 text-sm text-neutral-500">No users yet.</li>}
           </ul>
-        </Panel>
-        <Panel title="Latest payments" href="/admin/payments" link="All payments">
+        </Panel>}
+        {show.payments && <Panel title="Latest payments" href="/admin/payments" link="All payments">
           <ul className="divide-y divide-white/[0.05]">
             {m.payments.slice(0, 8).map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                 <span className="flex min-w-0 items-center gap-3">
                   <span className={`size-2 shrink-0 rounded-full ${p.status === "paid" ? "bg-sage shadow-[0_0_8px_#8fcf9f]" : p.status === "failed" ? "bg-red-400" : "bg-neutral-500"}`} aria-hidden="true" />
                   <span className="min-w-0">
-                    <span className="block truncate text-neutral-200">{p.email || p.subscriptionId}</span>
+                    <span className="block truncate text-neutral-200">{maskContact(p.email)}</span>
                     <span className="block text-xs text-neutral-500">{p.paidAt ? longDate(p.paidAt) : p.status}</span>
                   </span>
                 </span>
@@ -118,7 +120,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
             ))}
             {!m.payments.length && <li className="py-3 text-sm text-neutral-500">No payments yet.</li>}
           </ul>
-        </Panel>
+        </Panel>}
       </div>
     </div>
   );

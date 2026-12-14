@@ -88,6 +88,15 @@ export interface QuarantineItem {
   encrypted?: boolean
 }
 
+export interface ShieldEventItem {
+  id: string
+  ts?: number
+  kind: string
+  title: string
+  message: string
+  severity: string
+}
+
 export interface AvStatus {
   ok?: boolean
   shields?: Partial<Record<ShieldKey, boolean>>
@@ -96,6 +105,7 @@ export interface AvStatus {
   quarantined_count?: number
   quarantined_items?: QuarantineItem[]
   last_scan?: LastScanSummary | null
+  shield_events?: ShieldEventItem[]
   engine_version?: string
   system_protected?: boolean
   protection_state?: 'protected' | 'disabled' | 'unavailable'

@@ -41,7 +41,7 @@ export const DE_CONTENT: LocalizedPageContent = {
   facts: [
     { n: 12, label: "Live-Szenen", note: "Von Campfire Night bis Deep Space. Campfire ist kostenlos." },
     { n: 6, label: "Desktop-Pets", note: "Bolt plus Katze, Hund, Fuchs, Hase und Panda. Alle tanzen." },
-    { n: 13, label: "Farbpaletten", note: "Notch und Hauptfenster passen sich deiner Auswahl an." },
+    { n: 15, label: "Farbpaletten", note: "Notch und Hauptfenster passen sich deiner Auswahl an." },
     { n: 12, label: "Notch-Kacheln", note: "Musik, Fokus, nächster Termin, Zwischenablage, PC-Werte & mehr." },
   ],
 
@@ -163,7 +163,7 @@ export const DE_CONTENT: LocalizedPageContent = {
   pricingTitleAccent: "Mehr",
   pricingTitleEnd: " bei Bedarf.",
   pricingIntro:
-    "Jeder Tarif bietet die volle App auf deinem PC. Pro und Ultra erhöhen dein tägliches Cloud-KI- & Sprach-Kontingent und schalten Pets, Paletten und Szenen frei. Jederzeit kündbar.",
+    "Jeder Tarif bietet die volle App auf deinem PC. Pro und Ultra erhöhen dein tägliches Cloud-KI- & Sprach-Kontingent und schalten Pets und Szenen frei. Jederzeit kündbar.",
   pricingCardCopy: {
     mostPopular: "Beliebteste Wahl",
     forever: "Gratis-Tarif",
@@ -172,9 +172,9 @@ export const DE_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "in Indien / Monat",
     comparePlans: "Tarife vergleichen",
     planLines: {
-      free: ["30 KI-Nachrichten · 15 Sprachzüge/Tag", "Bolt, Campfire Night & 3 Paletten"],
+      free: ["30 KI-Nachrichten · 15 Sprachzüge/Tag", "Bolt, Campfire Night & 15 Paletten"],
       pro: ["250 KI-Nachrichten · 100 Sprachzüge/Tag", "3 Pets, 5 Szenen & gehostete englische Stimme"],
-      ultra: ["800 KI-Nachrichten · 350 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 13 Paletten"],
+      ultra: ["800 KI-Nachrichten · 350 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 15 Paletten"],
     },
   },
 

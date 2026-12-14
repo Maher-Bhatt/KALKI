@@ -67,6 +67,13 @@ function MainApp() {
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [installedThemes, setInstalledThemes] = useState<import('@/lib/theme').CustomThemeManifest[]>([])
   const { plan, ownedMarketplaceIds } = usePlan()
+  const ownershipKey = JSON.stringify([plan,...ownedMarketplaceIds])
+  useEffect(()=>{
+    let current=true
+    void kalki().themes?.list().then(items=>{if(current)setInstalledThemes(items??[])})
+      .catch(()=>{if(current)setInstalledThemes([])})
+    return ()=>{current=false}
+  },[ownershipKey])
   // Mode, palette, custom packs and accent: re-applied when prefs, plan, or installed packs change.
   useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes, ownedMarketplaceIds) }, [prefs, plan, installedThemes, ownedMarketplaceIds])
   const [searchOpen, setSearchOpen] = useState(false)
@@ -107,7 +114,6 @@ function MainApp() {
     }
     void k.prefs.get().then(syncPrefs)
     const offPrefs = k.prefs.onChange(syncPrefs)
-    void k.themes?.list().then((items) => setInstalledThemes(items ?? []))
     const offThemes = k.themes?.onChanged((items) => setInstalledThemes(items ?? []))
     const offRoute = k.onRoute((route) => {
       const mapped = ROUTE_MAP[route]
@@ -128,6 +134,7 @@ function MainApp() {
     window.addEventListener('keydown', onKeyDown)
     return () => {
       offPrefs()
+      offThemes?.()
       offRoute()
       window.removeEventListener('keydown', onKeyDown)
     }

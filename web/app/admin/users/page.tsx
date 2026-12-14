@@ -11,6 +11,7 @@ export default function AdminUsersPage() {
       <AdminGate>
         {async () => {
           const m = await loadAdminMetrics();
+          if (!m.available.users) return <p role="status">The users report is unavailable. Try again later.</p>;
           const rows: UserRow[] = m.users.map((u) => ({
             id: u.id,
             email: u.email,
@@ -22,8 +23,8 @@ export default function AdminUsersPage() {
             createdAt: u.createdAt,
             lastSignInAt: u.lastSignInAt,
             lastActiveDay: u.lastActiveDay,
-            messages30: u.messages30,
-            voice30: u.voice30,
+            messages30: m.available.activity ? u.messages30 : null,
+            voice30: m.available.activity ? u.voice30 : null,
           }));
           return (
             <div className="space-y-6">
@@ -37,7 +38,7 @@ export default function AdminUsersPage() {
                   { label: "Ultra", value: m.planMix.ultra, color: SERIES.violet },
                   { label: "Free", value: m.planMix.free, color: SERIES.rest },
                 ]} />
-                <RankBars title="Accounts by cloud messages, last 30 days" items={m.activityBuckets} />
+                {m.available.activity && <RankBars title="Accounts by cloud messages, last 30 days" items={m.activityBuckets} />}
               </section>
               <UsersTable rows={rows} />
             </div>

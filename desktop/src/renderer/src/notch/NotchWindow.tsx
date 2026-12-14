@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from 'react'
 import { SCENE_MS, type AppSceneData } from './AppScenes'
 import { deckHeight, packDeck } from './deckLayout'
 import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type VoiceState } from '@/lib/bridge'
-import { applyTheme } from '@/lib/theme'
+import {LiveShaderArt} from '../components/scenes/LiveShaderScenes'
+import { applyTheme, getActiveLiveSpec, subscribeActiveLive } from '@/lib/theme'
 import { isVideoMediaKind, shouldShowNotchMediaPill } from '../../../shared/theme'
 import { usePlan, usePlanSync } from '@/lib/plan'
 import { useActivePet } from '@/lib/pets'
@@ -45,14 +46,22 @@ export function NotchWindow() {
   const sidecarPhase = useStore((s) => s.sidecar.phase)
   usePlanSync(sidecarPhase === 'ready')
   const { plan, ownedMarketplaceIds } = usePlan()
+  const ownershipKey = JSON.stringify([plan,...ownedMarketplaceIds])
+  useEffect(()=>{
+    let current=true
+    void kalki().themes?.list().then(items=>{if(current)setInstalledThemes(items??[])})
+      .catch(()=>{if(current)setInstalledThemes([])})
+    return ()=>{current=false}
+  },[ownershipKey])
   useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes, ownedMarketplaceIds) }, [prefs, plan, installedThemes, ownedMarketplaceIds])
   useEffect(() => {
     const k = kalki()
-    void k.themes?.list().then((items) => setInstalledThemes(items ?? []))
     return k.themes?.onChanged((items) => setInstalledThemes(items ?? []))
   }, [])
   const pet = useActivePet(prefs)
   const themeScene = useRootScene()
+  const [wall,setWall] = useState(getActiveLiveSpec)
+  useEffect(()=>subscribeActiveLive(setWall),[])
   const [media, setMedia] = useState<NowPlaying | null>(null)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [alerts, setAlerts] = useState<AlertItem[]>([])
@@ -510,9 +519,9 @@ export function NotchWindow() {
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
-          {themeScene && !prefs?.lowEndMode && (
+          {(themeScene || wall) && !prefs?.lowEndMode && (
             <div className={`notch-scene ${open ? 'is-open' : ''}`} aria-hidden="true" inert>
-              <SceneArt scene={themeScene} className="size-full" />
+              {themeScene ? <SceneArt scene={themeScene} className="size-full"/> : wall && <LiveShaderArt spec={wall} mini/>}
             </div>
           )}
           <span className="notch-light" aria-hidden="true" />

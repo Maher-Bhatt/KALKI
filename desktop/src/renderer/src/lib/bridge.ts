@@ -455,13 +455,18 @@ interface KalkiBridge {
     list(): Promise<import('../../../shared/theme').CustomThemeManifest[]>
     installFromSite(id: string): Promise<{ ok: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
     importFile(): Promise<{ ok: boolean; cancelled?: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
+    importWallpaper(): Promise<{ ok: boolean; cancelled?: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
     remove(id: string): Promise<{ ok: boolean; themes: import('../../../shared/theme').CustomThemeManifest[] }>
     onChanged(fn: (items: import('../../../shared/theme').CustomThemeManifest[]) => void): () => void
   }
   marketplace?: {
+    catalog(): Promise<{ ok: boolean; source: 'remote' | 'offline'; currency: 'INR' | 'USD'; ownedIds: string[]; items: unknown[] }>
     owned(): Promise<string[]>
     sync(): Promise<{ synced: number; revoked: number }>
     installFromSite(packId: string): Promise<{ ok: boolean; message?: string; error?: string }>
+  }
+  dialog?: {
+    pickFile(): Promise<string | null>
   }
 }
 

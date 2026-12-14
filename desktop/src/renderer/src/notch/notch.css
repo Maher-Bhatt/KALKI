@@ -45,35 +45,43 @@
   --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-:root[data-scene] .notch-stage {
+:root[data-scene] .notch-stage,
+:root[data-live-theme]:not([data-theme="light"]) .notch-stage {
   --n-bg-top: color-mix(in srgb, rgb(var(--scene-tint)) 86%, black);
   --n-bg-bot: color-mix(in srgb, rgb(var(--scene-tint)) 95%, black);
   --n-tile: color-mix(in srgb, rgb(var(--scene-tint)) 78%, white 6%);
-  --n-hair: rgb(var(--accent-rgb) / 0.24);
-  --n-hair-open: rgb(var(--accent-rgb) / 0.34);
+  --n-accent: var(--color-accent, #f0a24f);
+  --n-accent-soft: color-mix(in srgb, var(--color-accent, #f0a24f) 78%, white);
+  --n-accent-2: color-mix(in srgb, var(--color-accent, #f0a24f) 76%, var(--color-accent-2, #5e6ad2));
+  --n-on-accent: var(--color-on-fil, #1a1008);
+  --n-text: #f8fafc;
+  --n-t2: rgba(248, 250, 252, 0.84);
+  --n-mut: rgba(248, 250, 252, 0.62);
+  --n-hair: rgb(var(--accent-rgb) / 0.28);
+  --n-hair-open: rgb(var(--accent-rgb) / 0.42);
 }
 
 :root[data-theme="light"] .notch-stage {
-  --n-bg-top: #ffffff;
-  --n-bg-bot: #f4eee6;
-  --n-tile: rgba(255, 255, 255, 0.96);
+  --n-bg-top: var(--color-panel-2, #ffffff);
+  --n-bg-bot: color-mix(in srgb, var(--color-base, #f4eee6) 94%, var(--color-panel, #ffffff));
+  --n-tile: color-mix(in srgb, var(--color-panel, #ffffff) 94%, var(--color-raised, #ffffff));
   --n-accent: var(--color-accent, #b8651a);
-  --n-accent-soft: var(--color-accent, #b8651a);
-  --n-accent-2: color-mix(in srgb, var(--n-accent) 82%, black);
-  --n-on-accent: #ffffff;
-  --n-text: #1f1710;
-  --n-t2: #43372b;
-  --n-mut: #6b5e52;
-  --n-faint: #8c7e70;
-  --n-ok: #059669;
-  --n-dusk: #6f58b8;
-  --n-dng: #dc2626;
+  --n-accent-soft: color-mix(in srgb, var(--color-accent, #b8651a) 84%, white);
+  --n-accent-2: color-mix(in srgb, var(--color-accent, #b8651a) 82%, black);
+  --n-on-accent: var(--color-on-fil, #ffffff);
+  --n-text: var(--color-text, #1f1710);
+  --n-t2: var(--color-t2, #43372b);
+  --n-mut: var(--color-mut, #6b5e52);
+  --n-faint: var(--color-faint, #8c7e70);
+  --n-ok: var(--color-ok, #059669);
+  --n-dusk: var(--color-accent-2, #6f58b8);
+  --n-dng: var(--color-dng, #dc2626);
   --n-pill: rgba(31, 23, 16, 0.06);
   --n-pill-hover: rgba(31, 23, 16, 0.12);
   --n-pill-active: rgba(31, 23, 16, 0.15);
   --n-input-bg: rgba(31, 23, 16, 0.055);
-  --n-hair: rgba(31, 23, 16, 0.13);
-  --n-hair-open: rgba(31, 23, 16, 0.18);
+  --n-hair: color-mix(in srgb, var(--n-accent) 18%, rgba(31, 23, 16, 0.12));
+  --n-hair-open: color-mix(in srgb, var(--n-accent) 26%, rgba(31, 23, 16, 0.16));
   --n-sheen: rgba(255, 255, 255, 0.7);
   --n-shadow-rest: 0 6px 18px -6px rgba(15, 23, 42, 0.2), inset 0 -1px 0 rgba(31, 23, 16, 0.06);
   --n-shadow-open: 0 18px 42px -12px rgba(15, 23, 42, 0.26), 0 0 0 1px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
@@ -820,3 +828,14 @@
 }
 .notch-shell.is-ghost .notch-scene { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .notch-scene * { animation-play-state: paused !important; } }
+
+:root[data-live-theme] .notch-stage, :root[data-palette]:not([data-scene]) .notch-stage {
+  --n-bg-top: var(--color-panel); --n-bg-bot: var(--color-base);
+  --n-tile: var(--color-raised); --n-text: var(--color-text);
+  --n-mut: var(--color-mut); --n-t2: var(--color-t2);
+  --n-accent: var(--color-fil); --n-on-accent: var(--color-on-fil);
+  --n-hair: var(--color-line);
+}
+:root[data-live-theme] .notch-scene {opacity:.18;pointer-events:none}
+:root[data-live-theme] .notch-scene * {animation:none!important}
+.notch-shell button:focus-visible {outline:2px solid var(--n-accent);outline-offset:-3px}

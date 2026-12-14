@@ -1,13 +1,13 @@
 /**
- * The illustrated backdrops behind the main window (Pro and Ultra scenes; see shared/theme.ts).
- * Pure SVG drawn here, no image files. Motion is CSS (twinkle, flicker, drift) on a few dozen
- * elements, paused for reduced motion and throttled by Chromium when the window is hidden.
- * `mini` draws the same art small, for the picker in Settings.
+ * The illustrated & live-shader backdrops behind the main window (Built-in Scenes + Marketplace
+ * Live Themes). GPU-light animated SVG/CSS transform & opacity effects plus optional custom
+ * user wallpaper images.
  */
 import { memo, type ReactNode } from 'react'
-import type { SceneId } from '../../../shared/theme'
+import type { LiveThemeSpec, SceneId } from '../../../shared/theme'
 import { Aurora, Campfire, Matrix, Rain, Space, Synthwave } from './scenes/NightScenes'
 import { Blizzard, Golden, Ocean, Pookie, Sakura, Volcano } from './scenes/NatureScenes'
+import { LiveShaderArt } from './scenes/LiveShaderScenes'
 import { Finish } from './scenes/sceneUtils'
 
 const ART: Record<Exclude<SceneId, ''>, () => ReactNode> = {
@@ -36,12 +36,12 @@ export const SceneArt = memo(function SceneArt({ scene, className, align = 'xMid
   )
 })
 
-/** The full-window backdrop. Rendered once, behind the shell. */
-export function SceneBackdrop({ scene }: { scene: SceneId }) {
-  if (!scene) return null
+/** The full-window backdrop. Rendered once behind the shell for Scenes or Live Marketplace Themes. */
+export function SceneBackdrop({ scene, live }: { scene: SceneId; live?: LiveThemeSpec | null }) {
+  if (!scene && !live) return null
   return (
     <div className="kl-scene pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-      <SceneArt scene={scene} className="size-full" />
+      {scene ? <SceneArt scene={scene} className="size-full" /> : live ? <LiveShaderArt spec={live} className="size-full" /> : null}
       <div className="kl-scene-veil absolute inset-0" />
     </div>
   )

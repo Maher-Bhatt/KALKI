@@ -1,15 +1,51 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { Check, Download, ExternalLink, FolderUp, Lock, Trash2 } from 'lucide-react'
-import { PLAN_LABEL, hasPlan, type Plan } from '../../../../shared/entitlement'
-import { ACCENTS, SCENES, THEMES, paletteAllowed, sceneAllowed, type CustomThemeManifest, type PaletteId, type SceneId } from '@/lib/theme'
-import { normalizeThemeId } from '../../../../shared/theme'
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { Check, Download, ExternalLink, FolderUp, ImagePlus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import type { Plan } from '../../../../shared/entitlement'
+import { DESKTOP_MARKETPLACE_THEMES } from '../../../../shared/marketplaceCatalog'
+import { MARKETPLACE_PET_SPECIES } from '../../../../shared/pets'
+import { looks } from '../../../../shared/Couture'
+import { SceneArt } from '../SceneBackdrop'
+import { ACCENTS, THEMES, SCENES, paletteAllowed, sceneAllowed, type CustomThemeManifest, type LiveThemeSpec } from '@/lib/theme'
 import { kalki, type Prefs } from '@/lib/bridge'
 import { usePlan } from '@/lib/plan'
-import { SceneArt } from '@/components/SceneBackdrop'
+import { LiveShaderArt } from '@/components/scenes/LiveShaderScenes'
+import { Bolt } from '@/pet/Bolt'
 import { setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
 import { BRIEFING_SECTIONS, LANGUAGES, type Values } from './settingsData'
 import { Group, NumberInputRow, Row, Searchable, Segmented, TextInputRow, Toggle, stringList } from './SettingsControls'
+
+interface WorkshopCatalogTheme {
+  id: string
+  kind: string
+  name: string
+  subtitle?: string
+  tags?: string[]
+  category?: string
+  polarity?: 'dark' | 'light'
+  themePolarity?: 'dark' | 'light'
+  priceInr?: number
+  priceUsd?: number
+  badge?: string
+  live?: LiveThemeSpec
+  liveSpec?: LiveThemeSpec
+  owned?: boolean
+  pricing?: { currency?: 'INR' | 'USD'; finalAmount?: number; discountPercent?: number; isFree?: boolean }
+}
+
+const WORKSHOP_CATS = [
+  { id: 'all', label: 'All' },
+  { id: 'free', label: 'Starter Free' },
+  { id: 'Pokemon-Style', label: 'Pokémon-Style' },
+  { id: 'Superhero HUD', label: 'Superhero HUD' },
+  { id: 'Gaming', label: 'Gaming' },
+  { id: 'Sci-Fi & Cyber', label: 'Sci-Fi & Cyber' },
+  { id: 'Anime & Nature', label: 'Anime & Nature' },
+  { id: 'Minimal Light', label: 'Minimal Light' },
+] as const
+
+const MONEY = (amount: number, currency: 'INR' | 'USD'): string =>
+  amount <= 0 ? 'Free' : currency === 'INR' ? `₹${Math.round(amount)}` : `$${amount.toFixed(2)}`
 
 export function GeneralTab({
   values,
@@ -34,18 +70,59 @@ export function GeneralTab({
   const cleanState = String(values.OWNER_STATE ?? '').replace(/^YourState$/, '')
   const cleanCountry = String(values.OWNER_COUNTRY ?? '').replace(/^YourCountry$/, '')
   const { ownedMarketplaceIds } = usePlan()
-  const [themeFilter, setThemeFilter] = useState<'all' | 'dark' | 'light' | 'downloaded'>('all')
+  const [workshopTab, setWorkshopTab] = useState<'discover' | 'library' | 'pets' | 'classic'>('discover')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [searchQuery, setSearchQuery] = useState('')
   const [installedThemes, setInstalledThemes] = useState<CustomThemeManifest[]>([])
-  const [syncingThemeId, setSyncingThemeId] = useState('')
+  const [catalogThemes, setCatalogThemes] = useState<WorkshopCatalogTheme[]>(() =>
+    DESKTOP_MARKETPLACE_THEMES.map((t) => ({ ...t })),
+  )
+  const [catalogCurrency, setCatalogCurrency] = useState<'INR' | 'USD'>('INR')
+  const [busyId, setBusyId] = useState('')
+  const [syncingAll, setSyncingAll] = useState(false)
 
-  useEffect(() => {
+  const ownershipKey = JSON.stringify([plan,...ownedMarketplaceIds])
+  const reloadWorkshop = useCallback(async () => {
     const k = kalki()
-    void k.themes?.list().then((items) => setInstalledThemes(items ?? []))
-    return k.themes?.onChanged((items) => setInstalledThemes(items ?? []))
+    const library=k.themes?.list().then(setInstalledThemes).catch(()=>undefined)
+    const cat=await k.marketplace?.catalog().catch(()=>null)
+    if (cat?.ok && Array.isArray(cat.items)) {
+      const offers=new Map((cat.items as WorkshopCatalogTheme[]).filter(t=>t.kind==='theme').map(t=>[t.id,t]))
+      setCatalogThemes(DESKTOP_MARKETPLACE_THEMES.map(t=>({...t,pricing:offers.get(t.id)?.pricing})))
+      setCatalogCurrency(cat.currency==='USD'?'USD':'INR')
+    }
+    await library
   }, [])
 
-  const activeCanonicalId = prefs.customThemeId ? '' : normalizeThemeId(prefs.palette ?? '')
-  const filteredBuiltins = THEMES.filter((t) => themeFilter === 'all' || t.polarity === themeFilter)
+  useEffect(() => {
+    void reloadWorkshop()
+    return kalki().themes?.onChanged((items) => setInstalledThemes(items ?? []))
+  }, [reloadWorkshop,ownershipKey])
+
+  const effectiveOwned = useMemo(
+    () => new Set([...ownedMarketplaceIds].map((x) => x.toLowerCase())),
+    [ownedMarketplaceIds],
+  )
+
+  const installedIds = useMemo(() => new Set(installedThemes.map((t) => t.id.toLowerCase())), [installedThemes])
+
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return catalogThemes.filter((it) => {
+      const finalAmt = it.pricing?.finalAmount ?? it.priceInr ?? Infinity
+      const tags = it.tags ?? []
+      if (categoryFilter === 'free' && finalAmt > 0) return false
+      if (categoryFilter !== 'all' && categoryFilter !== 'free') {
+        if (it.category !== categoryFilter && !tags.includes(categoryFilter)) return false
+      }
+      if (!q) return true
+      return (
+        it.name.toLowerCase().includes(q) ||
+        (it.subtitle || '').toLowerCase().includes(q) ||
+        tags.some((t) => t.toLowerCase().includes(q))
+      )
+    })
+  }, [catalogThemes, categoryFilter, searchQuery])
 
   return (
     <div className="kl-content-in">
@@ -143,109 +220,75 @@ export function GeneralTab({
       </Group>
 
       <Group title="Theme & Motion">
-        <Row title="Appearance mode" hint="Dark, light, or follow Windows (System) and switch when Windows does.">
+        <Row title="Appearance mode" hint="Choosing a mode clears the current theme and accent. System follows Windows.">
           <Segmented
             label="Appearance theme"
             value={prefs.theme}
             options={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]}
             onChange={(v) => {
-              void setPref({ theme: v }, v === 'system' ? 'Following Windows' : `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)
+              void setPref({ theme: v, palette:'', scene:'', customThemeId:'', accent:'' }, v === 'system' ? 'Following Windows' : `${v === 'light' ? 'Light' : 'Dark'} theme enabled`)
             }}
           />
         </Row>
-        <Searchable keywords="scene scenes live animated theme themes backdrop background wallpaper premium campfire neon synthwave rain midnight golden amber aurora northern lights space sakura ocean bioluminescent matrix cyber volcano forge blizzard frost snow pookie pink cute hearts kawaii">
-          <div className="kl-set-row rule-b py-4">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <Searchable keywords="theme themes palette live wallpaper engine marketplace pokemon marvel superhero gaming arc reactor spider web matrix synthwave sakura custom image">
+          <div className="kl-set-row rule-b py-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-[13.5px] text-text">Live Scenes</div>
-                <div className="mt-0.5 text-[12px] leading-5 text-mut">Illustrated, GPU-light animated backdrops behind the app, with frosted glass panels and matching accents. Free includes Campfire; Pro adds 4 more, including Pookie Pink; Ultra unlocks all 12.</div>
-              </div>
-              {prefs.scene && sceneAllowed(prefs.scene, plan) && (
-                <span className="text-[11.5px] text-mut">Scenes use dark mode and their own accent while on.</span>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Scene">
-              {SCENES.map((sc) => {
-                const allowed = sceneAllowed(sc.id, plan)
-                const on = allowed && (prefs.scene ?? '') === sc.id
-                const tier = sc.plan === 'free' ? '' : PLAN_LABEL[sc.plan]
-                return (
-                  <button
-                    key={sc.id || 'none'}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    aria-label={allowed ? sc.name : `${sc.name}, included with ${tier}`}
-                    onClick={async () => {
-                      if (!allowed) { flash(`${sc.name} is included with ${tier}. See Plan to upgrade.`); return }
-                      const next = await kalki().prefs.set({ scene: sc.id as SceneId })
-                      setPrefs(next)
-                      flash((next.scene ?? '') === sc.id ? (sc.id ? `Scene: ${sc.name}` : 'Scene off') : `${sc.name} isn't included in your plan yet.`)
-                    }}
-                    className={`kl-scene-card kl-btn-press group relative overflow-hidden rounded-2xl text-left ${on ? 'is-on' : ''}`}
-                    style={sc.accent ? { ['--card-accent' as string]: sc.accent } : undefined}
-                  >
-                    <div className="kl-scene-mini relative aspect-[16/10] w-full overflow-hidden bg-inset">
-                      {sc.id
-                        ? <SceneArt scene={sc.id} className={`size-full transition-transform duration-700 ease-out group-hover:scale-[1.06] ${allowed ? '' : 'opacity-55 saturate-[.4]'}`} />
-                        : (
-                          <div className="kl-scene-plain grid size-full place-items-center">
-                            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-t2">Plain surfaces</span>
-                          </div>
-                        )}
-                      <div className="kl-scene-shade absolute inset-0" aria-hidden="true" />
-                      {sc.id && allowed && (
-                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-white/90 backdrop-blur-sm">
-                          <span className="kl-live-dot size-1.5 rounded-full" style={{ background: sc.accent || '#fff' }} aria-hidden="true" />Live
-                        </span>
-                      )}
-                      {!allowed && (
-                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
-                          <Lock size={9} aria-hidden="true" />{tier}
-                        </span>
-                      )}
-                      {on && (
-                        <span className="kl-scene-check absolute right-2 top-2 grid size-5 place-items-center rounded-full" aria-hidden="true">
-                          <Check size={12} strokeWidth={3} />
-                        </span>
-                      )}
-                      <div className="absolute inset-x-0 bottom-0 px-3 pb-2.5">
-                        <div className="flex items-center gap-1.5">
-                          {sc.accent && <span className="size-2 rounded-full ring-1 ring-white/40" style={{ background: sc.accent }} aria-hidden="true" />}
-                          <span className="text-[13px] font-semibold text-white" style={{ textShadow: '0 1px 6px rgb(0 0 0 / .7)' }}>{sc.name}</span>
-                        </div>
-                        <div className="mt-0.5 line-clamp-1 text-[10.5px] text-white/70" style={{ textShadow: '0 1px 4px rgb(0 0 0 / .7)' }}>{sc.blurb}</div>
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        </Searchable>
-        <Searchable keywords="theme themes palette palettes appearance obsidian alabaster nordic parchment mocha vampire cyan solarized glacier ember linear opal alpenglow rosewater matrix dark light download website">
-          <div className="kl-set-row rule-b py-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-[13.5px] text-text">Curated Themes (15 Free / Pro / Ultra)</div>
+                <div className="flex items-center gap-2 text-[14px] font-medium text-text">
+                  <Sparkles size={14} className="text-fil" />
+                  <span>Appearance studio</span>
+                  {plan !== 'free' && (
+                    <span className="rounded-full bg-fil/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-fil">
+                      {plan === 'ultra' ? 'Ultra · 35% off' : 'Pro · 20% off'}
+                    </span>
+                  )}
+                </div>
                 <div className="mt-0.5 text-[12px] leading-5 text-mut">
-                  Multi-layer dark &amp; light surfaces with paired accents. Sync any theme pack directly from <code className="font-mono text-t2">getkalki.xyz/themes</code> or import a <code className="font-mono text-t2">.kalkitheme.json</code> pack.
+                  Choose a look for your desktop and notch, or bring your own wallpaper.
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}
-                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-[11.5px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-fil/45 bg-fil/12 px-2.5 py-1.5 text-[11.5px] font-medium text-fil hover:bg-fil/20"
                 >
-                  <ExternalLink size={12} /> Marketplace
+                  <ExternalLink size={12} /> Full Marketplace
                 </button>
                 <button
                   type="button"
-                  onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/themes')}
-                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-fil/40 bg-fil/12 px-2.5 py-1.5 text-[11.5px] font-medium text-fil hover:bg-fil/20"
+                  disabled={syncingAll}
+                  onClick={async () => {
+                    play('tick')
+                    setSyncingAll(true)
+                    await kalki().account.refresh?.().catch(() => undefined)
+                    const res = await kalki().marketplace?.sync().catch(() => null)
+                    await reloadWorkshop()
+                    setSyncingAll(false)
+                    flash(res ? `Synced account (${res.synced} new pack${res.synced === 1 ? '' : 's'})` : 'Refreshed library')
+                  }}
+                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[11.5px] text-t2 hover:text-text disabled:opacity-50"
                 >
-                  <ExternalLink size={12} /> Browse getkalki.xyz/themes
+                  <RefreshCw size={12} className={syncingAll ? 'animate-spin' : ''} /> Sync Purchases
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    play('tick')
+                    const res = await kalki().themes?.importWallpaper()
+                    if (!res || res.cancelled) return
+                    if (res.ok) {
+                      const next = await kalki().prefs.get()
+                      setPrefs(next)
+                      void reloadWorkshop()
+                      flash(`Applied wallpaper: ${res.theme?.name}`)
+                    } else {
+                      flash(res.error || 'Wallpaper import failed')
+                    }
+                  }}
+                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[11.5px] text-t2 hover:text-text"
+                >
+                  <ImagePlus size={12} /> Custom Wallpaper
                 </button>
                 <button
                   type="button"
@@ -253,188 +296,299 @@ export function GeneralTab({
                     play('tick')
                     const res = await kalki().themes?.importFile()
                     if (!res || res.cancelled) return
-                    flash(res.ok ? `Imported & applied: ${res.theme?.name}` : (res.error || 'Import failed'))
+                    if (res.ok) {
+                      const next = await kalki().prefs.get()
+                      setPrefs(next)
+                      void reloadWorkshop()
+                      flash(`Imported & applied: ${res.theme?.name}`)
+                    } else {
+                      flash(res.error || 'Import failed')
+                    }
                   }}
                   className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[11.5px] text-t2 hover:text-text"
                 >
-                  <FolderUp size={12} /> Import .kalkitheme.json
+                  <FolderUp size={12} /> Import Pack
                 </button>
               </div>
             </div>
 
-            <div className="mb-3 flex flex-wrap items-center gap-1.5">
-              {([
-                ['all', `All (${THEMES.length})`],
-                ['dark', `Dark (${THEMES.filter((t) => t.polarity === 'dark').length})`],
-                ['light', `Light (${THEMES.filter((t) => t.polarity === 'light').length})`],
-                ['downloaded', `Synced (${installedThemes.length})`],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setThemeFilter(key)}
-                  className={`rounded-full px-3 py-1 text-[11.5px] transition-colors ${
-                    themeFilter === key ? 'bg-fil font-medium text-on-fil' : 'bg-overlay text-mut hover:text-text'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            {/* Workshop View Switcher + Search */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-inset/70 p-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  ['classic', 'Palettes & scenes'],
+                  ['discover', `Live Themes (${catalogThemes.length})`],
+                  ['library', `My Library (${installedThemes.length})`],
+                  ['pets', `Collectible Pets (${MARKETPLACE_PET_SPECIES.length})`],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => { play('tick'); setWorkshopTab(key) }}
+                    className={`rounded-lg px-3 py-1.5 text-[11.5px] font-medium transition-colors ${
+                      workshopTab === key ? 'bg-fil text-on-fil' : 'text-mut hover:bg-overlay hover:text-text'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {(prefs.customThemeId || prefs.scene || prefs.palette || prefs.accent) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      play('tick')
+                      const next = await kalki().prefs.set({ customThemeId: '', scene: '', palette: '', theme: 'system', accent: '' })
+                      setPrefs(next)
+                      flash('Following Windows')
+                    }}
+                    className="rounded-lg px-2.5 py-1 text-[11px] text-faint hover:bg-overlay hover:text-text"
+                  >
+                    Reset to System
+                  </button>
+                )}
+              </div>
+              {workshopTab === 'discover' && (
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search Pokémon, Marvel, Gaming, Cyber…"
+                  aria-label="Search live themes"
+                  className="w-60 rounded-lg border border-line bg-raised px-3 py-1 text-[12px] text-text placeholder:text-faint focus:border-fil focus:outline-none"
+                />
+              )}
             </div>
 
-            {themeFilter === 'downloaded' ? (
-              installedThemes.length === 0 ? (
-                <div className="rounded-xl border border-subtle bg-inset/60 p-4 text-center text-[12px] text-mut">
-                  No custom synced theme packs installed yet. Download any theme from getkalki.xyz/themes or click Sync on a built-in card.
+            {workshopTab==='classic' && <>
+              <h3 className="text-sm font-semibold text-text">Palettes</h3>
+              <div className="kl-studio-grid">
+                {THEMES.map(t=>{
+                  const allowed=paletteAllowed(t.id,plan)
+                  const active=prefs.palette===t.id&&!prefs.scene&&!prefs.customThemeId
+                  return <button type="button" key={t.id} disabled={!allowed} aria-pressed={active}
+                    className="kl-pal-card rounded-xl border border-line p-3 text-left" title={t.blurb}
+                    onClick={()=>void setPref({palette:t.id,theme:t.polarity,scene:'',customThemeId:'',accent:''},t.name)}>
+                    <div className="flex h-16 items-end gap-1 rounded-lg p-2" style={{background:t.tokens.base}}>
+                      {[t.tokens.raised,t.tokens.mut,t.tokens.fil,t.tokens.accent2].map((c,i)=><span key={i} className="h-7 flex-1 rounded-md" style={{background:c}}/>)}
+                    </div>
+                    <div className="mt-2 text-sm">{t.name}</div><span className="text-xs text-mut">{active?'Active':allowed?t.polarity:t.plan+' required'}</span>
+                  </button>
+                })}
+              </div>
+              <h3 className="text-sm font-semibold text-text">Illustrated scenes</h3>
+              <div className="kl-studio-grid">{SCENES.filter(t=>t.id).map(t=>{
+                const allowed=sceneAllowed(t.id,plan)
+                return <button key={t.id} type="button" disabled={!allowed} aria-pressed={prefs.scene===t.id}
+                  className="kl-pal-card rounded-xl border border-line p-2 text-left" title={t.blurb}
+                  onClick={()=>void setPref({scene:t.id,palette:'',customThemeId:'',theme:'dark',accent:''},t.name)}>
+                  <div className="kl-scene-mini aspect-video overflow-hidden rounded-lg"><SceneArt scene={t.id} className="size-full"/></div>
+                  <div className="mt-2 text-sm">{t.name}</div><span className="text-xs text-mut">{prefs.scene===t.id?'Active':allowed?'Apply scene':t.plan+' required'}</span>
+                </button>
+              })}</div>
+            </>}
+            {workshopTab === 'discover' && (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {WORKSHOP_CATS.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => { play('tick'); setCategoryFilter(cat.id) }}
+                      className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${
+                        categoryFilter === cat.id ? 'bg-text font-semibold text-base' : 'bg-overlay text-mut hover:text-text'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {installedThemes.map((ct) => {
-                    const allowed =
-                      hasPlan(plan, ct.tier) ||
-                      (ct.marketplaceId
-                        ? ownedMarketplaceIds.includes(ct.marketplaceId)
-                        : ownedMarketplaceIds.includes(ct.id))
-                    const active = prefs.customThemeId === ct.id || (!prefs.customThemeId && activeCanonicalId === ct.id)
+
+                {filteredCatalog.length===0 && <p role="status" className="py-6 text-center text-sm text-mut">No matches. Try a different style or clear the filter.</p>}
+                <div className="kl-studio-grid">
+                  {filteredCatalog.map((item) => {
+                    const pack = DESKTOP_MARKETPLACE_THEMES.find(t=>t.id===item.id)
+                    const live = pack?.live || item.live || item.liveSpec
+                    const polarity = item.polarity || item.themePolarity || 'dark'
+                    const price = item.pricing?.finalAmount ?? (catalogCurrency==='USD'?item.priceUsd:item.priceInr) ?? Infinity
+                    const isFree = price <= 0 || item.pricing?.isFree === true
+                    const isOwned = isFree || effectiveOwned.has(item.id.toLowerCase())
+                    const isInstalled = installedIds.has(item.id.toLowerCase())
+                    const isActive = isOwned && isInstalled && prefs.customThemeId === item.id && !prefs.scene
+                    const busy = busyId === item.id
+
                     return (
-                      <div key={ct.id} className={`rounded-xl border p-3 ${active ? 'border-fil bg-fil/10' : 'border-line bg-raised/70'}`}>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[12.5px] font-medium text-text">{ct.name}</span>
-                          <span className="rounded-full bg-overlay px-2 py-0.5 font-mono text-[9.5px] uppercase text-t2">
-                            {ct.polarity} · {ct.tier}
+                      <div
+                        key={item.id}
+                        className={`kl-pal-card group flex flex-col overflow-hidden rounded-xl border ${
+                          isActive ? 'is-on border-fil bg-fil/8' : 'border-line bg-raised/70'
+                        }`}
+                      >
+                        <div className="relative aspect-video w-full overflow-hidden bg-inset">
+                          {live && <LiveShaderArt spec={live} mini className="size-full" />}
+                           {pack && <div aria-hidden="true" className="kl-work-sample" style={{background:pack.tokens.glassBg,color:pack.tokens.text}}>
+                            <span style={{background:pack.tokens.fil,color:pack.tokens.onFil}}>Focus</span>
+                            <strong>25:00</strong>
+                            <div>{[25,60,45,90,70,40,85].map((v,i)=><i key={i} style={{height:v+'%',background:i===3?pack.tokens.fil:pack.tokens.mut}}/>)}</div>
+                          </div>}
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/25 to-transparent" />
+                          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
+                            <span className="size-1.5 rounded-full" style={{ background: live?.glowA || '#f0a24f' }} />
+                            Live · {polarity}
+                          </span>
+                          <span className={`absolute right-2 top-2 rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold backdrop-blur-sm ${
+                            isActive ? 'bg-fil text-on-fil' : isOwned ? 'bg-base text-ok' : 'bg-black/80 text-white'
+                          }`}>
+                            {isActive ? 'Active' : isOwned ? (isFree ? 'Free' : 'Owned') : MONEY(price, catalogCurrency)}
                           </span>
                         </div>
-                        <div className="mt-2 flex items-center gap-1.5">
-                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.base, border: '1px solid rgba(128,128,128,0.3)' }} />
-                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.raised }} />
-                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.fil }} />
-                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.accent2 }} />
+                        <div className="flex flex-1 flex-col justify-between p-2.5">
+                          <div>
+                            <div className="truncate text-[14px] font-semibold text-text">{item.name}</div>
+                            <p className="m-0 mt-0.5 line-clamp-2 min-h-[28px] text-[12px] leading-3.5 text-mut">
+                              {item.subtitle || (live ? `Animated ${live.preset.replace(/-/g, ' ')} shader` : 'Live theme pack')}
+                            </p>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between gap-2">
+                            <span className="truncate font-mono text-[11px] text-faint">
+                              {item.category || item.tags?.find((t) => t !== 'Live' && t !== 'Dark' && t !== 'Light') || 'Live'}
+                            </span>
+                            {isOwned ? (
+                              <button
+                                type="button"
+                                disabled={busy || isActive}
+                                onClick={async () => {
+                                  play('tick')
+                                  if (isInstalled) {
+                                    const next = await kalki().prefs.set({ customThemeId: item.id, scene: '', theme: polarity, accent: '' })
+                                    setPrefs(next)
+                                    flash(`Applied ${item.name}`)
+                                    return
+                                  }
+                                  setBusyId(item.id)
+                                  const res = await kalki().themes?.installFromSite(item.id).catch(()=>({ok:false,error:'Download unavailable. Try again.'}))
+                                  setBusyId('')
+                                  if (res?.ok) {
+                                    const next = await kalki().prefs.get()
+                                    setPrefs(next)
+                                    void reloadWorkshop()
+                                    flash(`Applied ${item.name}`)
+                                  } else {
+                                    flash(res?.error || `Install failed for ${item.name}`)
+                                  }
+                                }}
+                                className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-fil px-2.5 py-1 text-[11px] font-medium text-on-fil disabled:opacity-50"
+                              >
+                                {isActive ? <><Check size={11} /> Active</> : busy ? 'Applying…' : isInstalled ? 'Apply' : <><Download size={11} /> Apply</>}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void kalki().openExternal?.(`https://www.getkalki.xyz/marketplace?item=${encodeURIComponent(item.id)}`)}
+                                className="kl-btn-press inline-flex items-center gap-1 rounded-lg border border-fil/40 bg-fil/12 px-2.5 py-1 text-[11px] font-medium text-fil hover:bg-fil/20"
+                              >
+                                Unlock {MONEY(price, catalogCurrency)} <ExternalLink size={10} />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <div className="mt-2.5 flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            disabled={!allowed}
-                            onClick={async () => {
-                              const next = await kalki().prefs.set({ customThemeId: ct.id, theme: ct.polarity, accent: '' })
-                              setPrefs(next)
-                              flash(`Applied ${ct.name}`)
-                            }}
-                            className="rounded-lg bg-fil px-2.5 py-1 text-[11px] font-medium text-on-fil disabled:opacity-45"
-                          >
-                            {active ? 'Active' : allowed ? 'Apply' : `Requires ${ct.tier}`}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const r = await kalki().themes?.remove(ct.id)
-                              if (r?.themes) setInstalledThemes(r.themes)
-                              flash(`Removed ${ct.name}`)
-                            }}
-                            aria-label={`Remove ${ct.name}`}
-                            className="rounded-lg p-1 text-mut hover:bg-dng/15 hover:text-dng"
-                          >
-                            <Trash2 size={12} />
-                          </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
+            {workshopTab === 'library' && (
+              installedThemes.length === 0 ? (
+                <div className="rounded-xl border border-subtle bg-inset/60 p-5 text-center text-[12.5px] text-mut">
+                  Your library is empty. Switch to <button type="button" onClick={() => setWorkshopTab('discover')} className="font-semibold text-fil underline">Live Themes</button> to download free animated shaders or import your own wallpaper!
+                </div>
+              ) : (
+                <div className="kl-studio-grid">
+                  {installedThemes.map((ct) => {
+                    const active = prefs.customThemeId === ct.id && !prefs.scene
+                    return (
+                      <div key={ct.id} className={`overflow-hidden rounded-xl border ${active ? 'border-fil bg-fil/8' : 'border-line bg-raised/70'}`}>
+                        <div className="relative aspect-video w-full overflow-hidden bg-inset">
+                          {ct.live ? (
+                            <LiveShaderArt spec={ct.live} mini className="size-full" />
+                          ) : (
+                            <div className="size-full" style={{ background: `linear-gradient(135deg, ${ct.tokens.void}, ${ct.tokens.raised}, ${ct.tokens.fil})` }} />
+                          )}
+                          <span className="absolute left-2 top-2 rounded-full bg-black/80 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
+                            {ct.live ? 'Live' : ct.polarity}
+                          </span>
+                        </div>
+                        <div className="p-2.5">
+                          <div className="truncate text-[14px] font-semibold text-text">{ct.name}</div>
+                          <div className="mt-2 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              disabled={active}
+                              onClick={async () => {
+                                const next = await kalki().prefs.set({ customThemeId: ct.id, scene: '', theme: ct.polarity, accent: '' })
+                                setPrefs(next)
+                                flash(`Applied ${ct.name}`)
+                              }}
+                              className="rounded-lg bg-fil px-2.5 py-1 text-[11px] font-medium text-on-fil disabled:opacity-50"
+                            >
+                              {active ? 'Active' : 'Apply Live'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const r = await kalki().themes?.remove(ct.id)
+                                if (r?.themes) setInstalledThemes(r.themes)
+                                flash(`Removed ${ct.name}`)
+                              }}
+                              aria-label={`Remove ${ct.name}`}
+                              className="rounded-lg p-1 text-mut hover:bg-dng/15 hover:text-dng"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     )
                   })}
                 </div>
               )
-            ) : (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Curated themes">
-                {filteredBuiltins.map((pal) => {
-                  const allowed = paletteAllowed(pal.id, plan)
-                  const on = allowed && !prefs.customThemeId && activeCanonicalId === pal.id
-                  const tier = pal.plan === 'free' ? 'Free' : PLAN_LABEL[pal.plan]
-                  const busySync = syncingThemeId === pal.id
+            )}
+
+            {workshopTab === 'pets' && (
+              <div className="kl-studio-grid">
+                {MARKETPLACE_PET_SPECIES.map((sp) => {
+                  const sku = sp.skuId || ''
+                  const owned = effectiveOwned.has(sku.toLowerCase())
                   return (
-                    <div
-                      key={pal.id}
-                      className={`kl-pal-card group flex flex-col overflow-hidden rounded-xl border transition ${
-                        on ? 'is-on border-fil bg-fil/8' : 'border-line bg-raised/60'
-                      } ${allowed ? '' : 'opacity-70'}`}
-                    >
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        aria-label={allowed ? `${pal.name} (${pal.polarity})` : `${pal.name}, included with ${tier}`}
-                        onClick={async () => {
-                          if (!allowed) {
-                            flash(`${pal.name} is included with ${tier}. Upgrade on getkalki.xyz/themes or Plan.`)
-                            return
-                          }
-                          const next = await kalki().prefs.set({
-                            palette: pal.id as PaletteId,
-                            theme: pal.polarity,
-                            customThemeId: '',
-                            accent: '',
-                          })
-                          setPrefs(next)
-                          flash(`Theme: ${pal.name}`)
-                        }}
-                        className="text-left"
-                      >
-                        <div className="relative flex h-[64px] w-full gap-1.5 p-2" style={{ background: pal.tokens.base }} aria-hidden="true">
-                          <span className="flex w-7 flex-col gap-1 rounded-[6px] p-1" style={{ background: pal.tokens.panel, border: `1px solid ${pal.tokens.line}` }}>
-                            <span className="h-1.5 rounded-full" style={{ background: pal.tokens.fil }} />
-                            <span className="h-1 rounded-full opacity-35" style={{ background: pal.tokens.text }} />
-                            <span className="h-1 rounded-full opacity-25" style={{ background: pal.tokens.text }} />
-                          </span>
-                          <span className="flex flex-1 flex-col gap-1">
-                            <span className="flex items-center justify-between gap-1 rounded-[5px] px-1.5 py-1" style={{ background: pal.tokens.raised, border: `1px solid ${pal.tokens.line}` }}>
-                              <span className="h-1.5 w-10 rounded-full opacity-70" style={{ background: pal.tokens.text }} />
-                              <span className="size-2 rounded-full" style={{ background: pal.tokens.accent2 }} />
-                            </span>
-                            <span className="flex flex-1 items-end justify-between rounded-[6px] p-1.5" style={{ background: pal.tokens.panel, border: `1px solid ${pal.tokens.line}` }}>
-                              <span className="h-1 w-12 rounded-full opacity-35" style={{ background: pal.tokens.mut }} />
-                              <span className="h-2.5 w-8 rounded-full" style={{ background: pal.tokens.fil }} />
-                            </span>
-                          </span>
-                          {on && <span className="kl-scene-check absolute right-1.5 top-1.5 grid size-4 place-items-center rounded-full"><Check size={10} strokeWidth={3} /></span>}
-                          {!allowed && (
-                            <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-px font-mono text-[8.5px] font-semibold uppercase text-white">
-                              <Lock size={8} />{tier}
-                            </span>
+                    <div key={sp.id} className="flex items-center gap-3 rounded-xl border border-line bg-raised/70 p-2.5">
+                      <Bolt pose="idle" size={100} paused species={sp.id} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] font-semibold text-text" title={sp.name}>{sp.name}</div>
+                        <p className="m-0 mt-0.5 line-clamp-2 text-[12px] leading-3.5 text-mut">{looks[sp.id]?.[0] ?? sp.blurb}</p>
+                        <div className="mt-2">
+                          {owned ? (
+                            <button type="button" disabled={busyId===sku}
+                              className="rounded-lg bg-fil px-3 py-2 text-xs font-medium text-on-fil"
+                              onClick={async()=>{
+                                setBusyId(sku)
+                                try {
+                                  await kalki().account.refresh?.().catch(()=>undefined)
+                                  const result=await kalki().marketplace?.installFromSite(sku)
+                                  if(result?.ok) setPrefs(await kalki().prefs.get())
+                                  flash(result?.message || result?.error || 'Companion unavailable')
+                                } catch {flash('Could not switch companions')} finally {setBusyId('')}
+                              }}>{busyId===sku?'Applying…':'Use companion'}</button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void kalki().openExternal?.(`https://www.getkalki.xyz/marketplace?item=${encodeURIComponent(sku)}`)}
+                              className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-fil px-2.5 py-1 text-[12px] font-medium text-on-fil"
+                            >
+                              View pack <ExternalLink size={10} />
+                            </button>
                           )}
                         </div>
-                        <div className="px-2.5 pt-2">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className={`truncate text-[12.5px] ${on ? 'font-semibold text-text' : 'font-medium text-t2'}`}>{pal.name}</span>
-                            <span className="shrink-0 rounded-full bg-overlay px-1.5 py-px font-mono text-[9px] uppercase text-mut">
-                              {pal.polarity} · {tier}
-                            </span>
-                          </div>
-                          <p className="m-0 mt-0.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-3.5 text-faint">{pal.blurb}</p>
-                        </div>
-                      </button>
-                      <div className="mt-1 flex items-center justify-between border-t border-subtle/60 px-2.5 py-1.5">
-                        <div className="flex items-center gap-1" aria-hidden="true">
-                          {pal.swatch.map((hex) => (
-                            <span key={hex} className="size-2.5 rounded-full ring-1 ring-white/15" style={{ background: hex }} />
-                          ))}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={busySync}
-                          onClick={async () => {
-                            play('tick')
-                            setSyncingThemeId(pal.id)
-                            const res = await kalki().themes?.installFromSite(pal.id)
-                            setSyncingThemeId('')
-                            if (res?.ok) {
-                              const items = await kalki().themes?.list()
-                              if (items) setInstalledThemes(items)
-                              flash(`Synced ${pal.name} from getkalki.xyz`)
-                            } else {
-                              flash(res?.error || `Sync failed for ${pal.name}`)
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] text-mut hover:bg-overlay hover:text-text disabled:opacity-50"
-                        >
-                          <Download size={10} /> {busySync ? 'Syncing…' : 'Sync Web'}
-                        </button>
                       </div>
                     </div>
                   )

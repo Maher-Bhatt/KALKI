@@ -1,7 +1,5 @@
-import { Silkscreen } from "next/font/google";
-
-/** Shared pixel billing display tokens matching PixelPlanCard and the PDF receipt. */
-export const pixelFont = Silkscreen({ weight: ["400", "700"], subsets: ["latin"], display: "swap" });
+/** Use local monospace fonts so receipts render without a font service. */
+export const pixelFont = { className: "font-mono" };
 
 export const PIXEL_STEP =
   "polygon(0 8px, 8px 8px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px))";

@@ -450,24 +450,61 @@ body {
 :root[data-scene="volcano"] { --scene-tint: 22 8 11; --color-accent: #ff5a5f; --color-fil: #ff5a5f; --accent-rgb: 255 90 95; --color-on-fil: #260508; }
 :root[data-scene="blizzard"] { --scene-tint: 10 24 42; --color-accent: #7dd3fc; --color-fil: #7dd3fc; --accent-rgb: 125 211 252; --color-on-fil: #041827; }
 
-:root[data-scene]:not(.overlay) body { background: #05040a; }
-:root[data-scene] .kl-shell { background: transparent; }
+:root[data-scene]:not(.overlay) body,
+:root.glass[data-scene]:not(.overlay) body,
+:root.glass[data-scene]:not(.overlay):not([data-theme="light"]) body,
+:root[data-live-theme]:not(.overlay) body {
+  background: rgb(var(--scene-tint));
+}
+:root[data-scene] .kl-shell,
+:root[data-live-theme] .kl-shell { background: transparent !important; }
 /* Content always stacks above the backdrop, whatever the scene flag says. */
 .kl-shell > :not(.kl-scene) { position: relative; z-index: 1; }
 :root[data-scene] .kl-shell > aside,
-:root[data-scene] .glass-card,
-:root[data-scene] .glass-panel {
+:root[data-scene] .kl-shell header,
+:root[data-live-theme] .kl-shell > aside,
+:root[data-live-theme] .kl-shell header {
+  background: rgb(var(--scene-tint) / 0.62);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
   backdrop-filter: blur(18px) saturate(1.25);
 }
-:root[data-scene] .glass-card { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 18px 40px -24px rgb(0 0 0 / 0.7); }
-:root[data-scene] .kl-bg-grid { background-image: none; }
-:root[data-scene] .surface-main { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+:root[data-live-theme][data-theme="light"] .kl-shell > aside,
+:root[data-live-theme][data-theme="light"] .kl-shell header {
+  background: rgb(var(--scene-tint) / 0.80);
+}
+:root[data-live-theme]:not([data-theme="light"]) .glass-card,
+:root[data-live-theme]:not([data-theme="light"]) .surface-soft {
+  background: rgb(var(--scene-tint) / 0.56);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+}
+:root[data-live-theme][data-theme="light"] .glass-card,
+:root[data-live-theme][data-theme="light"] .surface-soft {
+  background: rgb(255 255 255 / 0.76);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+:root[data-scene] .glass-card,
+:root[data-scene] .glass-panel,
+:root[data-live-theme] .glass-card,
+:root[data-live-theme] .glass-panel {
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+}
+:root[data-scene] .glass-card,
+:root[data-live-theme] .glass-card { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 18px 40px -24px rgb(0 0 0 / 0.7); }
+:root[data-scene] .kl-bg-grid,
+:root[data-live-theme] .kl-bg-grid { background-image: none; }
+:root[data-scene] .surface-main,
+:root[data-live-theme] .surface-main { background: transparent; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 /* Readability over bright art (sun, aurora): a soft shadow under all text, stronger veil. */
-:root[data-scene] .kl-shell { text-shadow: 0 1px 2px rgb(0 0 0 / 0.55); }
-:root[data-scene] .kl-shell input, :root[data-scene] .kl-shell textarea { text-shadow: none; }
+:root[data-scene] .kl-shell,
+:root[data-live-theme]:not([data-theme="light"]) .kl-shell { text-shadow: 0 1px 2px rgb(0 0 0 / 0.55); }
+:root[data-scene] .kl-shell input, :root[data-scene] .kl-shell textarea,
+:root[data-live-theme] .kl-shell input, :root[data-live-theme] .kl-shell textarea { text-shadow: none; }
 /* Keep reading comfortable: a soft veil, darker on the left where the sidebar and text sit. */
-.kl-scene-veil { background: linear-gradient(100deg, rgb(var(--scene-tint) / 0.6) 0%, rgb(var(--scene-tint) / 0.35) 45%, rgb(var(--scene-tint) / 0.2) 100%); }
+.kl-scene-veil { background: linear-gradient(100deg, rgb(var(--scene-tint) / 0.55) 0%, rgb(var(--scene-tint) / 0.28) 48%, rgb(var(--scene-tint) / 0.16) 100%); }
+:root[data-theme="light"] .kl-scene-veil { background: linear-gradient(100deg, rgb(var(--scene-tint) / 0.72) 0%, rgb(var(--scene-tint) / 0.45) 50%, rgb(var(--scene-tint) / 0.28) 100%); }
 
 @keyframes kl-sc-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 .kl-sc-twinkle { animation: kl-sc-twinkle 3.6s ease-in-out infinite; }
@@ -504,6 +541,9 @@ body {
 .kl-sc-cascade { animation: kl-sc-cascade 5s linear infinite; }
 @keyframes kl-sc-snow { from { transform: translate(0, 0); opacity: 0; } 15% { opacity: 0.85; } 85% { opacity: 0.8; } to { transform: translate(85px, 960px); opacity: 0; } }
 .kl-sc-snow { animation: kl-sc-snow 9s linear infinite; }
+@keyframes kl-live-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.kl-live-spin-slow { animation: kl-live-spin calc(26s * var(--kl-live-speed, 1)) linear infinite; }
+.kl-live-spin-rev { animation: kl-live-spin calc(19s * var(--kl-live-speed, 1)) linear infinite reverse; }
 :root[data-low-end="true"] .kl-scene *, :root[data-low-end="true"] .kl-scene-mini * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .kl-scene *, .kl-scene-mini * { animation: none !important; }
@@ -542,4 +582,45 @@ body {
   .kl-scene-card, .kl-pal-card { transition: none; }
   .kl-scene-card:hover, .kl-pal-card:hover { transform: none; }
   .kl-live-dot { animation: none; }
+}
+
+.kl-studio-grid {display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); padding:5px}
+.kl-studio-grid .kl-pal-card {min-width:0; background:var(--color-panel);border-radius:16px}
+.kl-studio-grid .kl-pal-card[aria-pressed=true] {box-shadow:0 0 0 2px var(--color-fil)}
+.kl-studio-grid .kl-pal-card button {font-size:12px;min-height:32px}
+.kl-studio-grid :focus-visible {outline:2px solid var(--color-fil);outline-offset:2px}
+.kl-work-sample {position:absolute;left:6%;bottom:10%;width:42%;padding:5%;border-radius:12px;box-shadow:0 8px 24px #07050e40;z-index:1}
+.kl-work-sample strong {display:block;font:600 20px/1.5 'Segoe UI Variable',sans-serif;letter-spacing:-.04em}
+.kl-work-sample span {font:600 10px/1.4 'Segoe UI Variable',sans-serif;padding:2px 7px;border-radius:6px}
+.kl-work-sample div {display:flex;gap:4px;align-items:end;height:18px}
+.kl-work-sample i {flex:1;border-radius:3px}
+.kl-scene-mini:not(.kl-pal-card:is(:hover,:focus-within) * ) *, :root[data-motion-paused] :is(.kl-scene,.kl-scene-mini) * { animation:none!important }
+.kl-live-wall, .kl-scene-mini {overflow:hidden;pointer-events:none}
+.kl-live-wall .kl-live-spin-slow, .kl-live-wall .kl-live-spin-rev {transform-box:fill-box;transform-origin:center}
+.kl-live-wall .kl-live-spin-slow {animation-duration:calc(90s * var(--kl-live-speed))}
+.kl-live-wall .kl-live-spin-rev {animation-duration:calc(65s * var(--kl-live-speed))}
+@keyframes studio-breathe {from {opacity:.65} to {opacity:1}}
+.kl-art-drift, .kl-live-wall svg>circle {animation:studio-breathe calc(8s * var(--kl-live-speed)) ease-in-out infinite alternate}
+:root[data-live-theme] .kl-shell .glass-card, :root[data-live-theme] .kl-shell .surface-soft,
+:root[data-live-theme] .kl-shell header, :root[data-live-theme] .kl-shell > aside {
+  background:var(--glass-bg); text-shadow:none; box-shadow:inset 0 1px var(--color-ls),0 10px 36px #0b091110;
+}
+:root[data-live-theme] .kl-scene-veil {background:linear-gradient(100deg,rgb(var(--scene-tint)/.94),rgb(var(--scene-tint)/.8) 58%,rgb(var(--scene-tint)/.26))}
+:root[data-low-end=true] .kl-shell .glass-card {backdrop-filter:none!important;box-shadow:none!important}
+
+@keyframes kl-flock-flight { to { translate: -104px -26px } }
+@keyframes kl-bell-rise { to { translate: 14px -68px; scale: 1.04 .96 } }
+@keyframes kl-ripple-sweep { to {translate: 108px;opacity:.23} }
+@keyframes kl-train-cross { from {translate:-1530px} to {translate:1610px} }
+@keyframes kl-rain-pass { to {translate:-34px 140px} }
+@keyframes kl-kite-fly { to {translate:-18px -42px;rotate:11deg} }
+@keyframes kl-particle-trail { from {translate:-12px 33px;opacity:.24} to {translate:37px -54px;opacity:.96} }
+@media (prefers-reduced-motion:no-preference) {
+  .kl-flock,.kl-shuttle {animation:kl-flock-flight 8s ease-in-out infinite alternate}
+  .kl-bell {animation:kl-bell-rise 6s ease-in-out infinite alternate; transform-origin:center;transform-box:fill-box}
+  .kl-kite {animation:kl-kite-fly 5s ease-in-out infinite alternate;transform-origin:top;transform-box:fill-box}
+  .kl-ripples {animation:kl-ripple-sweep 8s linear infinite alternate}
+  .kl-train {animation:kl-train-cross 19s linear -9s infinite}
+  .kl-shower {animation:kl-rain-pass 1.3s linear infinite}
+  .kl-motes {animation:kl-particle-trail calc(6s * var(--kl-live-speed,1)) ease-in-out infinite alternate}
 }

@@ -1,3 +1,4 @@
+import { finish } from './finish.ts'
 /**
  * Appearance options & 15 curated themes shared by main process (validation + gating)
  * and renderer (live CSS variables + light/dark surface tokens).
@@ -83,6 +84,54 @@ export interface ThemeDefinition {
   tokens: ThemeTokens
 }
 
+export type LivePresetId =
+  | 'campfire'
+  | 'pookie'
+  | 'synthwave'
+  | 'rain'
+  | 'golden'
+  | 'aurora'
+  | 'space'
+  | 'sakura'
+  | 'ocean'
+  | 'matrix'
+  | 'volcano'
+  | 'blizzard'
+  | 'cyber-hud'
+  | 'tactical-reticle'
+  | 'arc-reactor'
+  | 'spider-web'
+  | 'mystic-mandala'
+  | 'lightning-storm'
+  | 'ember-dragon'
+  | 'ghost-phantom'
+  | 'aura-pulse'
+  | 'voxel-world'
+  | 'plasma-wave'
+  | 'star-warp'
+
+export const LIVE_PRESETS: readonly LivePresetId[] = [
+  'campfire', 'pookie', 'synthwave', 'rain', 'golden', 'aurora',
+  'space', 'sakura', 'ocean', 'matrix', 'volcano', 'blizzard',
+  'cyber-hud', 'tactical-reticle', 'arc-reactor', 'spider-web',
+  'mystic-mandala', 'lightning-storm', 'ember-dragon', 'ghost-phantom',
+  'aura-pulse', 'voxel-world', 'plasma-wave', 'star-warp',
+]
+
+export interface LiveThemeSpec {
+  edition?: string
+  preset: LivePresetId
+  bgTop: string
+  bgBottom: string
+  glowA: string
+  glowB: string
+  particleColor: string
+  gridColor?: string
+  speed?: number
+  scanlines?: boolean
+  wallpaperUrl?: string
+}
+
 export interface CustomThemeManifest {
   schemaVersion: number
   appMinVersion: string
@@ -93,12 +142,12 @@ export interface CustomThemeManifest {
   blurb?: string
   author?: string
   tokens: ThemeTokens
+  live?: LiveThemeSpec
   signature?: string
   marketplaceId?: string
 }
 
-export const THEMES: readonly ThemeDefinition[] = [
-  // ── FREE TIER (5) ───────────────────────────────────────────────────────
+const foundations: readonly ThemeDefinition[] = [
   {
     id: 'obsidian-core', name: 'Obsidian Core', plan: 'free', swatch: ['#0b0c0e', '#16191f', '#f0a24f'],
     polarity: 'dark',
@@ -165,9 +214,8 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
 
-  // ── PRO TIER (5) ────────────────────────────────────────────────────────
   {
-    id: 'vampire-neon', name: 'Vampire Neon', plan: 'pro', swatch: ['#1e2029', '#282a36', '#bd93f9'],
+    id: 'vampire-neon', name: 'Vampire Neon', plan: 'free', swatch: ['#1e2029', '#282a36', '#bd93f9'],
     polarity: 'dark',
     blurb: 'Classic Dracula nocturnal contrast with electric violet and neon pink.',
     tokens: {
@@ -180,7 +228,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'abyssal-cyan', name: 'Abyssal Cyan', plan: 'pro', swatch: ['#040b24', '#0b1d4d', '#00e2ff'],
+    id: 'abyssal-cyan', name: 'Abyssal Cyan', plan: 'free', swatch: ['#040b24', '#0b1d4d', '#00e2ff'],
     polarity: 'dark',
     blurb: 'Deep oceanic glass canvas illuminated by bioluminescent cyan rays.',
     tokens: {
@@ -193,7 +241,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'solarized-amber', name: 'Solarized Amber', plan: 'pro', swatch: ['#fdf6e3', '#eee8d5', '#b58900'],
+    id: 'solarized-amber', name: 'Solarized Amber', plan: 'free', swatch: ['#fdf6e3', '#eee8d5', '#b58900'],
     polarity: 'light',
     blurb: 'CIELAB-calibrated Solarized light canvas with golden ochre and teal balance.',
     tokens: {
@@ -206,7 +254,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'glacier-glass', name: 'Glacier Glass', plan: 'pro', swatch: ['#e5e9f0', '#f7f9fc', '#3478f6'],
+    id: 'glacier-glass', name: 'Glacier Glass', plan: 'free', swatch: ['#e5e9f0', '#f7f9fc', '#3478f6'],
     polarity: 'light',
     blurb: 'Frosted Scandinavian daylight glass with glacial steel borders and cobalt ink.',
     tokens: {
@@ -219,7 +267,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'ember-forge', name: 'Ember Forge', plan: 'pro', swatch: ['#180b08', '#311711', '#ff6b17'],
+    id: 'ember-forge', name: 'Ember Forge', plan: 'free', swatch: ['#180b08', '#311711', '#ff6b17'],
     polarity: 'dark',
     blurb: 'Volcanic charcoal and glowing magma orange built for high-energy sessions.',
     tokens: {
@@ -232,9 +280,8 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
 
-  // ── ULTRA TIER (5) ──────────────────────────────────────────────────────
   {
-    id: 'linear-indigo-glass', name: 'Linear Indigo Glass', plan: 'ultra', swatch: ['#060714', '#0f1228', '#767af2'],
+    id: 'linear-indigo-glass', name: 'Linear Indigo Glass', plan: 'free', swatch: ['#060714', '#0f1228', '#767af2'],
     polarity: 'dark',
     blurb: 'Ultra-crisp obsidian indigo glass with precision hairlines and iris glow.',
     tokens: {
@@ -247,7 +294,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'black-opal-horizon', name: 'Black Opal Horizon', plan: 'ultra', swatch: ['#000010', '#071642', '#ae0dff'],
+    id: 'black-opal-horizon', name: 'Black Opal Horizon', plan: 'free', swatch: ['#000010', '#071642', '#ae0dff'],
     polarity: 'dark',
     blurb: 'Pure midnight OLED obsidian with ultraviolet and aqua prism edges.',
     tokens: {
@@ -260,7 +307,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'alpenglow-dusk', name: 'Alpenglow Dusk', plan: 'ultra', swatch: ['#0c1628', '#261c2c', '#ff7c43'],
+    id: 'alpenglow-dusk', name: 'Alpenglow Dusk', plan: 'free', swatch: ['#0c1628', '#261c2c', '#ff7c43'],
     polarity: 'dark',
     blurb: 'Twilight navy-to-plum atmosphere lit by warm coral horizon peaks.',
     tokens: {
@@ -273,7 +320,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'rosewater-editorial', name: 'Rosewater Editorial', plan: 'ultra', swatch: ['#f7f3f0', '#fcf9f7', '#8839ef'],
+    id: 'rosewater-editorial', name: 'Rosewater Editorial', plan: 'free', swatch: ['#f7f3f0', '#fcf9f7', '#8839ef'],
     polarity: 'light',
     blurb: 'Warm silk daylight surfaces with delicate rosewater tints and iris ink.',
     tokens: {
@@ -286,7 +333,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     },
   },
   {
-    id: 'phosphor-matrix', name: 'Phosphor Matrix', plan: 'ultra', swatch: ['#040b08', '#0e2018', '#23f893'],
+    id: 'phosphor-matrix', name: 'Phosphor Matrix', plan: 'free', swatch: ['#040b08', '#0e2018', '#23f893'],
     polarity: 'dark',
     blurb: 'Precision emerald carbon terminal aesthetic with crisp phosphor mint.',
     tokens: {
@@ -300,6 +347,10 @@ export const THEMES: readonly ThemeDefinition[] = [
   },
 ] as const
 
+export const THEMES: readonly ThemeDefinition[] = foundations.map(t=>{
+  const tokens=finish(t.id,t.tokens,t.polarity)
+  return {...t,tokens,swatch:[tokens.base,tokens.raised,tokens.fil]}
+})
 export const PALETTES = THEMES
 
 export const LEGACY_PALETTE_ALIAS: Record<string, CanonicalThemeId> = {
@@ -379,11 +430,44 @@ export function resolveMode(mode: unknown, systemDark: boolean): 'dark' | 'light
 }
 
 const SAFE_COLOR_RE = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/i
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]{16,12000000}$/i
 const REQUIRED_TOKEN_KEYS: Array<keyof ThemeTokens> = [
   'void', 'inset', 'base', 'raised', 'overlay', 'float', 'panel', 'panel2',
   'line', 'ls', 'lst', 'text', 't2', 'mut', 'faint', 'fil', 'onFil', 'accent2',
   'ok', 'warn', 'dng',
 ]
+
+function validateLiveSpec(raw: unknown, fallbackTokens: ThemeTokens): LiveThemeSpec | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const presetRaw = typeof r.preset === 'string' ? r.preset.trim().toLowerCase() : ''
+  const preset: LivePresetId = LIVE_PRESETS.includes(presetRaw as LivePresetId)
+    ? (presetRaw as LivePresetId)
+    : 'cyber-hud'
+  const pick = (v: unknown, fallback: string) =>
+    typeof v === 'string' && SAFE_COLOR_RE.test(v.trim()) ? v.trim() : fallback
+  const speedRaw = typeof r.speed === 'number' && Number.isFinite(r.speed) ? r.speed : 1
+  const wallpaperRaw = typeof r.wallpaperUrl === 'string' ? r.wallpaperUrl.trim() : ''
+  const safeWallpaper =
+    wallpaperRaw && SAFE_DATA_IMAGE_RE.test(wallpaperRaw)
+      ? wallpaperRaw
+      : undefined
+  return {
+    preset,
+    ...(typeof r.edition==='string' && /^[a-z0-9-]{2,41}$/.test(r.edition) ? {edition:r.edition} : {}),
+    bgTop: pick(r.bgTop, fallbackTokens.void),
+    bgBottom: pick(r.bgBottom, fallbackTokens.base),
+    glowA: pick(r.glowA, fallbackTokens.fil),
+    glowB: pick(r.glowB, fallbackTokens.accent2),
+    particleColor: pick(r.particleColor, fallbackTokens.fil),
+    ...(typeof r.gridColor === 'string' && SAFE_COLOR_RE.test(r.gridColor.trim())
+      ? { gridColor: r.gridColor.trim() }
+      : {}),
+    speed: Math.min(2, Math.max(0.4, speedRaw)),
+    scanlines: r.scanlines === true,
+    ...(safeWallpaper ? { wallpaperUrl: safeWallpaper } : {}),
+  }
+}
 
 export function validateThemeManifest(raw: unknown): CustomThemeManifest | null {
   if (!raw || typeof raw !== 'object') return null
@@ -404,6 +488,8 @@ export function validateThemeManifest(raw: unknown): CustomThemeManifest | null 
   if (typeof rawTokens.glassBg === 'string' && SAFE_COLOR_RE.test(rawTokens.glassBg.trim())) {
     cleanTokens.glassBg = rawTokens.glassBg.trim()
   }
+  const finalized = cleanTokens as ThemeTokens
+  const live = validateLiveSpec(r.live, finalized)
   return {
     schemaVersion: typeof r.schemaVersion === 'number' ? Math.max(1, Math.floor(r.schemaVersion)) : 1,
     appMinVersion: typeof r.appMinVersion === 'string' ? r.appMinVersion.slice(0, 16) : '2.4.2',
@@ -413,7 +499,8 @@ export function validateThemeManifest(raw: unknown): CustomThemeManifest | null 
     polarity,
     blurb: typeof r.blurb === 'string' ? r.blurb.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 140) : undefined,
     author: typeof r.author === 'string' ? r.author.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 64) : undefined,
-    tokens: cleanTokens as ThemeTokens,
+    tokens: finalized,
+    ...(live ? { live } : {}),
     signature: typeof r.signature === 'string' ? r.signature.slice(0, 128) : undefined,
     ...(typeof r.marketplaceId === 'string' && r.marketplaceId.trim()
       ? { marketplaceId: r.marketplaceId.trim().toLowerCase().slice(0, 64) }

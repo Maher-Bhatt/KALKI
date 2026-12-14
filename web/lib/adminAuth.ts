@@ -1,4 +1,5 @@
 import "server-only";
+import { activeAdminAccount } from "./adminPolicy";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 
 /**
@@ -33,6 +34,7 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
   try {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
+    if (!activeAdminAccount(userId, user)) return { ok: false, reason: "forbidden" };
     const primary = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId);
     // KSEC-02: only a verified primary address can match the email allowlist.
     if (primary?.verification?.status === "verified" && primary.emailAddress) {
@@ -40,7 +42,7 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
     }
     displayName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email;
   } catch {
-    // Still check userId allowlist even if Clerk user detail fetch fails temporarily.
+    return { ok: false, reason: "forbidden" };
   }
 
   if (allowedIds.size === 0 && allowedEmails.size === 0) {

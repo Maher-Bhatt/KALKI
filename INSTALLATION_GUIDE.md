@@ -1,6 +1,6 @@
 # KALKI v2.0 — Installation & Developer Guide
 
-Official setup guide for **KALKI v2.4.1**, pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
+Official setup guide for **KALKI v2.4.2**, pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
 
 ---
 
@@ -25,9 +25,10 @@ Alternatively, standalone installers are published on [GitHub Releases](https://
 
 | Artifact | Purpose |
 |---|---|
-| Microsoft Store (`9P6HJPQZBGFQ`) | **Recommended:** Signed MSIX (`2.4.1.0`, `store_build.txt` enabled), automatic Store updates |
-| `KALKI-2.4.1-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` auto-updates (**currently unsigned** — verify checksums if SmartScreen prompts) |
-| `KALKI-2.4.1-win-x64.msi` | Windows MSI per-user/enterprise installer (**currently unsigned**) |
+| Microsoft Store (`9P6HJPQZBGFQ`) | **Recommended:** Signed MSIX (`2.4.1.0` live in Store; `2.4.2.0` MSIX package staged in release), automatic Store updates |
+| `KALKI-2.4.2-win-x64.exe` | Standard Windows NSIS installer with `electron-updater` auto-updates (**currently unsigned** — verify checksums if SmartScreen prompts) |
+| `KALKI-2.4.2-win-x64.msi` | Windows MSI per-user/enterprise installer (**currently unsigned**) |
+| `KALKI-2.4.2-win-x64.msix` | Unsigned reference MSIX (`2.4.2.0`) for Store / SDK validation alongside `SHA256SUMS.txt` |
 | `SHA256SUMS.txt` | Cryptographic verification checksums |
 
 ### First-Run Setup
@@ -122,6 +123,7 @@ npm --prefix desktop test
 npm --prefix desktop run build
 
 # Web portal checks (TypeScript, ESLint & Razorpay billing tests)
+npx --prefix web next typegen
 .\web\node_modules\.bin\tsc.cmd -p web\tsconfig.json --noEmit
 npm --prefix web run lint
 npm --prefix web test

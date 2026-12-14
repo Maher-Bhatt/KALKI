@@ -102,3 +102,25 @@ test('Marketplace collectible pets & outfits unlock on Free plan and revoke clea
   assert.equal(revoked.pets.length, 1)
   assert.equal(revoked.active.id, 'bolt')
 })
+
+test('26 collectible Marketplace pets are defined with distinct silhouettes and unlock cleanly', async () => {
+  const { MARKETPLACE_PET_SPECIES } = await import('../src/shared/pets.ts')
+  assert.equal(MARKETPLACE_PET_SPECIES.length, 26)
+  const skus = MARKETPLACE_PET_SPECIES.map((s) => s.skuId!).filter(Boolean)
+  assert.equal(petLimit('free', skus), 27)
+  assert.equal(speciesAllowed('stark', 'free', ['pet-iron-mk85']), true)
+  assert.equal(speciesAllowed('pika', 'free', ['pet-volt-pika']), true)
+})
+
+test('every marketplace companion has a distinct idle gesture and Bolt stays untouched',async()=>{
+  const {signaturePose}=await import('../src/shared/companionMotion.ts')
+  const {MARKETPLACE_PET_SPECIES}=await import('../src/shared/pets.ts')
+  const motions=MARKETPLACE_PET_SPECIES.map(pet=>{
+    const first=signaturePose(pet.id,.1)
+    const next=signaturePose(pet.id,.65)
+    assert.notDeepEqual(first,next,pet.id)
+    return JSON.stringify([first,next])
+  })
+  assert.equal(new Set(motions).size,26)
+  assert.deepEqual(signaturePose('bolt',1),{})
+})

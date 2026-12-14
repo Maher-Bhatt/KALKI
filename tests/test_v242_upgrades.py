@@ -132,3 +132,48 @@ def test_cyber_revshell_remains_403_disabled():
                     headers={"X-KALKI-Token": server.API_TOKEN})
     assert r.status_code == 403
     assert "disabled" in (r.json().get("error") or "").lower()
+
+
+def test_analytics_summary_hides_ai_token_cost_from_users():
+    import analytics_mod
+
+    s = analytics_mod.summary(period="7d")
+    assert isinstance(s, dict)
+    assert "ai_usage" not in s
+    assert "tokenUsage" in s
+    assert "capabilityMix" in s
+    assert "security" in s
+    usage = s["tokenUsage"]
+    assert "total_cost_usd" not in usage
+    assert "total_prompt_tokens" not in usage
+    assert "total_completion_tokens" not in usage
+    assert isinstance(s["security"]["available"], bool)
+    if s["security"]["available"]:
+        assert 0 <= s["security"]["shieldsEnabled"] <= s["security"]["shieldsTotal"]
+
+
+def test_shield_sweep_and_cyber_dns_summary_routes():
+    from fastapi.testclient import TestClient
+    import antivirus
+    import cybertools
+
+    client = TestClient(api_app.create_app(), base_url=f"http://127.0.0.1:{server.config.PORT}")
+    fake_sweep = {
+        "ok": True,
+        "checked": ["process_monitor"],
+        "skipped": ["phishing_shield"],
+        "errors": {},
+        "monitors": {"process_monitor": {"enabled": True, "running": True}},
+        "shield_events": [],
+    }
+    with mock.patch.object(antivirus, "sweep_active_shields", return_value=fake_sweep):
+        r = client.post("/api/antivirus/shields/sweep", json={}, headers={"X-KALKI-Token": server.API_TOKEN})
+    assert r.status_code == 200
+    assert r.json()["checked"] == ["process_monitor"]
+
+    fake_dns = {"domain": "example.com", "records": {"A": ["93.184.216.34"]}, "findings": []}
+    with mock.patch.object(cybertools, "dns_record_summary", return_value=fake_dns):
+        r2 = client.post("/api/cyber/dns-summary", json={"host": "example.com"},
+                         headers={"X-KALKI-Token": server.API_TOKEN})
+    assert r2.status_code == 200
+    assert r2.json()["records"]["A"] == ["93.184.216.34"]

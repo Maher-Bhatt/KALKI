@@ -12,6 +12,7 @@ import json
 import os
 import sqlite3
 import threading
+from pathlib import Path
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
@@ -564,7 +565,7 @@ def backup_to(destination_path: str) -> None:
 
 def _validate_copy(path: str) -> None:
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = sqlite3.connect(Path(path).absolute().as_uri() + "?mode=ro", uri=True)
     except sqlite3.Error as exc:
         raise StoreError(f"That backup can't be opened: {exc}") from exc
     try:
@@ -583,7 +584,7 @@ def restore_from(source_path: str) -> None:
     _validate_copy(source_path)
     with _write_lock:
         live = _open()
-        source = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True)
+        source = sqlite3.connect(Path(source_path).absolute().as_uri() + "?mode=ro", uri=True)
         try:
             _copy_database(live, f"{_path}.before-restore.{_stamp()}.bak")
             source.backup(live)

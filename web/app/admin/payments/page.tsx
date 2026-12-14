@@ -14,6 +14,7 @@ export default function AdminPaymentsPage() {
       <AdminGate>
         {async () => {
           const m = await loadAdminMetrics();
+          if (!m.available.payments) return <p role="status">The payments report is unavailable. Try again later.</p>;
           const paid = m.payments.filter((p) => p.status === "paid");
           return (
             <div className="space-y-6">
@@ -29,7 +30,7 @@ export default function AdminPaymentsPage() {
                 <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />
                 <BarChart title="Paid invoices per month (12 months)" points={m.paymentsByMonth} labelKind="month" />
                 <RankBars title="Invoices by outcome" items={m.paymentOutcomes} color={SERIES.sage} empty="No invoices yet." />
-                <RankBars title="Paying accounts by plan" items={[{ label: "Pro", value: m.totals.pro }, { label: "Ultra", value: m.totals.ultra }, { label: "Cancelling", value: m.totals.cancelling }, { label: "Lapsed", value: m.totals.lapsed }]} color={SERIES.violet} />
+                {m.available.users && <RankBars title="Paying accounts by plan" items={[{ label: "Pro", value: m.totals.pro }, { label: "Ultra", value: m.totals.ultra }, { label: "Cancelling", value: m.totals.cancelling }, { label: "Lapsed", value: m.totals.lapsed }]} color={SERIES.violet} />}
               </section>
               <p className="text-sm text-neutral-500">
                 Every Razorpay subscription invoice for the key this site uses. Open a paid one to see or print the
