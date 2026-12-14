@@ -168,6 +168,11 @@ const kalki = {
     remove: (id: string) => ipcRenderer.invoke('kalki:themes:remove', id),
     onChanged: (fn: Listener<unknown[]>) => subscribe('kalki:themes:changed', fn),
   },
+  marketplace: {
+    owned: () => ipcRenderer.invoke('kalki:marketplace:owned'),
+    sync: () => ipcRenderer.invoke('kalki:marketplace:sync'),
+    installFromSite: (packId: string) => ipcRenderer.invoke('kalki:marketplace:installFromSite', packId),
+  },
   bugs: {
     summary: () => ipcRenderer.invoke('kalki:bugs:summary'),
     submit: (payload: unknown) => ipcRenderer.invoke('kalki:bugs:submit', payload),

@@ -44,8 +44,8 @@ export function NotchWindow() {
   const [installedThemes, setInstalledThemes] = useState<import('@/lib/theme').CustomThemeManifest[]>([])
   const sidecarPhase = useStore((s) => s.sidecar.phase)
   usePlanSync(sidecarPhase === 'ready')
-  const { plan } = usePlan()
-  useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes) }, [prefs, plan, installedThemes])
+  const { plan, ownedMarketplaceIds } = usePlan()
+  useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes, ownedMarketplaceIds) }, [prefs, plan, installedThemes, ownedMarketplaceIds])
   useEffect(() => {
     const k = kalki()
     void k.themes?.list().then((items) => setInstalledThemes(items ?? []))

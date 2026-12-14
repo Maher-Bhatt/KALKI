@@ -1,7 +1,7 @@
 # KALKI Master Roadmap & Task-by-Task Execution Plan
 
-**Last Updated:** 2026-12-14 (`v2.4.2`, branch `audit/optimize-and-harden`, Cycle 8 Waves 1–2 + **v2.4.2 Deep Upgrade** [Voice/Savage/Hardware/Analytics/Home-Chat/Cyber/15 Tiered Themes & Web Sync + EXE rebuild] verified; Live Ops, Owner Consoles & Physical Hardware remain open)  
-**Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`MARKETPLACE_THEMES_PETS_PLAN.md`](MARKETPLACE_THEMES_PETS_PLAN.md) · [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
+**Last Updated:** 2026-12-14 (`v2.4.2`, branch `audit/optimize-and-harden`, Waves 1–2 + **v2.4.2 Deep Upgrade** + **First-Party Marketplace (`/marketplace`, Razorpay Orders, Collectible Pets/Outfits/Themes/Bundles, `kalki://install-pack`)** + **Project Audit (`AUDIT_COMPARISON_v242.md`)** verified; Live Ops & EXE/MSIX verification synced)  
+**Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`AUDIT_COMPARISON_v242.md`](AUDIT_COMPARISON_v242.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`MARKETPLACE_THEMES_PETS_PLAN.md`](MARKETPLACE_THEMES_PETS_PLAN.md) · [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
 **Product Guardrail:** Execute strictly in order; never add unverified claims, fake social proof, or hardcoded API secrets; verify Python, Desktop, and Web suites after each batch of code changes and sync docs in the same commit.
 
 ---

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, ShieldAlert } from 'lucide-react'
 import type { Plan } from '../../../../shared/entitlement'
 import { petsForPlan, rosterOf } from '../../../../shared/pets'
 import { kalki, type Prefs, type RageState } from '@/lib/bridge'
+import { usePlan } from '@/lib/plan'
 import { play } from '@/audio/sfx'
 import { Companion3DPreview } from '@/components/Companion3DPreview'
 import { PetRoster } from '@/components/PetRoster'
@@ -34,6 +35,7 @@ export function CompanionTab({
   setPref: (patch: Partial<Prefs>, message?: string) => Promise<void>
   flash: (text: string) => void
 }) {
+  const { ownedMarketplaceIds } = usePlan()
   const [showRageDrawer, setShowRageDrawer] = useState(false)
   const distractionApps = stringList(values.FOCUS_DISTRACTION_APPS, [])
 
@@ -139,12 +141,13 @@ export function CompanionTab({
 
       <Group title="Desktop companion">
         {(() => {
-          const out = petsForPlan(rosterOf(prefs.pets, prefs.petName), prefs.activePet ?? '', plan).active
+          const out = petsForPlan(rosterOf(prefs.pets, prefs.petName), prefs.activePet ?? '', plan, ownedMarketplaceIds).active
           return <Companion3DPreview name={out.name} species={out.species} outfit={out.outfit} eyeColor={prefs.companionStyle === 'custom' ? prefs.companionAccentColor || '#62f3ff' : undefined} />
         })()}
-        <Searchable keywords="your pets companion bolt name look skin colour add pet send out active">
+        <Searchable keywords="your pets companion bolt name look skin colour add pet send out active marketplace">
           <PetRoster
             plan={plan}
+            ownedMarketplaceIds={ownedMarketplaceIds}
             pets={prefs.pets}
             activePet={prefs.activePet}
             petName={prefs.petName}

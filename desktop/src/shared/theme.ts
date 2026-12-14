@@ -94,6 +94,7 @@ export interface CustomThemeManifest {
   author?: string
   tokens: ThemeTokens
   signature?: string
+  marketplaceId?: string
 }
 
 export const THEMES: readonly ThemeDefinition[] = [
@@ -414,6 +415,9 @@ export function validateThemeManifest(raw: unknown): CustomThemeManifest | null 
     author: typeof r.author === 'string' ? r.author.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 64) : undefined,
     tokens: cleanTokens as ThemeTokens,
     signature: typeof r.signature === 'string' ? r.signature.slice(0, 128) : undefined,
+    ...(typeof r.marketplaceId === 'string' && r.marketplaceId.trim()
+      ? { marketplaceId: r.marketplaceId.trim().toLowerCase().slice(0, 64) }
+      : {}),
   }
 }
 

@@ -65,6 +65,7 @@ export interface User {
   profile: Profile
   billing?: UserBilling | null
   founderMember?: FounderMemberInfo | null
+  ownedMarketplaceIds?: string[]
 }
 
 export type AccountState =

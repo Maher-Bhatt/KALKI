@@ -1,10 +1,27 @@
 import { useEffect, useState } from 'react'
+import { ExternalLink } from 'lucide-react'
 import { PLAN_LABEL } from '../../../shared/entitlement'
-import { HOODIE_COLORS, PET_SPECIES, outfitOf, petLimit, petsForPlan, rosterOf, speciesAllowed, speciesOf, type PetOutfit, type PetProfile } from '../../../shared/pets'
+import {
+  ALL_HOODIE_COLORS,
+  HOODIE_COLORS,
+  MARKETPLACE_PET_SPECIES,
+  PET_SPECIES,
+  hoodieAllowed,
+  outfitOf,
+  petLimit,
+  petsForPlan,
+  rosterOf,
+  speciesAllowed,
+  speciesOf,
+  type PetOutfit,
+  type PetProfile,
+} from '../../../shared/pets'
+import { kalki } from '../lib/bridge'
 import { Bolt } from '../pet/Bolt'
 
 interface Props {
   plan: string
+  ownedMarketplaceIds?: string[]
   pets: PetProfile[] | undefined
   activePet: string | undefined
   petName: string | undefined
@@ -20,14 +37,17 @@ const newId = (taken: Set<string>): string => {
 const SUGGESTED: Record<string, string[]> = {
   bolt: ['Bolt', 'Sprocket', 'Pixel'], cat: ['Mochi', 'Luna', 'Biscuit'], dog: ['Buddy', 'Coco', 'Max'],
   fox: ['Ember', 'Rusty', 'Kit'], bunny: ['Clover', 'Snow', 'Pip'], panda: ['Bao', 'Momo', 'Dumpling'],
+  kibo: ['Kibo', 'Sprout', 'Leafy'], nova: ['Nova', 'Orbit', 'Astra'], kuro: ['Kuro', 'Ronin', 'Kage'], draco: ['Draco', 'Ember', 'Jade'],
 }
 
 /** Settings > Companion: the pets you keep, which one is out, their names and looks. */
-export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props) {
+export function PetRoster({ plan, ownedMarketplaceIds = [], pets, activePet, petName, save, flash }: Props) {
   const all = rosterOf(pets, petName)
-  const { pets: shown, active } = petsForPlan(all, activePet ?? '', plan)
+  const { pets: shown, active } = petsForPlan(all, activePet ?? '', plan, ownedMarketplaceIds)
   const away = all.length - shown.length
-  const limit = petLimit(plan)
+  const limit = petLimit(plan, ownedMarketplaceIds)
+  const ownedSpecies = MARKETPLACE_PET_SPECIES.filter((sp) => sp.skuId && ownedMarketplaceIds.includes(sp.skuId))
+  const speciesChoices = [...PET_SPECIES, ...ownedSpecies]
   const [names, setNames] = useState<Record<string, string>>({})
   useEffect(() => setNames({}), [pets])
 
@@ -36,20 +56,20 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
   const write = (list: PetProfile[], message: string, nextActive?: string) => {
     const keep = list.map((p) => {
       const old = stored.get(p.id)
-      return old && p.species === 'bolt' && !speciesAllowed(old.species, plan) ? { ...p, species: old.species } : p
+      return old && p.species === 'bolt' && !speciesAllowed(old.species, plan, ownedMarketplaceIds) ? { ...p, species: old.species } : p
     })
     return save({ pets: keep.concat(all.slice(shown.length)), ...(nextActive ? { activePet: nextActive } : {}) }, message)
   }
 
   const add = () => {
     if (shown.length >= limit) {
-      flash(limit < 3 ? 'More pets come with Pro (3) and Ultra (6). See Plan to upgrade.' : limit < 6 ? 'Ultra keeps up to 6 pets. See Plan to upgrade.' : 'You have the most pets KALKI keeps.')
+      flash(limit < 3 ? 'More pets come with Pro (3), Ultra (6), or Marketplace Drops.' : limit < 6 ? 'Ultra keeps up to 6 pets plus Marketplace collectibles.' : 'You reached your active roster capacity.')
       return
     }
     const id = newId(new Set(all.map((p) => p.id)))
-    // Start with an animal the plan includes that you don't have yet.
-    const species = PET_SPECIES.find((s) => speciesAllowed(s.id, plan) && !shown.some((p) => p.species === s.id))?.id ?? 'bolt'
-    const name = SUGGESTED[species].find((n) => !all.some((p) => p.name === n)) ?? speciesOf(species).name
+    // Start with an animal allowed for your account that you don't have yet.
+    const species = speciesChoices.find((s) => speciesAllowed(s.id, plan, ownedMarketplaceIds) && !shown.some((p) => p.species === s.id))?.id ?? 'bolt'
+    const name = SUGGESTED[species]?.find((n) => !all.some((p) => p.name === n)) ?? speciesOf(species).name
     void write([...shown, { id, name, species }], `${name} joined`)
   }
 
@@ -104,10 +124,10 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-6 gap-1.5" role="radiogroup" aria-label={`Animal for ${p.name}`}>
-                {PET_SPECIES.map((sp) => {
-                  const allowed = speciesAllowed(sp.id, plan)
+                {speciesChoices.map((sp) => {
+                  const allowed = speciesAllowed(sp.id, plan, ownedMarketplaceIds)
                   const on = speciesOf(p.species).id === sp.id
-                  const tier = sp.plan === 'free' ? '' : PLAN_LABEL[sp.plan]
+                  const tier = sp.skuId ? 'Pack' : sp.plan === 'free' ? '' : PLAN_LABEL[sp.plan]
                   return (
                     <button
                       key={sp.id}
@@ -117,19 +137,20 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
                       aria-label={allowed ? sp.name : `${sp.name}, included with ${tier}`}
                       title={allowed ? sp.name : `${sp.name}: included with ${tier}`}
                       onClick={() => {
-                        if (!allowed) { flash(`The ${sp.name} comes with ${tier}. See Plan to upgrade.`); return }
+                        if (!allowed) { flash(`The ${sp.name} comes with ${tier}.`); return }
                         if (!on) void write(shown.map((x) => (x.id === p.id ? { ...x, species: sp.id } : x)), `${p.name} is now a ${sp.name.toLowerCase()}`)
                       }}
                       className={`kl-btn-press relative flex flex-col items-center rounded-lg border pb-1 pt-1.5 transition-colors ${on ? 'border-fil/70 bg-fil/10' : 'border-line hover:border-lst'}`}
                     >
                       <span className={allowed ? '' : 'opacity-40 grayscale'}><Bolt pose="idle" size={30} headOnly paused species={sp.id} /></span>
                       <span className="mt-0.5 text-[10px] text-t2">{sp.name}</span>
+                      {sp.skuId && <span className="absolute -left-1 -top-1.5 rounded bg-emerald-500 px-1 font-mono text-[8px] font-bold uppercase text-black">Owned</span>}
                       {!allowed && <span className="absolute -right-1 -top-1.5 rounded bg-fil px-1 font-mono text-[8.5px] font-semibold uppercase text-on-fil">{tier}</span>}
                     </button>
                   )
                 })}
               </div>
-              <OutfitPicker name={p.name} outfit={outfitOf(p)}
+              <OutfitPicker name={p.name} outfit={outfitOf(p)} ownedMarketplaceIds={ownedMarketplaceIds}
                 onChange={(o, msg) => void write(shown.map((x) => (x.id === p.id ? { ...x, outfit: o } : x)), msg)} />
             </li>
           )
@@ -139,6 +160,13 @@ export function PetRoster({ plan, pets, activePet, petName, save, flash }: Props
         <button type="button" onClick={add}
           className={`kl-btn-press rounded-lg border border-dashed px-3 py-1.5 text-[12px] ${shown.length < limit ? 'border-lst text-text hover:bg-white/[0.03]' : 'border-line text-mut'}`}>
           + Add a pet
+        </button>
+        <button
+          type="button"
+          onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}
+          className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-fil/35 bg-fil/10 px-2.5 py-1.5 text-[11.5px] font-medium text-fil hover:bg-fil/20"
+        >
+          <ExternalLink size={12} /> Collect Pets &amp; Outfits
         </button>
         {shown.length >= limit && limit < 6 && (
           <span className="text-[11.5px] text-mut">{limit < 3 ? `More pets come with ${PLAN_LABEL.pro} and ${PLAN_LABEL.ultra}.` : `${PLAN_LABEL.ultra} keeps up to 6.`}</span>
@@ -156,7 +184,18 @@ const GEAR: { key: Exclude<keyof PetOutfit, 'hoodie'>; label: string }[] = [
 ]
 
 /** Hoodie colour and gear for one pet. Every plan can dress its pets up. */
-function OutfitPicker({ name, outfit, onChange }: { name: string; outfit: PetOutfit; onChange: (o: PetOutfit, message: string) => void }) {
+function OutfitPicker({
+  name,
+  outfit,
+  ownedMarketplaceIds = [],
+  onChange,
+}: {
+  name: string
+  outfit: PetOutfit
+  ownedMarketplaceIds?: string[]
+  onChange: (o: PetOutfit, message: string) => void
+}) {
+  const hoodieChoices = ALL_HOODIE_COLORS.filter((h) => !h.skuId || hoodieAllowed(h.id, ownedMarketplaceIds))
   return (
     <div className="mt-3 space-y-2 border-t border-line pt-2.5">
       <div className="flex items-center gap-2">
@@ -167,7 +206,7 @@ function OutfitPicker({ name, outfit, onChange }: { name: string; outfit: PetOut
             className={`kl-btn-press grid size-5 place-items-center rounded-full border text-[10px] leading-none text-mut ${outfit.hoodie === 'none' ? 'border-fil ring-2 ring-fil/40' : 'border-line hover:border-lst'}`}>
             ×
           </button>
-          {HOODIE_COLORS.map((h) => (
+          {(hoodieChoices.length ? hoodieChoices : HOODIE_COLORS).map((h) => (
             <button key={h.id} type="button" role="radio" aria-checked={outfit.hoodie === h.id} title={h.name} aria-label={`${h.name} hoodie`}
               onClick={() => onChange({ ...outfit, hoodie: h.id }, `${name} put on the ${h.name.toLowerCase()} hoodie`)}
               className={`kl-btn-press size-5 rounded-full border border-black/30 ${outfit.hoodie === h.id ? 'ring-2 ring-fil ring-offset-1 ring-offset-[var(--bg,#000)]' : 'hover:scale-110'}`}

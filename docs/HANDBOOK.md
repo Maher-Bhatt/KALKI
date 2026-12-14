@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-14 (`v2.4.2` deep upgrade verified & packaged + Themes/Analytics/Voice/Hardware overhaul) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
+Last updated: 2026-12-14 (`v2.4.2` + First-Party Marketplace for Themes/Pets/Outfits/Bundles verified & packaged as EXE + MSIX) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
