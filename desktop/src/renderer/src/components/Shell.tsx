@@ -18,7 +18,8 @@ import { NotificationsPopover } from './NotificationsPopover'
 import { Bolt } from '@/pet/Bolt'
 import { usePlan, usePlanSync } from '@/lib/plan'
 import { SceneBackdrop } from '@/components/SceneBackdrop'
-import { effectiveScene } from '../../../shared/theme'
+import { subscribeActiveLive } from '@/lib/theme'
+import { effectiveScene, type LiveThemeSpec } from '../../../shared/theme'
 import { AppTour, AppTourInvite, WhatsNew } from './AppTour'
 import { shouldOfferTour } from '@/lib/appTour'
 
@@ -229,6 +230,8 @@ export function Shell({
   usePlanSync(sidecar.phase === 'ready')
   const entitlement = usePlan()
   const scene = effectiveScene(prefs?.scene, entitlement.plan)
+  const [activeLive, setActiveLive] = useState<LiveThemeSpec | null>(null)
+  useEffect(() => subscribeActiveLive(setActiveLive), [])
 
   useEffect(() => {
     const b = user?.billing
@@ -282,7 +285,7 @@ export function Shell({
 
   return (
     <div className="kl-shell relative isolate flex h-full bg-inset">
-      <SceneBackdrop scene={scene} />
+      <SceneBackdrop scene={scene} live={activeLive} />
       {tour === 'on' && <AppTour onPage={onPage} onClose={() => setTour('off')} />}
       {tour === 'off' && update?.whatsNew && (
         <WhatsNew

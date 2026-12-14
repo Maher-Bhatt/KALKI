@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
-import { ChevronDown, ChevronRight, ShieldAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, ExternalLink, ShieldAlert } from 'lucide-react'
 import type { Plan } from '../../../../shared/entitlement'
 import { petsForPlan, rosterOf } from '../../../../shared/pets'
 import { kalki, type Prefs, type RageState } from '@/lib/bridge'
@@ -154,6 +154,16 @@ export function CompanionTab({
             save={(patch, message) => setPref(patch, message)}
             flash={flash}
           />
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-fil/30 bg-fil/8 px-3.5 py-2.5 text-[12px]">
+            <span className="text-t2">Explore 22 companions in varsity jackets, puffers, tailored suits and capes.</span>
+            <button
+              type="button"
+              onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}
+              className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-fil px-2.5 py-1 text-[11px] font-medium text-on-fil"
+            >
+              Browse Collectible Pets <ExternalLink size={11} />
+            </button>
+          </div>
         </Searchable>
         <Row title="Launch floating desktop pet with KALKI" hint="Controls whether the floating companion opens automatically on startup.">
           <Toggle

@@ -19,6 +19,9 @@
 
 :root {
   color-scheme: dark;
+  --font-geist-sans: "Geist", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-geist-mono: "Geist Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --font-anton: "Anton", Impact, "Arial Narrow", "Arial Black", system-ui;
   /* Motion tokens, the same names and values as the app (docs/design/ANIMATION_SYSTEM_V2_1.md). */
   --dur-instant: 110ms;
   --dur-fast: 140ms;
@@ -376,3 +379,34 @@ body::after {
 @media (prefers-reduced-motion: reduce) {
   .kl-grow-x, .kl-confetti { animation: none !important; }
 }
+
+@keyframes kl-flock-flight { to { translate: -104px -26px } }
+@keyframes kl-bell-rise { to { translate: 14px -68px; scale: 1.04 .96 } }
+@keyframes kl-ripple-sweep { to {translate: 108px;opacity:.23} }
+@keyframes kl-train-cross { from {translate:-1530px} to {translate:1610px} }
+@keyframes kl-rain-pass { to {translate:-34px 140px} }
+@keyframes kl-kite-fly { to {translate:-18px -42px;rotate:11deg} }
+@keyframes kl-particle-trail { from {translate:-12px 33px;opacity:.24} to {translate:37px -54px;opacity:.96} }
+@media (prefers-reduced-motion:no-preference) {
+  .kl-flock,.kl-shuttle {animation:kl-flock-flight 8s ease-in-out infinite alternate}
+  .kl-bell {animation:kl-bell-rise 6s ease-in-out infinite alternate; transform-origin:center;transform-box:fill-box}
+  .kl-kite {animation:kl-kite-fly 5s ease-in-out infinite alternate;transform-origin:top;transform-box:fill-box}
+  .kl-ripples {animation:kl-ripple-sweep 8s linear infinite alternate}
+  .kl-train {animation:kl-train-cross 19s linear -9s infinite}
+  .kl-shower {animation:kl-rain-pass 1.3s linear infinite}
+  .kl-motes {animation:kl-particle-trail calc(6s * var(--kl-live-speed,1)) ease-in-out infinite alternate}
+}
+
+@keyframes kl-gallery-spin { to { transform: rotate(360deg); } }
+@keyframes kl-gallery-glow { from { opacity: .65; } to { opacity: 1; } }
+@media (prefers-reduced-motion:no-preference) {
+  .kl-live-spin-slow, .kl-live-spin-rev {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: kl-gallery-spin calc(90s * var(--kl-live-speed)) linear infinite;
+  }
+  .kl-live-spin-rev { animation-direction:reverse; animation-duration:calc(65s * var(--kl-live-speed)) }
+  .kl-art-drift { animation:kl-gallery-glow calc(8s * var(--kl-live-speed)) ease-in-out infinite alternate }
+}
+.kl-market-card:not(:hover):not(:focus-within) .kl-scene-mini * {animation:none}
+.kl-market-card {content-visibility:auto;contain-intrinsic-block-size:auto 360px}

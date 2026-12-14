@@ -14,15 +14,15 @@ const BILLING_HISTORY_URL = 'https://getkalki.xyz/account/billing#history'
 const PLANS: Array<{ id: Plan; name: string; price: string; note: string; features: string[] }> = [
   {
     id: 'free', name: 'Free', price: '₹0', note: 'Free plan',
-    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands + all 7 unlocked voices', '30 AI messages and 15 voice turns a day', 'Campfire scene + 5 curated Free themes (Dark & Light)'],
+    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands + all 7 unlocked voices', '30 AI messages and 15 voice turns a day', 'Campfire and all 15 colour palettes'],
   },
   {
     id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
-    features: ['250 AI messages and 100 voice turns a day', '600,000 AI tokens a day', '10 Pro themes + 5 live scenes, including Pookie Pink, + hosted English voice', 'Everything in Free'],
+    features: ['250 AI messages and 100 voice turns a day', '600,000 AI tokens a day', '5 live scenes, including Pookie Pink, + hosted English voice', 'Everything in Free'],
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
-    features: ['800 AI messages and 350 voice turns a day', '2 million AI tokens a day', 'All 15 Free/Pro/Ultra themes + all 12 live scenes', 'Everything in Pro'],
+    features: ['800 AI messages and 350 voice turns a day', '2 million AI tokens a day', 'All 12 illustrated scenes', 'Everything in Pro'],
   },
 ]
 
@@ -98,7 +98,7 @@ export function PlanPage() {
       <div className="mx-auto w-full max-w-[880px] space-y-5">
         <header>
           <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Plan & Subscription</h1>
-          <p className="m-0 mt-1 text-[13px] text-mut">Everything on your PC is free. Your plan sets daily cloud capacity, themes, and billing cycle details.</p>
+          <p className="m-0 mt-1 text-[13px] text-mut">Everything on your PC is free. Your plan sets daily cloud capacity, scenes, and billing cycle details.</p>
         </header>
 
         {error && <p role="alert" className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-2.5 text-[12.5px] text-t2">{error}</p>}

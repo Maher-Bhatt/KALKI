@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-14 (`v2.4.2` + First-Party Marketplace for Themes/Pets/Outfits/Bundles verified & packaged as EXE + MSIX) · active branch `audit/optimize-and-harden` (ahead of `main` @ `d960fe2`)
+Last updated: 2026-12-14 (`v2.4.2` — Live Theme Workshop (`71` live themes, `15` free palettes, `26` collectible pets), Voices/Emotions/Savage, Shield & Cyber Toolkit, Analytics, and Admin hardening prepared for `main` merge & GitHub Release) · active branch `audit/optimize-and-harden`
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
@@ -158,6 +158,9 @@ Gotchas learned the hard way:
 ---
 
 ## 6. Status (keep this current)
+
+- 14 Dec 2026 release review. All 15 built-in palettes are free. 71 live packs and 26 store companions use shared desktop and web artwork. Bolt is preserved. Run node tools/sync-workshop.mjs --check after design edits. Solid contrast tests cover 86 palettes. The web production build uses system font fallbacks. The [release checklist](KALKI-Release-Check.md) supersedes earlier counts and build notes. Piper remains the default with Windows fallback.
+
 
 - **`v2.4.2` Deep Upgrade — Voice Restoration, Savage Uncapped Speech, Hardware Reliability, Analytics Auto-Tracking, Home/Chat Split, Defensive Cyber UI & 15 Tiered Themes (2026-12-14, `audit/optimize-and-harden`):**
   - **Voice, Emotions & Savage Mode (zero word cap):** Restored `edge-tts` Neural HD (`TTS_PROVIDER="edge"`, default) + `hybrid` + `piper` + `sapi` + `groq` + `elevenlabs` + `openai`, added `TTS_EMOTIONS` toggle and full SAPI SSML/rate/pitch/anger prosody in [app/tts_service.py](app/tts_service.py), unlocked all `7` voices & `langVoices` across all plans/languages in [desktop/src/renderer/src/components/settings/VoiceTab.tsx](desktop/src/renderer/src/components/settings/VoiceTab.tsx) & [settingsData.ts](desktop/src/renderer/src/components/settings/settingsData.ts), removed spoken word/sentence straitjackets in [app/voice_turn.py](app/voice_turn.py) / [app/server.py](app/server.py) / [app/chat_engine.py](app/chat_engine.py), raised `maxOutputTokens` (`4096`) in [app/llm_providers.py](app/llm_providers.py) / [app/cloud_ai.py](app/cloud_ai.py) / [web/app/api/desktop/ai/chat/route.ts](web/app/api/desktop/ai/chat/route.ts), and replaced `1500`-char / `30s` TTS cutoffs with chunked WAV/MP3 concatenation and dynamic playback watchdogs.
@@ -683,6 +686,9 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Before rollout, follow the [15 December checklist](KALKI-Release-Check.md). Verify GitHub, connected CI, admin access, payment and refund reconciliation, Windows installer behaviour, notch interaction and GPU performance.
+
 - **Live Cloud/Installer Hardware Sign-Off:** Push/promote verified branch when ready, verify Vercel live env + Stripe/Razorpay production webhooks + single paid AI provider keys (`P1-01..P1-03`), trigger GitHub CI/Release (`P1-06..P1-07`) for a physical Windows 10/11 clean-profile smoke test, and fill Store Partner Center rating / community URLs in `web/`.
 
 *(Cycle 3 completed 2026-12-13: verified CI/release workflow alignment + `tests/version_check.py` `2.4.1`/`2.4.1.0` + `web` `npm audit` `0` vulns; verified live FastAPI ASGI sidecar boot on ephemeral port `0` (`KSEC-01` `401` without `X-KALKI-Token`, `200` on `/api/tts/voices` and `/api/system/capabilities`, signed-out local `/api/chat` `200`, cloud gate `403 CLOUD_SIGN_IN_REQUIRED`); and verified live Next.js `next start` via headless Edge Playwright across 11 routes including `/pricing`, `/ai-voice-assistant`, `/hindi-voice-assistant`, and all 6 translated landing pages at `1440x900` and `1920x906` with zero console/HTTP errors, zero horizontal overflow, above-the-fold CTA, and visible 3-day Ultra trial / Founders Circle messaging.)*

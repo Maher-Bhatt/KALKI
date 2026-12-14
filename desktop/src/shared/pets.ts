@@ -6,6 +6,16 @@
  */
 import { featuresOf, hasPlan, type Plan } from './entitlement.ts'
 
+export type PetBodyStyle = 'robot' | 'chibi' | 'drake' | 'ghost' | 'mecha'
+export type PetEarStyle =
+  | 'antenna' | 'shiba' | 'dragon' | 'leaf' | 'visor'
+  | 'volt-ears' | 'flame-horn' | 'shell-crest' | 'ghost-spikes' | 'aura-ears'
+  | 'psychic-ears' | 'iron-helm' | 'spider-mask' | 'panther-ears' | 'mystic-halo'
+  | 'viking-wings' | 'oni-horns' | 'voxel-cube' | 'knight-horns' | 'kitsune-ears'
+  | 'crown-crest' | 'cat-hood'
+export type PetTailStyle = 'none' | 'volt' | 'flame' | 'drake' | 'ghost' | 'aura' | 'fluffy' | 'cable' | 'leaf'
+export type PetChestCore = 'led' | 'arc' | 'spider' | 'volt' | 'mystic' | 'emerald' | 'matrix' | 'triforce' | 'none'
+
 export interface PetSpecies {
   id: string
   name: string
@@ -25,9 +35,14 @@ export interface PetSpecies {
   eye: string
   /** Optional Marketplace SKU identifier that permanently unlocks this collectible species. */
   skuId?: string
-  /** Optional crest/ear motif for collectible pets. */
-  earStyle?: 'antenna' | 'shiba' | 'dragon' | 'leaf' | 'visor'
+  /** Body chassis architecture & trait motifs for collectible pets. */
+  bodyStyle?: PetBodyStyle
+  earStyle?: PetEarStyle
+  tailStyle?: PetTailStyle
+  chestCore?: PetChestCore
   crestColor?: string
+  cheekColor?: string
+  auraColor?: string
 }
 
 export const PET_SPECIES: readonly PetSpecies[] = [
@@ -40,10 +55,37 @@ export const PET_SPECIES: readonly PetSpecies[] = [
 ]
 
 export const MARKETPLACE_PET_SPECIES: readonly PetSpecies[] = [
-  { id: 'kibo', name: 'Kibo', skuId: 'pet-spirit-kibo', plan: 'free', earStyle: 'leaf', crestColor: '#9ef8c8', blurb: 'Mint botanical sprite unlocked in KALKI Marketplace.', fur: '#57d996', shade: '#38b676', belly: '#d7ffea', inner: '#20784e', limb: '#2b9460', eye: '#103b25' },
-  { id: 'nova', name: 'Nova', skuId: 'pet-astronaut-nova', plan: 'ultra', earStyle: 'visor', crestColor: '#62f3ff', blurb: 'Orbital EVA suit bot from KALKI Marketplace.', fur: '#eef4ff', shade: '#c9d6ec', belly: '#192642', inner: '#62f3ff', limb: '#9cb0d1', eye: '#ffbe3d' },
-  { id: 'kuro', name: 'Kuro', skuId: 'pet-samurai-kuro', plan: 'ultra', earStyle: 'shiba', crestColor: '#f59e0b', blurb: 'Night-runner cyber shiba from KALKI Marketplace.', fur: '#2f2c48', shade: '#1e1b30', belly: '#f3e9dc', inner: '#ff4d6d', limb: '#221f36', eye: '#ff4d6d' },
-  { id: 'draco', name: 'Draco', skuId: 'pet-dragon-draco', plan: 'ultra', earStyle: 'dragon', crestColor: '#f59e0b', blurb: 'Jade-gold pocket dragon from KALKI Marketplace.', fur: '#2ca87a', shade: '#1d7a57', belly: '#ffe3a3', inner: '#f59e0b', limb: '#186346', eye: '#ffe066' },
+  // Pokémon / Monster-inspired Collectibles (7)
+  { id: 'kibo', name: 'Kibo', skuId: 'pet-spirit-kibo', plan: 'free', bodyStyle: 'chibi', earStyle: 'leaf', tailStyle: 'leaf', chestCore: 'emerald', crestColor: '#9ef8c8', blurb: 'Mint botanical sprite unlocked in KALKI Marketplace.', fur: '#57d996', shade: '#38b676', belly: '#d7ffea', inner: '#20784e', limb: '#2b9460', eye: '#103b25', cheekColor: '#22c55e' },
+  { id: 'pika', name: 'Voltchu', skuId: 'pet-volt-pika', plan: 'free', bodyStyle: 'chibi', earStyle: 'volt-ears', tailStyle: 'volt', chestCore: 'volt', crestColor: '#18181b', cheekColor: '#ef4444', auraColor: '#fde047', blurb: 'Electric pocket buddy with lightning tail and crimson spark cheeks.', fur: '#facc15', shade: '#eab308', belly: '#fef9c3', inner: '#b45309', limb: '#eab308', eye: '#18181b' },
+  { id: 'ignis', name: 'Ignis Wyrm', skuId: 'pet-ember-ignis', plan: 'pro', bodyStyle: 'drake', earStyle: 'flame-horn', tailStyle: 'flame', chestCore: 'volt', crestColor: '#fb923c', auraColor: '#f97316', blurb: 'Blazing pocket fire-drake with magma horns and an ember tail.', fur: '#ea580c', shade: '#c2410c', belly: '#fde68a', inner: '#fef08a', limb: '#c2410c', eye: '#0f172a' },
+  { id: 'squirt', name: 'Tide Shell', skuId: 'pet-aqua-tide', plan: 'free', bodyStyle: 'chibi', earStyle: 'shell-crest', tailStyle: 'fluffy', chestCore: 'none', crestColor: '#fbbf24', auraColor: '#38bdf8', blurb: 'Cool cerulean water sprite with swirl crest and chill aviator vibes.', fur: '#38bdf8', shade: '#0284c7', belly: '#fef3c7', inner: '#b45309', limb: '#0ea5e9', eye: '#0f172a', cheekColor: '#7dd3fc' },
+  { id: 'gloom', name: 'Shadow Grin', skuId: 'pet-shadow-grin', plan: 'pro', bodyStyle: 'ghost', earStyle: 'ghost-spikes', tailStyle: 'ghost', chestCore: 'none', crestColor: '#a855f7', auraColor: '#c084fc', blurb: 'Mischievous ultraviolet shadow spirit with ruby eyes and ghostly spikes.', fur: '#4c1d95', shade: '#2e1065', belly: '#581c87', inner: '#f43f5e', limb: '#3b0764', eye: '#ff2e63' },
+  { id: 'aura', name: 'Aura Jackal', skuId: 'pet-aura-lu', plan: 'ultra', bodyStyle: 'chibi', earStyle: 'aura-ears', tailStyle: 'aura', chestCore: 'emerald', crestColor: '#60a5fa', auraColor: '#3b82f6', blurb: 'Cobalt martial jackal pulsing with cyan wave aura and steel determination.', fur: '#2563eb', shade: '#1e3a8a', belly: '#e2e8f0', inner: '#0f172a', limb: '#1e293b', eye: '#ef4444' },
+  { id: 'psy', name: 'Psi Nova', skuId: 'pet-psi-mew', plan: 'pro', bodyStyle: 'ghost', earStyle: 'psychic-ears', tailStyle: 'fluffy', chestCore: 'mystic', crestColor: '#f9a8d4', auraColor: '#f472b6', blurb: 'Cosmic rose psychic companion radiating playful zero-gravity sparkles.', fur: '#f9a8d4', shade: '#f472b6', belly: '#fdf2f8', inner: '#be185d', limb: '#f472b6', eye: '#38bdf8' },
+
+  // Superhero & Comic HUD Collectibles (7)
+  { id: 'stark', name: 'MK-85 Sentinel', skuId: 'pet-iron-mk85', plan: 'ultra', bodyStyle: 'robot', earStyle: 'iron-helm', tailStyle: 'none', chestCore: 'arc', crestColor: '#facc15', auraColor: '#38bdf8', blurb: 'Hot-rod crimson & gold armor bot powered by a glowing cyan arc core.', fur: '#b91c1c', shade: '#7f1d1d', belly: '#111827', inner: '#facc15', limb: '#991b1b', eye: '#67e8f9' },
+  { id: 'spidey', name: 'Arachnid Pulse', skuId: 'pet-web-peter', plan: 'pro', bodyStyle: 'chibi', earStyle: 'spider-mask', tailStyle: 'cable', chestCore: 'spider', crestColor: '#111827', auraColor: '#ef4444', blurb: 'Scarlet & cobalt web-hero companion with expressive white angular lenses.', fur: '#dc2626', shade: '#991b1b', belly: '#1d4ed8', inner: '#111827', limb: '#1e3a8a', eye: '#ffffff' },
+  { id: 'panther', name: 'Vibranium Claw', skuId: 'pet-wakanda-panther', plan: 'ultra', bodyStyle: 'chibi', earStyle: 'panther-ears', tailStyle: 'fluffy', chestCore: 'mystic', crestColor: '#c084fc', auraColor: '#a855f7', blurb: 'Stealth obsidian panther glowing with stored kinetic Vibranium violet lines.', fur: '#18181b', shade: '#09090b', belly: '#27272a', inner: '#a855f7', limb: '#18181b', eye: '#e9d5ff' },
+  { id: 'mystic', name: 'Sanctum Mage', skuId: 'pet-mystic-sorcerer', plan: 'ultra', bodyStyle: 'ghost', earStyle: 'mystic-halo', tailStyle: 'aura', chestCore: 'mystic', crestColor: '#fbbf24', auraColor: '#f59e0b', blurb: 'Supreme cloak companion orbited by spinning emerald & amber eldritch seals.', fur: '#7f1d1d', shade: '#450a0a', belly: '#1e3a8a', inner: '#fbbf24', limb: '#991b1b', eye: '#4ade80' },
+  { id: 'thor', name: 'Stormbreaker', skuId: 'pet-thunder-odinson', plan: 'ultra', bodyStyle: 'chibi', earStyle: 'viking-wings', tailStyle: 'volt', chestCore: 'volt', crestColor: '#e2e8f0', auraColor: '#38bdf8', blurb: 'Asgardian winged-helm thunder cub crackling with skyfire.', fur: '#475569', shade: '#1e293b', belly: '#b91c1c', inner: '#cbd5e1', limb: '#334155', eye: '#7dd3fc' },
+  { id: 'hulk', name: 'Gamma Titan', skuId: 'pet-gamma-titan', plan: 'pro', bodyStyle: 'chibi', earStyle: 'oni-horns', tailStyle: 'none', chestCore: 'emerald', crestColor: '#86efac', auraColor: '#22c55e', blurb: 'Emerald powerhouse companion ready to smash bugs and heavy builds.', fur: '#22c55e', shade: '#15803d', belly: '#bbf7d0', inner: '#4c1d95', limb: '#16a34a', eye: '#14532d' },
+  { id: 'merc', name: 'Katana Merc', skuId: 'pet-katana-merc', plan: 'pro', bodyStyle: 'chibi', earStyle: 'cat-hood', tailStyle: 'none', chestCore: 'none', crestColor: '#e11d48', auraColor: '#f43f5e', blurb: 'Fourth-wall-breaking crimson antihero buddy tailored for Savage mode.', fur: '#b91c1c', shade: '#7f1d1d', belly: '#18181b', inner: '#18181b', limb: '#27272a', eye: '#ffffff' },
+
+  // Gaming, Cyber & Mythic Collectibles (8)
+  { id: 'nova', name: 'Nova', skuId: 'pet-astronaut-nova', plan: 'ultra', bodyStyle: 'robot', earStyle: 'visor', tailStyle: 'none', chestCore: 'led', crestColor: '#62f3ff', blurb: 'Orbital EVA suit bot from KALKI Marketplace.', fur: '#eef4ff', shade: '#c9d6ec', belly: '#192642', inner: '#62f3ff', limb: '#9cb0d1', eye: '#ffbe3d' },
+  { id: 'kuro', name: 'Kuro', skuId: 'pet-samurai-kuro', plan: 'ultra', bodyStyle: 'chibi', earStyle: 'shiba', tailStyle: 'fluffy', chestCore: 'matrix', crestColor: '#f59e0b', blurb: 'Night-runner cyber shiba from KALKI Marketplace.', fur: '#2f2c48', shade: '#1e1b30', belly: '#f3e9dc', inner: '#ff4d6d', limb: '#221f36', eye: '#ff4d6d' },
+  { id: 'draco', name: 'Draco', skuId: 'pet-dragon-draco', plan: 'ultra', bodyStyle: 'drake', earStyle: 'dragon', tailStyle: 'drake', chestCore: 'triforce', crestColor: '#f59e0b', blurb: 'Jade-gold pocket dragon from KALKI Marketplace.', fur: '#2ca87a', shade: '#1d7a57', belly: '#ffe3a3', inner: '#f59e0b', limb: '#186346', eye: '#ffe066' },
+  { id: 'knight', name: 'Hollow Vessel', skuId: 'pet-hollow-vessel', plan: 'pro', bodyStyle: 'chibi', earStyle: 'knight-horns', tailStyle: 'ghost', chestCore: 'none', crestColor: '#f8fafc', auraColor: '#94a3b8', blurb: 'Pale horned cavern knight wrapped in an abyssal void cloak.', fur: '#f8fafc', shade: '#cbd5e1', belly: '#1e293b', inner: '#0f172a', limb: '#090d16', eye: '#020617' },
+  { id: 'vox', name: 'Voxel Bot', skuId: 'pet-voxel-creeper', plan: 'free', bodyStyle: 'robot', earStyle: 'voxel-cube', tailStyle: 'none', chestCore: 'matrix', crestColor: '#4ade80', blurb: 'Crisp isometric block sprite forged out of glowing neon emeralds.', fur: '#16a34a', shade: '#15803d', belly: '#052e16', inner: '#86efac', limb: '#166534', eye: '#bbf7d0' },
+  { id: 'eva', name: 'Unit-01 Mecha', skuId: 'pet-mecha-unit01', plan: 'ultra', bodyStyle: 'robot', earStyle: 'oni-horns', tailStyle: 'cable', chestCore: 'arc', crestColor: '#a3e635', auraColor: '#a855f7', blurb: 'Violet bio-mecha unit with neon acid-green trim and AT-field glow.', fur: '#5b21b6', shade: '#3b0764', belly: '#111827', inner: '#a3e635', limb: '#4c1d95', eye: '#bef264' },
+  { id: 'valor', name: 'Radiant Kitsune', skuId: 'pet-valor-agent', plan: 'pro', bodyStyle: 'chibi', earStyle: 'kitsune-ears', tailStyle: 'aura', chestCore: 'led', crestColor: '#fb7185', auraColor: '#f43f5e', blurb: 'Esports tactical kitsune with neon crimson HUD mask.', fur: '#1e293b', shade: '#0f172a', belly: '#f1f5f9', inner: '#f43f5e', limb: '#334155', eye: '#fb7185' },
+  { id: 'slime', name: 'Crown Slime', skuId: 'pet-king-slime', plan: 'free', bodyStyle: 'chibi', earStyle: 'crown-crest', tailStyle: 'none', chestCore: 'none', crestColor: '#facc15', auraColor: '#38bdf8', blurb: 'Bouncy RPG azure slime wearing a shiny little golden boss crown.', fur: '#0ea5e9', shade: '#0369a1', belly: '#bae6fd', inner: '#facc15', limb: '#0284c7', eye: '#0f172a', cheekColor: '#7dd3fc' },
+  { id: 'manta', name: 'Mira', skuId: 'pet-studio-manta', plan: 'free', bodyStyle:'chibi', blurb:'A manta glider with ribbon fins', fur:'#66d9ed', shade:'#28314d', belly:'#fff7df', inner:'#ab92ff', limb:'#66d9ed', eye:'#211833' },
+  { id: 'shroom', name: 'Morel', skuId: 'pet-studio-shroom', plan: 'free', bodyStyle:'chibi', blurb:'A woodland courier under a spotted cap', fur:'#ff987d', shade:'#28314d', belly:'#fff7df', inner:'#fbe99a', limb:'#ff987d', eye:'#211833' },
+  { id: 'comet', name: 'Pip', skuId: 'pet-studio-comet', plan: 'free', bodyStyle:'chibi', blurb:'A little comet with a long star trail', fur:'#edbfff', shade:'#28314d', belly:'#fff7df', inner:'#ffd363', limb:'#edbfff', eye:'#211833' },
+  { id: 'origami', name: 'Ori', skuId: 'pet-studio-origami', plan: 'free', bodyStyle:'chibi', blurb:'A paper crane in a folded jacket', fur:'#f8e8d6', shade:'#28314d', belly:'#fff7df', inner:'#db585a', limb:'#f8e8d6', eye:'#211833' },
 ]
 
 export const ALL_PET_SPECIES: readonly PetSpecies[] = [...PET_SPECIES, ...MARKETPLACE_PET_SPECIES]
@@ -81,11 +123,14 @@ export interface PetOutfit {
 const DEFAULT_HOODIE: Record<string, string> = {
   bolt: 'midnight', cat: 'sky', dog: 'crimson', fox: 'midnight', bunny: 'lilac', panda: 'forest',
   kibo: 'forest', nova: 'holo-cyan', kuro: 'crimson', draco: 'founder-gold',
+  pika: 'sunny', ignis: 'crimson', squirt: 'sky', gloom: 'neon-violet', aura: 'midnight', psy: 'blush',
+  stark: 'founder-gold', spidey: 'crimson', panther: 'neon-violet', mystic: 'crimson', thor: 'sky',
+  hulk: 'forest', merc: 'crimson', knight: 'midnight', vox: 'forest', eva: 'neon-violet', valor: 'phantom-rose', slime: 'sky',
 }
 
 /** The outfit a pet starts with: a hoodie that suits the animal, goggles, a watch and sneakers. */
 export function defaultOutfit(species: unknown): PetOutfit {
-  return { hoodie: DEFAULT_HOODIE[speciesOf(species).id] ?? 'midnight', goggles: true, watch: true, kicks: true }
+  return { hoodie: DEFAULT_HOODIE[speciesOf(species).id] ?? 'midnight', goggles: !speciesOf(species).skuId, watch: !speciesOf(species).skuId || ['pika','spidey','eva','squirt'].includes(speciesOf(species).id), kicks: true }
 }
 
 export function hoodieOf(id: unknown): HoodieColor | null {
@@ -142,13 +187,13 @@ export function petLimit(plan: unknown, ownedMarketplaceIds: readonly string[] =
   const base = featuresOf(plan as Plan).pets
   if (!ownedMarketplaceIds.length) return base
   const ownedBonus = MARKETPLACE_PET_SPECIES.filter((s) => s.skuId && ownedMarketplaceIds.includes(s.skuId)).length
-  return Math.min(10, base + ownedBonus)
+  return Math.min(30, base + ownedBonus)
 }
 
 const cleanName = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 24) : '')
 
 /** Well-formed pets only: unique ids, a name, a known animal. */
-export function cleanPets(value: unknown, maxCount = 10): PetProfile[] {
+export function cleanPets(value: unknown, maxCount = 30): PetProfile[] {
   if (!Array.isArray(value)) return []
   const out: PetProfile[] = []
   const seen = new Set<string>()
@@ -214,7 +259,7 @@ export function applyPetsPatch(
     })
     const ids = new Set(wanted.map((p) => p.id))
     const away = stored.slice(limit).filter((p) => !ids.has(p.id))
-    pets = (wanted.length ? wanted : [DEFAULT_PET]).concat(away).slice(0, 10)
+    pets = (wanted.length ? wanted : [DEFAULT_PET]).concat(away).slice(0, 30)
   }
   const shown = pets.slice(0, limit)
   const want = typeof patchActive === 'string' ? patchActive : currentActive

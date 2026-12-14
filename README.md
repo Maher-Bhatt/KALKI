@@ -7,8 +7,8 @@
 <br />
 <br />
 
-[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.1%20Signed-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
-[![Desktop](https://img.shields.io/badge/GitHub%20Release-v2.4.1-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.1%20Signed%20(2.4.2%20MSIX%20Ready)-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![Desktop](https://img.shields.io/badge/GitHub%20Release-v2.4.2-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](https://www.getkalki.xyz/download)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/dev/ARCHITECTURE.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -41,16 +41,17 @@
 ---
 
 > [!IMPORTANT]
-> **Project Status (13 Dec 2026 — 90-Day Focus & Hardening Sprint):** KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)). Cloud AI requires an account/internet connection while offline PC commands run locally. We are currently under a **90-day feature freeze** focused on model supply & unit-economics fixes, security hardening (`KSEC-01`, `tool_policy.py`), CI/signing, offline-first onboarding, and proving ≥95% command reliability. See [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md).
+> **Project Status (`v2.4.2` — 14 Dec 2026):** KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)). Offline PC commands run locally without third-party API keys, while Cloud AI & synced Marketplace purchases connect to [`getkalki.xyz`](https://www.getkalki.xyz). See [`docs/KALKI-Release-Check.md`](docs/KALKI-Release-Check.md) and [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) for current candidate checks and release gates.
 
 ---
 
 ## Core Capabilities
 
 - **Hold-to-Talk Offline PC Control:** Bind any key or mouse button (`Mouse 5`, `F9`, `Right Alt`, etc.). Control Windows volume, brightness, apps, media playback (Spotify / YouTube / Apple Music), voice timers, Focus DND, and cancellable shutdown/restart commands offline in **English, Hindi, and Hinglish**.
-- **Top-Screen Windows Notch:** Compact smoked-glass panel keeping active music (with lyrics & per-app volume), timers, Focus status, clipboard history, and drag-and-drop files one glance away, with automatic fullscreen hiding.
-- **Optional Cloud AI (No API Keys Required):** Deeper questions and writing route through `getkalki.xyz` with server-side daily quotas, multi-language support, and optional cross-PC encrypted chat/memory sync.
-- **Optional Personalization & Labs:** Animated desktop companion (**Bolt** + additional pets), illustrated live scenes, planner/reminders, and experimental tools (moving to an opt-in **Labs** section in Phase 2).
+- **Top-Screen Windows Notch:** Compact smoked-glass panel keeping active music (with lyrics & per-app volume), timers, Focus status, clipboard history, and drag-and-drop files one glance away, with automatic fullscreen hiding and theme-reactive shaders.
+- **Optional Cloud AI & Expressive Speech (No API Keys Required):** Deeper questions and writing route through `getkalki.xyz` across **7 UI languages** (`EN`, `HI`, `ES`, `DE`, `FR`, `JA`, `NL`) with Neural HD / Piper / SAPI voices, emotion prosody controls, and uncapped Savage mode replies.
+- **Wallpaper-Engine Live Theme Workshop & Desktop Companions:** Includes **15 free built-in palettes**, **71 live animated shader themes** (`14` free starter packs across `24` presets), **12 illustrated scenes**, **Bolt + 5 plan pets + 26 collectible companions**, **2 outfits**, and **5 bundles** synced with [`getkalki.xyz/marketplace`](https://www.getkalki.xyz/marketplace).
+- **Analytics, Shield & Defensive Cyber Toolkit:** Automatic Screen Time with hourly activity heatmap and category trends, Defender Quick Scan & live threat sweeps, and domain/TLS/port auditing (`SECURITY_LABS_ENABLED` + verified targets).
 
 ---
 
@@ -58,8 +59,8 @@
 
 | Channel | Package | Signing & SmartScreen | Where to Get It |
 |---|---|---|---|
-| **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.1.0`) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
-| **GitHub Releases (Direct)** | `KALKI-2.4.1-win-x64.exe` / `.msi` | **Currently unsigned** — Windows SmartScreen will warn until OV code-signing is funded | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.1.0` live; `2.4.2.0` MSIX staged) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
+| **GitHub Releases (Direct)** | `KALKI-2.4.2-win-x64.exe` / `.msi` / `.msix` | **Currently unsigned** — Windows SmartScreen will warn until OV code-signing is funded | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
 
 > [!NOTE]
 > Every GitHub release includes `SHA256SUMS.txt`. Unless you specifically need the standalone `.exe`/`.msi`, install from the **Microsoft Store** for a signed, verified install.
@@ -132,6 +133,7 @@ npm --prefix web test
 
 ```powershell
 .\.venv\Scripts\python.exe tests\version_check.py
+node tools/sync-workshop.mjs --check
 .\.venv\Scripts\python.exe tools\build_sidecar.py
 npm --prefix desktop run typecheck
 npm --prefix desktop run pack:win
@@ -144,6 +146,8 @@ powershell -ExecutionPolicy Bypass -File microsoft_store\build_msix.ps1 -SkipBui
 
 | Document | Purpose |
 |---|---|
+| [`docs/KALKI-Release-Check.md`](docs/KALKI-Release-Check.md) | `v2.4.2` release candidate review, counts & rollout gates |
+| [`docs/KALKI_PREMIUM_AUDIT_2026-12-14.md`](docs/KALKI_PREMIUM_AUDIT_2026-12-14.md) | Product & design audit + remediation verification |
 | [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) | Active 90-day turnaround plan (14 Dec 2026 – 14 Mar 2027) |
 | [`docs/PHASE_1_2_ENGINEERING_SPEC.md`](docs/PHASE_1_2_ENGINEERING_SPEC.md) | File-by-file technical specs for Phase 1 & Phase 2 fixes |
 | [`docs/GROWTH_AND_POSITIONING_PLAYBOOK.md`](docs/GROWTH_AND_POSITIONING_PLAYBOOK.md) | Positioning, Hinglish beta, ASO, SEO & 30-day content sprint |

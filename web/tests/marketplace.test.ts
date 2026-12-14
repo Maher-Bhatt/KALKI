@@ -74,3 +74,40 @@ test("Razorpay one-time order HMAC-SHA256 verification validates authentic signa
   assert.equal(verifyRazorpayOrderSignature(orderId, "pay_TAMPER", goodSig, secret), false);
   assert.equal(verifyRazorpayOrderSignature(orderId, paymentId, "bad", secret), false);
 });
+
+test("catalog ships at least 50 live animated themes and 20 collectible pets in parity with Desktop", async () => {
+  const desktopCat = await import("../../desktop/src/shared/marketplaceCatalog.ts");
+  const desktopPets = await import("../../desktop/src/shared/pets.ts");
+  const { validateThemeManifest } = await import("../../desktop/src/shared/theme.ts");
+  const themes = MARKETPLACE_CATALOG.filter((i) => i.kind === "theme");
+  const pets = MARKETPLACE_CATALOG.filter((i) => i.kind === "pet");
+  assert.equal(themes.length, 71);
+  assert.equal(themes.filter(t => t.priceInr === 0 && t.priceUsd === 0).length, 14);
+  assert.equal(pets.length, 26);
+  assert.equal(pets.filter(p => p.priceInr === 0 && p.priceUsd === 0).length, 6);
+
+  const distinctPrices = new Set(themes.map((t) => t.priceInr));
+  assert.ok(distinctPrices.size >= 6, "expected multiple price points across themes");
+
+  for (const t of themes) {
+    assert.ok(t.liveSpec, `theme ${t.id} missing liveSpec`);
+    const local = desktopCat.DESKTOP_MARKETPLACE_THEMES.find(entry=>entry.id===t.id);
+    assert.ok(local);
+    assert.deepEqual(t.themeTokens,local.tokens);
+    assert.deepEqual(t.liveSpec,local.live);
+    assert.equal(t.priceInr,local.priceInr);
+    assert.equal(t.priceUsd,local.priceUsd);
+    const pkg = buildMarketplacePackage(t, null);
+    assert.ok(pkg.live && typeof pkg.live === "object", `theme package ${t.id} missing live field`);
+    assert.ok(validateThemeManifest(pkg), `theme package ${t.id} failed desktop validateThemeManifest`);
+  }
+
+  assert.deepEqual(
+    themes.map((t) => t.id),
+    desktopCat.DESKTOP_MARKETPLACE_THEMES.map((t) => t.id),
+  );
+  assert.deepEqual(
+    pets.map((p) => p.id),
+    desktopPets.MARKETPLACE_PET_SPECIES.map((p) => p.skuId),
+  );
+});

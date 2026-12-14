@@ -7,7 +7,7 @@ import { Band, CtaBand, Hero, PrimaryLink, SecondaryLink } from "../SiteUI";
 export const metadata: Metadata = pageMetadata({
   path: "/themes",
   title: "Themes — 15 Curated Dark & Light Packs",
-  description: "Explore 15 curated dark and light themes for KALKI 2.4.2 on Windows across Free, Pro and Ultra plans with 1-click install.",
+  description: "Explore 15 curated dark and light themes for KALKI 2.4.2 on Windows included for free with 1-click install.",
 });
 
 export default function ThemesPage() {
@@ -17,21 +17,21 @@ export default function ThemesPage() {
       <Hero
         eyebrow="Appearance · 15 curated packs"
         title="Themes designed for real desktop focus"
-        intro="Five crisp Free dark and light essentials, five expressive Pro palettes, and five signature Ultra glass packs — downloadable directly into KALKI 2.4.2."
+        intro="All 15 palettes are included for free. Choose a light or dark look for your windows and notch."
       >
-        <PrimaryLink href="/download">Download KALKI 2.4.2</PrimaryLink>
-        <SecondaryLink href="/pricing">Compare plans</SecondaryLink>
+        <PrimaryLink href="/download">Download for Windows</PrimaryLink>
+        <SecondaryLink href="/marketplace?kind=theme">See live themes</SecondaryLink>
       </Hero>
       <Band
-        eyebrow="Free · Pro · Ultra"
+        eyebrow="Included with KALKI"
         title="Preview and sync to your desktop"
-        intro="Click Install in KALKI to apply via kalki:// deep link, or download the signed .kalkitheme.json pack directly."
+        intro="Choose Install in KALKI to open the desktop app, or download a palette as a JSON file."
       >
         <ThemesGallery />
       </Band>
       <CtaBand
         title="Ready to customize your desktop?"
-        intro="Every Free install includes Obsidian Core, Alabaster Daylight, Nordic Slate, Warm Parchment, and Mocha Studio."
+        intro="Select a palette in Settings or browse the live artwork in the marketplace."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/features">Explore features</SecondaryLink>

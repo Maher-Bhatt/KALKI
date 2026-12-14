@@ -195,8 +195,8 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
 
   if (done) {
     const unlockedPerks = done.plan === "ultra"
-      ? ["800 AI messages & 350 voice turns every day", "2 million daily AI tokens", "All 6 desktop pets & all 12 live scenes", "All 13 palettes + hosted English voice"]
-      : ["250 AI messages & 100 voice turns every day", "600,000 daily AI tokens", "3 desktop pets (Bolt, Cat, Dog) & 5 live scenes", "8 dark palettes + hosted English voice"];
+      ? ["800 AI messages & 350 voice turns every day", "2 million daily AI tokens", "All 6 desktop pets & all 12 live scenes", "All 15 palettes + hosted English voice"]
+      : ["250 AI messages & 100 voice turns every day", "600,000 daily AI tokens", "3 desktop pets (Bolt, Cat, Dog) & 5 live scenes", "All 15 palettes + hosted English voice"];
     const founder = done.founderMember;
     const meetLink = founder?.meetUrl || founder?.bookingUrl || "/account";
     return (

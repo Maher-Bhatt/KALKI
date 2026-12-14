@@ -41,7 +41,7 @@ export const ES_CONTENT: LocalizedPageContent = {
   facts: [
     { n: 12, label: "Escenas en vivo", note: "Desde Campfire Night hasta Deep Space. Campfire es gratis." },
     { n: 6, label: "Mascotas de escritorio", note: "Bolt, gato, perro, zorro, conejo y panda. Todos bailan." },
-    { n: 13, label: "Paletas de color", note: "El notch y la ventana principal siguen el estilo que elijas." },
+    { n: 15, label: "Paletas de color", note: "El notch y la ventana principal siguen el estilo que elijas." },
     { n: 12, label: "Mosaicos del notch", note: "Música, enfoque, próximo evento, portapapeles, estado del PC y más." },
   ],
 
@@ -163,7 +163,7 @@ export const ES_CONTENT: LocalizedPageContent = {
   pricingTitleAccent: "Más",
   pricingTitleEnd: " cuando quieras.",
   pricingIntro:
-    "Cada plan ejecuta la app completa en tu PC. Pro y Ultra amplían los mensajes de IA y turnos de voz diarios, y añaden mascotas, paletas y escenas. Cancela cuando quieras.",
+    "Cada plan ejecuta la app completa en tu PC. Pro y Ultra amplían los mensajes de IA y turnos de voz diarios, y añaden mascotas y escenas. Cancela cuando quieras.",
   pricingCardCopy: {
     mostPopular: "Más popular",
     forever: "Plan gratuito",
@@ -172,9 +172,9 @@ export const ES_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "en la India / mes",
     comparePlans: "Comparar planes",
     planLines: {
-      free: ["30 mensajes IA · 15 turnos de voz al día", "Bolt, Campfire Night y 3 paletas"],
+      free: ["30 mensajes IA · 15 turnos de voz al día", "Bolt, Campfire Night y 15 paletas"],
       pro: ["250 mensajes IA · 100 turnos de voz al día", "3 mascotas, 5 escenas y voz en inglés alojada"],
-      ultra: ["800 mensajes IA · 350 turnos de voz al día", "Las 6 mascotas, 12 escenas y 13 paletas"],
+      ultra: ["800 mensajes IA · 350 turnos de voz al día", "Las 6 mascotas, 12 escenas y 15 paletas"],
     },
   },
 

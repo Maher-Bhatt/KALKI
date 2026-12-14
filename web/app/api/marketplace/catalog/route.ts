@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { desktopUser } from "@/lib/desktopAuth";
 import { razorpayConfig, requestGeo } from "@/lib/billing/razorpay";
 import { planOf, type Plan } from "@/lib/plans";
 import {
@@ -10,28 +11,34 @@ import { readUserMarketplaceOwnership } from "@/lib/marketplaceDb";
 
 export async function GET(request: Request) {
   const { currency } = requestGeo(request.headers);
-  let userId: string | null = null;
+  let userId: string | null = desktopUser(request.headers.get("authorization"));
   let plan: Plan = "free";
   let expandedOwnedIds: string[] = [];
 
-  try {
-    const session = await auth();
-    userId = session.userId ?? null;
-  } catch {
-    userId = null;
+  if (!userId) {
+    try {
+      const session = await auth();
+      userId = session.userId ?? null;
+    } catch {
+      userId = null;
+    }
   }
 
   if (userId) {
-    const [p, own] = await Promise.all([
-      planOf(userId).catch(() => "free" as Plan),
-      readUserMarketplaceOwnership(userId).catch(() => ({ expandedIds: [] as string[] })),
-    ]);
-    plan = p;
-    expandedOwnedIds = own.expandedIds;
+    try {
+      const [p, own] = await Promise.all([planOf(userId), readUserMarketplaceOwnership(userId)]);
+      plan = p;
+      expandedOwnedIds = own.expandedIds;
+    } catch {
+      return Response.json({ error: "Account catalog unavailable" }, {
+        status: 503, headers: { "Cache-Control": "no-store" },
+      });
+    }
   }
 
   const ownedSet = new Set(expandedOwnedIds);
-  const paymentsConfigured = Boolean(razorpayConfig());
+  const config = razorpayConfig();
+  const paymentsConfigured = Boolean(process.env.DATABASE_URL && config && (!config.live || config.webhookSecret));
 
   const items = MARKETPLACE_CATALOG.map((item) => {
     const pricing = computeMarketplacePrice(item, currency, plan);

@@ -38,6 +38,12 @@ const SUGGESTED: Record<string, string[]> = {
   bolt: ['Bolt', 'Sprocket', 'Pixel'], cat: ['Mochi', 'Luna', 'Biscuit'], dog: ['Buddy', 'Coco', 'Max'],
   fox: ['Ember', 'Rusty', 'Kit'], bunny: ['Clover', 'Snow', 'Pip'], panda: ['Bao', 'Momo', 'Dumpling'],
   kibo: ['Kibo', 'Sprout', 'Leafy'], nova: ['Nova', 'Orbit', 'Astra'], kuro: ['Kuro', 'Ronin', 'Kage'], draco: ['Draco', 'Ember', 'Jade'],
+  pika: ['Voltchu', 'Sparky', 'Zap'], ignis: ['Ignis', 'Blaze', 'Cinder'], squirt: ['Tide', 'Splash', 'Ripple'],
+  gloom: ['Gloom', 'Hex', 'Umbra'], aura: ['Aura', 'Riolu', 'Pulse'], psy: ['Psi', 'Nova', 'Cosmo'],
+  stark: ['Jarvis', 'Friday', 'Mark'], spidey: ['Spidey', 'Miles', 'Silk'], panther: ['Shuri', 'Okoye', 'Vibran'],
+  mystic: ['Strange', 'Wong', 'Agamotto'], thor: ['Mjolnir', 'Storm', 'Valkyrie'], hulk: ['Gamma', 'Banner', 'Smash'],
+  merc: ['Wade', 'Katana', 'Chimmy'], knight: ['Vessel', 'Hornet', 'Shade'], vox: ['Voxel', 'Creeper', 'Block'],
+  eva: ['Unit-01', 'Rei', 'Asuka'], valor: ['Jett', 'Omen', 'Raze'], slime: ['Slimey', 'Rimuru', 'Gel'],
 }
 
 /** Settings > Companion: the pets you keep, which one is out, their names and looks. */
@@ -89,7 +95,7 @@ export function PetRoster({ plan, ownedMarketplaceIds = [], pets, activePet, pet
           return (
             <li key={p.id} className={`rounded-xl border p-3 transition-colors ${isActive ? 'border-fil/60 bg-fil/[0.06]' : 'border-line bg-inset'}`}>
               <div className="flex items-center gap-3">
-                <Bolt pose={isActive ? 'wave' : 'idle'} size={56} headOnly paused={!isActive} species={p.species} outfit={p.outfit} />
+                <Bolt pose={isActive ? 'wave' : 'idle'} size={76} paused={!isActive} species={p.species} outfit={p.outfit} />
                 <div className="min-w-0 flex-1">
                   <input
                     aria-label={`Name of ${p.name}`}

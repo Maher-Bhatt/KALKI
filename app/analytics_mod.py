@@ -277,12 +277,57 @@ def summary(period: str = "7d", start_date: str = "", end_date: str = "") -> Dic
     finished_focus = completed_focus_sessions + stopped_focus_sessions
     completion_rate = round((completed_focus_sessions / finished_focus) * 100, 1) if finished_focus > 0 else 0.0
 
-    # Read AI token usage metrics if recorded
+    # Internal token metrics stay out of user-facing cost displays; expose non-billing latency/call summaries.
     ai_usage = safe_json.read_json(os.path.join(_data_dir(), "ai_usage.json"), {})
     if not isinstance(ai_usage, dict):
         ai_usage = {}
     today_calls = int(((ai_usage.get("daily") or {}).get(time.strftime("%Y-%m-%d")) or {}).get("calls", 0) or 0)
-    ai_usage = {**ai_usage, "messagesToday": today_calls}
+    public_usage = {
+        "total_calls": int(ai_usage.get("total_calls") or 0),
+        "avg_latency_ms": float(ai_usage.get("avg_latency_ms") or 0),
+        "messagesToday": today_calls,
+    }
+
+    capability_mix: List[Dict[str, Any]] = []
+    if db.current_path():
+        try:
+            with db.connect() as conn:
+                mix_rows = conn.execute(
+                    """SELECT category, COUNT(*) as cnt, AVG(NULLIF(duration_ms, 0)) as avg_ms
+                       FROM analytics_events WHERE created_at BETWEEN ? AND ?
+                       GROUP BY category ORDER BY cnt DESC LIMIT 8""",
+                    (start_ts, end_ts),
+                ).fetchall()
+                capability_mix = [
+                    {
+                        "category": str(r["category"] or "general"),
+                        "count": int(r["cnt"] or 0),
+                        "avgMs": round(float(r["avg_ms"] or 0)) if r["avg_ms"] else 0,
+                    }
+                    for r in mix_rows
+                ]
+        except Exception as exc:
+            _log.debug("analytics capability mix error: %s", exc)
+
+    security_stats: Dict[str, Any] = {"available": False}
+    try:
+        import antivirus
+        with db.connect() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM alerts WHERE kind='security' AND dismissed=0 AND created_at BETWEEN ? AND ?",
+                (start_ts, end_ts),
+            ).fetchone()[0]
+        shields = antivirus.get_shield_settings() or {}
+        security_stats = {
+            "available": True,
+            "alertsCount": count,
+            "quarantinedCount": len(antivirus.get_quarantined_files() or []),
+            "shieldsEnabled": sum(1 for v in shields.values() if v),
+            "shieldsTotal": len(shields),
+        }
+    except Exception as exc:
+        _log.debug("analytics security summary error: %s", exc)
+
     return {
         "ok": True,
         "period": clean_period,
@@ -299,6 +344,8 @@ def summary(period: str = "7d", start_date: str = "", end_date: str = "") -> Dic
         },
         "screenTime": screen_time_stats,
         "voice": voice_stats,
-        "tokenUsage": ai_usage,
+        "tokenUsage": public_usage,
+        "capabilityMix": capability_mix,
+        "security": security_stats,
         "dailySeries": daily_series,
     }

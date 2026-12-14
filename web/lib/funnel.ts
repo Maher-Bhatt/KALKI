@@ -41,16 +41,13 @@ export async function recordFunnelEvent(event: string, now = Date.now()): Promis
 /** Loads the last 30 days of aggregate funnel counts for /admin. */
 export async function loadFunnelSummary(days30: readonly string[]): Promise<FunnelSummary> {
   const sql = db();
-  if (!sql || days30.length === 0) return emptyFunnelSummary(days30);
-  try {
-    await ensureTable();
-    const rows = (await sql`SELECT day, event, count FROM kalki_funnel_daily WHERE day >= ${days30[0]}`) as Array<{
-      day: string;
-      event: string;
-      count: number | string;
-    }>;
-    return aggregateFunnelRows(rows, days30);
-  } catch {
-    return emptyFunnelSummary(days30);
-  }
+  if (!sql) throw new Error("Funnel unavailable");
+  if (!days30.length) return emptyFunnelSummary(days30);
+  await ensureTable();
+  const rows = (await sql`SELECT day, event, count FROM kalki_funnel_daily WHERE day >= ${days30[0]}`) as Array<{
+    day: string;
+    event: string;
+    count: number | string;
+  }>;
+  return aggregateFunnelRows(rows, days30);
 }

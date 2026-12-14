@@ -2,7 +2,7 @@
  * Main-process IPC handler registration for sidecar requests, streaming chat/voice,
  * preferences, file shelf/clipboard, overlay hit regions, pet gestures, account & guides.
  */
-import { clipboard, ipcMain, screen, shell, type BrowserWindow, type Menu, type WebContents } from 'electron'
+import { clipboard, dialog, ipcMain, screen, shell, type BrowserWindow, type Menu, type WebContents } from 'electron'
 import type { Profile } from './account'
 import {
   accountState,
@@ -25,7 +25,7 @@ import { prefs, updatePrefs, type Prefs } from './prefs'
 import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, type Sidecar } from './sidecar'
 import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, dismissWhatsNew, installDownloadedUpdate, updateState } from './updater'
-import { importThemeFile, installMarketplacePackFromSite, installThemeFromSite, isThemeEntitled, listInstalledThemes, reconcileMarketplaceEntitlements, removeInstalledTheme } from './themes'
+import { fetchMarketplaceCatalog, importThemeFile, importWallpaperImage, installMarketplacePackFromSite, installThemeFromSite, isThemeEntitled, listInstalledThemes, reconcileMarketplaceEntitlements, removeInstalledTheme } from './themes'
 import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
 import { currentOwnedMarketplaceIds, currentPlan } from './accountUtils'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
@@ -546,8 +546,17 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:themes:list', () => listInstalledThemes())
   ipcMain.handle('kalki:themes:installFromSite', (_e, themeId: unknown) => installThemeFromSite(String(themeId ?? '')))
   ipcMain.handle('kalki:themes:importFile', () => importThemeFile())
+  ipcMain.handle('kalki:themes:importWallpaper', () => importWallpaperImage())
   ipcMain.handle('kalki:themes:remove', (_e, id: unknown) => removeInstalledTheme(String(id ?? '')))
+  ipcMain.handle('kalki:marketplace:catalog', () => fetchMarketplaceCatalog())
   ipcMain.handle('kalki:marketplace:owned', () => currentOwnedMarketplaceIds())
   ipcMain.handle('kalki:marketplace:sync', () => reconcileMarketplaceEntitlements())
   ipcMain.handle('kalki:marketplace:installFromSite', (_e, packId: unknown) => installMarketplacePackFromSite(String(packId ?? '')))
+  ipcMain.handle('kalki:dialog:pickFile', async () => {
+    const owner = Object.values(windows).find((w) => w && !w.isDestroyed() && w.isFocused()) ?? windows.main
+    const opts: Electron.OpenDialogOptions = { properties: ['openFile'] }
+    const res = owner ? await dialog.showOpenDialog(owner, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || !res.filePaths.length) return null
+    return res.filePaths[0]
+  })
 }
