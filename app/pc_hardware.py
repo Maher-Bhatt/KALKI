@@ -1,6 +1,9 @@
 """Windows hardware controls (audio, brightness, radios, sleep, capabilities & undo)."""
 from __future__ import annotations
 
+import contextlib
+import gc
+import logging
 import os
 import sys
 import time
@@ -9,6 +12,44 @@ import config
 import media_mod
 import power
 import undo
+
+_log = logging.getLogger(__name__)
+_LAST_VOLUME_ERROR = ""
+_LAST_BRIGHTNESS_ERROR = ""
+_LAST_RADIO_ERROR = ""
+
+
+@contextlib.contextmanager
+def _com_apartment(*, use_pythoncom: bool = False):
+    """Initialize a COM STA apartment on worker threads and uninitialize deterministically."""
+    uninit = None
+    try:
+        if use_pythoncom:
+            import pythoncom
+            try:
+                pythoncom.CoInitialize()
+                uninit = pythoncom.CoUninitialize
+            except Exception as exc:
+                # RPC_E_CHANGED_MODE (-2147417850) means MTA is already active on this thread.
+                if getattr(exc, "hresult", None) != -2147417850:
+                    raise
+        else:
+            import comtypes
+            try:
+                comtypes.CoInitialize()
+                uninit = comtypes.CoUninitialize
+            except OSError as exc:
+                if getattr(exc, "winerror", None) != -2147417850:
+                    raise
+    except ImportError:
+        pass
+    try:
+        yield
+    finally:
+        if uninit is not None:
+            with contextlib.suppress(Exception):
+                gc.collect()
+                uninit()
 
 
 def _srv(name: str, fallback=None):
@@ -19,7 +60,9 @@ def _srv(name: str, fallback=None):
 
 
 def _get_volume_iface():
+    global _LAST_VOLUME_ERROR
     if not _srv("PYCAW_OK", False):
+        _LAST_VOLUME_ERROR = "pycaw audio interface unavailable"
         return None
     audio_utils = _srv("AudioUtilities")
     endpoint_cls = _srv("IAudioEndpointVolume")
@@ -27,18 +70,13 @@ def _get_volume_iface():
     cast_fn = _srv("cast")
     pointer_fn = _srv("POINTER")
     if audio_utils is None:
+        _LAST_VOLUME_ERROR = "AudioUtilities unavailable"
         return None
-    try:
-        import comtypes
-        try:
-            comtypes.CoInitialize()
-        except (OSError, RuntimeError):
-            pass
-    except ImportError:
-        pass
     devices = audio_utils.GetSpeakers()
     if not devices:
+        _LAST_VOLUME_ERROR = "No active Windows speaker endpoint found."
         return None
+    _LAST_VOLUME_ERROR = ""
     endpoint = getattr(devices, "EndpointVolume", None)
     if endpoint is not None:
         return endpoint
@@ -46,49 +84,74 @@ def _get_volume_iface():
     return cast_fn(interface, pointer_fn(endpoint_cls))
 
 
+def _with_volume_iface(op):
+    global _LAST_VOLUME_ERROR
+    with _com_apartment():
+        for attempt in range(2):
+            iface = None
+            try:
+                iface = _srv("_get_volume_iface", _get_volume_iface)()
+                if not iface:
+                    return None
+                res = op(iface)
+                _LAST_VOLUME_ERROR = ""
+                return res
+            except Exception as exc:
+                _LAST_VOLUME_ERROR = str(exc)
+                if attempt == 0:
+                    continue
+                return None
+            finally:
+                iface = None
+
+
 def get_volume():
-    try:
-        iface = _srv("_get_volume_iface", _get_volume_iface)()
-        if not iface:
-            return None
-        return max(0, min(100, round(float(iface.GetMasterVolumeLevelScalar()) * 100)))
-    except Exception:
-        return None
+    return _with_volume_iface(
+        lambda iface: max(0, min(100, round(float(iface.GetMasterVolumeLevelScalar()) * 100)))
+    )
+
+
+def get_volume_details() -> dict:
+    level = _srv("get_volume", get_volume)()
+    muted = _srv("get_mute", get_mute)()
+    pycaw_ok = bool(_srv("PYCAW_OK", False))
+    supported = bool(pycaw_ok and level is not None)
+    return {
+        "supported": supported,
+        "level": level,
+        "muted": muted,
+        "backend": "pycaw" if pycaw_ok else "",
+        "reason": "" if supported else (_LAST_VOLUME_ERROR or "No active Windows speaker endpoint found."),
+    }
 
 
 def get_mute():
-    try:
-        iface = _srv("_get_volume_iface", _get_volume_iface)()
-        if not iface:
-            return None
-        return bool(iface.GetMute())
-    except Exception:
-        return None
+    res = _with_volume_iface(lambda iface: bool(iface.GetMute()))
+    return res
 
 
 def set_volume(level_0_100):
     log = _srv("log", print)
-    try:
-        iface = _srv("_get_volume_iface", _get_volume_iface)()
-        if not iface:
-            return False
-        lvl = max(0.0, min(1.0, float(level_0_100) / 100.0))
+    lvl = max(0.0, min(1.0, float(level_0_100) / 100.0))
+
+    def _set(iface):
         iface.SetMasterVolumeLevelScalar(lvl, None)
         return True
-    except Exception as exc:
-        log(f"set_volume error: {exc}")
-        return False
+
+    ok = _with_volume_iface(_set)
+    if ok:
+        return True
+    if _LAST_VOLUME_ERROR:
+        log(f"set_volume error: {_LAST_VOLUME_ERROR}")
+    return False
 
 
 def set_mute(mute):
-    try:
-        iface = _srv("_get_volume_iface", _get_volume_iface)()
-        if not iface:
-            return False
+    def _set(iface):
         iface.SetMute(1 if mute else 0, None)
         return True
-    except Exception:
-        return False
+
+    return bool(_with_volume_iface(_set))
 
 
 _BRIGHTNESS_CACHE = {"ts": 0.0, "val": None, "supported": None, "backend": "", "reason": ""}
@@ -104,39 +167,47 @@ def _WINFUNCTYPE_CACHE(name, ctype_fn):
 
 
 def _wmi_brightness_get():
+    global _LAST_BRIGHTNESS_ERROR
+    c = None
+    items = None
     try:
         import wmi
-        try:
-            import pythoncom
-            pythoncom.CoInitialize()
-        except (ImportError, OSError, RuntimeError):
-            pass
-        c = wmi.WMI(namespace="root\\wmi")
-        items = c.WmiMonitorBrightness()
-        if items:
-            return max(0, min(100, int(items[0].CurrentBrightness)))
+        with _com_apartment(use_pythoncom=True):
+            c = wmi.WMI(namespace="root\\wmi")
+            items = c.WmiMonitorBrightness()
+            if items:
+                _LAST_BRIGHTNESS_ERROR = ""
+                return max(0, min(100, int(items[0].CurrentBrightness)))
+            _LAST_BRIGHTNESS_ERROR = "WMI returned no internal brightness instances."
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).debug("WMI brightness get failed: %s", exc)
+        _LAST_BRIGHTNESS_ERROR = str(exc)
+        _log.debug("WMI brightness get failed: %s", exc)
+    finally:
+        items = None
+        c = None
     return None
 
 
 def _wmi_brightness_set(level: int) -> bool:
+    global _LAST_BRIGHTNESS_ERROR
+    c = None
+    methods = None
     try:
         import wmi
-        try:
-            import pythoncom
-            pythoncom.CoInitialize()
-        except (ImportError, OSError, RuntimeError):
-            pass
-        c = wmi.WMI(namespace="root\\wmi")
-        methods = c.WmiMonitorBrightnessMethods()
-        if methods:
-            methods[0].WmiSetBrightness(int(level), 1)
-            return True
+        with _com_apartment(use_pythoncom=True):
+            c = wmi.WMI(namespace="root\\wmi")
+            methods = c.WmiMonitorBrightnessMethods()
+            if methods:
+                methods[0].WmiSetBrightness(int(level), 1)
+                _LAST_BRIGHTNESS_ERROR = ""
+                return True
+            _LAST_BRIGHTNESS_ERROR = "WMI returned no monitor brightness method."
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).debug("WMI brightness set failed: %s", exc)
+        _LAST_BRIGHTNESS_ERROR = str(exc)
+        _log.debug("WMI brightness set failed: %s", exc)
+    finally:
+        methods = None
+        c = None
     return False
 
 
@@ -248,9 +319,11 @@ def get_brightness_details():
     if ddcci_val is not None:
         _BRIGHTNESS_CACHE.update({"ts": now, "val": ddcci_val, "supported": True, "backend": "ddcci", "reason": ""})
         return {"supported": True, "level": ddcci_val, "backend": "ddcci", "reason": ""}
-    reason = "Monitor does not expose WMI internal backlight or DDC/CI brightness."
-    _BRIGHTNESS_CACHE.update({"ts": now, "val": None, "supported": False, "backend": "", "reason": reason})
-    return {"supported": False, "level": None, "backend": "", "reason": reason}
+    detail = "Monitor does not expose WMI internal backlight or DDC/CI brightness."
+    if _LAST_BRIGHTNESS_ERROR:
+        detail = f"{detail} ({_LAST_BRIGHTNESS_ERROR})"
+    _BRIGHTNESS_CACHE.update({"ts": now, "val": None, "supported": False, "backend": "", "reason": detail})
+    return {"supported": False, "level": None, "backend": "", "reason": detail}
 
 
 def get_brightness():
@@ -359,8 +432,11 @@ def get_radios_status() -> dict:
                 items.append({"name": str(getattr(r, "name", "") or kind), "kind": kind, "state": state})
             return {"supported": True, "radios": items, "bluetoothOn": bt, "wifiOn": wf}
 
-        return _srv("media_mod", media_mod)._run_coro(_q(), timeout=2.5)
+        res = _srv("media_mod", media_mod)._run_coro(_q(), timeout=2.5)
+        globals()["_LAST_RADIO_ERROR"] = ""
+        return res
     except Exception as exc:
+        globals()["_LAST_RADIO_ERROR"] = str(exc)
         return {"supported": False, "radios": [], "bluetoothOn": None, "wifiOn": None, "reason": str(exc)}
 
 
@@ -401,8 +477,7 @@ def get_system_capabilities() -> dict:
     cfg = _srv("config", config)
     ps = _srv("psutil")
     mm = _srv("media_mod", media_mod)
-    vol = _srv("get_volume", get_volume)()
-    mute = _srv("get_mute", get_mute)()
+    vol_info = _srv("get_volume_details", get_volume_details)()
     bright = _srv("get_brightness_details", get_brightness_details)()
     radios = _srv("get_radios_status", get_radios_status)()
     sessions = mm.get_sessions_summary()
@@ -413,8 +488,7 @@ def get_system_capabilities() -> dict:
             hw = hardware_detect.detect_hardware()
             cfg.HARDWARE_PROFILE = hw
         except Exception as exc:
-            import logging
-            logging.getLogger(__name__).debug("Hardware profile refresh failed: %s", exc)
+            _log.debug("Hardware profile refresh failed: %s", exc)
     try:
         import wifi_security
         wifi = {"connection": wifi_security.current_connection()} if wifi_security.is_supported() else {}
@@ -429,10 +503,26 @@ def get_system_capabilities() -> dict:
             bat = {"present": False, "reason": "Desktop AC power (no battery sensor)"}
     except Exception:
         bat = {"present": False}
+    try:
+        import comtypes as _ct  # noqa: F401
+        com_ok = os.name == "nt"
+    except ImportError:
+        com_ok = False
+    try:
+        import wmi as _wmi  # noqa: F401
+        wmi_ok = os.name == "nt"
+    except ImportError:
+        wmi_ok = False
+    winrt_ok = bool(getattr(mm, "_winrt_available", False))
+    try:
+        import browser_url as _burl
+        uia_ok = bool(os.name == "nt" and callable(getattr(_burl, "get_active_url", None)))
+    except ImportError:
+        uia_ok = False
     return {
         "ok": True,
         "hardware": hw,
-        "volume": {"supported": vol is not None, "level": vol, "muted": mute, "backend": "pycaw" if _srv("PYCAW_OK", False) else ""},
+        "volume": vol_info,
         "brightness": bright,
         "mediaSession": sessions,
         "radios": radios,
@@ -443,4 +533,14 @@ def get_system_capabilities() -> dict:
         },
         "battery": bat,
         "screenAwareness": bool(getattr(cfg, "ALLOW_SCREEN_AWARENESS", True)),
+        "diagnostics": {
+            "comOk": com_ok,
+            "pycawOk": bool(_srv("PYCAW_OK", False)),
+            "wmiOk": wmi_ok,
+            "winrtOk": winrt_ok,
+            "uiaBrowserUrlOk": uia_ok,
+            "volumeError": _LAST_VOLUME_ERROR,
+            "brightnessError": _LAST_BRIGHTNESS_ERROR,
+            "radioError": _LAST_RADIO_ERROR,
+        },
     }

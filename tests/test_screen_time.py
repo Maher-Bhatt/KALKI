@@ -40,9 +40,9 @@ class ScreenTimeTest(unittest.TestCase):
         for patcher in patches:
             patcher.start()
             self.addCleanup(patcher.stop)
-        p._pending.clear()
+        p.reset_pending()
         p.resume()
-        self.addCleanup(p._pending.clear)
+        self.addCleanup(p.reset_pending)
         self.addCleanup(p.resume)
 
     def stored(self):
@@ -80,13 +80,13 @@ class Counting(ScreenTimeTest):
         with mock.patch.object(server.config, "SCREEN_TIME_EXCLUDED", ["discord.exe"]):
             self.assertEqual(p.record("Discord.exe", "x", 5, today=TODAY)[1], "excluded")
 
-    def test_existing_installs_keep_tracking_until_turned_off(self):
+    def test_unset_config_defaults_to_auto_tracking_and_respects_false(self):
         with mock.patch.object(server.config, "SCREEN_TIME_ENABLED", None):
-            self.assertFalse(p.is_enabled())  # nothing recorded yet: off
-            json.dump({"2026-11-01": {"Coding": 60}}, open(self.file, "w"))
             self.assertTrue(p.is_enabled())
-            p.clear()  # deleting the data doesn't turn it off
+            p.clear()
             self.assertTrue(p.is_enabled())
+        with mock.patch.object(server.config, "SCREEN_TIME_ENABLED", False):
+            self.assertFalse(p.is_enabled())
 
 
 class Storage(ScreenTimeTest):
@@ -131,7 +131,21 @@ class Routes(ScreenTimeTest):
         self.assertEqual(settings_schema.SCHEMA["SCREEN_TIME_EXCLUDED"].check(["Discord.exe", "discord.exe"]), ["discord.exe"])
         with self.assertRaises(settings_schema.SettingError):
             settings_schema.SCHEMA["SCREEN_TIME_RETENTION_DAYS"].check(0)
-        self.assertFalse(settings_schema.SCHEMA["SCREEN_TIME_ENABLED"].default)
+        self.assertTrue(settings_schema.SCHEMA["SCREEN_TIME_ENABLED"].default)
+
+    def test_hourly_switches_idle_and_period_filters(self):
+        from datetime import datetime
+        dt = datetime(2026, 11, 14, 14, 15, 0)
+        p.record("code.exe", "main.py", 12, idle_seconds=0.0, today=TODAY, now_dt=dt)
+        p.record("chrome.exe", "docs", 8, idle_seconds=0.0, today=TODAY, now_dt=dt)
+        p.record("code.exe", "main.py", 5, idle_seconds=200.0, today=TODAY, now_dt=dt)
+        today_view = rst.overview({"period": "today"})[0]["week"]
+        self.assertEqual(len(today_view["days"]), 1)
+        self.assertEqual(today_view["total"], 20)
+        self.assertEqual(today_view["idleTotal"], 5)
+        self.assertGreaterEqual(today_view["contextSwitches"], 1)
+        h14 = next(h for h in today_view["hourly"] if h["hour"] == "14")
+        self.assertEqual(h14["seconds"], 20)
 
 if __name__ == "__main__":
     unittest.main()

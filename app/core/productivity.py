@@ -186,6 +186,10 @@ FLUSH_SECONDS = 30          # write to disk at most this often
 DEFAULT_RETENTION_DAYS = 30
 
 _pending = {}               # {date: {category: {app: seconds}}} not yet written
+_pending_hourly = {}        # {date: {"00".."23": seconds}}
+_pending_idle = {}          # {date: idle_seconds}
+_pending_switches = {}      # {date: context_switches}
+_last_active_key = None
 _last_flush = 0.0
 _paused_until = 0.0
 
@@ -200,11 +204,10 @@ def _setting(name, default):
 
 
 def is_enabled():
-    """Screen time is opt-in. An install that was already tracking before the
-    setting existed keeps tracking until you turn it off."""
+    """Screen time runs locally by default unless explicitly disabled by user."""
     value = _setting("SCREEN_TIME_ENABLED", None)
     if value is None:
-        return bool(_load_data())
+        return True
     return bool(value)
 
 
@@ -253,23 +256,34 @@ def _idle_seconds():
         return 0.0
 
 
-def record(exe_name, title, elapsed, idle_seconds=0.0, today=None):
+def record(exe_name, title, elapsed, idle_seconds=0.0, today=None, now_dt=None):
     """Count one tick for the window in front. Returns what was counted, or None and why not."""
+    global _last_active_key
     if not is_enabled():
         return None, "off"
     if paused_until():
         return None, "paused"
-    if idle_seconds >= IDLE_SECONDS:
-        return None, "idle"
     if elapsed <= 0 or elapsed > MAX_TICK_SECONDS:
         return None, "gap"
+    dt = now_dt or datetime.now()
+    day = (today or dt.date()).isoformat()
+    if idle_seconds >= IDLE_SECONDS:
+        with _lock:
+            _pending_idle[day] = _pending_idle.get(day, 0.0) + elapsed
+        return None, "idle"
     if (exe_name or "").lower() in excluded_apps():
         return None, "excluded"
     cat, app = _categorize(exe_name, title)
-    day = (today or date.today()).isoformat()
+    hour_key = f"{dt.hour:02d}"
+    active_key = (app, cat)
     with _lock:
         apps = _pending.setdefault(day, {}).setdefault(cat, {})
         apps[app] = apps.get(app, 0) + elapsed
+        hr = _pending_hourly.setdefault(day, {})
+        hr[hour_key] = hr.get(hour_key, 0) + elapsed
+        if _last_active_key is not None and _last_active_key != active_key:
+            _pending_switches[day] = _pending_switches.get(day, 0) + 1
+        _last_active_key = active_key
     return (cat, app), None
 
 
@@ -287,7 +301,13 @@ def flush(force=False, today=None):
             return False
         _last_flush = time.time()
         pending = dict(_pending)
+        pending_hourly = dict(_pending_hourly)
+        pending_idle = dict(_pending_idle)
+        pending_switches = dict(_pending_switches)
         _pending.clear()
+        _pending_hourly.clear()
+        _pending_idle.clear()
+        _pending_switches.clear()
         data = _load_data()
         for day, cats in pending.items():
             stored = data.setdefault(day, {"categories": {}, "category_apps": {}})
@@ -298,8 +318,22 @@ def flush(force=False, today=None):
                 bucket = stored["category_apps"].setdefault(cat, {})
                 for app, secs in apps.items():
                     bucket[app] = bucket.get(app, 0) + secs
+        for day, hrs in pending_hourly.items():
+            if day in data:
+                stored = data[day]
+                hr_bucket = stored.setdefault("hourly", {})
+                for h, secs in hrs.items():
+                    hr_bucket[h] = hr_bucket.get(h, 0) + secs
+        for day, secs in pending_idle.items():
+            if day in data:
+                stored = data[day]
+                stored["idle_seconds"] = stored.get("idle_seconds", 0) + secs
+        for day, cnt in pending_switches.items():
+            if day in data:
+                stored = data[day]
+                stored["context_switches"] = stored.get("context_switches", 0) + cnt
         _prune(data, retention_days(), today)
-        if pending or data != _load_data():
+        if pending or pending_hourly or pending_idle or pending_switches or data != _load_data():
             _save_data(data)
         return True
 
@@ -319,8 +353,11 @@ def _tracker_loop():
 
         try:
             hwnd = win32gui.GetForegroundWindow()
-            title = win32gui.GetWindowText(hwnd)
-            if hwnd and title:
+            if hwnd:
+                try:
+                    title = win32gui.GetWindowText(hwnd) or ""
+                except Exception:
+                    title = ""
                 exe_name = None
                 try:
                     _, pid = win32process.GetWindowThreadProcessId(hwnd)
@@ -332,8 +369,22 @@ def _tracker_loop():
                             lambda p: psutil.Process(p).name(),
                         ) or exe_name
                 except (psutil.Error, OSError, ValueError):
-                    pass
-                record(exe_name, title, elapsed, _idle_seconds())
+                    exe_name = None
+                if not exe_name:
+                    try:
+                        cls = (win32gui.GetClassName(hwnd) or "").strip()
+                        if cls in ("Progman", "WorkerW") and _idle_seconds() >= IDLE_SECONDS:
+                            cls = ""
+                        if cls:
+                            exe_name = cls
+                        elif title:
+                            exe_name = ""
+                        else:
+                            exe_name = "elevated-app"
+                    except Exception:
+                        exe_name = "elevated-app"
+                if exe_name or title:
+                    record(exe_name or "", title, elapsed, _idle_seconds())
             flush()
         except Exception as e:  # the tracker must keep running
             print(f"[screen time] tick failed: {e}")
@@ -364,13 +415,31 @@ def stored():
         return _load_data()
 
 
-def week(today=None, days=7):
-    """Per-day totals and the top apps over the last `days` days, oldest day first."""
+def week(today=None, days=7, start_date=None, end_date=None):
+    """Per-day totals, hourly heatmap, idle/switches, and top apps over `days` or explicit ISO date range."""
     today = today or date.today()
     data = stored()
+    day_list = []
+    if start_date:
+        try:
+            s_dt = date.fromisoformat(str(start_date).strip())
+            e_dt = date.fromisoformat(str(end_date).strip()) if end_date else today
+            if s_dt > e_dt:
+                s_dt, e_dt = e_dt, s_dt
+            span = min(90, max(1, (e_dt - s_dt).days + 1))
+            day_list = [(s_dt + timedelta(days=i)).isoformat() for i in range(span)]
+        except ValueError:
+            day_list = []
+    if not day_list:
+        n_days = max(1, min(90, int(days or 7)))
+        day_list = [(today - timedelta(days=i)).isoformat() for i in range(n_days - 1, -1, -1)]
+
     out, apps = [], {}
-    for i in range(days - 1, -1, -1):
-        d = (today - timedelta(days=i)).isoformat()
+    hourly_totals = {f"{h:02d}": 0.0 for h in range(24)}
+    idle_total = 0.0
+    switches_total = 0
+
+    for d in day_list:
         day = data.get(d, {})
         cats = day.get("categories", day if "categories" not in day else {})
         cats = {c: s for c, s in cats.items() if isinstance(s, (int, float))}
@@ -383,10 +452,41 @@ def week(today=None, days=7):
                 key = (app, shown)
                 apps[key] = apps.get(key, 0) + secs
         cats = {c: v for c, v in cats.items() if v > 0}
-        out.append({"date": d, "total": round(sum(cats.values())), "categories": {c: round(v) for c, v in cats.items()}})
-    top = sorted(apps.items(), key=lambda kv: -kv[1])[:10]
-    return {"days": out, "total": sum(d["total"] for d in out),
-            "topApps": [{"app": a, "name": friendly_name(a), "category": c, "seconds": round(v)} for (a, c), v in top]}
+        day_idle = round(float(day.get("idle_seconds") or 0))
+        day_switches = int(day.get("context_switches") or 0)
+        idle_total += day_idle
+        switches_total += day_switches
+        for h_k, h_v in (day.get("hourly") or {}).items():
+            if h_k in hourly_totals:
+                hourly_totals[h_k] += float(h_v or 0)
+        out.append({
+            "date": d,
+            "total": round(sum(cats.values())),
+            "categories": {c: round(v) for c, v in cats.items()},
+            "idleSeconds": day_idle,
+            "switches": day_switches,
+        })
+
+    top = sorted(apps.items(), key=lambda kv: -kv[1])[:20]
+    return {
+        "days": out,
+        "total": sum(d["total"] for d in out),
+        "idleTotal": round(idle_total),
+        "contextSwitches": switches_total,
+        "hourly": [{"hour": h, "seconds": round(hourly_totals[h])} for h in sorted(hourly_totals)],
+        "topApps": [{"app": a, "name": friendly_name(a), "category": c, "seconds": round(v)} for (a, c), v in top],
+    }
+
+
+def week_for_period(period="7d", start_date="", end_date="", today=None):
+    p = str(period or "7d").strip().lower()
+    if p == "today":
+        return week(today=today, days=1)
+    if p == "30d":
+        return week(today=today, days=30)
+    if p == "custom" and start_date:
+        return week(today=today, start_date=start_date, end_date=end_date)
+    return week(today=today, days=7)
 
 
 def _settle_choice():
@@ -399,14 +499,31 @@ def _settle_choice():
         config.SCREEN_TIME_ENABLED = is_enabled()
 
 
+def reset_pending():
+    """Clear in-memory pending screen-time buffers under lock."""
+    global _last_active_key
+    with _lock:
+        _pending.clear()
+        _pending_hourly.clear()
+        _pending_idle.clear()
+        _pending_switches.clear()
+        _last_active_key = None
+
+
 def clear(day=None):
     """Delete all stored screen time, or one day of it. Returns how many days were removed."""
     _settle_choice()
     with _lock:
         if day:
             _pending.pop(day, None)
+            _pending_hourly.pop(day, None)
+            _pending_idle.pop(day, None)
+            _pending_switches.pop(day, None)
         else:
             _pending.clear()
+            _pending_hourly.clear()
+            _pending_idle.clear()
+            _pending_switches.clear()
         data = _load_data()
         removed = [d for d in data if day is None or d == day]
         for d in removed:

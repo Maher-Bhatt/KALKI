@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { Lock, RefreshCw, Volume2, VolumeX } from 'lucide-react'
-import { hasPlan, normalizePlan, PLAN_LABEL } from '../../../../shared/entitlement'
+import { RefreshCw, Volume2, VolumeX } from 'lucide-react'
 import { kalki, type Prefs } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
@@ -13,7 +12,7 @@ export function VoiceTab({
   prefs,
   persona,
   voiceCatalog,
-  voicePlan,
+  voicePlan: _voicePlan,
   langVoices,
   setLangVoices,
   save,
@@ -216,25 +215,29 @@ export function VoiceTab({
             </button>
           </div>
         </Row>
-        <Row title="Voice synthesis engine" hint="Piper and Windows voices run on this PC. Groq speaks English on Pro and Ultra. ElevenLabs and OpenAI use your provider key.">
-          <Segmented label="TTS engine" value={['sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) ? String(values.TTS_PROVIDER) : 'piper'}
-            options={[['piper', 'Piper · offline'], ['sapi', 'Windows · offline'], ['groq', 'Groq · English'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
+        <Row title="Voice synthesis engine" hint="Neural HD & Hybrid deliver full emotion across every language with offline Piper/Windows fallback. Groq, ElevenLabs and OpenAI use configured keys.">
+          <Segmented label="TTS engine" value={['edge', 'hybrid', 'piper', 'sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) ? String(values.TTS_PROVIDER) : 'edge'}
+            options={[['edge', 'Neural HD'], ['hybrid', 'Hybrid'], ['piper', 'Piper · offline'], ['sapi', 'Windows · offline'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
             onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
         </Row>
-        {!['sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) && <TextInputRow
+        <Row title="Emotional voice expression" hint="Modulate pitch, speed, intensity, anger and warmth automatically from message emotion and active persona.">
+          <Toggle label="Emotional voice expression" on={values.TTS_EMOTIONS !== false}
+            onChange={(v) => void save({ TTS_EMOTIONS: v }, v ? 'Voice emotions enabled' : 'Voice emotions off')} />
+        </Row>
+        {['piper', 'hybrid'].includes(String(values.TTS_PROVIDER || 'edge')) && <TextInputRow
           title="Offline Piper voices" label="Piper model directory"
           hint="Piper uses a matching .onnx and .onnx.json pair from your KALKI voices folder or the path below. Windows uses a matching installed voice if Piper is unavailable."
           value={String(values.TTS_PIPER_MODEL_DIR || '')} placeholder="Default model directory"
           maxLength={1024} onCommit={(v) => void save({ TTS_PIPER_MODEL_DIR: v }, 'Offline voice folder saved')}
         />}
-        {values.TTS_PROVIDER === 'groq' && <div className="rule-b py-3.5">
+        {String(values.TTS_PROVIDER || 'edge') !== 'sapi' && <div className="rule-b py-3.5">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="text-[13.5px] text-text">Groq voice</div>
-              <div className="mt-0.5 text-[12px] leading-5 text-mut">Use a Groq voice for English speech.</div>
+              <div className="text-[13.5px] text-text">KALKI voice</div>
+              <div className="mt-0.5 text-[12px] leading-5 text-mut">All voices are unlocked across every language, plan, and active persona.</div>
             </div>
             <span className="shrink-0 rounded-full bg-overlay px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-fil">
-              {hasPlan(voicePlan, 'pro') ? PLAN_LABEL[normalizePlan(voicePlan)] : 'Free · local voice'}
+              All voices unlocked
             </span>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -246,38 +249,27 @@ export function VoiceTab({
                   type="button"
                   onClick={() => {
                     play('tick')
-                    if (vc.locked) {
-                      flash(`${vc.label} unlocks later in KALKI Pro`)
-                      return
-                    }
                     void save({ TTS_VOICE: vc.id }, `Voice set to ${vc.label}`)
                   }}
                   className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
                     activeVoice
                       ? 'border-fil bg-fil/12 text-text'
-                      : vc.locked
-                        ? 'border-subtle bg-raised/40 text-mut hover:border-line'
-                        : 'border-line bg-raised text-t2 hover:text-text'
+                      : 'border-line bg-raised text-t2 hover:text-text'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="truncate text-[12.5px] font-medium">{vc.label}</div>
                     <div className="truncate font-mono text-[10px] text-faint">{vc.accent}</div>
                   </div>
-                  {vc.locked && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-fil/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-fil">
-                      <Lock size={9} /> PRO
-                    </span>
-                  )}
                 </button>
               )
             })}
           </div>
         </div>}
-        {values.TTS_PROVIDER === 'groq' && hasPlan(voicePlan, 'pro') && langVoices.language.startsWith('en-') && langVoices.options.length > 0 && (
+        {langVoices.options.length > 0 && (
           <Row
             title={`Voice for ${LANGUAGES.find(([c]) => c === langVoices.language)?.[1] ?? langVoices.language}`}
-            hint="Choose an English regional voice preference for hosted speech."
+            hint="Choose a native or multilingual voice for this language across all TTS engines."
           >
             <select
               aria-label="Voice for this language"

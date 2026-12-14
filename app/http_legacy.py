@@ -188,7 +188,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _do_get_inner(self):
         # removed local import
-        path = urllib.parse.urlparse(self.path).path
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
         if not self._require_auth(path):
             return
 
@@ -197,7 +198,8 @@ class Handler(BaseHTTPRequestHandler):
                  or _srv("focus").GET_ROUTES.get(path) or _srv("routes_screen_time").GET_ROUTES.get(path)
                  or _srv("skillsmod").GET_ROUTES.get(path) or _srv("learning").GET_ROUTES.get(path))
         if route:
-            payload, status = route({})
+            query_body = {k: v[0] if len(v) == 1 else v for k, v in urllib.parse.parse_qs(parsed.query).items()}
+            payload, status = route(query_body)
             self._json(payload, status=status)
             return
 
@@ -336,16 +338,36 @@ class Handler(BaseHTTPRequestHandler):
                 cpu_pct, _ram_pct, _disk_pct = _srv("cached_hardware_stats")()
                 _ps = _srv("psutil")
                 cpu_cores = _ps.cpu_count(logical=True) or os.cpu_count() or 1
-                freq = _ps.cpu_freq()
+                try:
+                    freq = _ps.cpu_freq()
+                except Exception:
+                    freq = None
                 mem = _ps.virtual_memory()
-                disk = _ps.disk_usage(os.path.abspath(os.sep))
-                net = _ps.net_io_counters()
+                try:
+                    disk = _ps.disk_usage(os.path.abspath(os.sep))
+                except Exception:
+                    try:
+                        disk = _ps.disk_usage(os.path.expanduser("~"))
+                    except Exception:
+                        disk = None
+                try:
+                    net = _ps.net_io_counters()
+                except Exception:
+                    net = None
                 now_t = time.time()
                 prev_net = getattr(self, "_last_net", None)
                 dt = (now_t - prev_net[0]) if prev_net else 0.0
-                up_kbps = round(max(0.0, (net.bytes_sent - prev_net[1]) / 1024.0 / dt), 1) if (prev_net and dt > 0.2) else 0.0
-                down_kbps = round(max(0.0, (net.bytes_recv - prev_net[2]) / 1024.0 / dt), 1) if (prev_net and dt > 0.2) else 0.0
-                type(self)._last_net = (now_t, net.bytes_sent, net.bytes_recv)
+                if net is not None:
+                    up_kbps = round(max(0.0, (net.bytes_sent - prev_net[1]) / 1024.0 / dt), 1) if (prev_net and dt > 0.2) else 0.0
+                    down_kbps = round(max(0.0, (net.bytes_recv - prev_net[2]) / 1024.0 / dt), 1) if (prev_net and dt > 0.2) else 0.0
+                    type(self)._last_net = (now_t, net.bytes_sent, net.bytes_recv)
+                else:
+                    up_kbps = 0.0
+                    down_kbps = 0.0
+                try:
+                    uptime_sec = round(max(0.0, now_t - _ps.boot_time()))
+                except Exception:
+                    uptime_sec = 0
                 bat = None
                 try:
                     b = _ps.sensors_battery()
@@ -354,10 +376,10 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     _ = exc
                 try:
-                    _vol = {"level": _srv("get_volume")(), "muted": _srv("get_mute")(), "supported": _srv("PYCAW_OK")}
+                    _vol = _srv("get_volume_details", lambda: {"level": _srv("get_volume")(), "muted": _srv("get_mute")(), "supported": _srv("PYCAW_OK")})()
                 except Exception as vol_exc:
                     _srv("log")(f"telemetry volume error: {vol_exc}")
-                    _vol = {"level": None, "muted": None, "supported": False}
+                    _vol = {"level": None, "muted": None, "supported": False, "reason": str(vol_exc)}
                 try:
                     _bright_info = _srv("get_brightness_details")()
                     _bright = _bright_info.get("level")
@@ -367,8 +389,8 @@ class Handler(BaseHTTPRequestHandler):
                     _bright = None
                 try:
                     _radios = _srv("get_radios_status")()
-                except Exception:
-                    _radios = {"supported": False, "bluetoothOn": None, "wifiOn": None}
+                except Exception as r_exc:
+                    _radios = {"supported": False, "bluetoothOn": None, "wifiOn": None, "reason": str(r_exc)}
                 self._json({
                     "ok": True,
                     "cpu_percent": cpu_pct,
@@ -383,15 +405,15 @@ class Handler(BaseHTTPRequestHandler):
                         "total_gb": round(disk.total / (1024*1024*1024), 1),
                         "used_gb": round(disk.used / (1024*1024*1024), 1),
                         "percent": disk.percent
-                    },
+                    } if disk is not None else {"total_gb": None, "used_gb": None, "percent": None},
                     "network": {
                         "bytes_sent": net.bytes_sent,
                         "bytes_recv": net.bytes_recv,
                         "up_kbps": up_kbps,
                         "down_kbps": down_kbps,
-                    },
+                    } if net is not None else {"bytes_sent": 0, "bytes_recv": 0, "up_kbps": 0.0, "down_kbps": 0.0},
                     "battery": bat,
-                    "uptime_sec": round(max(0.0, now_t - _ps.boot_time())),
+                    "uptime_sec": uptime_sec,
                     "volume": _vol,
                     "brightness": _bright,
                     "brightness_info": _bright_info,

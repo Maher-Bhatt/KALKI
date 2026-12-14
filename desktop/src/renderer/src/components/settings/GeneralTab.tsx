@@ -1,7 +1,8 @@
-import type { Dispatch, SetStateAction } from 'react'
-import { Check, Lock } from 'lucide-react'
-import { PLAN_LABEL, type Plan } from '../../../../shared/entitlement'
-import { ACCENTS, PALETTES, SCENES, paletteAllowed, sceneAllowed, type PaletteId, type SceneId } from '@/lib/theme'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { Check, Download, ExternalLink, FolderUp, Lock, Trash2 } from 'lucide-react'
+import { PLAN_LABEL, hasPlan, type Plan } from '../../../../shared/entitlement'
+import { ACCENTS, SCENES, THEMES, paletteAllowed, sceneAllowed, type CustomThemeManifest, type PaletteId, type SceneId } from '@/lib/theme'
+import { normalizeThemeId } from '../../../../shared/theme'
 import { kalki, type Prefs } from '@/lib/bridge'
 import { SceneArt } from '@/components/SceneBackdrop'
 import { setVoiceLanguageHint } from '@/audio/voiceEngine'
@@ -31,6 +32,18 @@ export function GeneralTab({
   const cleanCity = String(values.OWNER_CITY ?? '').replace(/^YourCity$/, '')
   const cleanState = String(values.OWNER_STATE ?? '').replace(/^YourState$/, '')
   const cleanCountry = String(values.OWNER_COUNTRY ?? '').replace(/^YourCountry$/, '')
+  const [themeFilter, setThemeFilter] = useState<'all' | 'dark' | 'light' | 'downloaded'>('all')
+  const [installedThemes, setInstalledThemes] = useState<CustomThemeManifest[]>([])
+  const [syncingThemeId, setSyncingThemeId] = useState('')
+
+  useEffect(() => {
+    const k = kalki()
+    void k.themes?.list().then((items) => setInstalledThemes(items ?? []))
+    return k.themes?.onChanged((items) => setInstalledThemes(items ?? []))
+  }, [])
+
+  const activeCanonicalId = prefs.customThemeId ? '' : normalizeThemeId(prefs.palette ?? '')
+  const filteredBuiltins = THEMES.filter((t) => themeFilter === 'all' || t.polarity === themeFilter)
 
   return (
     <div className="kl-content-in">
@@ -208,59 +221,215 @@ export function GeneralTab({
             </div>
           </div>
         </Searchable>
-        <Row
-          title="Dark palette"
-          hint={prefs.theme === 'light'
-            ? 'Palettes change the dark theme. Switch to Dark or System to see them.'
-            : 'Surface palettes for dark mode. Free includes Graphite and Rose Quartz; Pro unlocks 8; Ultra unlocks all 13, including True black and Neon Nocturne.'}
-        >
-          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Dark palette">
-            {PALETTES.map((pal) => {
-              const allowed = paletteAllowed(pal.id, plan)
-              const on = allowed && (prefs.palette ?? '') === pal.id
-              const tier = pal.plan === 'free' ? '' : PLAN_LABEL[pal.plan]
-              return (
+        <Searchable keywords="theme themes palette palettes appearance obsidian alabaster nordic parchment mocha vampire cyan solarized glacier ember linear opal alpenglow rosewater matrix dark light download website">
+          <div className="kl-set-row rule-b py-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-[13.5px] text-text">Curated Themes (15 Free / Pro / Ultra)</div>
+                <div className="mt-0.5 text-[12px] leading-5 text-mut">
+                  Multi-layer dark &amp; light surfaces with paired accents. Sync any theme pack directly from <code className="font-mono text-t2">getkalki.xyz/themes</code> or import a <code className="font-mono text-t2">.kalkitheme.json</code> pack.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  key={pal.name}
                   type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-label={allowed ? pal.name : `${pal.name}, included with ${tier}`}
-                  title={allowed ? pal.name : `${pal.name}: included with ${tier}`}
-                  onClick={async () => {
-                    if (!allowed) {
-                      flash(`${pal.name} is included with ${tier}. See Plan to upgrade.`)
-                      return
-                    }
-                    const next = await kalki().prefs.set({ palette: pal.id as PaletteId })
-                    setPrefs(next)
-                    flash((next.palette ?? '') === pal.id ? `Palette: ${pal.name}` : `${pal.name} isn't included in your plan yet.`)
-                  }}
-                  className={`kl-pal-card kl-btn-press group w-[118px] overflow-hidden rounded-xl text-left ${on ? 'is-on' : ''} ${allowed ? '' : 'opacity-60'}`}
+                  onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/themes')}
+                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-fil/40 bg-fil/12 px-2.5 py-1.5 text-[11.5px] font-medium text-fil hover:bg-fil/20"
                 >
-                  {/* A tiny window in this palette: sidebar, a card and an accent button. */}
-                  <span className="relative flex h-[58px] w-full gap-1 p-1.5" style={{ background: pal.swatch[0] }} aria-hidden="true">
-                    <span className="flex w-5 flex-col gap-1 rounded-[5px] p-1" style={{ background: pal.swatch[1] }}>
-                      <span className="h-1 rounded-full bg-[var(--color-accent)]" />
-                      <span className="h-1 rounded-full bg-white/15" />
-                      <span className="h-1 rounded-full bg-white/15" />
-                    </span>
-                    <span className="flex flex-1 flex-col gap-1">
-                      <span className="h-2 w-3/4 rounded-full bg-white/20" />
-                      <span className="flex-1 rounded-[5px] p-1 ring-1 ring-white/[0.06]" style={{ background: pal.swatch[1] }}>
-                        <span className="block h-1 w-2/3 rounded-full bg-white/15" />
-                        <span className="mt-1 block h-2 w-7 rounded-full bg-[var(--color-accent)]" />
-                      </span>
-                    </span>
-                    {on && <span className="kl-scene-check absolute right-1 top-1 grid size-4 place-items-center rounded-full"><Check size={10} strokeWidth={3} /></span>}
-                    {!allowed && <span className="absolute right-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-px font-mono text-[8px] font-semibold uppercase text-white"><Lock size={7} />{tier}</span>}
-                  </span>
-                  <span className={`block truncate px-2 py-1.5 text-[11px] ${on ? 'font-medium text-text' : 'text-t2'}`}>{pal.name}</span>
+                  <ExternalLink size={12} /> Browse getkalki.xyz/themes
                 </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    play('tick')
+                    const res = await kalki().themes?.importFile()
+                    if (!res || res.cancelled) return
+                    flash(res.ok ? `Imported & applied: ${res.theme?.name}` : (res.error || 'Import failed'))
+                  }}
+                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[11.5px] text-t2 hover:text-text"
+                >
+                  <FolderUp size={12} /> Import .kalkitheme.json
+                </button>
+              </div>
+            </div>
+
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              {([
+                ['all', `All (${THEMES.length})`],
+                ['dark', `Dark (${THEMES.filter((t) => t.polarity === 'dark').length})`],
+                ['light', `Light (${THEMES.filter((t) => t.polarity === 'light').length})`],
+                ['downloaded', `Synced (${installedThemes.length})`],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setThemeFilter(key)}
+                  className={`rounded-full px-3 py-1 text-[11.5px] transition-colors ${
+                    themeFilter === key ? 'bg-fil font-medium text-on-fil' : 'bg-overlay text-mut hover:text-text'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {themeFilter === 'downloaded' ? (
+              installedThemes.length === 0 ? (
+                <div className="rounded-xl border border-subtle bg-inset/60 p-4 text-center text-[12px] text-mut">
+                  No custom synced theme packs installed yet. Download any theme from getkalki.xyz/themes or click Sync on a built-in card.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {installedThemes.map((ct) => {
+                    const allowed = hasPlan(plan, ct.tier)
+                    const active = prefs.customThemeId === ct.id || (!prefs.customThemeId && activeCanonicalId === ct.id)
+                    return (
+                      <div key={ct.id} className={`rounded-xl border p-3 ${active ? 'border-fil bg-fil/10' : 'border-line bg-raised/70'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[12.5px] font-medium text-text">{ct.name}</span>
+                          <span className="rounded-full bg-overlay px-2 py-0.5 font-mono text-[9.5px] uppercase text-t2">
+                            {ct.polarity} · {ct.tier}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex items-center gap-1.5">
+                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.base, border: '1px solid rgba(128,128,128,0.3)' }} />
+                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.raised }} />
+                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.fil }} />
+                          <span className="h-3 w-5 rounded" style={{ background: ct.tokens.accent2 }} />
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={!allowed}
+                            onClick={async () => {
+                              const next = await kalki().prefs.set({ customThemeId: ct.id, theme: ct.polarity, accent: '' })
+                              setPrefs(next)
+                              flash(`Applied ${ct.name}`)
+                            }}
+                            className="rounded-lg bg-fil px-2.5 py-1 text-[11px] font-medium text-on-fil disabled:opacity-45"
+                          >
+                            {active ? 'Active' : allowed ? 'Apply' : `Requires ${ct.tier}`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const r = await kalki().themes?.remove(ct.id)
+                              if (r?.themes) setInstalledThemes(r.themes)
+                              flash(`Removed ${ct.name}`)
+                            }}
+                            aria-label={`Remove ${ct.name}`}
+                            className="rounded-lg p-1 text-mut hover:bg-dng/15 hover:text-dng"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               )
-            })}
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Curated themes">
+                {filteredBuiltins.map((pal) => {
+                  const allowed = paletteAllowed(pal.id, plan)
+                  const on = allowed && !prefs.customThemeId && activeCanonicalId === pal.id
+                  const tier = pal.plan === 'free' ? 'Free' : PLAN_LABEL[pal.plan]
+                  const busySync = syncingThemeId === pal.id
+                  return (
+                    <div
+                      key={pal.id}
+                      className={`kl-pal-card group flex flex-col overflow-hidden rounded-xl border transition ${
+                        on ? 'is-on border-fil bg-fil/8' : 'border-line bg-raised/60'
+                      } ${allowed ? '' : 'opacity-70'}`}
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={allowed ? `${pal.name} (${pal.polarity})` : `${pal.name}, included with ${tier}`}
+                        onClick={async () => {
+                          if (!allowed) {
+                            flash(`${pal.name} is included with ${tier}. Upgrade on getkalki.xyz/themes or Plan.`)
+                            return
+                          }
+                          const next = await kalki().prefs.set({
+                            palette: pal.id as PaletteId,
+                            theme: pal.polarity,
+                            customThemeId: '',
+                            accent: '',
+                          })
+                          setPrefs(next)
+                          flash(`Theme: ${pal.name}`)
+                        }}
+                        className="text-left"
+                      >
+                        <div className="relative flex h-[64px] w-full gap-1.5 p-2" style={{ background: pal.tokens.base }} aria-hidden="true">
+                          <span className="flex w-7 flex-col gap-1 rounded-[6px] p-1" style={{ background: pal.tokens.panel, border: `1px solid ${pal.tokens.line}` }}>
+                            <span className="h-1.5 rounded-full" style={{ background: pal.tokens.fil }} />
+                            <span className="h-1 rounded-full opacity-35" style={{ background: pal.tokens.text }} />
+                            <span className="h-1 rounded-full opacity-25" style={{ background: pal.tokens.text }} />
+                          </span>
+                          <span className="flex flex-1 flex-col gap-1">
+                            <span className="flex items-center justify-between gap-1 rounded-[5px] px-1.5 py-1" style={{ background: pal.tokens.raised, border: `1px solid ${pal.tokens.line}` }}>
+                              <span className="h-1.5 w-10 rounded-full opacity-70" style={{ background: pal.tokens.text }} />
+                              <span className="size-2 rounded-full" style={{ background: pal.tokens.accent2 }} />
+                            </span>
+                            <span className="flex flex-1 items-end justify-between rounded-[6px] p-1.5" style={{ background: pal.tokens.panel, border: `1px solid ${pal.tokens.line}` }}>
+                              <span className="h-1 w-12 rounded-full opacity-35" style={{ background: pal.tokens.mut }} />
+                              <span className="h-2.5 w-8 rounded-full" style={{ background: pal.tokens.fil }} />
+                            </span>
+                          </span>
+                          {on && <span className="kl-scene-check absolute right-1.5 top-1.5 grid size-4 place-items-center rounded-full"><Check size={10} strokeWidth={3} /></span>}
+                          {!allowed && (
+                            <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-px font-mono text-[8.5px] font-semibold uppercase text-white">
+                              <Lock size={8} />{tier}
+                            </span>
+                          )}
+                        </div>
+                        <div className="px-2.5 pt-2">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className={`truncate text-[12.5px] ${on ? 'font-semibold text-text' : 'font-medium text-t2'}`}>{pal.name}</span>
+                            <span className="shrink-0 rounded-full bg-overlay px-1.5 py-px font-mono text-[9px] uppercase text-mut">
+                              {pal.polarity} · {tier}
+                            </span>
+                          </div>
+                          <p className="m-0 mt-0.5 line-clamp-2 min-h-[28px] text-[10.5px] leading-3.5 text-faint">{pal.blurb}</p>
+                        </div>
+                      </button>
+                      <div className="mt-1 flex items-center justify-between border-t border-subtle/60 px-2.5 py-1.5">
+                        <div className="flex items-center gap-1" aria-hidden="true">
+                          {pal.swatch.map((hex) => (
+                            <span key={hex} className="size-2.5 rounded-full ring-1 ring-white/15" style={{ background: hex }} />
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busySync}
+                          onClick={async () => {
+                            play('tick')
+                            setSyncingThemeId(pal.id)
+                            const res = await kalki().themes?.installFromSite(pal.id)
+                            setSyncingThemeId('')
+                            if (res?.ok) {
+                              const items = await kalki().themes?.list()
+                              if (items) setInstalledThemes(items)
+                              flash(`Synced ${pal.name} from getkalki.xyz`)
+                            } else {
+                              flash(res?.error || `Sync failed for ${pal.name}`)
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] text-mut hover:bg-overlay hover:text-text disabled:opacity-50"
+                        >
+                          <Download size={10} /> {busySync ? 'Syncing…' : 'Sync Web'}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
-        </Row>
+        </Searchable>
         <Row title="Accent colour" hint="Golden hour is the default. The colour is used for buttons, highlights and the sidebar.">
           <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Accent colour">
             {ACCENTS.map((a) => {

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, BarChart3, Bell, Brain, CalendarDays, ChevronRight,
-  CreditCard, HelpCircle, Home, Music2, Palette, PanelLeft, Plug,
+  CreditCard, HelpCircle, Home, MessageSquare, Music2, Palette, PanelLeft, Plug,
   Search, Settings, Shield, Sparkles, Workflow,
 } from 'lucide-react'
 import { kalki, type AccountState, type Prefs, type UpdateState } from '@/lib/bridge'
@@ -52,7 +52,8 @@ export function isLabPage(page: Page): boolean {
 }
 
 const PRIMARY_NAV: NavItem[] = [
-  { page: 'home', label: 'Home / Chat', icon: Home },
+  { page: 'home', label: 'Home', icon: Home },
+  { page: 'chat', label: 'Chat', icon: MessageSquare },
   { page: 'music', label: 'Music', icon: Music2 },
   { page: 'planner', label: 'Planner', icon: CalendarDays },
   { page: 'memory', label: 'Memory', icon: Brain },
@@ -328,7 +329,7 @@ export function Shell({
                 label={it.label}
                 icon={it.icon}
                 badge={it.page === 'alerts' ? unreadAlertsCount + (status?.pendingApprovals ?? 0) : undefined}
-                active={page === it.page || (page === 'chat' && it.page === 'home')}
+                active={page === it.page}
                 collapsed={collapsed}
                 onClick={() => onPage(it.page)}
               />

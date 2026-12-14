@@ -145,7 +145,17 @@ function playBlobFallback(
     resolveDone = resolve
     el.onended = cleanup
     el.onerror = cleanup
-    watchdog = setTimeout(cleanup, 30_000)
+    const armWatchdog = (ms: number) => {
+      if (watchdog) clearTimeout(watchdog)
+      watchdog = setTimeout(cleanup, ms)
+    }
+    el.onloadedmetadata = () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        const rate = el.playbackRate || 1
+        armWatchdog(Math.max(45_000, Math.ceil((el.duration / rate) * 1000) + 8_000))
+      }
+    }
+    armWatchdog(60_000)
     pulse = setInterval(() => onLevel(el.paused ? 0 : 0.32), 70)
     void el.play().catch(cleanup)
   })
@@ -453,6 +463,45 @@ export function createSpeechQueue(
 
 let soloPlayback: Playback | null = null
 
+export function chunkSpeechText(text: string, maxChars = 900): string[] {
+  const clean = text.trim()
+  if (!clean) return []
+  if (clean.length <= maxChars) return [clean]
+  const chunks: string[] = []
+  let buf = ''
+  for (const part of clean.split(/(?<=[.!?।॥。！？\n])\s+/)) {
+    const piece = part.trim()
+    if (!piece) continue
+    if (piece.length > maxChars) {
+      if (buf) {
+        chunks.push(buf)
+        buf = ''
+      }
+      let cur = ''
+      for (const word of piece.split(/\s+/)) {
+        const next = cur ? `${cur} ${word}` : word
+        if (next.length > maxChars && cur) {
+          chunks.push(cur)
+          cur = word
+        } else {
+          cur = next
+        }
+      }
+      if (cur) chunks.push(cur)
+      continue
+    }
+    const candidate = buf ? `${buf} ${piece}` : piece
+    if (candidate.length > maxChars && buf) {
+      chunks.push(buf)
+      buf = piece
+    } else {
+      buf = candidate
+    }
+  }
+  if (buf) chunks.push(buf)
+  return chunks
+}
+
 /** null when muted or when KALKI's voice isn't available; the caller just shows text. */
 export async function speak(
   text: string,
@@ -464,6 +513,21 @@ export async function speak(
   if (!clean) return null
   soloPlayback?.stop()
   soloPlayback = null
+  const chunks = chunkSpeechText(clean, 900)
+  if (chunks.length > 1) {
+    const queue = createSpeechQueue(onLevel, opts)
+    for (const chunk of chunks) queue.enqueue(chunk)
+    const done = queue.finish()
+    const pb: Playback = {
+      done,
+      stop: () => queue.stop(),
+    }
+    soloPlayback = pb
+    void pb.done.finally(() => {
+      if (soloPlayback === pb) soloPlayback = null
+    })
+    return pb
+  }
   const ctx = await openSpeechContext(opts).catch(() => null)
   const decoded = await fetchDecodedSpeech(ctx, clean).catch((err) => {
     opts.onError?.(err instanceof Error ? err.message : 'Speech synthesis failed.')

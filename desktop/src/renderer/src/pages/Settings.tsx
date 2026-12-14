@@ -347,7 +347,7 @@ export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage }: {
 
               {show('alerts') && <AlertsTab values={values} save={save} />}
 
-              {show('labs') && <LabsTab prefs={prefs} setPref={setPref} openLabPage={openLabPage} />}
+              {show('labs') && <LabsTab prefs={prefs} values={values} setPref={setPref} save={save} openLabPage={openLabPage} />}
 
               {show('privacy') && <PrivacyTab values={values} prefs={prefs} setPrefs={setPrefs} save={save} />}
 

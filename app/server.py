@@ -83,7 +83,7 @@ for _k, _v in api_vault.list_secrets().items():
 
 _CONFIG_DEFAULTS = {
     "CURRENT_VERSION": getattr(config, "CURRENT_VERSION", "v1.3.0"),
-    "TTS_PROVIDER": "piper",
+    "TTS_PROVIDER": "edge",
     "TTS_GROQ_TIMEOUT_SEC": 3,
     "TTS_VOICE": "en-US-AndrewNeural",
     "TTS_SAPI_VOICE": "david",
@@ -195,11 +195,11 @@ if _port_override.isdigit() and 0 <= int(_port_override) <= 65535:
 
 
 def _migrate_legacy_tts_defaults() -> None:
-    """Migrate retired speech engines while retaining explicit Windows voice choices."""
+    """Preserve explicit speech providers/voices and normalize legacy bare SAPI names."""
     saved_cfg, _ = settings_schema.read_raw_user_config(getattr(config, "_USER_CONFIG_PATH", ""))
     configured = str(getattr(config, "TTS_PROVIDER", "") or "").strip().lower()
-    if configured in ("edge", "hybrid") or (configured == "sapi" and "TTS_PROVIDER" not in saved_cfg):
-        config.TTS_PROVIDER = "piper"
+    if not configured or (configured in ("sapi", "hybrid") and "TTS_PROVIDER" not in saved_cfg):
+        config.TTS_PROVIDER = "edge"
     raw_voice = str(getattr(config, "TTS_VOICE", "") or "").strip()
     low_voice = raw_voice.lower()
     if low_voice in ("zira", "sapi-female") and "TTS_SAPI_VOICE" not in saved_cfg:
@@ -1219,11 +1219,11 @@ BUILT-IN TOOLS & CAPABILITIES:
 
 VOICE & TONE DISCIPLINE:
 - Sound like a sharp close companion aligned to the user's chosen persona (`buddy`, `savage`, `calm`), using natural rhythm, contractions, and real reactions — never generic assistant phrasing.
-- For spoken replies or casual questions, keep answers crisp (1–3 natural sentences), free of Markdown symbols (*, #, >), bullets, or raw URLs unless asked.
+- For spoken replies, keep prose free of Markdown symbols (*, #, >), bullets, or raw URLs unless asked, and match your depth and fire cleanly to the user's persona and question with zero artificial word caps.
 - Respect the user's selected persona, humour, reply length, and language preferences below."""
 
 SYSTEM_PROMPT_VOICE = """You are KALKI, a sharp human-sounding desktop AI companion in live voice mode.
-- Answer directly in 1 to 2 crisp spoken sentences (under ~40 words unless asked for details).
+- Speak naturally with full persona emotion and zero artificial word limits — keep quick answers snappy when simple, and go full-length without cutting yourself short whenever the user asks for details or when Savage mode is firing.
 - Never use Markdown (*, #, >), bullet lists, code blocks unless asked, filler intros ('Sure!', 'Great question!'), or filler outros.
 - Follow the conversation history seamlessly and never repeat previous answers. Only invoke a tool when the user actually asks for an action or live lookup."""
 

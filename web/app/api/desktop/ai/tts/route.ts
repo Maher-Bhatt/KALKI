@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Send JSON." }, { status: 400 });
   }
 
-  const text = typeof body.text === "string" ? body.text.trim().slice(0, 1500) : "";
+  const text = typeof body.text === "string" ? body.text.trim().slice(0, 6000) : "";
   if (!text) return Response.json({ error: "text is required." }, { status: 400 });
   const language = typeof body.language === "string" ? body.language.trim() : "";
   const restriction = hostedSpeechRestriction(plan, text, language);

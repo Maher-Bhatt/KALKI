@@ -161,6 +161,13 @@ const kalki = {
     stop: () => ipcRenderer.invoke('kalki:guide:stop'),
     onState: (fn: Listener<unknown>) => subscribe('guide:state', fn),
   },
+  themes: {
+    list: () => ipcRenderer.invoke('kalki:themes:list'),
+    installFromSite: (id: string) => ipcRenderer.invoke('kalki:themes:installFromSite', id),
+    importFile: () => ipcRenderer.invoke('kalki:themes:importFile'),
+    remove: (id: string) => ipcRenderer.invoke('kalki:themes:remove', id),
+    onChanged: (fn: Listener<unknown[]>) => subscribe('kalki:themes:changed', fn),
+  },
   bugs: {
     summary: () => ipcRenderer.invoke('kalki:bugs:summary'),
     submit: (payload: unknown) => ipcRenderer.invoke('kalki:bugs:submit', payload),

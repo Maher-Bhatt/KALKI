@@ -209,7 +209,7 @@ function buildGeminiStreamPayload(
 
   const generationConfig: Record<string, unknown> = {
     temperature: temp,
-    maxOutputTokens: opts.maxTokens ?? 1024,
+    maxOutputTokens: opts.maxTokens ?? 4096,
   };
   if (thinkingLevel) {
     generationConfig.thinkingConfig = { thinkingLevel: thinkingLevel.toUpperCase() };
@@ -613,6 +613,92 @@ const GROQ_VOICE_BY_EDGE: Record<string, string> = {
   "en-US-SteffanNeural": "troy",
 };
 
+function splitCloudSpeechChunks(text: string, maxChars = 1200): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+  const out: string[] = [];
+  let buf = "";
+  for (const part of clean.split(/(?<=[.!?।॥。！？\n])\s+/)) {
+    const piece = part.trim();
+    if (!piece) continue;
+    if (piece.length > maxChars) {
+      if (buf) {
+        out.push(buf);
+        buf = "";
+      }
+      let cur = "";
+      for (const word of piece.split(/\s+/)) {
+        const next = cur ? `${cur} ${word}` : word;
+        if (next.length > maxChars && cur) {
+          out.push(cur);
+          cur = word;
+        } else {
+          cur = next;
+        }
+      }
+      if (cur) out.push(cur);
+      continue;
+    }
+    const candidate = buf ? `${buf} ${piece}` : piece;
+    if (candidate.length > maxChars && buf) {
+      out.push(buf);
+      buf = piece;
+    } else {
+      buf = candidate;
+    }
+  }
+  if (buf) out.push(buf);
+  return out;
+}
+
+function concatWavBuffers(parts: ArrayBuffer[]): ArrayBuffer | null {
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0];
+  const chunks: Uint8Array[] = [];
+  let header: Uint8Array | null = null;
+  let totalDataBytes = 0;
+
+  for (const buf of parts) {
+    const view = new DataView(buf);
+    if (buf.byteLength < 44) return parts[0];
+    let offset = 12;
+    let dataStart = -1;
+    let dataSize = 0;
+    while (offset + 8 <= buf.byteLength) {
+      const id =
+        String.fromCharCode(view.getUint8(offset)) +
+        String.fromCharCode(view.getUint8(offset + 1)) +
+        String.fromCharCode(view.getUint8(offset + 2)) +
+        String.fromCharCode(view.getUint8(offset + 3));
+      const chunkLen = view.getUint32(offset + 4, true);
+      if (id === "data") {
+        dataStart = offset + 8;
+        dataSize = Math.min(chunkLen, buf.byteLength - dataStart);
+        break;
+      }
+      offset += 8 + chunkLen + (chunkLen % 2);
+    }
+    if (dataStart < 0) return parts[0];
+    if (!header) header = new Uint8Array(buf.slice(0, dataStart));
+    chunks.push(new Uint8Array(buf, dataStart, dataSize));
+    totalDataBytes += dataSize;
+  }
+
+  if (!header) return null;
+  const out = new Uint8Array(header.byteLength + totalDataBytes);
+  out.set(header, 0);
+  const outView = new DataView(out.buffer);
+  outView.setUint32(4, out.byteLength - 8, true);
+  outView.setUint32(header.byteLength - 4, totalDataBytes, true);
+  let cursor = header.byteLength;
+  for (const c of chunks) {
+    out.set(c, cursor);
+    cursor += c.byteLength;
+  }
+  return out.buffer;
+}
+
 export async function cloudSpeak(
   text: string,
   opts: { voice?: string; persona?: string; language?: string } = {},
@@ -624,29 +710,39 @@ export async function cloudSpeak(
   const requested = opts.voice?.trim() || "";
   const voice = GROQ_VOICE_BY_EDGE[requested] ?? (opts.persona === "savage" || opts.persona === "calm" ? "daniel" : "troy");
   const model = "canopylabs/orpheus-v1-english";
-  for (const cand of availableCandidates([{ provider: "groq", model }])) {
-    try {
-      const { response: res } = await requestProvider(cand, (key) => fetch("https://api.groq.com/openai/v1/audio/speech", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${key}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model,
-          voice,
-          input: text,
-          response_format: "wav",
-        }),
-        signal: AbortSignal.timeout(20_000),
-      }));
-      if (!res.ok) continue;
-      return await res.arrayBuffer();
-    } catch {
-      // Try next key.
+  const segments = splitCloudSpeechChunks(text, 1200);
+  if (segments.length === 0) return null;
+  const audioParts: ArrayBuffer[] = [];
+
+  for (const segment of segments) {
+    let part: ArrayBuffer | null = null;
+    for (const cand of availableCandidates([{ provider: "groq", model }])) {
+      try {
+        const { response: res } = await requestProvider(cand, (key) => fetch("https://api.groq.com/openai/v1/audio/speech", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            voice,
+            input: segment,
+            response_format: "wav",
+          }),
+          signal: AbortSignal.timeout(35_000),
+        }));
+        if (!res.ok) continue;
+        part = await res.arrayBuffer();
+        if (part.byteLength > 0) break;
+      } catch {
+        // Try next key.
+      }
     }
+    if (!part) return null;
+    audioParts.push(part);
   }
-  return null;
+  return concatWavBuffers(audioParts);
 }
 
 export async function cloudVision(

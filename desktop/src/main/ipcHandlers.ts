@@ -25,9 +25,11 @@ import { prefs, updatePrefs, type Prefs } from './prefs'
 import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, type Sidecar } from './sidecar'
 import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, dismissWhatsNew, installDownloadedUpdate, updateState } from './updater'
+import { importThemeFile, installThemeFromSite, listInstalledThemes, removeInstalledTheme } from './themes'
 import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
 import { currentPlan } from './accountUtils'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
+import { hasPlan } from '../shared/entitlement'
 import { paletteAllowed, sceneAllowed } from '../shared/theme'
 
 export type WinKind = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
@@ -291,6 +293,11 @@ export function registerIpc(ctx: MainIpcContext): void {
       if (!(await waitForCloudSignIn(prompt.signal))) delete rawPatch.cloudSync
     }
     if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
+    if ('customThemeId' in rawPatch && rawPatch.customThemeId !== '') {
+      const targetId = typeof rawPatch.customThemeId === 'string' ? rawPatch.customThemeId : ''
+      const match = listInstalledThemes().find((t) => t.id === targetId)
+      if (!match || !hasPlan(currentPlan(), match.tier)) delete rawPatch.customThemeId
+    }
     if ('scene' in rawPatch && !sceneAllowed(rawPatch.scene, currentPlan())) delete rawPatch.scene
     if ('pets' in rawPatch || 'activePet' in rawPatch) {
       const cur = prefs()
@@ -535,4 +542,9 @@ export function registerIpc(ctx: MainIpcContext): void {
   })
   ipcMain.on('notch:preview', (_e, payload: unknown) => send('notch', 'notch:preview', payload))
   ipcMain.on('pet:cue', (_e, payload: unknown) => send('pet', 'pet:cue', payload))
+
+  ipcMain.handle('kalki:themes:list', () => listInstalledThemes())
+  ipcMain.handle('kalki:themes:installFromSite', (_e, themeId: unknown) => installThemeFromSite(String(themeId ?? '')))
+  ipcMain.handle('kalki:themes:importFile', () => importThemeFile())
+  ipcMain.handle('kalki:themes:remove', (_e, id: unknown) => removeInstalledTheme(String(id ?? '')))
 }
