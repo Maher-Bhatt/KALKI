@@ -668,11 +668,11 @@
 .notch-talk .notch-waveform .notch-waveform-bar { background: var(--n-on-accent); opacity: 0.75; animation-name: none; }
 .notch-talk .notch-waveform.is-thinking .notch-waveform-bar { animation-name: notch-think-wave; }
 
-/* Seek bar: thin track filled with the artwork/theme tint; the thumb appears on hover. */
+/* Seek bar: thin track filled with the artwork/theme tint; clear tactile thumb in light & dark themes. */
 .notch-seek {
   -webkit-appearance: none;
   appearance: none;
-  height: 3px;
+  height: 4px;
   border-radius: 999px;
   background: linear-gradient(90deg, rgb(var(--art)) 0 var(--fill, 0%), var(--n-pill-hover) var(--fill, 0%) 100%);
   cursor: pointer;
@@ -681,16 +681,17 @@
 .notch-seek:hover { height: 5px; }
 .notch-seek::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 999px;
-  background: var(--gh-champagne);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-  transform: scale(0);
-  transition: transform 220ms var(--spring-pop);
+  background: var(--n-accent);
+  border: 1.5px solid var(--n-bg-bot);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.38);
+  transform: scale(0.88);
+  transition: transform 200ms var(--spring-pop);
 }
 .notch-seek:hover::-webkit-slider-thumb,
-.notch-seek:focus-visible::-webkit-slider-thumb { transform: scale(1); }
+.notch-seek:focus-visible::-webkit-slider-thumb { transform: scale(1.1); }
 .notch-lyric { animation: notch-track-slide 380ms var(--ease-glide) both; }
 
 /* Idle CPU: the open panel is invisible while the notch is closed, so its spinning disc, EQ bars
@@ -701,6 +702,7 @@
 /* ── App scenes: a short original intro when you switch to a known app (AppScenes.tsx) ── */
 .app-scene { --scene: #f3b968; }
 .scene-name { color: color-mix(in srgb, var(--scene) 70%, white); font-weight: 600; letter-spacing: 0.01em; }
+:root[data-theme="light"] .scene-name { color: color-mix(in srgb, var(--scene) 76%, black); }
 .scene-caret { display: inline-block; width: 5px; height: 9px; margin-left: 1px; vertical-align: -1px; background: var(--scene); animation: scene-blink 0.8s steps(1) infinite; }
 .scene-glyph { width: 30px; height: 20px; flex-shrink: 0; overflow: visible; }
 
@@ -835,6 +837,17 @@
   --n-mut: var(--color-mut); --n-t2: var(--color-t2);
   --n-accent: var(--color-fil); --n-on-accent: var(--color-on-fil);
   --n-hair: var(--color-line);
+}
+:root[data-live-theme][data-theme="light"] .notch-stage,
+:root[data-palette][data-theme="light"]:not([data-scene]) .notch-stage {
+  --n-pill: rgba(31, 23, 16, 0.06);
+  --n-pill-hover: rgba(31, 23, 16, 0.12);
+  --n-pill-active: rgba(31, 23, 16, 0.16);
+  --n-input-bg: rgba(31, 23, 16, 0.06);
+  --n-hair-open: color-mix(in srgb, var(--n-accent) 28%, rgba(31, 23, 16, 0.16));
+  --n-sheen: rgba(255, 255, 255, 0.72);
+  --n-shadow-rest: 0 6px 18px -6px rgba(15, 23, 42, 0.2), inset 0 -1px 0 rgba(31, 23, 16, 0.08);
+  --n-shadow-open: 0 18px 42px -12px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 :root[data-live-theme] .notch-scene {opacity:.18;pointer-events:none}
 :root[data-live-theme] .notch-scene * {animation:none!important}

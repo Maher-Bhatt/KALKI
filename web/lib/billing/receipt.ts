@@ -34,10 +34,10 @@ export function receiptNumber(seq: number, paidAt: number | null): string {
   return `KAL-${year}-${String(Math.max(1, Math.floor(seq))).padStart(5, "0")}`;
 }
 
-/** Without the database: a stable number made from the Razorpay invoice id. */
+/** Without the database: a stable number made from the Razorpay invoice or order id. */
 export function fallbackReceiptNumber(invoiceId: string, paidAt: number | null): string {
   const year = new Date((paidAt ?? Date.now()) + 5.5 * 3600_000).getUTCFullYear();
-  return `KAL-${year}-${invoiceId.replace(/^inv_/, "").toUpperCase().slice(0, 14)}`;
+  return `KAL-${year}-${invoiceId.replace(/^(?:inv|order|ord|mk|free)_/, "").toUpperCase().slice(0, 14)}`;
 }
 
 /** "INR 1,499.00" (the PDF's built-in fonts have no rupee sign, so the code is spelled out). */
@@ -138,6 +138,10 @@ function planTag(planName: string): string {
   const up = planName.toUpperCase();
   if (up.includes("ULTRA")) return "ULTRA";
   if (up.includes("PRO")) return "PRO";
+  if (up.includes("THEME")) return "THEME";
+  if (up.includes("PET")) return "PET";
+  if (up.includes("OUTFIT")) return "OUTFIT";
+  if (up.includes("BUNDLE")) return "BUNDLE";
   return "";
 }
 
@@ -243,9 +247,10 @@ function drawReceipt(r: ReceiptDoc): PdfPage {
 
   top += 34;
   steppedBox(p, LEFT, top, RIGHT - LEFT, 60, 4, TILE_BG, TILE_RULE, 1);
+  const isOneTime = r.cadence.toLowerCase().includes("one-time");
   p.text(clip(r.planName, 224, 11, "bold"), LEFT + 14, top + 25, 11, "bold", WHITE);
-  p.text(`Subscription, ${r.cadence.toLowerCase()}`, LEFT + 14, top + 41, 9, "regular", MUTED);
-  p.text(r.periodStart && r.periodEnd ? `${pdfDate(r.periodStart)} - ${pdfDate(r.periodEnd)}` : "-", 296, top + 25, 9.5, "regular", TEXT);
+  p.text(isOneTime ? "KALKI Marketplace, lifetime unlock" : `Subscription, ${r.cadence.toLowerCase()}`, LEFT + 14, top + 41, 9, "regular", MUTED);
+  p.text(r.periodStart && r.periodEnd ? `${pdfDate(r.periodStart)} - ${pdfDate(r.periodEnd)}` : (isOneTime ? "Lifetime unlock" : "-"), 296, top + 25, 9.5, "regular", TEXT);
   p.textRight(amountText(r.amount, r.currency), RIGHT - 14, top + 25, 11, "bold", WHITE);
 
   // Totals: Subtotal + stepped orange Total paid callout with pixel numerals.

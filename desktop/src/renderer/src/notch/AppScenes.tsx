@@ -121,7 +121,7 @@ export function AppSceneArt({ scene, still }: { scene: AppSceneData; still: bool
       style={{ '--scene': scene.accent } as CSSProperties} role="status" aria-label={`${LEAD[scene.kind]} ${scene.name}`}>
       <Glyph kind={scene.kind} />
       <span className="flex min-w-0 items-baseline gap-1.5 text-[10.5px]">
-        <span className="shrink-0 text-white/50">{LEAD[scene.kind]}</span>
+        <span className="shrink-0 text-[var(--n-mut)]">{LEAD[scene.kind]}</span>
         <Typed text={scene.name} still={still} delay={scene.kind === 'cinema' ? 700 : 380} />
       </span>
     </div>

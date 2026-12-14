@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { currentAccount, longDate, money } from "@/lib/account";
 import { listInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
-import { planLine, receiptNumbersFor } from "@/lib/billing/receiptStore";
+import { planLine, receiptNumbersFor, marketplaceOrderKey } from "@/lib/billing/receiptStore";
 import { listUserMarketplaceOrders } from "@/lib/marketplaceDb";
 import { PIXEL_STEP, PIXEL_STEP_SM, PIXEL_SURFACE_STYLE, pixelFont } from "../../pixelBilling";
 import { PageTitle, SignInPrompt } from "../SignInPrompt";
@@ -26,9 +26,18 @@ async function Invoices() {
   const paid = (rows ?? []).filter((r) => r.status === "paid");
   const numbers = paid.length ? await receiptNumbersFor(paid, a.userId) : {};
   const marketplaceOrders = await listUserMarketplaceOrders(a.userId).catch(() => []);
+  const paidMarketplace = marketplaceOrders.filter((o) => o.status === "paid" && o.amount > 0);
   const { planName } = planLine(a.billing);
   const totals = new Map<string, number>();
   for (const r of paid) totals.set(r.currency, (totals.get(r.currency) ?? 0) + r.amount);
+  for (const o of paidMarketplace) {
+    const cur = (o.currency || "INR").toUpperCase();
+    totals.set(cur, (totals.get(cur) ?? 0) + o.amount);
+  }
+  const latestPaymentMs = [
+    ...(paid[0]?.paidAt ? [paid[0].paidAt] : []),
+    ...paidMarketplace.map((o) => o.paidAt ?? o.createdAt),
+  ].sort((x, y) => y - x)[0] ?? null;
 
   return (
     <>
@@ -36,8 +45,8 @@ async function Invoices() {
 
       <section aria-label="Summary" className="mb-8 grid gap-3 sm:grid-cols-3">
         <Tile label="Total paid" value={totals.size ? [...totals].map(([c, v]) => money(v, c)).join(" + ") : "—"} />
-        <Tile label="Receipts" value={String(paid.length)} />
-        <Tile label="Last payment" value={paid[0]?.paidAt ? longDate(paid[0].paidAt) : "—"} />
+        <Tile label="Receipts" value={String(paid.length + paidMarketplace.length)} />
+        <Tile label="Last payment" value={latestPaymentMs ? longDate(latestPaymentMs) : "—"} />
       </section>
 
       {rows === null ? (
@@ -45,7 +54,7 @@ async function Invoices() {
           Your receipts can&apos;t be loaded right now. Razorpay also emails a receipt for every payment. Try again later, or write to us from the{" "}
           <Link href="/support" className="text-orange-300 underline-offset-4 hover:underline">support page</Link>.
         </Note>
-      ) : paid.length === 0 ? (
+      ) : paid.length === 0 && paidMarketplace.length === 0 ? (
         <div className="relative">
           <div aria-hidden="true" className="absolute -inset-[2px] bg-[#f97316]/60" style={{ clipPath: PIXEL_STEP }} />
           <div className="relative bg-[#09090b] px-6 py-14 text-center" style={PIXEL_SURFACE_STYLE}>
@@ -120,24 +129,45 @@ async function Invoices() {
                   <th className="px-4 py-3 font-normal">Date</th>
                   <th className="px-4 py-3 font-normal">Status</th>
                   <th className="px-4 py-3 text-right font-normal">Amount</th>
+                  <th className="px-4 py-3 text-right font-normal">Receipt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
-                {marketplaceOrders.map((ord) => (
-                  <tr key={ord.id}>
-                    <td className="px-4 py-3 font-medium text-neutral-100">{ord.itemName}</td>
-                    <td className="px-4 py-3 font-mono text-xs uppercase text-neutral-400">{ord.kind}</td>
-                    <td className="px-4 py-3 text-neutral-300">{longDate(ord.paidAt ?? ord.createdAt)}</td>
-                    <td className="px-4 py-3">
-                      <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${ord.status === "refunded" ? "bg-rose-500/15 text-rose-300" : "bg-emerald-500/15 text-emerald-300"}`}>
-                        {ord.status.toUpperCase()}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-neutral-100">
-                      {ord.amount <= 0 ? "Free" : money(ord.amount, ord.currency)}
-                    </td>
-                  </tr>
-                ))}
+                {marketplaceOrders.map((ord) => {
+                  const orderKey = marketplaceOrderKey(ord);
+                  const canReceipt = ord.status === "paid" && ord.amount > 0;
+                  return (
+                    <tr key={`${ord.id}-${orderKey}`}>
+                      <td className="px-4 py-3 font-medium text-neutral-100">{ord.itemName}</td>
+                      <td className="px-4 py-3 font-mono text-xs uppercase text-neutral-400">{ord.kind}</td>
+                      <td className="px-4 py-3 text-neutral-300">{longDate(ord.paidAt ?? ord.createdAt)}</td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${ord.status === "refunded" ? "bg-rose-500/15 text-rose-300" : "bg-emerald-500/15 text-emerald-300"}`}>
+                          {ord.status.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-neutral-100">
+                        {ord.amount <= 0 ? "Free" : money(ord.amount, ord.currency)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        {canReceipt ? (
+                          <>
+                            <Link href={`/account/receipts/${encodeURIComponent(orderKey)}`} className="mr-3 text-neutral-300 underline-offset-4 hover:text-[#fdba74] hover:underline">View</Link>
+                            <a
+                              href={`/api/account/receipts/${encodeURIComponent(orderKey)}/pdf`}
+                              className={`${pixelFont.className} inline-block bg-[#f97316] px-2.5 py-1 text-[10px] tracking-[0.08em] text-[#09090b] transition hover:bg-[#fb923c]`}
+                              style={{ clipPath: PIXEL_STEP_SM }}
+                            >
+                              PDF
+                            </a>
+                          </>
+                        ) : (
+                          <span className="text-neutral-600">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

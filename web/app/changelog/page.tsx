@@ -11,6 +11,15 @@ export const metadata: Metadata = pageMetadata({
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.4.4",
+    date: "December 2026",
+    items: [
+      "Fixed light-theme Dynamic Notch legibility (readable dark labels on light theme glass surfaces like Kyoto Blossom Glass) and unified crisp range sliders across music seek, volume, brightness, and voice settings.",
+      "Clamped the What's New and app tour dialogs safely within narrow viewports and upgraded light-theme contrast across sidebar badges, popovers, and borders.",
+      "Integrated Marketplace theme, pet, outfit, and bundle purchases across /admin Overview, /admin/payments, /account/invoices, and downloadable View & PDF receipts.",
+    ],
+  },
+  {
     version: "2.4.3",
     date: "December 2026",
     items: [

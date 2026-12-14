@@ -103,7 +103,7 @@ export function AppTour({ onPage, onClose }: { onPage: (p: Page) => void; onClos
 /** The once-only invitation that starts the tour, shown after the 15-second notch tour. */
 export function AppTourInvite({ onStart, onLater }: { onStart: () => void; onLater: () => void }) {
   return (
-    <div role="dialog" aria-label="Take the app tour" className="kl-tour-card fixed bottom-6 right-6 z-[60] w-[340px] rounded-2xl border border-line bg-raised/95 p-4 shadow-2xl backdrop-blur">
+    <div role="dialog" aria-label="Take the app tour" className="kl-tour-card fixed bottom-5 left-5 right-5 sm:left-auto z-[60] w-auto sm:w-[340px] max-w-[calc(100vw-2.5rem)] rounded-2xl border border-line bg-raised/95 p-4 shadow-2xl backdrop-blur">
       <div className="flex items-center gap-2">
         <Sparkles size={15} className="text-accent" aria-hidden="true" />
         <span className="text-[14px] font-semibold text-text">Want the one-minute tour?</span>
@@ -112,8 +112,8 @@ export function AppTourInvite({ onStart, onLater }: { onStart: () => void; onLat
         KALKI and your pet walk you through every part of the app, one page at a time. You can replay it from Settings.
       </p>
       <div className="mt-3.5 flex items-center justify-end gap-2">
-        <button type="button" onClick={onLater} className="rounded-lg px-2.5 py-1.5 text-[12.5px] text-mut hover:bg-white/5">Not now</button>
-        <button type="button" onClick={onStart} autoFocus className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-[#0b0b0c] hover:brightness-110">
+        <button type="button" onClick={onLater} className="rounded-lg px-2.5 py-1.5 text-[12.5px] text-mut hover:bg-overlay">Not now</button>
+        <button type="button" onClick={onStart} autoFocus className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-on-fil hover:brightness-110">
           Start the tour
         </button>
       </div>
@@ -124,19 +124,19 @@ export function AppTourInvite({ onStart, onLater }: { onStart: () => void; onLat
 /** Shown once after an update installed: the version and its release notes. */
 export function WhatsNew({ version, notes, onClose }: { version: string; notes: string; onClose: () => void }) {
   return (
-    <div role="dialog" aria-label={`What's new in KALKI ${version}`} className="kl-tour-card fixed bottom-6 right-6 z-[60] w-[360px] rounded-2xl border border-line bg-raised/95 p-4 shadow-2xl backdrop-blur">
+    <div role="dialog" aria-label={`What's new in KALKI ${version}`} className="kl-tour-card fixed bottom-5 left-5 right-5 sm:left-auto z-[60] flex max-h-[calc(100vh-2.5rem)] w-auto sm:w-[360px] max-w-[calc(100vw-2.5rem)] flex-col rounded-2xl border border-line bg-raised/95 p-4 shadow-2xl backdrop-blur">
       <div className="flex items-center gap-2">
         <Sparkles size={15} className="text-accent" aria-hidden="true" />
         <span className="text-[14px] font-semibold text-text">You're on KALKI {version}</span>
-        <button type="button" onClick={onClose} aria-label="Close" className="ml-auto rounded-md p-1 text-mut hover:bg-white/5 hover:text-text">
+        <button type="button" onClick={onClose} aria-label="Close" className="ml-auto rounded-md p-1 text-mut hover:bg-overlay hover:text-text">
           <X size={15} />
         </button>
       </div>
-      <p className="scroll-quiet m-0 mt-2 max-h-56 overflow-auto whitespace-pre-line text-[12.5px] leading-relaxed text-t2">
+      <p className="scroll-quiet m-0 mt-2 min-h-0 flex-1 overflow-auto whitespace-pre-line text-[12.5px] leading-relaxed text-t2">
         {notes || 'Fixes and improvements throughout the app.'}
       </p>
-      <div className="mt-3 flex justify-end">
-        <button type="button" onClick={onClose} autoFocus className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-[#0b0b0c] hover:brightness-110">Got it</button>
+      <div className="mt-3 flex shrink-0 justify-end">
+        <button type="button" onClick={onClose} autoFocus className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-on-fil hover:brightness-110">Got it</button>
       </div>
     </div>
   )

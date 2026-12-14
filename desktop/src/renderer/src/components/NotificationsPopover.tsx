@@ -235,12 +235,12 @@ export function NotificationsPopover() {
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openAlertRow(al) } }}
-                  className={`flex cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-white/[0.04] ${
+                  className={`flex cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-overlay/60 ${
                     al.acknowledged ? 'opacity-65' : ''
                   }`}
                 >
                   <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-md ${
-                    isWarn ? 'bg-warn/15 text-warn' : isEmail ? 'bg-fil/15 text-fil' : 'bg-white/10 text-t2'
+                    isWarn ? 'bg-warn/15 text-warn' : isEmail ? 'bg-fil/15 text-fil' : 'bg-overlay text-t2'
                   }`}>
                     {isEmail ? <Mail size={12} /> : <AlertTriangle size={12} />}
                   </span>
@@ -249,7 +249,7 @@ export function NotificationsPopover() {
                       {!al.acknowledged && <span className="size-1.5 shrink-0 rounded-full bg-fil" aria-hidden="true" />}
                       <span className="truncate text-[12.5px] font-medium text-text">{al.title || al.kind || 'System alert'}</span>
                       {al.kind && (
-                        <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-faint">{al.kind}</span>
+                        <span className="surface-pill rounded px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-faint">{al.kind}</span>
                       )}
                     </div>
                     <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-mut">

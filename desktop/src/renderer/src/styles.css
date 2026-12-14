@@ -624,3 +624,35 @@ body {
   .kl-shower {animation:kl-rain-pass 1.3s linear infinite}
   .kl-motes {animation:kl-particle-trail calc(6s * var(--kl-live-speed,1)) ease-in-out infinite alternate}
 }
+
+/* Unified crisp range sliders across both Dark and Light themes (volume, brightness, seek, humour). */
+input[type="range"]:not(.notch-seek) {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text) 14%, transparent);
+  cursor: pointer;
+}
+input[type="range"]:not(.notch-seek)::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+}
+input[type="range"]:not(.notch-seek)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: var(--color-fil);
+  border: 2px solid var(--color-base);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+input[type="range"]:not(.notch-seek):not(:disabled):hover::-webkit-slider-thumb,
+input[type="range"]:not(.notch-seek):not(:disabled):focus-visible::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.28), 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+input[type="range"]:not(.notch-seek):disabled { cursor: not-allowed; opacity: 0.45; }

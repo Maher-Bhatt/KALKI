@@ -3,6 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { LEGAL } from "@/lib/legal";
 import { fallbackReceiptNumber, receiptNumber, type ReceiptDoc } from "@/lib/billing/receipt";
 import type { PaymentRow, RazorpayInvoice } from "@/lib/billing/razorpay";
+import type { MarketplaceOrderRecord } from "@/lib/marketplaceDb";
 
 /**
  * Receipt numbers. Each paid Razorpay invoice gets the next number the first time anyone opens or
@@ -93,6 +94,57 @@ export function pdfResponse(bytes: Uint8Array, filename: string, inline: boolean
       "X-Content-Type-Options": "nosniff",
     },
   });
+}
+
+export function marketplaceOrderKey(order: MarketplaceOrderRecord): string {
+  return order.providerOrderId || order.id;
+}
+
+export function marketplaceKindTitle(kind: string): string {
+  if (kind === "theme") return "Live Theme";
+  if (kind === "pet") return "Desktop Pet";
+  if (kind === "outfit") return "Companion Outfit";
+  if (kind === "bundle") return "Collector Bundle";
+  return "Marketplace Pack";
+}
+
+export function marketplaceRowFromOrder(order: MarketplaceOrderRecord): PaymentRow {
+  const ref = marketplaceOrderKey(order);
+  return {
+    id: ref,
+    paymentId: order.providerPaymentId || ref,
+    amount: order.amount,
+    currency: (order.currency || "INR").toUpperCase(),
+    status: order.status === "paid" ? "paid" : order.status === "pending" ? "pending" : "failed",
+    paidAt: order.paidAt ?? order.createdAt,
+    periodStart: null,
+    periodEnd: null,
+  };
+}
+
+export function marketplaceReceiptDoc(opts: {
+  order: MarketplaceOrderRecord;
+  number: string;
+  billedName: string;
+  billedEmail: string;
+}): ReceiptDoc {
+  const row = marketplaceRowFromOrder(opts.order);
+  return {
+    number: opts.number,
+    invoiceId: row.id,
+    paymentId: row.paymentId,
+    paidAt: row.paidAt,
+    periodStart: null,
+    periodEnd: null,
+    issuedAt: Date.now(),
+    planName: `${opts.order.itemName} · ${marketplaceKindTitle(opts.order.kind)}`,
+    cadence: "One-time purchase",
+    amount: row.amount,
+    currency: row.currency,
+    billedName: opts.billedName,
+    billedEmail: opts.billedEmail,
+    seller: { name: LEGAL.operator, address: LEGAL.address, email: LEGAL.email, site: LEGAL.site },
+  };
 }
 
 /** Plan line and cadence for the signed-in account's subscription. */

@@ -8,6 +8,10 @@ function planTag(planName: string): string {
   const up = planName.toUpperCase();
   if (up.includes("ULTRA")) return "ULTRA";
   if (up.includes("PRO")) return "PRO";
+  if (up.includes("THEME")) return "THEME";
+  if (up.includes("PET")) return "PET";
+  if (up.includes("OUTFIT")) return "OUTFIT";
+  if (up.includes("BUNDLE")) return "BUNDLE";
   return "";
 }
 
@@ -98,7 +102,9 @@ export function ReceiptDocument({ row, planName, billedTo, number }: { row: Paym
           >
             <div className="col-span-5 font-medium text-white print:text-black">{planName}</div>
             <div className="col-span-4 text-xs text-neutral-400 print:text-black/70">
-              {row.periodStart && row.periodEnd ? `${longDate(row.periodStart)} – ${longDate(row.periodEnd)}` : "—"}
+              {row.periodStart && row.periodEnd
+                ? `${longDate(row.periodStart)} – ${longDate(row.periodEnd)}`
+                : "One-time unlock (Lifetime)"}
             </div>
             <div className="col-span-3 text-right font-semibold tabular-nums text-white print:text-black">{money(row.amount, row.currency)}</div>
           </div>
