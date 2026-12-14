@@ -6,6 +6,7 @@ import { listAccountInvoices, razorpayConfig, toPaymentRow, type PaymentRow } fr
 import { loadFunnelSummary } from "@/lib/funnel";
 import { emptyFunnelSummary, type FunnelSummary } from "@/lib/funnelCore";
 import { indexNowKey } from "@/lib/indexnow";
+import { listAllMarketplaceOrders, type MarketplaceOrderRecord } from "@/lib/marketplaceDb";
 
 /**
  * Business numbers for the admin console. Every figure comes from a real source and nothing
@@ -38,6 +39,11 @@ export interface AdminUser {
 export interface AdminPayment extends PaymentRow {
   subscriptionId: string;
   userId: string;
+  email: string;
+  name: string;
+}
+
+export interface AdminMarketplaceOrder extends MarketplaceOrderRecord {
   email: string;
   name: string;
 }
@@ -81,6 +87,14 @@ export interface AdminMetrics {
   paymentOutcomes: Array<{ label: string; value: number }>;
   users: AdminUser[];
   payments: AdminPayment[];
+  marketplaceOrders: AdminMarketplaceOrder[];
+  marketplaceTotals: {
+    paidOrders: number;
+    freeClaims: number;
+    pending: number;
+    refunded: number;
+    revenue: Record<Currency, { allTime: number; last30: number }>;
+  };
   funnel: FunnelSummary;
   indexNowConfigured: boolean;
   available: Record<"users" | "payments" | "activity" | "funnel", boolean>;
@@ -139,14 +153,16 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     problems.push("Unavailable data source — " + source + ". Related figures are hidden.");
     return fallback;
   }
-  const [clerkUsers, usage, invoices, funnel] = await Promise.all([
+  const [clerkUsers, usage, invoices, rawMarketplaceOrders, funnel] = await Promise.all([
     allClerkUsers().catch(() => unavailable("users", [])),
     usageSince(days30[0]).catch(() => unavailable("activity", [])),
     cfg
       ? listAccountInvoices(cfg).catch(() => unavailable("payments", []))
       : unavailable("payments", []),
+    listAllMarketplaceOrders(400).catch(() => [] as MarketplaceOrderRecord[]),
     loadFunnelSummary(days30).catch(() => unavailable("funnel", emptyFunnelSummary(days30))),
   ]);
+  if (!available.payments && rawMarketplaceOrders.length > 0) available.payments = true;
 
   // Usage per user and per day.
   const perUser = new Map<string, { messages: number; voice: number; last: string }>();
@@ -187,6 +203,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   });
 
   // Payments, matched to accounts through the subscription id on their billing record.
+  const byUserId = new Map(users.map((u) => [u.id, u]));
   const bySub = new Map(users.filter((u) => u.billing?.subscriptionId).map((u) => [u.billing!.subscriptionId, u]));
   const payments: AdminPayment[] = invoices.map((inv) => {
     const owner = bySub.get(inv.subscription_id ?? "");
@@ -196,6 +213,14 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       userId: owner?.id ?? "",
       email: owner?.email || inv.customer_details?.email || "",
       name: owner?.name || inv.customer_details?.name || "",
+    };
+  });
+  const marketplaceOrders: AdminMarketplaceOrder[] = rawMarketplaceOrders.map((ord) => {
+    const owner = byUserId.get(ord.userId);
+    return {
+      ...ord,
+      email: owner?.email || "",
+      name: owner?.name || "",
     };
   });
   const subCurrency = new Map<string, Currency>();
@@ -209,6 +234,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     }
   }
   const revenue: AdminMetrics["revenue"] = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
+  const marketplaceRevenue: Record<Currency, { allTime: number; last30: number }> = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
   const revenueMonth = new Map<string, number>();
   const paidMonth = new Map<string, number>();
   for (const p of payments) {
@@ -221,6 +247,28 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       const m = isoDay(p.paidAt).slice(0, 7);
       revenueMonth.set(m, (revenueMonth.get(m) ?? 0) + p.amount);
     }
+  }
+  let mkPaidOrders = 0;
+  let mkFreeClaims = 0;
+  let mkPending = 0;
+  let mkRefunded = 0;
+  for (const o of marketplaceOrders) {
+    if (o.status === "pending") { mkPending += 1; continue; }
+    if (o.status === "refunded") { mkRefunded += 1; continue; }
+    if (o.status !== "paid") continue;
+    if (o.provider === "free" || o.amount <= 0) { mkFreeClaims += 1; continue; }
+    mkPaidOrders += 1;
+    const paidAt = o.paidAt ?? o.createdAt;
+    const ym = isoDay(paidAt).slice(0, 7);
+    paidMonth.set(ym, (paidMonth.get(ym) ?? 0) + 1);
+    const cur: Currency = o.currency === "USD" ? "USD" : "INR";
+    marketplaceRevenue[cur].allTime += o.amount;
+    revenue[cur].allTime += o.amount;
+    if (paidAt >= now - 30 * DAY_MS) {
+      marketplaceRevenue[cur].last30 += o.amount;
+      revenue[cur].last30 += o.amount;
+    }
+    if (cur === "INR") revenueMonth.set(ym, (revenueMonth.get(ym) ?? 0) + o.amount);
   }
   const months = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(now);
@@ -286,6 +334,14 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     paymentOutcomes: outcomes.map(([label, st]) => ({ label, value: payments.filter((p) => p.status === st).length })).filter((o) => o.value > 0 || o.label === "Paid"),
     users,
     payments,
+    marketplaceOrders,
+    marketplaceTotals: {
+      paidOrders: mkPaidOrders,
+      freeClaims: mkFreeClaims,
+      pending: mkPending,
+      refunded: mkRefunded,
+      revenue: marketplaceRevenue,
+    },
     funnel,
     indexNowConfigured: Boolean(indexNowKey()),
     problems,

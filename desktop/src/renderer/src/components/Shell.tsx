@@ -100,8 +100,8 @@ function RailButton({
         collapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
       } rounded-xl text-left text-[13px] transition-all ${
         active
-          ? 'border border-fil/35 bg-gradient-to-r from-fil/16 to-fil/[0.03] font-medium text-text shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-          : 'border border-transparent text-mut hover:bg-white/[0.04] hover:text-t2'
+          ? 'border border-fil/35 bg-gradient-to-r from-fil/16 to-fil/[0.03] font-medium text-text shadow-[inset_0_1px_0_var(--rule-subtle)]'
+          : 'border border-transparent text-mut hover:bg-overlay/60 hover:text-t2'
       }`}
     >
       <Icon
@@ -317,7 +317,7 @@ export function Shell({
             {!collapsed && (
               <span className="flex items-baseline gap-1.5">
                 <span className="font-mono text-[13px] font-bold tracking-[0.2em] text-text">KALKI</span>
-                <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] text-mut">v2.4.3</span>
+                <span className="surface-pill rounded px-1.5 py-0.5 font-mono text-[9.5px] text-mut">v2.4.4</span>
               </span>
             )}
           </button>
@@ -414,7 +414,7 @@ export function Shell({
             type="button"
             onClick={() => { play('tick'); onPage('settings') }}
             title={collapsed ? (name || 'Profile & Settings') : undefined}
-            className={`kl-btn-press flex w-full items-center rounded-xl py-1.5 text-left hover:bg-white/[0.04] ${
+            className={`kl-btn-press flex w-full items-center rounded-xl py-1.5 text-left hover:bg-overlay/60 ${
               collapsed ? 'justify-center px-1' : 'gap-2.5 px-2'
             }`}
           >

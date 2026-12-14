@@ -64,6 +64,32 @@ function sample(): AdminMetrics {
       id: `inv_sample_${i}`, status: i === 4 ? "failed" : "paid", amount: i % 3 === 2 ? 499 : 249, currency: "INR", paidAt: i === 4 ? null : NOW - i * 20 * 3_600_000,
       periodStart: null, periodEnd: null, paymentId: "", subscriptionId: `sub_sample_${i}`, userId: `user_sample_${i}`, email: `${name.toLowerCase()}@example.com`, name,
     })),
+    marketplaceOrders: [
+      {
+        id: "mk_sample_0",
+        userId: "user_sample_0",
+        skuId: "kyoto-blossom-glass",
+        itemName: "Kyoto Blossom Glass",
+        kind: "theme",
+        provider: "razorpay",
+        providerOrderId: "order_sample_0",
+        providerPaymentId: "pay_sample_0",
+        amount: 129,
+        currency: "INR",
+        status: "paid",
+        createdAt: NOW - 3 * 3_600_000,
+        paidAt: NOW - 3 * 3_600_000,
+        email: "aarav@example.com",
+        name: "Aarav",
+      },
+    ],
+    marketplaceTotals: {
+      paidOrders: 1,
+      freeClaims: 3,
+      pending: 0,
+      refunded: 0,
+      revenue: { INR: { allTime: 129, last30: 129 }, USD: { allTime: 0, last30: 0 } },
+    },
     problems: [],
   };
 }

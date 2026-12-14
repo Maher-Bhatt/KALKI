@@ -45,8 +45,8 @@ export function Overview({ m }: { m: AdminMetrics }) {
           <Ring pct={t.conversionPct} label="Free to paid" note={`${t.paid.toLocaleString("en-IN")} of ${t.users.toLocaleString("en-IN")} accounts pay for Pro or Ultra. Gifted plans are not counted.`} />
         </div>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {show.payments && <Mini label="Revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : "Paid invoices"} />}
-          {show.payments && <Mini label="Revenue, all time" value={m.revenue.INR.allTime} kind="inr" note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : "Paid invoices"} />}
+          {show.payments && <Mini label="Revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : `Plans + ${m.marketplaceTotals.paidOrders} store packs`} />}
+          {show.payments && <Mini label="Revenue, all time" value={m.revenue.INR.allTime} kind="inr" note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : `${m.marketplaceTotals.paidOrders} Marketplace paid`} />}
           {show.users && <Mini label="Cancelling" value={t.cancelling} note="Plan on until the period ends" />}
           {show.users && <Mini label="Lapsed" value={t.lapsed} note="Paid before, now on Free" />}
         </div>
@@ -106,19 +106,49 @@ export function Overview({ m }: { m: AdminMetrics }) {
         </Panel>}
         {show.payments && <Panel title="Latest payments" href="/admin/payments" link="All payments">
           <ul className="divide-y divide-white/[0.05]">
-            {m.payments.slice(0, 8).map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="flex min-w-0 items-center gap-3">
-                  <span className={`size-2 shrink-0 rounded-full ${p.status === "paid" ? "bg-sage shadow-[0_0_8px_#8fcf9f]" : p.status === "failed" ? "bg-red-400" : "bg-neutral-500"}`} aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-neutral-200">{maskContact(p.email)}</span>
-                    <span className="block text-xs text-neutral-500">{p.paidAt ? longDate(p.paidAt) : p.status}</span>
+            {[
+              ...m.marketplaceOrders
+                .filter((o) => o.amount > 0 || o.status !== "paid")
+                .map((o) => ({
+                  key: o.providerOrderId || o.id,
+                  href: `/admin/payments/${encodeURIComponent(o.providerOrderId || o.id)}`,
+                  title: `${o.itemName} (${o.kind}) · ${maskContact(o.email)}`,
+                  sub: o.paidAt ? longDate(o.paidAt) : `${longDate(o.createdAt)} · ${o.status}`,
+                  status: o.status,
+                  amount: o.amount,
+                  currency: o.currency,
+                  ts: o.paidAt ?? o.createdAt,
+                })),
+              ...m.payments.map((p) => ({
+                key: p.id,
+                href: `/admin/payments/${encodeURIComponent(p.id)}`,
+                title: `Subscription · ${maskContact(p.email)}`,
+                sub: p.paidAt ? longDate(p.paidAt) : p.status,
+                status: p.status,
+                amount: p.amount,
+                currency: p.currency,
+                ts: p.paidAt ?? 0,
+              })),
+            ]
+              .sort((a, b) => b.ts - a.ts)
+              .slice(0, 8)
+              .map((row) => (
+                <li key={row.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className={`size-2 shrink-0 rounded-full ${row.status === "paid" ? "bg-sage shadow-[0_0_8px_#8fcf9f]" : row.status === "failed" || row.status === "refunded" ? "bg-red-400" : "bg-neutral-500"}`} aria-hidden="true" />
+                    <span className="min-w-0">
+                      <span className="block truncate text-neutral-200">{row.title}</span>
+                      <span className="block text-xs text-neutral-500">{row.sub}</span>
+                    </span>
                   </span>
-                </span>
-                <Link href={`/admin/payments/${p.id}`} className="shrink-0 font-medium tabular-nums text-sun-soft hover:underline">{money(p.amount, p.currency)}</Link>
-              </li>
-            ))}
-            {!m.payments.length && <li className="py-3 text-sm text-neutral-500">No payments yet.</li>}
+                  {row.status === "paid" ? (
+                    <Link href={row.href} className="shrink-0 font-medium tabular-nums text-sun-soft hover:underline">{money(row.amount, row.currency)}</Link>
+                  ) : (
+                    <span className="shrink-0 font-medium tabular-nums text-neutral-400">{money(row.amount, row.currency)}</span>
+                  )}
+                </li>
+              ))}
+            {!m.payments.length && !m.marketplaceOrders.length && <li className="py-3 text-sm text-neutral-500">No payments yet.</li>}
           </ul>
         </Panel>}
       </div>

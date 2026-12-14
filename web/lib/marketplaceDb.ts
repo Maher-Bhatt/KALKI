@@ -57,6 +57,7 @@ async function ensureMarketplaceTables() {
       paid_at TIMESTAMPTZ
     )`;
     await sql`CREATE INDEX IF NOT EXISTS marketplace_orders_user_idx ON marketplace_orders (user_id, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS marketplace_orders_created_idx ON marketplace_orders (created_at DESC)`;
     await sql`CREATE TABLE IF NOT EXISTS marketplace_entitlements (
       user_id TEXT NOT NULL,
       sku_id TEXT NOT NULL,
@@ -282,61 +283,144 @@ export async function revokeMarketplaceByOrderOrPayment(params: {
   return { revoked: changed, userId: targetUserId, skuId: targetSkuId || undefined };
 }
 
+function mapOrderRow(row: Record<string, unknown>): MarketplaceOrderRecord {
+  const skuId = String(row.sku_id);
+  const item = marketplaceItemById(skuId);
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    skuId,
+    itemName: item?.name ?? skuId,
+    kind: String(row.kind),
+    provider: row.provider === "free" ? "free" : "razorpay",
+    providerOrderId: String(row.provider_order_id ?? ""),
+    providerPaymentId: String(row.provider_payment_id ?? ""),
+    amount: Number(row.amount ?? 0),
+    currency: String(row.currency ?? "INR"),
+    status: (row.status as MarketplaceOrderRecord["status"]) || "paid",
+    createdAt: new Date(String(row.created_at)).getTime(),
+    paidAt: row.paid_at ? new Date(String(row.paid_at)).getTime() : null,
+  };
+}
+
+function recordToOrder(userId: string, r: OwnedSkuRecord): MarketplaceOrderRecord {
+  const item = marketplaceItemById(r.skuId);
+  return {
+    id: r.orderId || `claim_${userId}_${r.skuId}`,
+    userId,
+    skuId: r.skuId,
+    itemName: item?.name ?? r.skuId,
+    kind: item?.kind ?? "pack",
+    provider: r.amount <= 0 ? "free" : "razorpay",
+    providerOrderId: r.orderId,
+    providerPaymentId: r.paymentId,
+    amount: r.amount,
+    currency: r.currency || "INR",
+    status: r.status === "revoked" ? "refunded" : "paid",
+    createdAt: r.grantedAt,
+    paidAt: r.grantedAt,
+  };
+}
+
+function mergeOrders(primary: MarketplaceOrderRecord[], extra: MarketplaceOrderRecord[]): MarketplaceOrderRecord[] {
+  const seen = new Set<string>();
+  const out: MarketplaceOrderRecord[] = [];
+  for (const row of [...primary, ...extra]) {
+    const key = `${row.userId}:${row.providerOrderId || row.id}:${row.skuId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out.sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt));
+}
+
 export async function listUserMarketplaceOrders(userId: string): Promise<MarketplaceOrderRecord[]> {
-  const sql = await ensureMarketplaceTables();
+  const sql = await ensureMarketplaceTables().catch(() => null);
+  const dbRows: MarketplaceOrderRecord[] = sql
+    ? (
+        await sql`
+          SELECT id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at
+          FROM marketplace_orders
+          WHERE user_id = ${userId} AND status IN ('paid', 'refunded')
+          ORDER BY COALESCE(paid_at, created_at) DESC
+          LIMIT 50
+        `
+      ).map((row) => mapOrderRow(row as Record<string, unknown>))
+    : [];
+
+  const ownership = await readUserMarketplaceOwnership(userId).catch(() => null);
+  const clerkRows = ownership ? ownership.records.map((r) => recordToOrder(userId, r)) : [];
+  const merged = mergeOrders(dbRows, clerkRows);
+  return merged.slice(0, 50);
+}
+
+export async function listAllMarketplaceOrders(limit = 400): Promise<MarketplaceOrderRecord[]> {
+  const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit)));
+  const sql = await ensureMarketplaceTables().catch(() => null);
+  const dbRows: MarketplaceOrderRecord[] = sql
+    ? (
+        await sql`
+          SELECT id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at
+          FROM marketplace_orders
+          WHERE status IN ('paid', 'refunded', 'pending')
+          ORDER BY COALESCE(paid_at, created_at) DESC
+          LIMIT ${safeLimit}
+        `
+      ).map((row) => mapOrderRow(row as Record<string, unknown>))
+    : [];
+
+  // Merge any paid/claimed records stored only in Clerk metadata (e.g., prior to ledger table creation)
+  const clerkRows: MarketplaceOrderRecord[] = [];
+  try {
+    const client = await clerkClient();
+    for (let offset = 0; offset < 2500; offset += 500) {
+      const page = await client.users.getUserList({ limit: 500, offset, orderBy: "-created_at" });
+      for (const u of page.data) {
+        const owned = extractOwnedSkusFromMeta(u.privateMetadata as Record<string, unknown>);
+        for (const r of owned.records) clerkRows.push(recordToOrder(u.id, r));
+      }
+      if (page.data.length < 500) break;
+    }
+  } catch {
+    // keep DB rows if Clerk scan fails
+  }
+  return mergeOrders(dbRows, clerkRows).slice(0, safeLimit);
+}
+
+export async function findMarketplaceOrderById(idOrOrderId: string): Promise<MarketplaceOrderRecord | null> {
+  const key = decodeURIComponent(String(idOrOrderId || "")).trim();
+  if (!key) return null;
+  const sql = await ensureMarketplaceTables().catch(() => null);
   if (sql) {
     const rows = await sql`
       SELECT id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at
       FROM marketplace_orders
-      WHERE user_id = ${userId} AND status IN ('paid', 'refunded')
-      ORDER BY created_at DESC
-      LIMIT 50
+      WHERE id = ${key} OR provider_order_id = ${key} OR provider_payment_id = ${key}
+      ORDER BY COALESCE(paid_at, created_at) DESC
+      LIMIT 1
     `;
-    return rows.map((row) => {
-      const skuId = String(row.sku_id);
-      const item = marketplaceItemById(skuId);
-      return {
-        id: String(row.id),
-        userId: String(row.user_id),
-        skuId,
-        itemName: item?.name ?? skuId,
-        kind: String(row.kind),
-        provider: row.provider === "free" ? "free" : "razorpay",
-        providerOrderId: String(row.provider_order_id ?? ""),
-        providerPaymentId: String(row.provider_payment_id ?? ""),
-        amount: Number(row.amount ?? 0),
-        currency: String(row.currency ?? "INR"),
-        status: (row.status as MarketplaceOrderRecord["status"]) || "paid",
-        createdAt: new Date(String(row.created_at)).getTime(),
-        paidAt: row.paid_at ? new Date(String(row.paid_at)).getTime() : null,
-      };
-    });
+    if (rows[0]) return mapOrderRow(rows[0] as Record<string, unknown>);
   }
+  const all = await listAllMarketplaceOrders(1000).catch(() => []);
+  return all.find((o) => o.id === key || o.providerOrderId === key || o.providerPaymentId === key) ?? null;
+}
 
-  // Fallback to Clerk metadata when running without DATABASE_URL locally
-  const ownership = await readUserMarketplaceOwnership(userId).catch(() => null);
-  if (!ownership) return [];
-  return ownership.records
-    .slice()
-    .sort((a, b) => b.grantedAt - a.grantedAt)
-    .map((r) => {
-      const item = marketplaceItemById(r.skuId);
-      return {
-        id: r.orderId || `claim_${r.skuId}`,
-        userId,
-        skuId: r.skuId,
-        itemName: item?.name ?? r.skuId,
-        kind: item?.kind ?? "pack",
-        provider: r.amount <= 0 ? "free" : "razorpay",
-        providerOrderId: r.orderId,
-        providerPaymentId: r.paymentId,
-        amount: r.amount,
-        currency: r.currency,
-        status: r.status === "revoked" ? "refunded" : "paid",
-        createdAt: r.grantedAt,
-        paidAt: r.grantedAt,
-      };
-    });
+export async function findUserMarketplaceOrderById(userId: string, idOrOrderId: string): Promise<MarketplaceOrderRecord | null> {
+  const key = decodeURIComponent(String(idOrOrderId || "")).trim();
+  if (!key || !userId) return null;
+  const sql = await ensureMarketplaceTables().catch(() => null);
+  if (sql) {
+    const rows = await sql`
+      SELECT id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at
+      FROM marketplace_orders
+      WHERE user_id = ${userId} AND (id = ${key} OR provider_order_id = ${key} OR provider_payment_id = ${key})
+      ORDER BY COALESCE(paid_at, created_at) DESC
+      LIMIT 1
+    `;
+    if (rows[0]) return mapOrderRow(rows[0] as Record<string, unknown>);
+  }
+  const list = await listUserMarketplaceOrders(userId).catch(() => []);
+  return list.find((o) => o.id === key || o.providerOrderId === key || o.providerPaymentId === key) ?? null;
 }
 
 export async function marketplaceEventCompleted(eventId:string):Promise<boolean>{

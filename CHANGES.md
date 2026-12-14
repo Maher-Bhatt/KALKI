@@ -1,5 +1,10 @@
 # KALKI Change History
 
+## 2.4.4 (2026-12-14)
+
+- **Light-theme Notch visibility, sliders & viewport clamping:** Replaced hardcoded white text (`text-white/50`) in `AppScenes.tsx` with `var(--n-mut)` and added light-theme `.scene-name` and `--n-pill` / `--n-shadow-*` overrides in `notch.css` so light themes like `Kyoto Blossom Glass` stay crisp; added unified high-contrast range slider styles across Dark & Light themes (`styles.css` + visible `.notch-seek` thumb); clamped `WhatsNew` / `AppTourInvite` cards inside narrow viewports and upgraded light-theme contrast in `Shell.tsx`, `NotificationsPopover.tsx`, and `PetRoster.tsx`.
+- **Marketplace purchases in `/admin` & customer PDF receipts:** Integrated paid, refunded, and Clerk-recorded Marketplace theme/pet/outfit/bundle orders across `web/lib/marketplaceDb.ts`, `adminMetrics.ts`, `/admin` Overview (`Latest payments` + 30d/all-time revenue), and `/admin/payments`; added full HTML View & PDF receipts (`Lifetime unlock`) across `/account/invoices`, `/account/receipts/[id]`, `/admin/payments/[id]`, and `/api/{account,admin}/receipts/[id]/pdf`.
+
 ## 2.4.3 (2026-12-14)
 
 - **Expressive Neural HD & Hybrid audio restored:** Re-enabled `edge-tts` (`TTS_PROVIDER = "edge"` default) and `hybrid` alongside Groq, ElevenLabs, OpenAI, and offline Piper/Windows SAPI fallback in `app/tts_service.py`, `app/server.py`, `app/settings_schema.py`, `tools/build_sidecar.py`, and `VoiceTab.tsx` — ensuring online Neural HD emotion/anger prosody runs first instead of dropping directly to offline Windows voice.

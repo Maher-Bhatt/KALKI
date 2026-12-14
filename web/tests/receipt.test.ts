@@ -71,3 +71,28 @@ test("pixel SVG receipt preview renders dark card frame, stepped blocks and tota
   assert.ok(svg.includes("KAL-2026-00012"));
   assert.ok(svg.includes("INR 1,499.00"));
 });
+
+test("marketplace receipt numbers and one-time PDF layout render cleanly", () => {
+  assert.equal(fallbackReceiptNumber("order_Mk98Xy76", Date.UTC(2026, 11, 14)), "KAL-2026-MK98XY76");
+  const marketDoc: ReceiptDoc = {
+    number: "KAL-2026-MK98XY76",
+    invoiceId: "order_Mk98Xy76",
+    paymentId: "pay_LiveTheme1",
+    paidAt: Date.UTC(2026, 11, 14),
+    periodStart: null,
+    periodEnd: null,
+    issuedAt: Date.UTC(2026, 11, 14),
+    planName: "Kyoto Blossom Glass · Live Theme",
+    cadence: "One-time purchase",
+    amount: 129,
+    currency: "INR",
+    billedName: "Maher Bhatt",
+    billedEmail: "maher@example.com",
+    seller: { name: "KALKI", address: "Gujarat, India", email: "help@example.com", site: "https://www.getkalki.xyz" },
+  };
+  const pdf = Buffer.from(buildReceiptPdf(marketDoc)).toString("latin1");
+  assert.ok(pdf.includes("Lifetime unlock"));
+  assert.ok(pdf.includes("KALKI Marketplace, lifetime unlock"));
+  assert.ok(pdf.includes("Live Theme"));
+  assert.ok(pdf.includes("INR 129.00"));
+});

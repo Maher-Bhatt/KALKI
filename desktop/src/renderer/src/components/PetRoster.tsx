@@ -164,7 +164,7 @@ export function PetRoster({ plan, ownedMarketplaceIds = [], pets, activePet, pet
       </ul>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={add}
-          className={`kl-btn-press rounded-lg border border-dashed px-3 py-1.5 text-[12px] ${shown.length < limit ? 'border-lst text-text hover:bg-white/[0.03]' : 'border-line text-mut'}`}>
+          className={`kl-btn-press rounded-lg border border-dashed px-3 py-1.5 text-[12px] ${shown.length < limit ? 'border-lst text-text hover:bg-overlay/60' : 'border-line text-mut'}`}>
           + Add a pet
         </button>
         <button
