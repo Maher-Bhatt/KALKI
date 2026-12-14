@@ -1,0 +1,78 @@
+import { verifyRazorpayWebhook } from "@/lib/billing/core";
+import { withBillingLock } from "@/lib/billing/ledger";
+import { razorpayConfig } from "@/lib/billing/razorpay";
+import { marketplaceItemById } from "@/lib/marketplace";
+import {
+  grantMarketplaceEntitlement,
+  markMarketplaceWebhookSeen,
+  revokeMarketplaceByOrderOrPayment,
+} from "@/lib/marketplaceDb";
+
+export async function POST(request: Request) {
+  const cfg = razorpayConfig();
+  if (!cfg || !cfg.webhookSecret) return Response.json({ error: "Not configured." }, { status: 503 });
+
+  const raw = await request.text();
+  if (!verifyRazorpayWebhook(raw, request.headers.get("x-razorpay-signature"), cfg.webhookSecret)) {
+    return Response.json({ error: "Bad signature." }, { status: 400 });
+  }
+
+  let event: {
+    event?: string;
+    payload?: {
+      order?: { entity?: { id?: string; amount?: number; amount_paid?: number; currency?: string; notes?: Record<string, string> } };
+      payment?: { entity?: { id?: string; order_id?: string; amount?: number; currency?: string; notes?: Record<string, string> } };
+      refund?: { entity?: { id?: string; payment_id?: string } };
+    };
+  };
+  try {
+    event = JSON.parse(raw);
+  } catch {
+    return Response.json({ error: "Bad JSON." }, { status: 400 });
+  }
+
+  const eventName = String(event.event || "");
+  const eventId = (request.headers.get("x-razorpay-event-id") || "").slice(0, 80);
+  const orderEntity = event.payload?.order?.entity;
+  const paymentEntity = event.payload?.payment?.entity;
+  const refundEntity = event.payload?.refund?.entity;
+  const orderId = orderEntity?.id || paymentEntity?.order_id || "";
+
+  if (eventId) {
+    const seen = await markMarketplaceWebhookSeen(eventId, eventName, orderId || undefined).catch(() => false);
+    if (seen) return Response.json({ ok: true, duplicate: true });
+  }
+
+  if (eventName === "order.paid" || eventName === "payment.captured") {
+    const notes = orderEntity?.notes ?? paymentEntity?.notes ?? {};
+    const userId = String(notes.kalki_user_id || "");
+    const skuId = String(notes.kalki_sku_id || "").trim().toLowerCase();
+    const item = marketplaceItemById(skuId);
+    if (!userId || !item) return Response.json({ ok: true, ignored: true });
+
+    await withBillingLock(userId, async () =>
+      grantMarketplaceEntitlement({
+        userId,
+        skuId: item.id,
+        orderId: orderId || paymentEntity?.id || `wh_${Date.now()}`,
+        paymentId: paymentEntity?.id || "",
+        provider: "razorpay",
+        amount: ((orderEntity?.amount_paid || orderEntity?.amount || paymentEntity?.amount) ?? 0) / 100,
+        currency: (orderEntity?.currency || paymentEntity?.currency || "INR").toUpperCase(),
+      }),
+    );
+    return Response.json({ ok: true, granted: item.id });
+  }
+
+  if (eventName === "refund.processed" || eventName === "payment.refunded") {
+    const notes = paymentEntity?.notes ?? {};
+    const res = await revokeMarketplaceByOrderOrPayment({
+      userId: String(notes.kalki_user_id || "") || undefined,
+      orderId: paymentEntity?.order_id || undefined,
+      paymentId: refundEntity?.payment_id || paymentEntity?.id || undefined,
+    });
+    return Response.json({ ok: true, revoked: res.revoked });
+  }
+
+  return Response.json({ ok: true, ignored: true });
+}

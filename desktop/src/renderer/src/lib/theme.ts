@@ -116,7 +116,7 @@ export interface ThemeInput {
   customThemeId?: string
 }
 
-let last: { p: ThemeInput; plan: unknown; installed: CustomThemeManifest[] } | null = null
+let last: { p: ThemeInput; plan: unknown; installed: CustomThemeManifest[]; ownedMarketplaceIds: readonly string[] } | null = null
 let watching = false
 
 const systemDark = (): boolean => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
@@ -128,14 +128,20 @@ export function applyTheme(
   p: ThemeInput,
   plan: unknown = 'free',
   installedThemes: CustomThemeManifest[] = last?.installed ?? [],
+  ownedMarketplaceIds: readonly string[] = last?.ownedMarketplaceIds ?? [],
 ): void {
-  last = { p, plan, installed: installedThemes }
+  last = { p, plan, installed: installedThemes, ownedMarketplaceIds }
   const root = document.documentElement
   const win = new URLSearchParams(location.search).get('win') ?? 'main'
   const scene = sceneAppliesToWindow(win) ? effectiveScene(p.scene, plan) : ''
 
   const customMatch = p.customThemeId
-    ? installedThemes.find((t) => t.id === p.customThemeId && hasPlan(plan, t.tier))
+    ? installedThemes.find(
+        (t) =>
+          t.id === p.customThemeId &&
+          (hasPlan(plan, t.tier) ||
+            (t.marketplaceId ? ownedMarketplaceIds.includes(t.marketplaceId) : ownedMarketplaceIds.includes(t.id))),
+      )
     : undefined
 
   const builtin = resolveBuiltinTheme(p.palette, plan, p.theme, systemDark())
@@ -156,7 +162,7 @@ export function applyTheme(
   if (!watching && window.matchMedia) {
     watching = true
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (last?.p.theme === 'system') applyTheme(last.p, last.plan, last.installed)
+      if (last?.p.theme === 'system') applyTheme(last.p, last.plan, last.installed, last.ownedMarketplaceIds)
     })
   }
 }

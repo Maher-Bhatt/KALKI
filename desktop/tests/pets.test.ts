@@ -79,3 +79,26 @@ test('a pets patch keeps the chosen outfit', () => {
   const r = applyPetsPatch([pet('bolt')], [{ ...pet('bolt'), outfit: { hoodie: 'sky', goggles: true, watch: false, kicks: true } }], undefined, 'bolt', 'free')
   assert.equal(r.pets[0].outfit?.hoodie, 'sky')
 })
+
+test('Marketplace collectible pets & outfits unlock on Free plan and revoke cleanly when removed', () => {
+  assert.equal(speciesAllowed('nova', 'free'), false)
+  assert.equal(speciesAllowed('nova', 'free', ['pet-astronaut-nova']), true)
+  assert.equal(petLimit('free', ['pet-astronaut-nova']), 2)
+
+  const added = applyPetsPatch(
+    [pet('bolt')],
+    [pet('bolt'), pet('mkt-nova', 'nova')],
+    'mkt-nova',
+    'bolt',
+    'free',
+    ['pet-astronaut-nova'],
+  )
+  assert.equal(added.pets.length, 2)
+  assert.equal(added.pets[1].species, 'nova')
+  assert.equal(added.activePet, 'mkt-nova')
+
+  // Refunding / revoking puts Nova away and returns cleanly to Bolt without crash
+  const revoked = petsForPlan(added.pets, added.activePet, 'free', [])
+  assert.equal(revoked.pets.length, 1)
+  assert.equal(revoked.active.id, 'bolt')
+})

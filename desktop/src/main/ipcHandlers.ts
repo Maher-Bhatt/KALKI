@@ -25,9 +25,9 @@ import { prefs, updatePrefs, type Prefs } from './prefs'
 import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, type Sidecar } from './sidecar'
 import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, dismissWhatsNew, installDownloadedUpdate, updateState } from './updater'
-import { importThemeFile, installThemeFromSite, listInstalledThemes, removeInstalledTheme } from './themes'
+import { importThemeFile, installMarketplacePackFromSite, installThemeFromSite, isThemeEntitled, listInstalledThemes, reconcileMarketplaceEntitlements, removeInstalledTheme } from './themes'
 import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
-import { currentPlan } from './accountUtils'
+import { currentOwnedMarketplaceIds, currentPlan } from './accountUtils'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { hasPlan } from '../shared/entitlement'
 import { paletteAllowed, sceneAllowed } from '../shared/theme'
@@ -296,12 +296,12 @@ export function registerIpc(ctx: MainIpcContext): void {
     if ('customThemeId' in rawPatch && rawPatch.customThemeId !== '') {
       const targetId = typeof rawPatch.customThemeId === 'string' ? rawPatch.customThemeId : ''
       const match = listInstalledThemes().find((t) => t.id === targetId)
-      if (!match || !hasPlan(currentPlan(), match.tier)) delete rawPatch.customThemeId
+      if (!match || !isThemeEntitled(match)) delete rawPatch.customThemeId
     }
     if ('scene' in rawPatch && !sceneAllowed(rawPatch.scene, currentPlan())) delete rawPatch.scene
     if ('pets' in rawPatch || 'activePet' in rawPatch) {
       const cur = prefs()
-      const r = applyPetsPatch(rosterOf(cur.pets, cur.petName), rawPatch.pets, rawPatch.activePet, cur.activePet, currentPlan())
+      const r = applyPetsPatch(rosterOf(cur.pets, cur.petName), rawPatch.pets, rawPatch.activePet, cur.activePet, currentPlan(), currentOwnedMarketplaceIds())
       rawPatch.pets = r.pets
       rawPatch.activePet = r.activePet
       rawPatch.petName = r.pets.find((p) => p.id === r.activePet)?.name ?? cur.petName
@@ -309,7 +309,7 @@ export function registerIpc(ctx: MainIpcContext): void {
       const cur = prefs()
       const name = rawPatch.petName
       const roster = rosterOf(cur.pets, cur.petName).map((p) => (p.id === cur.activePet ? { ...p, name } : p))
-      rawPatch.pets = applyPetsPatch(roster, roster, undefined, cur.activePet, currentPlan()).pets
+      rawPatch.pets = applyPetsPatch(roster, roster, undefined, cur.activePet, currentPlan(), currentOwnedMarketplaceIds()).pets
     }
     const next = updatePrefs(rawPatch)
     if (rawPatch.usageTelemetry === true) {
@@ -547,4 +547,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:themes:installFromSite', (_e, themeId: unknown) => installThemeFromSite(String(themeId ?? '')))
   ipcMain.handle('kalki:themes:importFile', () => importThemeFile())
   ipcMain.handle('kalki:themes:remove', (_e, id: unknown) => removeInstalledTheme(String(id ?? '')))
+  ipcMain.handle('kalki:marketplace:owned', () => currentOwnedMarketplaceIds())
+  ipcMain.handle('kalki:marketplace:sync', () => reconcileMarketplaceEntitlements())
+  ipcMain.handle('kalki:marketplace:installFromSite', (_e, packId: unknown) => installMarketplacePackFromSite(String(packId ?? '')))
 }

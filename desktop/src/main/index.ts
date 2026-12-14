@@ -5,7 +5,7 @@
 import { app, type BrowserWindow, globalShortcut, Menu, nativeImage, powerMonitor, protocol, screen, session, Tray } from 'electron'
 import { join } from 'node:path'
 import { accountState, deepLinkIn, handleDeepLink, initAccount, onAccountChange, PROTOCOL, refreshAccount, registerProtocol, signOut } from './account'
-import { installThemeFromSite } from './themes'
+import { installMarketplacePackFromSite, installThemeFromSite, reconcileMarketplaceEntitlements } from './themes'
 import { createAccountLifecycle } from './accountLifecycle'
 import { initCrashReporting, recordCrash } from './crash'
 import { restoreFocusDndSync, syncFocusState } from './dndRegistry'
@@ -182,15 +182,19 @@ function createTray(): void {
 async function routeIncomingDeepLink(raw: string): Promise<void> {
   let u: URL | null = null
   try { u = new URL(raw) } catch { u = null }
-  if (u?.protocol === `${PROTOCOL}:` && u.hostname === 'install-theme') {
+  if (u?.protocol === `${PROTOCOL}:` && (u.hostname === 'install-theme' || u.hostname === 'install-pack')) {
     const id = u.searchParams.get('id') ?? ''
     winMgr.showMain('settings')
     if (id) {
-      const res = await installThemeFromSite(id)
-      winMgr.broadcast(
-        'kalki:themeNotice',
-        res.ok ? `Synced & applied theme: ${res.theme?.name ?? id}` : (res.error || 'Could not install theme.'),
-      )
+      const res = u.hostname === 'install-pack'
+        ? await installMarketplacePackFromSite(id)
+        : await installThemeFromSite(id)
+      const notice = 'message' in res && res.message
+        ? res.message
+        : res.ok
+          ? `Synced & applied: ${res.theme?.name ?? id}`
+          : (res.error || 'Could not install pack.')
+      winMgr.broadcast('kalki:themeNotice', notice)
     }
     return
   }
@@ -205,7 +209,7 @@ if (!app.requestSingleInstanceLock()) {
     const link = deepLinkIn(argv)
     if (link) {
       void routeIncomingDeepLink(link)
-      if (!link.startsWith(`${PROTOCOL}://install-theme`)) {
+      if (!link.startsWith(`${PROTOCOL}://install-theme`) && !link.startsWith(`${PROTOCOL}://install-pack`)) {
         windows.auth?.show()
         windows.auth?.focus()
       }
@@ -309,6 +313,11 @@ async function boot(): Promise<void> {
   initSync(sidecar, (s) => winMgr.broadcast('kalki:sync', s))
   onAccountChange(acct.onAccount)
   onAccountChange(planReminderOnAccount)
+  onAccountChange((s) => {
+    if (s.phase === 'signedIn' && !s.offline) {
+      void reconcileMarketplaceEntitlements()
+    }
+  })
   void sidecar.start()
   acct.enterApp()
   const coldLink = deepLinkIn(process.argv)

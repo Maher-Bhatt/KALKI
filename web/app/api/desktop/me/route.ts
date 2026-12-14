@@ -4,6 +4,7 @@ import { cleanProfile } from "@/lib/profile";
 import { cleanBilling, effectivePlan } from "@/lib/billing/core";
 import { getFounderMember } from "@/lib/billing/founders";
 import { ensureUserTrial } from "@/lib/billing/trial";
+import { extractOwnedSkusFromMeta } from "@/lib/marketplaceDb";
 import { rateLimit } from "@/lib/rateLimit";
 import { upsertUserProfile } from "@/lib/userDirectory";
 
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
     // The plan comes from billing (written only after a verified payment or DB-guarded trial), never from the profile.
     const plan = effectivePlan(billing);
     const profile = { ...cleanProfile(meta?.kalki), plan };
+    const marketplaceOwnership = extractOwnedSkusFromMeta(meta);
     const prevSync = lastDirectorySync.get(userId);
     const now = Date.now();
     if (!prevSync || prevSync.plan !== plan || now - prevSync.at > DIRECTORY_SYNC_TTL_MS) {
@@ -62,6 +64,7 @@ export async function GET(request: Request) {
           meetUrl: founderMember.meetUrl,
           bookingUrl: founderMember.bookingUrl,
         },
+        ownedMarketplaceIds: marketplaceOwnership.expandedIds,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

@@ -4,6 +4,7 @@ import { PLAN_LABEL, hasPlan, type Plan } from '../../../../shared/entitlement'
 import { ACCENTS, SCENES, THEMES, paletteAllowed, sceneAllowed, type CustomThemeManifest, type PaletteId, type SceneId } from '@/lib/theme'
 import { normalizeThemeId } from '../../../../shared/theme'
 import { kalki, type Prefs } from '@/lib/bridge'
+import { usePlan } from '@/lib/plan'
 import { SceneArt } from '@/components/SceneBackdrop'
 import { setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
@@ -32,6 +33,7 @@ export function GeneralTab({
   const cleanCity = String(values.OWNER_CITY ?? '').replace(/^YourCity$/, '')
   const cleanState = String(values.OWNER_STATE ?? '').replace(/^YourState$/, '')
   const cleanCountry = String(values.OWNER_COUNTRY ?? '').replace(/^YourCountry$/, '')
+  const { ownedMarketplaceIds } = usePlan()
   const [themeFilter, setThemeFilter] = useState<'all' | 'dark' | 'light' | 'downloaded'>('all')
   const [installedThemes, setInstalledThemes] = useState<CustomThemeManifest[]>([])
   const [syncingThemeId, setSyncingThemeId] = useState('')
@@ -233,6 +235,13 @@ export function GeneralTab({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}
+                  className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-[11.5px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                >
+                  <ExternalLink size={12} /> Marketplace
+                </button>
+                <button
+                  type="button"
                   onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/themes')}
                   className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-fil/40 bg-fil/12 px-2.5 py-1.5 text-[11.5px] font-medium text-fil hover:bg-fil/20"
                 >
@@ -281,7 +290,11 @@ export function GeneralTab({
               ) : (
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {installedThemes.map((ct) => {
-                    const allowed = hasPlan(plan, ct.tier)
+                    const allowed =
+                      hasPlan(plan, ct.tier) ||
+                      (ct.marketplaceId
+                        ? ownedMarketplaceIds.includes(ct.marketplaceId)
+                        : ownedMarketplaceIds.includes(ct.id))
                     const active = prefs.customThemeId === ct.id || (!prefs.customThemeId && activeCanonicalId === ct.id)
                     return (
                       <div key={ct.id} className={`rounded-xl border p-3 ${active ? 'border-fil bg-fil/10' : 'border-line bg-raised/70'}`}>

@@ -210,6 +210,7 @@ export interface AccountUser {
   profile: AccountProfile
   billing?: AccountBillingSummary | null
   founderMember?: AccountFounderMember | null
+  ownedMarketplaceIds?: string[]
 }
 
 export type AccountState =
@@ -456,6 +457,11 @@ interface KalkiBridge {
     importFile(): Promise<{ ok: boolean; cancelled?: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
     remove(id: string): Promise<{ ok: boolean; themes: import('../../../shared/theme').CustomThemeManifest[] }>
     onChanged(fn: (items: import('../../../shared/theme').CustomThemeManifest[]) => void): () => void
+  }
+  marketplace?: {
+    owned(): Promise<string[]>
+    sync(): Promise<{ synced: number; revoked: number }>
+    installFromSite(packId: string): Promise<{ ok: boolean; message?: string; error?: string }>
   }
 }
 

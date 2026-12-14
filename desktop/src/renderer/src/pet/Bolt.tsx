@@ -522,6 +522,25 @@ function Ears({ C }: { C: PetSpecies }) {
         <circle cx={76} cy={60} r={6} fill={C.fur} stroke={INK} strokeWidth={SW} />
         <circle cx={124} cy={60} r={6} fill={C.fur} stroke={INK} strokeWidth={SW} />
       </g>
+    case 'kuro':
+      return <g strokeLinejoin="round">
+        <path d="M62 72 L64 28 L94 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M138 72 L136 28 L106 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M68 63 L70 39 L86 55 Z" fill={C.inner} />
+        <path d="M132 63 L130 39 L114 55 Z" fill={C.inner} />
+      </g>
+    case 'draco':
+      return <g strokeLinejoin="round">
+        <path d="M74 58 L60 28 L86 48 Z" fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={SW} />
+        <path d="M126 58 L140 28 L114 48 Z" fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={SW} />
+        <circle cx={100} cy={46} r={5} fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={2.4} />
+      </g>
+    case 'kibo':
+      return <g strokeLinejoin="round">
+        <path d="M98 52 Q95 28 118 28 Q116 48 98 52 Z" fill={C.crestColor || '#9ef8c8'} stroke={INK} strokeWidth={SW} />
+        <circle cx={68} cy={61} r={8} fill={C.shade} stroke={INK} strokeWidth={SW} />
+        <circle cx={132} cy={61} r={8} fill={C.shade} stroke={INK} strokeWidth={SW} />
+      </g>
     default:
       return null
   }
@@ -582,6 +601,16 @@ function Tail({ C }: { C: PetSpecies }) {
       return <circle cx={126} cy={154} r={8} fill={C.belly} stroke={INK} strokeWidth={SW} />
     case 'panda':
       return <circle cx={124} cy={156} r={6} fill={C.inner} stroke={INK} strokeWidth={SW} />
+    case 'kuro':
+      return <g className="pet-tail pet-tail-fast" style={{ transformOrigin: '122px 150px' }}>
+        <path d="M119 152 Q156 152 152 124 Q148 110 136 116" stroke={INK} strokeWidth={11} fill="none" strokeLinecap="round" />
+        <path d="M119 152 Q156 152 152 124 Q148 110 136 116" stroke={C.fur} strokeWidth={6} fill="none" strokeLinecap="round" />
+      </g>
+    case 'draco':
+      return <g className="pet-tail" style={{ transformOrigin: '122px 152px' }} strokeLinejoin="round">
+        <path d="M118 156 Q162 158 164 126 Q152 134 122 142 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <polygon points="164,126 172,118 158,118" fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={2.2} />
+      </g>
     default:
       return null
   }
@@ -608,7 +637,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
   const wear = useMemo<Wear>(() => ({
     hoodie: fit ? hoodieOf(fit.hoodie) : null, goggles: !!fit?.goggles, watch: !!fit?.watch, kicks: !!fit?.kicks,
   }), [fit?.hoodie, fit?.goggles, fit?.watch, fit?.kicks]) // eslint-disable-line react-hooks/exhaustive-deps
-  const robot = C.id === 'bolt'
+  const robot = C.id === 'bolt' || C.id === 'nova'
   const live = useRef({ pose, mouth, tilt, facing, paused })
   live.current = { pose, mouth, tilt, facing, paused }
   const [look, setLook] = useState<Pick<Frame, 'expr' | 'mouth' | 'props' | 'led'>>(() => {

@@ -66,9 +66,9 @@ function MainApp() {
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('today')
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [installedThemes, setInstalledThemes] = useState<import('@/lib/theme').CustomThemeManifest[]>([])
-  const { plan } = usePlan()
+  const { plan, ownedMarketplaceIds } = usePlan()
   // Mode, palette, custom packs and accent: re-applied when prefs, plan, or installed packs change.
-  useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes) }, [prefs, plan, installedThemes])
+  useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes, ownedMarketplaceIds) }, [prefs, plan, installedThemes, ownedMarketplaceIds])
   const [searchOpen, setSearchOpen] = useState(false)
   const newConversation = useStore((s) => s.newConversation)
   const loadThread = useStore((s) => s.loadThread)

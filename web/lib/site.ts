@@ -39,6 +39,7 @@ export const SOCIAL_LINKS: readonly { key: SocialKey; label: string; href: strin
 
 export const NAV = [
   { href: "/features", label: "Features" },
+  { href: "/marketplace", label: "Marketplace" },
   { href: "/pricing", label: "Pricing" },
   { href: "/docs", label: "Docs" },
   { href: "/support", label: "Support" },
@@ -54,6 +55,7 @@ export const FOOTER = [
       { href: "/hindi-voice-assistant", label: "Hindi & Hinglish" },
       { href: "/desktop-pets", label: "Desktop Pets" },
       { href: "/themes", label: "Themes" },
+      { href: "/marketplace", label: "Marketplace" },
       { href: "/pricing", label: "Pricing" },
       { href: "/download", label: "Download" },
       ...(SITE.storeUrl ? [{ href: SITE.storeUrl, label: "Microsoft Store" }] : []),
@@ -94,7 +96,7 @@ export const FOOTER = [
 export const PUBLIC_PAGES = [
   "/", "/hi", "/es", "/de", "/fr", "/ja", "/nl",
   "/features", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
-  "/themes", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
+  "/themes", "/marketplace", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",
 ] as const;
 

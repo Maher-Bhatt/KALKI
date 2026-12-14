@@ -1,7 +1,6 @@
 # KALKI Themes & Pets Marketplace — Product & Technical Blueprint
 
-> **Status:** Planning Only — **Not Implemented in v2.4.2**.
-> This document defines the architecture, package security, billing, entitlement sync, and phased rollout for a future first-party and creator-supported Themes & Pets Marketplace across `getkalki.xyz` (`web/`) and KALKI Desktop (`desktop/`).
+> **Status:** **Phase 1 & Phase 2 Core Implemented (`v2.4.2`)** — First-party Marketplace storefront (`/marketplace`), Neon + Clerk entitlement sync (`/api/marketplace/*`, `/api/desktop/me`), Razorpay one-time checkout + refund revocation webhook, 21-token `.kalkitheme.json` packs, collectible `.kalkipet.json` species (`Kibo`, `Nova`, `Kuro`, `Draco`), `.kalkioutfit.json` wardrobes, bundles, and `kalki://install-pack` desktop integration are **live and test-verified**. Phases 3–4 (third-party creator portal + `@kalki/pack` CLI) remain planned.
 
 ---
 
