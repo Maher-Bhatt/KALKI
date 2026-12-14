@@ -15,7 +15,12 @@ export async function POST(request: Request) {
   if (typeof code !== "string" || typeof verifier !== "string" || code.length > 2048) {
     return Response.json({ error: "code and verifier are required." }, { status: 400 });
   }
-  const result = redeemCode(code, verifier);
-  if (!result) return Response.json({ error: "That sign-in link has expired or isn't valid. Try again." }, { status: 401 });
-  return Response.json({ token: result.token, expiresAt: result.expiresAt }, { headers: { "Cache-Control": "no-store" } });
+  const headers = { "Cache-Control": "no-store" };
+  try {
+    const result = await redeemCode(code, verifier);
+    if (!result) return Response.json({ error: "That sign-in link has expired or isn't valid. Try again." }, { status: 401, headers });
+    return Response.json({ token: result.token, expiresAt: result.expiresAt }, { headers });
+  } catch {
+    return Response.json({ error: "Desktop sign-in is temporarily unavailable. Try again in a moment." }, { status: 503, headers });
+  }
 }

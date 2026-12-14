@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { applySubscription, effectivePlan, subscriptionOwner, verifyRazorpayCheckout } from "@/lib/billing/core";
+import { claimFoundersSpot } from "@/lib/billing/founders";
 import { fetchSubscription, razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
 import { withBillingLock } from "@/lib/billing/ledger";
@@ -37,7 +38,26 @@ export async function POST(request: Request) {
       return applied;
     });
     const plan = effectivePlan(next);
-    return Response.json({ ok: true, plan, until: next?.until ?? null, pending: plan === "free" });
+    let founderMember: { memberNumber: number; meetStatus: string; bookingUrl: string; meetUrl: string; userNote: string } | null = null;
+    if (next && plan !== "free" && next.provider === "razorpay") {
+      const claim = await claimFoundersSpot({
+        userId,
+        plan: next.plan,
+        period: next.period,
+        subscriptionId: next.subscriptionId,
+        paymentId,
+      });
+      if (claim) {
+        founderMember = {
+          memberNumber: claim.member.memberNumber,
+          meetStatus: claim.member.meetStatus,
+          bookingUrl: claim.member.bookingUrl,
+          meetUrl: claim.member.meetUrl,
+          userNote: claim.member.userNote,
+        };
+      }
+    }
+    return Response.json({ ok: true, plan, until: next?.until ?? null, pending: plan === "free", founderMember });
   } catch (err) {
     console.error("[billing] verify failed:", (err as Error).message);
     return Response.json({ error: "Payment received. Your plan will switch on in a minute." }, { status: 202 });

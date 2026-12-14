@@ -37,8 +37,14 @@ test('a failing renewal reminds at most once a day', () => {
   assert.ok(dueReminder(b, NOW + D, new Set([r.key])), 'next day again')
 })
 
+test('a trial mentions 3-day trial wording', () => {
+  assert.match(dueReminder(ending(20 * H, { plan: 'ultra', provider: 'trial' }), NOW, none)!.title, /3-day KALKI Ultra trial ends tomorrow/)
+  assert.match(dueReminder(ending(-H, { plan: 'ultra', provider: 'trial' }), NOW, none)!.title, /trial has ended/)
+})
+
 test('cleanBillingInfo and pruneShown', () => {
   assert.equal(cleanBillingInfo({ plan: 'free', status: 'active', until: 1 }), null)
   assert.deepEqual(cleanBillingInfo({ plan: 'pro', status: 'cancelled', until: 5, provider: 'manual' }), { plan: 'pro', status: 'cancelled', until: 5, provider: 'manual' })
+  assert.deepEqual(cleanBillingInfo({ plan: 'ultra', status: 'cancelled', until: 5, provider: 'trial' }), { plan: 'ultra', status: 'cancelled', until: 5, provider: 'trial' })
   assert.deepEqual(pruneShown([`3d:${NOW}`, `ended:${NOW - 60 * D}`], NOW), [`3d:${NOW}`])
 })

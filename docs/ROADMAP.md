@@ -1,7 +1,8 @@
 # KALKI Roadmap — Foundation to Sustainable Product
 
-**Updated:** 13 Dec 2026 (`v2.4.1`, branch `audit/optimize-and-harden`)
-**Active Execution Plan:** [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) (14 Dec 2026 – 14 Mar 2027)
+**Updated:** 13 Dec 2026 (`v2.4.1`, branch `audit/optimize-and-harden` @ `fa919d6`)
+**Task-by-Task Master Plan:** [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) (Waves 1–6: Backend, Desktop, Web, Security/CI, Hardware Soak & Growth)
+**90-Day Turnaround Schedule:** [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) (14 Dec 2026 – 14 Mar 2027)
 **Technical Specs:** [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md) · **Growth & Positioning:** [`GROWTH_AND_POSITIONING_PLAYBOOK.md`](GROWTH_AND_POSITIONING_PLAYBOOK.md)
 
 ---

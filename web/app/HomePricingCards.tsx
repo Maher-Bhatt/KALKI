@@ -7,9 +7,9 @@ import { PlanBadge } from "./SiteArt";
 import { stagger } from "./SiteUI";
 
 const PLAN_LINES: Record<SitePlan, string[]> = {
-  free: ["40 AI messages · 20 voice turns a day", `Bolt, Campfire Night, ${PLAN_LOOKS.free.palettes} palettes`],
-  pro: ["400 AI messages · 200 voice turns a day", `${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.scenes} scenes, all voices`],
-  ultra: ["1,500 AI messages · 800 voice turns a day", `All ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.scenes} scenes, ${PLAN_LOOKS.ultra.palettes} palettes`],
+  free: ["30 AI messages · 15 voice turns a day", `Bolt, Campfire Night, ${PLAN_LOOKS.free.palettes} palettes`],
+  pro: ["250 AI messages · 100 voice turns a day", `${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.scenes} scenes, hosted English voice`],
+  ultra: ["800 AI messages · 350 voice turns a day", `All ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.scenes} scenes, ${PLAN_LOOKS.ultra.palettes} palettes`],
 };
 
 export interface HomePricingCopy {

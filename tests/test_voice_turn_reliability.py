@@ -63,6 +63,7 @@ def test_voice_tools_schema_trims_bloat_and_adds_intent_matched_tools():
     assert "read_emails" in mail_names
 
 
-def test_voice_style_enforces_concise_spoken_replies():
-    assert "1 to 2 crisp" in voice_turn.VOICE_STYLE
+def test_voice_style_is_uncapped_and_avoids_markdown_dumps():
+    assert "zero artificial word caps" in voice_turn.VOICE_STYLE.lower()
+    assert "1 to 2 crisp" not in voice_turn.VOICE_STYLE.lower()
     assert "bullet" in voice_turn.VOICE_STYLE.lower()

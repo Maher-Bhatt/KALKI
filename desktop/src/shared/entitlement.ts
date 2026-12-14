@@ -43,9 +43,9 @@ export interface PlanFeatures {
 }
 
 export const FEATURES: Record<Plan, PlanFeatures> = {
-  free: { dailyMessages: 40, dailyVoiceTurns: 20, pets: 1, premiumVoices: false, extraThemes: false },
-  pro: { dailyMessages: 400, dailyVoiceTurns: 200, pets: 3, premiumVoices: true, extraThemes: true },
-  ultra: { dailyMessages: 1500, dailyVoiceTurns: 800, pets: 6, premiumVoices: true, extraThemes: true },
+  free: { dailyMessages: 30, dailyVoiceTurns: 15, pets: 1, premiumVoices: false, extraThemes: false },
+  pro: { dailyMessages: 250, dailyVoiceTurns: 100, pets: 3, premiumVoices: true, extraThemes: true },
+  ultra: { dailyMessages: 800, dailyVoiceTurns: 350, pets: 6, premiumVoices: true, extraThemes: true },
 }
 
 export const featuresOf = (plan: unknown): PlanFeatures => FEATURES[normalizePlan(plan)]

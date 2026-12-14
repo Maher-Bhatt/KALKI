@@ -14,7 +14,7 @@ import { NotchDemo } from "./NotchDemo";
 import { DesktopStage, Icon, SceneCard, VoiceDemo } from "./SiteArt";
 import { Band, CtaBand, Faq, PrimaryLink, SecondaryLink, SectionMark, TextLink, stagger } from "./SiteUI";
 import { StoreButton } from "./StoreButton";
-import { ComparisonSection, MakerStorySection, ProofStrip, TestimonialsSection } from "./TrustSections";
+import { ComparisonSection, MakerStorySection, PricingPerksStrip, ProofStrip, TestimonialsSection } from "./TrustSections";
 
 export const metadata: Metadata = pageMetadata({
   path: "/",
@@ -51,7 +51,7 @@ const EVERYDAY: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text:
 ];
 
 const FAQ = [
-  { q: "Is KALKI free?", a: <>Yes. The app, the notch, Bolt, the Campfire scene, offline voice commands and everything else on your PC are free, with 40 cloud AI messages and 20 voice turns a day. <Link href="/pricing" className="text-sun-soft hover:underline">Pro and Ultra</Link> raise those limits and add pets, palettes and scenes.</> },
+  { q: "Is KALKI free?", a: <>Yes. The app, the notch, Bolt, the Campfire scene, offline voice commands and everything else on your PC are free, with 30 cloud AI messages and 15 voice turns a day. <Link href="/pricing" className="text-sun-soft hover:underline">Pro and Ultra</Link> raise those limits and add pets, palettes and scenes.</> },
   { q: "Which Windows versions does it run on?", a: "Windows 10 and Windows 11, 64-bit — available on the Microsoft Store (v2.4.1) and via direct installer." },
   { q: "Do I need my own AI key?", a: "No. KALKI Cloud answers questions for you within your plan's daily limits. There is nothing to set up." },
   { q: "Is KALKI related to the Kalki film?", a: "No. KALKI (getkalki.xyz) is an independent desktop software product for Windows and has no connection to any film." },
@@ -59,7 +59,7 @@ const FAQ = [
 ];
 
 const FAQ_SCHEMA = [
-  { q: "Is KALKI free?", a: "Yes. The app, the notch, Bolt, the Campfire scene, offline voice commands and everything else on your PC are free, with 40 cloud AI messages and 20 voice turns a day. Pro and Ultra raise those limits and add pets, palettes and scenes." },
+  { q: "Is KALKI free?", a: "Yes. The app, the notch, Bolt, the Campfire scene, offline voice commands and everything else on your PC are free, with 30 cloud AI messages and 15 voice turns a day. Pro and Ultra raise those limits and add pets, palettes and scenes." },
   { q: "Which Windows versions does it run on?", a: "Windows 10 and Windows 11, 64-bit — available on the Microsoft Store (v2.4.1) and via direct installer." },
   { q: "Do I need my own AI key?", a: "No. KALKI Cloud answers questions for you within your plan's daily limits. There is nothing to set up." },
   { q: "Is KALKI related to the Kalki film?", a: "No. KALKI (getkalki.xyz) is an independent desktop software product for Windows and has no connection to any film." },
@@ -230,6 +230,7 @@ export default function Home() {
 
       {/* ───────── Pricing teaser ───────── */}
       <Band index={pricingIndex} eyebrow="Pricing" title={<>Free on your PC. <span className="kl-shine">More</span> when you want it.</>} intro="Every plan runs the whole app on your PC. Pro and Ultra raise your daily cloud AI and voice, and add pets, palettes and scenes. Cancel any time.">
+        <PricingPerksStrip locale="en" />
         <Suspense fallback={<HomePricingGrid currency="USD" />}>
           <GeoHomePricingGrid />
         </Suspense>

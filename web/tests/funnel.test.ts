@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregateFunnelRows, FUNNEL_EVENTS, isFunnelEvent } from "../lib/funnelCore.ts";
+import { aggregateFunnelRows, desktopTelemetryKey, FUNNEL_EVENTS, isFunnelEvent } from "../lib/funnelCore.ts";
 import { indexNowKey, indexNowPayload, submitIndexNow } from "../lib/indexnow.ts";
 
 test("isFunnelEvent accepts only allowlisted conversion events", () => {
@@ -30,6 +30,27 @@ test("aggregateFunnelRows sums per-event totals and fills zero days cleanly", ()
     { day: "2026-12-06", value: 0 },
     { day: "2026-12-07", value: 7 },
   ]);
+});
+
+test("desktop telemetry accepts only fixed event fields and aggregates without identities", () => {
+  const valid = { event: "command_failed", category: "voice", errorCode: "stt_failed" };
+  assert.equal(desktopTelemetryKey(valid), "command_failed:voice:stt_failed");
+  assert.equal(desktopTelemetryKey({ event: "first_command_success", category: "chat" }), "first_command_success:chat");
+  assert.equal(desktopTelemetryKey({ event: "daily_active" }), "daily_active");
+  for (const body of [
+    { ...valid, text: "volume thirty" }, { ...valid, audio: "RIFF" }, { ...valid, token: "abc" },
+    { ...valid, category: "C:/Users/local/data" }, { ...valid, errorCode: "error reading private.txt" },
+    { event: "daily_active", installationId: "desktop-1" },
+  ]) assert.equal(desktopTelemetryKey(body), null);
+  const day = "2026-12-05";
+  const summary = aggregateFunnelRows([
+    { day, event: "command_failed:voice:stt_failed", count: 7 },
+    { day, event: "command_failed:chat:turn_failed", count: 4 },
+    { day, event: "command_failed:voice:unknown", count: 100 },
+    { day, event: "download_click", count: 3 },
+  ], [day]);
+  assert.deepEqual(summary.desktopTotals, { command_failed: 11 });
+  assert.deepEqual(summary.byDay, [{ day, value: 3 }]);
 });
 
 test("indexNow helpers validate key format and submit canonical URLs", async () => {

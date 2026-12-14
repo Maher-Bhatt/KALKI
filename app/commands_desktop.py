@@ -20,7 +20,7 @@ _CAPTURE = ("remember this", "save this", "capture this", "note this", "save tha
 _LOCK = ("lock", "lock pc", "lock my pc", "lock screen", "lock the screen", "lock computer", "lock the computer",
          "lock workstation", "lock the workstation")
 _SHUTDOWN = ("shut down the pc", "shut down pc", "shutdown pc", "shut down", "shutdown the pc")
-_MUTE = ("mute audio", "mute volume", "mute the audio", "mute pc", "toggle mute")
+_MUTE = ("toggle mute",)
 _RECYCLE = ("empty recycle bin", "empty the recycle bin", "clear recycle bin")
 _VSCODE = ("open visual studio code", "open vs code", "start visual studio code")
 _FIX_CODE = ("fix the code in my clipboard", "fix my code", "fix clipboard code", "fix this code")

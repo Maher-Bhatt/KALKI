@@ -17,11 +17,13 @@ function Bag() {
  */
 export function StoreButton({
   compact = false,
+  primary = false,
   prefix = "Get it from the",
   storeName = "Microsoft Store",
   comingSoon = "Coming soon to the Microsoft Store",
 }: {
   compact?: boolean;
+  primary?: boolean;
   prefix?: string;
   storeName?: string;
   comingSoon?: string;
@@ -38,12 +40,14 @@ export function StoreButton({
       href={SITE.storeUrl}
       external
       event="store_click"
-      className="group inline-flex items-center gap-3 rounded-xl border border-white/[0.14] bg-white/[0.04] px-4 py-2 text-left transition hover:border-white/30 hover:bg-white/[0.07]"
+      className={`group inline-flex items-center gap-3 rounded-xl border px-4 py-2 text-left transition ${primary
+        ? "border-sun bg-sun text-[#21140a] hover:brightness-110"
+        : "border-white/[0.14] bg-white/[0.04] hover:border-white/30 hover:bg-white/[0.07]"}`}
     >
       <Bag />
       <span className="leading-tight">
-        <span className="block text-[10.5px] uppercase tracking-[0.12em] text-neutral-400">{prefix}</span>
-        <span className="block text-[14.5px] font-semibold text-white">{storeName}</span>
+        <span className={`block text-[10.5px] uppercase tracking-[0.12em] ${primary ? "text-[#3a2718]" : "text-neutral-400"}`}>{prefix}</span>
+        <span className={`block text-[14.5px] font-semibold ${primary ? "text-[#21140a]" : "text-white"}`}>{storeName}</span>
       </span>
     </TrackedLink>
   );

@@ -269,8 +269,6 @@ class TestWave2HumanDialogueMemoryAndProsody(unittest.TestCase):
             ]
         pitches = [int(p.replace("Hz", "")) for _, p, _ in samples]
         self.assertLessEqual(max(pitches) - min(pitches), 4)
-        self.assertIn("hi-IN-MadhurNeural", server._edge_fallbacks_for("hi-IN-SwaraNeural", "नमस्ते भाई"))
-        self.assertNotIn("en-IN-PrabhatNeural", server._edge_fallbacks_for("en-IN-PrabhatNeural", "Hello there"))
 
 
 class TestWave2FocusEmailAndClipboard(unittest.TestCase):

@@ -1,6 +1,7 @@
+import { after } from "next/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudAiConfigured, startCloudChatStream, type ChatMessage } from "@/lib/cloudAi";
-import { consumeQuota, getQuota, recordTokens, refundQuota, todayKey } from "@/lib/quota";
+import { consumeQuota, getQuota, quotaDenialMessage, recordTokens, refundQuota, todayKey } from "@/lib/quota";
 import { dailyToolContinuationLimit, isValidToolContinuationMessages } from "@/lib/chatQuota";
 import { limitMessage, planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
@@ -69,11 +70,11 @@ export async function POST(request: Request) {
   const isToolContinuation = body.toolContinuation === true && isValidToolContinuationMessages(messages);
   try {
     if (isToolContinuation) {
-      const q = await getQuota(userId, plan);
-      if (q.tokensUsed >= q.tokensLimit) {
+      const q = await getQuota(userId, plan, day);
+      if (q.tokensUsed >= q.tokensLimit || q.costMicroUsd >= q.costLimitMicroUsd) {
         return Response.json(
           {
-            error: limitMessage(plan, q.messagesLimit),
+            error: quotaDenialMessage(q),
             code: "QUOTA_EXCEEDED",
             quota: q,
           },
@@ -93,11 +94,11 @@ export async function POST(request: Request) {
         );
       }
     } else {
-      const quota = await consumeQuota(userId, "chat", plan);
+      const quota = await consumeQuota(userId, "chat", plan, day);
       if (!quota.ok) {
         return Response.json(
           {
-            error: limitMessage(plan, quota.quota.messagesLimit),
+            error: quotaDenialMessage(quota.quota),
             code: "QUOTA_EXCEEDED",
             quota: quota.quota,
           },
@@ -112,8 +113,8 @@ export async function POST(request: Request) {
 
   const maxTokens =
     typeof body.maxTokens === "number" && Number.isFinite(body.maxTokens)
-      ? Math.min(2048, Math.max(64, Math.floor(body.maxTokens)))
-      : (body.fast === true ? 420 : 1024);
+      ? Math.min(4096, Math.max(64, Math.floor(body.maxTokens)))
+      : (body.fast === true ? 2048 : 4096);
   const tools = Array.isArray(body.tools) ? body.tools.slice(0, 32) : undefined;
 
   const temperature =
@@ -127,7 +128,8 @@ export async function POST(request: Request) {
     temperature,
     tools,
     toolChoice: tools ? (body.tool_choice ?? "auto") : undefined,
-    onDone: (tokens) => recordTokens(userId, tokens, day),
+    onDone: (tokens, cost) => recordTokens(userId, tokens, day, cost),
+    trackModelRefresh: after,
   });
 
   if (!started) {

@@ -33,7 +33,10 @@ def fake_site(pages, catch_all=None, headers=None):
 
 
 def run(pages, catch_all=None):
-    with mock.patch.object(webscan, "_request", side_effect=fake_site(pages, catch_all)), \
+    import config
+    with mock.patch.object(config, "SECURITY_LABS_ENABLED", True, create=True), \
+            mock.patch.object(config, "VERIFIED_SCAN_DOMAINS", ["example.com"], create=True), \
+            mock.patch.object(webscan, "_request", side_effect=fake_site(pages, catch_all)), \
             mock.patch.object(webscan, "check_tls", return_value=[]), \
             mock.patch.object(webscan, "_no_redirect_location", return_value=""), \
             mock.patch.object(webscan, "SCANS_DIR", tempfile.mkdtemp()):
@@ -113,10 +116,55 @@ def test_speech_says_the_grade():
 
 
 def test_firewall_challenge_is_reported_not_graded():
+    import config
     def req(url, method="GET", timeout=6, headers=None):
         return (403, {"X-Vercel-Mitigated": "challenge"}, "<title>Vercel Security Checkpoint</title>", url)
-    with mock.patch.object(webscan, "_request", side_effect=req):
+    with mock.patch.object(config, "SECURITY_LABS_ENABLED", True, create=True), \
+            mock.patch.object(config, "VERIFIED_SCAN_DOMAINS", ["example.com"], create=True), \
+            mock.patch.object(webscan, "_request", side_effect=req):
         r = webscan.scan("example.com")
     assert r["blocked"] == "Vercel's firewall" and "grade" not in r
     assert "bot check" in webscan.summarize_for_speech(r, "Sir")
     assert webscan.firewall_challenge(200, {}, "<html>hello</html>") == ""
+
+
+def test_external_scanning_blocked_by_default_and_allows_owned_hosts():
+    import config
+    import cybertools
+    import deepscan
+    import shodan_mod
+
+    with mock.patch.object(config, "SECURITY_LABS_ENABLED", False, create=True), \
+            mock.patch.object(config, "VERIFIED_SCAN_DOMAINS", ["example.com"], create=True):
+        # Even if domain is listed, Security Labs off blocks external targets
+        ws = webscan.scan("https://example.com")
+        ds = deepscan.deep_scan("https://example.com")
+        sf = cybertools.attack_surface_brief("example.com")
+        sd = cybertools.subdomain_enum("example.com")
+        ps = cybertools.port_scan("example.com", ports=[80])
+        sh = shodan_mod.scan_ip("8.8.8.8")
+        assert ws.get("blocked") == "unverified_target" and "disabled" in ws.get("error", "").lower()
+        assert ds.get("blocked") == "unverified_target"
+        assert sf.get("blocked") == "unverified_target"
+        assert sd.get("blocked") == "unverified_target"
+        assert ps == []
+        assert "disabled" in sh.lower()
+
+        # Loopback targets stay allowed for local diagnostics
+        assert cybertools.authorize_scan_target("127.0.0.1")[0] is True
+        assert cybertools.authorize_scan_target("http://localhost:8888")[0] is True
+
+    # Even with Labs enabled, link-local / cloud metadata IPs stay blocked
+    with mock.patch.object(config, "SECURITY_LABS_ENABLED", True, create=True), \
+            mock.patch.object(config, "VERIFIED_SCAN_DOMAINS", ["169.254.169.254", "*.owned.test"], create=True), \
+            mock.patch.object(config, "VERIFIED_SCAN_TXT_TOKEN", "", create=True):
+        assert cybertools.authorize_scan_target("169.254.169.254")[0] is False
+        assert cybertools.authorize_scan_target("stranger.org")[0] is False
+        assert cybertools.authorize_scan_target("api.owned.test")[0] is True
+
+    with mock.patch.object(config, "SECURITY_LABS_ENABLED", True, create=True), \
+            mock.patch.object(config, "VERIFIED_SCAN_DOMAINS", [], create=True), \
+            mock.patch.object(config, "VERIFIED_SCAN_TXT_TOKEN", "tok123", create=True), \
+            mock.patch.object(cybertools, "verify_dns_txt_ownership", return_value=True) as mock_dns:
+        assert cybertools.authorize_scan_target("https://dns-verified.example")[0] is True
+        mock_dns.assert_called_once_with("dns-verified.example", "tok123")

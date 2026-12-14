@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity, BarChart3, CheckCircle2, Clock, Coins, Flame, Mic,
+  Activity, Ban, BarChart3, CheckCircle2, Clock, Coins, Download, Flame, Mic,
   Monitor, Pause, Play, RefreshCw, Sparkles, Terminal, Trash2, Workflow,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
@@ -34,6 +34,13 @@ interface ScreenTimeDay {
   date: string
   total: number
   categories: Record<string, number>
+  idleSeconds?: number
+  switches?: number
+}
+
+interface ScreenTimeHour {
+  hour: string
+  seconds: number
 }
 
 interface ScreenTimeTopApp {
@@ -50,6 +57,9 @@ interface ScreenTimePayload {
   week?: {
     days?: ScreenTimeDay[]
     total?: number
+    idleTotal?: number
+    contextSwitches?: number
+    hourly?: ScreenTimeHour[]
     topApps?: ScreenTimeTopApp[]
   }
   error?: string
@@ -124,16 +134,57 @@ interface AnalyticsSummary {
   dailySeries?: Array<{ date: string; messages: number; actions: number; routines: number }>
 }
 
-const CORE_CATEGORIES = ['Coding', 'Terminal / DevOps', 'Browsing', 'Communication', 'Media', 'Other'] as const
+const CORE_CATEGORIES = [
+  'Coding',
+  'AI assistants',
+  'Terminal / DevOps',
+  'Office / Docs',
+  'Design / Media Creation',
+  'Communication',
+  'Browsing',
+  'Media',
+  'Gaming',
+  'File Management',
+  'Other',
+] as const
 
 const CATEGORY_COLORS: Record<string, string> = {
   Coding: 'bg-fil',
-  'Terminal / DevOps': 'bg-sea',
-  Browsing: 'bg-honey',
-  Communication: 'bg-ok',
+  'AI assistants': 'bg-sea',
+  'Terminal / DevOps': 'bg-ok',
+  'Office / Docs': 'bg-sage',
+  'Design / Media Creation': 'bg-dusk',
+  Communication: 'bg-honey',
+  Browsing: 'bg-sun',
   Media: 'bg-dusk',
+  Gaming: 'bg-dng',
+  'File Management': 'bg-t2',
   Other: 'bg-mut',
 }
+
+const CATEGORY_FILL: Record<string, string> = {
+  Coding: 'var(--color-fil)',
+  'AI assistants': 'var(--color-sea)',
+  'Terminal / DevOps': 'var(--color-ok)',
+  'Office / Docs': 'var(--color-sage)',
+  'Design / Media Creation': 'var(--color-dusk)',
+  Communication: 'var(--color-honey)',
+  Browsing: 'var(--color-sun)',
+  Media: 'var(--color-dusk)',
+  Gaming: 'var(--color-dng)',
+  'File Management': 'var(--color-t2)',
+  Other: 'var(--color-mut)',
+}
+
+const PRODUCTIVE_CATEGORIES = new Set([
+  'Coding',
+  'AI assistants',
+  'Terminal / DevOps',
+  'Office / Docs',
+  'Design / Media Creation',
+])
+
+const DISTRACTING_CATEGORIES = new Set(['Gaming', 'Media', 'Browsing'])
 
 function formatDurationSec(secs: number): string {
   const s = Math.max(0, Math.round(secs))
@@ -203,6 +254,9 @@ export function AnalyticsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [stBusy, setStBusy] = useState(false)
+  const [selectedCat, setSelectedCat] = useState<string>('ALL')
+  const [hoveredDay, setHoveredDay] = useState<ScreenTimeDay | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
 
   const refresh = useCallback(async () => {
     if (!ready) return
@@ -215,7 +269,7 @@ export function AnalyticsPage() {
 
     const [anRes, stRes, fhRes] = await Promise.all([
       kalki().get<AnalyticsSummary>(`/api/analytics?${qs.toString()}`),
-      kalki().get<ScreenTimePayload>('/api/screentime'),
+      kalki().get<ScreenTimePayload>(`/api/screentime?${qs.toString()}`),
       kalki().post<FocusHistoryPayload>('/api/focus/history', { days: focusDays }),
     ])
 
@@ -265,8 +319,14 @@ export function AnalyticsPage() {
 
   const enableScreenTime = () =>
     runScreenTimeAction(
-      () => kalki().post('/api/settings/save', { updates: { SCREEN_TIME_ENABLED: true } }),
+      () => kalki().post('/api/settings/save', { SCREEN_TIME_ENABLED: true }),
       'Could not enable Screen Time tracking.',
+    )
+
+  const disableScreenTime = () =>
+    runScreenTimeAction(
+      () => kalki().post('/api/settings/save', { SCREEN_TIME_ENABLED: false }),
+      'Could not pause/disable Screen Time tracking.',
     )
 
   const pauseScreenTime = () =>
@@ -281,11 +341,29 @@ export function AnalyticsPage() {
       'Could not resume Screen Time tracking.',
     )
 
+  const clearAllScreenTime = () =>
+    runScreenTimeAction(async () => {
+      setConfirmClear(false)
+      return await kalki().post('/api/screentime/clear', {})
+    }, 'Could not clear Screen Time history.')
+
   const forgetApp = (app: string) =>
     runScreenTimeAction(
       () => kalki().post('/api/screentime/forget', { app }),
       `Could not forget ${app}.`,
     )
+
+  const excludeApp = (app: string) =>
+    runScreenTimeAction(async () => {
+      const existing = stStatus.excluded ?? []
+      const clean = app.trim().toLowerCase()
+      const next = existing.includes(clean) ? existing : [...existing, clean]
+      const r = await kalki().post('/api/settings/save', { SCREEN_TIME_EXCLUDED: next })
+      if (r.ok && r.data?.ok !== false) {
+        await kalki().post('/api/screentime/forget', { app })
+      }
+      return r
+    }, `Could not exclude ${app}.`)
 
   const ai = data?.ai ?? {}
   const auto = data?.automation ?? {}
@@ -317,6 +395,46 @@ export function AnalyticsPage() {
   const maxCategorySec = Math.max(1, ...categoryBreakdown.map((c) => c.seconds))
   const topApps = stWeek.topApps ?? []
   const stPaused = Boolean(stStatus.pausedUntil && stStatus.pausedUntil > Date.now() / 1000)
+  const stHourly = stWeek.hourly ?? []
+  const maxHourSec = Math.max(1, ...stHourly.map((h) => h.seconds || 0))
+  const idleTotalSec = stWeek.idleTotal ?? 0
+  const contextSwitches = stWeek.contextSwitches ?? 0
+  const productiveSec = categoryBreakdown
+    .filter((c) => PRODUCTIVE_CATEGORIES.has(c.name))
+    .reduce((acc, c) => acc + c.seconds, 0)
+  const distractingSec = categoryBreakdown
+    .filter((c) => DISTRACTING_CATEGORIES.has(c.name))
+    .reduce((acc, c) => acc + c.seconds, 0)
+  const scoredTotal = productiveSec + distractingSec
+  const productivityScore = scoredTotal > 0 ? Math.round((productiveSec / scoredTotal) * 100) : null
+  const periodLabel = period === 'today' ? 'Today' : period === '30d' ? '30 Days' : period === 'custom' ? 'Selected Range' : '7 Days'
+  const filteredTopApps = selectedCat === 'ALL'
+    ? topApps
+    : topApps.filter((a) => (a.category === 'Media / Music' ? 'Media' : a.category) === selectedCat)
+  const maxDayTotalSec = Math.max(1, ...stDays.map((d) => d.total || 0))
+
+  const downloadExport = (format: 'json' | 'csv') => {
+    play('tick')
+    let content = ''
+    let mime = 'application/json'
+    if (format === 'json') {
+      content = JSON.stringify({ exportedAt: new Date().toISOString(), period, analytics: data, screenTime: st }, null, 2)
+    } else {
+      mime = 'text/csv;charset=utf-8'
+      const rows = ['date,total_seconds,idle_seconds,context_switches,categories_json']
+      for (const d of stDays) {
+        rows.push(`${d.date},${d.total},${d.idleSeconds ?? 0},${d.switches ?? 0},"${JSON.stringify(d.categories).replaceAll('"', '""')}"`)
+      }
+      content = rows.join('\n')
+    }
+    const blob = new Blob([content], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `kalki-analytics-${period}-${localTodayIso()}.${format}`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 
   // Focus derived stats
   const focusMinutes = prod.focusMinutes ?? focusHistory?.periodMinutes ?? 0
@@ -375,6 +493,14 @@ export function AnalyticsPage() {
                 </button>
               ))}
             </div>
+            <button type="button" onClick={() => downloadExport('csv')}
+              className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text">
+              <Download size={12} /> CSV
+            </button>
+            <button type="button" onClick={() => downloadExport('json')}
+              className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text">
+              <Download size={12} /> JSON
+            </button>
             <button type="button" onClick={() => void refresh()}
               className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text">
               <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
@@ -469,7 +595,7 @@ export function AnalyticsPage() {
             </div>
 
             {stStatus.enabled && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {stPaused ? (
                   <button type="button" disabled={stBusy} onClick={() => void resumeScreenTime()}
                     className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-fil px-3 py-1.5 text-[12px] font-semibold text-on-fil disabled:opacity-50">
@@ -481,6 +607,24 @@ export function AnalyticsPage() {
                     <Pause size={12} /> Pause 1h
                   </button>
                 )}
+                {confirmClear ? (
+                  <div className="flex items-center gap-1.5 rounded-xl border border-dng/40 bg-dng/10 px-2.5 py-1 text-[11.5px]">
+                    <span className="text-dng">Clear all data?</span>
+                    <button type="button" disabled={stBusy} onClick={() => void clearAllScreenTime()}
+                      className="font-semibold text-dng underline">Yes</button>
+                    <button type="button" onClick={() => setConfirmClear(false)}
+                      className="text-mut hover:text-text">Cancel</button>
+                  </div>
+                ) : (
+                  <button type="button" disabled={stBusy} onClick={() => setConfirmClear(true)}
+                    className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] text-mut hover:text-dng disabled:opacity-50">
+                    <Trash2 size={12} /> Clear
+                  </button>
+                )}
+                <button type="button" disabled={stBusy} onClick={() => void disableScreenTime()}
+                  className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11.5px] text-faint hover:text-text disabled:opacity-50">
+                  Turn off
+                </button>
               </div>
             )}
           </div>
@@ -488,9 +632,9 @@ export function AnalyticsPage() {
           {!stStatus.enabled ? (
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-subtle bg-inset/70 p-4">
               <div className="max-w-[580px] space-y-1">
-                <div className="text-[14px] font-medium text-text">Screen Time Tracking is currently off</div>
+                <div className="text-[14px] font-medium text-text">Screen Time Tracking is turned off</div>
                 <p className="m-0 text-[12.5px] leading-5 text-mut">
-                  Enable private local tracking to measure active time across Coding, Terminal / DevOps, Browsing, Communication, and Media. Only app process names and durations stay on this PC — window titles are never saved.
+                  Local-only activity tracking measures foreground apps across Coding, AI, DevOps, Office, Design, Browsing, and Media — window titles are never saved. Re-enable anytime.
                 </p>
               </div>
               <button
@@ -499,36 +643,155 @@ export function AnalyticsPage() {
                 onClick={() => void enableScreenTime()}
                 className="kl-btn-press shrink-0 rounded-xl bg-fil px-4 py-2 text-[12.5px] font-semibold text-on-fil disabled:opacity-50"
               >
-                {stBusy ? 'Enabling…' : 'Enable Screen Time Tracking'}
+                {stBusy ? 'Enabling…' : 'Resume Auto-Tracking'}
               </button>
             </div>
           ) : (
-            <div className="grid gap-5 lg:grid-cols-12">
-              {/* Summary + Category Breakdown */}
-              <div className="space-y-4 lg:col-span-6">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-inset/80 px-3.5 py-3">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Today Active</div>
-                    <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
-                      {formatDurationSec(todayActiveSec)}
-                    </div>
+            <div className="space-y-5">
+              {/* Screen Time KPIs */}
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-xl bg-inset/80 px-3.5 py-3">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Today Active</div>
+                  <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
+                    {formatDurationSec(todayActiveSec)}
                   </div>
-                  <div className="rounded-xl bg-inset/80 px-3.5 py-3">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-faint">7-Day Active</div>
-                    <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
-                      {formatDurationSec(weekActiveSec)}
+                </div>
+                <div className="rounded-xl bg-inset/80 px-3.5 py-3">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-faint">{periodLabel} Active</div>
+                  <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
+                    {formatDurationSec(weekActiveSec)}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-inset/80 px-3.5 py-3">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Focus Share</div>
+                  <div className="mt-1 font-mono text-[22px] font-semibold text-fil tabular-nums">
+                    {productivityScore != null ? `${productivityScore}%` : '–'}
+                  </div>
+                  <div className="text-[10.5px] text-mut">{formatDurationSec(productiveSec)} deep work</div>
+                </div>
+                <div className="rounded-xl bg-inset/80 px-3.5 py-3">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Switches / Idle</div>
+                  <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
+                    {contextSwitches}
+                  </div>
+                  <div className="text-[10.5px] text-mut">{formatDurationSec(idleTotalSec)} idle</div>
+                </div>
+              </div>
+
+              {/* Interactive SVG Stacked Daily Chart + 24h Heatmap */}
+              {stDays.length > 0 && (
+                <div className="grid gap-4 lg:grid-cols-12">
+                  <div className="rounded-xl bg-inset/70 p-3.5 lg:col-span-7 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Daily Active Trend ({periodLabel})</span>
+                      {hoveredDay ? (
+                        <span className="font-mono text-[11px] text-fil">
+                          {hoveredDay.date}: {formatDurationSec(hoveredDay.total)}
+                        </span>
+                      ) : (
+                        <span className="font-mono text-[10.5px] text-mut">Hover bar for day detail</span>
+                      )}
+                    </div>
+                    <svg viewBox={`0 0 ${Math.max(120, stDays.length * 26)} 110`} className="h-28 w-full overflow-visible" role="img" aria-label="Daily screen time stacked chart">
+                      {stDays.map((d, idx) => {
+                        const barW = 16
+                        const x = idx * 26 + 5
+                        const entries = Object.entries(d.categories ?? {}).sort((a, b) => b[1] - a[1])
+                        let yCursor = 92
+                        return (
+                          <g
+                            key={d.date}
+                            onMouseEnter={() => setHoveredDay(d)}
+                            onMouseLeave={() => setHoveredDay((cur) => (cur?.date === d.date ? null : cur))}
+                            className="cursor-pointer"
+                          >
+                            <rect x={x} y={6} width={barW} height={86} rx={4} fill="var(--color-overlay)" opacity={0.45} />
+                            {entries.map(([rawCat, secs]) => {
+                              const norm = rawCat === 'Media / Music' ? 'Media' : rawCat
+                              const h = Math.max(2, Math.round((secs / maxDayTotalSec) * 84))
+                              yCursor -= h
+                              return (
+                                <rect
+                                  key={rawCat}
+                                  x={x}
+                                  y={Math.max(6, yCursor)}
+                                  width={barW}
+                                  height={h}
+                                  rx={2}
+                                  fill={CATEGORY_FILL[norm] ?? 'var(--color-fil)'}
+                                />
+                              )
+                            })}
+                            {(stDays.length <= 10 || idx % Math.ceil(stDays.length / 8) === 0) && (
+                              <text x={x + barW / 2} y={106} textAnchor="middle" fill="var(--color-faint)" fontSize="8" fontFamily="monospace">
+                                {d.date.slice(5)}
+                              </text>
+                            )}
+                          </g>
+                        )
+                      })}
+                    </svg>
+                  </div>
+
+                  <div className="rounded-xl bg-inset/70 p-3.5 lg:col-span-5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">24-Hour Peak Rhythm</span>
+                      <span className="font-mono text-[10.5px] text-mut">00h – 23h</span>
+                    </div>
+                    <div className="grid grid-cols-12 gap-1.5 pt-1">
+                      {Array.from({ length: 24 }, (_, h) => {
+                        const hh = String(h).padStart(2, '0')
+                        const sec = stHourly.find((item) => item.hour === hh)?.seconds ?? 0
+                        const intensity = sec > 0 ? Math.max(0.22, Math.min(1, sec / maxHourSec)) : 0.08
+                        return (
+                          <div
+                            key={hh}
+                            title={`${hh}:00 – ${formatDurationSec(sec)}`}
+                            className="flex flex-col items-center gap-1"
+                          >
+                            <div
+                              className="h-7 w-full rounded-md border border-subtle/50 transition-opacity"
+                              style={{
+                                backgroundColor: sec > 0 ? 'var(--color-fil)' : 'var(--color-overlay)',
+                                opacity: intensity,
+                              }}
+                            />
+                            {h % 6 === 0 && (
+                              <span className="font-mono text-[8.5px] text-faint">{hh}</span>
+                            )}
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 </div>
+              )}
 
-                <div className="space-y-2">
-                  <div className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Category Breakdown (7 Days)</div>
+              <div className="grid gap-5 lg:grid-cols-12">
+                {/* Category Breakdown */}
+                <div className="space-y-2 lg:col-span-6">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Category Breakdown ({periodLabel})</span>
+                    {selectedCat !== 'ALL' && (
+                      <button type="button" onClick={() => setSelectedCat('ALL')} className="text-[11px] text-fil hover:underline">
+                        Show all apps
+                      </button>
+                    )}
+                  </div>
                   {categoryBreakdown.map((cat) => {
                     const pct = weekActiveSec > 0 ? Math.round((cat.seconds / maxCategorySec) * 100) : 0
                     const share = weekActiveSec > 0 ? Math.round((cat.seconds / weekActiveSec) * 100) : 0
                     const barColor = CATEGORY_COLORS[cat.name] ?? 'bg-fil'
+                    const activeCat = selectedCat === cat.name
                     return (
-                      <div key={cat.name} className="space-y-1">
+                      <button
+                        key={cat.name}
+                        type="button"
+                        onClick={() => setSelectedCat((cur) => (cur === cat.name ? 'ALL' : cat.name))}
+                        className={`block w-full space-y-1 rounded-lg px-2 py-1 text-left transition-colors ${
+                          activeCat ? 'bg-fil/12 ring-1 ring-fil/40' : 'hover:bg-overlay/35'
+                        }`}
+                      >
                         <div className="flex items-center justify-between text-[12px]">
                           <span className="text-t2">{cat.name}</span>
                           <span className="font-mono text-[11px] text-mut tabular-nums">
@@ -541,46 +804,57 @@ export function AnalyticsPage() {
                             style={{ width: `${cat.seconds > 0 ? Math.max(3, pct) : 0}%` }}
                           />
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
-              </div>
 
-              {/* Top Apps */}
-              <div className="space-y-2.5 lg:col-span-6">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Top Apps (7 Days)</span>
-                  <span className="font-mono text-[10.5px] text-faint">{topApps.length} tracked</span>
-                </div>
-                {topApps.length === 0 ? (
-                  <div className="rounded-xl bg-inset/60 py-10 text-center text-[12.5px] text-mut">
-                    No foreground app activity recorded yet. Keep working and check back shortly.
+                {/* Top Apps */}
+                <div className="space-y-2.5 lg:col-span-6">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">
+                      Top Apps ({selectedCat === 'ALL' ? periodLabel : selectedCat})
+                    </span>
+                    <span className="font-mono text-[10.5px] text-faint">{filteredTopApps.length} tracked</span>
                   </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    {topApps.map((item) => (
-                      <div key={`${item.app}-${item.category}`} className="flex items-center justify-between gap-2 rounded-xl bg-overlay/50 px-3 py-2 text-[12.5px]">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium text-text">{item.name || item.app.replace(/\.exe$/i, '')}</div>
-                          <div className="text-[11px] text-mut">{item.category === 'Media / Music' ? 'Media' : item.category}</div>
+                  {filteredTopApps.length === 0 ? (
+                    <div className="rounded-xl bg-inset/60 py-10 text-center text-[12.5px] text-mut">
+                      No foreground app activity recorded in this filter yet. Keep working and check back shortly.
+                    </div>
+                  ) : (
+                    <div className="max-h-[340px] space-y-1.5 overflow-y-auto scroll-quiet pr-1">
+                      {filteredTopApps.map((item) => (
+                        <div key={`${item.app}-${item.category}`} className="flex items-center justify-between gap-2 rounded-xl bg-overlay/50 px-3 py-2 text-[12.5px]">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-medium text-text">{item.name || item.app.replace(/\.exe$/i, '')}</div>
+                            <div className="text-[11px] text-mut">{item.category === 'Media / Music' ? 'Media' : item.category}</div>
+                          </div>
+                          <span className="shrink-0 font-mono text-[11.5px] text-t2 tabular-nums">
+                            {formatDurationSec(item.seconds)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={stBusy}
+                            onClick={() => void excludeApp(item.app)}
+                            title={`Exclude ${item.app} from future tracking`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-faint hover:bg-overlay hover:text-text disabled:opacity-50"
+                          >
+                            <Ban size={11} /> Exclude
+                          </button>
+                          <button
+                            type="button"
+                            disabled={stBusy}
+                            onClick={() => void forgetApp(item.app)}
+                            title={`Forget ${item.name || item.app}`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-mut hover:bg-dng/15 hover:text-dng disabled:opacity-50"
+                          >
+                            <Trash2 size={11} /> Forget
+                          </button>
                         </div>
-                        <span className="shrink-0 font-mono text-[11.5px] text-t2 tabular-nums">
-                          {formatDurationSec(item.seconds)}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={stBusy}
-                          onClick={() => void forgetApp(item.app)}
-                          title={`Forget ${item.name || item.app}`}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-mut hover:bg-dng/15 hover:text-dng disabled:opacity-50"
-                        >
-                          <Trash2 size={11} /> Forget
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

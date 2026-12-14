@@ -4,7 +4,7 @@ Thank you for your interest in **KALKI — Voice Assistant for Windows**.
 
 ## Licensing & Project Model
 
-KALKI is **source-available, not open source**. Its source code is publicly readable on GitHub for transparency, security inspection, and learning, and is governed by the proprietary EULA in [`LICENSE`](LICENSE).
+KALKI is **source-available**. Its source code is publicly readable on GitHub for transparency, security inspection, and learning, and is governed by the proprietary EULA in [`LICENSE`](LICENSE).
 
 Because of this license (and our current **90-day reliability & focus freeze**), we are not accepting unsolicited feature PRs.
 

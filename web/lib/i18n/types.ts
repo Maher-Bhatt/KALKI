@@ -6,6 +6,7 @@ export type ChromeLocale = "en" | LocaleCode;
 export interface ChromeCopy {
   nav: {
     features: string;
+    marketplace: string;
     pricing: string;
     docs: string;
     support: string;

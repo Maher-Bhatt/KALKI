@@ -327,7 +327,16 @@ def test_normalize(text, expected):
     ("kesariya bajao", "play kesariya"), ("koi gaana bajao", "play music"), ("agla gaana chalao", None),
     ("meri pasand ke gaane chalao", None), ("spotify kholo", "open spotify"), ("एप्पल म्यूज़िक खोलो", "open apple music"),
     ("gaana band karo", None), ("timer band karo", None), ("chrome band karo", "close chrome"),
-    ("open chrome", None),
+    ("open chrome", None), ("chrome kohl", "open chrome"), ("notepad band kar", "close notepad"),
 ])
 def test_fallback(text, expected):
     assert command_normalize.fallback(text) == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("avaz 30 kar do", "volume 30"), ("awaaz tees kar do", "volume 30"), ("volum pachas karo", "volume 50"),
+    ("awaaz badao", "volume up"), ("sound niche karo", "volume down"), ("roshani tees par karo", "brightness 30"),
+    ("aaj ki date kya hai", "what's the date"), ("agla gaana bajao", "next track"), ("gaana roko", "pause music"),
+])
+def test_asr_noise_and_spoken_hinglish_numbers(text, expected):
+    assert command_normalize.normalize(text) == expected

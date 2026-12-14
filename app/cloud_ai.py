@@ -131,8 +131,8 @@ def _parse_http_error(exc: urllib.error.HTTPError) -> Exception:
     raw = ""
     try:
         raw = exc.read().decode("utf-8", "replace")
-    except Exception:
-        pass
+    except (OSError, ValueError, UnicodeDecodeError):
+        raw = ""
     msg = f"KALKI Cloud error (HTTP {exc.code})."
     code = ""
     try:
@@ -175,7 +175,7 @@ def _clean_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def stream_chat_events(
     messages: List[Dict[str, Any]],
     fast: bool = False,
-    max_tokens: int = 1024,
+    max_tokens: int = 4096,
     tools: Any = None,
     tool_continuation: bool = False,
 ) -> Iterator[Dict[str, Any]]:
@@ -202,7 +202,7 @@ def stream_chat_events(
     req = urllib.request.Request(f"{url}/api/desktop/ai/chat", data=payload, headers=_headers(token), method="POST")
 
     answered = False
-    http_timeout = 18 if fast else 32
+    http_timeout = 35 if fast else 65
     try:
         with urllib.request.urlopen(req, timeout=http_timeout) as resp:
             for raw_line in resp:
@@ -241,7 +241,7 @@ def stream_chat_events(
         raise
 
 
-def stream_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 1024) -> Iterator[str]:
+def stream_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 4096) -> Iterator[str]:
     """Stream text tokens from /api/desktop/ai/chat."""
     for ev in stream_chat_events(messages, fast=fast, max_tokens=max_tokens):
         tok = ev.get("token")
@@ -249,7 +249,7 @@ def stream_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: 
             yield tok
 
 
-def ask_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 1024) -> str:
+def ask_chat(messages: List[Dict[str, Any]], fast: bool = False, max_tokens: int = 4096) -> str:
     """Return a full reply from KALKI Cloud."""
     return "".join(stream_chat(messages, fast=fast, max_tokens=max_tokens))
 
@@ -288,7 +288,7 @@ def speak_bytes(
     if not url or not token:
         raise RuntimeError("Sign in to use hosted voice.")
 
-    body: Dict[str, Any] = {"text": str(text or "").strip()[:1500]}
+    body: Dict[str, Any] = {"text": str(text or "").strip()[:6000]}
     if voice:
         body["voice"] = str(voice).strip()[:80]
     if language:
@@ -298,7 +298,7 @@ def speak_bytes(
     payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(f"{url}/api/desktop/ai/tts", data=payload, headers=_headers(token), method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
+        with urllib.request.urlopen(req, timeout=45) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise _parse_http_error(exc) from exc

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { currentAccount, longDate, money } from "@/lib/account";
 import { listInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
 import { planLine, receiptNumbersFor } from "@/lib/billing/receiptStore";
+import { listUserMarketplaceOrders } from "@/lib/marketplaceDb";
 import { PIXEL_STEP, PIXEL_STEP_SM, PIXEL_SURFACE_STYLE, pixelFont } from "../../pixelBilling";
 import { PageTitle, SignInPrompt } from "../SignInPrompt";
 
@@ -24,6 +25,7 @@ async function Invoices() {
   if (subId && cfg) rows = await listInvoices(cfg, subId).then((l) => l.map(toPaymentRow)).catch(() => null);
   const paid = (rows ?? []).filter((r) => r.status === "paid");
   const numbers = paid.length ? await receiptNumbersFor(paid, a.userId) : {};
+  const marketplaceOrders = await listUserMarketplaceOrders(a.userId).catch(() => []);
   const { planName } = planLine(a.billing);
   const totals = new Map<string, number>();
   for (const r of paid) totals.set(r.currency, (totals.get(r.currency) ?? 0) + r.amount);
@@ -105,6 +107,42 @@ async function Invoices() {
         </div>
       )}
       <p className="mt-4 text-xs text-neutral-500">Receipts are for payments made through Razorpay. They are not GST tax invoices.</p>
+
+      {marketplaceOrders.length > 0 && (
+        <section aria-label="Marketplace purchases" className="mt-10">
+          <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-sun">Marketplace Orders</p>
+          <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#09090b]">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-white/[0.03] font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-400">
+                <tr>
+                  <th className="px-4 py-3 font-normal">Pack</th>
+                  <th className="px-4 py-3 font-normal">Type</th>
+                  <th className="px-4 py-3 font-normal">Date</th>
+                  <th className="px-4 py-3 font-normal">Status</th>
+                  <th className="px-4 py-3 text-right font-normal">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {marketplaceOrders.map((ord) => (
+                  <tr key={ord.id}>
+                    <td className="px-4 py-3 font-medium text-neutral-100">{ord.itemName}</td>
+                    <td className="px-4 py-3 font-mono text-xs uppercase text-neutral-400">{ord.kind}</td>
+                    <td className="px-4 py-3 text-neutral-300">{longDate(ord.paidAt ?? ord.createdAt)}</td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${ord.status === "refunded" ? "bg-rose-500/15 text-rose-300" : "bg-emerald-500/15 text-emerald-300"}`}>
+                        {ord.status.toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums text-neutral-100">
+                      {ord.amount <= 0 ? "Free" : money(ord.amount, ord.currency)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </>
   );
 }

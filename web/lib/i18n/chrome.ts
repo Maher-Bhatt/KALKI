@@ -4,6 +4,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
   en: {
     nav: {
       features: "Features",
+      marketplace: "Marketplace",
       pricing: "Pricing",
       docs: "Docs",
       support: "Support",
@@ -24,6 +25,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
         "/windows-notch": "Windows Notch",
         "/hindi-voice-assistant": "Hindi & Hinglish",
         "/desktop-pets": "Desktop Pets",
+        "/marketplace": "Marketplace",
         "/pricing": "Pricing",
         "/download": "Download",
         store: "Microsoft Store",
@@ -49,6 +51,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
   hi: {
     nav: {
       features: "फ़ीचर्स",
+      marketplace: "मार्केटप्लेस",
       pricing: "कीमत",
       docs: "डॉक्स",
       support: "सपोर्ट",
@@ -69,6 +72,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
         "/windows-notch": "Windows नॉच",
         "/hindi-voice-assistant": "हिन्दी और हिंग्लिश",
         "/desktop-pets": "डेस्कटॉप पेट्स",
+        "/marketplace": "मार्केटप्लेस",
         "/pricing": "कीमत",
         "/download": "डाउनलोड",
         store: "Microsoft Store",
@@ -94,6 +98,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
   es: {
     nav: {
       features: "Funciones",
+      marketplace: "Tienda",
       pricing: "Precios",
       docs: "Guía",
       support: "Soporte",
@@ -114,6 +119,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
         "/windows-notch": "Notch para Windows",
         "/hindi-voice-assistant": "Hindi y Hinglish",
         "/desktop-pets": "Mascotas de escritorio",
+        "/marketplace": "Tienda",
         "/pricing": "Precios",
         "/download": "Descargar",
         store: "Microsoft Store",
@@ -139,6 +145,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
   de: {
     nav: {
       features: "Funktionen",
+      marketplace: "Marktplatz",
       pricing: "Preise",
       docs: "Doku",
       support: "Support",
@@ -159,6 +166,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
         "/windows-notch": "Windows-Notch",
         "/hindi-voice-assistant": "Hindi & Hinglish",
         "/desktop-pets": "Desktop-Pets",
+        "/marketplace": "Marktplatz",
         "/pricing": "Preise",
         "/download": "Herunterladen",
         store: "Microsoft Store",
@@ -184,6 +192,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
   fr: {
     nav: {
       features: "Fonctionnalités",
+      marketplace: "Boutique",
       pricing: "Tarifs",
       docs: "Docs",
       support: "Support",
@@ -204,6 +213,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
         "/windows-notch": "Encoche Windows",
         "/hindi-voice-assistant": "Hindi et Hinglish",
         "/desktop-pets": "Compagnons de bureau",
+        "/marketplace": "Boutique",
         "/pricing": "Tarifs",
         "/download": "Télécharger",
         store: "Microsoft Store",
@@ -229,6 +239,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
   ja: {
     nav: {
       features: "機能",
+      marketplace: "マーケットプレイス",
       pricing: "料金",
       docs: "ドキュメント",
       support: "サポート",
@@ -249,6 +260,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
         "/windows-notch": "Windows ノッチ",
         "/hindi-voice-assistant": "ヒンディー語・ヒングリッシュ",
         "/desktop-pets": "デスクトップペット",
+        "/marketplace": "マーケットプレイス",
         "/pricing": "料金プラン",
         "/download": "ダウンロード",
         store: "Microsoft Store",
@@ -274,6 +286,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
   nl: {
     nav: {
       features: "Functies",
+      marketplace: "Marktplaats",
       pricing: "Prijzen",
       docs: "Docs",
       support: "Support",
@@ -294,6 +307,7 @@ export const CHROME_COPY: Record<ChromeLocale, ChromeCopy> = {
         "/windows-notch": "Windows-notch",
         "/hindi-voice-assistant": "Hindi & Hinglish",
         "/desktop-pets": "Desktop-huisdieren",
+        "/marketplace": "Marktplaats",
         "/pricing": "Prijzen",
         "/download": "Download",
         store: "Microsoft Store",

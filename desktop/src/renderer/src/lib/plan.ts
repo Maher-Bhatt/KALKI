@@ -30,7 +30,7 @@ export interface PlanBillingDetails {
   period: 'monthly' | 'yearly'
   status: string
   until: number
-  provider?: 'razorpay' | 'manual'
+  provider?: 'razorpay' | 'manual' | 'trial'
   subscriptionId?: string
   startedAt?: number | null
   currentPeriodStart?: number | null
@@ -123,6 +123,7 @@ export interface PlanView {
   account: AccountState
   status: PlanStatus | null
   error: string
+  ownedMarketplaceIds: string[]
   has: (min: Plan) => boolean
 }
 
@@ -148,6 +149,7 @@ export function usePlan(): PlanView {
     account: s.account,
     status: s.status,
     error: s.error,
+    ownedMarketplaceIds: Array.isArray(user?.ownedMarketplaceIds) ? user.ownedMarketplaceIds : [],
     has: (min: Plan) => hasPlan(plan, min),
   }
 }

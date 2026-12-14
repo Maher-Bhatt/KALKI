@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { THEMES } from "../../desktop/src/shared/theme.ts";
+import { buildSignedThemeManifest } from "../lib/themeManifest.ts";
+import { planAllowsTheme, WEB_THEMES } from "../lib/themes.ts";
+
+test("web theme catalog matches desktop's 15 curated themes (5 Free, 5 Pro, 5 Ultra)", () => {
+  assert.equal(WEB_THEMES.length, 15);
+  assert.deepEqual(
+    WEB_THEMES.map((t) => [t.id, t.name, t.tier, t.polarity]),
+    THEMES.map((t) => [t.id, t.name, t.plan, t.polarity]),
+  );
+  assert.equal(WEB_THEMES.filter((t) => t.tier === "free").length, 5);
+  assert.equal(WEB_THEMES.filter((t) => t.tier === "pro").length, 5);
+  assert.equal(WEB_THEMES.filter((t) => t.tier === "ultra").length, 5);
+});
+
+test("theme download gating enforces Free / Pro / Ultra hierarchy", () => {
+  assert.equal(planAllowsTheme("free", "free"), true);
+  assert.equal(planAllowsTheme("free", "pro"), false);
+  assert.equal(planAllowsTheme("pro", "pro"), true);
+  assert.equal(planAllowsTheme("pro", "ultra"), false);
+  assert.equal(planAllowsTheme("ultra", "ultra"), true);
+
+  const pack = buildSignedThemeManifest(WEB_THEMES[0]);
+  assert.equal(pack.schemaVersion, 1);
+  assert.equal(pack.appMinVersion, "2.4.2");
+  assert.equal(pack.id, "obsidian-core");
+});

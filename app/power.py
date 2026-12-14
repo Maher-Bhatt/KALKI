@@ -86,14 +86,22 @@ def sleep() -> Result:
     if os.name != "nt":
         return False, "That only works on Windows."
     try:
-        suspend = ctypes.windll.powrprof.SetSuspendState
+        powrprof = ctypes.windll.powrprof
+        is_allowed = getattr(powrprof, "IsPwrSuspendAllowed", None)
+        if callable(is_allowed) and not bool(is_allowed()):
+            return False, "Windows power policy reports sleep is disabled on this PC."
+        suspend = powrprof.SetSuspendState
     except Exception as exc:
         return False, f"Sleep isn't available on this PC: {exc}"
 
     def _go() -> None:
+        import logging
         import time
         time.sleep(1.5)  # let the spoken reply finish
-        suspend(False, False, False)
+        ok = bool(suspend(False, False, False))
+        if not ok:
+            code = ctypes.GetLastError()
+            logging.getLogger("kalki.power").warning("SetSuspendState returned 0 (winerr=%s)", code)
 
     threading.Thread(target=_go, name="kalki-sleep", daemon=True).start()
     return True, "Going to sleep."

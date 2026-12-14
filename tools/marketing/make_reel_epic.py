@@ -510,7 +510,7 @@ window.render = (t) => {
   const sku = P_(t, 27.15, 0.3) * (1 - P_(t, 27.8, 0.2));
   $('skull').style.opacity = clamp(sku * 3); $('skull').style.transform = `scale(${2 - oE(sku)}) rotate(${10 - 20 * (1 - sku)}deg)`;
   // promises
-  const lines = [[28.3, 'Free.'], [28.8, 'Open source.'], [29.3, 'Private by design.'], [29.8, 'Built for Windows.']];
+  const lines = [[28.3, 'Free.'], [28.8, 'Source-available.'], [29.3, 'Offline PC commands.'], [29.8, 'Built for Windows.']];
   $('tG').innerHTML = lines.map(([a, s]) => { const q = oE(P_(t, a, 0.4)); return `<div style="opacity:${q};transform:translateY(${(1 - q) * 30}px);filter:blur(${(1 - q) * 10}px)">${s}</div>`; }).join('');
   $('tG').style.opacity = (t >= 28.2 ? 1 : 0) * (1 - P_(t, 30.4, 0.35));
   // logo

@@ -46,7 +46,7 @@ def log(msg: str) -> None:
     try:
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(f"[{datetime.now().isoformat(timespec='seconds')}] {msg}\n")
-    except Exception:
+    except OSError:
         pass
 
 
@@ -252,13 +252,13 @@ def main() -> None:
                 listener_proc = spawn("listener.py")
     except KeyboardInterrupt:
         # Graceful shutdown on Ctrl+C (if run manually in a console)
-        try: 
+        try:
             server_proc.terminate()
-        except Exception: 
+        except OSError:
             pass
-        try: 
+        try:
             listener_proc.terminate()
-        except Exception: 
+        except OSError:
             pass
         log("launcher stopping (KeyboardInterrupt)")
 

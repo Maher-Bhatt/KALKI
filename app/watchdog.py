@@ -34,8 +34,9 @@ def _save(sites):
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, WATCHLIST_PATH)
-    except Exception:
-        pass
+    except OSError as exc:
+        import logging
+        logging.getLogger(__name__).warning("watchdog watchlist save failed: %s", exc)
 
 
 from urllib.parse import urlsplit

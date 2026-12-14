@@ -185,8 +185,8 @@ def crack_hash_dict(target, wordlist_path=None, algos=None, limit=2_000_000):
                     if hash_text(word, algo) == target:
                         return {"password": word, "algo": algo,
                                 "tried": tried, "wordlist": wordlist_path}
-                except Exception:
-                    pass
+                except ValueError:
+                    continue
     return {"result": "not found", "tried": tried, "wordlist": wordlist_path}
 
 
@@ -267,9 +267,113 @@ COMMON_PORTS = (
 )
 
 
+def _extract_scan_host(target: str) -> str:
+    """Extract normalized lowercase hostname/IP from a URL or host[:port] string."""
+    raw = str(target or "").strip()
+    if not raw:
+        return ""
+    if "://" in raw:
+        host = urllib.parse.urlparse(raw).hostname or ""
+    else:
+        host = raw.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+        if host.startswith("[") and "]" in host:
+            host = host[1:host.index("]")]
+        elif ":" in host and host.count(":") == 1:
+            host = host.split(":", 1)[0]
+    return host.strip().lower().rstrip(".")
+
+
+def is_loopback_host(host: str) -> bool:
+    """True when host resolves syntactically to loopback/localhost."""
+    h = _extract_scan_host(host)
+    if not h:
+        return False
+    if h in ("localhost", "::1") or h.endswith(".localhost"):
+        return True
+    try:
+        import ipaddress
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+def verify_dns_txt_ownership(host: str, token: str = "") -> bool:
+    """Verify domain ownership via `_kalki-verify.<host>` DNS TXT record matching token."""
+    tok = str(token or "").strip()
+    h = _extract_scan_host(host)
+    if not tok or not h or is_loopback_host(h):
+        return False
+    expected = f"kalki-verify={tok}"
+    try:
+        proc = subprocess.run(
+            ["nslookup", "-type=TXT", f"_kalki-verify.{h}"],
+            capture_output=True, text=True, timeout=4, shell=False,
+        )
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        return expected in out
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _get_config_mod():
+    import sys as _sys
+    mod = _sys.modules.get("config")
+    if mod is not None:
+        return mod
+    try:
+        return __import__("config")
+    except ImportError:
+        return None
+
+
+def authorize_scan_target(target: str, *, allow_loopback: bool = True) -> Tuple[bool, str]:
+    """Fail-closed gate for active external scans/probes.
+
+    Loopback targets are allowed locally when `allow_loopback=True`. Link-local /
+    metadata / multicast IPs are always blocked. Any external target requires
+    explicit Security Labs opt-in (`SECURITY_LABS_ENABLED=True`) AND either
+    membership in `VERIFIED_SCAN_DOMAINS` or DNS TXT ownership proof.
+    """
+    host = _extract_scan_host(target)
+    if not host:
+        return False, "A valid scan target hostname or IP is required."
+    try:
+        import ipaddress
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
+            return False, f"Restricted non-routable IP target '{host}' is blocked."
+    except ValueError:
+        pass
+    if allow_loopback and is_loopback_host(host):
+        return True, ""
+    cfg_mod = _get_config_mod()
+    if not bool(getattr(cfg_mod, "SECURITY_LABS_ENABLED", False)):
+        return False, (
+            f"External scanning of '{host}' is disabled. Enable Security Labs "
+            f"(SECURITY_LABS_ENABLED) and verify domain ownership before scanning external targets."
+        )
+    verified = [
+        str(d).strip().lower().rstrip(".")
+        for d in (getattr(cfg_mod, "VERIFIED_SCAN_DOMAINS", None) or [])
+        if str(d).strip()
+    ]
+    for pat in verified:
+        if host == pat:
+            return True, ""
+        if pat.startswith("*.") and (host == pat[2:] or host.endswith("." + pat[2:])):
+            return True, ""
+    txt_token = str(getattr(cfg_mod, "VERIFIED_SCAN_TXT_TOKEN", "") or "").strip()
+    if txt_token and verify_dns_txt_ownership(host, txt_token):
+        return True, ""
+    return False, (
+        f"Target '{host}' is not in VERIFIED_SCAN_DOMAINS and lacks DNS TXT "
+        f"ownership verification (_kalki-verify.{host})."
+    )
+
+
 def port_scan(host: str, ports: Optional[List[int]] = None, timeout: float = 0.5) -> List[int]:
     """
-    Perform a quick TCP connect scan on the given host.
+    Perform a quick TCP connect scan on an authorized host.
     
     Args:
         host (str): The target hostname or IP address.
@@ -277,8 +381,13 @@ def port_scan(host: str, ports: Optional[List[int]] = None, timeout: float = 0.5
         timeout (float): The connection timeout in seconds.
         
     Returns:
-        List[int]: A list of open ports found on the target.
+        List[int]: A list of open ports found on the target (empty if blocked).
     """
+    allowed, reason = authorize_scan_target(host)
+    if not allowed:
+        import logging
+        logging.getLogger(__name__).warning("Blocked port_scan: %s", reason)
+        return []
     if ports is None:
         ports = COMMON_PORTS
     open_ports = []
@@ -288,14 +397,17 @@ def port_scan(host: str, ports: Optional[List[int]] = None, timeout: float = 0.5
         try:
             if s.connect_ex((host, p)) == 0:
                 open_ports.append(p)
-        except Exception:
+        except (OSError, ValueError):
             pass
         finally:
             s.close()
     return open_ports
 
 def advanced_port_scan(host, ports=None, timeout=1.0):
-    """Multithreaded TCP connect scan with banner grabbing."""
+    """Multithreaded TCP connect scan with banner grabbing (authorized targets only)."""
+    allowed, reason = authorize_scan_target(host)
+    if not allowed:
+        return {"error": reason, "blocked": "unverified_target"}
     import threading
     if ports is None:
         ports = COMMON_PORTS
@@ -311,11 +423,11 @@ def advanced_port_scan(host, ports=None, timeout=1.0):
                 try:
                     s.sendall(b"HEAD / HTTP/1.0\r\n\r\n")
                     banner = s.recv(1024).decode(errors="ignore").strip()
-                except Exception:
-                    pass
+                except (OSError, UnicodeDecodeError):
+                    banner = ""
                 with lock:
                     results[p] = {"state": "open", "banner": banner[:100]}
-        except Exception:
+        except (OSError, ValueError):
             pass
         finally:
             s.close()
@@ -375,8 +487,8 @@ def tls_certificate_summary(host: str, port: int = 443, timeout: int = 5) -> Dic
             try:
                 exp = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z")
                 expires_in_days = (exp - datetime.utcnow()).days
-            except Exception:
-                pass
+            except ValueError:
+                expires_in_days = None
         san = []
         for typ, value in cert.get("subjectAltName", []):
             if typ.lower() == "dns":
@@ -617,6 +729,9 @@ def attack_surface_brief(target: str, include_subdomains: bool = False, ports: O
     url, host = _clean_target(target)
     if not host:
         return {"error": "target required"}
+    allowed, reason = authorize_scan_target(host)
+    if not allowed:
+        return {"target": target, "host": host, "error": reason, "blocked": "unverified_target"}
     if ports is None:
         ports = COMMON_PORTS
     else:
@@ -1058,10 +1173,13 @@ def recent_critical_cves(limit: int = 5) -> List[Dict[str, Any]]:
 # SUBDOMAIN ENUMERATION (Certificate Transparency via crt.sh)
 # ─────────────────────────────────────────────────────────────
 def subdomain_enum(domain: str, limit: int = 30) -> Dict[str, Any]:
-    """Enumerate subdomains for a domain using Certificate Transparency logs."""
+    """Enumerate subdomains for a verified domain using Certificate Transparency logs."""
     domain = (domain or "").strip().lower().rstrip(".")
     if not domain:
         return {"error": "domain required"}
+    allowed, reason = authorize_scan_target(domain, allow_loopback=False)
+    if not allowed:
+        return {"domain": domain, "error": reason, "blocked": "unverified_target", "subdomains": []}
     url = f"https://crt.sh/?q=%25.{urllib.parse.quote(domain)}&output=json"
     try:
         req = urllib.request.Request(url, headers={

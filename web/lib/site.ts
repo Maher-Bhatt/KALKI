@@ -11,7 +11,7 @@ export const SITE = {
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
     "Hold-to-talk AI assistant for Windows 10 & 11: top-screen music notch, 9-language voice control, desktop pets, live scenes & Shield security. Free.",
-  version: "2.4.1",
+  version: "2.4.2",
   downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
   storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "https://apps.microsoft.com/detail/9P6HJPQZBGFQ").trim(),
@@ -39,6 +39,7 @@ export const SOCIAL_LINKS: readonly { key: SocialKey; label: string; href: strin
 
 export const NAV = [
   { href: "/features", label: "Features" },
+  { href: "/marketplace", label: "Marketplace" },
   { href: "/pricing", label: "Pricing" },
   { href: "/docs", label: "Docs" },
   { href: "/support", label: "Support" },
@@ -53,6 +54,8 @@ export const FOOTER = [
       { href: "/windows-notch", label: "Windows Notch" },
       { href: "/hindi-voice-assistant", label: "Hindi & Hinglish" },
       { href: "/desktop-pets", label: "Desktop Pets" },
+      { href: "/themes", label: "Themes" },
+      { href: "/marketplace", label: "Marketplace" },
       { href: "/pricing", label: "Pricing" },
       { href: "/download", label: "Download" },
       ...(SITE.storeUrl ? [{ href: SITE.storeUrl, label: "Microsoft Store" }] : []),
@@ -93,7 +96,7 @@ export const FOOTER = [
 export const PUBLIC_PAGES = [
   "/", "/hi", "/es", "/de", "/fr", "/ja", "/nl",
   "/features", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
-  "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
+  "/themes", "/marketplace", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",
 ] as const;
 
@@ -132,9 +135,9 @@ export const PETS: readonly { id: string; name: string; plan: SitePlan; pose: st
 
 /** What each plan unlocks in the app's look and company (`desktop/src/shared/theme.ts`, `pets.ts`). */
 export const PLAN_LOOKS: Record<SitePlan, { palettes: number; scenes: number; pets: number }> = {
-  free: { palettes: 3, scenes: 1, pets: 1 },
-  pro: { palettes: 8, scenes: 5, pets: 3 },
-  ultra: { palettes: 13, scenes: 12, pets: 6 },
+  free: { palettes: 5, scenes: 1, pets: 1 },
+  pro: { palettes: 10, scenes: 5, pets: 3 },
+  ultra: { palettes: 15, scenes: 12, pets: 6 },
 };
 
 /** The display price of each plan, as the app's Plan page shows it (`PlanPage.tsx`). */

@@ -8,7 +8,7 @@ import os
 import json
 from runtime_paths import prepare_runtime
 
-CURRENT_VERSION = "v2.4.1"
+CURRENT_VERSION = "v2.4.2"
 
 # ── INTERNAL PATHS (do not change) ───────────────────────────
 # Where the Setup Wizard and hardware auto-detect persist their own data.
@@ -34,13 +34,12 @@ OWNER_STATE   = "YourState"
 OWNER_COUNTRY = "YourCountry"
 AUTO_IP_LOCATION = False  # Explicit opt-in only; never sends IP to 3rd party by default
 
-# ── VOICE (edge-tts) ────────────────────────────────────────
-# Edge neural TTS is the primary humanized voice path in the desktop build so
-# every connected user hears the same natural expressive voice across devices.
+# ── VOICE ──────────────────────────────────────────────────
+# Piper uses locally installed voice packs. Windows SAPI is the default fallback.
 TTS_PROVIDER = "edge"
 TTS_PIPER_MODEL_DIR = ""
 TTS_GROQ_TIMEOUT_SEC = 3
-# Signature expressive neural voice used across Free (Pro unlocks more later).
+# Default voice preference for hosted speech.
 TTS_VOICE  = "en-US-AndrewNeural"
 TTS_SAPI_VOICE = "david"
 TTS_EMOTIONS = True
@@ -64,13 +63,16 @@ MAX_HISTORY = 20
 REQUIRE_DANGEROUS_CONFIRMATION = True
 # Direct host execution is disabled by default; use an isolated runner instead.
 ALLOW_HOST_CODE_EXECUTION = False
+SECURITY_LABS_ENABLED = False
+VERIFIED_SCAN_DOMAINS = []
+VERIFIED_SCAN_TXT_TOKEN = ""
 LOG_TRANSCRIPTS = False
 
 # Personality seasoning. Keep these low so KALKI feels personal, not noisy.
 PERSONALITY_SPICE = False
 ROAST_MODE = False  # Opt-in humorous roast mode; never locks workstation
 WELCOME_BACK_GREETING = False  # A "welcome back" line (a roast in Savage mode) when you reopen the window
-PERSONA = ""  # buddy, savage or calm. Empty: Savage if ROAST_MODE, otherwise Buddy
+PERSONA = "buddy"  # buddy or calm for new setups
 HUMOR_LEVEL = 1  # 0 none, 1 light, 2 high
 REPLY_LENGTH = "normal"  # short, normal or detailed
 BEHAVIOR_NOTES = ""  # Your own notes on how KALKI should behave, up to 800 characters
@@ -176,7 +178,7 @@ CPU_ALERTS_ENABLED = False
 SCREENSAVER_ENABLED = True
 SCREENSAVER_IDLE_MINS = 5
 TELEMETRY_ENABLED = False
-SCREEN_TIME_ENABLED = False
+SCREEN_TIME_ENABLED = True
 MUSIC_HISTORY_ENABLED = True
 NOTIFY_EMAIL_SOUND = True
 NOTIFY_EMAIL_SPEAK = True
@@ -198,7 +200,8 @@ try:
         "LATITUDE", "LONGITUDE", "AUTO_IP_LOCATION",
         "TTS_PROVIDER", "TTS_PIPER_MODEL_DIR", "TTS_VOICE", "TTS_RATE", "TTS_PITCH", "TTS_VOLUME", "TTS_OUTPUT_DEVICE",
         "PORT", "BROWSER", "DEFAULT_MODEL", "GROQ_MODEL", "OLLAMA_URL", "MAX_HISTORY",
-        "REQUIRE_DANGEROUS_CONFIRMATION", "ALLOW_HOST_CODE_EXECUTION", "LOG_TRANSCRIPTS",
+        "REQUIRE_DANGEROUS_CONFIRMATION", "ALLOW_HOST_CODE_EXECUTION", "SECURITY_LABS_ENABLED",
+        "VERIFIED_SCAN_DOMAINS", "VERIFIED_SCAN_TXT_TOKEN", "LOG_TRANSCRIPTS",
         "PERSONALITY_SPICE", "SPICY_REPLY_CHANCE", "JOKE_OFFERS_ENABLED", "JOKE_OFFER_CHANCE",
         "JOKE_MIN_INTERVAL_MINUTES", "ROAST_MODE", "PERSONA", "HUMOR_LEVEL", "REPLY_LENGTH", "BEHAVIOR_NOTES",
         "THEME_PRESET", "THEME_MODE", "THEME_PRIMARY", "THEME_PEACOCK", "THEME_INDIGO",
@@ -214,7 +217,7 @@ try:
         "NOTIFY_WATCHDOG_SOUND", "NOTIFY_WATCHDOG_SPEAK",
         "GITHUB_TOKEN", "SHODAN_API_KEY", "SUPPORT_URL", "CPU_ALERTS_ENABLED",
         "SCREENSAVER_ENABLED", "SCREENSAVER_IDLE_MINS", "TELEMETRY_ENABLED",
-        "SCREEN_TIME_ENABLED", "MUSIC_HISTORY_ENABLED",
+        "SCREEN_TIME_ENABLED", "SCREEN_TIME_EXCLUDED", "SCREEN_TIME_RETENTION_DAYS", "MUSIC_HISTORY_ENABLED",
         "FOCUS_DND_ENABLED", "FOCUS_DISTRACTION_APPS", "FOCUS_POMODORO_WORK_MINS", "FOCUS_POMODORO_BREAK_MINS",
         "ENABLE_DESKTOP_PET", "PET_SPECIES", "PET_NAME"
     }
@@ -235,10 +238,12 @@ try:
         for _k, _v in api_vault.list_secrets().items():
             if _k in ALLOWED_CONFIG_KEYS and not _k.startswith("_"):
                 globals()[_k] = _v
-    except Exception as _vault_err:
-        pass
-except Exception as _e:
-    pass
+    except (ImportError, OSError, ValueError) as _vault_err:
+        import logging
+        logging.getLogger(__name__).debug("Vault load skipped: %s", _vault_err)
+except (OSError, ValueError, RuntimeError) as _e:
+    import logging
+    logging.getLogger(__name__).debug("User config load skipped: %s", _e)
 
 # Desktop Companion Floating Overlay (False by default for clean single-window taskbar)
 ENABLE_DESKTOP_PET = False

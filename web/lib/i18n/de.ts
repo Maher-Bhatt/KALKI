@@ -172,9 +172,9 @@ export const DE_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "in Indien / Monat",
     comparePlans: "Tarife vergleichen",
     planLines: {
-      free: ["40 KI-Nachrichten · 20 Sprachzüge/Tag", "Bolt, Campfire Night & 3 Paletten"],
-      pro: ["400 KI-Nachrichten · 200 Sprachzüge/Tag", "3 Pets, 5 Szenen & alle Stimmen"],
-      ultra: ["1.500 KI-Nachrichten · 800 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 13 Paletten"],
+      free: ["30 KI-Nachrichten · 15 Sprachzüge/Tag", "Bolt, Campfire Night & 3 Paletten"],
+      pro: ["250 KI-Nachrichten · 100 Sprachzüge/Tag", "3 Pets, 5 Szenen & gehostete englische Stimme"],
+      ultra: ["800 KI-Nachrichten · 350 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 13 Paletten"],
     },
   },
 
@@ -183,7 +183,7 @@ export const DE_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "Ist KALKI kostenlos?",
-      a: "Ja. App, Notch, Bolt, die Campfire-Szene, Offline-Sprachbefehle und alle lokalen Werkzeuge sind kostenlos – inklusive 40 KI-Nachrichten und 20 Sprachzügen pro Tag. Pro und Ultra erweitern Limits, Pets und Szenen.",
+      a: "Ja. App, Notch, Bolt, die Campfire-Szene, Offline-Sprachbefehle und alle lokalen Werkzeuge sind kostenlos – inklusive 30 KI-Nachrichten und 15 Sprachzügen pro Tag. Pro und Ultra erweitern Limits, Pets und Szenen.",
     },
     {
       q: "Auf welchen Windows-Versionen läuft es?",

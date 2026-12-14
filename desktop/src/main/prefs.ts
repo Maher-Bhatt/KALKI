@@ -2,8 +2,9 @@
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPalette, isScene, isThemeMode, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
+import { isPalette, isScene, isThemeMode, normalizeThemeId, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
 import { cleanPets, type PetProfile } from '../shared/pets'
+import { UiohookKey } from './uiohookKeys'
 
 
 export interface TalkKey {
@@ -26,6 +27,9 @@ export interface NotchShortcut {
 export interface Prefs {
   onboarded: boolean
   talkKey: TalkKey | null
+  usageTelemetry: boolean
+  usageTelemetryMarks: Record<string, string>
+  labsEnabled: boolean
   petVisible: boolean
   /** The pet is curled up in the notch instead of on the desktop. */
   petDocked: boolean
@@ -57,8 +61,10 @@ export interface Prefs {
   screenGuidePointer: boolean
   /** dark, light, or follow Windows. */
   theme: ThemeMode
-  /** Dark-surface palette id ('' = default). Pro/Ultra only; gated in index.ts. */
+  /** Built-in theme/palette id (or legacy alias). */
   palette: PaletteId
+  /** Optional synced/imported .kalkitheme.json pack id stored in userData/themes/. */
+  customThemeId: string
   /** Illustrated backdrop ('' = none). Pro/Ultra only; gated in index.ts. */
   scene: SceneId
   lowEndMode: boolean
@@ -96,7 +102,10 @@ export interface Prefs {
 
 const DEFAULTS: Prefs = {
   onboarded: false,
-  talkKey: null,
+  talkKey: { kind: 'key', code: UiohookKey.AltRight, label: 'Right Alt' },
+  usageTelemetry: false,
+  usageTelemetryMarks: {},
+  labsEnabled: true,
   petVisible: true,
   petDocked: false,
   petPosition: null,
@@ -129,6 +138,7 @@ const DEFAULTS: Prefs = {
   screenGuidePointer: true,
   theme: 'dark',
   palette: '',
+  customThemeId: '',
   scene: '',
   lowEndMode: false,
   disableGpu: false,
@@ -161,6 +171,7 @@ function valid(value: unknown): Partial<Prefs> {
   const v = value as Record<string, unknown>
   const out: Partial<Prefs> = {}
   if (typeof v.onboarded === 'boolean') out.onboarded = v.onboarded
+  if (typeof v.labsEnabled === 'boolean') out.labsEnabled = v.labsEnabled
   if (typeof v.petVisible === 'boolean') out.petVisible = v.petVisible
   if (typeof v.petDocked === 'boolean') out.petDocked = v.petDocked
   if (typeof v.launchAtLogin === 'boolean') out.launchAtLogin = v.launchAtLogin
@@ -212,11 +223,25 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
   if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
   if (isThemeMode(v.theme)) out.theme = v.theme
-  if (isPalette(v.palette)) out.palette = v.palette
+  if (isPalette(v.palette)) out.palette = normalizeThemeId(v.palette) || ''
+  if (typeof v.customThemeId === 'string' && (v.customThemeId === '' || /^[a-z0-9][a-z0-9-]{1,40}$/.test(v.customThemeId))) {
+    out.customThemeId = v.customThemeId
+  }
   if (isScene(v.scene)) out.scene = v.scene
   if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
   if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu
   if (typeof v.crashReporting === 'boolean') out.crashReporting = v.crashReporting
+  if (typeof v.usageTelemetry === 'boolean') out.usageTelemetry = v.usageTelemetry
+  if (v.usageTelemetryMarks && typeof v.usageTelemetryMarks === 'object') {
+    const marks = v.usageTelemetryMarks as Record<string, unknown>
+    out.usageTelemetryMarks = {}
+    for (const event of ['app_installed', 'first_launch', 'talk_key_set', 'first_command_success', 'first_cloud_answer']) {
+      if (marks[event] === 'recorded') out.usageTelemetryMarks[event] = 'recorded'
+    }
+    if (typeof marks.daily_active === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(marks.daily_active)) {
+      out.usageTelemetryMarks.daily_active = marks.daily_active
+    }
+  }
   if (typeof v.rageLockEnabled === 'boolean') out.rageLockEnabled = v.rageLockEnabled
   if (v.rageLockConsentAt === null) out.rageLockConsentAt = null
   else if (typeof v.rageLockConsentAt === 'number' && Number.isFinite(v.rageLockConsentAt)) {

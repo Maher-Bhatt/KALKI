@@ -38,6 +38,12 @@ export interface TrustCopy {
     note: string;
     rows: readonly { feature: string; kalki: string; copilot: string; generic: string }[];
   };
+  pricingPerks: {
+    trialBadge: string;
+    trialText: string;
+    foundersBadge: string;
+    foundersText: string;
+  };
 }
 
 export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
@@ -111,7 +117,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
           generic: "No",
         },
         {
-          feature: "Local-first PC control",
+          feature: "Offline PC commands",
           kalki: "Local commands + Activities audit log",
           copilot: "Cloud account workflow",
           generic: "Varies by provider",
@@ -129,6 +135,12 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
           generic: "$0–$20/mo",
         },
       ],
+    },
+    pricingPerks: {
+      trialBadge: "3-Day Ultra Trial",
+      trialText: "Every new account starts with 3 full days of KALKI Ultra unlocked free — no card required.",
+      foundersBadge: "Founders Circle · First 100 Paid Users",
+      foundersText: "The first 100 paid subscribers unlock a private 1-on-1 online meet with founder Maher Bhatt.",
     },
   },
   hi: {
@@ -220,6 +232,12 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
         },
       ],
     },
+    pricingPerks: {
+      trialBadge: "3-दिन का Ultra ट्रायल",
+      trialText: "हर नए अकाउंट को शुरू से ही 3 दिनों के लिए पूरा KALKI Ultra मुफ़्त मिलता है — बिना किसी कार्ड के।",
+      foundersBadge: "Founders Circle · पहले 100 पेड यूज़र्स",
+      foundersText: "पहले 100 पेड सब्सक्राइबर्स को संस्थापक Maher Bhatt के साथ 1-on-1 ऑनलाइन मीट का विशेष अवसर मिलता है।",
+    },
   },
   es: {
     proofStrip: {
@@ -309,6 +327,12 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
           generic: "$0–$20/mes",
         },
       ],
+    },
+    pricingPerks: {
+      trialBadge: "Prueba Ultra de 3 días",
+      trialText: "Cada cuenta nueva comienza con 3 días completos de KALKI Ultra gratis, sin tarjeta.",
+      foundersBadge: "Founders Circle · Primeros 100 miembros de pago",
+      foundersText: "Los primeros 100 suscriptores de pago obtienen una reunión online 1 a 1 con el fundador Maher Bhatt.",
     },
   },
   de: {
@@ -400,6 +424,12 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
         },
       ],
     },
+    pricingPerks: {
+      trialBadge: "3 Tage Ultra-Testphase",
+      trialText: "Jedes neue Konto startet automatisch mit 3 vollen Tagen KALKI Ultra kostenlos — ohne Karte.",
+      foundersBadge: "Founders Circle · Erste 100 zahlende Nutzer",
+      foundersText: "Die ersten 100 zahlenden Mitglieder erhalten ein persönliches 1-zu-1 Online-Meet mit Gründer Maher Bhatt.",
+    },
   },
   fr: {
     proofStrip: {
@@ -489,6 +519,12 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
           generic: "$0–$20/mois",
         },
       ],
+    },
+    pricingPerks: {
+      trialBadge: "Essai Ultra de 3 jours",
+      trialText: "Chaque nouveau compte démarre avec 3 jours complets de KALKI Ultra offerts — sans carte requise.",
+      foundersBadge: "Founders Circle · 100 premiers abonnés",
+      foundersText: "Les 100 premiers abonnés payants débloquent une rencontre en ligne 1-à-1 avec le fondateur Maher Bhatt.",
     },
   },
   ja: {
@@ -580,6 +616,12 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
         },
       ],
     },
+    pricingPerks: {
+      trialBadge: "3日間の Ultra トライアル",
+      trialText: "すべての新規アカウントは、クレジットカード不要で3日間の KALKI Ultra フル体験から始まります。",
+      foundersBadge: "Founders Circle · 先着100名の有料メンバー",
+      foundersText: "先着100名の有料プラン登録者には、創業者 Maher Bhatt との1対1オンライン面談が開放されます。",
+    },
   },
   nl: {
     proofStrip: {
@@ -669,6 +711,12 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
           generic: "$0–$20/mnd",
         },
       ],
+    },
+    pricingPerks: {
+      trialBadge: "3 dagen Ultra-proefperiode",
+      trialText: "Elk nieuw account begint automatisch met 3 volle dagen KALKI Ultra gratis — zonder betaalkaart.",
+      foundersBadge: "Founders Circle · Eerste 100 betalende leden",
+      foundersText: "De eerste 100 betalende abonnees krijgen een persoonlijk 1-op-1 online gesprek met oprichter Maher Bhatt.",
     },
   },
 };

@@ -343,8 +343,9 @@ def inspect(url: str, *, fetch=_http_get, fetch_json=None, sb_key: str = "", now
     final, chain, body = url, [url], ""
     try:
         final, chain, body = follow(url, fetch)
-    except Exception:
-        pass
+    except (OSError, urllib.error.URLError, ValueError) as exc:
+        import logging
+        logging.getLogger(__name__).debug("link_intel follow skipped for %s: %s", url, exc)
     if final != url:
         moved = registrable((urllib.parse.urlparse(final).hostname or "")) != registrable((urllib.parse.urlparse(url).hostname or ""))
         if moved:

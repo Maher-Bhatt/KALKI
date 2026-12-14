@@ -7,6 +7,7 @@ state/animations over WS events, active-window + screen intelligence, and focus 
 
 import ctypes
 import json
+import logging
 import os
 import re
 import threading
@@ -21,6 +22,7 @@ import safe_json
 import vision
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_log = logging.getLogger(__name__)
 
 
 def _writable_data_dir() -> str:
@@ -348,8 +350,8 @@ def _record_taste_safe(track: Dict[str, Any], event_type: str, played_sec: float
             genre=str(track.get("genre") or ""),
             video_id=str(track.get("videoId") or ""),
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.debug("record_track_play skipped: %s", exc)
 
 
 def resolve_builtin_track(query: str) -> Dict[str, Any]:
@@ -362,8 +364,8 @@ def resolve_builtin_track(query: str) -> Dict[str, Any]:
             recs = music_taste.recommend_tracks(mood="", limit=1)
             if recs:
                 return _normalize_queue_item(recs[0])
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("music_taste recommendation skipped: %s", exc)
 
     # 2. Check custom/imported user playlists for explicit title/track match
     if q not in _GENERIC_MUSIC_QUERIES:
@@ -429,8 +431,8 @@ def resolve_builtin_track(query: str) -> Dict[str, Any]:
         offline_fb = music_library.find_matching_offline_track(query)
         if offline_fb:
             return _normalize_queue_item(offline_fb)
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.debug("offline track match skipped: %s", exc)
 
     return _normalize_queue_item(BUILTIN_STATIONS[0])
 
@@ -446,8 +448,8 @@ def _station_queue() -> List[Dict[str, Any]]:
             if key and key not in seen:
                 seen.add(key)
                 items.append(norm)
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.debug("offline station enumeration skipped: %s", exc)
     for st in BUILTIN_STATIONS:
         norm = _normalize_queue_item(st)
         key = norm["trackId"] or norm["videoId"]
@@ -888,8 +890,8 @@ def is_quiet_now() -> bool:
         import focus
         if focus.is_active():
             return True
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.debug("focus.is_active check skipped: %s", exc)
     if getattr(config, "QUIET_ON_FULLSCREEN", True) and is_windows_fullscreen_busy():
         return True
     if getattr(config, "CINEMA_QUIET_ENABLED", True):
@@ -902,8 +904,8 @@ def is_quiet_now() -> bool:
                 and cached.get("confidence") in ("high", "medium")
             ):
                 return True
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("media cinema quiet check skipped: %s", exc)
     return False
 
 
@@ -948,8 +950,8 @@ def resolve_audio_stream_info(video_id: str = "", track_id: str = "") -> Optiona
                     "offline": True,
                     "trackId": tid,
                 }
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("local track lookup failed for %s: %s", tid, exc)
     if tid.startswith("radio:"):
         slug = tid.split(":", 1)[1].lower()
         for fb in BUILTIN_AUDIO_FALLBACKS:
@@ -1004,8 +1006,8 @@ def resolve_audio_stream_info(video_id: str = "", track_id: str = "") -> Optiona
                 "offline": True,
                 "trackId": local_fb["trackId"],
             }
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.debug("offline audio fallback failed for %s: %s", vid, exc)
 
     return _pick_radio_fallback(vid)
 
