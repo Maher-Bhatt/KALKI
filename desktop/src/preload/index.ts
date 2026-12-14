@@ -165,10 +165,12 @@ const kalki = {
     list: () => ipcRenderer.invoke('kalki:themes:list'),
     installFromSite: (id: string) => ipcRenderer.invoke('kalki:themes:installFromSite', id),
     importFile: () => ipcRenderer.invoke('kalki:themes:importFile'),
+    importWallpaper: () => ipcRenderer.invoke('kalki:themes:importWallpaper'),
     remove: (id: string) => ipcRenderer.invoke('kalki:themes:remove', id),
     onChanged: (fn: Listener<unknown[]>) => subscribe('kalki:themes:changed', fn),
   },
   marketplace: {
+    catalog: () => ipcRenderer.invoke('kalki:marketplace:catalog'),
     owned: () => ipcRenderer.invoke('kalki:marketplace:owned'),
     sync: () => ipcRenderer.invoke('kalki:marketplace:sync'),
     installFromSite: (packId: string) => ipcRenderer.invoke('kalki:marketplace:installFromSite', packId),
@@ -177,6 +179,9 @@ const kalki = {
     summary: () => ipcRenderer.invoke('kalki:bugs:summary'),
     submit: (payload: unknown) => ipcRenderer.invoke('kalki:bugs:submit', payload),
     captureScreen: () => ipcRenderer.invoke('kalki:bugs:captureScreen'),
+  },
+  dialog: {
+    pickFile: () => ipcRenderer.invoke('kalki:dialog:pickFile'),
   },
 }
 

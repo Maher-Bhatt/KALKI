@@ -42,7 +42,7 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
     title: "Look and company",
     rows: [
       { label: "Desktop pets you can keep", free: `${PLAN_LOOKS.free.pets} (Bolt)`, pro: `${PLAN_LOOKS.pro.pets} (+ Cat, Dog)`, ultra: `${PLAN_LOOKS.ultra.pets} (+ Fox, Bunny, Panda)` },
-      { label: "Dark palettes", free: String(PLAN_LOOKS.free.palettes), pro: String(PLAN_LOOKS.pro.palettes), ultra: String(PLAN_LOOKS.ultra.palettes) },
+      { label: "Colour palettes", free: String(PLAN_LOOKS.free.palettes), pro: String(PLAN_LOOKS.pro.palettes), ultra: String(PLAN_LOOKS.ultra.palettes) },
       { label: <>Live scenes <span className="block text-[12.5px] text-neutral-400">Free: {sceneNames("free")}. Pro adds {sceneNames("pro")}.</span></>, free: String(PLAN_LOOKS.free.scenes), pro: String(PLAN_LOOKS.pro.scenes), ultra: `All ${PLAN_LOOKS.ultra.scenes}` },
       { label: "A notch in your palette and scene", free: YES, pro: YES, ultra: YES },
     ],
@@ -81,7 +81,7 @@ export default function PricingPage() {
         center
         eyebrow="Pricing"
         title={<>Free on your PC. <span className="kl-gradient-text">More when you want it.</span></>}
-        intro="Every plan runs the whole app on your PC. Pro and Ultra raise how much cloud AI and voice you get each day, and add pets, palettes and live scenes."
+        intro="Every plan runs the whole app on your PC. Pro and Ultra raise how much cloud AI and voice you get each day, and add pets and live scenes."
       />
       <div className="mx-auto -mt-6 w-full max-w-5xl px-6">
         <Suspense fallback={<UpgradeClient extras={false} defaultPeriod="monthly" />}>

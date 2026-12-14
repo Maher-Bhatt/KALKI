@@ -37,7 +37,7 @@ export function SystemPage() {
   const ready = sidecar.phase === 'ready'
   const [restarting, setRestarting] = useState(false)
   const [tab, setTab] = useState<'workbench' | 'security'>('workbench')
-  const [secTab, setSecTab] = useState<'protection' | 'wifi' | 'watchdog' | 'vault'>('protection')
+  const [secTab, setSecTab] = useState<'protection' | 'cyber' | 'wifi' | 'watchdog' | 'vault'>('protection')
 
   // Workbench telemetry & controls state
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null)
@@ -483,9 +483,10 @@ export function SystemPage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {([
                   { id: 'protection', label: 'Shields & Defender', badge: quarantineCount + approvals.length },
+                  { id: 'cyber', label: 'Cyber Toolkit', badge: 0 },
                   { id: 'wifi', label: 'Wi-Fi Security', badge: 0 },
                   { id: 'watchdog', label: 'Sites & Links', badge: expiringSitesCount },
-                  { id: 'vault', label: 'Vault & Toolkit', badge: 0 },
+                  { id: 'vault', label: 'Personal Vault', badge: 0 },
                 ] as const).map((item) => (
                   <button
                     key={item.id}
@@ -547,19 +548,17 @@ export function SystemPage() {
               />
             )}
 
-            {secTab === 'vault' && (
-              <div className="space-y-4">
-                {/* 6A. DPAPI Personal Password Vault */}
-                <PersonalVaultPanel
-                  vaultEntries={vaultEntries}
-                  refreshOversightAndVault={refreshOversightAndVault}
-                  copiedKey={copiedKey}
-                  copyText={copyText}
-                />
+            {secTab === 'cyber' && (
+              <CyberToolkitPanel copiedKey={copiedKey} copyText={copyText} />
+            )}
 
-                {/* 6B. Compact Cyber & Network Toolkit */}
-                <CyberToolkitPanel copiedKey={copiedKey} copyText={copyText} />
-              </div>
+            {secTab === 'vault' && (
+              <PersonalVaultPanel
+                vaultEntries={vaultEntries}
+                refreshOversightAndVault={refreshOversightAndVault}
+                copiedKey={copiedKey}
+                copyText={copyText}
+              />
             )}
           </div>
         )}

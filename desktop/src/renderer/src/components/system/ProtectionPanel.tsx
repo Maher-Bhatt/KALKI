@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
-import { Check, Clipboard, FileSearch, Globe, Shield, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { Check, Clipboard, FileSearch, FolderOpen, Globe, RefreshCw, Shield, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import {
@@ -31,7 +31,9 @@ export function ProtectionPanel({
   onReload: () => void
 }) {
   const [shieldBusy, setShieldBusy] = useState<ShieldKey | null>(null)
-  const [shieldMsg, setShieldMsg] = useState('')
+  const [shieldMsg, setShieldMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [sweepingShields, setSweepingShields] = useState(false)
+  const [updatingDefs, setUpdatingDefs] = useState(false)
   const [scanResult, setScanResult] = useState('')
   const [scanning, setScanning] = useState(false)
   const [filePathInput, setFilePathInput] = useState('')
@@ -54,7 +56,7 @@ export function ProtectionPanel({
     const nextVal = !current
     play('tick')
     setShieldBusy(key)
-    setShieldMsg('')
+    setShieldMsg(null)
     setAvStatus((prev) => (prev ? { ...prev, shields: { ...(prev.shields ?? {}), [key]: nextVal } } : prev))
     const r = await kalki().post<{ ok?: boolean; shields?: Partial<Record<ShieldKey, boolean>>; error?: string }>(
       '/api/antivirus/settings',
@@ -62,10 +64,72 @@ export function ProtectionPanel({
     )
     setShieldBusy(null)
     if (!r.ok || r.data?.ok === false) {
-      setShieldMsg(r.data?.error || `Failed updating ${key}.`)
+      setShieldMsg({ ok: false, text: r.data?.error || `Failed updating ${key}.` })
     }
     const fresh = await kalki().get<AvStatus>('/api/antivirus/status')
     if (fresh.ok && fresh.data) setAvStatus(fresh.data)
+  }
+
+  const sweepShieldsNow = async () => {
+    if (sweepingShields) return
+    play('tick')
+    setSweepingShields(true)
+    setShieldMsg(null)
+    const r = await kalki().post<{
+      ok?: boolean
+      checked?: string[]
+      errors?: Record<string, string>
+      monitors?: AvStatus['monitors']
+      shield_events?: AvStatus['shield_events']
+      error?: string
+    }>('/api/antivirus/shields/sweep', {})
+    setSweepingShields(false)
+    if (!r.ok || r.data?.ok === false) {
+      setShieldMsg({ ok: false, text: r.data?.error || 'Could not sweep active shields.' })
+      return
+    }
+    const checked = r.data?.checked ?? []
+    const errCount = Object.keys(r.data?.errors ?? {}).length
+    setShieldMsg({
+      ok: errCount === 0,
+      text: checked.length
+        ? `Verified ${checked.length} active shield${checked.length === 1 ? '' : 's'}${errCount ? ` (${errCount} warning)` : ' — all healthy'}.`
+        : 'No enabled shields are active to sweep.',
+    })
+    setAvStatus((prev) => (
+      prev
+        ? {
+            ...prev,
+            ...(r.data?.monitors ? { monitors: r.data.monitors } : {}),
+            ...(r.data?.shield_events ? { shield_events: r.data.shield_events } : {}),
+          }
+        : prev
+    ))
+  }
+
+  const updateDefinitions = async () => {
+    if (updatingDefs || scanning) return
+    play('tick')
+    setUpdatingDefs(true)
+    setScanResult('Updating Microsoft Defender threat definitions…')
+    const r = await kalki().post<{ ok?: boolean; summary?: string; error?: string; defender?: AvStatus['defender'] }>(
+      '/api/antivirus/defender/update',
+      {},
+    )
+    setUpdatingDefs(false)
+    if (!r.ok || r.data?.ok === false) {
+      setScanResult(r.data?.error || 'Could not update Microsoft Defender signatures.')
+      return
+    }
+    setScanResult(r.data?.summary || 'Defender threat definitions updated.')
+    const fresh = await kalki().get<AvStatus>('/api/antivirus/status')
+    if (fresh.ok && fresh.data) setAvStatus(fresh.data)
+  }
+
+  const browseFile = async (onPick: (path: string) => void) => {
+    play('tick')
+    const chosen = await kalki().dialog?.pickFile().catch(() => null)
+    if (chosen) onPick(chosen)
   }
 
   const runScan = async (endpoint: '/api/antivirus/scan/quick' | '/api/antivirus/scan/processes', label: string) => {
@@ -186,7 +250,18 @@ export function ProtectionPanel({
             <Shield size={16} className="text-fil" />
             <span className="text-[14px] font-medium text-text">Real-Time Threat Shields</span>
           </div>
-          <span className="font-mono text-[11px] text-mut">{activeShieldsCount} of 4 enabled</span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-[11px] text-mut">{activeShieldsCount} of 4 enabled</span>
+            <button
+              type="button"
+              disabled={sweepingShields || activeShieldsCount === 0}
+              onClick={() => void sweepShieldsNow()}
+              className="kl-btn-press inline-flex items-center gap-1 rounded-full border border-line bg-overlay px-2.5 py-1 text-[11px] font-medium text-t2 hover:text-text disabled:opacity-45"
+            >
+              <RefreshCw size={11} className={sweepingShields ? 'animate-spin' : ''} />
+              <span>{sweepingShields ? 'Verifying…' : 'Verify Now'}</span>
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {SHIELD_DEFS.map((s) => {
@@ -247,7 +322,39 @@ export function ProtectionPanel({
             )
           })}
         </div>
-        {shieldMsg && <p className="mt-2.5 mb-0 text-[12px] text-dng">{shieldMsg}</p>}
+        {shieldMsg && (
+          <p className={`mt-2.5 mb-0 text-[12px] ${shieldMsg.ok ? 'text-ok' : 'text-dng'}`}>{shieldMsg.text}</p>
+        )}
+
+        {/* Recent Shield Events */}
+        <div className="mt-3 rounded-xl border border-subtle bg-inset/60 p-3">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Live Shield Activity</span>
+            <span className="font-mono text-[10.5px] text-mut">
+              {(avStatus?.shield_events?.length ?? 0) > 0 ? `${avStatus!.shield_events!.length} recent` : 'Quiet'}
+            </span>
+          </div>
+          {!(avStatus?.shield_events?.length) ? (
+            <p className="m-0 text-[11.5px] text-mut">
+              No suspicious downloads, Temp-folder droppers, crypto-clippers, or phishing tabs detected yet.
+            </p>
+          ) : (
+            <div className="max-h-36 space-y-1.5 overflow-auto pr-1">
+              {avStatus.shield_events.slice(0, 8).map((ev) => (
+                <div key={ev.id} className="flex items-start justify-between gap-2 rounded-lg bg-raised/70 px-2.5 py-1.5 text-[11.5px]">
+                  <div className="min-w-0">
+                    <span className={`mr-1.5 rounded px-1.5 py-0.2 font-mono text-[9.5px] uppercase ${riskBadgeClass(ev.severity)}`}>
+                      {ev.severity}
+                    </span>
+                    <span className="font-medium text-text">{ev.title}: </span>
+                    <span className="text-t2">{ev.message}</span>
+                  </div>
+                  <span className="shrink-0 font-mono text-[10px] text-faint">{fmtUnixTime(ev.ts)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* 2. Defender Posture & On-Demand Scanning */}
@@ -329,13 +436,17 @@ export function ProtectionPanel({
 
         {/* Quick / Process scan + Last scan findings */}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={scanning} onClick={() => void runScan('/api/antivirus/scan/processes', 'Process scan')}
+          <button type="button" disabled={scanning || updatingDefs} onClick={() => void runScan('/api/antivirus/scan/processes', 'Process scan')}
             className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-text disabled:opacity-45">
             Scan Processes
           </button>
-          <button type="button" disabled={scanning} onClick={() => void runScan('/api/antivirus/scan/quick', 'Quick scan')}
+          <button type="button" disabled={scanning || updatingDefs} onClick={() => void runScan('/api/antivirus/scan/quick', 'Quick scan')}
             className="kl-btn-press rounded-full bg-fil px-3.5 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-45">
             {scanning ? 'Scanning…' : 'Quick Scan'}
+          </button>
+          <button type="button" disabled={scanning || updatingDefs} onClick={() => void updateDefinitions()}
+            className="kl-btn-press surface-pill rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text disabled:opacity-45">
+            {updatingDefs ? 'Updating…' : 'Update Definitions'}
           </button>
           {avStatus?.defender?.version && (
             <span className="ml-auto font-mono text-[11px] text-faint">Engine {avStatus.defender.version}</span>
@@ -376,8 +487,17 @@ export function ProtectionPanel({
         {/* On-Demand File, URL, and Clipboard Scanners */}
         <div className="grid grid-cols-1 gap-3 pt-1 lg:grid-cols-3">
           <form onSubmit={(e) => void runFileScan(e)} className="surface-soft flex flex-col gap-2 rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-[12px] font-medium text-text">
-              <FileSearch size={13} className="text-fil" /> Scan File Path
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-text">
+                <FileSearch size={13} className="text-fil" /> Scan File Path
+              </div>
+              <button
+                type="button"
+                onClick={() => void browseFile((p) => setFilePathInput(p))}
+                className="inline-flex items-center gap-1 text-[10.5px] font-medium text-fil hover:underline"
+              >
+                <FolderOpen size={11} /> Browse…
+              </button>
             </div>
             <input
               value={filePathInput}
@@ -541,6 +661,13 @@ export function ProtectionPanel({
             placeholder="File path to isolate in Quarantine Vault…"
             className="min-w-[200px] flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
           />
+          <button
+            type="button"
+            onClick={() => void browseFile((p) => setQuarantinePathInput(p))}
+            className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-overlay px-3 py-1.5 text-[12px] text-t2 hover:text-text"
+          >
+            <FolderOpen size={12} /> Browse…
+          </button>
           <input
             value={quarantineReasonInput}
             onChange={(e) => setQuarantineReasonInput(e.target.value)}

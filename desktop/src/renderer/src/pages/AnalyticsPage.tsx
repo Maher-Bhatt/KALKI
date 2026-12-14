@@ -6,8 +6,8 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity, Ban, BarChart3, CheckCircle2, Clock, Coins, Download, Flame, Mic,
-  Monitor, Pause, Play, RefreshCw, Sparkles, Terminal, Trash2, Workflow,
+  Activity, Ban, BarChart3, CheckCircle2, Clock, Download, Flame, Gauge, Mic,
+  Monitor, Pause, Play, RefreshCw, Shield, Sparkles, Terminal, Trash2, Workflow,
 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
@@ -123,14 +123,12 @@ interface AnalyticsSummary {
     avgTtsLatencyMs?: number
   }
   tokenUsage?: {
-    total_prompt_tokens?: number
-    total_completion_tokens?: number
-    total_cost_usd?: number
     total_calls?: number
     avg_latency_ms?: number
     messagesToday?: number
-    daily?: Record<string, TokenDayUsage>
   }
+  capabilityMix?: Array<{ category: string; count: number; avgMs: number }>
+  security?: { alertsCount?: number; quarantinedCount?: number; shieldsEnabled?: number; shieldsTotal?: number; available?: boolean }
   dailySeries?: Array<{ date: string; messages: number; actions: number; routines: number }>
 }
 
@@ -196,10 +194,14 @@ function formatDurationSec(secs: number): string {
   return hrs > 0 ? `${hrs}h ${rem}m` : `${mins}m`
 }
 
-function formatUsd(usd: number): string {
-  if (!Number.isFinite(usd) || usd <= 0) return '$0.00'
-  if (usd < 0.01) return `$${usd.toFixed(4)}`
-  return `$${usd.toFixed(2)}`
+const CAPABILITY_LABELS: Record<string, string> = {
+  ai_action: 'AI & System Actions',
+  voice_stt: 'Speech Recognition (STT)',
+  voice_tts: 'Voice Replies (TTS)',
+  routine: 'Routine Executions',
+  integration: 'App Integrations',
+  focus: 'Focus Timer',
+  security: 'Shield & Security',
 }
 
 function localTodayIso(): string {
@@ -365,12 +367,21 @@ export function AnalyticsPage() {
       return r
     }, `Could not exclude ${app}.`)
 
+  const includeExcludedApp = (app: string) =>
+    runScreenTimeAction(async () => {
+      const clean = app.trim().toLowerCase()
+      const next = (stStatus.excluded ?? []).filter((x) => x.toLowerCase() !== clean)
+      return await kalki().post('/api/settings/save', { SCREEN_TIME_EXCLUDED: next })
+    }, `Could not re-include ${app}.`)
+
   const ai = data?.ai ?? {}
   const auto = data?.automation ?? {}
   const integ = data?.integrations ?? {}
   const prod = data?.productivity ?? {}
   const voice = data?.voice ?? {}
   const tokens = data?.tokenUsage ?? {}
+  const capMix = data?.capabilityMix ?? []
+  const securitySummary = data?.security ?? {}
   const daily = data?.dailySeries ?? []
 
   // Activity multi-series stats
@@ -387,6 +398,8 @@ export function AnalyticsPage() {
   const stStatus = st.status ?? {}
   const stWeek = st.week ?? {}
   const stDays = stWeek.days ?? []
+  const chartKeys = Array.from(new Set(stDays.flatMap(day=>Object.keys(day.categories ?? {})))).sort()
+  const selectedDay = stDays.find(day=>day.date===hoveredDay?.date)
   const todayStr = localTodayIso()
   const todayStDay = stDays.find((d) => d.date === todayStr) ?? stDays[stDays.length - 1]
   const todayActiveSec = todayStDay?.total ?? 0
@@ -405,8 +418,19 @@ export function AnalyticsPage() {
   const distractingSec = categoryBreakdown
     .filter((c) => DISTRACTING_CATEGORIES.has(c.name))
     .reduce((acc, c) => acc + c.seconds, 0)
+  const commsSec = categoryBreakdown
+    .filter((c) => c.name === 'Communication')
+    .reduce((acc, c) => acc + c.seconds, 0)
+  const otherTimeSec = Math.max(0, weekActiveSec - productiveSec - distractingSec - commsSec)
   const scoredTotal = productiveSec + distractingSec
   const productivityScore = scoredTotal > 0 ? Math.round((productiveSec / scoredTotal) * 100) : null
+  const avgStretchSec = contextSwitches > 0 ? Math.round(weekActiveSec / contextSwitches) : weekActiveSec
+  const activeDayCount = Math.max(1, stDays.filter((d) => d.total > 0).length)
+  const avgDailyScreenSec = Math.round(weekActiveSec / activeDayCount)
+  const peakHourEntry = stHourly.reduce<ScreenTimeHour | null>(
+    (best, h) => (!best || (h.seconds || 0) > (best.seconds || 0) ? h : best),
+    null,
+  )
   const periodLabel = period === 'today' ? 'Today' : period === '30d' ? '30 Days' : period === 'custom' ? 'Selected Range' : '7 Days'
   const filteredTopApps = selectedCat === 'ALL'
     ? topApps
@@ -451,14 +475,11 @@ export function AnalyticsPage() {
   const focusStreak = computeFocusStreak(focusSeries)
   const todayFocusSessions = prod.todaySessions ?? 0
 
-  // Token & Latency derived stats
-  const promptTokens = tokens.total_prompt_tokens ?? 0
-  const completionTokens = tokens.total_completion_tokens ?? 0
-  const totalTokens = promptTokens + completionTokens
-  const promptPct = totalTokens > 0 ? Math.round((promptTokens / totalTokens) * 100) : 50
-  const tokenDailyEntries = Object.entries(tokens.daily ?? {})
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .slice(0, 10)
+  // Assistant capability breakdown
+  const maxCapCount = Math.max(1, ...capMix.map((c) => c.count || 0))
+  const routineRate = (auto.runsTotal ?? 0) > 0
+    ? Math.round(((auto.runsSucceeded ?? 0) / (auto.runsTotal ?? 1)) * 100)
+    : null
 
   // Voice derived stats
   const sttEntries = Object.entries(voice.sttProviderCounts ?? {}).sort((a, b) => b[1] - a[1])
@@ -655,11 +676,15 @@ export function AnalyticsPage() {
                   <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
                     {formatDurationSec(todayActiveSec)}
                   </div>
+                  <div className="text-[10.5px] text-mut">Avg {formatDurationSec(avgDailyScreenSec)}/day</div>
                 </div>
                 <div className="rounded-xl bg-inset/80 px-3.5 py-3">
                   <div className="font-mono text-[10px] uppercase tracking-wider text-faint">{periodLabel} Active</div>
                   <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
                     {formatDurationSec(weekActiveSec)}
+                  </div>
+                  <div className="text-[10.5px] text-mut">
+                    {peakHourEntry && peakHourEntry.seconds > 0 ? `Peak around ${peakHourEntry.hour}:00` : 'Collecting hourly peak'}
                   </div>
                 </div>
                 <div className="rounded-xl bg-inset/80 px-3.5 py-3">
@@ -670,13 +695,52 @@ export function AnalyticsPage() {
                   <div className="text-[10.5px] text-mut">{formatDurationSec(productiveSec)} deep work</div>
                 </div>
                 <div className="rounded-xl bg-inset/80 px-3.5 py-3">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Switches / Idle</div>
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Avg Attention Stretch</div>
                   <div className="mt-1 font-mono text-[22px] font-semibold text-text tabular-nums">
-                    {contextSwitches}
+                    {weekActiveSec > 0 ? formatDurationSec(avgStretchSec) : '–'}
                   </div>
-                  <div className="text-[10.5px] text-mut">{formatDurationSec(idleTotalSec)} idle</div>
+                  <div className="text-[10.5px] text-mut">{contextSwitches} switches · {formatDurationSec(idleTotalSec)} idle</div>
                 </div>
               </div>
+
+              {/* Work vs Comms vs Leisure Balance Bar */}
+              {weekActiveSec > 0 && (
+                <div className="rounded-xl bg-inset/60 px-3.5 py-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono uppercase tracking-wider text-faint">Work Balance</span>
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-t2">
+                      <span><span className="inline-block size-2 rounded-full bg-fil mr-1" />Deep Work {Math.round((productiveSec / weekActiveSec) * 100)}%</span>
+                      <span><span className="inline-block size-2 rounded-full bg-honey mr-1" />Comms {Math.round((commsSec / weekActiveSec) * 100)}%</span>
+                      <span><span className="inline-block size-2 rounded-full bg-sun mr-1" />Browsing &amp; Media {Math.round((distractingSec / weekActiveSec) * 100)}%</span>
+                      {otherTimeSec > 0 && <span><span className="inline-block size-2 rounded-full bg-mut mr-1" />System {Math.round((otherTimeSec / weekActiveSec) * 100)}%</span>}
+                    </div>
+                  </div>
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-overlay/70">
+                    {productiveSec > 0 && <div className="bg-fil" style={{ width: `${(productiveSec / weekActiveSec) * 100}%` }} />}
+                    {commsSec > 0 && <div className="bg-honey" style={{ width: `${(commsSec / weekActiveSec) * 100}%` }} />}
+                    {distractingSec > 0 && <div className="bg-sun" style={{ width: `${(distractingSec / weekActiveSec) * 100}%` }} />}
+                    {otherTimeSec > 0 && <div className="bg-mut" style={{ width: `${(otherTimeSec / weekActiveSec) * 100}%` }} />}
+                  </div>
+                </div>
+              )}
+
+              {!!stStatus.excluded?.length && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-mono uppercase tracking-wider text-faint mr-1">Excluded apps:</span>
+                  {stStatus.excluded.map((exApp) => (
+                    <button
+                      key={exApp}
+                      type="button"
+                      disabled={stBusy}
+                      onClick={() => void includeExcludedApp(exApp)}
+                      title={`Re-include ${exApp} in Screen Time tracking`}
+                      className="rounded-full border border-line bg-inset px-2.5 py-0.5 font-mono text-mut hover:border-fil/50 hover:text-text"
+                    >
+                      {exApp} ×
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Interactive SVG Stacked Daily Chart + 24h Heatmap */}
               {stDays.length > 0 && (
@@ -684,40 +748,52 @@ export function AnalyticsPage() {
                   <div className="rounded-xl bg-inset/70 p-3.5 lg:col-span-7 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Daily Active Trend ({periodLabel})</span>
-                      {hoveredDay ? (
+                      {selectedDay ? (
                         <span className="font-mono text-[11px] text-fil">
-                          {hoveredDay.date}: {formatDurationSec(hoveredDay.total)}
+                          {selectedDay.date} · {formatDurationSec(selectedDay.total)}
                         </span>
                       ) : (
-                        <span className="font-mono text-[10.5px] text-mut">Hover bar for day detail</span>
+                        <span className="font-mono text-[10.5px] text-mut">Select a day for details</span>
                       )}
                     </div>
-                    <svg viewBox={`0 0 ${Math.max(120, stDays.length * 26)} 110`} className="h-28 w-full overflow-visible" role="img" aria-label="Daily screen time stacked chart">
+                    <svg viewBox={`0 0 ${Math.max(120, stDays.length * 26)} 110`} className="h-28 w-full overflow-visible" role="group" aria-label="Daily screen time by category">
                       {stDays.map((d, idx) => {
                         const barW = 16
                         const x = idx * 26 + 5
-                        const entries = Object.entries(d.categories ?? {}).sort((a, b) => b[1] - a[1])
-                        let yCursor = 92
+                        const entries = chartKeys.filter(key=>d.categories?.[key]>0)
+                        let cumulative = 0
                         return (
                           <g
                             key={d.date}
                             onMouseEnter={() => setHoveredDay(d)}
-                            onMouseLeave={() => setHoveredDay((cur) => (cur?.date === d.date ? null : cur))}
+                            role="button" tabIndex={0} aria-label={d.date+' '+formatDurationSec(d.total)}
+                            aria-pressed={selectedDay?.date===d.date}
+                            onFocus={()=>setHoveredDay(d)} onClick={()=>setHoveredDay(d)}
+                            onKeyDown={e=>{
+                              if(e.key==='Enter'||e.key===' '){e.preventDefault();setHoveredDay(d)}
+                              if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+                                e.preventDefault()
+                                const el=e.key==='ArrowRight'?e.currentTarget.nextElementSibling:e.currentTarget.previousElementSibling
+                                if(el instanceof SVGElement) el.focus()
+                              }
+                            }}
                             className="cursor-pointer"
                           >
                             <rect x={x} y={6} width={barW} height={86} rx={4} fill="var(--color-overlay)" opacity={0.45} />
-                            {entries.map(([rawCat, secs]) => {
+                            {entries.map(rawCat => {
                               const norm = rawCat === 'Media / Music' ? 'Media' : rawCat
-                              const h = Math.max(2, Math.round((secs / maxDayTotalSec) * 84))
-                              yCursor -= h
+                              const bottom = 92 - 84*cumulative/maxDayTotalSec
+                              cumulative = Math.min(d.total,cumulative+d.categories[rawCat])
+                              const yCursor = 92 - 84*cumulative/maxDayTotalSec
+                              const h = bottom-yCursor
                               return (
                                 <rect
                                   key={rawCat}
                                   x={x}
-                                  y={Math.max(6, yCursor)}
+                                  y={yCursor}
                                   width={barW}
                                   height={h}
-                                  rx={2}
+                                  rx={Math.min(h/4,1)}
                                   fill={CATEGORY_FILL[norm] ?? 'var(--color-fil)'}
                                 />
                               )
@@ -731,6 +807,12 @@ export function AnalyticsPage() {
                         )
                       })}
                     </svg>
+                    <div aria-live="polite" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-t2">
+                      {chartKeys.map(key=><span key={key} className="inline-flex items-center gap-1.5">
+                        <i className="size-2 rounded-sm" style={{background:CATEGORY_FILL[key==='Media / Music'?'Media':key]??'var(--color-fil)'}}/>
+                        {key} {selectedDay && formatDurationSec(selectedDay.categories?.[key]??0)}
+                      </span>)}
+                    </div>
                   </div>
 
                   <div className="rounded-xl bg-inset/70 p-3.5 lg:col-span-5 space-y-2.5">
@@ -741,22 +823,24 @@ export function AnalyticsPage() {
                     <div className="grid grid-cols-12 gap-1.5 pt-1">
                       {Array.from({ length: 24 }, (_, h) => {
                         const hh = String(h).padStart(2, '0')
-                        const sec = stHourly.find((item) => item.hour === hh)?.seconds ?? 0
+                        const record = stHourly.find((item) => item.hour === hh)
+                        const sec = record?.seconds ?? 0
                         const intensity = sec > 0 ? Math.max(0.22, Math.min(1, sec / maxHourSec)) : 0.08
                         return (
                           <div
                             key={hh}
-                            title={`${hh}:00 – ${formatDurationSec(sec)}`}
+                            tabIndex={0} role="img" aria-label={hh+':00 '+(record?formatDurationSec(sec):'Unavailable')}
+                            title={hh+':00 '+(record?formatDurationSec(sec):'Unavailable')}
                             className="flex flex-col items-center gap-1"
                           >
                             <div
                               className="h-7 w-full rounded-md border border-subtle/50 transition-opacity"
                               style={{
                                 backgroundColor: sec > 0 ? 'var(--color-fil)' : 'var(--color-overlay)',
-                                opacity: intensity,
+                                opacity: record ? intensity : .4, borderStyle:record?'solid':'dashed',
                               }}
                             />
-                            {h % 6 === 0 && (
+                            {h % 3 === 0 && (
                               <span className="font-mono text-[8.5px] text-faint">{hh}</span>
                             )}
                           </div>
@@ -971,67 +1055,64 @@ export function AnalyticsPage() {
           </div>
         </div>
 
-        {/* AI Tokens, Cost & Latency + Voice Telemetry */}
+        {/* Assistant Performance & Shield Telemetry + Voice Telemetry */}
         <div className="grid gap-5 lg:grid-cols-12">
           <div className="glass-card p-5 lg:col-span-7 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="m-0 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
-                <Coins size={13} className="text-fil" /> AI Tokens, Cost &amp; Latency
+                <Gauge size={13} className="text-fil" /> Assistant Performance &amp; Capabilities
               </h2>
-              <span className="font-mono text-[11px] text-mut">{tokens.total_calls ?? 0} total calls</span>
+              <span className="font-mono text-[11px] text-mut">{tokens.total_calls ?? 0} interactions logged</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <div className="rounded-xl bg-inset/80 px-3 py-2.5">
-                <div className="font-mono text-[9.5px] uppercase text-faint">Prompt</div>
-                <div className="mt-0.5 font-mono text-[16px] font-semibold text-text tabular-nums">{promptTokens.toLocaleString()}</div>
-              </div>
-              <div className="rounded-xl bg-inset/80 px-3 py-2.5">
-                <div className="font-mono text-[9.5px] uppercase text-faint">Completion</div>
-                <div className="mt-0.5 font-mono text-[16px] font-semibold text-text tabular-nums">{completionTokens.toLocaleString()}</div>
-              </div>
-              <div className="rounded-xl bg-inset/80 px-3 py-2.5">
-                <div className="font-mono text-[9.5px] uppercase text-faint">Est. Cost</div>
-                <div className="mt-0.5 font-mono text-[16px] font-semibold text-text tabular-nums">{formatUsd(tokens.total_cost_usd ?? 0)}</div>
-              </div>
-              <div className="rounded-xl bg-inset/80 px-3 py-2.5">
-                <div className="font-mono text-[9.5px] uppercase text-faint">Avg Latency</div>
+                <div className="font-mono text-[9.5px] uppercase text-faint">Avg Speed</div>
                 <div className="mt-0.5 font-mono text-[16px] font-semibold text-text tabular-nums">
-                  {tokens.avg_latency_ms ? `${Math.round(tokens.avg_latency_ms)}ms` : '–'}
+                  {tokens.avg_latency_ms ? `${Math.round(tokens.avg_latency_ms)}ms` : (ai.avgExecutionMs ? `${ai.avgExecutionMs}ms` : '–')}
+                </div>
+              </div>
+              <div className="rounded-xl bg-inset/80 px-3 py-2.5">
+                <div className="font-mono text-[9.5px] uppercase text-faint">Action Reliability</div>
+                <div className="mt-0.5 font-mono text-[16px] font-semibold text-ok tabular-nums">
+                  {successRate != null ? `${successRate}%` : '–'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-inset/80 px-3 py-2.5">
+                <div className="font-mono text-[9.5px] uppercase text-faint">Routine Health</div>
+                <div className="mt-0.5 font-mono text-[16px] font-semibold text-text tabular-nums">
+                  {routineRate != null ? `${routineRate}%` : '–'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-inset/80 px-3 py-2.5">
+                <div className="font-mono text-[9.5px] uppercase text-faint">Shields enabled</div>
+                <div className="mt-0.5 flex items-center gap-1 font-mono text-[16px] font-semibold text-text tabular-nums">
+                  <Shield size={13} className="text-fil" /> {securitySummary.available ? String(securitySummary.shieldsEnabled)+'/'+securitySummary.shieldsTotal : 'Unavailable'}
                 </div>
               </div>
             </div>
 
-            {totalTokens > 0 && (
-              <div className="space-y-1">
-                <div className="flex justify-between font-mono text-[10.5px] text-mut">
-                  <span>Prompt {promptPct}%</span>
-                  <span>Completion {100 - promptPct}%</span>
-                </div>
-                <div className="flex h-2 w-full overflow-hidden rounded-full bg-overlay/70">
-                  <div className="bg-sea" style={{ width: `${promptPct}%` }} />
-                  <div className="bg-fil" style={{ width: `${100 - promptPct}%` }} />
-                </div>
-              </div>
-            )}
-
-            {tokenDailyEntries.length === 0 ? (
-              <p className="m-0 py-4 text-center text-[12.5px] text-mut">No per-day token usage logged yet.</p>
+            {capMix.length === 0 ? (
+              <p className="m-0 py-4 text-center text-[12.5px] text-mut">No capability breakdown recorded in this period yet.</p>
             ) : (
-              <div className="space-y-1.5">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Per-Day Calls &amp; Tokens</div>
-                <div className="max-h-44 space-y-1 overflow-y-auto scroll-quiet">
-                  {tokenDailyEntries.map(([day, row]) => (
-                    <div key={day} className="flex items-center justify-between rounded-lg bg-overlay/45 px-3 py-1.5 font-mono text-[11.5px]">
-                      <span className="text-t2">{day}</span>
-                      <div className="flex items-center gap-3 text-mut tabular-nums">
-                        <span>{row.calls ?? 0} calls</span>
-                        <span>{(row.tokens ?? 0).toLocaleString()} tok</span>
-                        <span>{formatUsd(row.cost ?? 0)}</span>
-                      </div>
+              <div className="space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Most Used Capabilities ({periodLabel})</div>
+                {capMix.map((c) => (
+                  <div key={c.category} className="space-y-1">
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="text-t2">{CAPABILITY_LABELS[c.category] ?? c.category}</span>
+                      <span className="font-mono text-[11px] text-mut tabular-nums">
+                        {c.count} runs{c.avgMs > 0 ? ` · ${c.avgMs}ms avg` : ''}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-overlay/70">
+                      <div
+                        className="h-full rounded-full bg-fil"
+                        style={{ width: `${Math.max(5, Math.round((c.count / maxCapCount) * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

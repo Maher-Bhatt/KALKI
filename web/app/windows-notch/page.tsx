@@ -31,7 +31,7 @@ const ITEMS = [
   {
     icon: <Icon name="palette" />,
     title: "Matches your palette & scene",
-    text: "The notch shifts smoothly with your active dark palette and animated scene, from free Ember night to Ultra Northern Lights.",
+    text: "The notch shifts smoothly with your active palette and animated scene, from free Ember night to Ultra Northern Lights.",
   },
   {
     icon: <Icon name="clock" />,

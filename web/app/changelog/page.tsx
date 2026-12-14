@@ -11,6 +11,16 @@ export const metadata: Metadata = pageMetadata({
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.4.2",
+    date: "December 2026",
+    items: [
+      "Restored expressive Neural HD voices, emotion controls, and uncapped Savage mode replies across supported languages.",
+      "Wallpaper-Engine Live Theme Workshop with 15 free palettes, 71 live animated shader themes, and 26 collectible desktop companions (plus Bolt and plan pets).",
+      "Automatic screen-time tracking with 24h activity heatmap and category trends, plus hardened Windows hardware capability and Defender Shield sweep controls.",
+      "Reconciled Razorpay Marketplace checkout, offline/bundle entitlement sync, and direct kalki:// theme and pet installation.",
+    ],
+  },
+  {
     version: "2.4.1",
     date: "December 2026",
     items: [

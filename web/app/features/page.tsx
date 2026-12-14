@@ -111,7 +111,7 @@ export default function FeaturesPage() {
       <Hero
         eyebrow="Features"
         title={<>Everything KALKI does <span className="kl-gradient-text">on your PC</span></>}
-        intro="Every feature here is in the current version for Windows 10 and 11. The whole app runs free on your PC; Pro and Ultra add more cloud AI and voice, pets, palettes and live scenes."
+        intro="Every feature here is in the current version for Windows 10 and 11. The whole app runs free on your PC; Pro and Ultra add more cloud AI and voice, pets and live scenes."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/pricing">Compare plans</SecondaryLink>
@@ -132,7 +132,7 @@ export default function FeaturesPage() {
           </Band>
           {gi === 1 && (
             <Band id="looks" eyebrow="Pets, scenes and palettes" title="Make KALKI yours." className="scroll-mt-28"
-              intro={`Free comes with Bolt, the Campfire Night scene and ${PLAN_LOOKS.free.palettes} dark palettes, including Rose Quartz. Pro has ${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.palettes} palettes and ${PLAN_LOOKS.pro.scenes} scenes; Ultra has all ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.palettes} palettes and ${PLAN_LOOKS.ultra.scenes} scenes. Hover a scene to see it move.`}>
+              intro={`Free comes with Bolt, the Campfire Night scene and ${PLAN_LOOKS.free.palettes} palettes, including Rose Quartz. Pro has ${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.palettes} palettes and ${PLAN_LOOKS.pro.scenes} scenes; Ultra has all ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.palettes} palettes and ${PLAN_LOOKS.ultra.scenes} scenes. Hover a scene to see it move.`}>
               <PetRow />
               <div className="mt-6">
                 <FeatureGrid items={[

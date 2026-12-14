@@ -83,7 +83,7 @@ for _k, _v in api_vault.list_secrets().items():
 
 _CONFIG_DEFAULTS = {
     "CURRENT_VERSION": getattr(config, "CURRENT_VERSION", "v1.3.0"),
-    "TTS_PROVIDER": "edge",
+    "TTS_PROVIDER": "piper",
     "TTS_GROQ_TIMEOUT_SEC": 3,
     "TTS_VOICE": "en-US-AndrewNeural",
     "TTS_SAPI_VOICE": "david",
@@ -198,8 +198,8 @@ def _migrate_legacy_tts_defaults() -> None:
     """Preserve explicit speech providers/voices and normalize legacy bare SAPI names."""
     saved_cfg, _ = settings_schema.read_raw_user_config(getattr(config, "_USER_CONFIG_PATH", ""))
     configured = str(getattr(config, "TTS_PROVIDER", "") or "").strip().lower()
-    if not configured or (configured in ("sapi", "hybrid") and "TTS_PROVIDER" not in saved_cfg):
-        config.TTS_PROVIDER = "edge"
+    if not configured or configured in ("edge", "hybrid") or (configured == "sapi" and "TTS_PROVIDER" not in saved_cfg):
+        config.TTS_PROVIDER = "piper"
     raw_voice = str(getattr(config, "TTS_VOICE", "") or "").strip()
     low_voice = raw_voice.lower()
     if low_voice in ("zira", "sapi-female") and "TTS_SAPI_VOICE" not in saved_cfg:

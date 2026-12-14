@@ -42,14 +42,14 @@ const ITEMS = [
   {
     icon: <Icon name="palette" />,
     title: `${SCENES.length} live animated scenes`,
-    text: `Campfire Night is free for everyone. Pro and Ultra add Pookie Pink, Midnight Rain, Northern Lights, Deep Space, and ${PLAN_LOOKS.ultra.palettes} matching dark palettes.`,
+    text: `Campfire Night and all ${PLAN_LOOKS.free.palettes} palettes are free. Paid plans add scenes including Pookie Pink and Midnight Rain.`,
   },
 ];
 
 const FAQ_ITEMS = [
   {
     q: "Which desktop pets come free with KALKI?",
-    a: "Bolt the robot companion, Campfire Night live scene, and 3 dark palettes are included in the Free plan. Pro unlocks Cat and Dog; Ultra adds Fox, Bunny, and Panda.",
+    a: "Bolt the robot companion, Campfire Night live scene, and all 15 palettes are included in the Free plan. Pro unlocks Cat and Dog; Ultra adds Fox, Bunny, and Panda.",
   },
   {
     q: "Do desktop pets slow down my Windows PC or games?",

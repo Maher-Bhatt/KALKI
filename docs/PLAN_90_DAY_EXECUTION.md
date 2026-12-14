@@ -18,6 +18,18 @@
 
 ---
 
+## 14 December owner request · 15 December release review
+
+Scope for the requested marketplace expansion only, within the existing workshop and companion systems. No new pages, services or cyber tools.
+
+1. Restore bundled previews and instant local application for free and owned packs. Keep pricing and ownership authoritative. Provide a clear retry when the online catalog is unavailable.
+2. Make all 15 built-in palettes free. Refresh existing live artwork and add six free live packs. Preserve the separate illustrated scene tiers.
+3. Preserve Bolt. Differentiate existing companions through anatomy and individual motion, then add four original free marketplace companions. Keep existing account IDs and reduced-motion behaviour.
+4. Simplify GetKalki around real product interactions. Improve admin readability, access checks and private response handling.
+5. Verify both builds, tests, generated data and patch integrity. Hold publication until the remote revision, connected CI, payment sandbox and Windows profiles are verified.
+
+**Local result, 14 December.** Items 1–4 implemented for the candidate. Desktop and web builds passed. Publication remains on hold pending source synchronization and live checks. See the [final plan, test results and rollback steps](KALKI-Release-Check.md).
+
 ## Day 0 — Emergency Triage (Mon, 14 Dec 2026 | ~3 Hours)
 
 Before changing code, resolve the two biggest unknowns left open by the audit:
@@ -155,6 +167,9 @@ Before changing code, resolve the two biggest unknowns left open by the audit:
 ---
 
 ## Execution Log (Cycle 1 — Completed 13 Dec 2026)
+
+- **14 Dec 2026, local corrective checkpoint.** Reapplied P1-08 Piper defaults, corrected restore paths and WMI fallback, refreshed existing marketplace and chart surfaces and tied purchase confirmation to ownership. The desktop build and regression checks passed. Connected web build, payment sandbox, physical Windows, accessibility and performance checks remain open. [Evidence and visual sheets](KALKI_PREMIUM_AUDIT_2026-12-14.md).
+
 
 - **Done locally (all verified passing on `audit/optimize-and-harden`):**
   - `P1-01..P1-10` & `P2-01..P2-08`: Signed-out offline mode, Piper local TTS (`edge-tts` removed, `hi-Latn` routed cleanly, Groq fallback safe), opt-in telemetry, dynamic sidecar port + nonce, Neon replay guard, Store-first `/download`, mid-tier quotas (`30/250/800`), 3-day Ultra Trial, First-100 Paid Founders Meet, 8-language parity (`en-IN`, `hi-Latn`, `hi-IN`, `es-ES`, `fr-FR`, `de-DE`, `ja-JP`, `nl-NL`), and restored core Bolt onboarding / companion / scenes / `Savage` option.

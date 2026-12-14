@@ -954,6 +954,70 @@ def _record_scan_event(scan_result: Dict[str, Any]) -> None:
             oversight.record_alert("antivirus", f"Couldn't save scan history: {e}", "warning")
 
 
+def update_defender_signatures() -> Dict[str, Any]:
+    """Ask Microsoft Defender to update its threat definitions cleanly without blocking other tools."""
+    mpcmd = _find_mpcmdrun()
+    if not mpcmd:
+        return {"ok": False, "error": "Microsoft Defender CLI (MpCmdRun.exe) wasn't found on this PC."}
+    try:
+        res = subprocess.run(
+            [mpcmd, "-SignatureUpdate"],
+            capture_output=True,
+            text=True,
+            timeout=90,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "Signature update timed out after 90 seconds."}
+    except Exception as e:
+        return {"ok": False, "error": f"Couldn't launch signature update: {e}"}
+
+    if res.returncode != 0:
+        detail = ((res.stderr or res.stdout or "").strip().splitlines() or ["Signature update failed."])[-1]
+        return {"ok": False, "error": detail[:220]}
+
+    defender = get_windows_defender_status(force=True)
+    return {
+        "ok": True,
+        "summary": "Microsoft Defender threat definitions updated.",
+        "defender": defender,
+    }
+
+
+def sweep_active_shields() -> Dict[str, Any]:
+    """Trigger an immediate check cycle across active shields and return fresh status + events."""
+    try:
+        import shield_monitors
+        res = shield_monitors.sweep()
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    events = _recent_shield_events()
+    return {
+        **res,
+        "shield_events": events,
+    }
+
+
+def _recent_shield_events(limit: int = 12) -> List[Dict[str, Any]]:
+    try:
+        alerts = oversight.recent_alerts(limit=limit, include_dismissed=False, kind="security")
+        out = []
+        for a in alerts or []:
+            if not isinstance(a, dict):
+                continue
+            out.append({
+                "id": str(a.get("id") or ""),
+                "ts": a.get("ts") or a.get("created_at"),
+                "kind": str(a.get("kind") or "security"),
+                "title": str(a.get("title") or "Security alert"),
+                "message": str(a.get("message") or ""),
+                "severity": str(a.get("severity") or "info"),
+            })
+        return out
+    except Exception:
+        return []
+
+
 def get_antivirus_status() -> Dict[str, Any]:
     """Consolidated endpoint status report for UI and background monitors."""
     defender = get_windows_defender_status()
@@ -992,6 +1056,7 @@ def get_antivirus_status() -> Dict[str, Any]:
         "quarantined_count": len(quarantined),
         "quarantined_items": quarantined,
         "last_scan": last_scan,
+        "shield_events": _recent_shield_events(),
         "engine_version": defender.get("version") or "",
         "system_protected": system_protected,
         "protection_state": protection_state,

@@ -2,8 +2,7 @@
  * Persistence layer for Marketplace orders & entitlements:
  *  - Mirrors active owned SKUs into Clerk `privateMetadata.kalkiOwnedSkus` so both Next.js and
  *    `/api/desktop/me` have fast, zero-extra-roundtrip entitlement awareness.
- *  - Persists order ledger, idempotent Razorpay events, and audit trail in Neon Postgres whenever
- *    `DATABASE_URL` is configured.
+ *  - Paid checkout requires the Neon order ledger. Free claims can use Clerk alone.
  */
 import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
@@ -140,7 +139,7 @@ export async function createPendingMarketplaceOrder(params: {
   currency: string;
 }): Promise<void> {
   const sql = await ensureMarketplaceTables();
-  if (!sql) return;
+  if (!sql) throw new Error("Order ledger unavailable");
   await sql`
     INSERT INTO marketplace_orders (id, user_id, sku_id, kind, provider, provider_order_id, amount, currency, status)
     VALUES (${params.id}, ${params.userId}, ${params.skuId}, ${params.kind}, ${params.provider}, ${params.providerOrderId}, ${params.amount}, ${params.currency}, 'pending')
@@ -160,21 +159,35 @@ export async function grantMarketplaceEntitlement(params: {
   const item = marketplaceItemById(params.skuId);
   if (!item) throw new Error("Unknown marketplace SKU.");
 
+  const sql = await ensureMarketplaceTables();
+  if (params.provider === "razorpay") {
+    if (!sql) throw new Error("Order ledger unavailable");
+    const match = await sql`
+      SELECT status FROM marketplace_orders
+      WHERE provider_order_id = ${params.orderId} AND user_id = ${params.userId}
+        AND sku_id = ${item.id} AND provider = 'razorpay' AND currency = ${params.currency}
+        AND amount = ${params.amount} AND amount > 0 AND status IN ('pending','paid')
+        AND (COALESCE(provider_payment_id,'') = '' OR provider_payment_id = ${params.paymentId} OR ${params.paymentId}::text = '')
+    `;
+    if (!match.length) throw new Error("Payment does not match an eligible order");
+  }
   const now = Date.now();
   const client = await clerkClient();
   const user = await client.users.getUser(params.userId);
   const meta = user.privateMetadata as Record<string, unknown>;
   const existing = cleanOwnedRecords(meta?.kalkiOwnedSkus);
+  const previous = existing.find(r=>r.skuId===item.id && r.orderId===params.orderId)
+  if (previous?.status==='revoked') throw new Error('Order refunded')
   const filtered = existing.filter((r) => r.skuId !== item.id);
   const nextRecords: OwnedSkuRecord[] = [
     ...filtered,
     {
       skuId: item.id,
       orderId: params.orderId,
-      paymentId: params.paymentId,
+      paymentId: params.paymentId || previous?.paymentId || "",
       amount: params.amount,
       currency: params.currency,
-      grantedAt: now,
+      grantedAt: previous?.grantedAt ?? now,
       status: "active",
     },
   ];
@@ -182,7 +195,6 @@ export async function grantMarketplaceEntitlement(params: {
     privateMetadata: { kalkiOwnedSkus: nextRecords },
   });
 
-  const sql = await ensureMarketplaceTables();
   if (sql) {
     const localId = `ord_${item.id}_${now}`;
     await sql`
@@ -218,13 +230,15 @@ export async function revokeMarketplaceByOrderOrPayment(params: {
   const sql = await ensureMarketplaceTables();
   let targetUserId = params.userId || "";
   let targetSkuId = "";
+  let matchedOrder = params.orderId || "";
 
   if (sql && (params.orderId || params.paymentId)) {
     const rows = params.orderId
-      ? await sql`SELECT user_id, sku_id FROM marketplace_orders WHERE provider_order_id = ${params.orderId} LIMIT 1`
-      : await sql`SELECT user_id, sku_id FROM marketplace_orders WHERE provider_payment_id = ${params.paymentId!} LIMIT 1`;
+      ? await sql`SELECT provider_order_id, user_id, sku_id FROM marketplace_orders WHERE provider_order_id = ${params.orderId} LIMIT 1`
+      : await sql`SELECT provider_order_id, user_id, sku_id FROM marketplace_orders WHERE provider_payment_id = ${params.paymentId!} LIMIT 1`;
     if (rows[0]) {
-      targetUserId ||= String(rows[0].user_id);
+      matchedOrder = String(rows[0].provider_order_id);
+      targetUserId = String(rows[0].user_id);
       targetSkuId ||= String(rows[0].sku_id);
     }
     if (targetUserId && targetSkuId) {
@@ -234,7 +248,7 @@ export async function revokeMarketplaceByOrderOrPayment(params: {
       `;
       await sql`
         UPDATE marketplace_entitlements SET status = 'revoked', revoked_at = NOW()
-        WHERE user_id = ${targetUserId} AND sku_id = ${targetSkuId}
+        WHERE user_id = ${targetUserId} AND sku_id = ${targetSkuId} AND order_id IN (SELECT provider_order_id FROM marketplace_orders WHERE status = 'refunded')
       `;
     }
   }
@@ -249,10 +263,9 @@ export async function revokeMarketplaceByOrderOrPayment(params: {
   const records = cleanOwnedRecords(meta?.kalkiOwnedSkus);
   let changed = false;
   const next = records.map((r) => {
-    const matchesOrder = Boolean(params.orderId && r.orderId === params.orderId);
+    const matchesOrder = Boolean(matchedOrder && r.orderId === matchedOrder);
     const matchesPayment = Boolean(params.paymentId && r.paymentId === params.paymentId);
-    const matchesSku = Boolean(targetSkuId && r.skuId === targetSkuId);
-    if ((matchesOrder || matchesPayment || matchesSku) && r.status === "active") {
+    if ((matchesOrder || matchesPayment) && r.status === "active") {
       changed = true;
       targetSkuId ||= r.skuId;
       return { ...r, status: "revoked" as const, revokedAt: Date.now() };
@@ -324,6 +337,14 @@ export async function listUserMarketplaceOrders(userId: string): Promise<Marketp
         paidAt: r.grantedAt,
       };
     });
+}
+
+export async function marketplaceEventCompleted(eventId:string):Promise<boolean>{
+  if(!eventId) return false
+  const sql=await ensureMarketplaceTables()
+  if(!sql) return false
+  const rows=await sql`SELECT event_id FROM marketplace_webhook_events WHERE event_id = ${eventId} LIMIT 1`
+  return rows.length>0
 }
 
 export async function markMarketplaceWebhookSeen(eventId: string, eventName: string, orderId?: string): Promise<boolean> {

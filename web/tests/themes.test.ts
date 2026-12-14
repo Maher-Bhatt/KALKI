@@ -4,15 +4,16 @@ import { THEMES } from "../../desktop/src/shared/theme.ts";
 import { buildSignedThemeManifest } from "../lib/themeManifest.ts";
 import { planAllowsTheme, WEB_THEMES } from "../lib/themes.ts";
 
-test("web theme catalog matches desktop's 15 curated themes (5 Free, 5 Pro, 5 Ultra)", () => {
+test("web theme catalog matches desktop's 15 curated themes (all free)", () => {
   assert.equal(WEB_THEMES.length, 15);
+  assert.deepEqual(WEB_THEMES.map(t=>t.tokens),THEMES.map(t=>t.tokens));
   assert.deepEqual(
     WEB_THEMES.map((t) => [t.id, t.name, t.tier, t.polarity]),
     THEMES.map((t) => [t.id, t.name, t.plan, t.polarity]),
   );
-  assert.equal(WEB_THEMES.filter((t) => t.tier === "free").length, 5);
-  assert.equal(WEB_THEMES.filter((t) => t.tier === "pro").length, 5);
-  assert.equal(WEB_THEMES.filter((t) => t.tier === "ultra").length, 5);
+  assert.equal(WEB_THEMES.filter((t) => t.tier === "free").length, 15);
+  assert.equal(WEB_THEMES.filter((t) => t.tier === "pro").length, 0);
+  assert.equal(WEB_THEMES.filter((t) => t.tier === "ultra").length, 0);
 });
 
 test("theme download gating enforces Free / Pro / Ultra hierarchy", () => {

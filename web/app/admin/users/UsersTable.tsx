@@ -1,5 +1,6 @@
 "use client";
 
+import { csvCell } from "@/lib/adminPolicy";
 import { useMemo, useState } from "react";
 import { PlanBadge } from "../PlanBadge";
 import { GiftPlan } from "./GiftPlan";
@@ -15,8 +16,8 @@ export interface UserRow {
   createdAt: number;
   lastSignInAt: number;
   lastActiveDay: string;
-  messages30: number;
-  voice30: number;
+  messages30: number | null;
+  voice30: number | null;
 }
 
 const SEGMENTS = [
@@ -49,7 +50,7 @@ export function UsersTable({ rows }: { rows: UserRow[] }) {
   const exportCsv = () => {
     const head = ["id", "email", "name", "plan", "status", "period", "paid_until", "signed_up", "last_sign_in", "last_active_day", "messages_30d", "voice_30d"];
     const lines = shown.map((r) => [r.id, r.email, r.name, r.plan, r.state, r.period ?? "", r.until ? new Date(r.until).toISOString() : "", new Date(r.createdAt).toISOString(), r.lastSignInAt ? new Date(r.lastSignInAt).toISOString() : "", r.lastActiveDay, r.messages30, r.voice30]
-      .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+      .map(csvCell).join(","));
     const blob = new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -117,8 +118,8 @@ export function UsersTable({ rows }: { rows: UserRow[] }) {
                 <td className="px-4 py-3 text-neutral-400">{date(r.until)}</td>
                 <td className="px-4 py-3 text-neutral-400">{date(r.createdAt)}</td>
                 <td className="px-4 py-3 text-neutral-400">{r.lastActiveDay || (r.lastSignInAt ? `Signed in ${date(r.lastSignInAt)}` : "—")}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.messages30.toLocaleString("en-IN")}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.voice30.toLocaleString("en-IN")}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.messages30?.toLocaleString("en-IN") ?? "Unavailable"}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.voice30?.toLocaleString("en-IN") ?? "Unavailable"}</td>
                 <td className="px-4 py-3 text-right">
                   <GiftPlan id={r.id} who={r.name || r.email || r.id} gifted={r.state === "gift"} paid={r.state === "paid" || r.state === "cancelling"} />
                 </td>

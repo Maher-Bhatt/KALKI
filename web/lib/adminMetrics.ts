@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 import { cleanBilling, effectivePlan, PRICES, type Billing, type Currency, type Plan } from "@/lib/billing/core";
 import { listAccountInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
 import { loadFunnelSummary } from "@/lib/funnel";
-import type { FunnelSummary } from "@/lib/funnelCore";
+import { emptyFunnelSummary, type FunnelSummary } from "@/lib/funnelCore";
 import { indexNowKey } from "@/lib/indexnow";
 
 /**
@@ -83,6 +83,7 @@ export interface AdminMetrics {
   payments: AdminPayment[];
   funnel: FunnelSummary;
   indexNowConfigured: boolean;
+  available: Record<"users" | "payments" | "activity" | "funnel", boolean>;
   problems: string[];
 }
 
@@ -108,13 +109,9 @@ interface UsageRow { user_id: string; day: string; messages: number; voice_turns
 
 async function usageSince(day: string): Promise<UsageRow[]> {
   const url = process.env.DATABASE_URL;
-  if (!url) return [];
+  if (!url) throw new Error("Usage unavailable");
   const sql = neon(url);
-  try {
-    return (await sql`SELECT user_id, day, messages, voice_turns FROM kalki_daily_usage WHERE day >= ${day}`) as UsageRow[];
-  } catch {
-    return []; // The table is created on first use; no rows yet is not an error.
-  }
+  return (await sql`SELECT user_id, day, messages, voice_turns FROM kalki_daily_usage WHERE day >= ${day}`) as UsageRow[];
 }
 
 export function stateFor(billing: Billing | null, now: number): { plan: Plan; state: UserState } {
@@ -136,16 +133,20 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   const days30 = lastDays(30, now);
   const cfg = razorpayConfig();
 
+  const available = { users: true, activity: true, payments: true, funnel: true };
+  function unavailable<K extends keyof typeof available, T>(source: K, fallback: T) {
+    available[source] = false;
+    problems.push("Unavailable data source — " + source + ". Related figures are hidden.");
+    return fallback;
+  }
   const [clerkUsers, usage, invoices, funnel] = await Promise.all([
-    allClerkUsers().catch((e) => { problems.push(`Users couldn't be loaded from Clerk: ${(e as Error).message}`); return []; }),
-    usageSince(days30[0]),
+    allClerkUsers().catch(() => unavailable("users", [])),
+    usageSince(days30[0]).catch(() => unavailable("activity", [])),
     cfg
-      ? listAccountInvoices(cfg).catch((e) => { problems.push(`Payments couldn't be loaded from Razorpay: ${(e as Error).message}`); return []; })
-      : Promise.resolve([]),
-    loadFunnelSummary(days30),
+      ? listAccountInvoices(cfg).catch(() => unavailable("payments", []))
+      : unavailable("payments", []),
+    loadFunnelSummary(days30).catch(() => unavailable("funnel", emptyFunnelSummary(days30))),
   ]);
-  if (!cfg) problems.push("Razorpay isn't configured on this deployment, so payments aren't shown.");
-  if (!process.env.DATABASE_URL) problems.push("DATABASE_URL isn't set, so activity isn't shown.");
 
   // Usage per user and per day.
   const perUser = new Map<string, { messages: number; voice: number; last: string }>();
@@ -251,6 +252,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
 
   return {
     generatedAt: now,
+    available,
     totals: {
       users: users.length,
       newUsers7: users.filter((u) => u.createdAt >= now - 7 * DAY_MS).length,

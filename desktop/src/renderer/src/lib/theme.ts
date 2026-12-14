@@ -1,3 +1,5 @@
+import {resolvePack} from '../../../shared/marketplaceCatalog'
+import {buttonInk, readable} from '../../../shared/finish'
 /** Accent colour presets, curated 15 themes, custom synced packs, and window styling applier. */
 import { hasPlan } from '../../../shared/entitlement'
 import {
@@ -7,6 +9,7 @@ import {
   resolveMode,
   sceneAppliesToWindow,
   type CustomThemeManifest,
+  type LiveThemeSpec,
   type ThemeTokens,
 } from '../../../shared/theme'
 
@@ -27,15 +30,12 @@ function hexToRgb(hex: string): [number, number, number] | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
-function shade([r, g, b]: [number, number, number], f: number): [number, number, number] {
-  return [Math.round(r * f), Math.round(g * f), Math.round(b * f)]
-}
-
 /** Apply an accent (#rrggbb) over the active theme; '' preserves the active theme's paired accent. */
 export function applyAccent(
   accent: string | undefined,
   theme: 'dark' | 'light' = 'dark',
   baseFil?: string,
+  surfaces: string[] = [],
 ): void {
   const root = document.documentElement.style
   const chosenHex = accent || baseFil || ''
@@ -44,14 +44,40 @@ export function applyAccent(
     for (const v of ['--color-accent', '--color-fil', '--accent-rgb']) root.removeProperty(v)
     return
   }
-  const [r, g, b] = accent && theme === 'light' ? shade(rgb, 0.78) : rgb
+  const adjusted = readable(chosenHex.trim(), surfaces, theme === 'light')
+  const [r,g,b] = hexToRgb(adjusted) ?? rgb
+  root.setProperty('--color-on-fil',buttonInk(adjusted))
   root.setProperty('--color-accent', `rgb(${r} ${g} ${b})`)
   root.setProperty('--color-fil', `rgb(${r} ${g} ${b})`)
   root.setProperty('--accent-rgb', `${r} ${g} ${b}`)
 }
 
-function injectTokens(tokens: ThemeTokens, polarity: 'dark' | 'light'): void {
+const SCENE_MANAGED_INLINE_VARS = [
+  '--color-void', '--color-inset', '--color-base', '--color-raised', '--color-overlay',
+  '--color-float', '--color-panel', '--color-panel-2', '--color-line', '--color-ls', '--color-lst',
+  '--color-accent', '--color-fil', '--color-on-fil', '--accent-rgb',
+  '--surface-main', '--surface-pill', '--surface-pill-hover', '--surface-soft', '--surface-popover',
+  '--border-subtle', '--rule-subtle', '--glass-bg',
+] as const
+
+function injectTokens(tokens: ThemeTokens, polarity: 'dark' | 'light', sceneActive: boolean): void {
   const s = document.documentElement.style
+  s.setProperty('--color-text', tokens.text)
+  s.setProperty('--color-t2', tokens.t2)
+  s.setProperty('--color-mut', tokens.mut)
+  s.setProperty('--color-faint', tokens.faint)
+  s.setProperty('--color-accent-2', tokens.accent2)
+  s.setProperty('--color-ok', tokens.ok)
+  s.setProperty('--color-warn', tokens.warn)
+  s.setProperty('--color-dng', tokens.dng)
+
+  if (sceneActive) {
+    // Let :root[data-scene] and :root[data-scene="<id>"] in styles.css + notch.css drive
+    // glass surfaces, scene tint, notch glow, and the scene's paired accent cleanly.
+    for (const v of SCENE_MANAGED_INLINE_VARS) s.removeProperty(v)
+    return
+  }
+
   s.setProperty('--color-void', tokens.void)
   s.setProperty('--color-inset', tokens.inset)
   s.setProperty('--color-base', tokens.base)
@@ -63,17 +89,9 @@ function injectTokens(tokens: ThemeTokens, polarity: 'dark' | 'light'): void {
   s.setProperty('--color-line', tokens.line)
   s.setProperty('--color-ls', tokens.ls)
   s.setProperty('--color-lst', tokens.lst)
-  s.setProperty('--color-text', tokens.text)
-  s.setProperty('--color-t2', tokens.t2)
-  s.setProperty('--color-mut', tokens.mut)
-  s.setProperty('--color-faint', tokens.faint)
   s.setProperty('--color-accent', tokens.fil)
   s.setProperty('--color-fil', tokens.fil)
   s.setProperty('--color-on-fil', tokens.onFil)
-  s.setProperty('--color-accent-2', tokens.accent2)
-  s.setProperty('--color-ok', tokens.ok)
-  s.setProperty('--color-warn', tokens.warn)
-  s.setProperty('--color-dng', tokens.dng)
   s.setProperty('--surface-main', tokens.base)
   s.setProperty('--border-subtle', tokens.ls)
   s.setProperty('--rule-subtle', tokens.ls)
@@ -102,6 +120,7 @@ export {
   paletteAllowed,
   sceneAllowed,
   type CustomThemeManifest,
+  type LiveThemeSpec,
   type PaletteId,
   type SceneId,
   type ThemeDefinition,
@@ -118,6 +137,18 @@ export interface ThemeInput {
 
 let last: { p: ThemeInput; plan: unknown; installed: CustomThemeManifest[]; ownedMarketplaceIds: readonly string[] } | null = null
 let watching = false
+let activeLiveSpec: LiveThemeSpec | null = null
+const liveListeners = new Set<(spec: LiveThemeSpec | null) => void>()
+
+export function getActiveLiveSpec(): LiveThemeSpec | null {
+  return activeLiveSpec
+}
+
+export function subscribeActiveLive(cb: (spec: LiveThemeSpec | null) => void): () => void {
+  liveListeners.add(cb)
+  cb(activeLiveSpec)
+  return () => { liveListeners.delete(cb) }
+}
 
 const systemDark = (): boolean => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
 
@@ -139,8 +170,7 @@ export function applyTheme(
     ? installedThemes.find(
         (t) =>
           t.id === p.customThemeId &&
-          (hasPlan(plan, t.tier) ||
-            (t.marketplaceId ? ownedMarketplaceIds.includes(t.marketplaceId) : ownedMarketplaceIds.includes(t.id))),
+          (t.marketplaceId ? Boolean(resolvePack(t,ownedMarketplaceIds)) : hasPlan(plan,t.tier)),
       )
     : undefined
 
@@ -152,15 +182,32 @@ export function applyTheme(
   root.dataset.theme = mode
   if (scene) root.dataset.scene = scene
   else delete root.dataset.scene
+  const nextLive = !scene && sceneAppliesToWindow(win) && customMatch?.live ? customMatch.live : null
+  if (nextLive) {
+    root.dataset.liveTheme = nextLive.preset
+    const baseRgb = hexToRgb(activeTokens.base) ?? (mode === 'light' ? [246, 243, 236] : [12, 10, 18])
+    root.style.setProperty('--scene-tint', `${baseRgb[0]} ${baseRgb[1]} ${baseRgb[2]}`)
+  } else {
+    delete root.dataset.liveTheme
+    root.style.removeProperty('--scene-tint')
+  }
   root.dataset.themeMode = p.theme === 'light' || p.theme === 'system' ? p.theme : 'dark'
   const palette = effectivePalette(p.palette, plan)
   root.dataset.palette = customMatch ? customMatch.id : palette
 
-  injectTokens(activeTokens, mode)
-  applyAccent(scene ? undefined : p.accent, mode, activeTokens.fil)
+  injectTokens(scene ? resolveBuiltinTheme('',plan,'dark',true).tokens : activeTokens, mode, Boolean(scene))
+  if (!scene) {
+    applyAccent(p.accent, mode, activeTokens.fil, [activeTokens.base,activeTokens.raised,activeTokens.panel])
+  }
+
+  activeLiveSpec = nextLive
+  for (const cb of liveListeners) cb(activeLiveSpec)
 
   if (!watching && window.matchMedia) {
     watching = true
+    const pause = () => root.toggleAttribute('data-motion-paused',document.hidden)
+    pause()
+    document.addEventListener('visibilitychange',pause)
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (last?.p.theme === 'system') applyTheme(last.p, last.plan, last.installed, last.ownedMarketplaceIds)
     })
