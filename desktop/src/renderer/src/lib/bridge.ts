@@ -85,6 +85,7 @@ export interface Prefs {
   screenGuidePointer?: boolean
   theme: ThemeMode
   palette?: PaletteId
+  customThemeId?: string
   lowEndMode?: boolean
   disableGpu?: boolean
   crashReporting: boolean
@@ -448,6 +449,13 @@ interface KalkiBridge {
     summary(): Promise<{ ok: boolean } & BugDashboardData>
     submit(payload: unknown): Promise<{ ok: boolean; report?: BugReportSummaryItem } & BugDashboardData>
     captureScreen(): Promise<{ ok: boolean; dataUrl?: string; error?: string }>
+  }
+  themes?: {
+    list(): Promise<import('../../../shared/theme').CustomThemeManifest[]>
+    installFromSite(id: string): Promise<{ ok: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
+    importFile(): Promise<{ ok: boolean; cancelled?: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
+    remove(id: string): Promise<{ ok: boolean; themes: import('../../../shared/theme').CustomThemeManifest[] }>
+    onChanged(fn: (items: import('../../../shared/theme').CustomThemeManifest[]) => void): () => void
   }
 }
 

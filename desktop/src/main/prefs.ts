@@ -2,7 +2,7 @@
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPalette, isScene, isThemeMode, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
+import { isPalette, isScene, isThemeMode, normalizeThemeId, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
 import { cleanPets, type PetProfile } from '../shared/pets'
 import { UiohookKey } from './uiohookKeys'
 
@@ -61,8 +61,10 @@ export interface Prefs {
   screenGuidePointer: boolean
   /** dark, light, or follow Windows. */
   theme: ThemeMode
-  /** Dark-surface palette id ('' = default). Pro/Ultra only; gated in index.ts. */
+  /** Built-in theme/palette id (or legacy alias). */
   palette: PaletteId
+  /** Optional synced/imported .kalkitheme.json pack id stored in userData/themes/. */
+  customThemeId: string
   /** Illustrated backdrop ('' = none). Pro/Ultra only; gated in index.ts. */
   scene: SceneId
   lowEndMode: boolean
@@ -136,6 +138,7 @@ const DEFAULTS: Prefs = {
   screenGuidePointer: true,
   theme: 'dark',
   palette: '',
+  customThemeId: '',
   scene: '',
   lowEndMode: false,
   disableGpu: false,
@@ -220,7 +223,10 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
   if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
   if (isThemeMode(v.theme)) out.theme = v.theme
-  if (isPalette(v.palette)) out.palette = v.palette
+  if (isPalette(v.palette)) out.palette = normalizeThemeId(v.palette) || ''
+  if (typeof v.customThemeId === 'string' && (v.customThemeId === '' || /^[a-z0-9][a-z0-9-]{1,40}$/.test(v.customThemeId))) {
+    out.customThemeId = v.customThemeId
+  }
   if (isScene(v.scene)) out.scene = v.scene
   if (typeof v.lowEndMode === 'boolean') out.lowEndMode = v.lowEndMode
   if (typeof v.disableGpu === 'boolean') out.disableGpu = v.disableGpu

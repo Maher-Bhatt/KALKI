@@ -65,9 +65,10 @@ function MainApp() {
   const [idx, setIdx] = useState(0)
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('today')
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const [installedThemes, setInstalledThemes] = useState<import('@/lib/theme').CustomThemeManifest[]>([])
   const { plan } = usePlan()
-  // Mode, palette and accent: re-applied when the prefs or the plan change.
-  useEffect(() => { if (prefs) applyTheme(prefs, plan) }, [prefs, plan])
+  // Mode, palette, custom packs and accent: re-applied when prefs, plan, or installed packs change.
+  useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes) }, [prefs, plan, installedThemes])
   const [searchOpen, setSearchOpen] = useState(false)
   const newConversation = useStore((s) => s.newConversation)
   const loadThread = useStore((s) => s.loadThread)
@@ -106,6 +107,8 @@ function MainApp() {
     }
     void k.prefs.get().then(syncPrefs)
     const offPrefs = k.prefs.onChange(syncPrefs)
+    void k.themes?.list().then((items) => setInstalledThemes(items ?? []))
+    const offThemes = k.themes?.onChanged((items) => setInstalledThemes(items ?? []))
     const offRoute = k.onRoute((route) => {
       const mapped = ROUTE_MAP[route]
       if (mapped) navigate(mapped.page, mapped.sub)

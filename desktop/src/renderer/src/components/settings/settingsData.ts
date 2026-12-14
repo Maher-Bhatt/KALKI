@@ -14,12 +14,12 @@ export interface VoiceCatalogItem {
 
 export const DEFAULT_VOICE_CATALOG: VoiceCatalogItem[] = [
   { id: 'en-US-AndrewNeural', label: 'Andrew', accent: 'US Warm', tier: 'free', locked: false },
-  { id: 'en-US-AvaMultilingualNeural', label: 'Ava', accent: 'US Expressive', tier: 'pro', locked: true },
-  { id: 'en-US-BrianMultilingualNeural', label: 'Brian', accent: 'Multilingual Deep', tier: 'pro', locked: true },
-  { id: 'en-US-EmmaMultilingualNeural', label: 'Emma', accent: 'Multilingual Clear', tier: 'pro', locked: true },
-  { id: 'en-US-AriaNeural', label: 'Aria', accent: 'US Lively', tier: 'pro', locked: true },
-  { id: 'en-IN-NeerjaNeural', label: 'Neerja', accent: 'IN Natural', tier: 'pro', locked: true },
-  { id: 'en-US-SteffanNeural', label: 'Steffan', accent: 'US Studio', tier: 'pro', locked: true },
+  { id: 'en-US-AvaMultilingualNeural', label: 'Ava', accent: 'US Expressive', tier: 'free', locked: false },
+  { id: 'en-US-BrianMultilingualNeural', label: 'Brian', accent: 'Multilingual Deep', tier: 'free', locked: false },
+  { id: 'en-US-EmmaMultilingualNeural', label: 'Emma', accent: 'Multilingual Clear', tier: 'free', locked: false },
+  { id: 'en-US-AriaNeural', label: 'Aria', accent: 'US Lively', tier: 'free', locked: false },
+  { id: 'en-IN-NeerjaNeural', label: 'Neerja', accent: 'IN Natural', tier: 'free', locked: false },
+  { id: 'en-US-SteffanNeural', label: 'Steffan', accent: 'US Studio', tier: 'free', locked: false },
 ]
 
 export const TABS: Array<[SettingsTab, string, typeof Sliders, string]> = [

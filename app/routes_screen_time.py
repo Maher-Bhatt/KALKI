@@ -14,7 +14,14 @@ _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def overview(body: Dict[str, Any]) -> Result:
-    return {"ok": True, "status": productivity.tracking_status(), "week": productivity.week()}, 200
+    period = str(body.get("period") or "7d")
+    start_date = str(body.get("startDate") or "")
+    end_date = str(body.get("endDate") or "")
+    return {
+        "ok": True,
+        "status": productivity.tracking_status(),
+        "week": productivity.week_for_period(period, start_date=start_date, end_date=end_date),
+    }, 200
 
 
 def raw(body: Dict[str, Any]) -> Result:

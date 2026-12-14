@@ -31,7 +31,8 @@ Result = Tuple[Dict[str, Any], int]
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
 VOICE_STYLE = (
     "This is a live spoken conversation in KALKI's voice mode. Talk naturally like a close human companion: "
-    "answer directly in 1 to 2 crisp sentences (about 15 to 45 words total unless the user explicitly asks for a deep dive). "
+    "scale response length freely to what the user wants — zero artificial word caps, especially in Savage mode where "
+    "full unfiltered comebacks, detailed storytelling, or deep technical answers are welcome. "
     "Never use markdown symbols, bullet lists, or code blocks unless asked, never add filler intros/outros or unrequested extra tips, "
     "and follow the conversation history seamlessly without repeating yourself."
 )
@@ -204,7 +205,7 @@ def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "", *, local_o
 
 def speech_audio_bytes(text: str, *, local_only: bool = False) -> Tuple[Optional[bytes], str, str, str]:
     """Raw audio bytes for KALKI's voice saying `text` -> (bytes|None, mime, provider, error)."""
-    clean = str(text or "").strip()[:1500]
+    clean = str(text or "").strip()[:12000]
     if not clean:
         return None, "audio/mpeg", "", "text required"
     if _build_tts_bytes:
@@ -233,7 +234,7 @@ def speech_audio_bytes(text: str, *, local_only: bool = False) -> Tuple[Optional
 
 def speech_audio(text: str) -> Dict[str, Any]:
     """Base64 MP3/WAV JSON payload for legacy callers."""
-    clean = str(text or "").strip()[:1500]
+    clean = str(text or "").strip()[:12000]
     if not clean:
         return {"ok": False, "error": "text required"}
     if _build_tts_file:
@@ -278,7 +279,7 @@ def speak_route(body: Dict[str, Any]) -> Result:
     text = str(body.get("text") or "").strip()
     if not text:
         return {"ok": False, "error": "text required"}, 400
-    return speech_audio(text[:1500]), 200
+    return speech_audio(text[:12000]), 200
 
 
 POST_ROUTES = {"/api/voice/transcribe": transcribe_route, "/api/voice/speak": speak_route}

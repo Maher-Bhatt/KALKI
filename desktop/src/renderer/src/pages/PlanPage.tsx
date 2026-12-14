@@ -14,15 +14,15 @@ const BILLING_HISTORY_URL = 'https://getkalki.xyz/account/billing#history'
 const PLANS: Array<{ id: Plan; name: string; price: string; note: string; features: string[] }> = [
   {
     id: 'free', name: 'Free', price: '₹0', note: 'Free plan',
-    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands', '30 AI messages and 15 voice turns a day', 'Screen understanding and sync within those limits', 'Campfire scene + 3 dark palettes, including Rose Quartz'],
+    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands + all 7 unlocked voices', '30 AI messages and 15 voice turns a day', 'Campfire scene + 5 curated Free themes (Dark & Light)'],
   },
   {
     id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
-    features: ['250 AI messages and 100 voice turns a day', '600,000 AI tokens a day', '8 palettes + 5 live scenes, including Pookie Pink, + hosted English voice', 'Everything in Free'],
+    features: ['250 AI messages and 100 voice turns a day', '600,000 AI tokens a day', '10 Pro themes + 5 live scenes, including Pookie Pink, + hosted English voice', 'Everything in Free'],
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
-    features: ['800 AI messages and 350 voice turns a day', '2 million AI tokens a day', 'All 13 dark palettes + all 12 live scenes', 'Everything in Pro'],
+    features: ['800 AI messages and 350 voice turns a day', '2 million AI tokens a day', 'All 15 Free/Pro/Ultra themes + all 12 live scenes', 'Everything in Pro'],
   },
 ]
 

@@ -29,9 +29,9 @@ AUTH_HEADERS = {"X-KALKI-Token": server.API_TOKEN}
 
 class TestBeta6VoiceAndOnboarding(unittest.TestCase):
     def test_local_defaults_and_legacy_migration(self):
-        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "piper")
+        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "edge")
         self.assertEqual(settings_schema.SCHEMA["TTS_VOICE"].default, "en-US-AndrewNeural")
-        self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_PROVIDER"], "piper")
+        self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_PROVIDER"], "edge")
         self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_VOICE"], "en-US-AndrewNeural")
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -41,7 +41,7 @@ class TestBeta6VoiceAndOnboarding(unittest.TestCase):
                     mock.patch.object(server.config, "TTS_VOICE", "en-US-AndrewMultilingualNeural", create=True), \
                     mock.patch.object(server.config, "TTS_SAPI_VOICE", "david", create=True):
                 server._migrate_legacy_tts_defaults()
-                self.assertEqual(server.config.TTS_PROVIDER, "piper")
+                self.assertEqual(server.config.TTS_PROVIDER, "edge")
                 self.assertEqual(server.config.TTS_VOICE, "en-US-AndrewNeural")
 
             with open(cfg_path, "w", encoding="utf-8") as f:
@@ -55,28 +55,15 @@ class TestBeta6VoiceAndOnboarding(unittest.TestCase):
                 self.assertEqual(server.config.TTS_SAPI_VOICE, "zira")
                 self.assertEqual(server.config.TTS_VOICE, "en-US-AndrewNeural")
 
-    def test_free_single_voice_lock_and_pro_unlock(self):
-        with mock.patch.object(server.config, "ACCOUNT_PLAN", "free", create=True), \
-                mock.patch.object(server.config, "TTS_VOICE", "en-US-AvaMultilingualNeural", create=True):
-            self.assertEqual(server._resolve_tts_voice(), "en-US-AndrewNeural")
-            payload_free = server.tts_voices_payload()
-            self.assertEqual(payload_free["plan"], "free")
-            self.assertTrue(any(v["id"] == "en-US-AvaMultilingualNeural" and v["locked"] for v in payload_free["voices"]))
-
-        with mock.patch.object(server.config, "ACCOUNT_PLAN", "pro", create=True), \
-                mock.patch.object(server.config, "TTS_VOICE", "en-US-AvaMultilingualNeural", create=True):
-            self.assertEqual(server._resolve_tts_voice(), "en-US-AvaMultilingualNeural")
-            payload_pro = server.tts_voices_payload()
-            self.assertEqual(payload_pro["plan"], "pro")
-            self.assertTrue(all(not v["locked"] for v in payload_pro["voices"]))
-
-    def test_ultra_keeps_pro_voices(self):
-        # v2.0 bug: Ultra was treated as "not Pro" and fell back to the Free voice.
-        with mock.patch.object(server.config, "ACCOUNT_PLAN", "ultra", create=True),                 mock.patch.object(server.config, "TTS_VOICE", "en-US-AvaMultilingualNeural", create=True):
-            self.assertEqual(server._resolve_tts_voice(), "en-US-AvaMultilingualNeural")
-            payload = server.tts_voices_payload()
-            self.assertEqual(payload["plan"], "ultra")
-            self.assertTrue(all(not v["locked"] for v in payload["voices"]))
+    def test_all_voices_unlocked_across_all_plans(self):
+        for plan in ("free", "pro", "ultra"):
+            with mock.patch.object(server.config, "ACCOUNT_PLAN", plan, create=True), \
+                    mock.patch.object(server.config, "TTS_VOICE", "en-US-AvaMultilingualNeural", create=True):
+                self.assertEqual(server._resolve_tts_voice(), "en-US-AvaMultilingualNeural")
+                payload = server.tts_voices_payload()
+                self.assertEqual(payload["plan"], plan)
+                self.assertTrue(all(not v["locked"] for v in payload["voices"]))
+                self.assertGreaterEqual(len(payload["voices"]), 7)
 
     def test_emotion_prosody_inflection(self):
         with mock.patch.object(server.config, "TTS_EMOTIONS", True, create=True), \
@@ -86,8 +73,12 @@ class TestBeta6VoiceAndOnboarding(unittest.TestCase):
             exc_rate, exc_pitch, _ = server.analyze_speech_emotion("Awesome, we nailed it!", persona_name="buddy")
             calm_rate, calm_pitch, _ = server.analyze_speech_emotion("All quiet here.", persona_name="calm")
             urg_rate, urg_pitch, _ = server.analyze_speech_emotion("Warning: process crashed.", persona_name="buddy")
+            rage_rate, rage_pitch, rage_vol = server.analyze_speech_emotion("WHY IS THIS PATHETIC BUG STILL BROKEN?!", persona_name="savage")
             self.assertNotEqual(exc_rate, calm_rate)
             self.assertNotEqual(exc_pitch, calm_pitch)
+            self.assertNotEqual(rage_pitch, calm_pitch)
+            self.assertTrue(rage_rate.startswith("+"))
+            self.assertTrue(rage_vol.startswith("+"))
             self.assertEqual(urg_rate, "+7%")
             self.assertEqual(urg_pitch, "+2Hz")
 

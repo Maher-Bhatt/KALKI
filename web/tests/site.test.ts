@@ -24,7 +24,7 @@ test("site pets match the app's pets (name and plan)", () => {
 
 test("plan looks count what the app unlocks", () => {
   const theme = desktop("shared/theme.ts");
-  const palettes = [...theme.matchAll(/\{ id: '[a-z]*', name: '[^']+', plan: '(free|pro|ultra)', swatch:/g)].map((m) => m[1]);
+  const palettes = [...theme.matchAll(/id:\s*'[a-z-]+',\s*name:\s*'[^']+',\s*plan:\s*'(free|pro|ultra)',\s*swatch:/g)].map((m) => m[1]);
   const upTo = (plans: string[], list: string[]) => list.filter((p) => plans.includes(p)).length;
   assert.equal(PLAN_LOOKS.free.palettes, upTo(["free"], palettes));
   assert.equal(PLAN_LOOKS.pro.palettes, upTo(["free", "pro"], palettes));

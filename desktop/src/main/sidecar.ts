@@ -394,8 +394,8 @@ export class Sidecar {
       const res = await fetch(`${this.baseUrl}/api/voice/speak_raw`, {
         method: 'POST',
         headers: this.headers(),
-        body: JSON.stringify({ text: text.slice(0, 1500), localOnly }),
-        signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ text: text.slice(0, 12_000), localOnly }),
+        signal: AbortSignal.timeout(45_000),
       })
       if (!res.ok) return null
       return await res.arrayBuffer()

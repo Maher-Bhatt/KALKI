@@ -1,6 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { effectivePalette, isPalette, isThemeMode, PALETTES, paletteAllowed, resolveMode } from '../src/shared/theme.ts'
+import {
+  effectivePalette,
+  isPalette,
+  isThemeMode,
+  normalizeThemeId,
+  PALETTES,
+  paletteAllowed,
+  resolveMode,
+  THEMES,
+  validateThemeManifest,
+} from '../src/shared/theme.ts'
 
 test('system mode follows Windows; unknown modes are dark (the v2.0 default)', () => {
   assert.equal(resolveMode('system', true), 'dark')
@@ -12,37 +22,59 @@ test('system mode follows Windows; unknown modes are dark (the v2.0 default)', (
   assert.equal(isThemeMode('sepia'), false)
 })
 
-test('Free gets the default, Graphite and Rose Quartz palettes', () => {
-  for (const id of ['', 'graphite', 'rose']) assert.equal(paletteAllowed(id, 'free'), true, id)
-  for (const id of ['midnight', 'forest', 'nordic', 'espresso', 'plum', 'oled', 'aurora', 'tokyo', 'abyss', 'crimson']) {
+test('Free gets 5 curated dark and light themes', () => {
+  for (const id of ['', 'obsidian-core', 'alabaster-daylight', 'nordic-slate', 'warm-parchment', 'mocha-studio', 'graphite']) {
+    assert.equal(paletteAllowed(id, 'free'), true, id)
+  }
+  for (const id of ['vampire-neon', 'abyssal-cyan', 'solarized-amber', 'glacier-glass', 'ember-forge', 'midnight']) {
     assert.equal(paletteAllowed(id, 'free'), false, id)
   }
-  assert.equal(paletteAllowed('midnight', undefined), false)
+  assert.equal(paletteAllowed('linear-indigo-glass', undefined), false)
 })
 
-test('Pro gets the Pro palettes; Ultra gets every palette', () => {
-  for (const id of ['graphite', 'rose', 'midnight', 'forest', 'nordic', 'espresso', 'plum']) {
-    assert.equal(paletteAllowed(id, 'pro'), true, id)
-  }
-  for (const id of ['oled', 'aurora', 'tokyo', 'abyss', 'crimson']) {
-    assert.equal(paletteAllowed(id, 'pro'), false, id)
-  }
+test('Pro gets 10 themes; Ultra gets all 15 dark and light themes', () => {
+  assert.equal(THEMES.length, 15)
+  assert.equal(THEMES.filter((t) => paletteAllowed(t.id, 'free')).length, 5)
+  assert.equal(THEMES.filter((t) => paletteAllowed(t.id, 'pro')).length, 10)
+  assert.equal(THEMES.filter((t) => paletteAllowed(t.id, 'ultra')).length, 15)
+  assert.equal(THEMES.some((t) => t.polarity === 'light'), true)
+  assert.equal(THEMES.some((t) => t.polarity === 'dark'), true)
   for (const p of PALETTES) assert.equal(paletteAllowed(p.id, 'ultra'), true, p.id)
-  assert.equal(PALETTES.length, 13)
 })
 
-test('unknown palettes are never allowed', () => {
-  assert.equal(isPalette('neon'), false)
-  assert.equal(paletteAllowed('neon', 'ultra'), false)
+test('legacy palette aliases upgrade cleanly and unknown palettes fail closed', () => {
+  assert.equal(normalizeThemeId('tokyo'), 'linear-indigo-glass')
+  assert.equal(normalizeThemeId('graphite'), 'nordic-slate')
+  assert.equal(effectivePalette('linear-indigo-glass', 'pro'), 'obsidian-core')
+  assert.equal(effectivePalette('tokyo', 'ultra'), 'linear-indigo-glass')
+  assert.equal(effectivePalette('vampire-neon', 'free'), 'obsidian-core')
+  assert.equal(isPalette('neon-fake'), false)
+  assert.equal(paletteAllowed('neon-fake', 'ultra'), false)
   assert.equal(paletteAllowed(42, 'ultra'), false)
 })
 
-test('a saved palette the plan no longer includes shows the default, and comes back on upgrade', () => {
-  assert.equal(effectivePalette('tokyo', 'pro'), '')
-  assert.equal(effectivePalette('tokyo', 'ultra'), 'tokyo')
-  assert.equal(effectivePalette('midnight', 'free'), '')
-  assert.equal(effectivePalette('rose', 'free'), 'rose')
-  assert.equal(effectivePalette('bogus', 'ultra'), '')
+test('validateThemeManifest validates colors strictly and rejects injection', () => {
+  const sample = THEMES[0]
+  const ok = validateThemeManifest({
+    schemaVersion: 1,
+    appMinVersion: '2.4.2',
+    id: sample.id,
+    name: sample.name,
+    tier: sample.plan,
+    polarity: sample.polarity,
+    tokens: sample.tokens,
+  })
+  assert.ok(ok)
+  assert.equal(ok.id, sample.id)
+
+  const bad = validateThemeManifest({
+    id: 'bad-theme',
+    name: 'Bad',
+    tier: 'free',
+    polarity: 'dark',
+    tokens: { ...sample.tokens, fil: 'url(javascript:alert(1))' },
+  })
+  assert.equal(bad, null)
 })
 
 test('scenes: Free gets Campfire, Pro gets 5, Ultra gets all 12', async () => {
@@ -76,12 +108,10 @@ test('notch always shows music while playing, and only peeks video/cinema', asyn
   assert.equal(isVideoMediaKind('audio'), false)
   assert.equal(isVideoMediaKind(undefined), false)
 
-  // Music stays visible whether peeking or after peek expires
   assert.equal(shouldShowNotchMediaPill(true, 'audio', false), true)
   assert.equal(shouldShowNotchMediaPill(true, undefined, false), true)
   assert.equal(shouldShowNotchMediaPill(false, 'audio', true), false)
 
-  // Movies/videos only show during the 2s peek window
   assert.equal(shouldShowNotchMediaPill(true, 'cinema', true), true)
   assert.equal(shouldShowNotchMediaPill(true, 'cinema', false), false)
   assert.equal(shouldShowNotchMediaPill(true, 'video', false), false)

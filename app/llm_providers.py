@@ -54,7 +54,7 @@ def ask_groq(messages, model=None, use_tools=True):
     payload_dict = {
         "model": model,
         "messages": messages,
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "temperature": temp_fn(with_tools=bool(use_tools)) if callable(temp_fn) else 0.7,
         "top_p": 0.92,
     }
@@ -213,7 +213,7 @@ def ask_openai(messages, model=None, use_tools=True):
     payload_dict = {
         "model": model,
         "messages": messages,
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "temperature": temp_fn(with_tools=bool(use_tools)) if callable(temp_fn) else 0.7,
     }
     if use_tools:
@@ -269,7 +269,7 @@ def _build_gemini_native_payload(messages):
         "contents": contents,
         "generationConfig": {
             "temperature": temp_fn(with_tools=False) if callable(temp_fn) else 0.7,
-            "maxOutputTokens": 1024,
+            "maxOutputTokens": 4096,
         },
         "safetySettings": safety_fn() if callable(safety_fn) else [],
     }
@@ -346,7 +346,7 @@ def ask_gemini(messages, model=None, use_tools=True):
     payload_dict = {
         "model": model,
         "messages": messages,
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "temperature": temp_fn(with_tools=bool(use_tools)) if callable(temp_fn) else 0.7,
     }
     if use_tools:
@@ -405,7 +405,7 @@ def ask_anthropic(messages, model=None):
             filtered_messages.append({"role": m.get("role"), "content": m.get("content", "")})
     payload = json.dumps({
         "model": model,
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "system": system_content.strip(),
         "messages": filtered_messages,
         "temperature": 0.7,
@@ -443,7 +443,7 @@ def ask_anthropic_stream(user_messages, model=None):
             filtered_messages.append({"role": m.get("role"), "content": m.get("content", "")})
     payload = json.dumps({
         "model": model,
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "system": system_content.strip(),
         "messages": filtered_messages,
         "temperature": 0.7,

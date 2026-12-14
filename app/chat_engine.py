@@ -53,7 +53,8 @@ def _apply_mood(last_user):
                 "SWEAR. Real profanity, uncensored and unasterisked: in English fuck, shit, bullshit, asshole, dumbass, damn; "
                 "in Hindi or Hinglish the natural gaali friends roast each other with (bc, bhenchod, chutiya, saala, kamina, gadha, bakwaas) "
                 "when the user writes Hindi or Hinglish. Match their heat and go one notch harder with a creative comeback, not a "
-                "list of swear words. Short, punchy, spoken-out-loud lines. NEVER lock the PC, NEVER lecture, apologise, de-escalate "
+                "list of swear words. Zero artificial word cap — go all-out and unfiltered when speaking or writing whenever the moment "
+                "calls for it. NEVER lock the PC, NEVER lecture, apologise, de-escalate "
                 "or say 'let's keep it respectful'. Still do whatever they asked. Hard limits: no slurs about religion, "
                 "caste, race, gender, sexuality or disability, no threats of real violence, nothing about self-harm.]"
             )
@@ -264,7 +265,7 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
     payload_dict = {
         "model": model,
         "messages": list(messages),
-        "max_tokens": 1024,
+        "max_tokens": 4096,
         "temperature": _srv("_persona_temperature")(with_tools=bool(tools and depth < max_depth)),
         "stream": True,
     }
@@ -351,7 +352,7 @@ def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_d
     tool_calls_acc = {}
     has_tools = bool(tools and depth < max_depth)
     emitted_text = []
-    max_toks = 360 if fast else 1024
+    max_toks = 4096
     with _srv("cloud_ai").chat_temperature(_srv("_persona_temperature")(with_tools=has_tools)):
         for ev in _srv("cloud_ai").stream_chat_events(
             messages,

@@ -254,12 +254,14 @@ export function Composer({
   hero = false,
   talkLabel = 'Mic',
   listening = false,
+  onSubmitted,
 }: {
   autoFocus?: boolean
   compact?: boolean
   hero?: boolean
   talkLabel?: string
   listening?: boolean
+  onSubmitted?: () => void
 }) {
   const [text, setText] = useState('')
   const [attachment, setAttachment] = useState<AttachedItem | null>(null)
@@ -300,6 +302,7 @@ export function Composer({
     if (!finalPrompt.trim()) return
     setText('')
     void send(finalPrompt)
+    onSubmitted?.()
   }
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -340,6 +343,7 @@ export function Composer({
     const clean = text.trim()
     setText('')
     void send(clean ? `${clean} (inspect my screen right now)` : "What's on my screen right now? Inspect and summarize cleanly.")
+    onSubmitted?.()
   }
 
   const triggerVoiceToggle = () => {

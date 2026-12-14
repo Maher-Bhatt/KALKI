@@ -6,21 +6,45 @@ import { CommaListRow, Group, NumberInputRow, Row, Toggle, stringList } from './
 
 export function LabsTab({
   prefs,
+  values,
   setPref,
+  save,
   openLabPage,
 }: {
   prefs: Prefs
+  values: Values
   setPref: (patch: Partial<Prefs>, message?: string) => Promise<void>
+  save: (patch: Values, message?: string) => Promise<boolean>
   openLabPage: (page: Page) => void
 }) {
+  const verifiedDomains = stringList(values.VERIFIED_SCAN_DOMAINS, [])
+
   return (
     <div className="kl-content-in">
-      <Group title="Labs">
+      <Group title="Labs & Authorized Security Auditing">
         <Row title="Enable Labs" hint="Show Designs, Activities, Analytics, Routines, Shield, Rage Lock and extra integrations.">
           <Toggle label="Enable Labs" on={prefs.labsEnabled} onChange={(enabled) => void setPref({ labsEnabled: enabled })} />
         </Row>
+        <Row
+          title="Security Labs active scanning"
+          hint="Allow defensive port scans, subdomain checks, and attack surface audits on loopback or explicitly verified owned domains."
+        >
+          <Toggle
+            label="Security Labs active scanning"
+            on={Boolean(values.SECURITY_LABS_ENABLED)}
+            onChange={(v) => void save({ SECURITY_LABS_ENABLED: v }, v ? 'Security Labs enabled' : 'Security Labs disabled')}
+          />
+        </Row>
+        <CommaListRow
+          title="Verified scan domains"
+          hint="Comma-separated owned domains/IPs (e.g. example.com, *.staging.local) permitted for Security Labs audits alongside localhost."
+          label="Verified scan domains"
+          items={verifiedDomains}
+          placeholder="example.com, *.internal.local"
+          onCommit={(next) => void save({ VERIFIED_SCAN_DOMAINS: next }, 'Verified scan domains saved')}
+        />
         {prefs.labsEnabled && (
-          <Row title="Shield dashboard" hint="Manage Windows security diagnostics and live protection tools.">
+          <Row title="Shield dashboard" hint="Manage Windows security diagnostics, live protection, and defensive Cyber Toolkit.">
             <button type="button" className="rounded-lg bg-raised px-3 py-1.5 text-t2" onClick={() => openLabPage('system')}>Open Shield</button>
           </Row>
         )}
@@ -72,8 +96,8 @@ export function PrivacyTab({
       </Group>
 
       <Group title="Data Retention & Screen Time">
-        <Row title="Track local screen time" hint="Records only foreground app names and seconds locally. Off unless you enable it.">
-          <Toggle label="Screen time tracking" on={Boolean(values.SCREEN_TIME_ENABLED)}
+        <Row title="Track local screen time" hint="Records only foreground app names and durations locally on this PC (never window titles or URLs). Enabled by default; pause, exclude apps, or clear anytime.">
+          <Toggle label="Screen time tracking" on={values.SCREEN_TIME_ENABLED !== false}
             onChange={(v) => void save({ SCREEN_TIME_ENABLED: v })} />
         </Row>
         <CommaListRow

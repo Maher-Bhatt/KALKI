@@ -365,19 +365,24 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
                 if not ps:
                     return "psutil library is required to kill processes natively. Please install it."
                 killed = 0
+                denied = 0
                 paths = []
                 proc_exe = _srv("_proc_exe")
                 for p in ps.process_iter(["name", "pid"]):
                     try:
-                        if proc_name.lower() in p.info["name"].lower():
+                        if proc_name.lower() in (p.info.get("name") or "").lower():
                             paths.append(proc_exe(p))
                             p.kill()
                             killed += 1
-                    except (ps.NoSuchProcess, ps.AccessDenied):
+                    except ps.AccessDenied:
+                        denied += 1
+                    except ps.NoSuchProcess:
                         pass
                 if killed > 0:
                     _srv("_offer_reopen")(proc_name, paths, "ai")
                     return f"Terminated {killed} instance(s) of '{proc_name}'."
+                if denied > 0:
+                    return f"Found {denied} instance(s) of '{proc_name}', but Windows denied access (run elevated to close it)."
                 return f"No running process matching '{proc_name}' found."
             elif action == "battery_status":
                 if not ps:

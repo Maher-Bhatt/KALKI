@@ -4,7 +4,8 @@
  */
 import { app, type BrowserWindow, globalShortcut, Menu, nativeImage, powerMonitor, protocol, screen, session, Tray } from 'electron'
 import { join } from 'node:path'
-import { accountState, deepLinkIn, handleDeepLink, initAccount, onAccountChange, refreshAccount, registerProtocol, signOut } from './account'
+import { accountState, deepLinkIn, handleDeepLink, initAccount, onAccountChange, PROTOCOL, refreshAccount, registerProtocol, signOut } from './account'
+import { installThemeFromSite } from './themes'
 import { createAccountLifecycle } from './accountLifecycle'
 import { initCrashReporting, recordCrash } from './crash'
 import { restoreFocusDndSync, syncFocusState } from './dndRegistry'
@@ -178,6 +179,24 @@ function createTray(): void {
   refreshTray()
 }
 
+async function routeIncomingDeepLink(raw: string): Promise<void> {
+  let u: URL | null = null
+  try { u = new URL(raw) } catch { u = null }
+  if (u?.protocol === `${PROTOCOL}:` && u.hostname === 'install-theme') {
+    const id = u.searchParams.get('id') ?? ''
+    winMgr.showMain('settings')
+    if (id) {
+      const res = await installThemeFromSite(id)
+      winMgr.broadcast(
+        'kalki:themeNotice',
+        res.ok ? `Synced & applied theme: ${res.theme?.name ?? id}` : (res.error || 'Could not install theme.'),
+      )
+    }
+    return
+  }
+  await handleDeepLink(raw)
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
@@ -185,9 +204,11 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_event, argv) => {
     const link = deepLinkIn(argv)
     if (link) {
-      void handleDeepLink(link)
-      windows.auth?.show()
-      windows.auth?.focus()
+      void routeIncomingDeepLink(link)
+      if (!link.startsWith(`${PROTOCOL}://install-theme`)) {
+        windows.auth?.show()
+        windows.auth?.focus()
+      }
     } else winMgr.showMain()
   })
   app.whenReady().then(boot)
@@ -291,7 +312,7 @@ async function boot(): Promise<void> {
   void sidecar.start()
   acct.enterApp()
   const coldLink = deepLinkIn(process.argv)
-  void initAccount().finally(() => { if (coldLink) void handleDeepLink(coldLink) })
+  void initAccount().finally(() => { if (coldLink) void routeIncomingDeepLink(coldLink) })
   startHotkey({ down: () => winMgr.dispatchPtt(true), up: () => winMgr.dispatchPtt(false) })
   overlay.applyPrefs(prefs())
   overlay.watchIdle()

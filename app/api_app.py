@@ -602,6 +602,10 @@ def create_app() -> FastAPI:
 
     @app.get("/api/system/volume")
     async def system_volume_get() -> Dict[str, Any]:
+        details_fn = getattr(legacy_server, "get_volume_details", None)
+        if callable(details_fn):
+            info = await anyio.to_thread.run_sync(details_fn)
+            return {"ok": True, **info}
         lvl = await anyio.to_thread.run_sync(legacy_server.get_volume)
         muted = await anyio.to_thread.run_sync(legacy_server.get_mute)
         return {

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Eye, EyeOff, Hash, Wrench } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Eye, EyeOff, Globe, Hash, Lock, Plus, ShieldAlert, Wrench, X } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import {
@@ -9,6 +9,34 @@ import {
   riskBadgeClass,
 } from './systemHelpers'
 
+interface SurfaceResult {
+  target?: string
+  url?: string
+  host?: string
+  ip?: string | null
+  open_ports?: number[]
+  port_findings?: Array<{ port: number; service?: string; note?: string; risk?: string }>
+  header_findings?: { missing?: string[]; exposed?: string[] }
+  tls?: { tls_version?: string; expires_in_days?: number; sample_sans?: string[]; error?: string }
+  subdomains?: { subdomains?: string[]; total_found?: number; error?: string } | null
+  score?: number
+  grade?: string
+  remediation?: Array<{ priority?: string; action?: string; impact?: string }>
+  blocked?: string
+  error?: string
+}
+
+interface CveResult {
+  cve_id?: string
+  description?: string
+  cvss_score?: number | null
+  severity?: string | null
+  published?: string
+  modified?: string
+  references?: string[]
+  error?: string
+}
+
 export function CyberToolkitPanel({
   copiedKey,
   copyText,
@@ -16,7 +44,7 @@ export function CyberToolkitPanel({
   copiedKey: string | null
   copyText: (text: string, key: string) => void
 }) {
-  const [cyberMode, setCyberMode] = useState<'hash' | 'dns' | 'headers' | 'codec' | 'password'>('hash')
+  const [cyberMode, setCyberMode] = useState<'hash' | 'dns' | 'headers' | 'surface' | 'cve' | 'codec' | 'password'>('hash')
   const [hashInput, setHashInput] = useState('')
   const [hashAlgo, setHashAlgo] = useState('sha256')
   const [hashOut, setHashOut] = useState<{ hash?: string; algo?: string; error?: string } | null>(null)
@@ -29,12 +57,81 @@ export function CyberToolkitPanel({
     headers?: Record<string, string>
     error?: string
   } | null>(null)
+  const [surfaceTarget, setSurfaceTarget] = useState('http://127.0.0.1')
+  const [surfaceIncludeSubs, setSurfaceIncludeSubs] = useState(false)
+  const [portListInput, setPortListInput] = useState('')
+  const [surfaceOut, setSurfaceOut] = useState<SurfaceResult | null>(null)
+  const [portsOut, setPortsOut] = useState<{ host?: string; open?: number[]; blocked?: string; error?: string } | null>(null)
+  const [subsOut, setSubsOut] = useState<{ domain?: string; subdomains?: string[]; total_found?: number; source?: string; blocked?: string; error?: string } | null>(null)
+  const [cveInput, setCveInput] = useState('CVE-2024-3094')
+  const [cveOut, setCveOut] = useState<CveResult | null>(null)
+  const [labsEnabled, setLabsEnabled] = useState(false)
+  const [verifiedDomains, setVerifiedDomains] = useState<string[]>([])
+  const [verifyTxtToken, setVerifyTxtToken] = useState('')
+  const [domainDraft, setDomainDraft] = useState('')
+  const [scopeStatus, setScopeStatus] = useState('')
+  const [scopeBusy, setScopeBusy] = useState(false)
   const [codecInput, setCodecInput] = useState('')
   const [codecFmt, setCodecFmt] = useState('base64')
   const [codecOut, setCodecOut] = useState<{ out?: string; error?: string } | null>(null)
   const [pwAuditInput, setPwAuditInput] = useState('')
   const [pwAuditVisible, setPwAuditVisible] = useState(false)
   const [cyberBusy, setCyberBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void kalki().get<{ settings?: Record<string, unknown> }>('/api/settings/get').then((r) => {
+      if (!active || !r.ok || !r.data?.settings) return
+      const s = r.data.settings
+      setLabsEnabled(Boolean(s.SECURITY_LABS_ENABLED))
+      const rawList = s.VERIFIED_SCAN_DOMAINS
+      if (Array.isArray(rawList)) {
+        setVerifiedDomains(rawList.map((d) => String(d).trim()).filter(Boolean))
+      } else if (typeof rawList === 'string' && rawList.trim()) {
+        setVerifiedDomains(rawList.split(',').map((d) => d.trim()).filter(Boolean))
+      }
+      if (typeof s.VERIFIED_SCAN_TXT_TOKEN === 'string') {
+        setVerifyTxtToken(s.VERIFIED_SCAN_TXT_TOKEN)
+      }
+    })
+    return () => { active = false }
+  }, [])
+
+  const saveSecurityScope = async (patch: Record<string, unknown>, message: string) => {
+    setScopeBusy(true)
+    setScopeStatus('')
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/settings/save', patch)
+    setScopeBusy(false)
+    if (!r.ok || r.data?.ok === false) {
+      setScopeStatus(r.data?.error || 'Could not update Security Labs setting.')
+      return false
+    }
+    if ('SECURITY_LABS_ENABLED' in patch) setLabsEnabled(Boolean(patch.SECURITY_LABS_ENABLED))
+    if ('VERIFIED_SCAN_DOMAINS' in patch && Array.isArray(patch.VERIFIED_SCAN_DOMAINS)) {
+      setVerifiedDomains(patch.VERIFIED_SCAN_DOMAINS.map((x) => String(x)))
+    }
+    setScopeStatus(message)
+    return true
+  }
+
+  const addVerifiedDomain = async (e: FormEvent) => {
+    e.preventDefault()
+    const dom = domainDraft.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0]
+    if (!dom || scopeBusy) return
+    if (verifiedDomains.includes(dom)) {
+      setDomainDraft('')
+      return
+    }
+    const next = [...verifiedDomains, dom]
+    const ok = await saveSecurityScope({ VERIFIED_SCAN_DOMAINS: next }, `Added ${dom} to verified scan domains`)
+    if (ok) setDomainDraft('')
+  }
+
+  const removeVerifiedDomain = async (dom: string) => {
+    if (scopeBusy) return
+    const next = verifiedDomains.filter((d) => d !== dom)
+    await saveSecurityScope({ VERIFIED_SCAN_DOMAINS: next }, `Removed ${dom}`)
+  }
 
   const runHashTool = async (e: FormEvent) => {
     e.preventDefault()
@@ -86,6 +183,64 @@ export function CyberToolkitPanel({
     setCodecOut(r.ok ? r.data : { error: `${direction} failed.` })
   }
 
+  const runSurfaceTool = async () => {
+    if (!surfaceTarget.trim() || cyberBusy) return
+    play('tick')
+    setCyberBusy(true)
+    setPortsOut(null)
+    setSubsOut(null)
+    const r = await kalki().post<SurfaceResult>('/api/cyber/surface', {
+      target: surfaceTarget.trim(),
+      includeSubdomains: surfaceIncludeSubs,
+    })
+    setCyberBusy(false)
+    setSurfaceOut(r.data ?? (r.ok ? {} : { error: 'Attack surface audit failed.' }))
+  }
+
+  const runPortScanTool = async () => {
+    if (!surfaceTarget.trim() || cyberBusy) return
+    play('tick')
+    setCyberBusy(true)
+    setSurfaceOut(null)
+    setSubsOut(null)
+    const ports = portListInput
+      .split(/[,\s]+/)
+      .map((n) => Number(n.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0 && n <= 65535)
+    const host = surfaceTarget.trim().replace(/^https?:\/\//i, '').split('/')[0]
+    const r = await kalki().post<{ ok?: boolean; host?: string; open?: number[]; blocked?: string; error?: string }>(
+      '/api/cyber/portscan',
+      { host, ...(ports.length > 0 ? { ports } : {}) },
+    )
+    setCyberBusy(false)
+    setPortsOut(r.data ?? (r.ok ? {} : { error: 'Port scan failed.' }))
+  }
+
+  const runSubdomainTool = async () => {
+    if (!surfaceTarget.trim() || cyberBusy) return
+    play('tick')
+    setCyberBusy(true)
+    setSurfaceOut(null)
+    setPortsOut(null)
+    const domain = surfaceTarget.trim().replace(/^https?:\/\//i, '').split('/')[0].split(':')[0]
+    const r = await kalki().post<{ domain?: string; subdomains?: string[]; total_found?: number; source?: string; blocked?: string; error?: string }>(
+      '/api/cyber/subdomains',
+      { domain, limit: 50 },
+    )
+    setCyberBusy(false)
+    setSubsOut(r.data ?? (r.ok ? {} : { error: 'Subdomain lookup failed.' }))
+  }
+
+  const runCveTool = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!cveInput.trim() || cyberBusy) return
+    play('tick')
+    setCyberBusy(true)
+    const r = await kalki().post<CveResult>('/api/cyber/cve', { id: cveInput.trim() })
+    setCyberBusy(false)
+    setCveOut(r.data ?? (r.ok ? {} : { error: 'CVE lookup failed.' }))
+  }
+
   const pwAuditReport = auditPasswordLocal(pwAuditInput)
 
   return (
@@ -100,6 +255,8 @@ export function CyberToolkitPanel({
             { id: 'hash', label: 'Hash' },
             { id: 'dns', label: 'DNS' },
             { id: 'headers', label: 'SSL / Headers' },
+            { id: 'surface', label: 'Domain Audit & Ports' },
+            { id: 'cve', label: 'CVE' },
             { id: 'codec', label: 'Encode / Decode' },
             { id: 'password', label: 'Password Audit' },
           ] as const).map((m) => (
@@ -311,6 +468,254 @@ export function CyberToolkitPanel({
         </div>
       )}
 
+      {cyberMode === 'surface' && (
+        <div className="space-y-3">
+          <div className="rounded-xl border border-line bg-inset/70 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[12px] font-medium text-text">
+                <Globe size={13} className="text-fil" />
+                <span>Authorized Domain Protection &amp; Security Labs</span>
+              </div>
+              <button
+                type="button"
+                disabled={scopeBusy}
+                onClick={() => void saveSecurityScope(
+                  { SECURITY_LABS_ENABLED: !labsEnabled },
+                  !labsEnabled ? 'Security Labs active scanning enabled' : 'Security Labs active scanning disabled',
+                )}
+                className={`rounded-full px-3 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors ${
+                  labsEnabled ? 'bg-ok/15 text-ok border border-ok/30' : 'bg-overlay text-mut border border-subtle'
+                }`}
+              >
+                {labsEnabled ? 'Security Labs: ON' : 'Security Labs: OFF'}
+              </button>
+            </div>
+            <p className="m-0 text-[11.5px] text-mut leading-5">
+              Loopback targets (`localhost`, `127.0.0.1`) always work. External domain audits and port scans require Security Labs ON plus domain ownership verification in your allowlist or DNS TXT <code className="font-mono text-t2">_kalki-verify.&lt;host&gt;</code>.
+            </p>
+            <form onSubmit={(e) => void addVerifiedDomain(e)} className="flex flex-wrap gap-2">
+              <input
+                value={domainDraft}
+                onChange={(e) => setDomainDraft(e.target.value)}
+                placeholder="Add owned domain (e.g. getkalki.xyz or *.staging.local)"
+                className="min-w-[210px] flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
+              />
+              <button
+                type="submit"
+                disabled={!domainDraft.trim() || scopeBusy}
+                className="kl-btn-press inline-flex items-center gap-1 rounded-xl bg-overlay px-3 py-1.5 text-[12px] text-text hover:bg-float disabled:opacity-40"
+              >
+                <Plus size={12} /> Add Domain
+              </button>
+            </form>
+            {verifiedDomains.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {verifiedDomains.map((dom) => (
+                  <span key={dom} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 py-0.5 font-mono text-[11px] text-t2">
+                    {dom}
+                    <button
+                      type="button"
+                      onClick={() => void removeVerifiedDomain(dom)}
+                      aria-label={`Remove ${dom}`}
+                      className="text-faint hover:text-dng"
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            {verifyTxtToken && (
+              <div className="text-[11px] font-mono text-faint">
+                DNS TXT record value: <span className="text-t2">{verifyTxtToken}</span>
+              </div>
+            )}
+            {scopeStatus && <div className="text-[11.5px] text-fil">{scopeStatus}</div>}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={surfaceTarget}
+              onChange={(e) => setSurfaceTarget(e.target.value)}
+              placeholder="Target host or URL (e.g. http://127.0.0.1 or getkalki.xyz)"
+              className="min-w-[220px] flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12.5px] text-text outline-none focus:border-lst"
+            />
+            <input
+              value={portListInput}
+              onChange={(e) => setPortListInput(e.target.value)}
+              placeholder="Ports (optional, e.g. 22,80,443)"
+              className="w-[180px] rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 text-[12px] text-t2">
+              <input
+                type="checkbox"
+                checked={surfaceIncludeSubs}
+                onChange={(e) => setSurfaceIncludeSubs(e.target.checked)}
+                className="accent-[var(--color-fil)]"
+              />
+              <span>Include passive subdomains (CT logs)</span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!surfaceTarget.trim() || cyberBusy}
+                onClick={() => void runSurfaceTool()}
+                className="kl-btn-press rounded-xl bg-fil px-3.5 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-40"
+              >
+                {cyberBusy ? 'Auditing…' : 'Run Surface Audit'}
+              </button>
+              <button
+                type="button"
+                disabled={!surfaceTarget.trim() || cyberBusy}
+                onClick={() => void runPortScanTool()}
+                className="kl-btn-press rounded-xl bg-overlay px-3 py-1.5 text-[12px] font-medium text-text hover:bg-float disabled:opacity-40"
+              >
+                Port Scan
+              </button>
+              <button
+                type="button"
+                disabled={!surfaceTarget.trim() || cyberBusy}
+                onClick={() => void runSubdomainTool()}
+                className="kl-btn-press rounded-xl bg-overlay px-3 py-1.5 text-[12px] font-medium text-text hover:bg-float disabled:opacity-40"
+              >
+                Subdomains
+              </button>
+            </div>
+          </div>
+
+          {surfaceOut && (
+            <div className="space-y-2.5 rounded-xl bg-inset/75 p-3 text-[12px]">
+              {surfaceOut.error ? (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 font-medium text-dng">
+                    <ShieldAlert size={13} /> {surfaceOut.blocked === 'unverified_target' ? 'Target Verification Required' : 'Audit Blocked'}
+                  </div>
+                  <p className="m-0 text-[11.5px] text-mut">{surfaceOut.error}</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-mono text-t2">
+                      {surfaceOut.host} {surfaceOut.ip ? `(${surfaceOut.ip})` : ''}
+                    </div>
+                    <div className="flex items-center gap-2 font-mono">
+                      <span className="rounded-full bg-fil/15 px-2.5 py-0.5 text-fil">
+                        Score {surfaceOut.score ?? '—'}/100 ({surfaceOut.grade ?? '—'})
+                      </span>
+                    </div>
+                  </div>
+                  {surfaceOut.tls && !surfaceOut.tls.error && surfaceOut.tls.tls_version && (
+                    <div className="font-mono text-[11px] text-ok">
+                      TLS {surfaceOut.tls.tls_version} · cert expires in {surfaceOut.tls.expires_in_days ?? '?'}d
+                    </div>
+                  )}
+                  <div className="text-[11.5px] text-t2">
+                    Open ports:{' '}
+                    <span className="font-mono text-text">
+                      {surfaceOut.open_ports?.length ? surfaceOut.open_ports.join(', ') : 'None detected'}
+                    </span>
+                  </div>
+                  {!!surfaceOut.header_findings?.missing?.length && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {surfaceOut.header_findings.missing.map((h) => (
+                        <span key={h} className="rounded-full bg-warn/15 px-2 py-0.5 font-mono text-[10px] text-warn">
+                          Missing: {h}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {!!surfaceOut.remediation?.length && (
+                    <div className="space-y-1 border-t border-subtle pt-2">
+                      {surfaceOut.remediation.slice(0, 4).map((item, idx) => (
+                        <div key={idx} className="text-[11px] text-mut">
+                          <span className="font-mono text-fil">[{item.priority}]</span> {item.action}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {portsOut && (
+            <div className="rounded-xl bg-inset/75 p-3 font-mono text-[12px]">
+              {portsOut.error ? (
+                <span className="text-dng">{portsOut.error}</span>
+              ) : (
+                <span className="text-t2">
+                  {portsOut.host} open ports:{' '}
+                  <span className="text-ok">{portsOut.open?.length ? portsOut.open.join(', ') : 'None open in probed range'}</span>
+                </span>
+              )}
+            </div>
+          )}
+
+          {subsOut && (
+            <div className="space-y-1.5 rounded-xl bg-inset/75 p-3 font-mono text-[11.5px]">
+              {subsOut.error ? (
+                <span className="text-dng">{subsOut.error}</span>
+              ) : (
+                <>
+                  <div className="text-t2">{subsOut.domain}: {subsOut.total_found ?? 0} subdomain(s) ({subsOut.source})</div>
+                  <div className="flex max-h-32 flex-wrap gap-1.5 overflow-auto">
+                    {(subsOut.subdomains ?? []).map((s) => (
+                      <span key={s} className="rounded bg-raised px-2 py-0.5 text-[10.5px] text-mut">{s}</span>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {cyberMode === 'cve' && (
+        <form onSubmit={(e) => void runCveTool(e)} className="space-y-2.5">
+          <div className="flex gap-2">
+            <input
+              value={cveInput}
+              onChange={(e) => setCveInput(e.target.value)}
+              placeholder="CVE-2024-3094"
+              className="min-w-0 flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12.5px] text-text outline-none focus:border-lst"
+            />
+            <button
+              type="submit"
+              disabled={!cveInput.trim() || cyberBusy}
+              className="kl-btn-press rounded-xl bg-fil px-3.5 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-40"
+            >
+              {cyberBusy ? 'Looking up…' : 'Lookup CVE'}
+            </button>
+          </div>
+          {cveOut && (
+            <div className="space-y-2 rounded-xl bg-inset/75 p-3 text-[12px]">
+              {cveOut.error ? (
+                <span className="text-dng">{cveOut.error}</span>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
+                    <span className="font-semibold text-text">{cveOut.cve_id}</span>
+                    <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">
+                      {cveOut.severity || 'N/A'} {cveOut.cvss_score != null ? `· CVSS ${cveOut.cvss_score}` : ''}
+                    </span>
+                  </div>
+                  <p className="m-0 text-[12px] leading-5 text-t2">{cveOut.description}</p>
+                  {!!cveOut.references?.length && (
+                    <div className="space-y-0.5 font-mono text-[10.5px] text-mut">
+                      {cveOut.references.map((ref) => (
+                        <div key={ref} className="truncate">{ref}</div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </form>
+      )}
+
       {cyberMode === 'password' && (
         <div className="space-y-2.5">
           <div className="flex flex-wrap gap-2">
@@ -372,6 +777,11 @@ export function CyberToolkitPanel({
           )}
         </div>
       )}
+
+      <div className="flex items-center gap-2 border-t border-subtle pt-2.5 text-[11px] text-faint">
+        <Lock size={11} className="shrink-0" />
+        <span>Defensive auditing only: exploit &amp; reverse-shell payload generation stays disabled (`403`), and active external scans require verified ownership.</span>
+      </div>
     </section>
   )
 }

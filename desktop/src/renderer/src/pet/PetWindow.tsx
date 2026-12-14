@@ -765,7 +765,7 @@ export function PetWindow() {
   return (
     <div className={`fixed inset-0 flex select-none flex-col items-center justify-end transition-all duration-200 ${guideHandoff ? 'pet-handoff' : visibleNow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
       {tipNote && (
-        <div data-hit className="mb-1 max-w-[230px] rounded-full border border-white/12 bg-[#12141e]/95 px-3 py-1 text-center text-[11.5px] font-medium text-[#ffe3b8] shadow-lg">
+        <div data-hit className="mb-1 max-w-[230px] rounded-full border border-line bg-panel/95 px-3 py-1 text-center text-[11.5px] font-medium text-fil shadow-lg">
           {tipNote}
         </div>
       )}

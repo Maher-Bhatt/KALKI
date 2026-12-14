@@ -1,9 +1,13 @@
 """Speech synthesis, voice catalog, emotion prosody, SAPI worker and playback for KALKI."""
 from __future__ import annotations
 
+import asyncio
+from collections import OrderedDict
 import contextlib
+import html
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -16,9 +20,16 @@ import urllib.request
 import wave
 from typing import Optional
 
+try:
+    import edge_tts
+except ImportError:
+    edge_tts = None
+
 import config
 import locale_voices
 import persona
+
+_log = logging.getLogger("kalki.tts")
 
 
 def _srv(name: str, fallback=None):
@@ -60,11 +71,214 @@ _SCRIPT_VOICES = {
 }
 
 
+_EDGE_TOTAL_BUDGET = 9.0
+_EDGE_HEDGE_AFTER = 1.8
+_EDGE_WARM: dict = {}
+_EDGE_TTS_CACHE = {"requested": None, "voice": None, "no_ssl": False}
+_TTS_BYTES_CACHE: Optional[OrderedDict[tuple, tuple[bytes, str, str]]] = None
+_TTS_BYTES_LOCK = threading.Lock()
+
+_FAST_TWINS = {
+    "en-US-AvaMultilingualNeural": "en-US-AvaNeural",
+    "en-US-BrianMultilingualNeural": "en-US-BrianNeural",
+    "en-US-EmmaMultilingualNeural": "en-US-EmmaNeural",
+    "en-US-AndrewMultilingualNeural": "en-US-AndrewNeural",
+}
+
+
+def _tts_cache():
+    global _TTS_BYTES_CACHE
+    if _TTS_BYTES_CACHE is None:
+        _TTS_BYTES_CACHE = OrderedDict()
+    return _TTS_BYTES_CACHE
+
+
+def _cache_tts_put(cache_key, audio: bytes, mime: str, provider: str = "edge") -> None:
+    if cache_key is None or not audio:
+        return
+    with _TTS_BYTES_LOCK:
+        cache = _tts_cache()
+        cache[cache_key] = (audio, mime, provider)
+        cache.move_to_end(cache_key)
+        while len(cache) > 64:
+            cache.popitem(last=False)
+
+
+async def _collect_edge_bytes(communicate) -> bytes:
+    buf = bytearray()
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            buf.extend(chunk["data"])
+    return bytes(buf)
+
+
+def _fast_twin_voices(voice: str, text: str, voices: list[str]) -> list[str]:
+    twin = _FAST_TWINS.get(str(voice or ""))
+    if not twin or _text_script_tag(text) != "latin":
+        return voices
+    return [twin] + [v for v in voices if v != twin]
+
+
+def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
+    requested = str(voice or "").strip()
+    if requested.lower() in ("", "david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
+        requested = "en-US-AndrewNeural"
+    script = _text_script_tag(text)
+    candidates: list[str] = []
+
+    if script in _SCRIPT_VOICES:
+        candidates.append(requested if requested.lower().startswith(script + "-") else _SCRIPT_VOICES[script])
+    elif script == "deva":
+        if "Multilingual" in requested or requested.startswith("hi-"):
+            candidates.append(requested)
+        candidates.extend([
+            "hi-IN-MadhurNeural",
+            "hi-IN-SwaraNeural",
+            "en-US-BrianMultilingualNeural",
+            "en-US-AvaMultilingualNeural",
+            "en-US-EmmaMultilingualNeural",
+        ])
+    elif script == "ja":
+        if requested.startswith("ja-") or ("Multilingual" in requested and requested != "en-US-AndrewMultilingualNeural"):
+            candidates.append(requested)
+        candidates.extend([
+            "ja-JP-KeitaNeural",
+            "ja-JP-NanamiNeural",
+            "en-US-BrianMultilingualNeural",
+            "en-US-AvaMultilingualNeural",
+        ])
+    else:
+        candidates.append(requested)
+        if "Multilingual" in requested:
+            alt = requested.replace("MultilingualNeural", "Neural")
+            if alt not in candidates:
+                candidates.append(alt)
+        low = requested.lower()
+        if low.startswith("es-"):
+            candidates.extend(["es-ES-AlvaroNeural", "es-MX-JorgeNeural", "es-ES-ElviraNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("fr-"):
+            candidates.extend(["fr-FR-YvesNeural", "fr-FR-YvetteNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("de-"):
+            candidates.extend(["de-DE-ChristophNeural", "de-DE-TanjaNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("nl-"):
+            candidates.extend(["nl-NL-MaartenNeural", "nl-NL-FennaNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("ja-"):
+            candidates.extend(["ja-JP-KeitaNeural", "ja-JP-NanamiNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("hi-"):
+            candidates.extend(["hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "en-IN-NeerjaNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
+        elif low.startswith("en-in"):
+            candidates.extend(["en-IN-NeerjaNeural", "hi-IN-MadhurNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
+        elif low.startswith("en-gb"):
+            candidates.extend(["en-GB-RyanNeural", "en-GB-SoniaNeural", "en-US-AndrewNeural"])
+        for fallback_voice in ("en-US-AndrewNeural", "en-US-BrianMultilingualNeural", "en-US-GuyNeural", "en-US-AriaNeural"):
+            candidates.append(fallback_voice)
+
+    seen: set[str] = set()
+    out: list[str] = []
+    for c in candidates:
+        if c and c not in seen and c.lower() != "en-in-prabhatneural":
+            seen.add(c)
+            out.append(c)
+    return out
+
+
+async def _edge_once(text, voice, rate, volume, pitch) -> bytes:
+    if edge_tts is None:
+        raise RuntimeError("edge-tts is not installed")
+    communicate = edge_tts.Communicate(text, voice, rate=rate, volume=volume, pitch=pitch)
+    audio = await _collect_edge_bytes(communicate)
+    if not audio:
+        raise RuntimeError(f"Edge returned no audio for {voice}")
+    return audio
+
+
+async def _edge_hedged(text, voice, rate, volume, pitch, *, budget: float, hedge: bool) -> bytes:
+    loop = asyncio.get_running_loop()
+    end = loop.time() + max(0.5, budget)
+    tasks = {asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch))}
+    hedged = not hedge
+    last_exc: Optional[Exception] = None
+    try:
+        while tasks:
+            wait_for = end - loop.time()
+            if not hedged:
+                wait_for = min(wait_for, _EDGE_HEDGE_AFTER)
+            if wait_for <= 0:
+                break
+            done, tasks = await asyncio.wait(tasks, timeout=wait_for, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                if t.exception() is None:
+                    return t.result()
+                last_exc = t.exception()
+            if not hedged and loop.time() < end - 0.5:
+                hedged = True
+                tasks.add(asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch)))
+            elif not done and hedged and not tasks:
+                break
+        raise last_exc or TimeoutError(f"Edge TTS timed out for {voice}")
+    finally:
+        for t in tasks:
+            t.cancel()
+
+
+async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
+    script = _text_script_tag(text)
+    voices_to_try = _fast_twin_voices(voice, text, _edge_fallbacks_for(voice, text))
+    cache_key = (voice, script)
+    cached_v = _EDGE_TTS_CACHE.get("voice") if _EDGE_TTS_CACHE.get("requested") == cache_key else None
+    if cached_v and cached_v in voices_to_try:
+        voices_to_try = [cached_v] + [v for v in voices_to_try if v != cached_v]
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _EDGE_TOTAL_BUDGET
+    last_exc = None
+    for idx, target_voice in enumerate(voices_to_try):
+        remaining = deadline - loop.time()
+        if remaining <= 0.4:
+            break
+        try:
+            audio = await _edge_hedged(
+                text, target_voice, rate, volume, pitch,
+                budget=remaining if idx == 0 else min(remaining, 4.0),
+                hedge=idx == 0,
+            )
+            if audio:
+                _EDGE_TTS_CACHE["requested"] = cache_key
+                _EDGE_TTS_CACHE["voice"] = target_voice
+                _EDGE_TTS_CACHE["no_ssl"] = False
+                _EDGE_WARM[target_voice] = time.time()
+                return audio
+        except Exception as exc:
+            last_exc = exc
+    raise last_exc or RuntimeError("Edge TTS failed for candidate voices")
+
+
 def warm_tts_voice(force: bool = False) -> None:
-    """Start the local Windows speech worker without sending text to a provider."""
-    _ = force
-    if os.name == "nt" and _srv("_tts_provider", _tts_provider)() in ("piper", "sapi"):
+    """Warm local Windows SAPI and Neural Edge connection in background."""
+    if os.name == "nt" and _srv("_tts_provider", _tts_provider)() in ("edge", "hybrid", "piper", "sapi"):
         _srv("_ensure_sapi_worker", _ensure_sapi_worker)()
+    if edge_tts is None or _srv("_tts_provider", _tts_provider)() not in ("edge", "hybrid"):
+        return
+    try:
+        voice = _resolve_tts_voice()
+    except Exception:
+        return
+    if not voice:
+        return
+    voice = _FAST_TWINS.get(voice, voice)
+    if not force and time.time() - _EDGE_WARM.get(voice, 0) < 240:
+        return
+    _EDGE_WARM[voice] = time.time()
+
+    def _run():
+        try:
+            asyncio.run(_edge_hedged("Hi.", voice, "+0%", "+0%", "+0Hz", budget=8.0, hedge=False))
+            _EDGE_WARM[voice] = time.time()
+        except Exception as exc:
+            _EDGE_WARM.pop(voice, None)
+            _log.debug("Edge TTS warm-up failed for %s: %s", voice, exc)
+
+    threading.Thread(target=_run, name="kalki-tts-warm", daemon=True).start()
 
 
 # Strip formatting before synthesis.
@@ -101,6 +315,98 @@ def clean_for_speech(text):
     return re.sub(r"\s+", " ", out).strip()
 
 
+def chunk_text_for_tts(text, max_chars=950):
+    """Split long clean text into natural sentence/word chunks so no TTS provider truncates output."""
+    clean = _srv("clean_for_speech", clean_for_speech)(text)
+    if not clean:
+        return []
+    if len(clean) <= max_chars:
+        return [clean]
+    is_cjk = _text_script_tag(clean) == "ja"
+    joiner = "" if is_cjk else " "
+    out = []
+    buf = ""
+    for part in _SENTENCE_SPLIT_RE.split(clean):
+        piece = part.strip()
+        if not piece:
+            continue
+        if len(piece) > max_chars:
+            if buf:
+                out.append(buf)
+                buf = ""
+            words = list(piece) if is_cjk else piece.split()
+            cur = ""
+            for w in words:
+                cand = (cur + ("" if is_cjk else " ") + w) if cur else w
+                if len(cand) > max_chars and cur:
+                    out.append(cur)
+                    cur = w
+                else:
+                    cur = cand
+            if cur:
+                out.append(cur)
+            continue
+        cand = (buf + joiner + piece) if buf else piece
+        if len(cand) > max_chars and buf:
+            out.append(buf)
+            buf = piece
+        else:
+            buf = cand
+    if buf:
+        out.append(buf)
+    return out
+
+
+def _concat_wav_bytes(segments):
+    if not segments:
+        return b""
+    if len(segments) == 1:
+        return segments[0]
+    frames = []
+    params = None
+    for seg in segments:
+        try:
+            with wave.open(io.BytesIO(seg), "rb") as w:
+                seg_params = (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getcomptype(), w.getcompname())
+                if params is None:
+                    params = seg_params
+                elif seg_params[:3] != params[:3]:
+                    return segments[0]
+                frames.append(w.readframes(w.getnframes()))
+        except Exception:
+            return b"".join(segments)
+    if params is None:
+        return segments[0]
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setparams((*params[:3], 0, params[3], params[4]))
+        for chunk in frames:
+            out.writeframes(chunk)
+    return buf.getvalue()
+
+
+def _concat_mp3_bytes(segments):
+    if not segments:
+        return b""
+    if len(segments) == 1:
+        return segments[0]
+    cleaned = [segments[0]]
+    for seg in segments[1:]:
+        if len(seg) > 10 and seg[:3] == b"ID3":
+            size_bytes = seg[6:10]
+            tag_size = (
+                ((size_bytes[0] & 0x7F) << 21)
+                | ((size_bytes[1] & 0x7F) << 14)
+                | ((size_bytes[2] & 0x7F) << 7)
+                | (size_bytes[3] & 0x7F)
+            )
+            offset = 10 + tag_size
+            cleaned.append(seg[offset:] if offset < len(seg) else seg)
+        else:
+            cleaned.append(seg)
+    return b"".join(cleaned)
+
+
 def split_sentences_for_tts(text):
     """Splits conversational text into two chunks for instant pipelined playback:
     chunk 0 plays immediately, while chunk 1 synthesizes in the background."""
@@ -112,7 +418,7 @@ def split_sentences_for_tts(text):
         return [clean]
     parts = [p.strip() for p in _SENTENCE_SPLIT_RE.split(clean) if p.strip()]
     if len(parts) <= 1:
-        return [clean]
+        return chunk_text_for_tts(clean, max_chars=950)
     s0 = parts[0]
     idx = 1
     while idx < len(parts) and ((not is_cjk and len(s0.split()) < 4) or len(s0) < 20):
@@ -120,10 +426,12 @@ def split_sentences_for_tts(text):
         idx += 1
     joiner = "" if is_cjk else " "
     s_rest = joiner.join(parts[idx:]).strip()
-    return [s0, s_rest] if s_rest else [s0]
+    if not s_rest:
+        return chunk_text_for_tts(s0, max_chars=950)
+    return chunk_text_for_tts(s0, max_chars=950) + chunk_text_for_tts(s_rest, max_chars=950)
 
 
-def extract_conversational_lead(text, max_sentences=25, max_chars=3000):
+def extract_conversational_lead(text, max_sentences=120, max_chars=24000):
     """Extracts full conversational text from AI responses for natural desktop speech."""
     if not text:
         return ""
@@ -212,19 +520,19 @@ def _tts_output_device():
 DEFAULT_NEURAL_VOICE = "en-US-AndrewNeural"
 
 VOICE_CATALOG = (
-    {"id": "en-US-AndrewNeural", "label": "Andrew", "accent": "US Warm", "tier": "free", "groq_voice": "troy", "sapi_voice": "david", "desc": "Warm, human, default KALKI voice across every PC."},
-    {"id": "en-US-AvaMultilingualNeural", "label": "Ava", "accent": "US Expressive", "tier": "pro", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Bright, conversational multilingual female voice."},
-    {"id": "en-US-BrianMultilingualNeural", "label": "Brian", "accent": "Multilingual Deep", "tier": "pro", "groq_voice": "daniel", "sapi_voice": "david", "desc": "Grounded multilingual studio voice for English, Hindi & Hinglish."},
-    {"id": "en-US-EmmaMultilingualNeural", "label": "Emma", "accent": "Multilingual Clear", "tier": "pro", "groq_voice": "hannah", "sapi_voice": "zira", "desc": "Crisp, natural multilingual companion voice."},
-    {"id": "en-US-AriaNeural", "label": "Aria", "accent": "US Lively", "tier": "pro", "groq_voice": "diana", "sapi_voice": "zira", "desc": "Animated expressive voice for storytelling."},
-    {"id": "en-IN-NeerjaNeural", "label": "Neerja", "accent": "IN Natural", "tier": "pro", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Natural Indian English pronunciation."},
-    {"id": "en-US-SteffanNeural", "label": "Steffan", "accent": "US Studio", "tier": "pro", "groq_voice": "troy", "sapi_voice": "david", "desc": "Clean, sharp broadcast voice."},
+    {"id": "en-US-AndrewNeural", "label": "Andrew", "accent": "US Warm", "tier": "free", "groq_voice": "troy", "sapi_voice": "david", "desc": "Warm, human, expressive default KALKI voice across every PC."},
+    {"id": "en-US-AvaMultilingualNeural", "label": "Ava", "accent": "US Expressive", "tier": "free", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Bright, conversational multilingual female voice."},
+    {"id": "en-US-BrianMultilingualNeural", "label": "Brian", "accent": "Multilingual Deep", "tier": "free", "groq_voice": "daniel", "sapi_voice": "david", "desc": "Grounded multilingual studio voice for English, Hindi & Hinglish."},
+    {"id": "en-US-EmmaMultilingualNeural", "label": "Emma", "accent": "Multilingual Clear", "tier": "free", "groq_voice": "hannah", "sapi_voice": "zira", "desc": "Crisp, natural multilingual companion voice."},
+    {"id": "en-US-AriaNeural", "label": "Aria", "accent": "US Lively", "tier": "free", "groq_voice": "diana", "sapi_voice": "zira", "desc": "Animated expressive voice for storytelling and punchy reactions."},
+    {"id": "en-IN-NeerjaNeural", "label": "Neerja", "accent": "IN Natural", "tier": "free", "groq_voice": "autumn", "sapi_voice": "zira", "desc": "Natural Indian English pronunciation."},
+    {"id": "en-US-SteffanNeural", "label": "Steffan", "accent": "US Studio", "tier": "free", "groq_voice": "troy", "sapi_voice": "david", "desc": "Clean, sharp broadcast voice."},
 )
 _VOICE_BY_ID = {item["id"]: item for item in VOICE_CATALOG}
 
 _LOCALE_DEFAULT_VOICES = {
     "hi-Latn": "en-US-BrianMultilingualNeural",
-    "hi-IN": "en-US-BrianMultilingualNeural",
+    "hi-IN": "hi-IN-MadhurNeural",
     "es-ES": "es-ES-AlvaroNeural",
     "fr-FR": "fr-FR-YvesNeural",
     "de-DE": "de-DE-ChristophNeural",
@@ -241,19 +549,14 @@ def _active_plan() -> str:
 
 
 def _resolve_tts_voice(plan: str | None = None) -> str:
-    """Resolve active neural voice, keeping one consistent free baseline and Pro tier gate."""
+    """Resolve active neural voice without paywall barriers."""
+    _ = plan
     cfg = _srv("config", config)
     raw = str(getattr(cfg, "TTS_VOICE", "") or "").strip()
     low = raw.lower()
     if not raw or low in ("david", "zira", "sapi-female", "en-us-andrewmultilingualneural", "en-in-prabhatneural"):
-        candidate = DEFAULT_NEURAL_VOICE
-    else:
-        candidate = raw
-    entry = _VOICE_BY_ID.get(candidate)
-    tier = _srv("_active_plan", _active_plan)() if plan is None else str(plan).strip().lower()
-    if entry and entry["tier"] == "pro" and tier not in ("pro", "ultra"):
         return DEFAULT_NEURAL_VOICE
-    return candidate
+    return raw
 
 
 def _select_speech_voice(text: str, base_voice: Optional[str] = None) -> str:
@@ -304,8 +607,8 @@ def tts_voices_payload() -> dict:
                 "id": v["id"],
                 "label": v["label"],
                 "accent": v["accent"],
-                "tier": v["tier"],
-                "locked": (v["tier"] == "pro" and plan == "free"),
+                "tier": "free",
+                "locked": False,
                 "desc": v["desc"],
             }
             for v in VOICE_CATALOG
@@ -332,7 +635,7 @@ def _shift_hz(base_str: str, delta: int) -> str:
 
 
 def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[str, str, str]:
-    """Compute persona- and emotion-matched (rate, pitch, volume) strings for expressive neural delivery."""
+    """Compute persona- and emotion-matched (rate, pitch, volume) strings for expressive neural & SAPI delivery."""
     cfg = _srv("config", config)
     state = _srv("STATE", {})
     base_rate = str(getattr(cfg, "TTS_RATE", "+0%") or "+0%")
@@ -341,17 +644,30 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
     if not getattr(cfg, "TTS_EMOTIONS", True):
         return _shift_percent(base_rate, 0), _shift_hz(base_pitch, 0), _shift_percent(base_volume, 0)
 
-    low = str(text or "").strip().lower()
+    raw_s = str(text or "").strip()
+    low = raw_s.lower()
     active_persona = (persona_name or persona.current(cfg) or "buddy").lower()
-    is_savage = active_persona == "savage" or (persona_name is None and int(state.get("mood_aggressive_streak", 0) or 0) > 0)
+    agg_streak = int(state.get("mood_aggressive_streak", 0) or 0) if persona_name is None else 0
+    is_savage = active_persona == "savage" or agg_streak > 0
+    has_caps_shout = bool(re.search(r"\b[A-Z]{3,}\b", raw_s))
+    anger_cues = (
+        "warning", "critical", "crashed", "error", "alert", "blocked", "furious", "angry",
+        "pathetic", "useless", "garbage", "trash", "idiot", "stupid", "moron", "wtf",
+        "damn", "hell", "shut up", "stop it", "enough", "nonsense", "clown", "excuse",
+        "pagal", "bewakoof", "ghatiya", "bakwaas", "dimag", "aukat", "chup", "chetaavni",
+        "चेतावनी", "खतरा", "लॉक", "बकवास", "दिमाग", "चुप",
+    )
+    is_angry_heat = any(w in low for w in anger_cues) or "?!" in raw_s or "!?" in raw_s or low.count("!") >= 2
     d_rate = 0
     d_pitch = 0
     d_vol = 0
 
-    if is_savage:
+    if is_savage or agg_streak > 0:
         if any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "blocked", "चेतावनी", "खतरा", "लॉक")):
             d_rate, d_pitch, d_vol = 11, -6, 10
-        elif "!" in low or low.count("?") >= 2 or any(w in low for w in ("bro", "bhai", "seriously", "roast", "dumbass", "shit", "fuck", "bakwaas")):
+        elif is_angry_heat or has_caps_shout:
+            d_rate, d_pitch, d_vol = 13, -7, 12
+        elif "!" in low or low.count("?") >= 2 or any(w in low for w in ("bro", "bhai", "seriously", "roast", "dumbass", "shit", "fuck")):
             d_rate, d_pitch, d_vol = 11, -4, 10
         elif low.endswith(("?", "？")):
             d_rate, d_pitch, d_vol = 8, -2, 8
@@ -359,24 +675,26 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
             d_rate, d_pitch, d_vol = 9, -5, 8
     elif any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "careful", "blocked")):
         d_rate, d_pitch = 7, 2
-    elif any(w in low for w in ("sorry", "don't worry", "dont worry", "take a breath", "you got this", "apolog")):
-        d_rate, d_pitch = -4, -1
-    elif any(w in low for w in ("awesome", "let's go", "lets go", "boom", "nailed it", "hell yeah", "congrats", "माशाअल्लाह", "बढ़िया", "genial", "super")) or low.count("!") >= 2:
-        d_rate, d_pitch = 6, 3
+    elif is_angry_heat or has_caps_shout:
+        d_rate, d_pitch, d_vol = 9, -4, 8
+    elif any(w in low for w in ("sorry", "don't worry", "dont worry", "take a breath", "you got this", "apolog", "unfortunately", "maaf")):
+        d_rate, d_pitch, d_vol = -5, -2, -4
+    elif any(w in low for w in ("awesome", "let's go", "lets go", "boom", "nailed it", "hell yeah", "congrats", "amazing", "incredible", "shabaash", "kamaal", "zabardast", "माशाअल्लाह", "बढ़िया", "genial", "super")) or low.count("!") >= 2:
+        d_rate, d_pitch, d_vol = 7, 4, 5
     elif active_persona == "calm":
         d_rate, d_pitch = -5, -2
     elif low.endswith(("?", "？")):
         d_rate, d_pitch = 2, 3
     elif low.endswith(("!", "！")):
-        d_rate, d_pitch = 4, 2
+        d_rate, d_pitch, d_vol = 5, 3, 4
 
     return _shift_percent(base_rate, d_rate), _shift_hz(base_pitch, d_pitch), _shift_percent(base_volume, d_vol)
 
 
 def _tts_provider():
     cfg = _srv("config", config)
-    raw = str(getattr(cfg, "TTS_PROVIDER", "piper") or "piper").strip().lower()
-    return raw if raw in ("sapi", "groq", "elevenlabs", "openai") else "piper"
+    raw = str(getattr(cfg, "TTS_PROVIDER", "edge") or "edge").strip().lower()
+    return raw if raw in ("edge", "hybrid", "piper", "sapi", "groq", "elevenlabs", "openai") else "edge"
 
 
 def _speech_language(text: str) -> str:
@@ -447,9 +765,16 @@ def _sapi_worker_loop(req_q) -> None:
                 if voice is None:
                     voice = comtypes.client.CreateObject("SAPI.SpVoice")
                     last_voice_choice = None
-                preference = str(voice_pref or "").lower()
-                if preference in ("sapi-female", "female"):
-                    preference = "zira"
+                    preference = str(voice_pref or "").lower()
+                    try:
+                        picked_lang_voice = locale_voices.chosen(language)
+                        if picked_lang_voice and not preference:
+                            g = locale_voices.gender_of(picked_lang_voice)
+                            preference = "zira" if g == "f" else "david"
+                    except Exception:
+                        pass
+                    if preference in ("sapi-female", "female"):
+                        preference = "zira"
                 choice = (language, preference)
                 if choice != last_voice_choice:
                     try:
@@ -462,9 +787,33 @@ def _sapi_worker_loop(req_q) -> None:
                     last_voice_choice = choice
                 stream = comtypes.client.CreateObject("SAPI.SpMemoryStream")
                 wf = stream.Format.GetWaveFormatEx()
-                voice.Rate = sapi_rate
+                rate_str, pitch_str, vol_str = analyze_speech_emotion(text)
+                emo_rate = _parse_tts_rate_to_sapi(rate_str)
+                try:
+                    vol_pct = int(str(vol_str or "0").replace("%", "").replace("+", "").strip() or 0)
+                except ValueError:
+                    vol_pct = 0
+                voice.Rate = max(-6, min(8, emo_rate if rate_str != "+0%" else sapi_rate))
+                voice.Volume = max(65, min(100, 92 + vol_pct))
                 voice.AudioOutputStream = stream
-                voice.Speak(text, 16)
+                cfg_cur = _srv("config", config)
+                spoke_xml = False
+                if getattr(cfg_cur, "TTS_EMOTIONS", True) and (pitch_str != "+0Hz" or rate_str != "+0%"):
+                    try:
+                        # Convert Hz shift (~-8..+6Hz) into rough percentage shift for SAPI XML prosody
+                        hz = int(str(pitch_str).replace("Hz", "").replace("+", "").strip() or 0)
+                        pitch_pct = f"{max(-25, min(25, hz * 3)):+d}%"
+                        ssml = (
+                            f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{html.escape(language or "en-US")}">'
+                            f'<prosody rate="{html.escape(rate_str)}" pitch="{html.escape(pitch_pct)}">'
+                            f'{html.escape(text)}</prosody></speak>'
+                        )
+                        voice.Speak(ssml, 16 | 8)
+                        spoke_xml = True
+                    except Exception:
+                        spoke_xml = False
+                if not spoke_xml:
+                    voice.Speak(text, 16)
                 pcm = bytes(stream.GetData() or b"")
                 buf = io.BytesIO()
                 with wave.open(buf, "wb") as wav_out:
@@ -542,27 +891,31 @@ def _build_groq_tts_bytes(text: str) -> bytes:
     cfg = _srv("config", config)
     voice_meta = _VOICE_BY_ID.get(_srv("_resolve_tts_voice", _resolve_tts_voice)(), {})
     groq_voice = voice_meta.get("groq_voice") or ("daniel" if persona.current(cfg) == "savage" else "troy")
-    payload = json.dumps({
-        "model": "canopylabs/orpheus-v1-english",
-        "input": str(text or "").strip()[:1500],
-        "voice": groq_voice,
-        "response_format": "wav",
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.groq.com/openai/v1/audio/speech",
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {cfg.GROQ_API_KEY}",
-            "Content-Type": "application/json",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KALKI/2.0",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=_srv("_tts_timeout_seconds", _tts_timeout_seconds)()) as r:
-        data = r.read()
-    if not data:
-        raise RuntimeError("Groq TTS returned empty audio")
-    return data
+    segments = chunk_text_for_tts(text, max_chars=950) or [str(text or "").strip()]
+    wav_parts = []
+    for seg in segments:
+        payload = json.dumps({
+            "model": "canopylabs/orpheus-v1-english",
+            "input": seg[:1200],
+            "voice": groq_voice,
+            "response_format": "wav",
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.groq.com/openai/v1/audio/speech",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {cfg.GROQ_API_KEY}",
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KALKI/2.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=max(10.0, _srv("_tts_timeout_seconds", _tts_timeout_seconds)() * 2.5)) as r:
+            data = r.read()
+        if not data:
+            raise RuntimeError("Groq TTS returned empty audio")
+        wav_parts.append(data)
+    return _concat_wav_bytes(wav_parts)
 
 
 def _build_local_tts(text: str, language: str, provider: str) -> tuple[bytes, str, str]:
@@ -597,7 +950,7 @@ def _build_local_tts(text: str, language: str, provider: str) -> tuple[bytes, st
 
 
 def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str, str]:
-    """Render WAV or MP3 using the selected engine."""
+    """Render WAV or MP3 using the selected engine with full expression and multi-voice support."""
     cfg = _srv("config", config)
     log = _srv("log", print)
     clean_text = str(text or "").strip()
@@ -614,23 +967,63 @@ def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str
         key_name = "ELEVENLABS_API_KEY" if provider == "elevenlabs" else "OPENAI_API_KEY"
         key = getattr(cfg, key_name, "") or (vault_mod.get_secret(key_name) if vault_mod else "")
         return synthesize(provider, clean_text, key, timeout=_srv("_tts_timeout_seconds", _tts_timeout_seconds)())
-    if provider == "groq" and _srv("_active_plan", _active_plan)() in ("pro", "ultra") and language.split("-")[0].lower() == "en":
+    if provider in ("piper", "sapi"):
+        return _srv("_build_local_tts", _build_local_tts)(clean_text, language, provider)
+
+    voice = _srv("_select_speech_voice", _select_speech_voice)(clean_text, _srv("_resolve_tts_voice", _resolve_tts_voice)())
+    rate, pitch, volume = analyze_speech_emotion(clean_text)
+    cache_key = (provider, voice, rate, pitch, volume, clean_text) if len(clean_text) <= 160 else None
+    if cache_key is not None:
+        with _TTS_BYTES_LOCK:
+            hit = _tts_cache().get(cache_key)
+            if hit:
+                _tts_cache().move_to_end(cache_key)
+                return hit[0], hit[1], f"{hit[2]}-cache"
+
+    if provider == "groq":
         cloud_mod = _srv("cloud_ai")
         try:
             if _srv("_groq_tts_available", _groq_tts_available)():
-                return _srv("_build_groq_tts_bytes", _build_groq_tts_bytes)(clean_text), "audio/wav", "groq"
+                audio = _srv("_build_groq_tts_bytes", _build_groq_tts_bytes)(clean_text)
+                _cache_tts_put(cache_key, audio, "audio/wav", "groq")
+                return audio, "audio/wav", "groq"
             if cloud_mod is not None and cloud_mod.configured():
                 return cloud_mod.speak_bytes(
                     clean_text,
-                    voice=_srv("_select_speech_voice", _select_speech_voice)(clean_text),
+                    voice=voice,
                     language=language,
                     persona=persona.current(cfg),
                 )
         except Exception as exc:
             if not _srv("_fallback_voice_allowed", _fallback_voice_allowed)():
                 raise
-            log(f"[tts] hosted fallback after groq error: {exc}")
-    return _srv("_build_local_tts", _build_local_tts)(clean_text, language, "sapi" if provider == "sapi" else "piper")
+            log(f"[tts] edge/local fallback after groq error: {exc}")
+
+    if edge_tts is not None:
+        try:
+            segments = chunk_text_for_tts(clean_text, max_chars=1200) or [clean_text]
+            if len(segments) == 1:
+                audio = asyncio.run(_speak_async_bytes(segments[0], voice, rate, volume, pitch))
+            else:
+                mp3_parts = []
+                for seg in segments:
+                    s_rate, s_pitch, s_vol = analyze_speech_emotion(seg)
+                    mp3_parts.append(asyncio.run(_speak_async_bytes(seg, voice, s_rate, s_vol, s_pitch)))
+                audio = _concat_mp3_bytes(mp3_parts)
+            _cache_tts_put(cache_key, audio, "audio/mpeg", "edge")
+            return audio, "audio/mpeg", "edge"
+        except Exception as e_edge:
+            log(f"[tts] Edge Neural failed ({voice}), trying fallback: {e_edge}")
+
+    if _srv("_groq_tts_available", _groq_tts_available)() and _text_script_tag(clean_text) == "latin":
+        try:
+            audio = _srv("_build_groq_tts_bytes", _build_groq_tts_bytes)(clean_text)
+            _cache_tts_put(cache_key, audio, "audio/wav", "groq")
+            return audio, "audio/wav", "groq"
+        except Exception as e_groq_fb:
+            log(f"[tts] Groq fallback failed: {e_groq_fb}")
+
+    return _srv("_build_local_tts", _build_local_tts)(clean_text, language, "piper")
 
 
 def _build_tts_file(text):
@@ -676,9 +1069,11 @@ def _default_output_id():
     audio_utils = _srv("AudioUtilities")
     if audio_utils is None:
         return None
+    com_uninit = None
     try:
         import comtypes
         comtypes.CoInitialize()
+        com_uninit = comtypes.CoUninitialize
     except (ImportError, OSError):
         pass
     try:
@@ -687,6 +1082,10 @@ def _default_output_id():
         return get_id() if callable(get_id) else getattr(device, "id", None)
     except Exception:
         return None
+    finally:
+        if com_uninit is not None:
+            with contextlib.suppress(Exception):
+                com_uninit()
 
 
 def _ensure_tts_output():
@@ -707,9 +1106,11 @@ def _ensure_own_volume_audible():
     audio_utils = _srv("AudioUtilities")
     if not _srv("PYCAW_OK", False) or audio_utils is None or not getattr(cfg, "TTS_FIX_APP_VOLUME", True):
         return ""
+    com_uninit = None
     try:
         import comtypes
         comtypes.CoInitialize()
+        com_uninit = comtypes.CoUninitialize
     except (ImportError, OSError):
         pass
     changed = []
@@ -735,6 +1136,10 @@ def _ensure_own_volume_audible():
     except Exception as e:
         log(f"couldn't check KALKI's own volume: {e}")
         return ""
+    finally:
+        if com_uninit is not None:
+            with contextlib.suppress(Exception):
+                com_uninit()
     if changed:
         note = "KALKI's volume in the Windows Volume Mixer was off, so it was " + " and ".join(changed) + "."
         state["last_tts_notice"] = note
@@ -896,23 +1301,45 @@ def speak(text, is_notification=False, preloaded_first=None, first_chunk=None):
                 state["last_tts_at"] = time_mod.time()
                 state["last_tts_latency_ms"] = int((time_mod.perf_counter() - started_at) * 1000)
 
-                rest_future = None
-                if len(chunks) > 1 and not (stop_flag and stop_flag.is_set()) and tts_executor is not None:
-                    rest_text = " ".join(chunks[1:])
+                def _build_chunk_safe(txt: str):
                     try:
-                        rest_future = tts_executor.submit(build_fn, rest_text)
+                        return build_fn(txt)
+                    except Exception as err:
+                        log(f"TTS chunk synthesis error: {err}")
+                        return None, ""
+
+                next_future = None
+                if len(chunks) > 1 and not (stop_flag and stop_flag.is_set()) and tts_executor is not None:
+                    try:
+                        next_future = tts_executor.submit(_build_chunk_safe, chunks[1])
                     except RuntimeError as exc:
-                        log(f"tts rest chunk submit skipped: {exc}")
+                        log(f"tts chunk submit skipped: {exc}")
 
                 _play_one_file(first_file)
 
-                if rest_future and not (stop_flag and stop_flag.is_set()):
-                    try:
-                        rest_file, _ = rest_future.result(timeout=20.0)
-                        temp_files.append(rest_file)
-                        _play_one_file(rest_file)
-                    except Exception as re_err:
-                        log(f"TTS rest chunk error: {re_err}")
+                for idx in range(1, len(chunks)):
+                    if stop_flag and stop_flag.is_set():
+                        break
+                    chunk_text = chunks[idx]
+                    fut = next_future
+                    next_future = None
+                    if idx + 1 < len(chunks) and tts_executor is not None and not (stop_flag and stop_flag.is_set()):
+                        try:
+                            next_future = tts_executor.submit(_build_chunk_safe, chunks[idx + 1])
+                        except RuntimeError as exc:
+                            log(f"tts next chunk submit skipped: {exc}")
+                    chunk_file = None
+                    if fut is not None:
+                        timeout_s = max(35.0, min(120.0, len(chunk_text) * 0.08))
+                        try:
+                            chunk_file, _ = fut.result(timeout=timeout_s)
+                        except Exception as re_err:
+                            log(f"TTS chunk {idx} error: {re_err}")
+                    else:
+                        chunk_file, _ = _build_chunk_safe(chunk_text)
+                    if chunk_file and not (stop_flag and stop_flag.is_set()):
+                        temp_files.append(chunk_file)
+                        _play_one_file(chunk_file)
 
             except Exception as e:
                 state["last_tts_error"] = str(e)
