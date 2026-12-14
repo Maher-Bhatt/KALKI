@@ -27,6 +27,7 @@ const anton = Anton({ variable: "--font-anton", subsets: ["latin"], weight: "400
 
 const NAV_KEYS = {
   "/features": "features",
+  "/marketplace": "marketplace",
   "/pricing": "pricing",
   "/docs": "docs",
   "/support": "support",

@@ -6,6 +6,7 @@ import os
 import re
 import json
 import logging
+import shlex
 import subprocess
 import threading
 import webbrowser
@@ -576,8 +577,25 @@ def _run_mode_steps(mode_name, *, speak_fn=None, set_volume_fn=None,
                     step_entry["status"] = "failed"
                     run_status = "failed"
                 else:
-                    subprocess.Popen(args[0], shell=True)
-                    detail = f"ran command {args[0][:20]}"
+                    parts = shlex.split(str(args[0] or ""), posix=(os.name != "nt"))
+                    if not parts:
+                        raise ValueError("empty command")
+                    cmd_preview = " ".join(parts)[:80]
+                    _log.warning("Workflow run_cmd requested host command: %s", cmd_preview)
+                    try:
+                        import server as _srv_mod
+                        approved = bool(_srv_mod.ask_native_permission(
+                            f"run unsandboxed host command in routine: {cmd_preview}", always=True
+                        ))
+                    except Exception:
+                        approved = False
+                    if not approved:
+                        detail = "blocked raw command: explicit interactive host approval denied or unavailable"
+                        step_entry["status"] = "failed"
+                        run_status = "failed"
+                    else:
+                        subprocess.Popen(parts, shell=False)
+                        detail = f"ran command {args[0][:20]}"
                 log.append(detail)
                 step_entry["detail"] = detail
 

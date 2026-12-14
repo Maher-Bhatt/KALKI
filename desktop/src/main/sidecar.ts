@@ -1,16 +1,17 @@
 /**
- * Finds or starts KALKI's local Python service and talks to it for the renderer.
+ * Starts KALKI's private Python service and talks to it for the renderer.
  *
  * The renderer never sees the API token and never makes cross-origin requests: every
  * call goes through here. Node's fetch sends no Origin header and a 127.0.0.1 Host, which
  * is exactly what the service's Host/Origin checks allow.
  *
- * Today this attaches to (or launches) app/server.py on the configured port. When the
- * FastAPI sidecar lands it slots in behind the same interface.
+ * The service chooses a loopback port and proves it belongs to this launch.
  */
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { app } from 'electron'
 
 export type SidecarPhase = 'starting' | 'ready' | 'failed' | 'stopped'
@@ -27,8 +28,13 @@ export interface SidecarEvent {
   ts?: number
 }
 
+export const CLOUD_SIGN_IN_REQUIRED = 'CLOUD_SIGN_IN_REQUIRED'
+
+export class CloudSignInRequired extends Error {}
+
+type VoiceResult = { ok: boolean; reply: string; error?: string; code?: string; source?: string }
+
 const TOKEN_HEADER = 'X-KALKI-Token'
-const HEALTH_TIMEOUT_MS = 45_000
 /** How long to keep waiting for an engine process that is still running but not answering yet. */
 const SLOW_START_MAX_MS = 4 * 60_000
 
@@ -37,18 +43,6 @@ function appDir(): string {
   if (process.env.KALKI_APP_DIR) return resolve(process.env.KALKI_APP_DIR)
   if (app.isPackaged) return join(process.resourcesPath, 'sidecar')
   return resolve(app.getAppPath(), '..', 'app')
-}
-
-function readPort(dir: string): number {
-  const fromEnv = Number(process.env.KALKI_PORT)
-  if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv
-  for (const name of ['config.py', 'config.example.py']) {
-    const file = join(dir, name)
-    if (!existsSync(file)) continue
-    const match = readFileSync(file, 'utf8').match(/^PORT\s*=\s*(\d+)/m)
-    if (match) return Number(match[1])
-  }
-  return 8888
 }
 
 function sleep(ms: number): Promise<void> {
@@ -60,7 +54,8 @@ export class Sidecar {
   private listener: ChildProcess | null = null
   private token = ''
   private readonly dir = appDir()
-  readonly port = readPort(this.dir)
+  private launchNonce = ''
+  private pendingPort = 0
   private listeners = new Set<(s: SidecarState) => void>()
   private eventListeners = new Set<(ev: SidecarEvent) => void>()
   private ws: WebSocket | null = null
@@ -68,8 +63,9 @@ export class Sidecar {
   private wsStopped = false
   private wakeListenerWanted = false
   private autoRetried = false
-  private intentionalRestart = false
-  state: SidecarState = { phase: 'starting', port: this.port, owned: false, detail: '' }
+  state: SidecarState = { phase: 'starting', port: 0, owned: false, detail: '' }
+
+  get port(): number { return this.state.port }
 
   get baseUrl(): string {
     return `http://127.0.0.1:${this.port}`
@@ -146,10 +142,16 @@ export class Sidecar {
     for (const fn of this.listeners) fn(this.state)
   }
 
-  private async healthy(): Promise<boolean> {
+  private async authenticateLaunch(port: number, nonce: string, token: string): Promise<boolean> {
     try {
-      const res = await fetch(`${this.baseUrl}/api/health`, { signal: AbortSignal.timeout(1500) })
-      return res.ok
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
+        signal: AbortSignal.timeout(1500), redirect: 'error',
+      })
+      if (!res.ok) return false
+      const { launchProof } = await res.json() as { launchProof?: unknown }
+      if (typeof launchProof !== 'string' || !/^[a-f0-9]{64}$/.test(launchProof)) return false
+      const expected = createHmac('sha256', token).update(`${nonce}:${port}`).digest()
+      return timingSafeEqual(expected, Buffer.from(launchProof, 'hex'))
     } catch {
       return false
     }
@@ -179,8 +181,13 @@ export class Sidecar {
   private launchListener(): void {
     if (!this.wakeListenerWanted || this.listener) return
     const [command, args] = this.command('KALKI_Listener.exe', 'listener.py')
-    this.listener = spawn(command, args, { cwd: this.dir, windowsHide: true, stdio: 'ignore' })
-    this.listener.once('exit', () => { this.listener = null })
+    const listener = spawn(command, args, {
+      cwd: this.dir, windowsHide: true, stdio: 'ignore', env: { ...process.env, KALKI_PORT: String(this.port) },
+    })
+    this.listener = listener
+    const cleanup = (): void => { if (this.listener === listener) this.listener = null }
+    listener.once('exit', cleanup)
+    listener.once('error', cleanup)
   }
 
   setWakeListener(enabled: boolean): void {
@@ -196,56 +203,69 @@ export class Sidecar {
     }
   }
 
-  private launch(): void {
+  private launch(): ChildProcess {
     const [command, args] = this.command('KALKI_Server.exe', 'server.py')
-    this.child = spawn(command, args, {
+    this.launchNonce = randomBytes(32).toString('hex')
+    this.pendingPort = 0
+    const child = spawn(command, args, {
       cwd: this.dir,
       windowsHide: true,
-      stdio: 'ignore',
-      env: { ...process.env, KALKI_ELECTRON_HOST: '1' },
+      stdio: ['ignore', 'pipe', 'ignore'],
+      env: { ...process.env, KALKI_ELECTRON_HOST: '1', KALKI_PORT: '0', KALKI_LAUNCH_NONCE: this.launchNonce },
     })
-    this.intentionalRestart = false
-    this.child.once('exit', (code) => {
+    this.child = child
+    const lines = createInterface({ input: child.stdout })
+    lines.on('line', (line) => {
+      if (this.child !== child || this.pendingPort || line.length > 160 || !line.startsWith('{')) return
+      try {
+        const ready = JSON.parse(line) as { type?: unknown; port?: unknown }
+        if (ready.type === 'kalki-sidecar-ready' && typeof ready.port === 'number' && Number.isInteger(ready.port) && ready.port > 0 && ready.port <= 65535) {
+          this.pendingPort = ready.port
+        }
+      } catch { /* Startup logs can contain unrelated lines. */ }
+    })
+    const ended = (detail: string): void => {
+      if (this.child !== child) return
       this.child = null
-      if (this.intentionalRestart || this.state.phase === 'stopped') return
+      const restartWake = this.wakeListenerWanted
+      this.setWakeListener(false)
+      this.wakeListenerWanted = restartWake
+      this.token = ''
+      this.pendingPort = 0
       if (!this.autoRetried) {
         this.autoRetried = true
-        this.set({ phase: 'starting', owned: false, detail: 'Restarting KALKI service…' })
+        this.set({ phase: 'starting', port: 0, owned: false, detail: 'Restarting KALKI service…' })
         setTimeout(() => {
-          if (!this.intentionalRestart && this.state.phase !== 'stopped') void this.start()
+          if (this.state.phase === 'starting' && !this.child) void this.start()
         }, 1200)
         return
       }
-      this.set({ phase: 'failed', owned: false, detail: `KALKI's service stopped (exit ${code}).` })
-    })
+      this.set({ phase: 'failed', port: 0, owned: false, detail })
+    }
+    child.once('exit', (code) => ended(`KALKI's service stopped (exit ${code}).`))
+    child.once('error', () => ended("KALKI's service could not be launched."))
     this.set({ owned: true })
+    return child
   }
 
   async restart(): Promise<SidecarState> {
-    this.intentionalRestart = true
+    this.stop()
     this.autoRetried = true
-    if (this.child?.pid) {
-      const p = this.child
-      this.child = null
-      if (process.platform === 'win32') execFile('taskkill', ['/PID', String(p.pid), '/T', '/F'], () => {})
-      else p.kill()
-      await sleep(500)
-    }
-    this.intentionalRestart = false
     await this.start()
     return this.state
   }
 
   async start(): Promise<void> {
+    if (this.child) return
     this.wsStopped = false
-    this.set({ phase: 'starting', detail: '' })
-    if (!(await this.healthy())) this.launch()
+    this.set({ phase: 'starting', port: 0, detail: '' })
+    const child = this.launch()
     const started = Date.now()
     let slowNoted = false
     // The first start after installing or updating can take a minute or more while Windows
     // (Defender, Smart App Control) checks the engine's files. While the engine process is still
     // running it's still starting: keep waiting instead of giving up at 45 s and staying stuck.
-    while (Date.now() - started < HEALTH_TIMEOUT_MS || (this.child && Date.now() - started < SLOW_START_MAX_MS)) {
+    while (this.child === child && Date.now() - started < SLOW_START_MAX_MS) {
       if (await this.becameReady()) return
       if (this.state.phase === 'failed' || this.state.phase === 'stopped') return
       if (!slowNoted && Date.now() - started > 20_000) {
@@ -254,17 +274,20 @@ export class Sidecar {
       }
       await sleep(400)
     }
+    if (this.child !== child || this.state.phase !== 'starting') return
     this.set({ phase: 'failed', detail: "KALKI's service didn't start in time." })
     this.watchForLateStart()
   }
 
   private async becameReady(): Promise<boolean> {
-    if (!(await this.healthy())) return false
-    this.token = this.readToken()
-    if (!this.token) return false
+    const { child, pendingPort, launchNonce } = this
+    if (!child || !pendingPort || !launchNonce) return false
+    const token = this.readToken()
+    if (!token || !(await this.authenticateLaunch(pendingPort, launchNonce, token)) || this.child !== child) return false
+    this.token = token
     this.autoRetried = false
-    if (this.state.owned && this.wakeListenerWanted && !this.listener) this.launchListener()
-    this.set({ phase: 'ready', detail: '' })
+    this.set({ phase: 'ready', port: pendingPort, detail: '' })
+    if (this.wakeListenerWanted && !this.listener) this.launchListener()
     this.connectEvents()
     return true
   }
@@ -279,7 +302,7 @@ export class Sidecar {
     setTimeout(() => void tick(), 5000)
   }
 
-  /** Stop the service only if this app started it. A KALKI that was already running is left alone. */
+  /** Stop only the processes started by this desktop instance. */
   stop(): void {
     this.wsStopped = true
     if (this.wsTimer) {
@@ -294,7 +317,7 @@ export class Sidecar {
       }
       this.ws = null
     }
-    this.set({ phase: 'stopped' })
+    this.set({ phase: 'stopped', port: 0, owned: false })
     for (const proc of [this.listener, this.child]) {
       if (!proc?.pid) continue
       if (process.platform === 'win32') execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], () => {})
@@ -302,6 +325,9 @@ export class Sidecar {
     }
     this.child = null
     this.listener = null
+    this.token = ''
+    this.launchNonce = ''
+    this.pendingPort = 0
   }
 
   private headers(): Record<string, string> {
@@ -362,14 +388,14 @@ export class Sidecar {
   }
 
   /** Fetch raw TTS audio bytes directly from /api/voice/speak_raw (skips base64/JSON overhead). */
-  async speakBytes(text: string): Promise<ArrayBuffer | null> {
+  async speakBytes(text: string, localOnly = false): Promise<ArrayBuffer | null> {
     if (this.state.phase !== 'ready' || !text.trim()) return null
     try {
       const res = await fetch(`${this.baseUrl}/api/voice/speak_raw`, {
         method: 'POST',
         headers: this.headers(),
-        body: JSON.stringify({ text: text.slice(0, 1500) }),
-        signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ text: text.slice(0, 12_000), localOnly }),
+        signal: AbortSignal.timeout(45_000),
       })
       if (!res.ok) return null
       return await res.arrayBuffer()
@@ -383,7 +409,12 @@ export class Sidecar {
     const res = await fetch(`${this.baseUrl}/api/chat`, {
       method: 'POST', headers: this.headers(), body: JSON.stringify(body), signal,
     })
-    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+    if (!res.ok) {
+      const detail = await res.json().catch(() => null) as { code?: string; error?: string } | null
+      if (detail?.code === CLOUD_SIGN_IN_REQUIRED) throw new CloudSignInRequired(detail.error)
+      throw new Error(detail?.error || `HTTP ${res.status}`)
+    }
+    if (!res.body) throw new Error('No response from the local service.')
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
@@ -415,7 +446,7 @@ export class Sidecar {
     onToken: (token: string) => void,
     signal?: AbortSignal,
     onEvent?: (ev: SidecarEvent) => void,
-  ): Promise<{ ok: boolean; reply: string; error?: string }> {
+  ): Promise<VoiceResult> {
     if (this.state.phase !== 'ready' || !this.token) {
       return { ok: false, reply: '', error: "KALKI's service isn't running." }
     }
@@ -443,7 +474,7 @@ export class Sidecar {
           clearTimeout(timeoutTimer)
           signal?.removeEventListener('abort', onAbort)
         }
-        const finish = (res: { ok: boolean; reply: string; error?: string }): void => {
+        const finish = (res: VoiceResult): void => {
           if (settled) return
           settled = true
           cleanup()
@@ -481,10 +512,10 @@ export class Sidecar {
             else this.emitEvent(ev)
           } else if (parsed.type === 'done') {
             const replyText = fullReply || (typeof parsed.data?.reply === 'string' ? parsed.data.reply : '')
-            finish({ ok: true, reply: replyText })
+            finish({ ok: true, reply: replyText, source: typeof parsed.data?.source === 'string' ? parsed.data.source : undefined })
           } else if (parsed.type === 'error') {
             const err = typeof parsed.data?.error === 'string' ? parsed.data.error : "KALKI couldn't answer that."
-            finish({ ok: false, reply: '', error: err })
+            finish({ ok: false, reply: '', error: err, code: typeof parsed.data?.code === 'string' ? parsed.data.code : undefined })
           } else if (parsed.type === 'stopped') {
             finish({ ok: false, reply: '', error: 'cancelled' })
           }
@@ -512,10 +543,10 @@ export class Sidecar {
       })
     } catch {
       const res = await this.request('POST', '/api/chat', { ...body, stream: false })
-      const data = (res.data && typeof res.data === 'object' ? res.data : {}) as { reply?: string; error?: string }
+      const data = (res.data && typeof res.data === 'object' ? res.data : {}) as Partial<VoiceResult>
       const reply = typeof data.reply === 'string' ? data.reply : ''
-      if (!res.ok || !reply) return { ok: false, reply: '', error: data.error || `HTTP ${res.status}` }
-      return { ok: true, reply }
+      if (!res.ok || !reply) return { ok: false, reply: '', error: data.error || `HTTP ${res.status}`, code: data.code }
+      return { ok: true, reply, source: data.source }
     }
   }
 }

@@ -86,8 +86,9 @@ def get(title: str, artist: str = "", duration: float = 0.0, fetch=_fetch) -> Di
                     cached = json.load(f)
                 if cached.get("found") or time.time() - float(cached.get("at", 0)) < _MISS_TTL:
                     return {"ok": True, "synced": cached.get("synced", []), "plain": cached.get("plain", ""), "source": cached.get("source", "")}
-            except Exception:
-                pass
+            except (OSError, ValueError, KeyError) as exc:
+                import logging
+                logging.getLogger(__name__).debug("Lyrics cache read skipped: %s", exc)
     try:
         data = fetch(title, artist, duration)
     except Exception as e:

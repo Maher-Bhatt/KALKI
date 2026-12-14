@@ -8,6 +8,6 @@ import { usePlan, usePlanSync } from './plan'
  */
 export function useActivePet(prefs: Prefs | null | undefined): PetProfile {
   usePlanSync(false)
-  const { plan } = usePlan()
-  return petsForPlan(rosterOf(prefs?.pets, prefs?.petName), prefs?.activePet ?? '', plan).active
+  const { plan, ownedMarketplaceIds } = usePlan()
+  return petsForPlan(rosterOf(prefs?.pets, prefs?.petName), prefs?.activePet ?? '', plan, ownedMarketplaceIds).active
 }

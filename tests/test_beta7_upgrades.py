@@ -90,13 +90,19 @@ class TestBeta7Upgrades(unittest.TestCase):
 
     def test_electron_host_dual_voice_and_notch_pet_invariants(self):
         sidecar_ts = (ROOT / "desktop" / "src" / "main" / "sidecar.ts").read_text(encoding="utf-8")
-        index_ts = (ROOT / "desktop" / "src" / "main" / "index.ts").read_text(encoding="utf-8")
+        index_ts = "\n".join(
+            (ROOT / "desktop" / "src" / "main" / f).read_text(encoding="utf-8")
+            for f in ("index.ts", "windowFactory.ts")
+        )
         notch_tsx = (ROOT / "desktop" / "src" / "renderer" / "src" / "notch" / "NotchWindow.tsx").read_text(encoding="utf-8")
         notch_css = (ROOT / "desktop" / "src" / "renderer" / "src" / "notch" / "notch.css").read_text(encoding="utf-8")
         voice_ts = (ROOT / "desktop" / "src" / "renderer" / "src" / "audio" / "voiceEngine.ts").read_text(encoding="utf-8")
         bolt_tsx = (ROOT / "desktop" / "src" / "renderer" / "src" / "pet" / "Bolt.tsx").read_text(encoding="utf-8")
         orb_tsx = (ROOT / "desktop" / "src" / "renderer" / "src" / "components" / "Orb.tsx").read_text(encoding="utf-8")
-        server_py = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
+        server_py = "\n".join(
+            (ROOT / "app" / f).read_text(encoding="utf-8")
+            for f in ("server.py", "lifecycle.py")
+        )
         pkg_json = json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))
 
         self.assertRegex(pkg_json["version"], r"^(?:2\.0\.0-beta\.(?:[7-9]|\d{2,})|2\.\d+\.\d+(?:-\S+)?)$")

@@ -181,10 +181,19 @@ class Auth(unittest.TestCase):
             self.assertEqual(status, 403, host)
             self.assertNotIn("Set-Cookie", headers)
 
-    def test_session_cookie_from_home_page_works(self):
-        _, headers, _ = request("GET", "/")
-        cookie = headers["Set-Cookie"].split(";")[0]
-        self.assertEqual(request("GET", "/api/status", headers={"Cookie": cookie})[0], 200)
+    def test_legacy_http_uses_header_auth_without_issuing_session_cookies(self):
+        for path in ("/", "/index.html"):
+            status, headers, _ = request("GET", path)
+            self.assertEqual(status, 401)
+            self.assertNotIn("Set-Cookie", headers)
+            authenticated, headers, _ = request("GET", path, headers=AUTH)
+            self.assertEqual(authenticated, 200)
+            self.assertNotIn("Set-Cookie", headers)
+        status, headers, _ = request("GET", "/api/health")
+        self.assertEqual(status, 200)
+        self.assertNotIn("Set-Cookie", headers)
+        self.assertEqual(request("GET", "/api/status", headers={"Cookie": f"kalki_session={TOKEN}"})[0], 401)
+        self.assertEqual(request("GET", "/api/status", headers=AUTH)[0], 200)
 
     def test_telegram_sends_the_token(self):
         import core.telegram_mod as tg

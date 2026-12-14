@@ -13,16 +13,16 @@ const BILLING_HISTORY_URL = 'https://getkalki.xyz/account/billing#history'
 
 const PLANS: Array<{ id: Plan; name: string; price: string; note: string; features: string[] }> = [
   {
-    id: 'free', name: 'Free', price: '₹0', note: 'forever',
-    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands', '40 AI messages and 20 voice turns a day', 'Screen understanding and sync within those limits', 'Campfire scene + 3 dark palettes, including Rose Quartz'],
+    id: 'free', name: 'Free', price: '₹0', note: 'Free plan',
+    features: ['Notch, Bolt, music, timers, screen time, Shield', 'Offline voice commands + all 7 unlocked voices', '30 AI messages and 15 voice turns a day', 'Campfire scene + 5 curated Free themes (Dark & Light)'],
   },
   {
     id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
-    features: ['400 AI messages and 200 voice turns a day', '1 million AI tokens a day', '8 palettes + 5 live scenes, including Pookie Pink, + premium neural voices', 'Everything in Free'],
+    features: ['250 AI messages and 100 voice turns a day', '600,000 AI tokens a day', '10 Pro themes + 5 live scenes, including Pookie Pink, + hosted English voice', 'Everything in Free'],
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
-    features: ['1,500 AI messages and 800 voice turns a day', '4 million AI tokens a day', 'All 13 dark palettes + all 12 live scenes', 'Everything in Pro'],
+    features: ['800 AI messages and 350 voice turns a day', '2 million AI tokens a day', 'All 15 Free/Pro/Ultra themes + all 12 live scenes', 'Everything in Pro'],
   },
 ]
 
@@ -86,10 +86,12 @@ export function PlanPage() {
   const billing = data?.billing
   const open = () => void kalki().openExternal?.(UPGRADE_URL)
   const openReceipts = () => void kalki().openExternal?.(BILLING_HISTORY_URL)
-  const defaultTokens = plan === 'ultra' ? 4_000_000 : plan === 'pro' ? 1_000_000 : 100_000
+  const defaultTokens = plan === 'ultra' ? 2_000_000 : plan === 'pro' ? 600_000 : 60_000
   const monthsInfo = billing ? formatMonthsPaid(billing) : null
   const payments = billing?.payments ?? []
   const currency = billing?.currency || 'INR'
+  const isTrial = billing?.provider === 'trial'
+  const isGift = billing?.provider === 'manual'
 
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-6 kl-content-in">
@@ -106,15 +108,17 @@ export function PlanPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[17px] font-semibold text-text">KALKI {current.name}</span>
-                {billing?.status === 'active' && <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-[11px] font-medium text-ok">Active</span>}
-                {billing?.status === 'cancelled' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Ends {date(billing.until)}</span>}
+                {isTrial && <span className="rounded-full bg-fil/20 px-2.5 py-0.5 text-[11px] font-medium text-fil">3-day trial · ends {date(billing.until)}</span>}
+                {!isTrial && billing?.status === 'active' && <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-[11px] font-medium text-ok">Active</span>}
+                {!isTrial && billing?.status === 'cancelled' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Ends {date(billing.until)}</span>}
                 {billing?.status === 'pending' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Payment retrying</span>}
                 {billing?.status === 'halted' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Paused</span>}
               </div>
               <p className="m-0 mt-0.5 text-[12.5px] text-mut">
-                {!user ? 'Sign in to use KALKI Cloud and keep your plan on every PC.'
-                  : billing && billing.status !== 'cancelled' ? `Renews ${date(billing.until)} · ${billing.period === 'yearly' ? 'yearly' : 'monthly'}${billing.planAmount ? ` · ${formatMoney(billing.planAmount, currency)}` : ''}`
-                  : billing && billing.provider === 'manual' ? `Gift from KALKI · active until ${date(billing.until)}`
+                {!user ? 'Sign in to claim your 3-day Ultra trial and sync your plan on every PC.'
+                  : billing && isTrial ? `Free 3-day Ultra trial · active until ${date(billing.until)}. Choose Pro or Ultra anytime.`
+                  : billing && billing.status !== 'cancelled' ? `Renews ${date(billing.until)} · ${billing.period === 'yearly' ? 'yearly' : 'monthly'}${billing.planAmount ? ` · ${formatMoney(billing.planAmount, billing?.currency || 'INR')}` : ''}`
+                  : billing && isGift ? `Gift from KALKI · active until ${date(billing.until)}`
                   : billing && billing.status === 'cancelled' ? `Cancelled · stays active until ${date(billing.until)}`
                   : `Signed in as ${user.email || user.name}`}
               </p>
@@ -128,12 +132,12 @@ export function PlanPage() {
               )}
               <button type="button" onClick={open}
                 className="kl-btn-press inline-flex items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12.5px] font-medium text-t2 hover:bg-overlay hover:text-text">
-                {plan === 'free' ? 'See plans' : 'Manage or cancel'} <ExternalLink size={12} />
+                {plan === 'free' || isTrial ? 'See plans' : 'Manage or cancel'} <ExternalLink size={12} />
               </button>
             </div>
           </div>
 
-          {user && billing && (
+          {user && billing && !isTrial && (
             <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-6">
               <DetailCell
                 label="Time paid"
@@ -168,10 +172,30 @@ export function PlanPage() {
             </div>
           )}
 
+          {user?.founderMember && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-fil/40 bg-fil/10 px-4 py-3">
+              <div>
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-fil">
+                  Founders Circle · Member #{user.founderMember.memberNumber} / 100
+                </div>
+                <p className="m-0 mt-0.5 text-[12.5px] text-t2">
+                  You unlocked a 1-on-1 online meet with founder Maher Bhatt ({user.founderMember.meetStatus}).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void kalki().openExternal?.(user.founderMember?.meetUrl || user.founderMember?.bookingUrl || 'https://getkalki.xyz/account')}
+                className="kl-btn-press inline-flex items-center gap-1.5 rounded-full bg-fil px-3.5 py-1.5 text-[12px] font-semibold text-on-fil hover:opacity-90"
+              >
+                Founder Meet <ExternalLink size={12} />
+              </button>
+            </div>
+          )}
+
           {user && (
             <div className="flex flex-wrap gap-5 pt-1">
-              <Meter label="AI messages today" used={data?.usage?.messagesToday ?? 0} limit={data?.limits?.dailyMessages ?? 40} />
-              <Meter label="Voice turns today" used={data?.usage?.voiceToday ?? 0} limit={data?.limits?.dailyVoiceTurns ?? 20} />
+              <Meter label="AI messages today" used={data?.usage?.messagesToday ?? 0} limit={data?.limits?.dailyMessages ?? 30} />
+              <Meter label="Voice turns today" used={data?.usage?.voiceToday ?? 0} limit={data?.limits?.dailyVoiceTurns ?? 15} />
               <Meter label="AI tokens today" used={data?.usage?.tokensToday ?? 0} limit={data?.limits?.dailyTokens ?? defaultTokens} />
             </div>
           )}
@@ -221,14 +245,14 @@ export function PlanPage() {
         <div className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p) => {
             const isCurrent = p.id === plan
-            // A plan you already have (Ultra includes Pro) is never offered again.
-            const included = !isCurrent && hasPlan(plan, p.id)
+            // Trial users can still subscribe directly to Pro or Ultra.
+            const included = !isTrial && !isCurrent && hasPlan(plan, p.id)
             return (
               <section key={p.id} aria-label={`${p.name} plan`}
                 className={`glass-card flex flex-col p-5 ${isCurrent ? 'border-fil/60' : ''}`}>
                 <div className="flex items-center justify-between">
                   <span className="font-display text-[16px] font-semibold text-text">{p.name}</span>
-                  {isCurrent && <span className="rounded-full bg-fil/15 px-2 py-0.5 text-[11px] text-fil">Your plan</span>}
+                  {isCurrent && <span className="rounded-full bg-fil/15 px-2 py-0.5 text-[11px] text-fil">{isTrial ? 'Active trial' : 'Your plan'}</span>}
                   {included && <span className="rounded-full bg-overlay px-2 py-0.5 text-[11px] text-mut">Included</span>}
                 </div>
                 <p className="m-0 mt-2 flex items-baseline gap-1">
@@ -240,7 +264,7 @@ export function PlanPage() {
                     <li key={f} className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-fil" />{f}</li>
                   ))}
                 </ul>
-                {!isCurrent && !included && p.id !== 'free' && (
+                {(isTrial || (!isCurrent && !included)) && p.id !== 'free' && (
                   <button type="button" onClick={open}
                     className={`kl-btn-press mt-4 w-full rounded-xl py-2 text-[13px] font-semibold hover:opacity-90 ${p.id === 'pro' ? 'bg-fil text-on-fil' : 'bg-raised text-text'}`}>
                     Get {p.name}

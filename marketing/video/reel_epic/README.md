@@ -33,7 +33,7 @@ reflective ground grid running to the horizon. KALKI's orb is the sun.
 | 0:18.5 | **Security zone:** a glowing shield, Windows Defender is on, a disguised file quarantined | Security check-up, quarantine |
 | 0:22 | **The real app** on the grid floor under sweeping searchlights: "This is *KALKI*." | Real app, real Windows |
 | 0:25.9 | **Lights out.** "bro you're kinda useless ngl"… the roast slams in 💀 | Savage mode |
-| 0:27.8 | **Hero shot:** the KALKI sun over the mountain range; Free. Open source. Private by design. Built for Windows. roll in like credits | |
+| 0:27.8 | **Hero shot:** the KALKI sun over the mountain range; Free. Source-available. Offline PC commands. Built for Windows. roll in like credits | |
 | 0:31.5 | The sun swells and bursts; final braam; the logo draws itself through a flare | |
 
 **Film look:** depth of field, god rays, anamorphic flares, dust and bokeh, a teal-and-amber grade,

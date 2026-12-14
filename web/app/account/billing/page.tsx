@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { currentAccount, longDate, money, PLAN_NAME, planSentence, type AccountView } from "@/lib/account";
+import { getFounderMember } from "@/lib/billing/founders";
 import { fetchSubscriptionSummary, listInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
+import { FoundersMeetCard } from "../FoundersMeetCard";
 import { PixelPlanCard, pixelFont, pixelStep } from "./PixelPlanCard";
 import { PageTitle, SignInPrompt } from "../SignInPrompt";
 import { CancelSubscription } from "./CancelSubscription";
@@ -18,11 +20,14 @@ async function Billing() {
   const a = await currentAccount();
   if (!a) return <SignInPrompt what="your plan and payments" />;
   const b = a.billing;
-  const canCancel = a.plan !== "free" && b?.status !== "cancelled";
+  const canCancel = a.plan !== "free" && a.state !== "trial" && b?.status !== "cancelled";
   // Server-rendered per request: "now" is when this page was made.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  const summary = a.plan !== "free" ? await fetchSubscriptionSummary(b).catch(() => null) : null;
+  const [summary, founder] = await Promise.all([
+    a.plan !== "free" ? fetchSubscriptionSummary(b).catch(() => null) : Promise.resolve(null),
+    getFounderMember(a.userId),
+  ]);
 
   return (
     <>
@@ -32,13 +37,13 @@ async function Billing() {
       <div className="border-b border-white/[0.07] pb-8 pt-6">
         <p className="max-w-2xl text-sm text-neutral-400">{planSentence(a)}</p>
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          {a.plan !== "ultra" && (
+          {(a.plan !== "ultra" || a.state === "trial") && (
             <Link
               href="/pricing"
               className={`${pixelFont.className} bg-[#f97316] px-5 py-3 text-[13px] tracking-[0.08em] text-[#09090b] transition hover:bg-[#fb923c] hover:-translate-y-0.5`}
               style={{ clipPath: pixelStep }}
             >
-              {a.plan === "free" ? "LEVEL UP: SEE PRO AND ULTRA" : a.state === "gift" ? "KEEP PRO: SUBSCRIBE" : "GO ULTRA"}
+              {a.state === "trial" ? "CHOOSE PRO OR ULTRA" : a.plan === "free" ? "LEVEL UP: SEE PRO AND ULTRA" : a.state === "gift" ? "KEEP PRO: SUBSCRIBE" : "GO ULTRA"}
             </Link>
           )}
           <Link href="/account/invoices" className={`${pixelFont.className} bg-white/[0.06] px-5 py-3 text-[13px] tracking-[0.08em] text-neutral-200 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.1]`} style={{ clipPath: pixelStep }}>
@@ -46,8 +51,20 @@ async function Billing() {
           </Link>
           {canCancel && b && <CancelSubscription planName={PLAN_NAME[a.plan]} until={longDate(b.until)} />}
         </div>
-        {a.plan !== "free" && a.state !== "gift" && <ChangeNote a={a} />}
+        {a.plan !== "free" && a.state !== "gift" && a.state !== "trial" && <ChangeNote a={a} />}
       </div>
+
+      {founder && (
+        <FoundersMeetCard
+          initial={{
+            memberNumber: founder.memberNumber,
+            meetStatus: founder.meetStatus,
+            userNote: founder.userNote,
+            meetUrl: founder.meetUrl,
+            bookingUrl: founder.bookingUrl,
+          }}
+        />
+      )}
 
       <section id="history" aria-labelledby="history-title" className="pt-8">
         <h2 id="history-title" className="text-lg font-semibold text-neutral-100">Payments</h2>

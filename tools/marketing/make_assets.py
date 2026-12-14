@@ -147,7 +147,7 @@ def social_cta(theme="dark"):
     return page(f"""{RIDGES}
     <div style="position:absolute;inset:0;padding:9vw;display:flex;flex-direction:column;justify-content:center;z-index:1">
       <div style="width:16vw;margin-bottom:6vw">{MARK}</div>
-      <h1 class="serif" style="font-size:10vw;line-height:1.04">Free for Windows.<br>Open source.</h1>
+      <h1 class="serif" style="font-size:10vw;line-height:1.04">Free for Windows.<br>Source-available.</h1>
       <p style="font-size:4.2vw;opacity:.72;margin-top:4vw">Download KALKI from the Microsoft Store or GitHub.</p>
       <div style="margin-top:6vw"><span class="pill" style="font-size:3.6vw;opacity:1">github.com/Maher-Bhatt/KALKI</span></div>
     </div>""", theme)

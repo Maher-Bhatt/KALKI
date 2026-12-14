@@ -22,7 +22,7 @@ free to post anywhere.
 | 0:06 | **Drop:** taiko drums; the camera flies through the light and past floating cards: "Your day.", "Your music.", "Your PC, protected." |
 | 0:10 | It lands on the real app in a Windows 11 window, reflected on a glossy floor: "This is *KALKI*." |
 | 0:13 | **Lights out.** Silence. "bro you're kinda useless ngl"… then the roast slams in 💀 |
-| 0:15 | The camera pulls back through everything: Free. Open source. Private by design. Built for Windows. |
+| 0:15 | The camera pulls back through everything: Free. Source-available. Offline PC commands. Built for Windows. |
 | 0:17.5 | Everything is pulled into the light; final braam, burst, the logo draws itself through a flare |
 
 **Film look:** depth of field (things off the focus plane blur like a real lens), god rays, anamorphic

@@ -172,9 +172,9 @@ export const JA_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "インド国内 / 月",
     comparePlans: "プランを比較する",
     planLines: {
-      free: ["1日40 AIメッセージ · 20音声ターン", "Bolt、Campfire Night、3パレット"],
-      pro: ["1日400 AIメッセージ · 200音声ターン", "ペット3体、5シーン、全プレミアム音声"],
-      ultra: ["1日1,500 AIメッセージ · 800音声ターン", "全6体のペット、12シーン、13パレット"],
+      free: ["1日30 AIメッセージ · 15音声ターン", "Bolt、Campfire Night、3パレット"],
+      pro: ["1日250 AIメッセージ · 100音声ターン", "ペット3体、5シーン、クラウド英語音声"],
+      ultra: ["1日800 AIメッセージ · 350音声ターン", "全6体のペット、12シーン、13パレット"],
     },
   },
 
@@ -183,7 +183,7 @@ export const JA_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "KALKI は本当に無料ですか？",
-      a: "はい。アプリ本体、ノッチ、Bolt、Campfire シーン、オフライン音声コマンドなどローカル機能はすべて無料で、毎日40回のクラウド AI と20回の音声ターンも含まれます。Pro と Ultra は上限とペット・シーンを拡張します。",
+      a: "はい。アプリ本体、ノッチ、Bolt、Campfire シーン、オフライン音声コマンドなどローカル機能はすべて無料で、毎日30回のクラウド AI と15回の音声ターンも含まれます。Pro と Ultra は上限とペット・シーンを拡張します。",
     },
     {
       q: "対応している Windows のバージョンは？",

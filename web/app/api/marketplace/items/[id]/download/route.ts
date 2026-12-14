@@ -1,0 +1,63 @@
+import { auth } from "@clerk/nextjs/server";
+import { desktopUser } from "@/lib/desktopAuth";
+import {
+  buildMarketplacePackage,
+  marketplaceFilename,
+  marketplaceItemById,
+} from "@/lib/marketplace";
+import { readUserMarketplaceOwnership } from "@/lib/marketplaceDb";
+
+async function resolveUser(request: Request): Promise<string | null> {
+  const desktop = desktopUser(request.headers.get("authorization"));
+  if (desktop) return desktop;
+  try {
+    const session = await auth();
+    return session.userId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const { id } = await context.params;
+  const item = marketplaceItemById(String(id || ""));
+  if (!item) {
+    return Response.json({ error: "Marketplace item not found." }, { status: 404 });
+  }
+
+  const isFree = item.priceInr <= 0 && item.priceUsd <= 0;
+  const userId = await resolveUser(request);
+
+  if (!isFree) {
+    if (!userId) {
+      return Response.json(
+        { error: `Sign in to download ${item.name}.`, code: "UNAUTHORIZED" },
+        { status: 401, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const ownership = await readUserMarketplaceOwnership(userId);
+    if (!ownership.expandedIds.includes(item.id)) {
+      return Response.json(
+        {
+          error: `Purchase ${item.name} on getkalki.xyz/marketplace to unlock download.`,
+          code: "PURCHASE_REQUIRED",
+          itemId: item.id,
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
+
+  const pkg = buildMarketplacePackage(item, userId);
+  return new Response(JSON.stringify(pkg, null, 2), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${marketplaceFilename(item)}"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}

@@ -23,6 +23,15 @@ export default defineConfig({
           index: resolve(__dirname, 'src/renderer/index.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
         },
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('lucide-react')) return 'vendor-icons'
+              if (id.includes('react') || id.includes('scheduler') || id.includes('zustand')) return 'vendor-react'
+            }
+            return undefined
+          },
+        },
       },
     },
   },

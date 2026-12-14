@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, test } from "node:test";
-import { cloudAiConfigured, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
+import { cloudAiConfigured, cloudTranscribe, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
+import { getModelConfig } from "../lib/modelConfig.ts";
+import { hostedSpeechRestriction } from "../lib/hostedSpeech.ts";
+import { speechCostMicroUsd, tokenCostMicroUsd, transcriptionCostMicroUsd, wavDurationSeconds } from "../lib/cloudCost.ts";
 
 const originalEnv = process.env;
 const shortTurn = [{ role: "user", content: "What is 2 + 2?" }] as const;
 
 beforeEach(() => {
   process.env = Object.fromEntries(
-    Object.entries(originalEnv).filter(([name]) => !/^(GROQ|GEMINI|CEREBRAS|OPENROUTER|OPENAI)_/.test(name)),
+    Object.entries(originalEnv).filter(([name]) =>
+      name !== "KALKI_MODEL_CONFIG_URL" && !/^(GROQ|GEMINI|CEREBRAS|OPENROUTER|OPENAI)_/.test(name)),
   );
 });
 
@@ -17,6 +22,26 @@ afterEach(() => {
 
 function textStream() {
   return new Response('data: {"choices":[{"delta":{"content":"4"}}]}\n\ndata: [DONE]\n\n');
+}
+
+test("hosted speech is limited to paid plans and an explicit English locale", () => {
+  assert.equal(hostedSpeechRestriction("free", "Hello", "en-IN"), "PAID_PLAN_REQUIRED");
+  assert.equal(hostedSpeechRestriction("pro", "Hello", "en-IN"), null);
+  assert.equal(hostedSpeechRestriction("ultra", "Hello!", "en_US"), null);
+  assert.equal(hostedSpeechRestriction("pro", "Hola", "es-ES"), "ENGLISH_REQUIRED");
+  assert.equal(hostedSpeechRestriction("pro", "Namaste", "hi-Latn"), "ENGLISH_REQUIRED");
+  assert.equal(hostedSpeechRestriction("pro", "Hello", ""), "ENGLISH_REQUIRED");
+  assert.equal(hostedSpeechRestriction("pro", "Hello नमस्ते", "en-IN"), "ENGLISH_REQUIRED");
+});
+
+function manifest(model = "groq-chat-next") {
+  return {
+    version: 1,
+    fast: [{ provider: "groq", model }],
+    reasoning: [{ provider: "groq", model: "groq-reasoning-next" }],
+    vision: [{ provider: "gemini", model: "gemini-vision-next" }],
+    stt: "whisper-next",
+  };
 }
 
 test("hosted chat routes ordinary short turns to GPT-OSS 20B and tool or long turns to 120B", async (t) => {
@@ -99,6 +124,7 @@ test("vision sends the image to Gemini first and uses the supported Groq vision 
     content: '{"color":"blue"}',
     model: "kalki-cloud (qwen/qwen3.8-27b)",
     totalTokens: 50,
+    costMicroUsd: 200,
   });
   assert.deepEqual(requests.map(({ model }) => model), ["gemini-3.5-flash-lite", "qwen/qwen3.8-27b"]);
   for (const request of requests) {
@@ -129,4 +155,151 @@ test("Cerebras and OpenRouter require explicit models before they participate", 
   assert.ok(result);
   await new Response(result.stream).text();
   assert.deepEqual(requests, ["gpt-oss-120b", "openai/gpt-oss-20b"]);
+});
+
+test("a valid remote manifest controls hosted chat, vision, and transcription without forwarding credentials to the config host", async (t) => {
+  process.env.KALKI_MODEL_CONFIG_URL = "https://config.example/kalki-v1.json";
+  process.env.GROQ_API_KEY = "test-manifest-groq";
+  process.env.GEMINI_API_KEY = "test-manifest-gemini";
+  let configReads = 0;
+  const models: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url === process.env.KALKI_MODEL_CONFIG_URL) {
+      configReads += 1;
+      assert.equal(new Headers(init.headers).get("authorization"), null);
+      assert.equal(init.redirect, "error");
+      return Response.json(manifest());
+    }
+    if (init.body instanceof FormData) {
+      models.push(init.body.get("model"));
+      return Response.json({ text: "four" });
+    }
+    models.push(JSON.parse(String(init.body)).model);
+    return url.includes("groq.com") ? textStream() : Response.json({ choices: [{ message: { content: "blue" } }] });
+  });
+
+  const chat = await startCloudChatStream([...shortTurn], {});
+  assert.ok(chat);
+  await new Response(chat.stream).text();
+  assert.equal((await cloudVision("dGVzdA==", "Identify the color."))?.content, "blue");
+  assert.deepEqual(await cloudTranscribe(new Uint8Array([0])), { text: "four", model: "whisper-next" });
+  assert.deepEqual(models, ["groq-chat-next", "gemini-vision-next", "whisper-next"]);
+  assert.equal(configReads, 1);
+});
+
+test("cloud chat records the billed input and output split from the upstream stream", async (t) => {
+  process.env.GROQ_API_KEY = "test-cost-groq";
+  t.mock.method(globalThis, "fetch", async () => new Response(
+    'data: {"choices":[{"delta":{"content":"4"}}]}\n\n' +
+    'data: {"choices":[],"x_groq":{"usage":{"total_tokens":140,"prompt_tokens":100}}}\n\n' +
+    'data: [DONE]\n\n',
+  ));
+  const charge = t.mock.fn();
+  const started = await startCloudChatStream([...shortTurn], { onDone: charge });
+  assert.ok(started);
+  await new Response(started.stream).text();
+  assert.deepEqual(charge.mock.calls.map(({ arguments: args }) => args), [[140, 32]]);
+  assert.equal(tokenCostMicroUsd("gemini", "gemini-3.5-flash-lite", 100, 80), 74);
+});
+
+test("voice costs use validated PCM duration and received text length", () => {
+  const pcm = Buffer.alloc(44 + 2 * 16_000);
+  pcm.write("RIFF", 0);
+  pcm.writeUInt32LE(pcm.length - 8, 4);
+  pcm.write("WAVEfmt ", 8);
+  pcm.writeUInt32LE(16, 16);
+  pcm.writeUInt16LE(1, 20);
+  pcm.writeUInt16LE(1, 22);
+  pcm.writeUInt32LE(16_000, 24);
+  pcm.writeUInt32LE(32_000, 28);
+  pcm.writeUInt16LE(2, 32);
+  pcm.writeUInt16LE(16, 34);
+  pcm.write("data", 36);
+  pcm.writeUInt32LE(32_000, 40);
+  assert.equal(wavDurationSeconds(pcm), 1);
+  assert.equal(transcriptionCostMicroUsd("whisper-large-v3-turbo", 1), 112);
+  assert.equal(speechCostMicroUsd("Hello"), 110);
+  pcm.writeUInt32LE(1, 28);
+  assert.equal(wavDurationSeconds(pcm), null);
+});
+
+test("manifest refresh is shared and serves the last valid manifest while the host is slow or invalid", async (t) => {
+  process.env.KALKI_MODEL_CONFIG_URL = "https://config.example/cache.json";
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
+  const refresh = Promise.withResolvers<Response>();
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    reads += 1;
+    if (reads === 1) return Response.json(manifest());
+    if (reads === 2) return refresh.promise;
+    return Response.json(manifest("new-groq-chat"));
+  });
+
+  const [initial, concurrent] = await Promise.all([getModelConfig(), getModelConfig()]);
+  assert.equal(initial.fast[0].model, "groq-chat-next");
+  assert.equal(concurrent, initial);
+  assert.equal(reads, 1);
+  now += 300_001;
+  let refreshTask: Promise<void> | undefined;
+  assert.equal(await getModelConfig((task) => { refreshTask = task; }), initial);
+  assert.ok(refreshTask);
+  assert.equal(await getModelConfig(), initial);
+  assert.equal(reads, 2);
+  refresh.resolve(Response.json({ ...manifest(), vision: [{ provider: "other", model: "image" }] }));
+  await refreshTask;
+  assert.equal(await getModelConfig(), initial);
+  assert.equal(reads, 2);
+  now += 60_001;
+  assert.equal(await getModelConfig(), initial);
+  await setImmediate();
+  assert.equal((await getModelConfig()).fast[0].model, "new-groq-chat");
+});
+
+test("rejected or unavailable remote manifests leave the built-in routing usable", async (t) => {
+  const cases: Array<[string, Response]> = [
+    ["invalid-json", new Response("invalid")],
+    ["unavailable", new Response(null, { status: 503 })],
+    ["oversized", new Response(" ".repeat(16_385))],
+  ];
+  const fetch = t.mock.method(globalThis, "fetch", async () => cases.shift()?.[1]);
+  process.env.KALKI_MODEL_CONFIG_URL = "http://config.example/insecure.json";
+  assert.equal((await getModelConfig()).stt, "whisper-large-v3-turbo");
+  assert.equal(fetch.mock.calls.length, 0);
+  for (const name of cases.map(([name]) => name)) {
+    process.env.KALKI_MODEL_CONFIG_URL = `https://config.example/${name}.json`;
+    assert.equal((await getModelConfig()).fast[0].model, "openai/gpt-oss-20b");
+  }
+  assert.equal(fetch.mock.calls.length, 3);
+});
+
+test("hosted routing ignores key pools and retries only server failures with a configured secondary key", async (t) => {
+  process.env.GROQ_API_KEYS = "pool-key-one,pool-key-two";
+  process.env.GROQ_API_KEY_1 = "numbered-key";
+  process.env.GROQ_API_KEY_FALLBACK = "test-fallback-secondary";
+  const credentials: Array<string | null> = [];
+  let primaryStatus = 503;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const auth = new Headers(init.headers).get("authorization");
+    credentials.push(auth);
+    return auth?.endsWith("secondary") ? textStream() : new Response(null, { status: primaryStatus });
+  });
+
+  assert.equal(cloudAiConfigured(), false);
+  assert.equal(await startCloudChatStream([...shortTurn], {}), null);
+  assert.deepEqual(credentials, []);
+
+  process.env.GROQ_API_KEY = "test-fallback-primary";
+  const result = await startCloudChatStream([...shortTurn], {});
+  assert.ok(result);
+  await new Response(result.stream).text();
+  assert.deepEqual(credentials, ["Bearer test-fallback-primary", "Bearer test-fallback-secondary"]);
+
+  for (const status of [400, 401, 403, 404, 429]) {
+    primaryStatus = status;
+    process.env.GROQ_API_KEY = `test-primary-status-${status}`;
+    credentials.length = 0;
+    assert.equal(await startCloudChatStream([...shortTurn], {}), null);
+    assert.deepEqual(credentials, [`Bearer test-primary-status-${status}`]);
+  }
 });

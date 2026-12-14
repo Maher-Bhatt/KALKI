@@ -177,6 +177,16 @@ def deep_scan(url: str, timeout_ms: int = 25000) -> Dict[str, Any]:
         url = "https://" + url
 
     host = _host(url)
+    import cybertools
+    allowed, reason = cybertools.authorize_scan_target(url)
+    if not allowed:
+        return {
+            "target": url,
+            "host": host,
+            "error": reason,
+            "blocked": "unverified_target",
+            "findings": [],
+        }
     findings, resources, console_msgs = [], [], []
     main_headers, final_url = {}, url
 
@@ -215,8 +225,9 @@ def deep_scan(url: str, timeout_ms: int = 25000) -> Dict[str, Any]:
                                   f"see the real site. Allow-list this PC's IP for a few minutes to scan it.")}
             try:
                 page.wait_for_timeout(1500)   # catch late XHRs
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).debug("deepscan wait_for_timeout ended early: %s", exc)
 
             html = page.content()
             try:
@@ -287,8 +298,9 @@ def deep_scan(url: str, timeout_ms: int = 25000) -> Dict[str, Any]:
     try:
         fsrc, _ = webscan.analyze_source(f"{scheme}://{host}", html)
         findings += [f for f in fsrc if f["title"].split()[0] in ("Form", "Password", "Input")]
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("deepscan DOM form analysis skipped: %s", exc)
         
     # Outdated libraries and third-party scripts without integrity hashes, from the rendered page
     findings += webscan.check_frontend(f"{scheme}://{host}", html)
@@ -400,8 +412,9 @@ def _save_files(host: str, url: str, html: str, resources: List[Tuple[str, str, 
             try:
                 with open(os.path.join(d, "files", fn), "w", encoding="utf-8") as f:
                     f.write(f"/* {ru}  (HTTP {st}, {ct}) */\n\n" + body)
-            except Exception:
-                pass
+            except OSError as exc:
+                import logging
+                logging.getLogger(__name__).debug("deepscan resource save skipped (%s): %s", fn, exc)
                 
         with open(os.path.join(d, "storage.json"), "w", encoding="utf-8") as f:
             json.dump({"localStorage": ls, "sessionStorage": ss, "cookies": cookies}, f, indent=2, default=str)

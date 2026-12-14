@@ -11,6 +11,26 @@ export const FUNNEL_EVENTS = [
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
+export const DESKTOP_EVENTS = [
+  "app_installed", "first_launch", "talk_key_set", "first_command_success",
+  "first_cloud_answer", "command_failed", "daily_active", "crash",
+] as const;
+type DesktopEvent = (typeof DESKTOP_EVENTS)[number];
+const DESKTOP_EVENT_SET: ReadonlySet<string> = new Set(DESKTOP_EVENTS);
+
+export function desktopTelemetryKey(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { event, category, errorCode } = value as Record<string, unknown>;
+  if (typeof event !== "string" || !DESKTOP_EVENT_SET.has(event)) return null;
+  const keys = Object.keys(value);
+  if (event === "first_command_success" || event === "command_failed") {
+    if (category !== "voice" && category !== "chat") return null;
+    if (event === "first_command_success") return keys.length === 2 ? `${event}:${category}` : null;
+    if (errorCode !== "stt_failed" && errorCode !== "turn_failed") return null;
+    return keys.length === 3 ? `${event}:${category}:${errorCode}` : null;
+  }
+  return keys.length === 1 ? event : null;
+}
 
 const EVENT_SET: ReadonlySet<string> = new Set(FUNNEL_EVENTS);
 
@@ -21,6 +41,7 @@ export function isFunnelEvent(v: unknown): v is FunnelEvent {
 export interface FunnelSummary {
   totals: Record<FunnelEvent, number>;
   byDay: Array<{ day: string; value: number }>;
+  desktopTotals: Partial<Record<DesktopEvent, number>>;
 }
 
 export function emptyFunnelSummary(days30: readonly string[]): FunnelSummary {
@@ -33,6 +54,7 @@ export function emptyFunnelSummary(days30: readonly string[]): FunnelSummary {
       landing_view: 0,
     },
     byDay: days30.map((day) => ({ day, value: 0 })),
+    desktopTotals: {},
   };
 }
 
@@ -44,7 +66,16 @@ export function aggregateFunnelRows(
   const perDay = new Map<string, number>();
   for (const row of rows) {
     const n = Number(row.count) || 0;
-    if (n <= 0 || !isFunnelEvent(row.event)) continue;
+    if (n <= 0) continue;
+    if (!isFunnelEvent(row.event)) {
+      const [event, category, errorCode] = row.event.split(":");
+      const key = desktopTelemetryKey({ event, ...(category && { category }), ...(errorCode && { errorCode }) });
+      if (key === row.event) {
+        const desktop = event as DesktopEvent;
+        out.desktopTotals[desktop] = (out.desktopTotals[desktop] ?? 0) + n;
+      }
+      continue;
+    }
     out.totals[row.event] += n;
     perDay.set(row.day, (perDay.get(row.day) ?? 0) + n);
   }

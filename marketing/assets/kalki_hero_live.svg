@@ -65,7 +65,7 @@
   </g>
 
   <text x="48" y="180" fill="#9ea6b8" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16" font-weight="500">
-    Local-first AI desktop companion for voice, automation, music, focus, and security.
+    AI desktop companion for voice, automation, music, focus, and security.
   </text>
 
   <!-- Feature Pills -->
@@ -80,7 +80,7 @@
     <text x="289" y="18" text-anchor="middle" fill="#d4d8e2">Bolt Companion</text>
 
     <rect x="356" y="0" width="122" height="28" rx="9" fill="#111318" stroke="#252a38"/>
-    <text x="417" y="18" text-anchor="middle" fill="#d4d8e2">Local-First SQLite</text>
+    <text x="417" y="18" text-anchor="middle" fill="#d4d8e2">Local SQLite</text>
 
     <rect x="488" y="0" width="98" height="28" rx="9" fill="#111318" stroke="#252a38"/>
     <text x="537" y="18" text-anchor="middle" fill="#d4d8e2">Windows 10/11</text>

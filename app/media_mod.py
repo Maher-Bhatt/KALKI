@@ -56,11 +56,24 @@ def _run_coro(coro, timeout: float = 3.0):
     except concurrent.futures.TimeoutError:
         try:
             coro.close()
+        except (RuntimeError, Exception) as exc:
+            _ = exc
+        timed_out_exec = None
+        with _winrt_exec_lock:
+            timed_out_exec = _winrt_exec
+            _winrt_exec = None
+        if timed_out_exec is not None:
+            try:
+                timed_out_exec.shutdown(wait=False, cancel_futures=True)
+            except Exception as exc:
+                _ = exc
+        raise TimeoutError("WinRT GSMTC call timed out")
+    except Exception:
+        try:
+            coro.close()
         except Exception as exc:
             _ = exc
-        with _winrt_exec_lock:
-            _winrt_exec = None
-        raise TimeoutError("WinRT GSMTC call timed out")
+        raise
 
 
 async def _get_manager():

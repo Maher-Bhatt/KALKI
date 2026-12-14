@@ -19,7 +19,7 @@ import { DesktopStage, Icon, SceneCard } from "./SiteArt";
 import { VoiceDemo } from "./SiteArt";
 import { Band, CtaBand, Faq, PrimaryLink, SecondaryLink, SectionMark, TextLink, stagger } from "./SiteUI";
 import { StoreButton } from "./StoreButton";
-import { ComparisonSection, MakerStorySection, ProofStrip, TestimonialsSection } from "./TrustSections";
+import { ComparisonSection, MakerStorySection, PricingPerksStrip, ProofStrip, TestimonialsSection } from "./TrustSections";
 
 const FEATURED_SCENES = ["campfire", "pookie", "rain", "synthwave", "aurora", "sakura"] as const;
 
@@ -405,6 +405,7 @@ export function LocalizedLanding({ locale }: { locale: LocaleCode }) {
         }
         intro={c.pricingIntro}
       >
+        <PricingPerksStrip locale={locale} />
         <Suspense fallback={<HomePricingGrid currency={c.code === "hi" ? "INR" : "USD"} copy={pricingCopy} />}>
           <GeoHomePricingGrid copy={pricingCopy} />
         </Suspense>

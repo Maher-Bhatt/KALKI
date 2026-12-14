@@ -55,7 +55,7 @@ SHOWN_SETTINGS = {
     "THEME_INDIGO": "#263a63", "THEME_SAFFRON": "#db7d37", "THEME_MOTION": 0.78, "THEME_GLOW": True,
     "REQUIRE_DANGEROUS_CONFIRMATION": True, "MOOD_LOCK_ENABLED": True, "ENABLE_DESKTOP_PET": False,
     "CLOUD_SYNC_ENABLED": False, "CURRENT_VERSION": "",
-    "BRIEFING_SECTIONS": ["calendar", "reminders", "tasks", "weather"], "BRIEFING_ON_START": True, "TELEGRAM_USER_ID": "", "LISTEN_MODE": "push", "AUTO_START": False, "MUSIC_APP": "auto", "MUSIC_HISTORY_ENABLED": True, "USE_DEVICE_LOCATION": False, "SCREEN_TIME_ENABLED": False, "SCREEN_TIME_EXCLUDED": [], "SCREEN_TIME_RETENTION_DAYS": 30, "LATITUDE": None, "LONGITUDE": None,
+    "BRIEFING_SECTIONS": ["calendar", "reminders", "tasks", "weather"], "BRIEFING_ON_START": True, "TELEGRAM_USER_ID": "", "LISTEN_MODE": "push", "AUTO_START": False, "MUSIC_APP": "auto", "MUSIC_HISTORY_ENABLED": True, "USE_DEVICE_LOCATION": False, "SCREEN_TIME_ENABLED": True, "SCREEN_TIME_EXCLUDED": [], "SCREEN_TIME_RETENTION_DAYS": 30, "LATITUDE": None, "LONGITUDE": None,
     "EMAIL_VIP_SENDERS": [], "SMTP_SERVER": "", "SMTP_PORT": 587,
     "FOCUS_DND_ENABLED": True, "FOCUS_DISTRACTION_APPS": [], "FOCUS_POMODORO_WORK_MINS": 25, "FOCUS_POMODORO_BREAK_MINS": 5,
     "NOTIFY_REMINDER_SOUND": True, "NOTIFY_REMINDER_SPEAK": True,
@@ -260,6 +260,9 @@ def save_settings(body: Dict[str, Any]) -> Result:
     ask = _config["ask_permission"]
     if updates.get("ALLOW_HOST_CODE_EXECUTION") is True and not getattr(config, "ALLOW_HOST_CODE_EXECUTION", False):
         if not ask("let apps and tools run code directly on this PC", always=True):
+            return {"ok": False, "kind": "denied", "error": "You declined the change."}, 403
+    if updates.get("SECURITY_LABS_ENABLED") is True and not getattr(config, "SECURITY_LABS_ENABLED", False):
+        if not ask("enable Security Labs active network scanning on verified domains", always=True):
             return {"ok": False, "kind": "denied", "error": "You declined the change."}, 403
     if updates.get("REQUIRE_DANGEROUS_CONFIRMATION") is False and getattr(config, "REQUIRE_DANGEROUS_CONFIRMATION", True):
         if not ask("stop asking before risky actions", always=True):

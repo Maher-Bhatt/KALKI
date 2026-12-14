@@ -73,12 +73,14 @@ export function SearchPalette({
   onNavigate,
   onNewConversation,
   onLoadThread,
+  labsEnabled,
 }: {
   open: boolean
   onClose: () => void
   onNavigate: (page: Page, subTab?: string) => void
   onNewConversation: () => void
   onLoadThread?: (threadId: string) => void
+  labsEnabled: boolean
 }) {
   const focus = useStore((s) => s.status?.focus)
   const startFocus = useStore((s) => s.startFocus)
@@ -447,22 +449,26 @@ export function SearchPalette({
       { key: 'cmd-memory', kind: 'command', title: 'Open Memory', subtitle: 'Search & manage saved facts', icon: Brain, action: () => onNavigate('memory') },
       { key: 'cmd-music', kind: 'command', title: 'Open Music', subtitle: 'Built-in player & playlists', icon: Music2, action: () => onNavigate('music') },
       { key: 'cmd-routines', kind: 'command', title: 'Open Routines', subtitle: 'Visual workflows, triggers & schedules', icon: Workflow, action: () => onNavigate('routines') },
-      { key: 'cmd-integrations', kind: 'command', title: 'Open Integrations', subtitle: 'Discord, Telegram, Gmail, Calendar, Spotify & GitHub', icon: Plug, action: () => onNavigate('integrations') },
+      { key: 'cmd-integrations', kind: 'command', title: 'Open Integrations', subtitle: labsEnabled ? 'Calendar, Spotify, Discord, Telegram, Gmail & GitHub' : 'Google Calendar and Spotify', icon: Plug, action: () => onNavigate('integrations') },
       { key: 'cmd-alerts', kind: 'command', title: 'Open Alerts', subtitle: 'Security & oversight feed', icon: Bell, action: () => onNavigate('alerts') },
       { key: 'cmd-system', kind: 'command', title: 'Open System & Security', subtitle: 'Telemetry, processes & scanner', icon: Shield, action: () => onNavigate('system') },
       { key: 'cmd-plan', kind: 'command', title: 'Plan & Billing', subtitle: 'Usage tier & upgrade', icon: CreditCard, action: () => onNavigate('plan') },
       { key: 'cmd-help', kind: 'command', title: 'Help Centre', subtitle: 'Shortcuts, guides & diagnostics export', icon: HelpCircle, action: () => onNavigate('help') },
       { key: 'cmd-settings', kind: 'command', title: 'Open Settings', subtitle: 'Audio, personality, companion & notch', icon: Settings, action: () => onNavigate('settings') },
     ]
+    const visible = labsEnabled ? all : all.filter((item) => ![
+      'cmd-designs', 'cmd-activities', 'cmd-analytics', 'cmd-routines', 'cmd-system', 'act-security-scan', 'act-email-inbox',
+    ].includes(item.key))
     const q = query.trim().toLowerCase()
-    if (!q) return all
-    return all.filter((c) =>
+    if (!q) return visible
+    return visible.filter((c) =>
       c.title.toLowerCase().includes(q) ||
       (c.subtitle ?? '').toLowerCase().includes(q) ||
       (c.keywords ?? '').toLowerCase().includes(q),
     )
   }, [
     query,
+    labsEnabled,
     focus?.active,
     focus?.paused,
     meetingActive,

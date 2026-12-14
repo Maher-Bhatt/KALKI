@@ -1,7 +1,8 @@
+import { after } from "next/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudAiConfigured, cloudVision } from "@/lib/cloudAi";
-import { consumeQuota, recordTokens, refundQuota, todayKey } from "@/lib/quota";
-import { limitMessage, planOf } from "@/lib/plans";
+import { consumeQuota, quotaDenialMessage, recordTokens, refundQuota, todayKey } from "@/lib/quota";
+import { planOf } from "@/lib/plans";
 import { rateLimit } from "@/lib/rateLimit";
 
 const MAX_IMAGE_B64_CHARS = 8_000_000;
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
   const day = todayKey();
   let quota: Awaited<ReturnType<typeof consumeQuota>>;
   try {
-    quota = await consumeQuota(userId, "chat", plan);
+    quota = await consumeQuota(userId, "chat", plan, day);
   } catch (err) {
     console.error("vision quota lookup failed:", err instanceof Error ? err.message : err);
     return Response.json({ error: "Quota service is temporarily unavailable." }, { status: 503 });
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
   if (!quota.ok) {
     return Response.json(
       {
-        error: limitMessage(plan, quota.quota.messagesLimit, "messages"),
+        error: quotaDenialMessage(quota.quota),
         code: "QUOTA_EXCEEDED",
         quota: quota.quota,
       },
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
     mimeType: inferredMime,
     jsonMode: body.jsonMode === true,
     maxTokens: typeof body.maxTokens === "number" ? body.maxTokens : 900,
+    trackModelRefresh: after,
   });
 
   if (!result) {
@@ -81,7 +83,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "Vision models are temporarily busy." }, { status: 502 });
   }
 
-  const estTokens = result.totalTokens ?? Math.ceil((prompt.length + result.content.length) / 4 + 258);
-  await recordTokens(userId, estTokens, day);
+  await recordTokens(userId, result.totalTokens, day, result.costMicroUsd);
   return Response.json({ content: result.content, model: result.model });
 }

@@ -108,6 +108,61 @@ export function fetchSubscription(cfg: RazorpayConfig, id: string) {
   return call<RazorpaySubscription>(cfg, "GET", `/subscriptions/${id}`);
 }
 
+export interface RazorpayOrder {
+  id: string;
+  amount: number;
+  amount_paid?: number;
+  currency: string;
+  receipt?: string | null;
+  status: "created" | "attempted" | "paid" | string;
+  notes?: Record<string, string> | null;
+  created_at?: number;
+}
+
+export interface RazorpayPaymentEntity {
+  id: string;
+  order_id?: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  refund_status?: string | null;
+  notes?: Record<string, string> | null;
+}
+
+export function createRazorpayOrder(
+  cfg: RazorpayConfig,
+  params: {
+    amountSmallest: number;
+    currency: Currency;
+    receipt: string;
+    notes: Record<string, string>;
+  },
+) {
+  return call<RazorpayOrder>(cfg, "POST", "/orders", {
+    amount: params.amountSmallest,
+    currency: params.currency,
+    receipt: params.receipt.slice(0, 40),
+    notes: params.notes,
+  });
+}
+
+export function fetchRazorpayOrder(cfg: RazorpayConfig, orderId: string) {
+  if (!/^order_[A-Za-z0-9]+$/.test(orderId)) throw new Error("Not an order id.");
+  return call<RazorpayOrder>(cfg, "GET", `/orders/${orderId}`);
+}
+
+export function fetchRazorpayPayment(cfg: RazorpayConfig, paymentId: string) {
+  if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) throw new Error("Not a payment id.");
+  return call<RazorpayPaymentEntity>(cfg, "GET", `/payments/${paymentId}`);
+}
+
+export function refundRazorpayPayment(cfg: RazorpayConfig, paymentId: string, amountSmallest?: number) {
+  if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) throw new Error("Not a payment id.");
+  return call<{ id: string; status: string }>(cfg, "POST", `/payments/${paymentId}/refund`, {
+    ...(typeof amountSmallest === "number" && amountSmallest > 0 ? { amount: amountSmallest } : {}),
+  });
+}
+
 /** Cancel at the end of the paid period: the plan stays until then. */
 export function cancelSubscription(cfg: RazorpayConfig, id: string) {
   if (!/^sub_[A-Za-z0-9]+$/.test(id)) throw new Error("Not a subscription id.");

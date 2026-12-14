@@ -1,6 +1,6 @@
 import "server-only";
 import { requireNeonDb } from "@/lib/db";
-import { planLimits, type Plan } from "@/lib/plans";
+import { limitMessage, planLimits, type Plan } from "@/lib/plans";
 
 /**
  * Per-user daily AI quotas stored in Neon Postgres.
@@ -16,8 +16,12 @@ export interface QuotaStatus {
   voiceLimit: number;
   tokensUsed: number;
   tokensLimit: number;
+  costMicroUsd: number;
+  costLimitMicroUsd: number;
   resetsAt: string;
 }
+
+type UsageRow = { messages: number; voice_turns: number; tokens: number; cost_micro_usd: number };
 
 let ready: Promise<void> | null = null;
 
@@ -37,9 +41,11 @@ function ensureSchema(): Promise<void> {
       messages    INTEGER NOT NULL DEFAULT 0,
       voice_turns INTEGER NOT NULL DEFAULT 0,
       tokens      INTEGER NOT NULL DEFAULT 0,
+      cost_micro_usd INTEGER NOT NULL DEFAULT 0,
       updated_at  BIGINT  NOT NULL,
       PRIMARY KEY (user_id, day)
     )`;
+    await sql`ALTER TABLE kalki_daily_usage ADD COLUMN IF NOT EXISTS cost_micro_usd INTEGER NOT NULL DEFAULT 0`;
   })().catch((error) => {
     ready = null;
     throw error;
@@ -58,7 +64,7 @@ function nextResetIso(now = new Date()): string {
 
 function formatQuota(
   day: string,
-  row: { messages?: number; voice_turns?: number; tokens?: number } | undefined,
+  row: UsageRow | undefined,
   plan: Plan = "free",
 ): QuotaStatus {
   const limits = quotaLimits(plan);
@@ -71,18 +77,29 @@ function formatQuota(
     voiceLimit: limits.voice,
     tokensUsed: Number(row?.tokens ?? 0),
     tokensLimit: limits.tokens,
-    resetsAt: nextResetIso(),
+    costMicroUsd: Number(row?.cost_micro_usd ?? 0),
+    costLimitMicroUsd: limits.costMicroUsd,
+    resetsAt: nextResetIso(new Date(`${day}T00:00:00.000Z`)),
   };
 }
 
-export async function getQuota(userId: string, plan: Plan = "free"): Promise<QuotaStatus> {
+export function quotaDenialMessage(quota: QuotaStatus, kind: "chat" | "voice" = "chat"): string {
+  if (quota.costMicroUsd >= quota.costLimitMicroUsd) {
+    return "You've reached today's cloud usage budget. Offline PC commands are still available. Cloud access resets at midnight UTC.";
+  }
+  if (kind === "chat" && quota.tokensUsed >= quota.tokensLimit) {
+    return limitMessage(quota.plan, quota.tokensLimit, "AI tokens");
+  }
+  return kind === "chat" ? limitMessage(quota.plan, quota.messagesLimit) : limitMessage(quota.plan, quota.voiceLimit, "voice turns");
+}
+
+export async function getQuota(userId: string, plan: Plan = "free", day = todayKey()): Promise<QuotaStatus> {
   await ensureSchema();
   const sql = db();
-  const day = todayKey();
   const rows = (await sql`
-    SELECT messages, voice_turns, tokens FROM kalki_daily_usage
+    SELECT messages, voice_turns, tokens, cost_micro_usd FROM kalki_daily_usage
     WHERE user_id = ${userId} AND day = ${day}
-  `) as Array<{ messages: number; voice_turns: number; tokens: number }>;
+  `) as UsageRow[];
   return formatQuota(day, rows[0], plan);
 }
 
@@ -90,10 +107,10 @@ export async function consumeQuota(
   userId: string,
   kind: "chat" | "voice",
   plan: Plan = "free",
+  day = todayKey(),
 ): Promise<{ ok: boolean; quota: QuotaStatus }> {
   await ensureSchema();
   const sql = db();
-  const day = todayKey();
   const now = Date.now();
   const limits = quotaLimits(plan);
 
@@ -106,7 +123,8 @@ export async function consumeQuota(
           updated_at = ${now}
         WHERE kalki_daily_usage.messages < ${limits.messages}
           AND kalki_daily_usage.tokens < ${limits.tokens}
-        RETURNING messages, voice_turns, tokens
+          AND kalki_daily_usage.cost_micro_usd < ${limits.costMicroUsd}
+        RETURNING messages, voice_turns, tokens, cost_micro_usd
       `
     : await sql`
         INSERT INTO kalki_daily_usage (user_id, day, messages, voice_turns, tokens, updated_at)
@@ -115,13 +133,14 @@ export async function consumeQuota(
           voice_turns = kalki_daily_usage.voice_turns + 1,
           updated_at = ${now}
         WHERE kalki_daily_usage.voice_turns < ${limits.voice}
-        RETURNING messages, voice_turns, tokens
-      `) as Array<{ messages: number; voice_turns: number; tokens: number }>;
+          AND kalki_daily_usage.cost_micro_usd < ${limits.costMicroUsd}
+        RETURNING messages, voice_turns, tokens, cost_micro_usd
+      `) as UsageRow[];
 
   if (rows.length > 0) {
     return { ok: true, quota: formatQuota(day, rows[0], plan) };
   }
-  return { ok: false, quota: await getQuota(userId, plan) };
+  return { ok: false, quota: await getQuota(userId, plan, day) };
 }
 
 export async function refundQuota(userId: string, kind: "chat" | "voice", day = todayKey()): Promise<void> {
@@ -147,21 +166,23 @@ export async function refundQuota(userId: string, kind: "chat" | "voice", day = 
   }
 }
 
-export async function recordTokens(userId: string, tokens: number, day = todayKey()): Promise<void> {
-  const clean = Math.max(0, Math.floor(tokens));
-  if (!clean) return;
+export async function recordTokens(userId: string, tokens: number, day = todayKey(), costMicroUsd = 0): Promise<void> {
+  const clean = Number.isFinite(tokens) ? Math.max(0, Math.floor(tokens)) : 0;
+  const cost = Number.isFinite(costMicroUsd) ? Math.max(0, Math.ceil(costMicroUsd)) : 0;
+  if (!clean && !cost) return;
   try {
     await ensureSchema();
     const sql = db();
     const now = Date.now();
     await sql`
-      INSERT INTO kalki_daily_usage (user_id, day, messages, voice_turns, tokens, updated_at)
-      VALUES (${userId}, ${day}, 0, 0, ${clean}, ${now})
+      INSERT INTO kalki_daily_usage (user_id, day, messages, voice_turns, tokens, cost_micro_usd, updated_at)
+      VALUES (${userId}, ${day}, 0, 0, ${clean}, ${cost}, ${now})
       ON CONFLICT (user_id, day) DO UPDATE SET
         tokens = kalki_daily_usage.tokens + ${clean},
+        cost_micro_usd = kalki_daily_usage.cost_micro_usd + ${cost},
         updated_at = ${now}
     `;
   } catch (error) {
-    console.warn("token accounting skipped", (error as Error).message);
+    console.warn("usage accounting skipped", (error as Error).message);
   }
 }

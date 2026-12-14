@@ -1,6 +1,6 @@
 import "server-only";
 import { getNeonDb } from "@/lib/db";
-import { aggregateFunnelRows, emptyFunnelSummary, type FunnelEvent, type FunnelSummary } from "@/lib/funnelCore";
+import { aggregateFunnelRows, emptyFunnelSummary, type FunnelSummary } from "@/lib/funnelCore";
 
 let ready: Promise<void> | null = null;
 
@@ -24,7 +24,7 @@ function ensureTable(): Promise<void> {
 }
 
 /** Records one anonymous daily conversion count; fails silently when Neon is unavailable. */
-export async function recordFunnelEvent(event: FunnelEvent, now = Date.now()): Promise<boolean> {
+export async function recordFunnelEvent(event: string, now = Date.now()): Promise<boolean> {
   const sql = db();
   if (!sql) return false;
   const day = new Date(now).toISOString().slice(0, 10);

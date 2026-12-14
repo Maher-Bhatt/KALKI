@@ -5,7 +5,12 @@ def is_configured():
     return bool(getattr(config, "SHODAN_API_KEY", None) and config.SHODAN_API_KEY != "your_shodan_api_key")
 
 def scan_ip(ip):
-    """Query Shodan API for details about a specific IP."""
+    """Query Shodan API for details about a specific IP (requires Security Labs + verified target)."""
+    import cybertools
+    allowed, reason = cybertools.authorize_scan_target(str(ip or ""), allow_loopback=False)
+    if not allowed:
+        return reason
+
     if not is_configured():
         return "Shodan API key is not configured. Please add it to config.py."
         

@@ -18,6 +18,7 @@ const BLOCKS = 24;
 const STATUS: Record<AccountView["state"], { text: string; tone: "ok" | "warn" | "muted" }> = {
   free: { text: "FREE", tone: "muted" },
   active: { text: "ACTIVE", tone: "ok" },
+  trial: { text: "ULTRA TRIAL", tone: "ok" },
   gift: { text: "GIFT", tone: "ok" },
   cancelling: { text: "ENDING", tone: "warn" },
   retrying: { text: "PAYMENT RETRYING", tone: "warn" },
@@ -39,17 +40,18 @@ export function PixelPlanCard({ a, s, now }: { a: AccountView; s: SubscriptionSu
   const renews = a.state === "active";
   const currency = s?.currency ?? b?.currency ?? "INR";
 
+  const freeComp = a.state === "gift" || a.state === "trial";
   const facts: Array<[string, string]> = paid
     ? [
-        ["Plan", `KALKI ${PLAN_NAME[a.plan]}`],
-        ["Billing", a.state === "gift" ? "Gift, no charge" : b!.period === "yearly" ? "Yearly" : "Monthly"],
-        ["Price", a.state === "gift" ? "Free" : s?.planAmount ? `${money(s.planAmount, currency)} / ${b!.period === "yearly" ? "year" : "month"}` : "—"],
+        ["Plan", `KALKI ${PLAN_NAME[a.plan]}${a.state === "trial" ? " (3-day trial)" : ""}`],
+        ["Billing", a.state === "trial" ? "3-day free trial" : a.state === "gift" ? "Gift, no charge" : b!.period === "yearly" ? "Yearly" : "Monthly"],
+        ["Price", freeComp ? "₹0 during trial / gift" : s?.planAmount ? `${money(s.planAmount, currency)} / ${b!.period === "yearly" ? "year" : "month"}` : "—"],
         [renews ? "Next charge" : "Ends on", longDate(end)],
         ["Current period", `${longDate(start)} – ${longDate(end)}`],
         ["Member since", s?.startedAt ? longDate(s.startedAt) : b!.startedAt ? longDate(b!.startedAt) : "—"],
-        ["Payments made", a.state === "gift" ? "0" : String(s?.paidCycles ?? b!.cyclesPaid ?? "—")],
-        ["Total paid", a.state === "gift" ? "—" : s?.totalPaid ? money(s.totalPaid, currency) : "—"],
-        ["Paid via", b!.provider === "manual" ? "Gift from KALKI" : "Razorpay"],
+        ["Payments made", freeComp ? "0" : String(s?.paidCycles ?? b!.cyclesPaid ?? "—")],
+        ["Total paid", freeComp ? "—" : s?.totalPaid ? money(s.totalPaid, currency) : "—"],
+        ["Paid via", b!.provider === "trial" ? "3-day trial" : b!.provider === "manual" ? "Gift from KALKI" : "Razorpay"],
         ["Subscription", b!.subscriptionId ? b!.subscriptionId : "—"],
       ]
     : [];

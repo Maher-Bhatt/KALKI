@@ -209,8 +209,9 @@ def library_command(t: str, deps: Dict[str, Callable[..., Any]]) -> Reply:
             try:
                 found = deps["resolve"](f"{entry['title']} {entry['artist']}".strip()) or {}
                 entry["videoId"] = found.get("videoId") or ""
-            except Exception:
-                pass  # kept by name; it's looked up when the playlist plays
+            except (OSError, ValueError, RuntimeError) as exc:
+                import logging
+                logging.getLogger(__name__).debug("Playlist track resolution deferred: %s", exc)  # kept by name; it's looked up when the playlist plays
         tracks.append(entry)
         deps["save_playlists"](playlists)
         made = f"I made a new playlist called {target['title']} and added" if created else "Added"

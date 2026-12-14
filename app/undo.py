@@ -42,8 +42,9 @@ def offer(kind: str, action: str, restore: Callable[[Dict[str, Any]], Any], prev
         _recent[kind] = {"id": activity_id, "time": now, "prev": state}
     try:
         publish("undo_offer", {"id": activity_id, "action": action, "until": int((now + OFFER_S) * 1000)})
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("publish(undo_offer) skipped: %s", exc)
     return activity_id
 
 
@@ -62,8 +63,9 @@ def undo(activity_id: str) -> Dict[str, Any]:
                     del _recent[kind]
         try:
             publish("undo_done", {"id": activity_id})
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).debug("publish(undo_done) skipped: %s", exc)
     return body
 
 

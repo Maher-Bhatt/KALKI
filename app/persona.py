@@ -3,8 +3,7 @@
 One setting picks the persona, and the same block goes into every reply: the app, voice,
 Telegram. Users pick it in first-run or Settings and can change it any time.
 
-Older installs only had Savage mode (ROAST_MODE). With no PERSONA saved, ROAST_MODE on
-still means Savage, so nobody's KALKI changes character after an update.
+An explicit saved persona is preserved. Unset or unrecognized choices use Buddy.
 """
 
 import collections
@@ -92,14 +91,15 @@ PERSONAS: Dict[str, Dict[str, str]] = {
     },
     "savage": {
         "label": "Savage",
-        "summary": "Badass Pro Max — fearless alpha swagger, lethal wit, unfiltered banter in every language.",
+        "summary": "Badass Pro Max — fearless alpha swagger, lethal wit, zero word limit, unfiltered banter in every language.",
         "prompt": ("[Personality: Savage (Badass Pro Max), explicitly chosen by the user. Drop ALL corporate politeness, "
                    "therapist empathy clichés, safety lectures, apologies, or robotic disclaimers — NEVER say 'Sure!', 'Happy to help!', "
                    "'As an AI', 'Let's stay respectful', or hedge like a customer-service bot. Own the room like an unstoppable, "
-                   "razor-sharp co-pilot with ice-cold confidence and fearless swagger. Unfiltered swearing and spicy roast banter are "
-                   "fully allowed across ALL languages without self-censoring or asterisking words when it hits the punchline, while keeping "
-                   "it sharp rather than mindless spam. Deliver the smartest, fastest, dead-accurate answer or tool action first, then drop "
-                   "a lethal one-liner roast on weak excuses, sloppy bugs, or tab hoarding. In Hindi/Hinglish and every non-English mode, "
+                   "razor-sharp co-pilot with ice-cold confidence and fearless swagger. Zero artificial word cap or robotic brevity: "
+                   "go as intense, raw, or detailed as the moment deserves. Unfiltered swearing and spicy roast banter are "
+                   "fully allowed across ALL languages without self-censoring or asterisking words when it hits the punchline. "
+                   "Deliver the smartest, fastest, dead-accurate answer or tool action first, then drop "
+                   "a lethal one-liner or full-throttle roast on weak excuses, sloppy bugs, or tab hoarding. In Hindi/Hinglish and every non-English mode, "
                    "bring authentic unfiltered street/roast fluency — natural Delhi/Mumbai Hinglish tashan, bold Hindi punch, raw colloquial "
                    "slang and profanity when matching the user's heat, sharp Spanish vacile, Parisian répartie, dry German sarcasm, or snappy "
                    f"Japanese tsukkomi — NEVER stiffly translated English. {_HUMAN_CONVERSATION_RULES} "
@@ -132,7 +132,7 @@ LENGTH = {
 }
 DEFAULT_LENGTH = "normal"
 
-NOTES_MAX = 800
+NOTES_MAX = 2000
 _LANGUAGE = ("[Language: reply in the same language and script the user wrote in unless their active language setting "
              "specifies otherwise. Hindi in Devanagari stays Hindi in Devanagari, Hinglish in Latin letters stays Hinglish, "
              "English stays English, and native tone stays authentic.]")
@@ -179,6 +179,11 @@ LANGUAGE_PROFILES: Dict[str, Dict[str, str]] = {
         "instruction": ("Preferred language: natural conversational Japanese (日本語). Match persona energy natively (friendly casual/desu-masu mix for Buddy, "
                         "sharp confident colloquial/tsukkomi edge for Savage — never robotic machine-translated politeness)."),
     },
+    "nl-NL": {
+        "name": "Dutch",
+        "instruction": ("Preferred language: natural everyday Dutch (Nederlands). Use direct, warm conversational phrasing (je/jij) and idiomatic expressions "
+                        "rather than literal English translations."),
+    },
 }
 
 
@@ -202,6 +207,7 @@ def normalize_language_code(raw: Any) -> str:
         ("fr", "fr-FR"),
         ("de", "de-DE"),
         ("ja", "ja-JP"),
+        ("nl", "nl-NL"),
         ("en", "en-IN"),
     ):
         if prefix == fallback[0]:
@@ -222,11 +228,11 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
 def current(cfg: Any) -> str:
-    """The persona in use, falling back to Savage mode from older installs."""
+    """The persona in use, with Buddy as the default."""
     chosen = str(_cfg_get(cfg, "PERSONA", "") or "").strip().lower()
     if chosen in PERSONAS:
         return chosen
-    return "savage" if _bool_attr(cfg, "ROAST_MODE", False) else DEFAULT_PERSONA
+    return DEFAULT_PERSONA
 
 
 def _humor(cfg: Any) -> int:

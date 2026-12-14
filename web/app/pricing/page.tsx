@@ -27,7 +27,7 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
     rows: [
       { label: "AI messages a day", free: n(DEFAULT_LIMITS.free.messages), pro: n(DEFAULT_LIMITS.pro.messages), ultra: n(DEFAULT_LIMITS.ultra.messages) },
       { label: "Voice turns a day", free: n(DEFAULT_LIMITS.free.voice), pro: n(DEFAULT_LIMITS.pro.voice), ultra: n(DEFAULT_LIMITS.ultra.voice) },
-      { label: "AI tokens a day (long chats, research)", free: "100K", pro: "1M", ultra: "4M" },
+      { label: "AI tokens a day (long chats, research)", free: "60K", pro: "600K", ultra: "2M" },
       { label: "Screen understanding, research, sync", free: "Within limits", pro: "Within limits", ultra: "Within limits" },
     ],
   },
@@ -35,7 +35,7 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
     title: "Voice",
     rows: [
       { label: "Offline commands in English, Hinglish and Hindi", free: YES, pro: YES, ultra: YES },
-      { label: "Neural voices", free: "Signature voice", pro: "All premium voices", ultra: "All premium voices" },
+      { label: "Spoken replies", free: "Local Piper / Windows", pro: "Hosted English voice", ultra: "Hosted English voice" },
     ],
   },
   {

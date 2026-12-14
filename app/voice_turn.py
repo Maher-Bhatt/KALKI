@@ -16,6 +16,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import urllib.error
 import urllib.request
@@ -30,7 +31,8 @@ Result = Tuple[Dict[str, Any], int]
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
 VOICE_STYLE = (
     "This is a live spoken conversation in KALKI's voice mode. Talk naturally like a close human companion: "
-    "answer directly in 1 to 2 crisp sentences (about 15 to 45 words total unless the user explicitly asks for a deep dive). "
+    "scale response length freely to what the user wants — zero artificial word caps, especially in Savage mode where "
+    "full unfiltered comebacks, detailed storytelling, or deep technical answers are welcome. "
     "Never use markdown symbols, bullet lists, or code blocks unless asked, never add filler intros/outros or unrequested extra tips, "
     "and follow the conversation history seamlessly without repeating yourself."
 )
@@ -126,9 +128,51 @@ def _google(wav: bytes, language: str = "") -> str:
         return ""
 
 
-def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "") -> Dict[str, Any]:
+def _windows_transcribe(wav: bytes, language: str) -> str:
+    """Read a WAV with a Windows recognizer installed on this PC."""
+    if os.name != "nt":
+        raise RuntimeError("Windows speech recognition is unavailable.")
+    script = r"""
+      $ErrorActionPreference = 'Stop'
+      [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+      Add-Type -AssemblyName System.Speech
+      $language = $env:KALKI_LOCAL_STT_LANGUAGE
+      $family = ($language -split '-')[0]
+      $recognizers = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+      $selected = $recognizers | Where-Object { $_.Culture.Name -eq $language } | Select-Object -First 1
+      if (-not $selected) {
+        $selected = $recognizers | Where-Object { ($_.Culture.Name -split '-')[0] -eq $family } | Select-Object -First 1
+      }
+      if (-not $selected) { throw 'No matching offline speech recognizer is installed.' }
+      $recognizer = [System.Speech.Recognition.SpeechRecognitionEngine]::new($selected)
+      try {
+        $recognizer.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
+        $recognizer.SetInputToWaveFile($env:KALKI_LOCAL_STT_WAV)
+        $result = $recognizer.Recognize([TimeSpan]::FromSeconds(8))
+        if ($null -ne $result) { [Console]::Write($result.Text) }
+      } finally { $recognizer.Dispose() }
+    """
+    with tempfile.TemporaryDirectory(prefix="kalki-local-stt-") as folder:
+        path = os.path.join(folder, "recording.wav")
+        with open(path, "wb") as stream:
+            stream.write(wav)
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            env={**os.environ, "KALKI_LOCAL_STT_WAV": path, "KALKI_LOCAL_STT_LANGUAGE": language},
+            capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=12,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    return result.stdout.strip()
+
+
+def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "", *, local_only: bool = False) -> Dict[str, Any]:
     """Text for a short WAV recording, from the first engine that works across the active language."""
     raw_lang = str(language or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip()
+    if local_only:
+        try:
+            return {"ok": True, "text": _windows_transcribe(wav, raw_lang), "engine": "windows-local"}
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            return {"ok": False, "error": "Offline recognition is unavailable. Install Windows speech for your language or type the command."}
     w_lang, w_prompt = whisper_stt_params(raw_lang, prompt)
     tried = []
     engines = []
@@ -159,19 +203,19 @@ def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "") -> Dict[st
     return {"ok": False, "error": "KALKI couldn't turn that into text (" + "; ".join(tried) + ")."}
 
 
-def speech_audio_bytes(text: str) -> Tuple[Optional[bytes], str, str, str]:
+def speech_audio_bytes(text: str, *, local_only: bool = False) -> Tuple[Optional[bytes], str, str, str]:
     """Raw audio bytes for KALKI's voice saying `text` -> (bytes|None, mime, provider, error)."""
-    clean = str(text or "").strip()[:1500]
+    clean = str(text or "").strip()[:12000]
     if not clean:
         return None, "audio/mpeg", "", "text required"
     if _build_tts_bytes:
         try:
-            data, mime, provider = _build_tts_bytes(clean)
+            data, mime, provider = _build_tts_bytes(clean, local_only=True) if local_only else _build_tts_bytes(clean)
             return data, mime, provider, ""
         except Exception as e:
             _log(f"voice TTS bytes failed: {e}")
             return None, "audio/mpeg", "", str(e)
-    if not _build_tts_file:
+    if local_only or not _build_tts_file:
         return None, "audio/mpeg", "", "Speech isn't set up."
     path = None
     try:
@@ -190,7 +234,7 @@ def speech_audio_bytes(text: str) -> Tuple[Optional[bytes], str, str, str]:
 
 def speech_audio(text: str) -> Dict[str, Any]:
     """Base64 MP3/WAV JSON payload for legacy callers."""
-    clean = str(text or "").strip()[:1500]
+    clean = str(text or "").strip()[:12000]
     if not clean:
         return {"ok": False, "error": "text required"}
     if _build_tts_file:
@@ -228,14 +272,14 @@ def transcribe_route(body: Dict[str, Any]) -> Result:
         return {"ok": False, "error": "audio must be WAV"}, 400
     prompt = str(body.get("prompt") or "KALKI")[:120]
     language = str(body.get("language") or getattr(config, "STT_LANGUAGE", "") or "")[:20]
-    return transcribe(wav, prompt, language=language), 200
+    return transcribe(wav, prompt, language=language, local_only=body.get("localOnly") is True), 200
 
 
 def speak_route(body: Dict[str, Any]) -> Result:
     text = str(body.get("text") or "").strip()
     if not text:
         return {"ok": False, "error": "text required"}, 400
-    return speech_audio(text[:1500]), 200
+    return speech_audio(text[:12000]), 200
 
 
 POST_ROUTES = {"/api/voice/transcribe": transcribe_route, "/api/voice/speak": speak_route}

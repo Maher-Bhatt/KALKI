@@ -144,15 +144,17 @@ def _request(url: str, method: str = "GET", timeout: int = TIMEOUT,
             body = b""
             try:
                 body = r.read(200_000)  # cap body read
-            except Exception:
-                pass
+            except (OSError, ValueError, urllib.error.URLError) as exc:
+                import logging
+                logging.getLogger(__name__).debug("webscan body read skipped: %s", exc)
             return (r.status, _headers_of(r.headers), body.decode("utf-8", "ignore"), r.geturl())
     except urllib.error.HTTPError as e:
         body = b""
         try:
             body = e.read(200_000)
-        except Exception:
-            pass
+        except (OSError, ValueError, urllib.error.URLError) as exc:
+            import logging
+            logging.getLogger(__name__).debug("webscan error body read skipped: %s", exc)
         return (e.code, _headers_of(e.headers), body.decode("utf-8", "ignore"), url)
 
 
@@ -370,8 +372,9 @@ def check_methods(url):
                 out.append(_finding(sev, f"Dangerous HTTP method enabled: {danger}",
                                     f"Allow: {allow}",
                                     f"Disable {danger} unless required."))
-    except Exception:
-        pass
+    except (OSError, urllib.error.URLError, ValueError) as exc:
+        import logging
+        logging.getLogger(__name__).debug("OPTIONS check skipped for %s: %s", url, exc)
     return out
 
 
@@ -434,8 +437,9 @@ def check_dir_listing(base):
                                     f"{base + path} exposes a file index.",
                                     "Disable autoindex / directory browsing."))
                 break
-        except Exception:
-            pass
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            import logging
+            logging.getLogger(__name__).debug("Directory listing check skipped: %s", exc)
     return out
 
 
@@ -673,6 +677,16 @@ def firewall_challenge(status: int, headers: Dict[str, str], body: str) -> str:
 
 # ── orchestration ────────────────────────────────────────────
 def scan(url, active=True):
+    import cybertools
+    allowed, reason = cybertools.authorize_scan_target(url)
+    if not allowed:
+        return {
+            "target": url,
+            "host": cybertools._extract_scan_host(url),
+            "error": reason,
+            "blocked": "unverified_target",
+            "findings": [],
+        }
     target = _norm_url(url)
     host = urllib.parse.urlparse(target).hostname or url
     findings = []
@@ -729,8 +743,9 @@ def scan(url, active=True):
             findings += check_reflected_xss(target, base)
             findings += check_open_redirect(base)
             findings += crawl_links(base, body or "", limit=4)
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).debug("Active webscan probe failed: %s", exc)
 
     # info paths (not vulns, context)
     info = []
@@ -739,8 +754,9 @@ def scan(url, active=True):
             s, _, _, _ = _request(base + p, timeout=4)
             if s == 200:
                 info.append(p)
-        except Exception:
-            pass
+        except (OSError, urllib.error.URLError, ValueError) as exc:
+            import logging
+            logging.getLogger(__name__).debug("Info path probe failed for %s: %s", p, exc)
 
     if "/.well-known/security.txt" not in info:
         findings.append(_finding("INFO", "No security.txt",

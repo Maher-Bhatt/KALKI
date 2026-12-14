@@ -4,55 +4,50 @@ Copy each field into Partner Center (Store listings → English). Limits from Mi
 MSI/EXE listing guide are noted next to each field; everything below is within them.
 
 ## Product name
-KALKI · AI Assistant
+KALKI – Voice Assistant for Windows
 
 ## Short description (under 270 characters; shown in search results)
-A personal AI assistant that lives on your Windows PC. Talk to it like a person: it plans your day, plays your music, opens your apps and keeps you safe with Windows Defender. Free and open source.
+Hold-to-talk AI desktop assistant for Windows 10 & 11. Control volume, brightness, apps, timers, Focus DND, Spotify, YouTube, and power offline—or ask KALKI Cloud in 8 languages. Includes top-screen Windows Notch, Bolt companion, and zero API key setup.
 
 ## Description (under 10,000 characters)
-KALKI is a personal AI assistant for Windows. Talk to it or type, and it helps with your day: answers questions, plans your schedule, sets reminders, plays music, opens apps and keeps an eye on your PC's security. It always asks before doing anything important.
+KALKI is a hold-to-talk AI assistant built for Windows 10 and Windows 11. Hold your chosen talk key, speak naturally, and release. Common Windows controls execute directly on your PC offline without signing in, while deeper questions route cleanly to KALKI Cloud with fast voice replies across 8 languages.
 
-TALK NATURALLY
-Say "Hey KALKI" from across the room, or open voice mode and just talk. KALKI notices when you've finished, answers out loud, and stops the moment you interrupt. It understands English, Hindi and Hinglish.
+TALK NATURALLY (HOLD-TO-TALK PRIVACY)
+Bind Mouse 5, F9, or any keyboard/mouse key as your hold-to-talk trigger—no passive background recording. Speak in English, Hinglish, Hindi, Spanish, French, German, Japanese, or Dutch. Optional wake-word listening can be toggled in Settings.
 
-YOUR DAY, BRIEFED
-The first time your PC starts each day, KALKI reads you a short briefing: today's calendar, reminders, open tasks and the weather where you are.
+OFFLINE WINDOWS CONTROL (< 1 SECOND)
+• Volume, mute/unmute, and internal WMI / external DDC/CI display brightness.
+• Open or quit installed Windows & Microsoft Store apps cleanly.
+• "Play lo-fi on Spotify", "...on YouTube", or "...on Apple Music", plus synced notch lyrics.
+• Voice timers, persistent SQLite Focus sessions with Windows DND integration, reminders, tasks, and notes.
+• 20-second voice-cancellable shutdown, restart, sleep, lock, and instant "undo".
 
-GET THINGS DONE
-• Reminders that repeat and snooze: "remind me every weekday at 10 to stand up".
-• Tasks, and notes you can search, tag and export.
-• Focus sessions that keep going even if you restart your PC.
-• "Play some music" with Spotify, Apple Music or YouTube Music.
-• "Open WhatsApp", "open Spotify": any app on your PC, Microsoft Store apps included.
+DYNAMIC WINDOWS NOTCH & OPTIONAL COMPANIONS
+• Compact top-screen 12-tile Windows Notch showing live media waveforms, timers, Focus ring, 10-item clipboard history, and a drag-and-drop file shelf (auto-hides in fullscreen games and videos).
+• Interactive desktop companion **Bolt** (with optional Pro/Ultra companion styles & golden-hour scenes) alerts gently on pending approvals and focus completions.
 
-YOUR CHOICE OF AI
-Pick the AI that answers: Google Gemini or Groq (both have free tiers), OpenAI, Anthropic Claude, or Ollama to run completely offline. A guided setup shows exactly where to get a key and tests it for you, in about three minutes.
+ZERO API KEY SETUP + FAIR PLANS
+• Offline PC commands work free with zero login.
+• Sign in to unlock KALKI Cloud with a one-time **3-day Ultra trial**, followed by 30 daily free messages & 15 voice turns—or upgrade to Pro / Ultra when you need higher daily capacity (and bring your own OpenAI/Gemini/Groq/Ollama keys anytime).
+• First 100 paid subscribers unlock the Founding Members Circle and a 1-on-1 onboarding call with the maker.
 
-SAFER, WITH WINDOWS DEFENDER
-KALKI isn't an antivirus. Its security check-up works with Windows Defender: it shows Defender's real status, checks files with it, explains plainly why something looks suspicious, and can quarantine files safely so they can be restored.
+PRIVATE & APPROVAL-FIRST
+• Local chats, notes, tasks, and encrypted memories stay on your PC via SQLite + Windows DPAPI.
+• Risky actions (sending messages, deleting items, power commands, or untrusted web reads) wait for your confirmation.
 
-PRIVATE BY DESIGN
-• Your chats, notes and memories stay on your PC. Keys and memories are encrypted with Windows' own protection.
-• Your questions go only to the AI service you choose, or nowhere if you use Ollama.
-• Sending messages, deleting things or running commands always waits for your approval.
-• Location and screen time are off until you turn them on.
-
-Optional Savage mode makes KALKI blunt and witty, and it roasts insults back in your language.
-
-KALKI is source-available for Windows (see `LICENSE` EULA): github.com/Maher-Bhatt/KALKI
+Source-available for Windows (see `LICENSE`): https://github.com/Maher-Bhatt/KALKI
 
 ## What's new in this version (under 1,500 characters)
-• Electron 45 obsidian-and-ember workstation backed by a fast local Python / FastAPI sidecar.
-• Hold Mouse 5 (or F9) anywhere for neural voice with instant barge-in and wake-word detection.
-• 12-tile Dynamic Island Notch with live WinRT source awareness for Apple Music, Spotify, YouTube, and video players.
-• Midnight-Obsidian & Warm-Amber Desktop Cat companion (`K+` / Riff 3D) that docks in the Notch and alerts on approvals.
-• Hardware, Bluetooth radio, and DDC/CI display brightness controls plus Windows Defender check-up.
-• Optional KALKI Account & encrypted sync at getkalki.xyz with local DPAPI key storage by default.
+• Version 2.4.1 (`getkalki.xyz`): Signed-out offline PC command mode—use volume, apps, timers, focus, and music controls immediately without login.
+• Improved English & Hinglish offline command matching across natural phrasings and wake-word prefixes.
+• Local-first Piper neural TTS & cached prompt playback with clean Windows SAPI fallback and 8-language support (EN, HI/Hinglish, ES, FR, DE, JA, NL).
+• Lazy-created overlay windows & lower idle polling for lighter background RAM and CPU use.
+• Automatic 3-day Ultra trial for new free accounts + Founding Members Circle on Pro/Ultra.
 
 ## Product features (up to 20, each under 200 characters; the Store adds the bullets)
-Talk naturally in voice mode: KALKI answers out loud and stops when you interrupt
-Hands-free "Hey KALKI" wake word, even with the screen off
-Understands English, Hindi and Hinglish
+Hold-to-talk voice key or mouse button: microphone only records while held
+Understands 8 languages: English, Hinglish, Hindi, Spanish, French, German, Japanese, Dutch
+Offline PC commands: volume, brightness, apps, timers, focus mode, cancellable power, undo
 Morning briefing: calendar, reminders, tasks and local weather
 Reminders that repeat, snooze, and are never lost
 Tasks and searchable notes with #tags and Markdown export
@@ -60,7 +55,7 @@ Focus sessions that survive a restart, with daily and weekly totals
 Plays music with Spotify, Apple Music or YouTube Music
 Opens any installed app by name, Microsoft Store apps included
 Choose your AI: Gemini, Groq, OpenAI, Claude, or offline with Ollama
-Three-minute guided setup with a real test for every key
+Signed-out offline commands plus 3-day Ultra trial and 30 free cloud messages/day on sign-in
 Security check-up that works with Windows Defender
 Encrypted quarantine with exact restore
 Screen time you control: opt-in, pause, exclude apps, delete any time
@@ -69,7 +64,7 @@ Asks before sending, deleting or running anything
 Google Calendar, Gmail, Telegram and GitHub connections
 A desktop companion pet that shows when KALKI needs you
 Light and dark themes
-Free and open source
+Free and source-available
 
 ## Search terms (up to 7; 30 characters each to satisfy both Microsoft limits; 21 words total)
 AI assistant
@@ -84,9 +79,9 @@ offline AI
 Productivity (secondary: Utilities & tools)
 
 ## Support and privacy
-- Privacy policy URL: https://github.com/Maher-Bhatt/KALKI/blob/main/PRIVACY.md
+- Privacy policy URL: https://www.getkalki.xyz/privacy
 - Website: https://www.getkalki.xyz
-- Support: https://github.com/Maher-Bhatt/KALKI/issues
+- Support: https://www.getkalki.xyz/support (issues: https://github.com/Maher-Bhatt/KALKI/issues)
 
 ## Images to upload (all in marketing/store/)
 | Store field | File |

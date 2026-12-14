@@ -52,14 +52,11 @@ def _safe_record_event(
         _log.debug("analytics record failed (%s/%s): %s", category, name, exc)
 
 
-def _extract_token(headers: Any, query_params: Any) -> str:
+def _extract_token(headers: Any) -> str:
     auth = headers.get("authorization") or headers.get("Authorization") or ""
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
-    tok = headers.get("x-kalki-token") or headers.get("X-KALKI-Token") or ""
-    if tok:
-        return tok.strip()
-    return str(query_params.get("token") or "").strip()
+    return (headers.get("x-kalki-token") or headers.get("X-KALKI-Token") or "").strip()
 
 
 async def _json_body(request: Request) -> Dict[str, Any]:
@@ -76,7 +73,7 @@ async def _json_body(request: Request) -> Dict[str, Any]:
 
 def register_routes(app: FastAPI, legacy_server: Any) -> None:
     def _auth(request: Request) -> bool:
-        return runtime_security.token_matches(_extract_token(request.headers, request.query_params))
+        return runtime_security.token_matches(_extract_token(request.headers))
 
     def _unauth() -> JSONResponse:
         return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
@@ -257,7 +254,7 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
                     if m is not None:
                         try:
                             m.logout()
-                        except Exception:
+                        except OSError:
                             pass
             res = mailmod.test_connection(include_smtp=include_smtp)
             if isinstance(res, dict) and res.get("ok") and not res.get("message"):

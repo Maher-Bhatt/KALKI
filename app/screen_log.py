@@ -45,8 +45,9 @@ def note_capture(kind: str = "screen") -> Optional[str]:
     now = time.time()
     try:
         publish("screen_capture", {"reason": why, "window": win, "at": int(now * 1000)})
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).debug("publish(screen_capture) skipped: %s", exc)
     with _lock:
         if _last.get("why") == why and now - _last.get("time", 0) < COALESCE_S:
             _last["time"] = now

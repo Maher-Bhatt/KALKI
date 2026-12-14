@@ -100,7 +100,10 @@ export function PrimaryLink({ href, children, track }: { href: string; children:
     : <Link href={href} className={PRIMARY}>{children}<Arrow /></Link>;
 }
 
-export function SecondaryLink({ href, children }: { href: string; children: ReactNode }) {
+export function SecondaryLink({ href, children, track }: { href: string; children: ReactNode; track?: FunnelEvent }) {
+  if (track) {
+    return <TrackedLink href={href} event={track} className={SECONDARY}>{children}</TrackedLink>;
+  }
   return href.startsWith("http")
     ? <a href={href} className={SECONDARY} target="_blank" rel="noopener noreferrer">{children}</a>
     : <Link href={href} className={SECONDARY}>{children}</Link>;

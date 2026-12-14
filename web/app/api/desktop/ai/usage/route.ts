@@ -4,12 +4,14 @@ import { getQuota } from "@/lib/quota";
 import { billingOf } from "@/lib/plans";
 import { effectivePlan } from "@/lib/billing/core";
 import { fetchSubscriptionSummary } from "@/lib/billing/razorpay";
+import { ensureUserTrial } from "@/lib/billing/trial";
 import { rateLimit } from "@/lib/rateLimit";
 
 export async function GET(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
-  const billing = await billingOf(userId);
+  const existing = await billingOf(userId);
+  const billing = existing ?? (await ensureUserTrial(userId, "desktop", null));
   const plan = effectivePlan(billing);
 
   const limited = await rateLimit(request, "ai_usage", 60, 60_000, userId);

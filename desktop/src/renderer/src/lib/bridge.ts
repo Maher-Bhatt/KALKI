@@ -49,6 +49,8 @@ export interface NotchShortcut {
 }
 
 export interface Prefs {
+  usageTelemetry: boolean
+  labsEnabled: boolean
   onboarded: boolean
   /** The 15-second notch tour ran; the full app tour was finished or skipped. */
   tourDone?: boolean
@@ -83,6 +85,7 @@ export interface Prefs {
   screenGuidePointer?: boolean
   theme: ThemeMode
   palette?: PaletteId
+  customThemeId?: string
   lowEndMode?: boolean
   disableGpu?: boolean
   crashReporting: boolean
@@ -182,7 +185,33 @@ export interface AccountProfile {
   plan?: 'free' | 'pro' | 'ultra'
 }
 
-export interface AccountUser { id: string; name: string; firstName: string; email: string; imageUrl: string; profile: AccountProfile }
+export interface AccountFounderMember {
+  memberNumber: number
+  meetStatus: string
+  userNote: string
+  meetUrl: string
+  bookingUrl: string
+}
+
+export interface AccountBillingSummary {
+  plan: 'free' | 'pro' | 'ultra'
+  period: 'monthly' | 'yearly'
+  status: string
+  until: number
+  provider?: 'razorpay' | 'manual' | 'trial'
+}
+
+export interface AccountUser {
+  id: string
+  name: string
+  firstName: string
+  email: string
+  imageUrl: string
+  profile: AccountProfile
+  billing?: AccountBillingSummary | null
+  founderMember?: AccountFounderMember | null
+  ownedMarketplaceIds?: string[]
+}
 
 export type AccountState =
   | { phase: 'checking' }
@@ -421,6 +450,18 @@ interface KalkiBridge {
     summary(): Promise<{ ok: boolean } & BugDashboardData>
     submit(payload: unknown): Promise<{ ok: boolean; report?: BugReportSummaryItem } & BugDashboardData>
     captureScreen(): Promise<{ ok: boolean; dataUrl?: string; error?: string }>
+  }
+  themes?: {
+    list(): Promise<import('../../../shared/theme').CustomThemeManifest[]>
+    installFromSite(id: string): Promise<{ ok: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
+    importFile(): Promise<{ ok: boolean; cancelled?: boolean; theme?: import('../../../shared/theme').CustomThemeManifest; error?: string }>
+    remove(id: string): Promise<{ ok: boolean; themes: import('../../../shared/theme').CustomThemeManifest[] }>
+    onChanged(fn: (items: import('../../../shared/theme').CustomThemeManifest[]) => void): () => void
+  }
+  marketplace?: {
+    owned(): Promise<string[]>
+    sync(): Promise<{ synced: number; revoked: number }>
+    installFromSite(packId: string): Promise<{ ok: boolean; message?: string; error?: string }>
   }
 }
 

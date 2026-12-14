@@ -270,7 +270,7 @@ def summary(period: str = "7d", start_date: str = "", end_date: str = "") -> Dic
     screen_time_stats: Dict[str, Any] = {"status": {}, "week": {}}
     try:
         screen_time_stats["status"] = productivity.tracking_status()
-        screen_time_stats["week"] = productivity.week()
+        screen_time_stats["week"] = productivity.week_for_period(clean_period, start_date=start_date, end_date=end_date)
     except Exception as exc:
         _log.debug("analytics screen time error: %s", exc)
 

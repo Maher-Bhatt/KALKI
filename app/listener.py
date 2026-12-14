@@ -19,7 +19,9 @@ import wake_detect
 from runtime_paths import prepare_runtime
 
 _runtime = prepare_runtime()
-runtime_security.TOKEN_PATH = os.path.join(_runtime.user_data_dir, "data", "api_token.txt")
+runtime_security.TOKEN_PATH = os.path.join(
+    os.environ.get("KALKI_SANDBOX_DATA_DIR", "").strip() or os.path.join(_runtime.user_data_dir, "data"), "api_token.txt",
+)
 
 BASE_DIR = _runtime.app_root
 ENTRY_DIR = _runtime.entry_dir
@@ -39,7 +41,7 @@ def log(msg):
     try:
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(f"[{datetime.now().isoformat(timespec='seconds')}] {msg}\n")
-    except Exception:
+    except OSError:
         pass
 
 
@@ -50,7 +52,9 @@ except Exception as e:
     sys.exit(1)
 
 
-SERVER     = f"http://127.0.0.1:{config.PORT}"
+_port_override = os.environ.get("KALKI_PORT", "").strip()
+_port = int(_port_override) if _port_override.isdigit() and 0 < int(_port_override) <= 65535 else config.PORT
+SERVER = f"http://127.0.0.1:{_port}"
 STOP_WORDS = ["stop", "stop talking", "shut up", "be quiet", "silence",
               "quiet", "shush", "cancel"]
 WAKE_WORDS = [w.lower() for w in config.WAKE_WORDS]
@@ -172,8 +176,8 @@ def post_mic_state(muted: bool):
             }, method="POST"
         )
         urllib.request.urlopen(req, timeout=2)
-    except Exception:
-        pass  # best-effort - if this fails, the HUD falls back to its old guess
+    except (OSError, urllib.error.URLError, ValueError) as exc:
+        log(f"post_mic_state skipped: {exc}")
 
 
 def server_alive():
@@ -369,11 +373,11 @@ def run_vosk(dev_index):
         if stream is not None:
             try:
                 stream.stop_stream()
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
             try:
                 stream.close()
-            except Exception:
+            except (OSError, RuntimeError):
                 pass
             stream = None
 
@@ -406,11 +410,11 @@ def run_vosk(dev_index):
                 if stream is not None:
                     try:
                         stream.stop_stream()
-                    except Exception:
+                    except (OSError, RuntimeError):
                         pass
                     try:
                         stream.close()
-                    except Exception:
+                    except (OSError, RuntimeError):
                         pass
                     stream = None
                 if time.time() > paused_logged:
@@ -432,10 +436,11 @@ def run_vosk(dev_index):
             if not stream.is_active():
                 try:
                     stream.start_stream()
-                except Exception:
+                except Exception as exc:
+                    log(f"vosk stream restart after start_stream error: {exc}")
                     try:
                         stream.close()
-                    except Exception:
+                    except (OSError, RuntimeError):
                         pass
                     stream = open_stream()
                     rec = vosk.KaldiRecognizer(model, RATE)
@@ -702,8 +707,8 @@ def run_continuous():
     def _finish():
         try:
             stop_bg(wait_for_stop=False)
-        except Exception:
-            pass
+        except Exception as exc:
+            log(f"background listener stop skipped: {exc}")
 
     last_mode_check = time.time()
     last_heartbeat = 0

@@ -206,6 +206,9 @@ SCHEMA: Dict[str, Spec] = {
     "REQUIRE_DANGEROUS_CONFIRMATION": Spec(_bool, True),
     "MOOD_LOCK_ENABLED": Spec(_bool, True),
     "ALLOW_HOST_CODE_EXECUTION": Spec(_bool, False),
+    "SECURITY_LABS_ENABLED": Spec(_bool, False),
+    "VERIFIED_SCAN_DOMAINS": Spec(_vip_senders, []),
+    "VERIFIED_SCAN_TXT_TOKEN": Spec(_text(128), ""),
     "LOG_TRANSCRIPTS": Spec(_bool, False),
     "TELEMETRY_ENABLED": Spec(_bool, False),
     "VISION_RECALL_ENABLED": Spec(_bool, False),
@@ -240,8 +243,8 @@ SCHEMA: Dict[str, Spec] = {
     "THEME_GLOW": Spec(_bool, True),
     "SCREENSAVER_ENABLED": Spec(_bool, True),
     "SCREENSAVER_IDLE_MINS": Spec(_number(int, 1, 1440), 5),
-    # Screen time. Off unless you turn it on; only app names and seconds are kept.
-    "SCREEN_TIME_ENABLED": Spec(_bool, False),
+    # Screen time. Enabled by default locally; only app names and seconds are kept.
+    "SCREEN_TIME_ENABLED": Spec(_bool, True),
     "SCREEN_TIME_EXCLUDED": Spec(_app_names, []),
     "SCREEN_TIME_RETENTION_DAYS": Spec(_number(int, 1, 365), 30),
     # Focus / Pomodoro.

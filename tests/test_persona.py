@@ -26,9 +26,10 @@ class PicksThePersona(unittest.TestCase):
     def test_default_is_buddy(self):
         self.assertEqual(persona.current(cfg()), "buddy")
 
-    def test_old_savage_mode_still_means_savage(self):
-        self.assertEqual(persona.current(cfg(ROAST_MODE=True)), "savage")
-        self.assertEqual(persona.current(cfg(ROAST_MODE=True, PERSONA="")), "savage")
+    def test_legacy_roast_flag_keeps_buddy_as_the_default(self):
+        self.assertEqual(persona.current(cfg(ROAST_MODE=True)), "buddy")
+        self.assertEqual(persona.current(cfg(ROAST_MODE=True, PERSONA="")), "buddy")
+        self.assertEqual(persona.current(cfg(ROAST_MODE=True, PERSONA="savage")), "savage")
 
     def test_a_chosen_persona_wins_over_old_savage_mode(self):
         self.assertEqual(persona.current(cfg(ROAST_MODE=True, PERSONA="calm")), "calm")

@@ -13,6 +13,8 @@ Do not publish any GitHub Release or Microsoft Store submission unless every che
 - [ ] **Microsoft Defender Submission:** Submit the built `.exe` / `.msi` / `KALKI_Server.exe` to Microsoft Security Intelligence (false-positive portal) before lifting staged rollout beyond `20%`.
 - [ ] **Staged Rollout:** Publish direct GitHub release with `stagingPercentage: 20`; monitor crash reports for 48 hours before promoting to `100%`.
 
+Version tags trigger a Windows package only after the reusable CI jobs pass. The release workflow prepares a GitHub draft with the NSIS installer, MSI, update metadata, CycloneDX SBOMs, and `SHA256SUMS.txt`. Set the repository variable `KALKI_RELEASE_STAGING_PERCENTAGE` when staged updates are ready in Phase 3. Leave it unset until then. Complete the Windows Sandbox smoke check before publishing any draft.
+
 ---
 
 ## 2. SmartScreen & Windows Defender Playbook

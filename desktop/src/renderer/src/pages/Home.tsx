@@ -138,9 +138,11 @@ function BentoCard({ children, className = '' }: { children: ReactNode; classNam
 function Cards({
   onConnectCalendar,
   onNavigate,
+  labsEnabled,
 }: {
   onConnectCalendar: () => void
   onNavigate: (page: Page) => void
+  labsEnabled: boolean
 }) {
   const status = useStore((s) => s.status)
   const ready = useStore((s) => s.sidecar.phase === 'ready')
@@ -383,7 +385,7 @@ function Cards({
           ))}
         </div>
 
-        <button
+        {labsEnabled && <button
           type="button"
           onClick={() => { play('tick'); onNavigate('system') }}
           className="group flex items-center justify-between text-left text-[11px] text-mut hover:text-text"
@@ -392,7 +394,7 @@ function Cards({
             {status?.osLabel || 'Windows'}{status?.ramTotalGb ? ` · ${status.ramTotalGb} GB` : ''}
           </span>
           <ChevronRight size={12} className="shrink-0 text-faint group-hover:translate-x-0.5 group-hover:text-text" />
-        </button>
+        </button>}
       </BentoCard>
     </div>
   )
@@ -495,18 +497,24 @@ export function Home({
     setOpenMenuId(null)
   }
 
-  const inChat = forceChatView || mode === 'chat'
+  const inChat = Boolean(forceChatView)
   const voiceLive = voice.phase === 'listening' || voice.phase === 'transcribing' || voice.phase === 'thinking' || voice.phase === 'speaking'
   const showVoiceStage = voiceLive || voiceDrawer
   const wakeMuted = Boolean(status?.listenerPaused || status?.listenerMicMuted)
   const talkLabel = prefs?.talkKey?.label || 'Mic'
 
+  const runPromptInChat = (prompt: string) => {
+    play('tick')
+    void send(prompt)
+    if (!inChat) onNavigate('chat')
+  }
+
   const quickActions = [
-    { label: 'Brief me', icon: Zap, color: 'text-fil', onClick: () => void send('Brief me') },
-    { label: 'Plan my day', icon: CalendarDays, color: 'text-sea', onClick: () => void send('Plan my day') },
-    { label: 'Play music', icon: Music2, color: 'text-sage', onClick: () => void send('Play upbeat music and dance') },
-    { label: 'Analyse screen', icon: Search, color: 'text-sea', onClick: () => void send("What's on my screen?") },
-    { label: 'Create routine', icon: Settings, color: 'text-mut', onClick: () => { play('tick'); onNavigate('routines') } },
+    { label: 'Brief me', icon: Zap, color: 'text-fil', onClick: () => runPromptInChat('Brief me') },
+    { label: 'Plan my day', icon: CalendarDays, color: 'text-sea', onClick: () => runPromptInChat('Plan my day') },
+    { label: 'Play music', icon: Music2, color: 'text-sage', onClick: () => runPromptInChat('Play upbeat music and dance') },
+    { label: 'Analyse screen', icon: Search, color: 'text-sea', onClick: () => runPromptInChat("What's on my screen?") },
+    ...(prefs?.labsEnabled ? [{ label: 'Create routine', icon: Settings, color: 'text-mut', onClick: () => { play('tick'); onNavigate('routines') } }] : []),
   ]
 
   return (
@@ -603,18 +611,18 @@ export function Home({
             type="button"
             onClick={() => {
               play('tick')
-              if (forceChatView && onExitChatView) {
-                setMode('voice')
-                onExitChatView()
+              if (inChat) {
+                if (onExitChatView) onExitChatView()
+                else onNavigate('home')
               } else {
-                setMode(mode === 'voice' ? 'chat' : 'voice')
+                onNavigate('chat')
               }
             }}
             className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text"
           >
             {inChat
-              ? <><AudioLines size={13} aria-hidden="true" /> Home deck</>
-              : <><MessageSquare size={13} aria-hidden="true" /> Chat view</>}
+              ? <><AudioLines size={13} aria-hidden="true" /> Home</>
+              : <><MessageSquare size={13} aria-hidden="true" /> Chat workspace</>}
           </button>
         </div>
       </div>
@@ -737,7 +745,7 @@ export function Home({
             )}
 
             {/* Hero Command Composer */}
-            <Composer hero talkLabel={talkLabel} listening={voice.phase === 'listening'} />
+            <Composer hero talkLabel={talkLabel} listening={voice.phase === 'listening'} onSubmitted={() => onNavigate('chat')} />
 
             {/* 5 Quick-Action Pills */}
             <div className="flex flex-wrap items-center gap-2">
@@ -756,7 +764,7 @@ export function Home({
             </div>
 
             {/* 4-Card Bento Telemetry Row */}
-            <Cards onConnectCalendar={onOpenIntegrations} onNavigate={onNavigate} />
+            <Cards onConnectCalendar={onOpenIntegrations} onNavigate={onNavigate} labsEnabled={prefs?.labsEnabled === true} />
 
             {/* Recent Conversations */}
             <section aria-label="Recent conversations" className="pt-1">
@@ -764,7 +772,7 @@ export function Home({
                 <h2 className="m-0 text-[14.5px] font-medium text-text">Recent conversations</h2>
                 <button
                   type="button"
-                  onClick={() => { play('tick'); setMode('chat') }}
+                  onClick={() => { play('tick'); onNavigate('chat') }}
                   className="inline-flex items-center gap-1 text-[12px] text-mut transition-colors hover:text-text"
                 >
                   <span>View all</span>
@@ -788,7 +796,7 @@ export function Home({
                         onClick={() => {
                           play('tick')
                           void loadThread(th.id)
-                          setMode('chat')
+                          onNavigate('chat')
                         }}
                         className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
                       >
@@ -828,7 +836,7 @@ export function Home({
                               onClick={() => {
                                 setOpenMenuId(null)
                                 void loadThread(th.id)
-                                setMode('chat')
+                                onNavigate('chat')
                               }}
                               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-t2 hover:bg-overlay hover:text-text"
                             >

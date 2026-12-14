@@ -221,7 +221,8 @@ class TestICalAndWorkflows(unittest.TestCase):
     def test_workflow_uses_app_launcher_and_play_builtin(self):
         workflows.MODES["__test_beta2"] = [("open_app", "discord"), ("play_music", "lofi beats")]
         try:
-            with mock.patch("app_launcher.launch", return_value=True) as lnch, \
+            with mock.patch("workflows.app_is_open", return_value=False), \
+                    mock.patch("app_launcher.launch", return_value=True) as lnch, \
                     mock.patch("orchestrator.play_builtin", return_value={"title": "LoFi Mix"}) as pb:
                 out = workflows.run_mode("__test_beta2")
             self.assertTrue(out["ok"])

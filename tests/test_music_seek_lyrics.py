@@ -92,8 +92,14 @@ def test_app_volume_finds_the_playing_apps_process():
 
 def test_app_volume_rejects_bad_steps_and_no_media():
     assert media_mod.app_volume_step("loud")["ok"] is False
+
+    def _fake_run_coro(coro, *args, **kwargs):
+        if hasattr(coro, "close"):
+            coro.close()
+        return {"aumid": ""}
+
     with mock.patch.object(media_mod, "_winrt_available", True), \
-            mock.patch.object(media_mod, "_run_coro", return_value={"aumid": ""}):
+            mock.patch.object(media_mod, "_run_coro", side_effect=_fake_run_coro):
         assert media_mod.app_volume_step(5) == {"ok": False, "error": "Nothing is playing."}
 
 

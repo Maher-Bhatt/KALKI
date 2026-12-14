@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 const LINKS = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/users", label: "Users" },
+  { href: "/admin/founders", label: "Founders 100" },
   { href: "/admin/payments", label: "Payments & receipts" },
   { href: "/admin/bugs", label: "Bug reports" },
 ];

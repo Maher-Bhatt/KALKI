@@ -3,14 +3,80 @@ KALKI Code Engine — generate code via Groq, save, execute.
 Supports Python, PowerShell, Batch, Node.js, and Bash.
 """
 
+import hashlib
+import hmac
+import logging
 import os
 import re
+import secrets
 import sys
 import subprocess
+import threading
+import time
 from datetime import datetime
 from typing import Optional, Dict, Any, Tuple, Callable, List
 
+_log = logging.getLogger("kalki.coder")
 SCRIPTS_DIR: Optional[str] = None  # set by server.py
+
+HOST_EXEC_WARNING: str = (
+    "WARNING: Host code execution runs unsandboxed with your Windows user privileges. "
+    "Only execute code you wrote or audited."
+)
+
+_EXEC_TOKEN_LOCK = threading.Lock()
+_CONSUMED_EXEC_NONCES: Dict[str, float] = {}
+
+
+def code_digest(code: str, lang: str = "python") -> str:
+    """Return canonical SHA-256 hex digest binding language and source payload."""
+    canonical = f"{str(lang or 'python').strip().lower()}\n{str(code or '')}"
+    return hashlib.sha256(canonical.encode("utf-8", errors="replace")).hexdigest()
+
+
+def _exec_hmac_key() -> bytes:
+    import runtime_security
+    return runtime_security.get_api_token().encode("utf-8")
+
+
+def issue_exec_confirmation_token(payload_digest: str, ttl_sec: int = 120) -> str:
+    """Issue a short-lived, single-use HMAC confirmation token bound to payload_digest."""
+    exp = int(time.time()) + max(15, min(int(ttl_sec), 600))
+    nonce = secrets.token_hex(12)
+    body = f"{payload_digest}:{exp}:{nonce}"
+    sig = hmac.new(_exec_hmac_key(), body.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{exp}.{nonce}.{sig}"
+
+
+def verify_exec_confirmation_token(token: str, payload_digest: str, *, consume: bool = True) -> Tuple[bool, str]:
+    """Verify a signed execution confirmation token against expiry, payload digest, and replay."""
+    raw = str(token or "").strip()
+    parts = raw.split(".")
+    if len(parts) != 3:
+        return False, "Missing or malformed signed confirmation token."
+    exp_s, nonce, sig = parts
+    try:
+        exp = int(exp_s)
+    except ValueError:
+        return False, "Invalid execution token expiry."
+    now = time.time()
+    if exp < now or exp > now + 660:
+        return False, "Execution confirmation token expired or invalid window; request a fresh confirmation."
+    body = f"{payload_digest}:{exp}:{nonce}"
+    expected_sig = hmac.new(_exec_hmac_key(), body.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        return False, "Invalid signed execution confirmation token."
+    with _EXEC_TOKEN_LOCK:
+        for k, k_exp in list(_CONSUMED_EXEC_NONCES.items()):
+            if k_exp < now:
+                _CONSUMED_EXEC_NONCES.pop(k, None)
+        if nonce in _CONSUMED_EXEC_NONCES:
+            return False, "Execution confirmation token was already used."
+        if consume:
+            if len(_CONSUMED_EXEC_NONCES) > 1000:
+                _CONSUMED_EXEC_NONCES.clear()
+            _CONSUMED_EXEC_NONCES[nonce] = float(exp)
+    return True, ""
 
 
 def host_execution_enabled() -> bool:
@@ -87,37 +153,52 @@ def save_script(name: str, code: str, lang: str = "python") -> str:
     return path
 
 
-def run_script(path: str, lang: str = "python", timeout: int = 60) -> Dict[str, Any]:
+def run_script(
+    path: str,
+    lang: str = "python",
+    timeout: int = 60,
+    *,
+    confirm_token: str = "",
+    native_approved: bool = False,
+) -> Dict[str, Any]:
     """
-    Execute a script file locally as a subprocess.
-    
-    Args:
-        path (str): The path to the script to execute.
-        lang (str): The runtime environment to invoke.
-        timeout (int): Maximum execution time in seconds.
-        
-    Returns:
-        Dict[str, Any]: A dictionary containing stdout, stderr, and the return code, or an error string.
+    Execute a script file locally as a subprocess (requires ALLOW_HOST_CODE_EXECUTION
+    plus signed confirmation token or interactive user approval).
     """
     if not host_execution_enabled():
-        return {"error": "host code execution is disabled; use an isolated runner"}
+        return {
+            "error": "host code execution is disabled; use an isolated runner",
+            "blocked": "host_execution_disabled",
+            "warning": HOST_EXEC_WARNING,
+        }
+    if not native_approved:
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                script_src = f.read()
+        except OSError as exc:
+            return {"error": f"Could not read script for verification: {exc}"}
+        ok, reason = verify_exec_confirmation_token(confirm_token, code_digest(script_src, lang))
+        if not ok:
+            return {"error": reason, "blocked": "confirmation_required", "warning": HOST_EXEC_WARNING}
     lang = lang.lower()
     if lang in ("python", "py"):
         cmd = [sys.executable, path]
     elif lang in ("powershell", "ps", "ps1"):
-        cmd = ["powershell", "-ExecutionPolicy", "Bypass", "-File", path]
+        cmd = ["powershell", "-NoProfile", "-File", path]
     elif lang in ("batch", "bat", "cmd"):
         cmd = [path]
     elif lang in ("javascript", "js", "node"):
         cmd = ["node", path]
     else:
         return {"error": f"can't execute {lang} scripts here"}
+    _log.warning("Executing unsandboxed host script (%s): %s", lang, path)
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, shell=False)
         return {
             "stdout": (p.stdout or "")[:6000],
             "stderr": (p.stderr or "")[:2000],
             "code": p.returncode,
+            "warning": HOST_EXEC_WARNING,
         }
     except subprocess.TimeoutExpired:
         return {"error": f"timeout after {timeout}s"}
@@ -125,24 +206,32 @@ def run_script(path: str, lang: str = "python", timeout: int = 60) -> Dict[str, 
         return {"error": str(e)}
 
 
-def run_inline(code: str, lang: str = "python", name: str = "inline", timeout: int = 60) -> Dict[str, Any]:
+def run_inline(
+    code: str,
+    lang: str = "python",
+    name: str = "inline",
+    timeout: int = 60,
+    *,
+    confirm_token: str = "",
+    native_approved: bool = False,
+) -> Dict[str, Any]:
     """
-    Convenience method to save an inline code snippet to disk and execute it immediately.
-    
-    Args:
-        code (str): The code to execute.
-        lang (str): The language of the code.
-        name (str): A descriptive name for the script file.
-        timeout (int): Timeout in seconds.
-        
-    Returns:
-        Dict[str, Any]: The execution results.
+    Convenience method to save an inline code snippet and execute it when
+    host execution is enabled and explicitly confirmed.
     """
     if not host_execution_enabled():
-        return {"error": "host code execution is disabled; use an isolated runner"}
-    code = strip_code_fence(code)
-    path = save_script(name, code, lang)
-    out = run_script(path, lang, timeout)
+        return {
+            "error": "host code execution is disabled; use an isolated runner",
+            "blocked": "host_execution_disabled",
+            "warning": HOST_EXEC_WARNING,
+        }
+    if not native_approved:
+        ok, reason = verify_exec_confirmation_token(confirm_token, code_digest(code, lang))
+        if not ok:
+            return {"error": reason, "blocked": "confirmation_required", "warning": HOST_EXEC_WARNING}
+    stripped = strip_code_fence(code)
+    path = save_script(name, stripped, lang)
+    out = run_script(path, lang, timeout, native_approved=True)
     out["path"] = path
     return out
 
