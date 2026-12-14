@@ -177,3 +177,27 @@ def test_shield_sweep_and_cyber_dns_summary_routes():
                          headers={"X-KALKI-Token": server.API_TOKEN})
     assert r2.status_code == 200
     assert r2.json()["records"]["A"] == ["93.184.216.34"]
+
+
+def test_neural_hd_edge_default_and_groq_fallback_to_edge():
+    import tts_service
+
+    with mock.patch.object(server.config, "TTS_PROVIDER", "edge", create=True):
+        assert tts_service._tts_provider() == "edge"
+    with mock.patch.object(server.config, "TTS_PROVIDER", "hybrid", create=True):
+        assert tts_service._tts_provider() == "hybrid"
+
+    async def fake_edge(text, voice, rate, volume, pitch="+0Hz"):
+        return b"ID3-neural-audio"
+
+    with mock.patch.object(server.config, "TTS_PROVIDER", "groq", create=True), \
+         mock.patch.object(server.config, "GROQ_API_KEY", "", create=True), \
+         mock.patch.object(server.cloud_ai, "configured", return_value=True), \
+         mock.patch.object(server.cloud_ai, "speak_bytes", side_effect=RuntimeError("503")), \
+         mock.patch.object(server, "_fallback_voice_allowed", return_value=True), \
+         mock.patch.object(tts_service, "edge_tts", mock.MagicMock()), \
+         mock.patch.object(tts_service, "_speak_async_bytes", side_effect=fake_edge):
+        audio, mime, prov = server._build_tts_bytes("Testing Neural HD fallback audio.")
+    assert audio == b"ID3-neural-audio"
+    assert mime == "audio/mpeg"
+    assert prov == "edge"

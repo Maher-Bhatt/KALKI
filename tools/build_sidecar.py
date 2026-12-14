@@ -131,6 +131,7 @@ HIDDEN_IMPORTS = [
     "local_commands",
     "memory_hooks",
     "lifecycle",
+    "edge_tts",
     "events",
     "version",
     "safe_json",

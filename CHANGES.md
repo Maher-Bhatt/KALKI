@@ -1,5 +1,10 @@
 # KALKI Change History
 
+## 2.4.3 (2026-12-14)
+
+- **Expressive Neural HD & Hybrid audio restored:** Re-enabled `edge-tts` (`TTS_PROVIDER = "edge"` default) and `hybrid` alongside Groq, ElevenLabs, OpenAI, and offline Piper/Windows SAPI fallback in `app/tts_service.py`, `app/server.py`, `app/settings_schema.py`, `tools/build_sidecar.py`, and `VoiceTab.tsx` — ensuring online Neural HD emotion/anger prosody runs first instead of dropping directly to offline Windows voice.
+- **Clean Settings > General Appearance & Wallpaper-Engine workflow:** Removed the 71-theme Marketplace store grid and 26-pet dump from `Settings > General`, keeping `Palettes & scenes` and downloaded `My Library` cleanly in Settings with direct links to `getkalki.xyz/marketplace` + `Sync Purchases` / `Custom Wallpaper` / `Import Pack`. Also updated `Settings > Companion` count to `26` companions.
+
 ## 2.4.2 (2026-12-14)
 
 - **Voices, emotions & uncapped Savage TTS:** Restored `edge-tts` Neural HD (`TTS_PROVIDER="edge"`) alongside `hybrid`, `piper`, `sapi`, `groq`, `elevenlabs`, and `openai`; added the `TTS_EMOTIONS` expressiveness toggle and SAPI SSML rate/pitch/anger prosody in `app/tts_service.py`; unlocked all `7` voices and per-language neural voice pickers across all plans; raised AI `maxOutputTokens` (`4096`) and removed arbitrary spoken-word/char cutoffs via chunked WAV/MP3 concatenation and dynamic playback watchdogs.

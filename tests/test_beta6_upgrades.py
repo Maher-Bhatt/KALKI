@@ -29,9 +29,9 @@ AUTH_HEADERS = {"X-KALKI-Token": server.API_TOKEN}
 
 class TestBeta6VoiceAndOnboarding(unittest.TestCase):
     def test_local_defaults_and_legacy_migration(self):
-        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "piper")
+        self.assertEqual(settings_schema.SCHEMA["TTS_PROVIDER"].default, "edge")
         self.assertEqual(settings_schema.SCHEMA["TTS_VOICE"].default, "en-US-AndrewNeural")
-        self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_PROVIDER"], "piper")
+        self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_PROVIDER"], "edge")
         self.assertEqual(routes_settings.SHOWN_SETTINGS["TTS_VOICE"], "en-US-AndrewNeural")
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -41,7 +41,7 @@ class TestBeta6VoiceAndOnboarding(unittest.TestCase):
                     mock.patch.object(server.config, "TTS_VOICE", "en-US-AndrewMultilingualNeural", create=True), \
                     mock.patch.object(server.config, "TTS_SAPI_VOICE", "david", create=True):
                 server._migrate_legacy_tts_defaults()
-                self.assertEqual(server.config.TTS_PROVIDER, "piper")
+                self.assertEqual(server.config.TTS_PROVIDER, "edge")
                 self.assertEqual(server.config.TTS_VOICE, "en-US-AndrewNeural")
 
             with open(cfg_path, "w", encoding="utf-8") as f:

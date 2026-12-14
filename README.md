@@ -7,8 +7,8 @@
 <br />
 <br />
 
-[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.1%20Signed%20(2.4.2%20MSIX%20Ready)-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
-[![Desktop](https://img.shields.io/badge/GitHub%20Release-v2.4.2-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.1%20Signed%20(2.4.3%20MSIX%20Ready)-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![Desktop](https://img.shields.io/badge/GitHub%20Release-v2.4.3-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](https://www.getkalki.xyz/download)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/dev/ARCHITECTURE.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
@@ -41,7 +41,7 @@
 ---
 
 > [!IMPORTANT]
-> **Project Status (`v2.4.2` — 14 Dec 2026):** KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)). Offline PC commands run locally without third-party API keys, while Cloud AI & synced Marketplace purchases connect to [`getkalki.xyz`](https://www.getkalki.xyz). See [`docs/KALKI-Release-Check.md`](docs/KALKI-Release-Check.md) and [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) for current candidate checks and release gates.
+> **Project Status (`v2.4.3` — 14 Dec 2026):** KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)). Offline PC commands run locally without third-party API keys, while Cloud AI & synced Marketplace purchases connect to [`getkalki.xyz`](https://www.getkalki.xyz). See [`docs/KALKI-Release-Check.md`](docs/KALKI-Release-Check.md) and [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) for current candidate checks and release gates.
 
 ---
 
@@ -59,8 +59,8 @@
 
 | Channel | Package | Signing & SmartScreen | Where to Get It |
 |---|---|---|---|
-| **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.1.0` live; `2.4.2.0` MSIX staged) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
-| **GitHub Releases (Direct)** | `KALKI-2.4.2-win-x64.exe` / `.msi` / `.msix` | **Currently unsigned** — Windows SmartScreen will warn until OV code-signing is funded | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.1.0` live; `2.4.3.0` MSIX staged) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
+| **GitHub Releases (Direct)** | `KALKI-2.4.3-win-x64.exe` / `.msi` / `.msix` | **Currently unsigned** — Windows SmartScreen will warn until OV code-signing is funded | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
 
 > [!NOTE]
 > Every GitHub release includes `SHA256SUMS.txt`. Unless you specifically need the standalone `.exe`/`.msi`, install from the **Microsoft Store** for a signed, verified install.

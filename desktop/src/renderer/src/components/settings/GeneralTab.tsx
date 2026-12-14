@@ -1,51 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { Check, Download, ExternalLink, FolderUp, ImagePlus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { Check, ExternalLink, FolderUp, ImagePlus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import type { Plan } from '../../../../shared/entitlement'
-import { DESKTOP_MARKETPLACE_THEMES } from '../../../../shared/marketplaceCatalog'
-import { MARKETPLACE_PET_SPECIES } from '../../../../shared/pets'
-import { looks } from '../../../../shared/Couture'
 import { SceneArt } from '../SceneBackdrop'
-import { ACCENTS, THEMES, SCENES, paletteAllowed, sceneAllowed, type CustomThemeManifest, type LiveThemeSpec } from '@/lib/theme'
+import { ACCENTS, THEMES, SCENES, paletteAllowed, sceneAllowed, type CustomThemeManifest } from '@/lib/theme'
 import { kalki, type Prefs } from '@/lib/bridge'
-import { usePlan } from '@/lib/plan'
 import { LiveShaderArt } from '@/components/scenes/LiveShaderScenes'
-import { Bolt } from '@/pet/Bolt'
 import { setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
 import { BRIEFING_SECTIONS, LANGUAGES, type Values } from './settingsData'
 import { Group, NumberInputRow, Row, Searchable, Segmented, TextInputRow, Toggle, stringList } from './SettingsControls'
-
-interface WorkshopCatalogTheme {
-  id: string
-  kind: string
-  name: string
-  subtitle?: string
-  tags?: string[]
-  category?: string
-  polarity?: 'dark' | 'light'
-  themePolarity?: 'dark' | 'light'
-  priceInr?: number
-  priceUsd?: number
-  badge?: string
-  live?: LiveThemeSpec
-  liveSpec?: LiveThemeSpec
-  owned?: boolean
-  pricing?: { currency?: 'INR' | 'USD'; finalAmount?: number; discountPercent?: number; isFree?: boolean }
-}
-
-const WORKSHOP_CATS = [
-  { id: 'all', label: 'All' },
-  { id: 'free', label: 'Starter Free' },
-  { id: 'Pokemon-Style', label: 'Pokémon-Style' },
-  { id: 'Superhero HUD', label: 'Superhero HUD' },
-  { id: 'Gaming', label: 'Gaming' },
-  { id: 'Sci-Fi & Cyber', label: 'Sci-Fi & Cyber' },
-  { id: 'Anime & Nature', label: 'Anime & Nature' },
-  { id: 'Minimal Light', label: 'Minimal Light' },
-] as const
-
-const MONEY = (amount: number, currency: 'INR' | 'USD'): string =>
-  amount <= 0 ? 'Free' : currency === 'INR' ? `₹${Math.round(amount)}` : `$${amount.toFixed(2)}`
 
 export function GeneralTab({
   values,
@@ -69,60 +32,21 @@ export function GeneralTab({
   const cleanCity = String(values.OWNER_CITY ?? '').replace(/^YourCity$/, '')
   const cleanState = String(values.OWNER_STATE ?? '').replace(/^YourState$/, '')
   const cleanCountry = String(values.OWNER_COUNTRY ?? '').replace(/^YourCountry$/, '')
-  const { ownedMarketplaceIds } = usePlan()
-  const [workshopTab, setWorkshopTab] = useState<'discover' | 'library' | 'pets' | 'classic'>('discover')
-  const [categoryFilter, setCategoryFilter] = useState<string>('all')
-  const [searchQuery, setSearchQuery] = useState('')
-  const [installedThemes, setInstalledThemes] = useState<CustomThemeManifest[]>([])
-  const [catalogThemes, setCatalogThemes] = useState<WorkshopCatalogTheme[]>(() =>
-    DESKTOP_MARKETPLACE_THEMES.map((t) => ({ ...t })),
+  const [workshopTab, setWorkshopTab] = useState<'classic' | 'library'>(() =>
+    prefs.customThemeId ? 'library' : 'classic',
   )
-  const [catalogCurrency, setCatalogCurrency] = useState<'INR' | 'USD'>('INR')
-  const [busyId, setBusyId] = useState('')
+  const [installedThemes, setInstalledThemes] = useState<CustomThemeManifest[]>([])
   const [syncingAll, setSyncingAll] = useState(false)
 
-  const ownershipKey = JSON.stringify([plan,...ownedMarketplaceIds])
-  const reloadWorkshop = useCallback(async () => {
-    const k = kalki()
-    const library=k.themes?.list().then(setInstalledThemes).catch(()=>undefined)
-    const cat=await k.marketplace?.catalog().catch(()=>null)
-    if (cat?.ok && Array.isArray(cat.items)) {
-      const offers=new Map((cat.items as WorkshopCatalogTheme[]).filter(t=>t.kind==='theme').map(t=>[t.id,t]))
-      setCatalogThemes(DESKTOP_MARKETPLACE_THEMES.map(t=>({...t,pricing:offers.get(t.id)?.pricing})))
-      setCatalogCurrency(cat.currency==='USD'?'USD':'INR')
-    }
-    await library
+  const reloadLibrary = useCallback(async () => {
+    const items = await kalki().themes?.list().catch(() => null)
+    if (Array.isArray(items)) setInstalledThemes(items)
   }, [])
 
   useEffect(() => {
-    void reloadWorkshop()
+    void reloadLibrary()
     return kalki().themes?.onChanged((items) => setInstalledThemes(items ?? []))
-  }, [reloadWorkshop,ownershipKey])
-
-  const effectiveOwned = useMemo(
-    () => new Set([...ownedMarketplaceIds].map((x) => x.toLowerCase())),
-    [ownedMarketplaceIds],
-  )
-
-  const installedIds = useMemo(() => new Set(installedThemes.map((t) => t.id.toLowerCase())), [installedThemes])
-
-  const filteredCatalog = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    return catalogThemes.filter((it) => {
-      const finalAmt = it.pricing?.finalAmount ?? it.priceInr ?? Infinity
-      const tags = it.tags ?? []
-      if (categoryFilter === 'free' && finalAmt > 0) return false
-      if (categoryFilter !== 'all' && categoryFilter !== 'free') {
-        if (it.category !== categoryFilter && !tags.includes(categoryFilter)) return false
-      }
-      if (!q) return true
-      return (
-        it.name.toLowerCase().includes(q) ||
-        (it.subtitle || '').toLowerCase().includes(q) ||
-        tags.some((t) => t.toLowerCase().includes(q))
-      )
-    })
-  }, [catalogThemes, categoryFilter, searchQuery])
+  }, [reloadLibrary])
 
   return (
     <div className="kl-content-in">
@@ -253,7 +177,7 @@ export function GeneralTab({
                   onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}
                   className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-fil/45 bg-fil/12 px-2.5 py-1.5 text-[11.5px] font-medium text-fil hover:bg-fil/20"
                 >
-                  <ExternalLink size={12} /> Full Marketplace
+                  <ExternalLink size={12} /> Browse Marketplace
                 </button>
                 <button
                   type="button"
@@ -263,8 +187,9 @@ export function GeneralTab({
                     setSyncingAll(true)
                     await kalki().account.refresh?.().catch(() => undefined)
                     const res = await kalki().marketplace?.sync().catch(() => null)
-                    await reloadWorkshop()
+                    await reloadLibrary()
                     setSyncingAll(false)
+                    if (res && res.synced > 0) setWorkshopTab('library')
                     flash(res ? `Synced account (${res.synced} new pack${res.synced === 1 ? '' : 's'})` : 'Refreshed library')
                   }}
                   className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[11.5px] text-t2 hover:text-text disabled:opacity-50"
@@ -280,7 +205,8 @@ export function GeneralTab({
                     if (res.ok) {
                       const next = await kalki().prefs.get()
                       setPrefs(next)
-                      void reloadWorkshop()
+                      await reloadLibrary()
+                      setWorkshopTab('library')
                       flash(`Applied wallpaper: ${res.theme?.name}`)
                     } else {
                       flash(res.error || 'Wallpaper import failed')
@@ -299,7 +225,8 @@ export function GeneralTab({
                     if (res.ok) {
                       const next = await kalki().prefs.get()
                       setPrefs(next)
-                      void reloadWorkshop()
+                      await reloadLibrary()
+                      setWorkshopTab('library')
                       flash(`Imported & applied: ${res.theme?.name}`)
                     } else {
                       flash(res.error || 'Import failed')
@@ -312,14 +239,12 @@ export function GeneralTab({
               </div>
             </div>
 
-            {/* Workshop View Switcher + Search */}
+            {/* Clean Settings View Switcher: Built-in Palettes & Scenes vs Downloaded My Library */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-subtle bg-inset/70 p-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {([
                   ['classic', 'Palettes & scenes'],
-                  ['discover', `Live Themes (${catalogThemes.length})`],
                   ['library', `My Library (${installedThemes.length})`],
-                  ['pets', `Collectible Pets (${MARKETPLACE_PET_SPECIES.length})`],
                 ] as const).map(([key, label]) => (
                   <button
                     key={key}
@@ -347,16 +272,6 @@ export function GeneralTab({
                   </button>
                 )}
               </div>
-              {workshopTab === 'discover' && (
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search Pokémon, Marvel, Gaming, Cyber…"
-                  aria-label="Search live themes"
-                  className="w-60 rounded-lg border border-line bg-raised px-3 py-1 text-[12px] text-text placeholder:text-faint focus:border-fil focus:outline-none"
-                />
-              )}
             </div>
 
             {workshopTab==='classic' && <>
@@ -386,122 +301,44 @@ export function GeneralTab({
                 </button>
               })}</div>
             </>}
-            {workshopTab === 'discover' && (
-              <>
-                <div className="flex flex-wrap gap-1.5">
-                  {WORKSHOP_CATS.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => { play('tick'); setCategoryFilter(cat.id) }}
-                      className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${
-                        categoryFilter === cat.id ? 'bg-text font-semibold text-base' : 'bg-overlay text-mut hover:text-text'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-
-                {filteredCatalog.length===0 && <p role="status" className="py-6 text-center text-sm text-mut">No matches. Try a different style or clear the filter.</p>}
-                <div className="kl-studio-grid">
-                  {filteredCatalog.map((item) => {
-                    const pack = DESKTOP_MARKETPLACE_THEMES.find(t=>t.id===item.id)
-                    const live = pack?.live || item.live || item.liveSpec
-                    const polarity = item.polarity || item.themePolarity || 'dark'
-                    const price = item.pricing?.finalAmount ?? (catalogCurrency==='USD'?item.priceUsd:item.priceInr) ?? Infinity
-                    const isFree = price <= 0 || item.pricing?.isFree === true
-                    const isOwned = isFree || effectiveOwned.has(item.id.toLowerCase())
-                    const isInstalled = installedIds.has(item.id.toLowerCase())
-                    const isActive = isOwned && isInstalled && prefs.customThemeId === item.id && !prefs.scene
-                    const busy = busyId === item.id
-
-                    return (
-                      <div
-                        key={item.id}
-                        className={`kl-pal-card group flex flex-col overflow-hidden rounded-xl border ${
-                          isActive ? 'is-on border-fil bg-fil/8' : 'border-line bg-raised/70'
-                        }`}
-                      >
-                        <div className="relative aspect-video w-full overflow-hidden bg-inset">
-                          {live && <LiveShaderArt spec={live} mini className="size-full" />}
-                           {pack && <div aria-hidden="true" className="kl-work-sample" style={{background:pack.tokens.glassBg,color:pack.tokens.text}}>
-                            <span style={{background:pack.tokens.fil,color:pack.tokens.onFil}}>Focus</span>
-                            <strong>25:00</strong>
-                            <div>{[25,60,45,90,70,40,85].map((v,i)=><i key={i} style={{height:v+'%',background:i===3?pack.tokens.fil:pack.tokens.mut}}/>)}</div>
-                          </div>}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/25 to-transparent" />
-                          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
-                            <span className="size-1.5 rounded-full" style={{ background: live?.glowA || '#f0a24f' }} />
-                            Live · {polarity}
-                          </span>
-                          <span className={`absolute right-2 top-2 rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold backdrop-blur-sm ${
-                            isActive ? 'bg-fil text-on-fil' : isOwned ? 'bg-base text-ok' : 'bg-black/80 text-white'
-                          }`}>
-                            {isActive ? 'Active' : isOwned ? (isFree ? 'Free' : 'Owned') : MONEY(price, catalogCurrency)}
-                          </span>
-                        </div>
-                        <div className="flex flex-1 flex-col justify-between p-2.5">
-                          <div>
-                            <div className="truncate text-[14px] font-semibold text-text">{item.name}</div>
-                            <p className="m-0 mt-0.5 line-clamp-2 min-h-[28px] text-[12px] leading-3.5 text-mut">
-                              {item.subtitle || (live ? `Animated ${live.preset.replace(/-/g, ' ')} shader` : 'Live theme pack')}
-                            </p>
-                          </div>
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <span className="truncate font-mono text-[11px] text-faint">
-                              {item.category || item.tags?.find((t) => t !== 'Live' && t !== 'Dark' && t !== 'Light') || 'Live'}
-                            </span>
-                            {isOwned ? (
-                              <button
-                                type="button"
-                                disabled={busy || isActive}
-                                onClick={async () => {
-                                  play('tick')
-                                  if (isInstalled) {
-                                    const next = await kalki().prefs.set({ customThemeId: item.id, scene: '', theme: polarity, accent: '' })
-                                    setPrefs(next)
-                                    flash(`Applied ${item.name}`)
-                                    return
-                                  }
-                                  setBusyId(item.id)
-                                  const res = await kalki().themes?.installFromSite(item.id).catch(()=>({ok:false,error:'Download unavailable. Try again.'}))
-                                  setBusyId('')
-                                  if (res?.ok) {
-                                    const next = await kalki().prefs.get()
-                                    setPrefs(next)
-                                    void reloadWorkshop()
-                                    flash(`Applied ${item.name}`)
-                                  } else {
-                                    flash(res?.error || `Install failed for ${item.name}`)
-                                  }
-                                }}
-                                className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-fil px-2.5 py-1 text-[11px] font-medium text-on-fil disabled:opacity-50"
-                              >
-                                {isActive ? <><Check size={11} /> Active</> : busy ? 'Applying…' : isInstalled ? 'Apply' : <><Download size={11} /> Apply</>}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => void kalki().openExternal?.(`https://www.getkalki.xyz/marketplace?item=${encodeURIComponent(item.id)}`)}
-                                className="kl-btn-press inline-flex items-center gap-1 rounded-lg border border-fil/40 bg-fil/12 px-2.5 py-1 text-[11px] font-medium text-fil hover:bg-fil/20"
-                              >
-                                Unlock {MONEY(price, catalogCurrency)} <ExternalLink size={10} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            )}
-
             {workshopTab === 'library' && (
               installedThemes.length === 0 ? (
-                <div className="rounded-xl border border-subtle bg-inset/60 p-5 text-center text-[12.5px] text-mut">
-                  Your library is empty. Switch to <button type="button" onClick={() => setWorkshopTab('discover')} className="font-semibold text-fil underline">Live Themes</button> to download free animated shaders or import your own wallpaper!
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-subtle bg-inset/60 p-6 text-center text-[12.5px] text-mut">
+                  <p className="m-0 max-w-md">
+                    Your theme library is empty. Claim free live packs or unlock custom themes on{' '}
+                    <button
+                      type="button"
+                      onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}
+                      className="font-semibold text-fil underline"
+                    >
+                      getkalki.xyz/marketplace
+                    </button>
+                    , then click Install in KALKI or Sync Purchases.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}
+                      className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg bg-fil px-3 py-1.5 text-[11.5px] font-medium text-on-fil"
+                    >
+                      <ExternalLink size={12} /> Open Marketplace
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        play('tick')
+                        setSyncingAll(true)
+                        await kalki().account.refresh?.().catch(() => undefined)
+                        const res = await kalki().marketplace?.sync().catch(() => null)
+                        await reloadLibrary()
+                        setSyncingAll(false)
+                        flash(res ? `Synced account (${res.synced} new pack${res.synced === 1 ? '' : 's'})` : 'Refreshed library')
+                      }}
+                      className="kl-btn-press inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-3 py-1.5 text-[11.5px] text-t2 hover:text-text"
+                    >
+                      <RefreshCw size={12} /> Sync Purchases
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="kl-studio-grid">
@@ -518,6 +355,11 @@ export function GeneralTab({
                           <span className="absolute left-2 top-2 rounded-full bg-black/80 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                             {ct.live ? 'Live' : ct.polarity}
                           </span>
+                          {active && (
+                            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-fil px-2 py-0.5 font-mono text-[9px] font-semibold text-on-fil">
+                              <Check size={9} /> Active
+                            </span>
+                          )}
                         </div>
                         <div className="p-2.5">
                           <div className="truncate text-[14px] font-semibold text-text">{ct.name}</div>
@@ -553,47 +395,6 @@ export function GeneralTab({
                   })}
                 </div>
               )
-            )}
-
-            {workshopTab === 'pets' && (
-              <div className="kl-studio-grid">
-                {MARKETPLACE_PET_SPECIES.map((sp) => {
-                  const sku = sp.skuId || ''
-                  const owned = effectiveOwned.has(sku.toLowerCase())
-                  return (
-                    <div key={sp.id} className="flex items-center gap-3 rounded-xl border border-line bg-raised/70 p-2.5">
-                      <Bolt pose="idle" size={100} paused species={sp.id} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14px] font-semibold text-text" title={sp.name}>{sp.name}</div>
-                        <p className="m-0 mt-0.5 line-clamp-2 text-[12px] leading-3.5 text-mut">{looks[sp.id]?.[0] ?? sp.blurb}</p>
-                        <div className="mt-2">
-                          {owned ? (
-                            <button type="button" disabled={busyId===sku}
-                              className="rounded-lg bg-fil px-3 py-2 text-xs font-medium text-on-fil"
-                              onClick={async()=>{
-                                setBusyId(sku)
-                                try {
-                                  await kalki().account.refresh?.().catch(()=>undefined)
-                                  const result=await kalki().marketplace?.installFromSite(sku)
-                                  if(result?.ok) setPrefs(await kalki().prefs.get())
-                                  flash(result?.message || result?.error || 'Companion unavailable')
-                                } catch {flash('Could not switch companions')} finally {setBusyId('')}
-                              }}>{busyId===sku?'Applying…':'Use companion'}</button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void kalki().openExternal?.(`https://www.getkalki.xyz/marketplace?item=${encodeURIComponent(sku)}`)}
-                              className="kl-btn-press inline-flex items-center gap-1 rounded-lg bg-fil px-2.5 py-1 text-[12px] font-medium text-on-fil"
-                            >
-                              View pack <ExternalLink size={10} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
             )}
           </div>
         </Searchable>

@@ -8,7 +8,7 @@ import os
 import json
 from runtime_paths import prepare_runtime
 
-CURRENT_VERSION = "v2.4.2"
+CURRENT_VERSION = "v2.4.3"
 
 # ── INTERNAL PATHS (do not change) ───────────────────────────
 # Where the Setup Wizard and hardware auto-detect persist their own data.
@@ -35,8 +35,8 @@ OWNER_COUNTRY = "YourCountry"
 AUTO_IP_LOCATION = False  # Explicit opt-in only; never sends IP to 3rd party by default
 
 # ── VOICE ──────────────────────────────────────────────────
-# Piper uses locally installed voice packs. Windows SAPI is the default fallback.
-TTS_PROVIDER = "piper"
+# Neural HD (Edge Neural) is the default with automatic Groq & offline Piper/Windows SAPI fallback.
+TTS_PROVIDER = "edge"
 TTS_PIPER_MODEL_DIR = ""
 TTS_GROQ_TIMEOUT_SEC = 3
 # Default voice preference for hosted speech.

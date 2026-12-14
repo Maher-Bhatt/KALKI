@@ -4,7 +4,7 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-14 (`v2.4.2` — Live Theme Workshop (`71` live themes, `15` free palettes, `26` collectible pets), Voices/Emotions/Savage, Shield & Cyber Toolkit, Analytics, and Admin hardening prepared for `main` merge & GitHub Release) · active branch `audit/optimize-and-harden`
+Last updated: 2026-12-14 (`v2.4.3` — Restored Neural HD (`edge-tts`) & Hybrid default audio pipeline, cleaned up Settings > General Appearance back to `Palettes & scenes` + Wallpaper-Engine `My Library`, and bumped release to `2.4.3`) · branch `main`
 
 > **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
