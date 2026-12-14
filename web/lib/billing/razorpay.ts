@@ -122,11 +122,17 @@ export interface RazorpayOrder {
 export interface RazorpayPaymentEntity {
   id: string;
   order_id?: string | null;
+  invoice_id?: string | null;
   amount: number;
   currency: string;
   status: string;
+  method?: string | null;
+  description?: string | null;
+  email?: string | null;
+  contact?: string | null;
   refund_status?: string | null;
   notes?: Record<string, string> | null;
+  created_at?: number | null;
 }
 
 export function createRazorpayOrder(
@@ -151,9 +157,27 @@ export function fetchRazorpayOrder(cfg: RazorpayConfig, orderId: string) {
   return call<RazorpayOrder>(cfg, "GET", `/orders/${orderId}`);
 }
 
+export async function fetchRazorpayOrderPayments(cfg: RazorpayConfig, orderId: string): Promise<RazorpayPaymentEntity[]> {
+  if (!/^order_[A-Za-z0-9]+$/.test(orderId)) return [];
+  const data = await call<{ items?: RazorpayPaymentEntity[] }>(cfg, "GET", `/orders/${orderId}/payments`);
+  return data.items ?? [];
+}
+
 export function fetchRazorpayPayment(cfg: RazorpayConfig, paymentId: string) {
   if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) throw new Error("Not a payment id.");
   return call<RazorpayPaymentEntity>(cfg, "GET", `/payments/${paymentId}`);
+}
+
+/** Recent merchant payments, newest first (admin/reconciliation use). Up to `max`. */
+export async function listAccountPayments(cfg: RazorpayConfig, max = 200): Promise<RazorpayPaymentEntity[]> {
+  const out: RazorpayPaymentEntity[] = [];
+  for (let skip = 0; skip < max; skip += 100) {
+    const data = await call<{ items?: RazorpayPaymentEntity[] }>(cfg, "GET", `/payments?count=100&skip=${skip}`);
+    const items = data.items ?? [];
+    out.push(...items);
+    if (items.length < 100) break;
+  }
+  return out.sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
 }
 
 export function refundRazorpayPayment(cfg: RazorpayConfig, paymentId: string, amountSmallest?: number) {

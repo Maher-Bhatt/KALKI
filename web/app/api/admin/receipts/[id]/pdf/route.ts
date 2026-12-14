@@ -10,7 +10,7 @@ import {
   receiptDoc,
   receiptNumberFor,
 } from "@/lib/billing/receiptStore";
-import { findMarketplaceOrderById } from "@/lib/marketplaceDb";
+import { findMarketplaceOrderById, findRazorpayFallbackOrderById } from "@/lib/marketplaceDb";
 
 /** Any customer's receipt as a PDF (subscription invoice or Marketplace order), for the admin console. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -29,14 +29,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return pdfResponse(buildReceiptPdf(doc), receiptFilename(number), inline);
   }
 
-  const order = await findMarketplaceOrderById(id).catch(() => null);
+  const order =
+    (await findMarketplaceOrderById(id).catch(() => null)) ??
+    (await findRazorpayFallbackOrderById(id).catch(() => null));
   if (!order || order.status !== "paid" || order.amount <= 0) {
     return Response.json({ error: "Receipt not found." }, { status: 404 });
   }
   const orderKey = marketplaceOrderKey(order);
-  const number = await receiptNumberFor(orderKey, order.userId, order.paidAt ?? order.createdAt);
-  const user = await (await clerkClient()).users.getUser(order.userId).catch(() => null);
-  const billedName = user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "" : "";
+  const number = await receiptNumberFor(orderKey, order.userId || orderKey, order.paidAt ?? order.createdAt);
+  const user = order.userId ? await (await clerkClient()).users.getUser(order.userId).catch(() => null) : null;
+  const billedName = user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "" : "Razorpay Customer";
   const billedEmail = user?.primaryEmailAddress?.emailAddress ?? "";
   const doc = marketplaceReceiptDoc({ order, number, billedName, billedEmail });
   return pdfResponse(buildReceiptPdf(doc), receiptFilename(number), inline);

@@ -10,7 +10,7 @@ import {
   marketplaceRowFromOrder,
   receiptNumberFor,
 } from "@/lib/billing/receiptStore";
-import { findMarketplaceOrderById } from "@/lib/marketplaceDb";
+import { findMarketplaceOrderById, findRazorpayFallbackOrderById } from "@/lib/marketplaceDb";
 import { ReceiptDocument } from "../../../ReceiptDocument";
 import { PIXEL_STEP_SM, pixelFont } from "../../../pixelBilling";
 import { PrintButton } from "../../../account/receipts/[id]/PrintButton";
@@ -50,15 +50,17 @@ export default function AdminReceiptPage({ params }: PageProps<"/admin/payments/
             );
           }
 
-          const order = await findMarketplaceOrderById(id).catch(() => null);
+          const order =
+            (await findMarketplaceOrderById(id).catch(() => null)) ??
+            (await findRazorpayFallbackOrderById(id).catch(() => null));
           if (!order || order.status !== "paid" || order.amount <= 0) notFound();
           const orderKey = marketplaceOrderKey(order);
           const row = marketplaceRowFromOrder(order);
-          const number = await receiptNumberFor(orderKey, order.userId, row.paidAt);
-          const user = await (await clerkClient()).users.getUser(order.userId).catch(() => null);
+          const number = await receiptNumberFor(orderKey, order.userId || orderKey, row.paidAt);
+          const user = order.userId ? await (await clerkClient()).users.getUser(order.userId).catch(() => null) : null;
           const name = user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "" : "";
           const email = user?.primaryEmailAddress?.emailAddress ?? "";
-          const who = [name, email].filter(Boolean).join(" · ") || order.userId;
+          const who = [name, email].filter(Boolean).join(" · ") || order.userId || order.providerPaymentId || "Razorpay Customer";
 
           return (
             <div className="mx-auto max-w-2xl">

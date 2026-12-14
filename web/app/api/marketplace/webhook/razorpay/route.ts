@@ -60,6 +60,7 @@ export async function POST(request: Request) {
         provider: "razorpay",
         amount: ((orderEntity?.amount_paid || orderEntity?.amount || paymentEntity?.amount) ?? 0) / 100,
         currency: (orderEntity?.currency || paymentEntity?.currency || "INR").toUpperCase(),
+        verifiedFromRazorpay: true,
       }),
     );
     await completed();

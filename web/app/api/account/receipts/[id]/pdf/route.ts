@@ -9,7 +9,7 @@ import {
   receiptDoc,
   receiptNumberFor,
 } from "@/lib/billing/receiptStore";
-import { findUserMarketplaceOrderById } from "@/lib/marketplaceDb";
+import { findRazorpayFallbackOrderById, findUserMarketplaceOrderById } from "@/lib/marketplaceDb";
 
 /** The signed-in account's own receipt as a PDF (?inline=1 to open it in the browser). */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -27,7 +27,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return pdfResponse(buildReceiptPdf(doc), receiptFilename(number), inline);
   }
 
-  const order = await findUserMarketplaceOrderById(a.userId, id).catch(() => null);
+  const order =
+    (await findUserMarketplaceOrderById(a.userId, id).catch(() => null)) ??
+    (await findRazorpayFallbackOrderById(id, a.userId).catch(() => null));
   if (!order || order.status !== "paid" || order.amount <= 0) {
     return Response.json({ error: "Receipt not found." }, { status: 404 });
   }

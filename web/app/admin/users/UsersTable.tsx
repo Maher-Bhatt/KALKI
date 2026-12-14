@@ -10,7 +10,7 @@ export interface UserRow {
   email: string;
   name: string;
   plan: "free" | "pro" | "ultra";
-  state: "paid" | "cancelling" | "gift" | "free" | "lapsed";
+  state: "paid" | "cancelling" | "gift" | "trial" | "free" | "lapsed";
   period: "monthly" | "yearly" | null;
   until: number | null;
   createdAt: number;
@@ -24,20 +24,21 @@ const SEGMENTS = [
   { id: "all", label: "All" },
   { id: "paid", label: "Paying" },
   { id: "cancelling", label: "Cancelling" },
+  { id: "trial", label: "Trial" },
   { id: "gift", label: "Gifted" },
   { id: "free", label: "Free" },
   { id: "lapsed", label: "Lapsed" },
 ] as const;
 type Segment = (typeof SEGMENTS)[number]["id"];
 
-const STATE_TEXT: Record<UserRow["state"], string> = { paid: "Renewing", cancelling: "Cancelling", gift: "Gift", free: "Free", lapsed: "Lapsed" };
+const STATE_TEXT: Record<UserRow["state"], string> = { paid: "Renewing", cancelling: "Cancelling", trial: "Trial", gift: "Gift", free: "Free", lapsed: "Lapsed" };
 const date = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
 export function UsersTable({ rows }: { rows: UserRow[] }) {
   const [segment, setSegment] = useState<Segment>("all");
   const [q, setQ] = useState("");
   const counts = useMemo(() => {
-    const c: Record<Segment, number> = { all: rows.length, paid: 0, cancelling: 0, gift: 0, free: 0, lapsed: 0 };
+    const c: Record<Segment, number> = { all: rows.length, paid: 0, cancelling: 0, trial: 0, gift: 0, free: 0, lapsed: 0 };
     for (const r of rows) c[r.state] += 1;
     return c;
   }, [rows]);
@@ -121,7 +122,7 @@ export function UsersTable({ rows }: { rows: UserRow[] }) {
                 <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.messages30?.toLocaleString("en-IN") ?? "Unavailable"}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-neutral-300">{r.voice30?.toLocaleString("en-IN") ?? "Unavailable"}</td>
                 <td className="px-4 py-3 text-right">
-                  <GiftPlan id={r.id} who={r.name || r.email || r.id} gifted={r.state === "gift"} paid={r.state === "paid" || r.state === "cancelling"} />
+                  <GiftPlan id={r.id} who={r.name || r.email || r.id} gifted={r.state === "gift"} paid={r.state === "paid" || r.state === "cancelling"} trial={r.state === "trial"} />
                 </td>
               </tr>
             ))}

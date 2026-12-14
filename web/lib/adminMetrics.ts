@@ -1,12 +1,24 @@
 import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { neon } from "@neondatabase/serverless";
-import { cleanBilling, effectivePlan, PRICES, type Billing, type Currency, type Plan } from "@/lib/billing/core";
-import { listAccountInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
+import { classifyAdminUserState, isCapturedOneTimePayment, type UserState } from "@/lib/adminPolicy";
+import { cleanBilling, PRICES, type Billing, type Currency, type Plan } from "@/lib/billing/core";
+import {
+  listAccountInvoices,
+  listAccountPayments,
+  razorpayConfig,
+  toPaymentRow,
+  type PaymentRow,
+  type RazorpayPaymentEntity,
+} from "@/lib/billing/razorpay";
 import { loadFunnelSummary } from "@/lib/funnel";
 import { emptyFunnelSummary, type FunnelSummary } from "@/lib/funnelCore";
 import { indexNowKey } from "@/lib/indexnow";
-import { listAllMarketplaceOrders, type MarketplaceOrderRecord } from "@/lib/marketplaceDb";
+import {
+  listAllMarketplaceOrders,
+  reconcileCapturedRazorpayPayment,
+  type MarketplaceOrderRecord,
+} from "@/lib/marketplaceDb";
 
 /**
  * Business numbers for the admin console. Every figure comes from a real source and nothing
@@ -19,8 +31,7 @@ import { listAllMarketplaceOrders, type MarketplaceOrderRecord } from "@/lib/mar
  * Amounts are never converted between currencies: rupees and dollars are shown separately.
  */
 
-/** "gift": a plan given from /admin (provider "manual"); never counted as paying or as revenue. */
-export type UserState = "paid" | "cancelling" | "gift" | "free" | "lapsed";
+export type { UserState };
 
 export interface AdminUser {
   id: string;
@@ -63,6 +74,7 @@ export interface AdminMetrics {
     pro: number;
     ultra: number;
     cancelling: number;
+    trial: number;
     gifted: number;
     lapsed: number;
     conversionPct: number;
@@ -129,11 +141,7 @@ async function usageSince(day: string): Promise<UsageRow[]> {
 }
 
 export function stateFor(billing: Billing | null, now: number): { plan: Plan; state: UserState } {
-  const plan = effectivePlan(billing, now);
-  if (!billing) return { plan, state: "free" };
-  if (plan === "free") return { plan, state: "lapsed" };
-  if (billing.provider === "manual") return { plan, state: "gift" };
-  return { plan, state: billing.status === "cancelled" ? "cancelling" : "paid" };
+  return classifyAdminUserState(billing, now);
 }
 
 /** Monthly recurring revenue: active, renewing subscriptions only, a yearly plan counted as 1/12. */
@@ -153,16 +161,19 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     problems.push("Unavailable data source — " + source + ". Related figures are hidden.");
     return fallback;
   }
-  const [clerkUsers, usage, invoices, rawMarketplaceOrders, funnel] = await Promise.all([
+  const [clerkUsers, usage, invoices, accountPayments, rawMarketplaceOrders, funnel] = await Promise.all([
     allClerkUsers().catch(() => unavailable("users", [])),
     usageSince(days30[0]).catch(() => unavailable("activity", [])),
     cfg
       ? listAccountInvoices(cfg).catch(() => unavailable("payments", []))
       : unavailable("payments", []),
+    cfg
+      ? listAccountPayments(cfg).catch(() => [] as RazorpayPaymentEntity[])
+      : ([] as RazorpayPaymentEntity[]),
     listAllMarketplaceOrders(400).catch(() => [] as MarketplaceOrderRecord[]),
     loadFunnelSummary(days30).catch(() => unavailable("funnel", emptyFunnelSummary(days30))),
   ]);
-  if (!available.payments && rawMarketplaceOrders.length > 0) available.payments = true;
+  if (!available.payments && (rawMarketplaceOrders.length > 0 || accountPayments.length > 0)) available.payments = true;
 
   // Usage per user and per day.
   const perUser = new Map<string, { messages: number; voice: number; last: string }>();
@@ -204,6 +215,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
 
   // Payments, matched to accounts through the subscription id on their billing record.
   const byUserId = new Map(users.map((u) => [u.id, u]));
+  const userIdByEmail = new Map(users.filter((u) => u.email).map((u) => [u.email.trim().toLowerCase(), u.id]));
   const bySub = new Map(users.filter((u) => u.billing?.subscriptionId).map((u) => [u.billing!.subscriptionId, u]));
   const payments: AdminPayment[] = invoices.map((inv) => {
     const owner = bySub.get(inv.subscription_id ?? "");
@@ -223,6 +235,51 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       name: owner?.name || "",
     };
   });
+
+  if (cfg && accountPayments.length > 0) {
+    const subPaymentIds = new Set(payments.map((p) => p.paymentId).filter(Boolean));
+    const byOrderId = new Map(marketplaceOrders.filter((o) => o.providerOrderId).map((o) => [o.providerOrderId, o]));
+    const byPaymentId = new Map(marketplaceOrders.filter((o) => o.providerPaymentId).map((o) => [o.providerPaymentId, o]));
+    let lookups = 0;
+
+    for (const p of accountPayments) {
+      if (subPaymentIds.has(p.id)) continue;
+      if (!isCapturedOneTimePayment({ status: p.status, invoiceId: p.invoice_id, refundStatus: p.refund_status })) continue;
+
+      const matched = byPaymentId.get(p.id) ?? (p.order_id ? byOrderId.get(p.order_id) : undefined);
+      if (matched) {
+        if (matched.status === "pending" && lookups < 25) {
+          lookups += 1;
+          const rec = await reconcileCapturedRazorpayPayment(cfg, p, { userIdByEmail }).catch(() => null);
+          if (rec) {
+            matched.status = rec.status;
+            matched.providerPaymentId = rec.providerPaymentId || p.id;
+            matched.paidAt = rec.paidAt ?? matched.paidAt;
+          }
+        } else if (!matched.providerPaymentId) {
+          matched.providerPaymentId = p.id;
+        }
+        continue;
+      }
+
+      if (lookups < 25) {
+        lookups += 1;
+        const rec = await reconcileCapturedRazorpayPayment(cfg, p, { userIdByEmail }).catch(() => null);
+        if (rec) {
+          const owner = rec.userId ? byUserId.get(rec.userId) : undefined;
+          const entry: AdminMarketplaceOrder = {
+            ...rec,
+            email: owner?.email || p.email || "",
+            name: owner?.name || "",
+          };
+          marketplaceOrders.push(entry);
+          if (entry.providerOrderId) byOrderId.set(entry.providerOrderId, entry);
+          if (entry.providerPaymentId) byPaymentId.set(entry.providerPaymentId, entry);
+        }
+      }
+    }
+    marketplaceOrders.sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt));
+  }
   const subCurrency = new Map<string, Currency>();
   for (const p of payments) if (!subCurrency.has(p.subscriptionId)) subCurrency.set(p.subscriptionId, p.currency === "USD" ? "USD" : "INR");
 
@@ -312,6 +369,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       pro: paid.filter((u) => u.plan === "pro").length,
       ultra: paid.filter((u) => u.plan === "ultra").length,
       cancelling: users.filter((u) => u.state === "cancelling").length,
+      trial: users.filter((u) => u.state === "trial").length,
       gifted: users.filter((u) => u.state === "gift").length,
       lapsed: users.filter((u) => u.state === "lapsed").length,
       conversionPct: users.length ? Math.round((paid.length / users.length) * 1000) / 10 : 0,

@@ -37,7 +37,7 @@ function sample(): AdminMetrics {
   return {
     generatedAt: NOW,
     available: { users: true, activity: true, payments: true, funnel: true },
-    totals: { users: total, newUsers7: 64, newUsers30: total - 180, active1: 41, active7: 156, active30: 288, paid: 37, pro: 29, ultra: 8, cancelling: 3, gifted: 2, lapsed: 4, conversionPct: Math.round((37 / total) * 1000) / 10 },
+    totals: { users: total, newUsers7: 64, newUsers30: total - 180, active1: 41, active7: 156, active30: 288, paid: 37, pro: 29, ultra: 8, cancelling: 3, trial: 5, gifted: 2, lapsed: 4, conversionPct: Math.round((37 / total) * 1000) / 10 },
     mrr: { INR: 9_650, USD: 0 },
     revenue: { INR: { allTime: 61_240, last30: 10_420 }, USD: { allTime: 0, last30: 0 } },
     signupsByDay: signups,
