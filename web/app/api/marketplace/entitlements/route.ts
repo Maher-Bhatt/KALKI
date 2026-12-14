@@ -6,7 +6,10 @@ import {
   marketplaceInstallUri,
   marketplaceItemById,
 } from "@/lib/marketplace";
-import { readUserMarketplaceOwnership } from "@/lib/marketplaceDb";
+import {
+  readUserMarketplaceOwnership,
+  reconcileUserPendingMarketplaceOrders,
+} from "@/lib/marketplaceDb";
 import { rateLimit } from "@/lib/rateLimit";
 
 async function resolveSessionUserId(request: Request): Promise<string | null> {
@@ -27,6 +30,8 @@ export async function GET(request: Request) {
   }
   const limited = await rateLimit(request, "marketplace_entitlements", 60, 60_000, userId);
   if (limited) return limited;
+
+  await reconcileUserPendingMarketplaceOrders(userId).catch(() => 0);
 
   const [plan, ownership] = await Promise.all([
     planOf(userId).catch(() => "free" as Plan),

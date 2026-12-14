@@ -36,13 +36,13 @@ export function Overview({ m }: { m: AdminMetrics }) {
       <section aria-label="Key numbers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {show.users && <Hero i={0} label="Users" value={t.users} note={`${t.newUsers7} new this week · ${t.newUsers30} in 30 days`} spark={vals(m.usersTotalByDay)} accent={SERIES.gold} />}
         {show.activity && <Hero i={1} label="Active this week" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} spark={vals(m.activeByDay)} accent={SERIES.sage} />}
-        {show.users && <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra`} spark={show.payments ? vals(m.paymentsByMonth) : undefined} accent={SERIES.violet} />}
+        {show.users && <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra · ${t.trial} trial`} spark={show.payments ? vals(m.paymentsByMonth) : undefined} accent={SERIES.violet} />}
         {show.users && <Hero i={3} label="Monthly recurring revenue" value={m.mrr.INR} kind="inr" note={m.mrr.USD ? `plus ${money(m.mrr.USD, "USD")}` : "Renewing plans; yearly counted as 1/12"} spark={show.payments ? vals(m.revenueByMonthINR) : undefined} accent={SERIES.coral} glow />}
       </section>
 
       <section aria-label="More numbers" className="grid gap-3 lg:grid-cols-[1.2fr_2fr]">
         {show.users && <div className="kl-panel rounded-2xl p-5">
-          <Ring pct={t.conversionPct} label="Free to paid" note={`${t.paid.toLocaleString("en-IN")} of ${t.users.toLocaleString("en-IN")} accounts pay for Pro or Ultra. Gifted plans are not counted.`} />
+          <Ring pct={t.conversionPct} label="Free to paid" note={`${t.paid.toLocaleString("en-IN")} of ${t.users.toLocaleString("en-IN")} accounts pay for Pro or Ultra. Free trials and gifts are not counted.`} />
         </div>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {show.payments && <Mini label="Revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : `Plans + ${m.marketplaceTotals.paidOrders} store packs`} />}

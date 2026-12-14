@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 const MONTHS = [1, 3, 6, 12];
 const longDate = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
-export function GiftPlan({ id, who, gifted, paid }: { id: string; who: string; gifted: boolean; paid: boolean }) {
+export function GiftPlan({ id, who, gifted, paid, trial = false }: { id: string; who: string; gifted: boolean; paid: boolean; trial?: boolean }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [plan, setPlan] = useState<"pro" | "ultra">("pro");
@@ -48,7 +48,7 @@ export function GiftPlan({ id, who, gifted, paid }: { id: string; who: string; g
         onClick={() => { setMsg(null); dialog.current?.showModal(); }}
         className="rounded-lg border border-white/[0.1] px-2.5 py-1 text-xs font-medium text-sun-soft transition hover:border-sun/50"
       >
-        {gifted ? "Gift…" : "Give plan"}
+        {gifted ? "Gift…" : trial ? "Trial · Gift" : "Give plan"}
       </button>
       <dialog
         ref={dialog}

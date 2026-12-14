@@ -3,7 +3,10 @@ import { Suspense } from "react";
 import { currentAccount, longDate, money } from "@/lib/account";
 import { listInvoices, razorpayConfig, toPaymentRow, type PaymentRow } from "@/lib/billing/razorpay";
 import { planLine, receiptNumbersFor, marketplaceOrderKey } from "@/lib/billing/receiptStore";
-import { listUserMarketplaceOrders } from "@/lib/marketplaceDb";
+import {
+  listUserMarketplaceOrders,
+  reconcileUserPendingMarketplaceOrders,
+} from "@/lib/marketplaceDb";
 import { PIXEL_STEP, PIXEL_STEP_SM, PIXEL_SURFACE_STYLE, pixelFont } from "../../pixelBilling";
 import { PageTitle, SignInPrompt } from "../SignInPrompt";
 
@@ -25,6 +28,7 @@ async function Invoices() {
   if (subId && cfg) rows = await listInvoices(cfg, subId).then((l) => l.map(toPaymentRow)).catch(() => null);
   const paid = (rows ?? []).filter((r) => r.status === "paid");
   const numbers = paid.length ? await receiptNumbersFor(paid, a.userId) : {};
+  await reconcileUserPendingMarketplaceOrders(a.userId).catch(() => 0);
   const marketplaceOrders = await listUserMarketplaceOrders(a.userId).catch(() => []);
   const paidMarketplace = marketplaceOrders.filter((o) => o.status === "paid" && o.amount > 0);
   const { planName } = planLine(a.billing);

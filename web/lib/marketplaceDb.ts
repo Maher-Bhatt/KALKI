@@ -6,6 +6,16 @@
  */
 import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
+import { fallbackOrderFromRazorpayPayment } from "@/lib/adminPolicy";
+import { withBillingLock } from "@/lib/billing/ledger";
+import {
+  fetchRazorpayOrder,
+  fetchRazorpayOrderPayments,
+  fetchRazorpayPayment,
+  razorpayConfig,
+  type RazorpayConfig,
+  type RazorpayPaymentEntity,
+} from "@/lib/billing/razorpay";
 import { getNeonDb } from "@/lib/db";
 import { expandOwnedSkus, marketplaceItemById } from "@/lib/marketplace";
 
@@ -156,29 +166,34 @@ export async function grantMarketplaceEntitlement(params: {
   provider: "razorpay" | "free";
   amount: number;
   currency: string;
+  paidAtMs?: number;
+  verifiedFromRazorpay?: boolean;
 }): Promise<{ activeIds: string[]; expandedIds: string[]; revokedIds: string[] }> {
   const item = marketplaceItemById(params.skuId);
   if (!item) throw new Error("Unknown marketplace SKU.");
 
   const sql = await ensureMarketplaceTables();
-  if (params.provider === "razorpay") {
+  const amountPaise = Math.round(params.amount * 100);
+  if (params.provider === "razorpay" && !params.verifiedFromRazorpay) {
     if (!sql) throw new Error("Order ledger unavailable");
     const match = await sql`
       SELECT status FROM marketplace_orders
       WHERE provider_order_id = ${params.orderId} AND user_id = ${params.userId}
         AND sku_id = ${item.id} AND provider = 'razorpay' AND currency = ${params.currency}
-        AND amount = ${params.amount} AND amount > 0 AND status IN ('pending','paid')
+        AND ROUND(amount * 100) = ${amountPaise} AND amount > 0 AND status IN ('pending','paid')
         AND (COALESCE(provider_payment_id,'') = '' OR provider_payment_id = ${params.paymentId} OR ${params.paymentId}::text = '')
     `;
     if (!match.length) throw new Error("Payment does not match an eligible order");
   }
   const now = Date.now();
+  const effectivePaidAtMs = params.paidAtMs && Number.isFinite(params.paidAtMs) && params.paidAtMs > 0 ? params.paidAtMs : now;
+  const paidAtIso = new Date(effectivePaidAtMs).toISOString();
   const client = await clerkClient();
   const user = await client.users.getUser(params.userId);
   const meta = user.privateMetadata as Record<string, unknown>;
   const existing = cleanOwnedRecords(meta?.kalkiOwnedSkus);
-  const previous = existing.find(r=>r.skuId===item.id && r.orderId===params.orderId)
-  if (previous?.status==='revoked') throw new Error('Order refunded')
+  const previous = existing.find((r) => r.skuId === item.id && r.orderId === params.orderId);
+  if (previous?.status === "revoked") throw new Error("Order refunded");
   const filtered = existing.filter((r) => r.skuId !== item.id);
   const nextRecords: OwnedSkuRecord[] = [
     ...filtered,
@@ -188,7 +203,7 @@ export async function grantMarketplaceEntitlement(params: {
       paymentId: params.paymentId || previous?.paymentId || "",
       amount: params.amount,
       currency: params.currency,
-      grantedAt: previous?.grantedAt ?? now,
+      grantedAt: previous?.grantedAt ?? effectivePaidAtMs,
       status: "active",
     },
   ];
@@ -197,20 +212,20 @@ export async function grantMarketplaceEntitlement(params: {
   });
 
   if (sql) {
-    const localId = `ord_${item.id}_${now}`;
+    const localId = `ord_${item.id}_${effectivePaidAtMs}`;
     await sql`
-      INSERT INTO marketplace_orders (id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, paid_at)
-      VALUES (${localId}, ${params.userId}, ${item.id}, ${item.kind}, ${params.provider}, ${params.orderId}, ${params.paymentId}, ${params.amount}, ${params.currency}, 'paid', NOW())
+      INSERT INTO marketplace_orders (id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at)
+      VALUES (${localId}, ${params.userId}, ${item.id}, ${item.kind}, ${params.provider}, ${params.orderId}, ${params.paymentId}, ${params.amount}, ${params.currency}, 'paid', ${paidAtIso}::timestamptz, ${paidAtIso}::timestamptz)
       ON CONFLICT (provider_order_id) DO UPDATE
       SET status = 'paid',
           provider_payment_id = COALESCE(NULLIF(${params.paymentId}, ''), marketplace_orders.provider_payment_id),
-          paid_at = COALESCE(marketplace_orders.paid_at, NOW())
+          paid_at = COALESCE(marketplace_orders.paid_at, ${paidAtIso}::timestamptz)
     `;
     await sql`
       INSERT INTO marketplace_entitlements (user_id, sku_id, order_id, status, granted_at, revoked_at)
-      VALUES (${params.userId}, ${item.id}, ${params.orderId}, 'active', NOW(), NULL)
+      VALUES (${params.userId}, ${item.id}, ${params.orderId}, 'active', ${paidAtIso}::timestamptz, NULL)
       ON CONFLICT (user_id, sku_id) DO UPDATE
-      SET order_id = ${params.orderId}, status = 'active', granted_at = NOW(), revoked_at = NULL
+      SET order_id = ${params.orderId}, status = 'active', granted_at = COALESCE(marketplace_entitlements.granted_at, ${paidAtIso}::timestamptz), revoked_at = NULL
     `;
   }
 
@@ -443,4 +458,155 @@ export async function markMarketplaceWebhookSeen(eventId: string, eventName: str
     ON CONFLICT (event_id) DO NOTHING
   `;
   return false;
+}
+
+/**
+ * Reconcile a signed-in user's pending Razorpay marketplace orders when they open their account
+ * or refresh entitlements (covers UPI QR payments if the browser closed before /verify or webhook).
+ */
+export async function reconcileUserPendingMarketplaceOrders(userId: string): Promise<number> {
+  const cfg = razorpayConfig();
+  if (!cfg || !userId) return 0;
+  const sql = await ensureMarketplaceTables().catch(() => null);
+  if (!sql) return 0;
+
+  const pendingRows = (
+    await sql`
+      SELECT id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at
+      FROM marketplace_orders
+      WHERE user_id = ${userId} AND status = 'pending' AND provider = 'razorpay' AND COALESCE(provider_order_id, '') <> ''
+      ORDER BY created_at DESC
+      LIMIT 10
+    `
+  ).map((row) => mapOrderRow(row as Record<string, unknown>));
+
+  if (!pendingRows.length) return 0;
+
+  let reconciled = 0;
+  for (const ord of pendingRows) {
+    if (!/^order_[A-Za-z0-9]+$/.test(ord.providerOrderId)) continue;
+    const rOrder = await fetchRazorpayOrder(cfg, ord.providerOrderId).catch(() => null);
+    if (!rOrder || rOrder.status !== "paid") continue;
+    const notesUser = String(rOrder.notes?.kalki_user_id || "");
+    const notesSku = String(rOrder.notes?.kalki_sku_id || "").trim().toLowerCase();
+    if (notesUser && notesUser !== userId) continue;
+    if (notesSku && notesSku !== ord.skuId) continue;
+
+    const rPayments = await fetchRazorpayOrderPayments(cfg, ord.providerOrderId).catch(() => []);
+    const captured = rPayments.find((p) => p.status === "captured");
+    const paidAtMs = captured?.created_at ? captured.created_at * 1000 : Date.now();
+    await withBillingLock(userId, () =>
+      grantMarketplaceEntitlement({
+        userId,
+        skuId: ord.skuId,
+        orderId: ord.providerOrderId,
+        paymentId: captured?.id || ord.providerPaymentId || "",
+        provider: "razorpay",
+        amount: ord.amount,
+        currency: ord.currency,
+        paidAtMs,
+        verifiedFromRazorpay: true,
+      }),
+    ).catch(() => null);
+    reconciled += 1;
+  }
+  return reconciled;
+}
+
+/**
+ * Resolve & reconcile a single Razorpay one-time capture into a MarketplaceOrderRecord.
+ * Used both by Admin reconciliation and direct Receipt fallback lookups (`order_...` or `pay_...`).
+ */
+export async function reconcileCapturedRazorpayPayment(
+  cfg: RazorpayConfig,
+  payment: RazorpayPaymentEntity,
+  opts: { userIdByEmail?: Map<string, string>; expectedUserId?: string; persist?: boolean } = {},
+): Promise<MarketplaceOrderRecord | null> {
+  if (payment.invoice_id) return null;
+  if (payment.status !== "captured" && payment.status !== "refunded" && payment.refund_status !== "full") return null;
+
+  const orderId = payment.order_id || "";
+  const order = orderId && /^order_[A-Za-z0-9]+$/.test(orderId)
+    ? await fetchRazorpayOrder(cfg, orderId).catch(() => null)
+    : null;
+
+  const notes = { ...(order?.notes ?? {}), ...(payment.notes ?? {}) };
+  let resolvedUserId = String(notes.kalki_user_id || "").trim();
+  const emailKey = (payment.email || "").trim().toLowerCase();
+  if (!resolvedUserId && emailKey && opts.userIdByEmail) {
+    resolvedUserId = opts.userIdByEmail.get(emailKey) || "";
+  }
+  if (opts.expectedUserId && resolvedUserId !== opts.expectedUserId) {
+    return null;
+  }
+
+  const skuId = String(notes.kalki_sku_id || "").trim().toLowerCase();
+  const item = skuId ? marketplaceItemById(skuId) : undefined;
+  const amount = Math.round(payment.amount || order?.amount_paid || order?.amount || 0) / 100;
+  const currency = (payment.currency || order?.currency || "INR").toUpperCase();
+  const paidAtMs = payment.created_at && payment.created_at > 0
+    ? payment.created_at * 1000
+    : order?.created_at && order.created_at > 0
+      ? order.created_at * 1000
+      : Date.now();
+
+  if (opts.persist !== false && resolvedUserId && item && payment.status === "captured" && payment.refund_status !== "full" && orderId) {
+    await withBillingLock(resolvedUserId, () =>
+      grantMarketplaceEntitlement({
+        userId: resolvedUserId,
+        skuId: item.id,
+        orderId,
+        paymentId: payment.id,
+        provider: "razorpay",
+        amount,
+        currency,
+        paidAtMs,
+        verifiedFromRazorpay: true,
+      }),
+    ).catch(() => null);
+  }
+
+  return fallbackOrderFromRazorpayPayment(
+    {
+      id: payment.id,
+      orderId: payment.order_id,
+      invoiceId: payment.invoice_id,
+      amountSmallest: payment.amount,
+      currency,
+      status: payment.status,
+      refundStatus: payment.refund_status,
+      method: payment.method,
+      description: payment.description || order?.receipt || null,
+      email: payment.email,
+      createdAtSec: payment.created_at || order?.created_at || null,
+    },
+    {
+      userId: resolvedUserId,
+      skuId: item?.id ?? (skuId || "razorpay-direct"),
+      itemName: item?.name || payment.description || undefined,
+      kind: item?.kind || (notes.kalki_kind ? String(notes.kalki_kind) : "pack"),
+      now: paidAtMs,
+    },
+  );
+}
+
+export async function findRazorpayFallbackOrderById(idOrOrderId: string, expectedUserId?: string): Promise<MarketplaceOrderRecord | null> {
+  const key = decodeURIComponent(String(idOrOrderId || "")).trim();
+  const cfg = razorpayConfig();
+  if (!cfg || !key) return null;
+
+  if (/^pay_[A-Za-z0-9]+$/.test(key)) {
+    const pay = await fetchRazorpayPayment(cfg, key).catch(() => null);
+    if (!pay) return null;
+    return reconcileCapturedRazorpayPayment(cfg, pay, { expectedUserId, persist: true });
+  }
+
+  if (/^order_[A-Za-z0-9]+$/.test(key)) {
+    const payments = await fetchRazorpayOrderPayments(cfg, key).catch(() => []);
+    const cap = payments.find((p) => p.status === "captured" || p.status === "refunded" || p.refund_status === "full");
+    if (!cap) return null;
+    return reconcileCapturedRazorpayPayment(cfg, cap, { expectedUserId, persist: true });
+  }
+
+  return null;
 }

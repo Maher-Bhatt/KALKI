@@ -10,7 +10,7 @@ import {
   planLine,
   receiptNumberFor,
 } from "@/lib/billing/receiptStore";
-import { findUserMarketplaceOrderById } from "@/lib/marketplaceDb";
+import { findRazorpayFallbackOrderById, findUserMarketplaceOrderById } from "@/lib/marketplaceDb";
 import { ReceiptDocument } from "../../../ReceiptDocument";
 import { PIXEL_STEP_SM, pixelFont } from "../../../pixelBilling";
 import { SignInPrompt } from "../../SignInPrompt";
@@ -59,7 +59,9 @@ async function Receipt({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const order = await findUserMarketplaceOrderById(a.userId, id).catch(() => null);
+  const order =
+    (await findUserMarketplaceOrderById(a.userId, id).catch(() => null)) ??
+    (await findRazorpayFallbackOrderById(id, a.userId).catch(() => null));
   if (!order || order.status !== "paid" || order.amount <= 0) notFound();
   const orderKey = marketplaceOrderKey(order);
   const row = marketplaceRowFromOrder(order);
