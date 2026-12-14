@@ -96,6 +96,7 @@ export const FOOTER = [
 export const PUBLIC_PAGES = [
   "/", "/hi", "/es", "/de", "/fr", "/ja", "/nl",
   "/features", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
+  "/hi/marketplace", "/es/marketplace", "/de/marketplace", "/fr/marketplace", "/ja/marketplace", "/nl/marketplace",
   "/themes", "/marketplace", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",
 ] as const;

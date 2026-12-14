@@ -14,6 +14,7 @@ import { IndexNowButton } from "./IndexNowButton";
 export function Overview({ m }: { m: AdminMetrics }) {
   const t = m.totals;
   const show = m.available;
+  const complete = show.payments && show.captures && show.ledger && show.ownership;
   const vals = (p: { value: number }[]) => p.map((x) => x.value);
   return (
     <div className="space-y-6">
@@ -33,11 +34,20 @@ export function Overview({ m }: { m: AdminMetrics }) {
         </div>
       )}
 
+      <section aria-label="Report sources" className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-4">
+        {([["users","Accounts"],["activity","Usage"],["payments","Invoices"],["ledger","Orders"],["ownership","Ownership"],["captures","Captures"],["funnel","Website"]] as const).map(([key,label]) =>
+          <span key={key} className={"text-sm " + (show[key] ? "text-neutral-300" : "text-amber-200")}>
+            <span aria-hidden="true">{show[key] ? "✓ " : "⚠ "}</span>{label}{!show[key] && " unavailable"}
+          </span>
+        )}
+        <Link className="ml-auto text-sm text-amber-200 hover:underline" href="/admin/payments#orders">Review store orders →</Link>
+      </section>
+
       <section aria-label="Key numbers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {show.users && <Hero i={0} label="Users" value={t.users} note={`${t.newUsers7} new this week · ${t.newUsers30} in 30 days`} spark={vals(m.usersTotalByDay)} accent={SERIES.gold} />}
         {show.activity && <Hero i={1} label="Active this week" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} spark={vals(m.activeByDay)} accent={SERIES.sage} />}
         {show.users && <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra · ${t.trial} trial`} spark={show.payments ? vals(m.paymentsByMonth) : undefined} accent={SERIES.violet} />}
-        {show.users && <Hero i={3} label="Monthly recurring revenue" value={m.mrr.INR} kind="inr" note={m.mrr.USD ? `plus ${money(m.mrr.USD, "USD")}` : "Renewing plans; yearly counted as 1/12"} spark={show.payments ? vals(m.revenueByMonthINR) : undefined} accent={SERIES.coral} glow />}
+        {show.users && show.payments && <Hero i={3} label="Monthly recurring revenue" value={m.mrr.INR} kind="inr" note={m.mrr.USD ? `plus ${money(m.mrr.USD, "USD")}` : "Renewing plans with annual prices divided by 12"} spark={complete ? vals(m.revenueByMonthINR) : undefined} accent={SERIES.coral} glow />}
       </section>
 
       <section aria-label="More numbers" className="grid gap-3 lg:grid-cols-[1.2fr_2fr]">
@@ -45,8 +55,8 @@ export function Overview({ m }: { m: AdminMetrics }) {
           <Ring pct={t.conversionPct} label="Free to paid" note={`${t.paid.toLocaleString("en-IN")} of ${t.users.toLocaleString("en-IN")} accounts pay for Pro or Ultra. Free trials and gifts are not counted.`} />
         </div>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {show.payments && <Mini label="Revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : `Plans + ${m.marketplaceTotals.paidOrders} store packs`} />}
-          {show.payments && <Mini label="Revenue, all time" value={m.revenue.INR.allTime} kind="inr" note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : `${m.marketplaceTotals.paidOrders} Marketplace paid`} />}
+          {complete && <Mini label="Loaded revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : `Plans + ${m.marketplaceTotals.paidOrders} store packs`} />}
+          {complete && <Mini label="Revenue in loaded records" value={m.revenue.INR.allTime} kind="inr" note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : `${m.marketplaceTotals.paidOrders} Marketplace paid`} />}
           {show.users && <Mini label="Cancelling" value={t.cancelling} note="Plan on until the period ends" />}
           {show.users && <Mini label="Lapsed" value={t.lapsed} note="Paid before, now on Free" />}
         </div>
@@ -66,7 +76,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
         {show.activity && <BarChart title="Active users per day (30 days)" points={m.activeByDay} color={SERIES.sage} />}
         {show.activity && <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} color={SERIES.violet} />}
         {show.activity && <BarChart title="Voice turns per day (30 days)" points={m.voiceByDay} color={SERIES.coral} />}
-        {show.payments && <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />}
+        {complete && <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />}
         {show.funnel && <BarChart title="Site funnel actions per day (30 days)" points={m.funnel.byDay} color={SERIES.gold} />}
       </section>
 
@@ -104,7 +114,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
             {!m.users.length && <li className="py-3 text-sm text-neutral-500">No users yet.</li>}
           </ul>
         </Panel>}
-        {show.payments && <Panel title="Latest payments" href="/admin/payments" link="All payments">
+        {(show.payments || m.marketplaceOrders.length > 0) && <Panel title="Latest payments" href="/admin/payments" link="All payments">
           <ul className="divide-y divide-white/[0.05]">
             {[
               ...m.marketplaceOrders
@@ -148,7 +158,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
                   )}
                 </li>
               ))}
-            {!m.payments.length && !m.marketplaceOrders.length && <li className="py-3 text-sm text-neutral-500">No payments yet.</li>}
+            {complete && !m.payments.length && !m.marketplaceOrders.length && <li className="py-3 text-sm text-neutral-500">No payments yet.</li>}
           </ul>
         </Panel>}
       </div>

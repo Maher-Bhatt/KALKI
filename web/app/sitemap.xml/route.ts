@@ -1,4 +1,4 @@
-import { REGIONAL_ALTERNATES } from "@/lib/seo";
+import { REGIONAL_ALTERNATES, MARKET_ALTERNATES } from "@/lib/seo";
 import { PUBLIC_PAGES, SITE } from "@/lib/site";
 
 const PRIORITY: Record<string, string> = {
@@ -35,14 +35,14 @@ function fullUrl(path: string): string {
 }
 
 export function GET() {
-  const alternateLines = Object.entries(REGIONAL_ALTERNATES)
+  const alternateLines = (map: Record<string, string>) => Object.entries(map)
     .map(([lang, href]) => `    <xhtml:link rel="alternate" hreflang="${esc(lang)}" href="${esc(fullUrl(href))}" />`)
     .join("\n");
 
   const urls = PUBLIC_PAGES.map((path) => {
     const freq = path === "/" || path === "/changelog" || path === "/download" ? "weekly" : "monthly";
     const pri = PRIORITY[path] ?? "0.3";
-    const alts = MULTILINGUAL.has(path) ? `\n${alternateLines}` : "";
+    const alts = path.endsWith("/marketplace") ? "\n" + alternateLines(MARKET_ALTERNATES) : MULTILINGUAL.has(path) ? `\n${alternateLines(REGIONAL_ALTERNATES)}` : "";
     return `  <url>\n    <loc>${esc(fullUrl(path))}</loc>${alts}\n    <lastmod>${LAST_MODIFIED}</lastmod>\n    <changefreq>${freq}</changefreq>\n    <priority>${pri}</priority>\n  </url>`;
   }).join("\n");
 

@@ -1,4 +1,4 @@
-import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -8,25 +8,18 @@ import { PRICES } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
 import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { CORE_KEYWORDS } from "@/lib/seo";
-import { FOOTER, NAV, SITE, SOCIAL_LINKS } from "@/lib/site";
+import { FOOTER, SITE, SOCIAL_LINKS } from "@/lib/site";
 import { JsonLd } from "./JsonLd";
-import { LanguageLink, LanguageSwitcher } from "./LanguageSwitcher";
+import { LanguageLink } from "./LanguageSwitcher";
 import { ChromeFooterColumn, ChromeFooterLink, ChromeFooterText, ChromeNavLabel } from "./LocalizedChrome";
 import { Logo } from "./Logo";
 import { MotionRoot } from "./MotionRoot";
-import { PageTransition } from "./PageTransition";
 import { SocialIcon } from "./SiteArt";
 import "./globals.css";
+import "./studio.css";
+import { SiteHeader } from "./SiteHeader";
 
 
-const NAV_KEYS = {
-  "/features": "features",
-  "/marketplace": "marketplace",
-  "/pricing": "pricing",
-  "/docs": "docs",
-  "/support": "support",
-  "/download": "download",
-} as const;
 const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
 const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
 
@@ -176,72 +169,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <MotionRoot />
         <JsonLd data={structuredData} />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-black">
-          Skip to content
+          <Suspense fallback="Skip to content"><ChromeNavLabel k="skipToContent" fallback="Skip to content"/></Suspense>
         </a>
-        <ClerkProvider appearance={appearance}>
-          <header className="kl-header sticky top-0 z-40">
-            <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
-              <Link href="/" className="group flex items-center gap-2.5" aria-label="KALKI home">
-                <Logo className="size-6 transition-transform duration-300 group-hover:rotate-[-6deg]" />
-                <span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-100">KALKI</span>
-              </Link>
-              <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-                {NAV.map((n) => (
-                  <Link key={n.href} href={n.href} className="kl-navlink rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:text-white">
-                    <Suspense fallback={n.label}>
-                      <ChromeNavLabel k={NAV_KEYS[n.href]} fallback={n.label} />
-                    </Suspense>
-                  </Link>
-                ))}
-              </nav>
-              <div className="ml-auto flex items-center gap-2 text-sm">
-                <Suspense fallback={<span className="inline-flex h-7 w-12 rounded-lg border border-white/[0.08] bg-white/[0.02]" aria-hidden="true" />}>
-                  <LanguageSwitcher />
-                </Suspense>
-                <Suspense>
-                  <Show when="signed-out">
-                    <SignInButton>
-                      <button type="button" className="rounded-lg px-3 py-1.5 text-neutral-300 transition-colors hover:text-white">
-                        <ChromeNavLabel k="signIn" fallback="Sign in" />
-                      </button>
-                    </SignInButton>
-                  </Show>
-                  <Show when="signed-in">
-                    <Link href="/account" className="rounded-lg px-3 py-1.5 text-neutral-300 transition-colors hover:text-white">
-                      <ChromeNavLabel k="account" fallback="Account" />
-                    </Link>
-                    <UserButton />
-                  </Show>
-                </Suspense>
-                <Link href="/download" className="kl-press hidden rounded-lg bg-sun px-3.5 py-1.5 font-semibold text-[#1a0f04] shadow-[0_6px_20px_-8px_rgba(240,162,79,0.6)] hover:bg-sun-soft sm:inline-block">
-                  <Suspense fallback="Download">
-                    <ChromeNavLabel k="download" fallback="Download" />
-                  </Suspense>
-                </Link>
-                <details className="group relative md:hidden">
-                  <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-neutral-300 hover:text-white [&::-webkit-details-marker]:hidden" aria-label="Menu">
-                    <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true"><path d="M2.5 5h11M2.5 11h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="origin-center transition-transform duration-200" /></svg>
-                    <Suspense fallback="Menu">
-                      <ChromeNavLabel k="menu" fallback="Menu" />
-                    </Suspense>
-                  </summary>
-                  <nav aria-label="Main (mobile)" className="absolute right-0 mt-2 flex w-56 origin-top-right flex-col rounded-2xl border border-white/[0.08] bg-[#13100e] p-2 shadow-2xl">
-                    {([...NAV, { href: "/download", label: "Download" }] as const).map((n) => (
-                      <Link key={n.href} href={n.href} className="rounded-lg px-3 py-2.5 text-neutral-300 transition-colors hover:bg-white/[0.05] hover:text-white">
-                        <Suspense fallback={n.label}>
-                          <ChromeNavLabel k={NAV_KEYS[n.href]} fallback={n.label} />
-                        </Suspense>
-                      </Link>
-                    ))}
-                  </nav>
-                </details>
-              </div>
-            </div>
-          </header>
+        <ClerkProvider appearance={appearance} signInFallbackRedirectUrl="/marketplace" signUpFallbackRedirectUrl="/marketplace">
+          <Suspense fallback={<div className="h-18" />}><SiteHeader /></Suspense>
           <div id="main" className="flex flex-1 flex-col">
-            <Suspense fallback={<div className="flex flex-1 flex-col">{children}</div>}>
-              <PageTransition>{children}</PageTransition>
-            </Suspense>
+            {children}
           </div>
           <footer className="border-t border-[var(--hairline)] bg-[#0a0807] px-6 pb-10 pt-16 text-[13px] text-neutral-400">
             <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
@@ -313,13 +246,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <ChromeFooterText part="copyright" fallback="KALKI is an independent software product." />
                 </Suspense>
               </p>
-              <nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Suspense><nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {LANGUAGE_LINKS.map((l) => (
                   <LanguageLink key={l.code} href={l.href} code={l.code} className="transition-colors hover:text-sun-soft">
                     {l.label}
                   </LanguageLink>
                 ))}
-              </nav>
+              </nav></Suspense>
             </div>
           </footer>
         </ClerkProvider>

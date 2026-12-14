@@ -103,3 +103,22 @@ test("Razorpay one-time captures filter out subscription invoices & failed payme
   assert.equal(ord.providerPaymentId, "pay_UC18Moim9rUt9f");
   assert.equal(ord.providerOrderId, "order_UC18Order1");
 });
+
+import { filterOrders, orderState } from "../lib/adminPolicy.ts";
+
+test("free claims stay distinct from revenue, pending orders and refunds", () => {
+  const row = {provider: "razorpay", amount: 0, status: "paid"} as const;
+  assert.equal(orderState(row), "free");
+  assert.equal(orderState({...row, amount: 95}), "paid");
+  assert.equal(orderState({...row, status: "pending"}), "pending");
+  assert.equal(orderState({...row, status: "refunded"}), "refunded");
+});
+
+test("order search combines status with name, order ref, SKU or customer", () => {
+  const paid = {state:"paid", ref:"order_15", contact:"Sample", name:"Night Local", sku:"train"} as const;
+  const rows = [paid, {...paid, state:"refunded",ref:"order_16"} as const];
+  for (const term of [" night ", "ORDER_15", "sam", "train"]) {
+    assert.deepEqual(filterOrders(rows, "paid", term), [paid]);
+  }
+  assert.equal(filterOrders(rows, "pending", "").length, 0);
+});

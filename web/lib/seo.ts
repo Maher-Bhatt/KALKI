@@ -60,6 +60,10 @@ export const REGIONAL_ALTERNATES: Record<string, string> = {
   "nl-NL": "/nl",
 };
 
+export const MARKET_ALTERNATES = Object.fromEntries(
+  Object.entries(REGIONAL_ALTERNATES).map(([code, path]) => [code, (path === "/" ? "" : path) + "/marketplace"]),
+);
+
 const ALL_OG_LOCALES = ["en_US", "en_GB", "en_IN", "hi_IN", "es_ES", "de_DE", "fr_FR", "ja_JP", "nl_NL"] as const;
 
 export function pageMetadata({

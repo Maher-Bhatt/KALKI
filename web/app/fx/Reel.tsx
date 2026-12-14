@@ -45,7 +45,7 @@ export function Reel({ copy }: { copy?: ReelCopy } = {}) {
   };
   return (
     <div className="kl-reel relative overflow-hidden rounded-[24px] border border-white/10 bg-black shadow-[0_60px_160px_-50px_rgba(240,162,79,0.45)]">
-      <video ref={v} src="/reel/kalki-reel.mp4" poster="/reel/kalki-reel-poster.jpg" muted loop playsInline preload="metadata" className="aspect-video w-full object-cover" aria-label={t.ariaVideo} />
+      <video ref={v} src="/reel/kalki-reel.mp4" poster="/reel/kalki-reel-poster.jpg" muted loop playsInline preload="none" className="aspect-video w-full object-cover" aria-label={t.ariaVideo} />
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_60%,rgb(0_0_0/0.55))]" />
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-4 p-4 sm:p-6">
         <span className="kl-mono-label !text-white/70">{t.label}</span>
