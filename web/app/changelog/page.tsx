@@ -11,6 +11,14 @@ export const metadata: Metadata = pageMetadata({
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.4.3",
+    date: "December 2026",
+    items: [
+      "Restored expressive Neural HD (edge-tts) & Hybrid voice synthesis as the default audio pipeline with automatic fallback, keeping emotion/anger prosody and multi-voice support intact.",
+      "Simplified Settings > General Appearance back to built-in Palettes & scenes and Wallpaper-Engine My Library (downloaded/synced themes and custom wallpapers), keeping the 71-theme & 26-pet store cleanly on getkalki.xyz/marketplace.",
+    ],
+  },
+  {
     version: "2.4.2",
     date: "December 2026",
     items: [

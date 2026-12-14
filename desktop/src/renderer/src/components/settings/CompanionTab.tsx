@@ -155,7 +155,7 @@ export function CompanionTab({
             flash={flash}
           />
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-fil/30 bg-fil/8 px-3.5 py-2.5 text-[12px]">
-            <span className="text-t2">Explore 22 companions in varsity jackets, puffers, tailored suits and capes.</span>
+            <span className="text-t2">Explore 26 companions in varsity jackets, puffers, tailored suits and capes.</span>
             <button
               type="button"
               onClick={() => void kalki().openExternal?.('https://www.getkalki.xyz/marketplace')}

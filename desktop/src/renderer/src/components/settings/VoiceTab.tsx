@@ -215,22 +215,22 @@ export function VoiceTab({
             </button>
           </div>
         </Row>
-        <Row title="Voice synthesis engine" hint="Piper runs offline with a Windows voice fallback. Groq, ElevenLabs and OpenAI use configured keys.">
-          <Segmented label="TTS engine" value={['piper', 'sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) ? String(values.TTS_PROVIDER) : 'piper'}
-            options={[['piper', 'Piper · offline'], ['sapi', 'Windows · offline'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
+        <Row title="Voice synthesis engine" hint="Neural HD & Hybrid deliver full emotion across every language with offline Piper/Windows fallback. Groq, ElevenLabs and OpenAI use configured keys.">
+          <Segmented label="TTS engine" value={['edge', 'hybrid', 'piper', 'sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) ? String(values.TTS_PROVIDER) : 'edge'}
+            options={[['edge', 'Neural HD'], ['hybrid', 'Hybrid'], ['piper', 'Piper · offline'], ['sapi', 'Windows · offline'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
             onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />
         </Row>
         <Row title="Emotional voice expression" hint="Modulate pitch, speed, intensity, anger and warmth automatically from message emotion and active persona.">
           <Toggle label="Emotional voice expression" on={values.TTS_EMOTIONS !== false}
             onChange={(v) => void save({ TTS_EMOTIONS: v }, v ? 'Voice emotions enabled' : 'Voice emotions off')} />
         </Row>
-        {['piper'].includes(String(values.TTS_PROVIDER || 'piper')) && <TextInputRow
+        {['piper', 'hybrid'].includes(String(values.TTS_PROVIDER || 'edge')) && <TextInputRow
           title="Offline Piper voices" label="Piper model directory"
           hint="Piper uses a matching .onnx and .onnx.json pair from your KALKI voices folder or the path below. Windows uses a matching installed voice if Piper is unavailable."
           value={String(values.TTS_PIPER_MODEL_DIR || '')} placeholder="Default model directory"
           maxLength={1024} onCommit={(v) => void save({ TTS_PIPER_MODEL_DIR: v }, 'Offline voice folder saved')}
         />}
-        {String(values.TTS_PROVIDER || 'piper') !== 'sapi' && <div className="rule-b py-3.5">
+        {String(values.TTS_PROVIDER || 'edge') !== 'sapi' && <div className="rule-b py-3.5">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[13.5px] text-text">KALKI voice</div>

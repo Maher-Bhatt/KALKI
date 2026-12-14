@@ -1,6 +1,7 @@
 """Speech synthesis, voice catalog, emotion prosody, SAPI worker and playback for KALKI."""
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
 import contextlib
 import html
@@ -18,6 +19,11 @@ import time
 import urllib.request
 import wave
 from typing import Optional
+
+try:
+    import edge_tts
+except ImportError:
+    edge_tts = None
 
 import config
 import locale_voices
@@ -65,8 +71,20 @@ _SCRIPT_VOICES = {
 }
 
 
+_EDGE_TOTAL_BUDGET = 9.0
+_EDGE_HEDGE_AFTER = 1.8
+_EDGE_WARM: dict = {}
+_EDGE_TTS_CACHE = {"requested": None, "voice": None, "no_ssl": False}
 _TTS_BYTES_CACHE: Optional[OrderedDict[tuple, tuple[bytes, str, str]]] = None
 _TTS_BYTES_LOCK = threading.Lock()
+
+_FAST_TWINS = {
+    "en-US-AvaMultilingualNeural": "en-US-AvaNeural",
+    "en-US-BrianMultilingualNeural": "en-US-BrianNeural",
+    "en-US-EmmaMultilingualNeural": "en-US-EmmaNeural",
+    "en-US-AndrewMultilingualNeural": "en-US-AndrewNeural",
+}
+
 
 def _tts_cache():
     global _TTS_BYTES_CACHE
@@ -75,7 +93,7 @@ def _tts_cache():
     return _TTS_BYTES_CACHE
 
 
-def _cache_tts_put(cache_key, audio: bytes, mime: str, provider: str = "piper") -> None:
+def _cache_tts_put(cache_key, audio: bytes, mime: str, provider: str = "edge") -> None:
     if cache_key is None or not audio:
         return
     with _TTS_BYTES_LOCK:
@@ -86,10 +104,181 @@ def _cache_tts_put(cache_key, audio: bytes, mime: str, provider: str = "piper") 
             cache.popitem(last=False)
 
 
+async def _collect_edge_bytes(communicate) -> bytes:
+    buf = bytearray()
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            buf.extend(chunk["data"])
+    return bytes(buf)
+
+
+def _fast_twin_voices(voice: str, text: str, voices: list[str]) -> list[str]:
+    twin = _FAST_TWINS.get(str(voice or ""))
+    if not twin or _text_script_tag(text) != "latin":
+        return voices
+    return [twin] + [v for v in voices if v != twin]
+
+
+def _edge_fallbacks_for(voice: str, text: str) -> list[str]:
+    requested = str(voice or "").strip()
+    if requested.lower() in ("", "david", "zira", "sapi-female", "en-us-andrewmultilingualneural"):
+        requested = "en-US-AndrewNeural"
+    script = _text_script_tag(text)
+    candidates: list[str] = []
+
+    if script in _SCRIPT_VOICES:
+        candidates.append(requested if requested.lower().startswith(script + "-") else _SCRIPT_VOICES[script])
+    elif script == "deva":
+        if "Multilingual" in requested or requested.startswith("hi-"):
+            candidates.append(requested)
+        candidates.extend([
+            "hi-IN-MadhurNeural",
+            "hi-IN-SwaraNeural",
+            "en-US-BrianMultilingualNeural",
+            "en-US-AvaMultilingualNeural",
+            "en-US-EmmaMultilingualNeural",
+        ])
+    elif script == "ja":
+        if requested.startswith("ja-") or ("Multilingual" in requested and requested != "en-US-AndrewMultilingualNeural"):
+            candidates.append(requested)
+        candidates.extend([
+            "ja-JP-KeitaNeural",
+            "ja-JP-NanamiNeural",
+            "en-US-BrianMultilingualNeural",
+            "en-US-AvaMultilingualNeural",
+        ])
+    else:
+        candidates.append(requested)
+        if "Multilingual" in requested:
+            alt = requested.replace("MultilingualNeural", "Neural")
+            if alt not in candidates:
+                candidates.append(alt)
+        low = requested.lower()
+        if low.startswith("es-"):
+            candidates.extend(["es-ES-AlvaroNeural", "es-MX-JorgeNeural", "es-ES-ElviraNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("fr-"):
+            candidates.extend(["fr-FR-YvesNeural", "fr-FR-YvetteNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("de-"):
+            candidates.extend(["de-DE-ChristophNeural", "de-DE-TanjaNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("nl-"):
+            candidates.extend(["nl-NL-MaartenNeural", "nl-NL-FennaNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("ja-"):
+            candidates.extend(["ja-JP-KeitaNeural", "ja-JP-NanamiNeural", "en-US-BrianMultilingualNeural"])
+        elif low.startswith("hi-"):
+            candidates.extend(["hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "en-IN-NeerjaNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
+        elif low.startswith("en-in"):
+            candidates.extend(["en-IN-NeerjaNeural", "hi-IN-MadhurNeural", "en-US-BrianMultilingualNeural", "en-US-AvaMultilingualNeural", "en-US-AndrewNeural"])
+        elif low.startswith("en-gb"):
+            candidates.extend(["en-GB-RyanNeural", "en-GB-SoniaNeural", "en-US-AndrewNeural"])
+        for fallback_voice in ("en-US-AndrewNeural", "en-US-BrianMultilingualNeural", "en-US-GuyNeural", "en-US-AriaNeural"):
+            candidates.append(fallback_voice)
+
+    seen: set[str] = set()
+    out: list[str] = []
+    for c in candidates:
+        if c and c not in seen and c.lower() != "en-in-prabhatneural":
+            seen.add(c)
+            out.append(c)
+    return out
+
+
+async def _edge_once(text, voice, rate, volume, pitch) -> bytes:
+    if edge_tts is None:
+        raise RuntimeError("edge-tts is not installed")
+    communicate = edge_tts.Communicate(text, voice, rate=rate, volume=volume, pitch=pitch)
+    audio = await _collect_edge_bytes(communicate)
+    if not audio:
+        raise RuntimeError(f"Edge returned no audio for {voice}")
+    return audio
+
+
+async def _edge_hedged(text, voice, rate, volume, pitch, *, budget: float, hedge: bool) -> bytes:
+    loop = asyncio.get_running_loop()
+    end = loop.time() + max(0.5, budget)
+    tasks = {asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch))}
+    hedged = not hedge
+    last_exc: Optional[Exception] = None
+    try:
+        while tasks:
+            wait_for = end - loop.time()
+            if not hedged:
+                wait_for = min(wait_for, _EDGE_HEDGE_AFTER)
+            if wait_for <= 0:
+                break
+            done, tasks = await asyncio.wait(tasks, timeout=wait_for, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                if t.exception() is None:
+                    return t.result()
+                last_exc = t.exception()
+            if not hedged and loop.time() < end - 0.5:
+                hedged = True
+                tasks.add(asyncio.ensure_future(_edge_once(text, voice, rate, volume, pitch)))
+            elif not done and hedged and not tasks:
+                break
+        raise last_exc or TimeoutError(f"Edge TTS timed out for {voice}")
+    finally:
+        for t in tasks:
+            t.cancel()
+
+
+async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
+    script = _text_script_tag(text)
+    voices_to_try = _fast_twin_voices(voice, text, _edge_fallbacks_for(voice, text))
+    cache_key = (voice, script)
+    cached_v = _EDGE_TTS_CACHE.get("voice") if _EDGE_TTS_CACHE.get("requested") == cache_key else None
+    if cached_v and cached_v in voices_to_try:
+        voices_to_try = [cached_v] + [v for v in voices_to_try if v != cached_v]
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _EDGE_TOTAL_BUDGET
+    last_exc = None
+    for idx, target_voice in enumerate(voices_to_try):
+        remaining = deadline - loop.time()
+        if remaining <= 0.4:
+            break
+        try:
+            audio = await _edge_hedged(
+                text, target_voice, rate, volume, pitch,
+                budget=remaining if idx == 0 else min(remaining, 4.0),
+                hedge=idx == 0,
+            )
+            if audio:
+                _EDGE_TTS_CACHE["requested"] = cache_key
+                _EDGE_TTS_CACHE["voice"] = target_voice
+                _EDGE_TTS_CACHE["no_ssl"] = False
+                _EDGE_WARM[target_voice] = time.time()
+                return audio
+        except Exception as exc:
+            last_exc = exc
+    raise last_exc or RuntimeError("Edge TTS failed for candidate voices")
+
+
 def warm_tts_voice(force: bool = False) -> None:
-    """Prepare the local fallback without opening any remote connection."""
-    if os.name == "nt" and _srv("_tts_provider", _tts_provider)() in ("piper", "sapi"):
+    """Warm local Windows SAPI and Neural Edge connection in background."""
+    if os.name == "nt" and _srv("_tts_provider", _tts_provider)() in ("edge", "hybrid", "piper", "sapi"):
         _srv("_ensure_sapi_worker", _ensure_sapi_worker)()
+    if edge_tts is None or _srv("_tts_provider", _tts_provider)() not in ("edge", "hybrid"):
+        return
+    try:
+        voice = _resolve_tts_voice()
+    except Exception:
+        return
+    if not voice:
+        return
+    voice = _FAST_TWINS.get(voice, voice)
+    if not force and time.time() - _EDGE_WARM.get(voice, 0) < 240:
+        return
+    _EDGE_WARM[voice] = time.time()
+
+    def _run():
+        try:
+            asyncio.run(_edge_hedged("Hi.", voice, "+0%", "+0%", "+0Hz", budget=8.0, hedge=False))
+            _EDGE_WARM[voice] = time.time()
+        except Exception as exc:
+            _EDGE_WARM.pop(voice, None)
+            _log.debug("Edge TTS warm-up failed for %s: %s", voice, exc)
+
+    threading.Thread(target=_run, name="kalki-tts-warm", daemon=True).start()
 
 
 # Strip formatting before synthesis.
@@ -504,8 +693,8 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
 
 def _tts_provider():
     cfg = _srv("config", config)
-    raw = str(getattr(cfg, "TTS_PROVIDER", "piper") or "piper").strip().lower()
-    return raw if raw in ("piper", "sapi", "groq", "elevenlabs", "openai") else "piper"
+    raw = str(getattr(cfg, "TTS_PROVIDER", "edge") or "edge").strip().lower()
+    return raw if raw in ("edge", "hybrid", "piper", "sapi", "groq", "elevenlabs", "openai") else "edge"
 
 
 def _speech_language(text: str) -> str:
@@ -808,7 +997,31 @@ def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str
         except Exception as exc:
             if not _srv("_fallback_voice_allowed", _fallback_voice_allowed)():
                 raise
-            log(f"[tts] local fallback after groq error: {exc}")
+            log(f"[tts] edge/local fallback after groq error: {exc}")
+
+    if edge_tts is not None:
+        try:
+            segments = chunk_text_for_tts(clean_text, max_chars=1200) or [clean_text]
+            if len(segments) == 1:
+                audio = asyncio.run(_speak_async_bytes(segments[0], voice, rate, volume, pitch))
+            else:
+                mp3_parts = []
+                for seg in segments:
+                    s_rate, s_pitch, s_vol = analyze_speech_emotion(seg)
+                    mp3_parts.append(asyncio.run(_speak_async_bytes(seg, voice, s_rate, s_vol, s_pitch)))
+                audio = _concat_mp3_bytes(mp3_parts)
+            _cache_tts_put(cache_key, audio, "audio/mpeg", "edge")
+            return audio, "audio/mpeg", "edge"
+        except Exception as e_edge:
+            log(f"[tts] Edge Neural failed ({voice}), trying fallback: {e_edge}")
+
+    if _srv("_groq_tts_available", _groq_tts_available)() and _text_script_tag(clean_text) == "latin":
+        try:
+            audio = _srv("_build_groq_tts_bytes", _build_groq_tts_bytes)(clean_text)
+            _cache_tts_put(cache_key, audio, "audio/wav", "groq")
+            return audio, "audio/wav", "groq"
+        except Exception as e_groq_fb:
+            log(f"[tts] Groq fallback failed: {e_groq_fb}")
 
     return _srv("_build_local_tts", _build_local_tts)(clean_text, language, "piper")
 
