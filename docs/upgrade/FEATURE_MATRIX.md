@@ -1,12 +1,16 @@
 # KALKI Feature & Risk Matrix
 
-**Updated:** 13 Dec 2026 (`v2.4.1+`, branch `audit/optimize-and-harden`, Cycles 1–5 complete)
+**Updated:** 14 Dec 2026 (`v2.4.1+`, branch `audit/optimize-and-harden`, Cycles 1–5 complete)
 **Active Execution Plan:** [`MASTER_ROADMAP.md`](../MASTER_ROADMAP.md) · [`PLAN_90_DAY_EXECUTION.md`](../PLAN_90_DAY_EXECUTION.md)
 
 > **Evidence Rule:** Automated tests and source inspection do **not** certify physical Windows runtime behavior. Every feature is tagged with both its current status and its **90-Day Scope Decision** (`KEEP_CORE`, `KEEP_OPT_IN`, `LABS`, `GATE_OR_REMOVE`, `FIX_P0`).
 
 | Area | Current Status | Code / Test Reality (13 Dec 2026) | Key Gap / Risk | 90-Day Scope Decision |
 |---|---|---|---|---|
+| Appearance and companions | Local build verified | 15 free palettes, 71 live themes, 26 store companions with individual gestures, Bolt preserved. [Release checklist](../KALKI-Release-Check.md) | Windows notch, reduced motion and GPU checks pending | KEEP_OPT_IN |
+| Website and admin | Production build and tests passed locally | Bundled previews, private admin responses configured, provider status checks, masked overview and CSV handling | Validate connected identity, provider failures, effective headers and checkout on staging | FIX_P0 |
+| Marketplace payment and pack trust | Local checks only | Ownership confirmation, ledger matching and bundled art | Live ledger, payment sandbox and refund ordering pending | FIX_P0 |
+| Speech and diagnostics | Python suite passed with one skip | Piper default, local Windows fallback, WMI degradation and escaped restore paths | Clean Windows profile validation pending | KEEP_CORE |
 | **Offline PC Voice Commands** | `READY` | `commands_*.py`, `power.py`, `media_mod.py`, `timers.py`, `command_normalize.py`; works signed out (`P2-01`); `tests/test_command_harness_1000.py` passes **1000/1000** (`700 EN + 300 HI/Hinglish`) | Physical Windows accent/headset live QA pending | **`KEEP_CORE` (Verified):** Unlock signed-out use; `100%` on 1,000-phrasing gate |
 | **Hold-to-Talk & Audio Pipeline** | `FNI [U]` | `hotkey.ts` (`uiohook` + `koffi`), `voiceEngine.ts`, `pcmUtils.ts`, Whisper STT | Needs physical Windows soak across sleep/resume & Bluetooth headsets | **`KEEP_CORE` (P1):** Day-0 smoke test + beta telemetry |
 | **Cloud AI Chat & Vision** | `PI [U]` | `cloudAi.ts` and `modelConfig.ts` implement task-based routing, cached remote manifests, and a primary key per provider with optional HTTP `5xx` failover. Mocked routing, refresh, and credential checks pass. | Live inference, Vercel configuration, and production caps remain unverified. Gemini tool continuations require thought-signature support. | **`FIX_P0` (W1):** Verify live chat and vision, the deployed manifest, and paid org keys with capped spend. [Day 0 evidence](../PLAN_90_DAY_EXECUTION.md#preflight-evidence-13-dec-2026) |

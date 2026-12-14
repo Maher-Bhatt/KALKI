@@ -912,6 +912,18 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "result": res})
             return
 
+        if path == "/api/antivirus/shields/sweep":
+            import antivirus
+            res = antivirus.sweep_active_shields()
+            self._json(res, status=200 if res.get("ok") else 500)
+            return
+
+        if path == "/api/antivirus/defender/update":
+            import antivirus
+            res = antivirus.update_defender_signatures()
+            self._json(res, status=200 if res.get("ok") else 500)
+            return
+
         if path == "/api/oversight/watchdog/add":
             url = body.get("url", "")
             label = body.get("label", url)
@@ -1398,8 +1410,22 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cyber/dns":
             self._json({"ok": True, **_srv("cybertools").dns_lookup((body.get("host") or "").strip())}); return
 
+        if path == "/api/cyber/dns-summary":
+            res = _srv("cybertools").dns_record_summary((body.get("host") or "").strip())
+            self._json({"ok": "error" not in res, **res}); return
+
         if path == "/api/cyber/headers":
-            self._json({"ok": True, **_srv("cybertools").http_headers((body.get("url") or "").strip())}); return
+            raw_url = (body.get("url") or "").strip()
+            res = _srv("cybertools").http_headers(raw_url)
+            if body.get("detailed") and "error" not in res:
+                ct = _srv("cybertools")
+                _cleaned, host = ct._clean_target(raw_url)
+                hdrs = res.get("headers") or {}
+                res["header_findings"] = ct._security_header_findings(hdrs)
+                if str(res.get("url") or raw_url).lower().startswith("https://") and host:
+                    res["tls"] = ct.tls_certificate_summary(host)
+                res["policy_files"] = ct.well_known_checks(str(res.get("url") or raw_url))
+            self._json({"ok": True, **res}); return
 
         if path == "/api/cyber/encode":
             self._json({"ok": True, "out": _srv("cybertools").encode(body.get("text",""), body.get("fmt","base64"))}); return
@@ -1597,9 +1623,12 @@ class Handler(BaseHTTPRequestHandler):
                 body.get("target") or "")}); return
         if path == "/api/cyber/surface":
             target = (body.get("target") or body.get("host") or "").strip()
+            raw_ports = body.get("ports")
+            ports = [int(p) for p in raw_ports if str(p).isdigit()] if isinstance(raw_ports, list) else None
             result = _srv("cybertools").attack_surface_brief(
                 target,
                 include_subdomains=bool(body.get("includeSubdomains")),
+                ports=ports or None,
                 timeout=getattr(_srv("config"), "CYBER_SCAN_TIMEOUT_SEC", 0.45),
             )
             if result.get("blocked") == "unverified_target":

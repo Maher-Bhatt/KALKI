@@ -41,7 +41,7 @@ export const NL_CONTENT: LocalizedPageContent = {
   facts: [
     { n: 12, label: "Live scènes", note: "Van Campfire Night tot Deep Space. Campfire is gratis." },
     { n: 6, label: "Bureaublad-huisdieren", note: "Bolt plus kat, hond, vos, konijn en panda. Allemaal dansen ze." },
-    { n: 13, label: "Kleurenpaletten", note: "De notch en het hoofdvenster volgen jouw gekozen stijl." },
+    { n: 15, label: "Kleurenpaletten", note: "De notch en het hoofdvenster volgen jouw gekozen stijl." },
     { n: 12, label: "Notch-tegels", note: "Muziek, focus, volgende afspraak, klembord, pc-statistieken en meer." },
   ],
 
@@ -163,7 +163,7 @@ export const NL_CONTENT: LocalizedPageContent = {
   pricingTitleAccent: "Meer",
   pricingTitleEnd: " wanneer je wilt.",
   pricingIntro:
-    "Elk abonnement draait de hele app op je pc. Pro en Ultra verhogen je dagelijkse cloud-AI en spraakbeurten en voegen huisdieren, paletten en scènes toe. Altijd opzegbaar.",
+    "Elk abonnement draait de hele app op je pc. Pro en Ultra verhogen je dagelijkse cloud-AI en spraakbeurten en voegen huisdieren en scènes toe. Altijd opzegbaar.",
   pricingCardCopy: {
     mostPopular: "Meest gekozen",
     forever: "Gratis pakket",
@@ -172,9 +172,9 @@ export const NL_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "in India / maand",
     comparePlans: "Vergelijk pakketten",
     planLines: {
-      free: ["30 AI-berichten · 15 spraakbeurten per dag", "Bolt, Campfire Night en 3 paletten"],
+      free: ["30 AI-berichten · 15 spraakbeurten per dag", "Bolt, Campfire Night en 15 paletten"],
       pro: ["250 AI-berichten · 100 spraakbeurten per dag", "3 huisdieren, 5 scènes, gehoste Engelse stem"],
-      ultra: ["800 AI-berichten · 350 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 13 paletten"],
+      ultra: ["800 AI-berichten · 350 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 15 paletten"],
     },
   },
 

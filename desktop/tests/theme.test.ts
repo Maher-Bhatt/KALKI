@@ -22,32 +22,20 @@ test('system mode follows Windows; unknown modes are dark (the v2.0 default)', (
   assert.equal(isThemeMode('sepia'), false)
 })
 
-test('Free gets 5 curated dark and light themes', () => {
-  for (const id of ['', 'obsidian-core', 'alabaster-daylight', 'nordic-slate', 'warm-parchment', 'mocha-studio', 'graphite']) {
-    assert.equal(paletteAllowed(id, 'free'), true, id)
+test('all fifteen built-in palettes are available without a subscription',()=>{
+  assert.equal(THEMES.length,15)
+  for(const t of PALETTES) for(const plan of [undefined,'free','pro','ultra']){
+    assert.equal(paletteAllowed(t.id,plan),true)
+    assert.equal(effectivePalette(t.id,plan),t.id)
   }
-  for (const id of ['vampire-neon', 'abyssal-cyan', 'solarized-amber', 'glacier-glass', 'ember-forge', 'midnight']) {
-    assert.equal(paletteAllowed(id, 'free'), false, id)
-  }
-  assert.equal(paletteAllowed('linear-indigo-glass', undefined), false)
-})
-
-test('Pro gets 10 themes; Ultra gets all 15 dark and light themes', () => {
-  assert.equal(THEMES.length, 15)
-  assert.equal(THEMES.filter((t) => paletteAllowed(t.id, 'free')).length, 5)
-  assert.equal(THEMES.filter((t) => paletteAllowed(t.id, 'pro')).length, 10)
-  assert.equal(THEMES.filter((t) => paletteAllowed(t.id, 'ultra')).length, 15)
-  assert.equal(THEMES.some((t) => t.polarity === 'light'), true)
-  assert.equal(THEMES.some((t) => t.polarity === 'dark'), true)
-  for (const p of PALETTES) assert.equal(paletteAllowed(p.id, 'ultra'), true, p.id)
 })
 
 test('legacy palette aliases upgrade cleanly and unknown palettes fail closed', () => {
   assert.equal(normalizeThemeId('tokyo'), 'linear-indigo-glass')
   assert.equal(normalizeThemeId('graphite'), 'nordic-slate')
-  assert.equal(effectivePalette('linear-indigo-glass', 'pro'), 'obsidian-core')
+  assert.equal(effectivePalette('linear-indigo-glass', 'pro'), 'linear-indigo-glass')
   assert.equal(effectivePalette('tokyo', 'ultra'), 'linear-indigo-glass')
-  assert.equal(effectivePalette('vampire-neon', 'free'), 'obsidian-core')
+  assert.equal(effectivePalette('vampire-neon', 'free'), 'vampire-neon')
   assert.equal(isPalette('neon-fake'), false)
   assert.equal(paletteAllowed('neon-fake', 'ultra'), false)
   assert.equal(paletteAllowed(42, 'ultra'), false)
@@ -75,6 +63,29 @@ test('validateThemeManifest validates colors strictly and rejects injection', ()
     tokens: { ...sample.tokens, fil: 'url(javascript:alert(1))' },
   })
   assert.equal(bad, null)
+
+  const liveManifest = validateThemeManifest({
+    schemaVersion: 1,
+    appMinVersion: '2.4.2',
+    id: 'mk85-arc-hud',
+    name: 'MK-85 Arc HUD',
+    tier: 'free',
+    polarity: 'dark',
+    tokens: sample.tokens,
+    live: {
+      preset: 'arc-reactor',
+      bgTop: '#110506',
+      bgBottom: '#1c090b',
+      glowA: '#facc15',
+      glowB: '#38bdf8',
+      particleColor: '#67e8f9',
+      scanlines: true,
+      wallpaperUrl: 'javascript:alert(1)',
+    },
+  })
+  assert.ok(liveManifest?.live)
+  assert.equal(liveManifest?.live?.preset, 'arc-reactor')
+  assert.equal(liveManifest?.live?.wallpaperUrl, undefined)
 })
 
 test('scenes: Free gets Campfire, Pro gets 5, Ultra gets all 12', async () => {
@@ -115,4 +126,42 @@ test('notch always shows music while playing, and only peeks video/cinema', asyn
   assert.equal(shouldShowNotchMediaPill(true, 'cinema', true), true)
   assert.equal(shouldShowNotchMediaPill(true, 'cinema', false), false)
   assert.equal(shouldShowNotchMediaPill(true, 'video', false), false)
+})
+
+test('every studio surface keeps small text and button labels readable', async () => {
+  const { DESKTOP_MARKETPLACE_THEMES } = await import('../src/shared/marketplaceCatalog.ts')
+  const { contrast,buttonInk,readable } = await import('../src/shared/finish.ts')
+  for(const t of [...THEMES,...DESKTOP_MARKETPLACE_THEMES]){
+    const v=t.tokens
+    for(const surface of [v.base,v.panel,v.raised,v.overlay]){
+      for(const ink of [v.text,v.t2,v.mut,v.faint,v.fil,v.ok,v.warn,v.dng]){
+        assert.ok(contrast(ink,surface)>=4.5,t.id+' '+ink+' on '+surface)
+      }
+    }
+    assert.ok(contrast(v.fil,v.onFil)>=4.5,t.id)
+    for(const accent of ['#ffffff','#000000','#807575','#ffaa33']){
+      const fill=readable(accent,[v.base,v.raised,v.panel],t.polarity==='light')
+      assert.ok(contrast(fill,buttonInk(fill))>=4.5)
+      assert.ok(contrast(fill,v.base)>=4.5)
+    }
+  }
+})
+
+test('store art is pinned to bundled records and paid ownership is required even on free-tier manifests', async()=>{
+  const { DESKTOP_MARKETPLACE_THEMES,buildLocalMarketplaceThemeManifest,resolvePack }=await import('../src/shared/marketplaceCatalog.ts')
+  for(const t of DESKTOP_MARKETPLACE_THEMES){
+    const input=buildLocalMarketplaceThemeManifest(t.id)!
+    assert.equal(Boolean(resolvePack(input,[])),t.priceInr===0)
+    assert.deepEqual(resolvePack({...input,name:'substitute',tokens:THEMES[0].tokens},[t.id]),input)
+    assert.equal(resolvePack({...input,marketplaceId:'other'},[t.id]),null)
+  }
+})
+
+test('unlocked system mode follows Windows and local wallpaper imports do not fetch remote images',async()=>{
+  const {resolveBuiltinTheme}=await import('../src/shared/theme.ts')
+  assert.equal(resolveBuiltinTheme('','free','system',false).polarity,'light')
+  assert.equal(resolveBuiltinTheme('','free','system',true).polarity,'dark')
+  const pack=validateThemeManifest({...THEMES[0],id:'my-desk',live:{preset:'rain',wallpaperUrl:'https://example.invalid/a.png'}})
+  assert.ok(pack)
+  assert.equal(pack.live?.wallpaperUrl,undefined)
 })

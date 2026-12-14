@@ -223,7 +223,7 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.wakeWordEnabled === 'boolean') out.wakeWordEnabled = v.wakeWordEnabled
   if (typeof v.screenGuidePointer === 'boolean') out.screenGuidePointer = v.screenGuidePointer
   if (isThemeMode(v.theme)) out.theme = v.theme
-  if (isPalette(v.palette)) out.palette = normalizeThemeId(v.palette) || ''
+  if (isPalette(v.palette)) out.palette = v.palette ? normalizeThemeId(v.palette) : ''
   if (typeof v.customThemeId === 'string' && (v.customThemeId === '' || /^[a-z0-9][a-z0-9-]{1,40}$/.test(v.customThemeId))) {
     out.customThemeId = v.customThemeId
   }

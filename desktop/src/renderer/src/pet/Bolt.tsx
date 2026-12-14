@@ -10,6 +10,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Pose } from './Mascot'
 import './pet.css'
+import {signaturePose} from '../../../shared/companionMotion'
+import { Garment, looks, Portrait } from '../../../shared/Couture'
 import { defaultOutfit, hoodieOf, speciesOf, type HoodieColor, type PetOutfit, type PetSpecies } from '../../../shared/pets.ts'
 
 type Expr =
@@ -493,10 +495,57 @@ function Leg() {
   )
 }
 
-/** Animal ears behind the head (the bunny's long ears ride the antenna spring instead). */
+function ChestCore({ C, ledColor }: { C: PetSpecies; ledColor: string }) {
+  const core = C.chestCore ?? 'led'
+  if (core === 'none') return null
+  if (core === 'arc') {
+    return (
+      <g>
+        <circle cx={100} cy={135} r={8.5} fill="#0e1726" stroke="#38bdf8" strokeWidth={2.2} />
+        <polygon points="100,128 106,139 94,139" fill="#67e8f9" stroke="#ffffff" strokeWidth={1.1} className="bolt-led" />
+      </g>
+    )
+  }
+  if (core === 'spider') {
+    return (
+      <g stroke="#0e1017" strokeWidth={1.6} fill="#0e1017">
+        <ellipse cx={100} cy={136} rx={3.6} ry={5} />
+        <path d="M96 134 L90 128 M96 137 L89 138 M96 140 L91 145 M104 134 L110 128 M104 137 L111 138 M104 140 L109 145" fill="none" strokeLinecap="round" />
+      </g>
+    )
+  }
+  if (core === 'volt') {
+    return <path d="M102 126 L94 137 H100 L97 147 L107 135 H101 Z" fill="#fde047" stroke={INK} strokeWidth={1.6} strokeLinejoin="round" />
+  }
+  if (core === 'mystic') {
+    return (
+      <g>
+        <circle cx={100} cy={135} r={7.5} fill="none" stroke={C.crestColor || '#fbbf24'} strokeWidth={2} />
+        <circle cx={100} cy={135} r={3.5} fill={C.eye} className="bolt-led" />
+      </g>
+    )
+  }
+  if (core === 'emerald' || core === 'matrix') {
+    return <polygon points="100,127 107,135 100,143 93,135" fill={C.crestColor || '#4ade80'} stroke={INK} strokeWidth={1.8} className="bolt-led" />
+  }
+  if (core === 'triforce') {
+    return (
+      <g fill="#facc15" stroke={INK} strokeWidth={1.2}>
+        <polygon points="100,127 104,134 96,134" />
+        <polygon points="96,135 100,142 92,142" />
+        <polygon points="104,135 108,142 100,142" />
+      </g>
+    )
+  }
+  return <circle cx={100} cy={134} r={4.6} fill={ledColor} className="bolt-led" />
+}
+
+/** Animal / hero ears behind or atop the head, matched by species id or trait earStyle. */
 function Ears({ C }: { C: PetSpecies }) {
-  switch (C.id) {
+  const style = C.earStyle ?? C.id
+  switch (style) {
     case 'cat':
+    case 'cat-hood':
       return <g strokeLinejoin="round">
         <path d="M63 70 L67 34 L92 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
         <path d="M137 70 L133 34 L108 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
@@ -504,15 +553,17 @@ function Ears({ C }: { C: PetSpecies }) {
         <path d="M130 62 L128 44 L115 55 Z" fill={C.inner} />
       </g>
     case 'fox':
+    case 'kitsune-ears':
       return <g strokeLinejoin="round">
         <path d="M60 74 L60 26 L94 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
         <path d="M140 74 L140 26 L106 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
-        <path d="M60 26 L60 40 L71 36 Z" fill={C.inner} />
-        <path d="M140 26 L140 40 L129 36 Z" fill={C.inner} />
+        <path d="M60 26 L60 40 L71 36 Z" fill={C.crestColor || C.inner} />
+        <path d="M140 26 L140 40 L129 36 Z" fill={C.crestColor || C.inner} />
         <path d="M67 64 L66 42 L84 56 Z" fill={C.belly} opacity={0.9} />
         <path d="M133 64 L134 42 L116 56 Z" fill={C.belly} opacity={0.9} />
       </g>
     case 'panda':
+    case 'psychic-ears':
       return <g>
         <circle cx={66} cy={57} r={12} fill={C.inner} stroke={INK} strokeWidth={SW} />
         <circle cx={134} cy={57} r={12} fill={C.inner} stroke={INK} strokeWidth={SW} />
@@ -522,20 +573,57 @@ function Ears({ C }: { C: PetSpecies }) {
         <circle cx={76} cy={60} r={6} fill={C.fur} stroke={INK} strokeWidth={SW} />
         <circle cx={124} cy={60} r={6} fill={C.fur} stroke={INK} strokeWidth={SW} />
       </g>
-    case 'kuro':
+    case 'shiba':
+    case 'panther-ears':
+    case 'aura-ears':
       return <g strokeLinejoin="round">
-        <path d="M62 72 L64 28 L94 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
-        <path d="M138 72 L136 28 L106 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M62 72 L64 26 L94 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M138 72 L136 26 L106 54 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
         <path d="M68 63 L70 39 L86 55 Z" fill={C.inner} />
         <path d="M132 63 L130 39 L114 55 Z" fill={C.inner} />
       </g>
-    case 'draco':
+    case 'volt-ears':
       return <g strokeLinejoin="round">
-        <path d="M74 58 L60 28 L86 48 Z" fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={SW} />
-        <path d="M126 58 L140 28 L114 48 Z" fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={SW} />
+        <path d="M68 68 L54 18 L88 52 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M132 68 L146 18 L112 52 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M54 18 L66 36 L59 38 Z" fill={C.crestColor || '#18181b'} />
+        <path d="M146 18 L134 36 L141 38 Z" fill={C.crestColor || '#18181b'} />
+      </g>
+    case 'dragon':
+    case 'flame-horn':
+    case 'oni-horns':
+      return <g strokeLinejoin="round">
+        <path d="M74 58 L58 24 L86 48 Z" fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={SW} />
+        <path d="M126 58 L142 24 L114 48 Z" fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={SW} />
         <circle cx={100} cy={46} r={5} fill={C.crestColor || '#f59e0b'} stroke={INK} strokeWidth={2.4} />
       </g>
-    case 'kibo':
+    case 'knight-horns':
+      return <g strokeLinejoin="round">
+        <path d="M74 56 Q56 26 70 12 Q84 30 88 52 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <path d="M126 56 Q144 26 130 12 Q116 30 112 52 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+      </g>
+    case 'ghost-spikes':
+      return <g strokeLinejoin="round">
+        <polygon points="74,56 80,26 94,50" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <polygon points="94,52 102,22 110,52" fill={C.fur} stroke={INK} strokeWidth={SW} />
+        <polygon points="108,52 122,28 128,56" fill={C.fur} stroke={INK} strokeWidth={SW} />
+      </g>
+    case 'viking-wings':
+      return <g strokeLinejoin="round">
+        <path d="M62 66 L36 32 L54 58 L42 64 L64 76 Z" fill={C.crestColor || '#e2e8f0'} stroke={INK} strokeWidth={SW} />
+        <path d="M138 66 L164 32 L146 58 L158 64 L136 76 Z" fill={C.crestColor || '#e2e8f0'} stroke={INK} strokeWidth={SW} />
+      </g>
+    case 'mystic-halo':
+      return <g>
+        <circle cx={100} cy={44} r={22} fill="none" stroke={C.crestColor || '#fbbf24'} strokeWidth={3} strokeDasharray="6 4" />
+      </g>
+    case 'shell-crest':
+      return <g>
+        <path d="M84 54 Q100 32 116 54" fill={C.crestColor || '#fbbf24'} stroke={INK} strokeWidth={SW} />
+      </g>
+    case 'crown-crest':
+      return <polygon points="76,56 82,28 96,42 100,24 104,42 118,28 124,56" fill={C.crestColor || '#facc15'} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+    case 'leaf':
       return <g strokeLinejoin="round">
         <path d="M98 52 Q95 28 118 28 Q116 48 98 52 Z" fill={C.crestColor || '#9ef8c8'} stroke={INK} strokeWidth={SW} />
         <circle cx={68} cy={61} r={8} fill={C.shade} stroke={INK} strokeWidth={SW} />
@@ -559,6 +647,17 @@ function Face({ C }: { C: PetSpecies }) {
       {C.id === 'fox' && <path d="M60 86 Q72 112 100 114 Q128 112 140 86 Q122 98 100 98 Q78 98 60 86 Z" fill={C.belly} />}
       {C.id === 'dog' && <ellipse cx={100} cy={100} rx={17} ry={11} fill={C.belly} />}
       {(C.id === 'cat' || C.id === 'bunny') && <ellipse cx={100} cy={101} rx={13} ry={8} fill={C.belly} opacity={0.85} />}
+      {C.cheekColor && (
+        <g fill={C.cheekColor} opacity={0.85}>
+          <circle cx={72} cy={95} r={6} stroke={INK} strokeWidth={1.6} />
+          <circle cx={128} cy={95} r={6} stroke={INK} strokeWidth={1.6} />
+        </g>
+      )}
+      {C.earStyle === 'spider-mask' && (
+        <g stroke={INK} strokeWidth={1.4} opacity={0.35}>
+          <path d="M100 54 V116 M64 85 H136 M70 66 L130 104 M130 66 L70 104" />
+        </g>
+      )}
       <path d="M95.5 90.5 H104.5 Q104 94 100 95 Q96 94 95.5 90.5 Z" fill={C.id === 'bunny' || C.id === 'cat' ? C.inner : INK} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" />
       {C.id === 'cat' && (
         <g stroke={INK} strokeOpacity={0.55} strokeWidth={1.4} strokeLinecap="round">
@@ -581,7 +680,23 @@ function DogEars({ C }: { C: PetSpecies }) {
 
 /** The tail sits behind the body and wags (CSS, so it rests with reduced motion). */
 function Tail({ C }: { C: PetSpecies }) {
-  switch (C.id) {
+  const style = C.tailStyle ?? C.id
+  switch (style) {
+    case 'volt':
+      return <g className="pet-tail pet-tail-fast" style={{ transformOrigin: '122px 150px' }} strokeLinejoin="round">
+        <path d="M120 152 L144 136 L136 124 L164 102 L152 128 L158 138 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
+      </g>
+    case 'flame':
+      return <g className="pet-tail" style={{ transformOrigin: '122px 152px' }} strokeLinejoin="round">
+        <path d="M118 154 Q156 156 158 122" stroke={INK} strokeWidth={11} fill="none" strokeLinecap="round" />
+        <path d="M118 154 Q156 156 158 122" stroke={C.fur} strokeWidth={6} fill="none" strokeLinecap="round" />
+        <path d="M158 122 Q150 104 162 96 Q172 108 164 124 Z" fill="#fde047" stroke="#ea580c" strokeWidth={2.4} />
+      </g>
+    case 'ghost':
+    case 'aura':
+      return <g className="pet-tail" style={{ transformOrigin: '122px 150px' }}>
+        <path d="M118 152 Q154 146 158 118" stroke={C.auraColor || C.fur} strokeWidth={8} fill="none" strokeLinecap="round" opacity={0.85} />
+      </g>
     case 'cat':
       return <g className="pet-tail" style={{ transformOrigin: '122px 152px' }}>
         <path d="M120 152 Q150 152 148 128 Q147 114 156 108" stroke={INK} strokeWidth={11} fill="none" strokeLinecap="round" />
@@ -593,6 +708,7 @@ function Tail({ C }: { C: PetSpecies }) {
         <path d="M120 146 Q140 140 142 120" stroke={C.fur} strokeWidth={6} fill="none" strokeLinecap="round" />
       </g>
     case 'fox':
+    case 'fluffy':
       return <g className="pet-tail" style={{ transformOrigin: '122px 150px' }} strokeLinejoin="round">
         <path d="M118 154 Q166 160 164 122 Q162 102 146 108 Q154 136 120 140 Z" fill={C.fur} stroke={INK} strokeWidth={SW} />
         <path d="M164 122 Q162 102 146 108 Q150 116 151 124 Q158 126 164 122 Z" fill={C.belly} />
@@ -633,11 +749,13 @@ export interface BoltProps {
 
 export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor, species, outfit }: BoltProps) {
   const C = speciesOf(species)
+  const style = looks[C.id]
   const fit = outfit === undefined ? defaultOutfit(C.id) : outfit
+  const dye = style && fit?.hoodie === defaultOutfit(C.id).hoodie ? style[3] : undefined
   const wear = useMemo<Wear>(() => ({
-    hoodie: fit ? hoodieOf(fit.hoodie) : null, goggles: !!fit?.goggles, watch: !!fit?.watch, kicks: !!fit?.kicks,
-  }), [fit?.hoodie, fit?.goggles, fit?.watch, fit?.kicks]) // eslint-disable-line react-hooks/exhaustive-deps
-  const robot = C.id === 'bolt' || C.id === 'nova'
+    hoodie: style && dye && fit ? {id:fit.hoodie,name:style[0],main:dye,shade:style[6],trim:style[4]} : fit ? hoodieOf(fit.hoodie) : null, goggles: !!fit?.goggles, watch: !!fit?.watch, kicks: !!fit?.kicks,
+  }), [style, dye, fit?.hoodie, fit?.goggles, fit?.watch, fit?.kicks]) // eslint-disable-line react-hooks/exhaustive-deps
+  const robot = C.bodyStyle === 'robot' || C.bodyStyle === 'mecha' || C.id === 'bolt' || C.id === 'nova'
   const live = useRef({ pose, mouth, tilt, facing, paused })
   live.current = { pose, mouth, tilt, facing, paused }
   const [look, setLook] = useState<Pick<Frame, 'expr' | 'mouth' | 'props' | 'led'>>(() => {
@@ -707,7 +825,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       if (L.pose !== poseName) { poseName = L.pose; poseStart = now }
       const t = (now - poseStart) / 1000
       const fr = frameFor(L.pose, t)
-      const target: Rig = { ...REST, ...fr.rig }
+      const target: Rig = { ...REST, ...fr.rig, ...(L.pose==='idle' && style && !L.paused && !motionOff.matches ? signaturePose(C.id,t) : {}) }
       if (!fr.lookFixed) {
         if (now > gazeAt) {
           gaze = Math.random() < 0.45 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 9, y: (Math.random() - 0.5) * 4 }
@@ -765,16 +883,16 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
     next(0)
     const wake = () => { if (!alive && !live.current.paused && !document.hidden) { alive = true; last = performance.now(); next(0) } }
     document.addEventListener('visibilitychange', wake)
-    const poll = setInterval(wake, 400)
+    const poll = paused ? undefined : setInterval(wake, 400)
     return () => { halt(); clearInterval(poll); document.removeEventListener('visibilitychange', wake) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [paused, species, headOnly])
 
   const props = useMemo(() => new Set(look.props ?? []), [look.props])
   const has = (p: Prop) => props.has(p)
   const ledColor = look.led === 'hot' ? '#ff5a4e' : look.led === 'dim' ? '#4a6a7a' : look.led === 'party' ? '#ffd34e' : '#5ff0a0'
-  const eyes = look.expr === 'angry' ? '#ff5a4e' : (eyeColor ?? C.eye)
-  const label = `KALKI ${robot ? 'robot' : C.name.toLowerCase()} companion, ${pose}`
+  const eyes = look.expr === 'angry' ? '#ff5a4e' : (eyeColor ?? (style ? INK : C.eye))
+  const label = style ? C.name + ", " + style[0] + ", " + pose : `KALKI ${robot ? 'robot' : C.name.toLowerCase()} companion, ${pose}`
 
   return (
     <SpeciesCtx.Provider value={C}>
@@ -782,7 +900,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
     <svg
       width={size}
       height={size}
-      viewBox={headOnly ? '52 30 96 92' : '0 0 200 200'}
+      viewBox={headOnly ? (style ? '28 0 144 134' : '52 30 96 92') : '0 0 200 200'}
       role="img"
       aria-label={label}
       className="bolt"
@@ -808,7 +926,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       {!headOnly && has('portal') && (
         <g className="bolt-portal"><ellipse cx={100} cy={186} rx={62} ry={12} fill="url(#bolt-portal)" stroke="#a78bfa" strokeWidth={3} /></g>
       )}
-      {!headOnly && <ellipse ref={n.shadow} cx={0} cy={0} rx={38} ry={6} fill="#000" opacity={0.22} />}
+      {!headOnly && <ellipse ref={n.shadow} transform="translate(100 189)" cx={0} cy={0} rx={38} ry={6} fill="#000" opacity={0.22} />}
 
       <g ref={n.root}>
         {!headOnly && has('stool') && (
@@ -820,15 +938,15 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         <g ref={n.body}>
           {!headOnly && (
             <>
-              <g ref={n.legL}><Leg /></g>
-              <g ref={n.legR}><Leg /></g>
-              {robot ? (
+              <g ref={n.legL} transform="translate(89 158) rotate(4)"><Leg /></g>
+              <g ref={n.legR} transform="translate(111 158) rotate(-4)"><Leg /></g>
+              {style && wear.hoodie ? <Garment look={style} dye={wear.hoodie.main}/> : robot ? (
                 <>
               {/* Torso */}
               <path d="M74 118 Q74 112 80 112 H120 Q126 112 126 118 V152 Q126 162 116 162 H84 Q74 162 74 152 Z" fill={C.fur} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
               <path d="M112 113 H120 Q125 113 125 118 V152 Q125 160 117 161 H108 Q118 150 112 113 Z" fill={C.shade} />
               <rect x={87} y={124} width={26} height={20} rx={6} fill={C.belly} stroke={INK} strokeWidth={2.6} />
-              <circle cx={100} cy={134} r={4.6} fill={ledColor} className="bolt-led" />
+              {C.chestCore ? <ChestCore C={C} ledColor={ledColor} /> : <circle cx={100} cy={134} r={4.6} fill={ledColor} className="bolt-led" />}
               <path d="M82 150 H90 M82 155 H90" stroke={INK} strokeOpacity={0.35} strokeWidth={2} strokeLinecap="round" />
               <path d="M79 118 Q80 115 84 115" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" fill="none" />
                 </>
@@ -838,9 +956,10 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
                   <path d="M76 124 Q74 110 88 110 H112 Q126 110 124 124 V150 Q124 162 110 162 H90 Q76 162 76 150 Z" fill={C.fur} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
                   {C.id === 'panda' && <path d="M77 122 Q78 112 90 112 H110 Q122 112 123 122 V128 H77 Z" fill={C.inner} />}
                   <ellipse cx={100} cy={142} rx={15} ry={15} fill={C.belly} />
+                  {C.chestCore && C.chestCore !== 'none' && C.chestCore !== 'led' && <ChestCore C={C} ledColor={ledColor} />}
                 </>
               )}
-              {wear.hoodie && <Hoodie H={wear.hoodie} robot={robot} led={ledColor} />}
+              {!style && wear.hoodie && <Hoodie H={wear.hoodie} robot={robot} led={ledColor} />}
               {has('guitar') && (
                 <g transform="translate(100 140) rotate(-28)">
                   <path d="M-8 -8 L44 -8" stroke={INK} strokeWidth={6} strokeLinecap="round" />
@@ -861,8 +980,9 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
 
           {/* Head */}
           <g ref={n.head}>
-            {robot ? (
+            {style ? <Portrait look={style} goggles={wear.goggles}/> : robot ? (
               <>
+            <Ears C={C} />
             <g ref={n.ant}>
               <path d="M100 54 Q99 46 100 38" stroke={INK} strokeWidth={3.2} fill="none" strokeLinecap="round" />
               <circle cx={100} cy={35} r={6} fill={look.led === 'hot' ? '#ff5a4e' : C.inner} stroke={INK} strokeWidth={SW} />
@@ -896,14 +1016,14 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
                 <path d="M68 70 Q72 60 82 57" stroke="#fff" strokeOpacity={0.6} strokeWidth={2.4} fill="none" strokeLinecap="round" />
               </>
             )}
-            {wear.goggles && <Goggles robot={robot} />}
+            {!style && wear.goggles && <Goggles robot={robot} />}
             <g ref={n.eyes}>
               <Eyes expr={look.expr} color={eyes} />
             </g>
             {(look.expr === 'happy' || look.expr === 'star' || look.expr === 'closed') && (
               <g fill="#ff7aa8" opacity={0.55}><ellipse cx={77} cy={96} rx={5} ry={2.6} /><ellipse cx={123} cy={96} rx={5} ry={2.6} /></g>
             )}
-            <Mouth kind={look.mouth} mouthRef={n.mouth} color={robot ? eyes : INK} />
+            <Mouth kind={look.mouth} mouthRef={n.mouth} color={robot && !style ? eyes : INK} />
             {has('headphones') && (
               <g>
                 <path d="M56 80 Q56 44 100 44 Q144 44 144 80" stroke={INK} strokeWidth={8} fill="none" strokeLinecap="round" />
@@ -915,7 +1035,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
           </g>
           {!headOnly && (
             <>
-              <g ref={n.armL}>
+              <g ref={n.armL} transform="translate(76 124) rotate(14)">
                 <Arm side={1}>
                   {has('watch') && !wear.watch && <rect x={-6} y={17} width={12} height={7} rx={2} fill="#62f3ff" stroke={INK} strokeWidth={2.4} />}
                   {has('popcorn') && (
@@ -928,7 +1048,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
                   )}
                 </Arm>
               </g>
-              <g ref={n.armR}>
+              <g ref={n.armR} transform="translate(124 124) rotate(-14)">
                 <Arm side={-1}>
                   {has('mug') && (
                     <g transform="translate(4 32)">

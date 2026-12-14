@@ -313,3 +313,49 @@ def status() -> Dict[str, Dict[str, Any]]:
             "last_error": _state[key]["last_error"],
         }
     return report
+
+
+def sweep() -> Dict[str, Any]:
+    """Run one immediate check pass across all currently enabled and available shields."""
+    settings = antivirus.get_shield_settings()
+    checked = []
+    skipped = []
+    errors: Dict[str, str] = {}
+    for key, (monitor, _interval) in _MONITORS.items():
+        if not settings.get(key):
+            skipped.append(key)
+            continue
+        if not monitor.available():
+            skipped.append(key)
+            continue
+        com_initialized = False
+        try:
+            if key == "phishing_shield" and os.name == "nt":
+                try:
+                    import comtypes
+                    comtypes.CoInitialize()
+                    com_initialized = True
+                except Exception:
+                    pass
+            monitor.poll()
+            _state[key]["last_check"] = time.time()
+            _state[key]["last_error"] = None
+            checked.append(key)
+        except Exception as exc:
+            msg = str(exc)[:200]
+            _state[key]["last_error"] = msg
+            errors[key] = msg
+        finally:
+            if com_initialized:
+                try:
+                    import comtypes
+                    comtypes.CoUninitialize()
+                except Exception:
+                    pass
+    return {
+        "ok": True,
+        "checked": checked,
+        "skipped": skipped,
+        "errors": errors,
+        "monitors": status(),
+    }

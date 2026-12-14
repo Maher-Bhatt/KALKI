@@ -511,7 +511,9 @@ def get_system_capabilities() -> dict:
     try:
         import wmi as _wmi  # noqa: F401
         wmi_ok = os.name == "nt"
-    except ImportError:
+    except Exception as exc:
+        # WMI connects to COM on import and can fail under a restricted token.
+        _log.debug("WMI probe unavailable: %s", exc)
         wmi_ok = False
     winrt_ok = bool(getattr(mm, "_winrt_available", False))
     try:

@@ -41,7 +41,7 @@ export const JA_CONTENT: LocalizedPageContent = {
   facts: [
     { n: 12, label: "ライブシーン", note: "Campfire Night から Deep Space まで。Campfire は無料です。" },
     { n: 6, label: "デスクトップペット", note: "Bolt に加え、猫・犬・キツネ・ウサギ・パンダ。みんな踊ります。" },
-    { n: 13, label: "カラーパレット", note: "ノッチとメイン画面が選んだ配色に連動します。" },
+    { n: 15, label: "カラーパレット", note: "ノッチとメイン画面が選んだ配色に連動します。" },
     { n: 12, label: "ノッチタイル", note: "音楽、集中タイマー、次の予定、クリップボード、PC状態など。" },
   ],
 
@@ -172,9 +172,9 @@ export const JA_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "インド国内 / 月",
     comparePlans: "プランを比較する",
     planLines: {
-      free: ["1日30 AIメッセージ · 15音声ターン", "Bolt、Campfire Night、3パレット"],
+      free: ["1日30 AIメッセージ · 15音声ターン", "Bolt、Campfire Night、15パレット"],
       pro: ["1日250 AIメッセージ · 100音声ターン", "ペット3体、5シーン、クラウド英語音声"],
-      ultra: ["1日800 AIメッセージ · 350音声ターン", "全6体のペット、12シーン、13パレット"],
+      ultra: ["1日800 AIメッセージ · 350音声ターン", "全6体のペット、12シーン、15パレット"],
     },
   },
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Eye, EyeOff, Globe, Hash, Lock, Plus, ShieldAlert, Wrench, X } from 'lucide-react'
+import { Copy, ExternalLink, Eye, EyeOff, Globe, Hash, Lock, Plus, Search, ShieldAlert, Wrench, X } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import {
@@ -9,6 +9,32 @@ import {
   riskBadgeClass,
 } from './systemHelpers'
 
+interface HeaderMissingItem { header: string; fix?: string }
+interface HeaderExposedItem { header: string; value?: string }
+
+interface TlsDetails {
+  tls_version?: string
+  cipher?: string
+  bits?: number | null
+  expires_in_days?: number | null
+  not_after?: string
+  san_count?: number
+  sample_sans?: string[]
+  error?: string
+}
+
+interface PolicyChecks {
+  origin?: string
+  checks?: Record<string, { status?: number; present?: boolean; error?: string }>
+}
+
+interface DnsSummaryResult {
+  domain?: string
+  records?: Record<string, string[] | { error?: string }>
+  findings?: string[]
+  error?: string
+}
+
 interface SurfaceResult {
   target?: string
   url?: string
@@ -16,15 +42,29 @@ interface SurfaceResult {
   ip?: string | null
   open_ports?: number[]
   port_findings?: Array<{ port: number; service?: string; note?: string; risk?: string }>
-  header_findings?: { missing?: string[]; exposed?: string[] }
-  tls?: { tls_version?: string; expires_in_days?: number; sample_sans?: string[]; error?: string }
+  header_findings?: {
+    missing?: Array<HeaderMissingItem | string>
+    exposed?: Array<HeaderExposedItem | string>
+  }
+  dns_records?: DnsSummaryResult
+  technology?: Array<{ name: string; evidence?: string }>
+  policy_files?: PolicyChecks
+  tls?: TlsDetails
   subdomains?: { subdomains?: string[]; total_found?: number; error?: string } | null
   score?: number
   grade?: string
-  remediation?: Array<{ priority?: string; action?: string; impact?: string }>
+  remediation?: Array<string | { priority?: string; action?: string; impact?: string }>
+  summary?: string
   blocked?: string
   error?: string
 }
+
+const PORT_PRESETS: Array<{ label: string; ports: string }> = [
+  { label: 'Web', ports: '80,443,8080,8443' },
+  { label: 'Local Dev', ports: '3000,5050,5173,8000,8080' },
+  { label: 'DB & Cache', ports: '1433,3306,5432,6379,27017' },
+  { label: 'Core Services', ports: '21,22,25,53,80,443,445,3389' },
+]
 
 interface CveResult {
   cve_id?: string
@@ -47,14 +87,23 @@ export function CyberToolkitPanel({
   const [cyberMode, setCyberMode] = useState<'hash' | 'dns' | 'headers' | 'surface' | 'cve' | 'codec' | 'password'>('hash')
   const [hashInput, setHashInput] = useState('')
   const [hashAlgo, setHashAlgo] = useState('sha256')
-  const [hashOut, setHashOut] = useState<{ hash?: string; algo?: string; error?: string } | null>(null)
+  const [hashOut, setHashOut] = useState<{
+    hash?: string
+    algo?: string
+    guesses?: string[]
+    cracked?: { password?: string; algo?: string; tried?: number; result?: string; hint?: string; error?: string }
+    error?: string
+  } | null>(null)
   const [dnsInput, setDnsInput] = useState('')
-  const [dnsOut, setDnsOut] = useState<{ host?: string; ip?: string; error?: string } | null>(null)
+  const [dnsOut, setDnsOut] = useState<{ host?: string; ip?: string; summary?: DnsSummaryResult; error?: string } | null>(null)
   const [headersInput, setHeadersInput] = useState('')
   const [headersOut, setHeadersOut] = useState<{
     url?: string
     status?: number
     headers?: Record<string, string>
+    header_findings?: { missing?: HeaderMissingItem[]; exposed?: HeaderExposedItem[] }
+    tls?: TlsDetails
+    policy_files?: PolicyChecks
     error?: string
   } | null>(null)
   const [surfaceTarget, setSurfaceTarget] = useState('http://127.0.0.1')
@@ -63,6 +112,7 @@ export function CyberToolkitPanel({
   const [surfaceOut, setSurfaceOut] = useState<SurfaceResult | null>(null)
   const [portsOut, setPortsOut] = useState<{ host?: string; open?: number[]; blocked?: string; error?: string } | null>(null)
   const [subsOut, setSubsOut] = useState<{ domain?: string; subdomains?: string[]; total_found?: number; source?: string; blocked?: string; error?: string } | null>(null)
+  const [dorksOut, setDorksOut] = useState<Array<{ name: string; url: string }> | null>(null)
   const [cveInput, setCveInput] = useState('CVE-2024-3094')
   const [cveOut, setCveOut] = useState<CveResult | null>(null)
   const [labsEnabled, setLabsEnabled] = useState(false)
@@ -146,11 +196,47 @@ export function CyberToolkitPanel({
     setHashOut(r.ok ? r.data : { error: 'Hash request failed.' })
   }
 
-  const runDnsTool = async (e: FormEvent) => {
+  const runIdentifyHash = async () => {
+    if (!hashInput.trim() || cyberBusy) return
+    play('tick')
+    setCyberBusy(true)
+    const r = await kalki().post<{ ok?: boolean; guesses?: string[]; error?: string }>('/api/cyber/identify', {
+      hash: hashInput.trim(),
+    })
+    setCyberBusy(false)
+    setHashOut(r.ok ? { guesses: r.data?.guesses ?? [] } : { error: 'Hash identification failed.' })
+  }
+
+  const runCrackHash = async () => {
+    if (!hashInput.trim() || cyberBusy) return
+    play('tick')
+    setCyberBusy(true)
+    const r = await kalki().post<{
+      ok?: boolean
+      password?: string
+      algo?: string
+      tried?: number
+      result?: string
+      hint?: string
+      error?: string
+    }>('/api/cyber/crack', { hash: hashInput.trim() })
+    setCyberBusy(false)
+    setHashOut(r.ok ? { cracked: r.data ?? {} } : { error: 'Dictionary lookup failed.' })
+  }
+
+  const runDnsTool = async (e: FormEvent, fullPosture = false) => {
     e.preventDefault()
     if (!dnsInput.trim() || cyberBusy) return
     play('tick')
     setCyberBusy(true)
+    if (fullPosture) {
+      const r = await kalki().post<DnsSummaryResult & { ok?: boolean }>('/api/cyber/dns-summary', {
+        host: dnsInput.trim(),
+      })
+      setCyberBusy(false)
+      setDnsOut(r.ok ? (r.data?.error ? { error: r.data.error } : { host: dnsInput.trim(), summary: r.data }) : { error: 'DNS posture lookup failed.' })
+      return
+    }
     const r = await kalki().post<{ ok?: boolean; host?: string; ip?: string; error?: string }>('/api/cyber/dns', {
       host: dnsInput.trim(),
     })
@@ -163,9 +249,18 @@ export function CyberToolkitPanel({
     if (!headersInput.trim() || cyberBusy) return
     play('tick')
     setCyberBusy(true)
-    const r = await kalki().post<{ ok?: boolean; url?: string; status?: number; headers?: Record<string, string>; error?: string }>(
+    const r = await kalki().post<{
+      ok?: boolean
+      url?: string
+      status?: number
+      headers?: Record<string, string>
+      header_findings?: { missing?: HeaderMissingItem[]; exposed?: HeaderExposedItem[] }
+      tls?: TlsDetails
+      policy_files?: PolicyChecks
+      error?: string
+    }>(
       '/api/cyber/headers',
-      { url: headersInput.trim() },
+      { url: headersInput.trim(), detailed: true },
     )
     setCyberBusy(false)
     setHeadersOut(r.ok ? r.data : { error: 'Header inspection failed.' })
@@ -189,9 +284,15 @@ export function CyberToolkitPanel({
     setCyberBusy(true)
     setPortsOut(null)
     setSubsOut(null)
+    setDorksOut(null)
+    const ports = portListInput
+      .split(/[,\s]+/)
+      .map((n) => Number(n.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0 && n <= 65535)
     const r = await kalki().post<SurfaceResult>('/api/cyber/surface', {
       target: surfaceTarget.trim(),
       includeSubdomains: surfaceIncludeSubs,
+      ...(ports.length > 0 ? { ports } : {}),
     })
     setCyberBusy(false)
     setSurfaceOut(r.data ?? (r.ok ? {} : { error: 'Attack surface audit failed.' }))
@@ -203,6 +304,7 @@ export function CyberToolkitPanel({
     setCyberBusy(true)
     setSurfaceOut(null)
     setSubsOut(null)
+    setDorksOut(null)
     const ports = portListInput
       .split(/[,\s]+/)
       .map((n) => Number(n.trim()))
@@ -222,6 +324,7 @@ export function CyberToolkitPanel({
     setCyberBusy(true)
     setSurfaceOut(null)
     setPortsOut(null)
+    setDorksOut(null)
     const domain = surfaceTarget.trim().replace(/^https?:\/\//i, '').split('/')[0].split(':')[0]
     const r = await kalki().post<{ domain?: string; subdomains?: string[]; total_found?: number; source?: string; blocked?: string; error?: string }>(
       '/api/cyber/subdomains',
@@ -229,6 +332,19 @@ export function CyberToolkitPanel({
     )
     setCyberBusy(false)
     setSubsOut(r.data ?? (r.ok ? {} : { error: 'Subdomain lookup failed.' }))
+  }
+
+  const runDorksTool = async () => {
+    if (!surfaceTarget.trim() || cyberBusy) return
+    play('tick')
+    setCyberBusy(true)
+    setDorksOut(null)
+    const domain = surfaceTarget.trim().replace(/^https?:\/\//i, '').split('/')[0].split(':')[0]
+    const r = await kalki().post<{ ok?: boolean; dorks?: Array<{ name: string; url: string }> }>('/api/cyber/dorks', {
+      target: domain,
+    })
+    setCyberBusy(false)
+    if (r.ok && Array.isArray(r.data?.dorks)) setDorksOut(r.data.dorks)
   }
 
   const runCveTool = async (e: FormEvent) => {
@@ -280,8 +396,8 @@ export function CyberToolkitPanel({
             <input
               value={hashInput}
               onChange={(e) => setHashInput(e.target.value)}
-              placeholder="Plaintext string to digest…"
-              className="min-w-[200px] flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 text-[12.5px] text-text outline-none focus:border-lst"
+              placeholder="Plaintext to hash, or paste a hex digest to identify/test…"
+              className="min-w-[220px] flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 text-[12.5px] text-text outline-none focus:border-lst"
             />
             <select
               value={hashAlgo}
@@ -300,13 +416,48 @@ export function CyberToolkitPanel({
             >
               <Hash size={12} /> Digest
             </button>
+            <button
+              type="button"
+              disabled={!hashInput.trim() || cyberBusy}
+              onClick={() => void runIdentifyHash()}
+              className="kl-btn-press inline-flex items-center gap-1 rounded-xl bg-overlay px-3 py-1.5 text-[12px] text-text hover:bg-float disabled:opacity-40"
+            >
+              <Search size={12} /> Identify
+            </button>
+            <button
+              type="button"
+              disabled={!hashInput.trim() || cyberBusy}
+              onClick={() => void runCrackHash()}
+              className="kl-btn-press rounded-xl bg-overlay px-3 py-1.5 text-[12px] text-t2 hover:text-text disabled:opacity-40"
+            >
+              Dictionary Check
+            </button>
           </div>
           {hashOut && (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-inset/75 px-3 py-2 font-mono text-[11.5px]">
+            <div className="space-y-1.5 rounded-xl bg-inset/75 px-3 py-2.5 font-mono text-[11.5px]">
               {hashOut.error ? (
                 <span className="text-dng">{hashOut.error}</span>
+              ) : hashOut.guesses ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-mut">Likely format:</span>
+                  {hashOut.guesses.map((g) => (
+                    <span key={g} className="rounded-full bg-fil/15 px-2 py-0.5 text-fil">{g}</span>
+                  ))}
+                </div>
+              ) : hashOut.cracked ? (
+                hashOut.cracked.password ? (
+                  <div className="text-ok">
+                    Match ({hashOut.cracked.algo}): <span className="font-semibold text-text">{hashOut.cracked.password}</span>{' '}
+                    <span className="text-mut">({hashOut.cracked.tried ?? 0} tested)</span>
+                  </div>
+                ) : (
+                  <div className="text-mut">
+                    {hashOut.cracked.error || hashOut.cracked.result || 'No match'}
+                    {hashOut.cracked.hint ? ` · ${hashOut.cracked.hint}` : ''}
+                  </div>
+                )
               ) : (
-                <>
+                <div className="flex items-center justify-between gap-2">
                   <span className="break-all text-t2">{hashOut.hash}</span>
                   {hashOut.hash && (
                     <button
@@ -317,7 +468,7 @@ export function CyberToolkitPanel({
                       {copiedKey === 'cyber:hash' ? 'Copied' : 'Copy'}
                     </button>
                   )}
-                </>
+                </div>
               )}
             </div>
           )}
@@ -325,26 +476,65 @@ export function CyberToolkitPanel({
       )}
 
       {cyberMode === 'dns' && (
-        <form onSubmit={(e) => void runDnsTool(e)} className="space-y-2.5">
-          <div className="flex gap-2">
+        <form onSubmit={(e) => void runDnsTool(e, true)} className="space-y-2.5">
+          <div className="flex flex-wrap gap-2">
             <input
               value={dnsInput}
               onChange={(e) => setDnsInput(e.target.value)}
-              placeholder="Hostname (e.g. github.com)"
-              className="min-w-0 flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12.5px] text-text outline-none focus:border-lst"
+              placeholder="Hostname or domain (e.g. github.com)"
+              className="min-w-[200px] flex-1 rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12.5px] text-text outline-none focus:border-lst"
             />
+            <button
+              type="button"
+              disabled={!dnsInput.trim() || cyberBusy}
+              onClick={(e) => void runDnsTool(e, false)}
+              className="kl-btn-press rounded-xl bg-overlay px-3 py-1.5 text-[12px] text-text hover:bg-float disabled:opacity-40"
+            >
+              Quick A Record
+            </button>
             <button
               type="submit"
               disabled={!dnsInput.trim() || cyberBusy}
               className="kl-btn-press rounded-xl bg-fil px-3.5 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-40"
             >
-              Resolve A Record
+              {cyberBusy ? 'Querying…' : 'Full DNS + Email Posture'}
             </button>
           </div>
           {dnsOut && (
-            <div className="rounded-xl bg-inset/75 px-3 py-2 font-mono text-[12px]">
+            <div className="space-y-2.5 rounded-xl bg-inset/75 p-3 font-mono text-[11.5px]">
               {dnsOut.error ? (
                 <span className="text-dng">{dnsOut.error}</span>
+              ) : dnsOut.summary?.records ? (
+                <>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {Object.entries(dnsOut.summary.records).map(([typ, val]) => {
+                      const rows = Array.isArray(val) ? val : []
+                      return (
+                        <div key={typ} className="rounded-lg bg-void/45 px-2.5 py-2">
+                          <div className="text-[10px] uppercase tracking-wider text-fil">{typ}</div>
+                          {rows.length > 0 ? (
+                            <div className="mt-1 space-y-0.5 text-[11px] text-t2">
+                              {rows.slice(0, 4).map((r, i) => (
+                                <div key={i} className="truncate" title={r}>{r}</div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="mt-1 text-[10.5px] text-faint">
+                              {!Array.isArray(val) && val?.error ? val.error : 'None'}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {!!dnsOut.summary.findings?.length && (
+                    <div className="space-y-1 border-t border-subtle pt-2 font-sans text-[11.5px] text-warn">
+                      {dnsOut.summary.findings.map((f, i) => (
+                        <div key={i}>• {f}</div>
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
                 <span className="text-ok">{dnsOut.host} → {dnsOut.ip}</span>
               )}
@@ -367,19 +557,29 @@ export function CyberToolkitPanel({
               disabled={!headersInput.trim() || cyberBusy}
               className="kl-btn-press rounded-xl bg-fil px-3.5 py-1.5 text-[12px] font-medium text-on-fil disabled:opacity-40"
             >
-              {cyberBusy ? 'Checking…' : 'Check Headers'}
+              {cyberBusy ? 'Inspecting…' : 'Inspect TLS & Headers'}
             </button>
           </div>
           {headersOut && (
-            <div className="space-y-2 rounded-xl bg-inset/75 p-3 text-[11.5px]">
+            <div className="space-y-2.5 rounded-xl bg-inset/75 p-3 text-[11.5px]">
               {headersOut.error ? (
                 <span className="text-dng">{headersOut.error}</span>
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-2 font-mono">
                     <span className="rounded-full bg-ok/15 px-2 py-0.5 text-ok">HTTP {headersOut.status}</span>
+                    {headersOut.tls && !headersOut.tls.error && headersOut.tls.tls_version && (
+                      <span className={`rounded-full px-2 py-0.5 ${
+                        (headersOut.tls.expires_in_days ?? 99) < 21 ? 'bg-warn/15 text-warn' : 'bg-ok/15 text-ok'
+                      }`}>
+                        {headersOut.tls.tls_version} · {headersOut.tls.cipher || 'TLS'} · expires in {headersOut.tls.expires_in_days ?? '?'}d
+                      </span>
+                    )}
                     <span className="truncate text-mut">{headersOut.url}</span>
                   </div>
+                  {headersOut.tls?.error && (
+                    <div className="font-mono text-[11px] text-warn">TLS check: {headersOut.tls.error}</div>
+                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {SECURITY_HEADERS.map((h) => {
                       const present = Object.keys(headersOut.headers ?? {}).some((k) => k.toLowerCase() === h)
@@ -395,6 +595,29 @@ export function CyberToolkitPanel({
                       )
                     })}
                   </div>
+                  {!!headersOut.header_findings?.exposed?.length && (
+                    <div className="space-y-0.5 text-[11px] text-warn">
+                      {headersOut.header_findings.exposed.map((ex, i) => (
+                        <div key={i} className="font-mono">Exposed {ex.header}: {ex.value}</div>
+                      ))}
+                    </div>
+                  )}
+                  {!!headersOut.header_findings?.missing?.length && (
+                    <div className="space-y-0.5 text-[11px] text-mut">
+                      {headersOut.header_findings.missing.slice(0, 4).map((m, i) => (
+                        <div key={i}>• <span className="font-mono text-t2">{m.header}</span>: {m.fix}</div>
+                      ))}
+                    </div>
+                  )}
+                  {headersOut.policy_files?.checks && (
+                    <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                      {Object.entries(headersOut.policy_files.checks).map(([path, info]) => (
+                        <span key={path} className={`rounded px-2 py-0.5 ${info.present ? 'bg-ok/15 text-ok' : 'bg-overlay text-faint'}`}>
+                          {path}: {info.present ? `HTTP ${info.status ?? 200}` : 'absent'}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {headersOut.headers && (
                     <div className="max-h-36 overflow-auto rounded-lg bg-void/50 p-2 font-mono text-[10.5px] text-mut">
                       {Object.entries(headersOut.headers).map(([k, v]) => (
@@ -544,8 +767,30 @@ export function CyberToolkitPanel({
               value={portListInput}
               onChange={(e) => setPortListInput(e.target.value)}
               placeholder="Ports (optional, e.g. 22,80,443)"
-              className="w-[180px] rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
+              className="w-[200px] rounded-xl border border-subtle bg-raised px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-lst"
             />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="font-mono text-faint">Presets:</span>
+            {PORT_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => { play('tick'); setPortListInput(preset.ports) }}
+                className="rounded-full border border-subtle bg-raised px-2.5 py-0.5 text-t2 hover:border-lst hover:text-text"
+              >
+                {preset.label}
+              </button>
+            ))}
+            {portListInput && (
+              <button
+                type="button"
+                onClick={() => setPortListInput('')}
+                className="rounded-full px-2 py-0.5 text-faint hover:text-text"
+              >
+                Clear
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="inline-flex items-center gap-2 text-[12px] text-t2">
@@ -582,6 +827,14 @@ export function CyberToolkitPanel({
               >
                 Subdomains
               </button>
+              <button
+                type="button"
+                disabled={!surfaceTarget.trim() || cyberBusy}
+                onClick={() => void runDorksTool()}
+                className="kl-btn-press rounded-xl bg-overlay px-3 py-1.5 text-[12px] font-medium text-t2 hover:bg-float hover:text-text disabled:opacity-40"
+              >
+                GitHub Leak Dorks
+              </button>
             </div>
           </div>
 
@@ -604,6 +857,13 @@ export function CyberToolkitPanel({
                       <span className="rounded-full bg-fil/15 px-2.5 py-0.5 text-fil">
                         Score {surfaceOut.score ?? '—'}/100 ({surfaceOut.grade ?? '—'})
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText(JSON.stringify(surfaceOut, null, 2), 'cyber:surface')}
+                        className="inline-flex items-center gap-1 rounded-full bg-overlay px-2.5 py-0.5 text-[10.5px] text-t2 hover:text-text"
+                      >
+                        <Copy size={10} /> {copiedKey === 'cyber:surface' ? 'Copied JSON' : 'Copy JSON'}
+                      </button>
                     </div>
                   </div>
                   {surfaceOut.tls && !surfaceOut.tls.error && surfaceOut.tls.tls_version && (
@@ -617,26 +877,81 @@ export function CyberToolkitPanel({
                       {surfaceOut.open_ports?.length ? surfaceOut.open_ports.join(', ') : 'None detected'}
                     </span>
                   </div>
-                  {!!surfaceOut.header_findings?.missing?.length && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {surfaceOut.header_findings.missing.map((h) => (
-                        <span key={h} className="rounded-full bg-warn/15 px-2 py-0.5 font-mono text-[10px] text-warn">
-                          Missing: {h}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {!!surfaceOut.remediation?.length && (
-                    <div className="space-y-1 border-t border-subtle pt-2">
-                      {surfaceOut.remediation.slice(0, 4).map((item, idx) => (
-                        <div key={idx} className="text-[11px] text-mut">
-                          <span className="font-mono text-fil">[{item.priority}]</span> {item.action}
+                  {!!surfaceOut.port_findings?.length && (
+                    <div className="space-y-0.5 rounded-lg bg-dng/10 px-2.5 py-1.5 text-[11px] text-dng">
+                      {surfaceOut.port_findings.map((pf) => (
+                        <div key={pf.port}>
+                          <span className="font-mono font-semibold">Port {pf.port}:</span> {pf.risk || pf.note}
                         </div>
                       ))}
                     </div>
                   )}
+                  {!!surfaceOut.technology?.length && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {surfaceOut.technology.map((t) => (
+                        <span key={t.name} className="rounded-full bg-raised px-2 py-0.5 font-mono text-[10px] text-t2">
+                          {t.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {!!surfaceOut.header_findings?.missing?.length && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {surfaceOut.header_findings.missing.map((item, idx) => {
+                        const headerName = typeof item === 'string' ? item : item.header
+                        const fix = typeof item === 'string' ? undefined : item.fix
+                        return (
+                          <span
+                            key={`${headerName}-${idx}`}
+                            title={fix}
+                            className="rounded-full bg-warn/15 px-2 py-0.5 font-mono text-[10px] text-warn"
+                          >
+                            Missing: {headerName}
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {!!surfaceOut.remediation?.length && (
+                    <div className="space-y-1 border-t border-subtle pt-2">
+                      {surfaceOut.remediation.slice(0, 6).map((item, idx) => {
+                        if (typeof item === 'string') {
+                          return (
+                            <div key={idx} className="text-[11px] text-mut">
+                              • {item}
+                            </div>
+                          )
+                        }
+                        return (
+                          <div key={idx} className="text-[11px] text-mut">
+                            {item.priority ? <span className="font-mono text-fil">[{item.priority}] </span> : null}
+                            {item.action}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </>
               )}
+            </div>
+          )}
+
+          {dorksOut && (
+            <div className="space-y-2 rounded-xl bg-inset/75 p-3 text-[11.5px]">
+              <div className="font-medium text-text">Defensive GitHub Secret-Leak Queries</div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {dorksOut.map((d) => (
+                  <button
+                    key={d.name}
+                    type="button"
+                    onClick={() => void kalki().openExternal?.(d.url)}
+                    className="inline-flex items-center justify-between gap-1.5 rounded-lg bg-raised px-2.5 py-1.5 text-left text-[11px] text-t2 hover:bg-float hover:text-text"
+                  >
+                    <span className="truncate">{d.name}</span>
+                    <ExternalLink size={10} className="shrink-0 text-fil" />
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   }
 
   const cfg = razorpayConfig();
-  if (!cfg || (cfg.live && !cfg.webhookSecret)) {
+  if (!process.env.DATABASE_URL || !cfg || (cfg.live && !cfg.webhookSecret)) {
     return Response.json({ error: "Marketplace payments aren't open yet. Try Starter Free packs for now!" }, { status: 503 });
   }
 

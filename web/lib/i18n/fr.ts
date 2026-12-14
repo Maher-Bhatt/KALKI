@@ -41,7 +41,7 @@ export const FR_CONTENT: LocalizedPageContent = {
   facts: [
     { n: 12, label: "Scènes animées", note: "De Campfire Night à Deep Space. Campfire est gratuit." },
     { n: 6, label: "Compagnons de bureau", note: "Bolt, chat, chien, renard, lapin et panda. Tous dansent." },
-    { n: 13, label: "Palettes de couleurs", note: "L’encoche et la fenêtre suivent le thème choisi." },
+    { n: 15, label: "Palettes de couleurs", note: "L’encoche et la fenêtre suivent le thème choisi." },
     { n: 12, label: "Tuiles d’encoche", note: "Musique, concentration, prochain événement, presse-papiers et stats PC." },
   ],
 
@@ -163,7 +163,7 @@ export const FR_CONTENT: LocalizedPageContent = {
   pricingTitleAccent: "Plus",
   pricingTitleEnd: " quand vous voulez.",
   pricingIntro:
-    "Chaque offre exécute toute l’app sur votre PC. Pro et Ultra augmentent vos quotas cloud IA et voix quotidiens et ajoutent compagnons, palettes et scènes. Résiliable à tout moment.",
+    "Chaque offre exécute toute l’app sur votre PC. Pro et Ultra augmentent vos quotas cloud IA et voix quotidiens et ajoutent compagnons et scènes. Résiliable à tout moment.",
   pricingCardCopy: {
     mostPopular: "Le plus choisi",
     forever: "Offre gratuite",
@@ -172,9 +172,9 @@ export const FR_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "en Inde / mois",
     comparePlans: "Comparer les offres",
     planLines: {
-      free: ["30 messages IA · 15 voix par jour", "Bolt, Campfire Night et 3 palettes"],
+      free: ["30 messages IA · 15 voix par jour", "Bolt, Campfire Night et 15 palettes"],
       pro: ["250 messages IA · 100 voix par jour", "3 compagnons, 5 scènes, voix anglaise hébergée"],
-      ultra: ["800 messages IA · 350 voix par jour", "Les 6 compagnons, 12 scènes, 13 palettes"],
+      ultra: ["800 messages IA · 350 voix par jour", "Les 6 compagnons, 12 scènes, 15 palettes"],
     },
   },
 

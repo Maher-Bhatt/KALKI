@@ -5,6 +5,7 @@ import { marketplaceItemById } from "@/lib/marketplace";
 import {
   grantMarketplaceEntitlement,
   markMarketplaceWebhookSeen,
+  marketplaceEventCompleted,
   revokeMarketplaceByOrderOrPayment,
 } from "@/lib/marketplaceDb";
 
@@ -38,29 +39,30 @@ export async function POST(request: Request) {
   const refundEntity = event.payload?.refund?.entity;
   const orderId = orderEntity?.id || paymentEntity?.order_id || "";
 
-  if (eventId) {
-    const seen = await markMarketplaceWebhookSeen(eventId, eventName, orderId || undefined).catch(() => false);
-    if (seen) return Response.json({ ok: true, duplicate: true });
-  }
+  if (await marketplaceEventCompleted(eventId)) return Response.json({ok:true,duplicate:true});
+  const completed = async () => {
+    if (eventId) await markMarketplaceWebhookSeen(eventId, eventName, orderId || undefined);
+  };
 
   if (eventName === "order.paid" || eventName === "payment.captured") {
     const notes = orderEntity?.notes ?? paymentEntity?.notes ?? {};
     const userId = String(notes.kalki_user_id || "");
     const skuId = String(notes.kalki_sku_id || "").trim().toLowerCase();
     const item = marketplaceItemById(skuId);
-    if (!userId || !item) return Response.json({ ok: true, ignored: true });
+    if (!userId || !item || !orderId) return Response.json({ ok: true, ignored: true });
 
     await withBillingLock(userId, async () =>
       grantMarketplaceEntitlement({
         userId,
         skuId: item.id,
-        orderId: orderId || paymentEntity?.id || `wh_${Date.now()}`,
+        orderId,
         paymentId: paymentEntity?.id || "",
         provider: "razorpay",
         amount: ((orderEntity?.amount_paid || orderEntity?.amount || paymentEntity?.amount) ?? 0) / 100,
         currency: (orderEntity?.currency || paymentEntity?.currency || "INR").toUpperCase(),
       }),
     );
+    await completed();
     return Response.json({ ok: true, granted: item.id });
   }
 
@@ -71,6 +73,8 @@ export async function POST(request: Request) {
       orderId: paymentEntity?.order_id || undefined,
       paymentId: refundEntity?.payment_id || paymentEntity?.id || undefined,
     });
+    if (!res.userId) return Response.json({error:"Refund is awaiting order reconciliation."},{status:503});
+    await completed();
     return Response.json({ ok: true, revoked: res.revoked });
   }
 

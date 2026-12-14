@@ -1,4 +1,6 @@
 "use client";
+import { LiveShaderArt } from "./LiveShaderScenes";
+import { Garment, Portrait, looks } from "./Couture";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -39,16 +41,28 @@ declare global {
   }
 }
 
+const PAGE_SIZE = 12;
 const KIND_TABS: Array<{ id: "all" | MarketplaceKind; label: string }> = [
   { id: "all", label: "All Packs" },
-  { id: "theme", label: "Themes" },
+  { id: "theme", label: "Live Themes" },
   { id: "pet", label: "Desktop Pets" },
   { id: "outfit", label: "Outfits" },
   { id: "bundle", label: "Bundles" },
 ];
 
+const CATEGORY_TABS = [
+  { id: "all", label: "All Genres" },
+  { id: "free", label: "Starter Free" },
+  { id: "Pokemon-Style", label: "Pokémon-Style" },
+  { id: "Superhero HUD", label: "Superhero HUD" },
+  { id: "Gaming", label: "Gaming & Esports" },
+  { id: "Sci-Fi & Cyber", label: "Sci-Fi & Cyber" },
+  { id: "Anime & Nature", label: "Anime & Nature" },
+  { id: "Minimal Light", label: "Minimal Light" },
+] as const;
+
 const KIND_LABEL: Record<MarketplaceKind, string> = {
-  theme: "Theme Pack",
+  theme: "Live Theme Pack",
   pet: "Collectible Pet",
   outfit: "Outfit Kit",
   bundle: "Value Bundle",
@@ -71,37 +85,20 @@ function moneyLabel(amount: number, currency: "INR" | "USD"): string {
   return currency === "INR" ? `₹${Math.round(amount)}` : `$${amount.toFixed(2)}`;
 }
 
-function PackVisualPreview({ item }: { item: CatalogItem }) {
+function PackVisualPreview({ item }: { item: MarketplaceItem }) {
   if (item.kind === "theme" && item.themeTokens) {
     const t = item.themeTokens;
+    const live = item.liveSpec;
     return (
       <div
         className="relative flex h-36 w-full gap-2 overflow-hidden rounded-xl p-3"
-        style={{ background: t.base, border: `1px solid ${t.line}` }}
+        style={{ background: live ? `linear-gradient(135deg, ${live.bgTop} 0%, ${live.bgBottom} 100%)` : t.base, border: `1px solid ${t.line}` }}
       >
-        <div className="flex w-14 shrink-0 flex-col gap-1.5 rounded-lg p-2" style={{ background: t.raised, border: `1px solid ${t.line}` }}>
-          <span className="h-2 rounded-full" style={{ background: t.fil }} />
-          <span className="h-1.5 w-8 rounded-full opacity-40" style={{ background: t.text }} />
-          <span className="h-1.5 w-6 rounded-full opacity-25" style={{ background: t.text }} />
-          <span className="mt-auto h-1.5 w-7 rounded-full opacity-60" style={{ background: t.accent2 }} />
-        </div>
-        <div className="flex flex-1 flex-col gap-2">
-          <div className="flex items-center justify-between rounded-lg px-2.5 py-1.5" style={{ background: t.raised, border: `1px solid ${t.line}` }}>
-            <span className="h-2 w-20 rounded-full opacity-75" style={{ background: t.text }} />
-            <span className="size-2.5 rounded-full" style={{ background: t.accent2 }} />
-          </div>
-          <div className="flex flex-1 flex-col justify-between rounded-lg p-2.5" style={{ background: t.overlay, border: `1px solid ${t.line}` }}>
-            <div className="space-y-1.5">
-              <span className="block h-2 w-2/3 rounded-full opacity-65" style={{ background: t.text }} />
-              <span className="block h-1.5 w-1/2 rounded-full opacity-40" style={{ background: t.mut }} />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="rounded-md px-2 py-0.5 text-[9px] font-semibold" style={{ background: t.fil, color: t.onFil }}>
-                {item.themePolarity === "light" ? "Light Pack" : "Dark Pack"}
-              </span>
-              <span className="size-3 rounded-full" style={{ background: t.accent2 }} />
-            </div>
-          </div>
+        {live && <LiveShaderArt spec={live} mini className="absolute inset-0" />}
+        <div className="relative mt-auto w-28 rounded-xl p-3 shadow-lg" style={{background:t.glassBg,color:t.text}}>
+          <span className="rounded-md px-2 py-1 text-[10px] font-semibold" style={{background:t.fil,color:t.onFil}}>Focus</span>
+          <strong className="block text-xl tracking-tight">25:00</strong>
+          <div className="flex h-5 items-end gap-1">{[25,60,45,90,70,40,85].map((v,i)=><i key={i} className="flex-1 rounded-sm" style={{height:v+'%',background:i===3?t.fil:t.mut}}/>)}</div>
         </div>
       </div>
     );
@@ -109,43 +106,21 @@ function PackVisualPreview({ item }: { item: CatalogItem }) {
 
   if (item.kind === "pet" && item.petSpec) {
     const p = item.petSpec;
+    const look = looks[p.id];
+    if (!look) return null;
     return (
-      <div
-        className="relative flex h-36 w-full items-center justify-center overflow-hidden rounded-xl"
-        style={{ background: item.previewGradient }}
-      >
-        <div className="absolute inset-0 bg-black/20" />
-        <svg viewBox="0 0 120 120" className="relative z-10 h-28 w-28 drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)]" aria-hidden="true">
-          {p.earStyle === "shiba" && (
-            <>
-              <polygon points="28,44 38,16 52,36" fill={p.fur} stroke="#0e1017" strokeWidth="3.5" strokeLinejoin="round" />
-              <polygon points="92,44 82,16 68,36" fill={p.fur} stroke="#0e1017" strokeWidth="3.5" strokeLinejoin="round" />
-              <polygon points="33,39 39,23 47,36" fill={p.inner} />
-              <polygon points="87,39 81,23 73,36" fill={p.inner} />
-            </>
-          )}
-          {p.earStyle === "dragon" && (
-            <>
-              <path d="M36 36 L26 14 L46 28 Z" fill={p.crestColor || "#f59e0b"} stroke="#0e1017" strokeWidth="3" />
-              <path d="M84 36 L94 14 L74 28 Z" fill={p.crestColor || "#f59e0b"} stroke="#0e1017" strokeWidth="3" />
-            </>
-          )}
-          {p.earStyle === "leaf" && (
-            <path d="M60 28 Q58 10 74 12 Q72 26 60 28 Z" fill={p.crestColor || "#9ef8c8"} stroke="#0e1017" strokeWidth="3" />
-          )}
-          {p.earStyle === "visor" && (
-            <rect x="33" y="45" width="54" height="22" rx="9" fill="#0e1726" stroke={p.crestColor || "#62f3ff"} strokeWidth="2.5" />
-          )}
-          <rect x="26" y="28" width="68" height="58" rx="26" fill={p.fur} stroke="#0e1017" strokeWidth="4" />
-          <ellipse cx="60" cy="70" rx="20" ry="12" fill={p.belly} />
-          <circle cx="44" cy="54" r="5.2" fill={p.eye} />
-          <circle cx="76" cy="54" r="5.2" fill={p.eye} />
-          <path d="M52 68 Q60 74 68 68" stroke="#0e1017" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <circle cx="60" cy="18" r="5" fill={p.crestColor || p.inner} stroke="#0e1017" strokeWidth="2.5" />
+      <div className="relative flex h-48 items-center justify-center overflow-hidden rounded-xl"
+        style={{background: 'radial-gradient(ellipse at 45% 36%, '+look[3]+', #11101a)'}}>
+        <svg viewBox="0 0 200 200" className="h-full" aria-hidden="true">
+          <ellipse cx="100" cy="187" rx="42" ry="6" fill="#090713" opacity=".35"/>
+          {[88,112].map(x=><g key={x}><rect x={x-8} y="151" width="16" height="34" rx="6" fill={look[6]}/><rect x={x-12} y="175" width="24" height="12" rx="6" fill={look[4]} stroke="#18162c" strokeWidth="3"/></g>)}
+          <Garment look={look}/>
+          {[64,136].map(x=><g key={x} stroke="#18162c" strokeWidth="3"><rect x={x-8} y="118" width="16" height="32" rx="8" fill={look[3]}/><circle cx={x} cy="152" r="7" fill={look[5]}/></g>)}
+          <Portrait look={look} goggles={false}/>
+          {[83,117].map(x=><g key={x}><ellipse cx={x} cy="86" rx="6" ry="9" fill="#18162c"/><circle cx={x-1} cy="82" r="2" fill="white"/></g>)}
+          <path d="M94 100Q100 106 106 100" fill="none" stroke="#18162c" strokeWidth="3" strokeLinecap="round"/>
         </svg>
-        <span className="absolute bottom-2.5 right-3 z-10 rounded-full bg-black/55 px-2.5 py-0.5 font-mono text-[10px] text-white/90">
-          {p.name} Rig
-        </span>
+        <span className="absolute bottom-2 left-2 rounded-lg bg-black/70 px-2 py-1 text-xs text-white">{look[0]}</span>
       </div>
     );
   }
@@ -195,50 +170,62 @@ function PackVisualPreview({ item }: { item: CatalogItem }) {
   );
 }
 
-export function MarketplaceClient() {
+export function MarketplaceClient({ previews }: { previews: readonly MarketplaceItem[] }) {
   const [data, setData] = useState<CatalogResponse | null>(null);
   const [filter, setFilter] = useState<"all" | MarketplaceKind>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [pending,setPending] = useState<string[]>([]);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
+  const [unavailable,setUnavailable]=useState(false)
   const loadCatalog = useCallback(async () => {
     try {
-      const r = await fetch("/api/marketplace/catalog", { cache: "no-store" });
-      if (!r.ok) return;
-      const json = (await r.json()) as CatalogResponse;
-      setData(json);
+      const r=await fetch('/api/marketplace/catalog',{cache:'no-store',signal:AbortSignal.timeout(9000)})
+      if(!r.ok) throw new Error('Catalog unavailable')
+      const json=await r.json() as CatalogResponse
+      if (!Array.isArray(json?.items) || !json.items.length || !Array.isArray(json.ownedIds)
+        || json.items.some(i => !i?.id || !Array.isArray(i.tags) || typeof i.name !== "string"
+          || typeof i.subtitle !== "string" || !Number.isFinite(i.pricing?.finalAmount)
+          || !["INR", "USD"].includes(i.pricing.currency) || typeof i.owned !== "boolean")) {
+        throw new Error("Incomplete catalog");
+      }
+      setData(json)
+      setUnavailable(false)
+      return json
     } catch {
-      /* ignore transient fetch issues */
+      setUnavailable(true)
+      setData(null)
     }
-  }, []);
+  },[])
+  useEffect(()=>{
+    const sp=new URLSearchParams(window.location.search)
+    const kind=sp.get('kind')
+    const item=sp.get('item')?.trim()
+    void Promise.resolve().then(()=>{
+      if(item) setQuery(item)
+      if(kind==='theme'||kind==='pet'||kind==='outfit'||kind==='bundle')setFilter(kind)
+    }).then(loadCatalog)
+  },[loadCatalog])
 
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/marketplace/catalog", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json: CatalogResponse | null) => {
-        if (alive && json) setData(json);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const items = useMemo(() => {
-    const list = data?.items ?? [];
-    return list.filter((it) => {
+  const matches = useCallback((it: MarketplaceItem, free: boolean) => {
       if (filter !== "all" && it.kind !== filter) return false;
+      if (categoryFilter === "free" && !free) return false;
+      if (categoryFilter !== "all" && categoryFilter !== "free" && !it.tags.includes(categoryFilter)) return false;
       if (!query.trim()) return true;
       const q = query.trim().toLowerCase();
       return (
+        it.id.toLowerCase().includes(q) ||
         it.name.toLowerCase().includes(q) ||
         it.subtitle.toLowerCase().includes(q) ||
         it.tags.some((t) => t.toLowerCase().includes(q))
       );
-    });
-  }, [data, filter, query]);
+  }, [filter, categoryFilter, query]);
+
+  const items = useMemo(() => data?.items.filter(it => matches(it, it.pricing.isFree)) ?? [], [data, matches]);
+  const samples = data ? [] : previews.filter(it => matches(it, it.priceInr === 0));
 
   const startAcquire = async (item: CatalogItem) => {
     setNotice(null);
@@ -282,7 +269,7 @@ export function MarketplaceClient() {
       }
 
       await loadRazorpayCheckoutScript();
-      await new Promise<void>((resolve, reject) => {
+      const payment = await new Promise<RazorpayOrderResponse>((resolve, reject) => {
         const rz = new window.Razorpay!({
           key: json.keyId,
           order_id: json.orderId,
@@ -293,23 +280,26 @@ export function MarketplaceClient() {
           image: `${window.location.origin}/icon.png`,
           theme: { color: "#f0a24f", backdrop_color: "#0b0908" },
           modal: { ondismiss: () => reject(new Error("")), confirm_close: true },
-          handler: async (rzRes: RazorpayOrderResponse) => {
-            const vRes = await fetch("/api/marketplace/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ ...rzRes, itemId: item.id }),
-            });
-            const vJson = (await vRes.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-            if (!vRes.ok && vRes.status !== 202) {
-              reject(new Error(vJson.error || "Payment verification did not finish."));
-              return;
-            }
-            resolve();
-          },
+          handler: resolve,
         });
         rz.open();
       });
-
+      setPending(old=>Array.from(new Set([...old,item.id])));
+      setNotice({kind:'ok',text:'Checking your payment. Please don’t pay again.'});
+      for (const delay of [0,1200,3000]) {
+        if (delay) await new Promise(r=>setTimeout(r,delay));
+        const result = await fetch('/api/marketplace/verify',{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...payment,itemId:item.id}),signal:AbortSignal.timeout(10000)
+        }).catch(()=>null);
+        if (result && result.status!==202) break;
+      }
+      const confirmed=await loadCatalog();
+      if (!confirmed?.ownedIds.includes(item.id)) {
+        setNotice({kind:'err',text:'Payment pending. Refresh ownership before taking any further action.'});
+        return;
+      }
+      setPending(old=>old.filter(id=>id!==item.id));
       setNotice({
         kind: "ok",
         text: `Unlocked ${item.name}! Click "Install in KALKI" below or refresh KALKI on Windows.`,
@@ -325,42 +315,64 @@ export function MarketplaceClient() {
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 sm:px-6">
-        <div className="flex flex-wrap items-center gap-2">
-          {KIND_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilter(tab.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                filter === tab.id
-                  ? "bg-sun text-[#1a0f04] shadow-[0_0_20px_-6px_rgba(240,162,79,0.75)]"
-                  : "border border-white/[0.09] bg-white/[0.03] text-neutral-300 hover:border-white/20 hover:text-white"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {KIND_TABS.map((tab) => {
+              const count = tab.id === "all" ? (data?.items.length ?? 0) : (data?.items.filter((i) => i.kind === tab.id).length ?? 0);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => { setFilter(tab.id); setLimit(PAGE_SIZE); }}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                    filter === tab.id
+                      ? "bg-sun text-[#1a0f04] shadow-[0_0_20px_-6px_rgba(240,162,79,0.75)]"
+                      : "border border-white/[0.09] bg-white/[0.03] text-neutral-300 hover:border-white/20 hover:text-white"
+                  }`}
+                >
+                  {tab.label}{data ? ` (${count})` : ""}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setLimit(PAGE_SIZE); }}
+              placeholder="Search themes, pets, bundles..."
+              aria-label="Search marketplace items"
+              className="w-56 rounded-xl border border-white/[0.1] bg-black/30 px-3 py-1.5 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-sun/60 focus:outline-none"
+            />
+            {data && (
+              <span className="rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1 font-mono text-[11px] text-neutral-300">
+                {data.plan === "ultra"
+                  ? "Ultra · 35% off active"
+                  : data.plan === "pro"
+                    ? "Pro · 20% off active"
+                    : "Free plan · Pro 20% / Ultra 35% off"}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search themes, pets, bundles..."
-            aria-label="Search marketplace items"
-            className="w-56 rounded-xl border border-white/[0.1] bg-black/30 px-3 py-1.5 text-xs text-neutral-100 placeholder:text-neutral-500 focus:border-sun/60 focus:outline-none"
-          />
-          {data && (
-            <span className="rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1 font-mono text-[11px] text-neutral-300">
-              {data.plan === "ultra"
-                ? "Ultra · 35% off active"
-                : data.plan === "pro"
-                  ? "Pro · 20% off active"
-                  : "Free plan · Pro 20% / Ultra 35% off"}
-            </span>
-          )}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
+          {CATEGORY_TABS.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => { setCategoryFilter(cat.id); setLimit(PAGE_SIZE); }}
+              className={`rounded-lg px-2.5 py-1 text-[11px] transition ${
+                categoryFilter === cat.id
+                  ? "bg-white/[0.14] font-semibold text-white"
+                  : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -377,30 +389,44 @@ export function MarketplaceClient() {
         </div>
       )}
 
-      {!data ? (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-80 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.02]" />
-          ))}
+      {unavailable && (
+        <div role="status" className="rounded-xl border border-white/15 p-6">
+          <p>We couldn’t load prices or ownership. Your installed themes are still available in KALKI.</p>
+          <button type="button" className="mt-4 rounded-lg bg-sun px-4 py-2 font-semibold text-black" onClick={()=>void loadCatalog()}>Retry catalog</button>
         </div>
+      )}
+      {!data ? (
+        <>
+          {!unavailable && <p role="status" className="text-sm text-neutral-300">Previewing packs while prices and ownership load…</p>}
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {samples.slice(0, limit).map(item => (
+              <figure key={item.id} className="kl-market-card min-w-0 rounded-xl border border-white/10 p-3">
+                <PackVisualPreview item={item} />
+                <figcaption className="mt-3 text-sm">{item.name}</figcaption>
+              </figure>
+            ))}
+          </div>
+          {!samples.length && <p>No previews match your filters.</p>}
+        </>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-10 text-center text-sm text-neutral-400">
           No marketplace packs matched your search filter.
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => {
+          {items.slice(0, limit).map((item) => {
             const busy = busyId === item.id;
             const free = item.pricing.isFree;
+            const outfit = item.petSpec ? looks[item.petSpec.id] : undefined;
             return (
               <article
                 key={item.id}
-                className="group flex flex-col justify-between rounded-2xl border border-white/[0.09] bg-[#13100e]/90 p-4 transition hover:border-sun/35"
+                className="kl-market-card group flex flex-col justify-between rounded-2xl border border-white/[0.09] bg-[#13100e]/90 p-4 transition hover:border-sun/35"
               >
                 <div>
                   <PackVisualPreview item={item} />
 
-                  <div className="mt-4 flex items-center justify-between gap-2">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-sun-soft">
                       {KIND_LABEL[item.kind]}
                     </span>
@@ -419,12 +445,12 @@ export function MarketplaceClient() {
                   </div>
 
                   <h3 className="mt-2 text-lg font-semibold text-white">{item.name}</h3>
-                  <p className="text-xs text-neutral-400">{item.subtitle}</p>
-                  <p className="mt-2 text-xs leading-relaxed text-neutral-300/90">{item.description}</p>
+                  <p className="text-xs text-neutral-400">{outfit ? outfit[0] : item.subtitle}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-neutral-300/90">{outfit ? 'A '+outfit[1]+' look with '+({cap:'a fitted cap',beanie:'a knit beanie',bow:'a statement bow',bucket:'a bucket hat',phones:'over-ear headphones',halo:'a floating halo',visor:'a mirrored visor',beret:'a tilted beret'}[outfit[2]])+' and matching sneakers.' : item.description}</p>
                 </div>
 
                 <div className="mt-5 border-t border-white/[0.08] pt-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="flex items-baseline gap-2">
                         <span className="text-lg font-semibold text-white">
@@ -446,7 +472,7 @@ export function MarketplaceClient() {
                     </div>
 
                     {item.owned || free ? (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {!item.owned && data.signedIn && (
                           <button
                             type="button"
@@ -467,19 +493,24 @@ export function MarketplaceClient() {
                           href={item.downloadUrl}
                           download
                           className="rounded-xl border border-white/[0.12] px-2.5 py-1.5 text-xs text-neutral-300 hover:border-white/25 hover:text-white"
-                          title="Download signed JSON pack"
+                          title="Download JSON pack"
                         >
                           JSON
                         </a>
                       </div>
+                    ) : pending.includes(item.id) ? (
+                      <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={async()=>{
+                        const updated=await loadCatalog();
+                        if(updated?.ownedIds.includes(item.id)) setNotice({kind:'ok',text:'Purchase confirmed.'});
+                      }}>Refresh ownership</button>
                     ) : (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={Boolean(busyId) || !data.paymentsConfigured}
                         onClick={() => void startAcquire(item)}
                         className="kl-press rounded-xl bg-sun px-4 py-2 text-xs font-semibold text-[#1a0f04] shadow-[0_4px_16px_-6px_rgba(240,162,79,0.65)] hover:bg-sun-soft disabled:opacity-50"
                       >
-                        {busy ? "Opening..." : `Unlock · ${moneyLabel(item.pricing.finalAmount, item.pricing.currency)}`}
+                        {!data.paymentsConfigured ? "Checkout unavailable" : busy ? "Opening..." : `Unlock · ${moneyLabel(item.pricing.finalAmount, item.pricing.currency)}`}
                       </button>
                     )}
                   </div>
@@ -488,6 +519,13 @@ export function MarketplaceClient() {
             );
           })}
         </div>
+      )}
+
+      {(data ? items : samples).length > limit && (
+        <button type="button" className="mx-auto block rounded-xl border border-white/20 px-6 py-3 text-sm hover:bg-white/10"
+          onClick={() => setLimit(count => count + PAGE_SIZE)}>
+          Show more packs ({limit} of {(data ? items : samples).length})
+        </button>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 text-xs text-neutral-400">

@@ -63,7 +63,6 @@ function MiniWindowCard({ theme }: { theme: WebThemeItem }) {
 }
 
 export function ThemesGallery({ userPlan = "free", signedIn = false }: { userPlan?: SitePlan; signedIn?: boolean }) {
-  const [tierFilter, setTierFilter] = useState<"all" | SitePlan>("all");
   const [polarityFilter, setPolarityFilter] = useState<"all" | "dark" | "light">("all");
   const [activePlan, setActivePlan] = useState<SitePlan>(userPlan);
   const [isSignedIn, setIsSignedIn] = useState<boolean>(signedIn);
@@ -84,7 +83,6 @@ export function ThemesGallery({ userPlan = "free", signedIn = false }: { userPla
   }, []);
 
   const items = WEB_THEMES.filter((t) => {
-    if (tierFilter !== "all" && t.tier !== tierFilter) return false;
     if (polarityFilter !== "all" && t.polarity !== polarityFilter) return false;
     return true;
   });
@@ -92,28 +90,7 @@ export function ThemesGallery({ userPlan = "free", signedIn = false }: { userPla
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {([
-            ["all", "All Tiers (15)"],
-            ["free", "Free (5)"],
-            ["pro", "Pro (5)"],
-            ["ultra", "Ultra (5)"],
-          ] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTierFilter(key)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                tierFilter === key
-                  ? "bg-amber-400 text-neutral-950"
-                  : "border border-white/10 bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
+        <span className="text-sm text-neutral-300">All {WEB_THEMES.length} palettes included</span>
         <div className="flex items-center gap-1.5">
           {(["all", "dark", "light"] as const).map((pol) => (
             <button

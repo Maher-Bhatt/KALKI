@@ -135,8 +135,8 @@ export const PETS: readonly { id: string; name: string; plan: SitePlan; pose: st
 
 /** What each plan unlocks in the app's look and company (`desktop/src/shared/theme.ts`, `pets.ts`). */
 export const PLAN_LOOKS: Record<SitePlan, { palettes: number; scenes: number; pets: number }> = {
-  free: { palettes: 5, scenes: 1, pets: 1 },
-  pro: { palettes: 10, scenes: 5, pets: 3 },
+  free: { palettes: 15, scenes: 1, pets: 1 },
+  pro: { palettes: 15, scenes: 5, pets: 3 },
   ultra: { palettes: 15, scenes: 12, pets: 6 },
 };
 

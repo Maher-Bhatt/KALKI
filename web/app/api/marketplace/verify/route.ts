@@ -32,8 +32,8 @@ export async function POST(request: Request) {
   try {
     const order = await fetchRazorpayOrder(cfg, orderId);
     const notesUserId = String(order.notes?.kalki_user_id || "");
-    const notesSkuId = String(order.notes?.kalki_sku_id || requestedSku || "").trim().toLowerCase();
-    if (notesUserId && notesUserId !== userId) {
+    const notesSkuId = String(order.notes?.kalki_sku_id || "").trim().toLowerCase();
+    if (notesUserId !== userId || order.id !== orderId || notesSkuId !== requestedSku) {
       return Response.json({ error: "Order belongs to another account." }, { status: 403 });
     }
     if (order.status !== "paid") {
@@ -63,6 +63,6 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("[marketplace] verify failed:", (err as Error).message);
-    return Response.json({ error: "Payment verified pending sync. Refresh shortly." }, { status: 202 });
+    return Response.json({ error: "Verification pending. Check your library shortly." }, { status: 202 });
   }
 }

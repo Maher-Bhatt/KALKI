@@ -158,7 +158,6 @@ def test_groq_tts_error_falls_back_to_local_tts():
          mock.patch.object(server.config, "GROQ_API_KEY", ""), \
          mock.patch.object(server.cloud_ai, "configured", return_value=True), \
          mock.patch.object(server.cloud_ai, "speak_bytes", side_effect=RuntimeError("429 rate limited")), \
-         mock.patch.object(tts_service, "edge_tts", None), \
          mock.patch.object(server, "_fallback_voice_allowed", return_value=True), \
          mock.patch.object(server, "_build_local_tts", return_value=(b"RIFFlocal", "audio/wav", "piper")) as local_tts:
         audio, mime, prov = server._build_tts_bytes("Hello there")
