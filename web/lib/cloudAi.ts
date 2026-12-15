@@ -69,7 +69,7 @@ function markFailure(provider: string, model: string, key: string, status: numbe
   }
 }
 
-// Numbered variables are ordered replacements for a failed credential.
+// Comma/newline-separated or numbered variables are ordered replacements for a failed credential.
 // Never fan out requests across keys or use a different key to retry a 429.
 function providerKeys(provider: Provider): string[] {
   const prefix = provider.toUpperCase();
@@ -82,10 +82,14 @@ function providerKeys(provider: Provider): string[] {
   }
   const keys = new Set<string>();
   for (const name of names) {
-    const value = process.env[name]?.trim();
-    if (!value || /[,;\s]|^(PASTE_|YOUR_)/i.test(value)) continue;
+    const raw = process.env[name]?.trim();
+    if (!raw) continue;
     if (name.endsWith("_FALLBACK") && !keys.size) continue;
-    keys.add(value);
+    for (const part of raw.split(/[,;\r\n]+/)) {
+      const value = part.trim().replace(/^["']|["']$/g, "");
+      if (!value || /\s|^(PASTE_|YOUR_)/i.test(value)) continue;
+      keys.add(value);
+    }
   }
   return [...keys];
 }
