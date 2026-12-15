@@ -349,3 +349,19 @@ test("numbered standby retries once on a server error and skips duplicate values
   await startCloudChatStream([...shortTurn], {});
   assert.deepEqual(sent, ["Bearer fixture-main","Bearer fixture-alt"]);
 });
+
+test("comma-separated keys in GROQ_API_KEY and GEMINI_API_KEY work as ordered standby credentials", async (t) => {
+  process.env.GROQ_API_KEY = "gsk_1, gsk_2, gsk_3, gsk_4, gsk_5";
+  process.env.GEMINI_API_KEY = "aiza_1,aiza_2,aiza_3,aiza_4";
+  assert.equal(cloudAiConfigured(), true);
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const auth = new Headers(init.headers).get("authorization")!;
+    sent.push(auth);
+    return auth === "Bearer gsk_2" ? textStream() : new Response(null, { status: 503 });
+  });
+  const started = await startCloudChatStream([...shortTurn], {});
+  assert.ok(started);
+  assert.match(await new Response(started.stream).text(), /"token":"4"/);
+  assert.deepEqual(sent, ["Bearer gsk_1", "Bearer gsk_2"]);
+});
