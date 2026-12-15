@@ -8,7 +8,7 @@
 | Area | Current Status | Code / Test Reality (13 Dec 2026) | Key Gap / Risk | 90-Day Scope Decision |
 |---|---|---|---|---|
 | Appearance and companions | Local build verified | 15 free palettes, 71 live themes, 26 store companions with individual gestures, Bolt preserved. [Release checklist](../KALKI-Release-Check.md) | Windows notch, reduced motion and GPU checks pending | KEEP_OPT_IN |
-| Website and admin | Production build and tests passed locally | Bundled previews, private admin responses configured, provider status checks, masked overview and CSV handling | Validate connected identity, provider failures, effective headers and checkout on staging | FIX_P0 |
+| Website and admin | Production build and tests passed locally | Seven pixel homepages, local playback and notch checks, private admin responses configured, provider status checks, masked overview and CSV handling | Validate connected identity, provider failures, effective headers and checkout on staging | FIX_P0 |
 | Marketplace payment and pack trust | Local checks only | Ownership confirmation, ledger matching and bundled art | Live ledger, payment sandbox and refund ordering pending | FIX_P0 |
 | Speech and diagnostics | Python suite passed with one skip | Piper default, local Windows fallback, WMI degradation and escaped restore paths | Clean Windows profile validation pending | KEEP_CORE |
 | **Offline PC Voice Commands** | `READY` | `commands_*.py`, `power.py`, `media_mod.py`, `timers.py`, `command_normalize.py`; works signed out (`P2-01`); `tests/test_command_harness_1000.py` passes **1000/1000** (`700 EN + 300 HI/Hinglish`) | Physical Windows accent/headset live QA pending | **`KEEP_CORE` (Verified):** Unlock signed-out use; `100%` on 1,000-phrasing gate |

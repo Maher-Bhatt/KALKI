@@ -1,80 +1,39 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { SITE } from "@/lib/site";
+import { horizon } from "@/lib/i18n/horizon";
 
-export const alt = "KALKI — AI desktop assistant for Windows 10 and 11";
+export const alt = "KALKI — Voice assistant for Windows 10 and 11";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-/** Default OpenGraph / Twitter preview image rendered without external network fonts. */
-export default function OpenGraphImage() {
+async function plate(name: string) {
+  const bytes = await readFile(join(process.cwd(), "public", "art", name));
+  return "data:image/png;base64," + bytes.toString("base64");
+}
+
+/** Render locally at build time so shared links use the same sunset and product promise. */
+export default async function OpenGraphImage() {
+  const [sky, pines, bolt] = await Promise.all([plate("afterglow.png"), plate("lookout.png"), plate("pets/bolt-wave.png")]);
+  const copy = horizon.en;
   return new ImageResponse(
-    (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "56px 64px",
-          background: "#101415",
-          color: "#f8efe2",
-          fontFamily: "sans-serif",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
-            <div
-              style={{
-                width: "52px",
-                height: "52px",
-                borderRadius: "14px",
-                background: "#16120f",
-                border: "1px solid rgba(240,162,79,0.45)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "28px",
-                fontWeight: 800,
-                color: "#ffae7d",
-              }}
-            >
-              K
-            </div>
-            <span style={{ fontSize: "24px", fontWeight: 700, letterSpacing: "0.22em", color: "#ffffff" }}>KALKI</span>
-          </div>
-          <div
-            style={{
-              display: "flex",
-              padding: "8px 18px",
-              borderRadius: "999px",
-              border: "1px solid rgba(240,162,79,0.4)",
-              background: "rgba(240,162,79,0.12)",
-              color: "#f8c78a",
-              fontSize: "18px",
-              fontWeight: 600,
-            }}
-          >
-            {`v${SITE.version} · Windows 10 & 11`}
-          </div>
+    <div style={{ display:"flex", width:"100%", height:"100%", background:"#090e1d", color:"#fffaf1", fontFamily:"sans-serif" }}>
+      {/* ImageResponse uses Satori, which requires plain image elements. */}
+      {/* eslint-disable @next/next/no-img-element */}
+      <img src={sky} alt="" width={1200} height={638} style={{position:"absolute",top:0,left:0}}/>
+      <img src={pines} alt="" width={1200} height={638} style={{position:"absolute",top:0,left:0}}/>
+      <img src={bolt} alt="" width={285} height={285} style={{position:"absolute",top:231,left:809}}/>
+      {/* eslint-enable @next/next/no-img-element */}
+      <div style={{ display:"flex", flexDirection:"column", width:"100%", justifyContent:"space-between", padding:"60px 64px", backgroundImage:"linear-gradient(90deg, #090e1d 0%, rgba(9,14,29,.96) 30%, rgba(9,14,29,0) 66%)" }}>
+        <div style={{display:"flex",fontSize:28,fontWeight:700,letterSpacing:6}}>KALKI</div>
+        <div style={{display:"flex",flexDirection:"column",fontSize:76,fontWeight:700,lineHeight:1.1,letterSpacing:-3}}>
+          <span>{copy.first}</span><div style={{display:"flex"}}>{copy.second}<span style={{color:"#ffa15c",marginLeft:16}}>{copy.accent}</span></div>
+          <span style={{fontSize:29,marginTop:30,letterSpacing:0,color:"#d7dff2"}}>{copy.label}</span>
         </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "960px" }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", fontSize: "66px", fontWeight: 800, lineHeight: 1.04, letterSpacing: "-0.03em", color: "#ffffff" }}>
-            <span>Your Windows</span>
-            <span style={{ color: "#ffae7d" }}>sidekick.</span>
-          </div>
-          <div style={{ display: "flex", fontSize: "26px", lineHeight: 1.4, color: "#b8aea2" }}>
-            {"Control music, start a focus timer or open an app by voice. Try the notch, live themes and companions on Windows 10 and 11."}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: "24px", fontSize: "20px", color: "#a39a8f" }}>
-          <span>getkalki.xyz · Free to download · No API keys needed</span>
-          <span style={{ color: "#ffae7d", fontWeight: 600 }}>Microsoft Store &amp; Installer</span>
-        </div>
+        <span style={{fontSize:24,color:"#ffb577"}}>getkalki.xyz · Windows 10 &amp; 11 · v{SITE.version}</span>
       </div>
-    ),
-    { ...size }
+    </div>,
+    size,
   );
 }

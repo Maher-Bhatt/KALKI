@@ -176,6 +176,9 @@ test("each storefront has a localized home, matching switcher, and alternate URL
     assert.equal(pageLocale(homePath(code)), code);
     assert.equal(pageLocale(marketPath(code)), code);
     assert.equal(MARKET_ALTERNATES[code], marketPath(code));
+    assert.deepEqual(Object.keys(horizon[code]), Object.keys(horizon.en));
+    assert.ok(Object.values(horizon[code]).every(value => value.trim()));
+    assert.notEqual(horizon[code].pause, horizon[code].play);
     assert.deepEqual(Object.keys(studio[code]), Object.keys(studio.en));
     assert.ok(Object.values(studio[code]).every(s => s.trim().length > 0));
     assert.equal(studio[code].genres.split(",").length, 6);
@@ -188,6 +191,7 @@ test("sign-in targets preserve catalog selections and exclude unrelated paramete
   assert.equal(marketDestination("en", new URLSearchParams()), "/marketplace");
 });
 
+import { horizon } from "../lib/i18n/horizon.ts";
 import { sections } from "../lib/i18n/sections.ts";
 import { marketplaceDescription } from "../lib/i18n/marketplace.ts";
 import { MARKETPLACE_CATALOG } from "../lib/marketplace.ts";

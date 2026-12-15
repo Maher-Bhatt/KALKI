@@ -120,6 +120,8 @@ Before changing code, resolve the two biggest unknowns left open by the audit:
 | **P2-08** | **Reposition Homepage (`getkalki.xyz`):** Update H1 to *"Talk to your PC. It actually listens."*, add "Offline vs Cloud" table, Store-first CTA, hide Ultra, frame Pets/Scenes as optional | P1 | L | `web/app/page.tsx`, `web/app/pricing/page.tsx`, `web/lib/billing/core.ts` | Live site passes 5-second clarity test |
 | **P2-09** | **Capture Real Proof Media:** Record 1× 30-second hero demo + 3× 10-second unedited command clips (English, Hinglish, Music/Notch) + 5 Store screenshots | P1 | M | `web/public/reel/`, `microsoft_store/` | Real clips embedded on homepage & ready for Store |
 
+**P2-08 implementation update · 15 Dec 2026.** The seven homepages now lead with the Windows voice job, a Store button, a replayable app recording, and an offline/cloud comparison. The homepage highlights Free and Pro and links to full pricing. Verify the five-second comprehension test after deployment. P2-09 still needs new captures.
+
 **Phase 2 Exit Gate:** Signed-out first command < 60s · zero legal/scanner exposure · dynamic port + Neon replay guard live · job-first site deployed.
 
 ---

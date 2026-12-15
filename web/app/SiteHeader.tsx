@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { CHROME_COPY } from "@/lib/i18n/chrome";
 import { homePath, marketPath, pageLocale, sitePath } from "@/lib/studioRoutes";
 import { studio } from "@/lib/i18n/studio";
+import { PixelType } from "./PixelType";
 import { Logo } from "./Logo";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
@@ -40,7 +41,7 @@ export function SiteHeader() {
   }
   return <header className="dk-header" lang={locale}>
     <div className="dk-width">
-      <Link href={home} className="dk-brand"><Logo className="size-8"/>KALKI</Link>
+      <Link href={home} className="dk-brand"><Logo className="size-8"/><PixelType text="KALKI"/></Link>
       <nav className="dk-wide" aria-label="KALKI">{links.map(([href,label]) => navigation(href,label))}</nav>
       <div className="dk-user">
         <LanguageSwitcher/>
