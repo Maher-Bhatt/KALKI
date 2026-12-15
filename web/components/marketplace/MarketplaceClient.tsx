@@ -9,6 +9,7 @@ import type { ChromeCopy } from "@/lib/i18n/types";
 import type { StudioCopy } from "@/lib/i18n/studio";
 import type { SiteLocale } from "@/lib/localeDetect";
 import { marketDestination } from "@/lib/studioRoutes";
+import { marketplaceDescription, styles } from "@/lib/i18n/marketplace";
 import type { MarketplaceItem, MarketplaceKind } from "@/lib/marketplace";
 
 interface CatalogItem extends MarketplaceItem {
@@ -48,7 +49,6 @@ declare global {
 
 const PAGE_SIZE = 12;
 const kinds = ["all", "theme", "pet", "outfit", "bundle"] as const;
-const styles = ["Pokemon-Style", "Superhero HUD", "Gaming", "Sci-Fi & Cyber", "Anime & Nature", "Minimal Light"];
 
 function loadRazorpayCheckoutScript(): Promise<void> {
   if (typeof window !== "undefined" && window.Razorpay) return Promise.resolve();
@@ -234,10 +234,11 @@ function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { rea
         it.id.toLowerCase().includes(q) ||
         it.name.toLowerCase().includes(q) ||
         it.subtitle.toLowerCase().includes(q) ||
+        marketplaceDescription(it, locale, t.genres).toLowerCase().includes(q) ||
         it.tags.some(tag => tag.toLowerCase().includes(q)) ||
         styles.some((genre, i) => it.tags.includes(genre) && t.genres.split(",")[i]?.toLowerCase().includes(q))
       );
-  }, [filter, freeOnly, style, query, t.genres]);
+  }, [filter, freeOnly, style, query, t.genres, locale]);
 
   const items = useMemo(() => data?.items.filter(it => (!library || it.owned) && matches(it, it.pricing.isFree)) ?? [], [data, matches, library]);
   const samples = data || library ? [] : previews.filter(it => matches(it, it.priceInr === 0));
@@ -417,7 +418,7 @@ function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { rea
               {offer?.owned && <span>✓ {t.owned}</span>}
             </div>
             <h2>{item.name}</h2>
-            {locale === "en" && <p>{item.subtitle}</p>}
+            <p>{marketplaceDescription(item, locale, t.genres)}</p>
             {offer && <div className="mk-purchase">
               {!offer.owned && <div className="mk-price">
                 <b>{free ? t.free : price}</b>

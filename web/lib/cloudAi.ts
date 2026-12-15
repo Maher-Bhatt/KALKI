@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
 import { getModelConfig, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
 
@@ -30,16 +31,21 @@ const LONG_CONTEXT_CHARS = 12_000;
 const badUntil = new Map<string, number>();
 
 function keyId(provider: string, key: string): string {
-  return `${provider}:key:${key.slice(-8)}`;
+  return provider + ":key:" + createHash("sha256").update(key).digest("hex");
 }
 
 function slotId(provider: string, model: string, key: string): string {
-  return `${provider}:${model}:${key.slice(-8)}`;
+  return keyId(provider, key) + ":" + model;
+}
+
+function rateId(provider: string, model: string): string {
+  // Scope the wait to the configured provider/model, independent of which standby failed.
+  return keyId(provider, providerKeys(provider as Provider)[0] ?? "") + ":rate:" + model;
 }
 
 function isCooling(provider: string, model: string, key: string): boolean {
   const now = Date.now();
-  return (badUntil.get(keyId(provider, key)) ?? 0) > now || (badUntil.get(slotId(provider, model, key)) ?? 0) > now;
+  return (badUntil.get(rateId(provider, model)) ?? 0) > now || (badUntil.get(keyId(provider, key)) ?? 0) > now || (badUntil.get(slotId(provider, model, key)) ?? 0) > now;
 }
 
 function markFailure(provider: string, model: string, key: string, status: number, retryAfterHdr: string | null): void {
@@ -52,22 +58,40 @@ function markFailure(provider: string, model: string, key: string, status: numbe
     badUntil.set(slotId(provider, model, key), now + 15 * 60_000);
     return;
   }
-  if (status === 400) {
-    // Model rejected schema/tools (e.g., 8B tool_use_failed); cool down this model slot briefly so failover picks the next one cleanly.
-    badUntil.set(slotId(provider, model, key), now + 60_000);
-    return;
-  }
+  // A malformed or oversized turn says nothing about the next user's request.
   if (status === 429 || status >= 500) {
-    const retrySec = Number(retryAfterHdr);
-    const ms = Number.isFinite(retrySec) && retrySec > 0 ? Math.min(120_000, retrySec * 1000) : status === 429 ? 45_000 : 12_000;
-    badUntil.set(slotId(provider, model, key), now + ms);
+    const seconds = Number(retryAfterHdr);
+    const delay = seconds > 0 && Number.isFinite(seconds)
+      ? seconds * 1000 : Date.parse(retryAfterHdr || "") - now;
+    const wait = delay > 0 ? delay : status === 429 ? 45_000 : 12_000;
+    const id = status === 429 ? rateId(provider, model) : slotId(provider, model, key);
+    badUntil.set(id, Math.max(badUntil.get(id) ?? 0, now + wait));
   }
 }
 
-function providerKey(provider: Provider, fallback = false): string | undefined {
-  const name = `${provider.toUpperCase()}_API_KEY${fallback ? "_FALLBACK" : ""}`;
-  const value = process.env[name]?.trim();
-  if (value && !/[,;\s]|^(PASTE_|YOUR_)/i.test(value)) return value;
+// Numbered variables are ordered replacements for a failed credential.
+// Never fan out requests across keys or use a different key to retry a 429.
+function providerKeys(provider: Provider): string[] {
+  const prefix = provider.toUpperCase();
+  const base = prefix + "_API_KEY";
+  const names = [base, base + "_FALLBACK"];
+  const slots = provider === "groq" ? 5 : provider === "gemini" ? 4 : 0;
+  for (let i = 1; i <= slots; i++) {
+    names.push(base + "_" + i, base + i, prefix + "_API_" + i + "_KEY", prefix + "_KEY_" + i, prefix + "_KEY" + i,
+      prefix + "_API_" + i + "KEY", prefix + "_" + i + "KEY", prefix + "_" + i + "_KEY");
+  }
+  const keys = new Set<string>();
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (!value || /[,;\s]|^(PASTE_|YOUR_)/i.test(value)) continue;
+    if (name.endsWith("_FALLBACK") && !keys.size) continue;
+    keys.add(value);
+  }
+  return [...keys];
+}
+
+function providerKey(provider: Provider): string | undefined {
+  return providerKeys(provider)[0];
 }
 
 export function groqConfigured(): boolean {
@@ -86,8 +110,8 @@ export function cloudAiConfigured(): boolean {
 
 function availableCandidates(routes: Route[]): Candidate[] {
   return routes.flatMap((route) => {
-    const key = providerKey(route.provider);
-    return key && !isCooling(route.provider, route.model, key) ? [{ ...route, key }] : [];
+    const key = providerKeys(route.provider).find(k => !isCooling(route.provider, route.model, k));
+    return key ? [{ ...route, key }] : [];
   });
 }
 
@@ -111,17 +135,18 @@ async function requestProvider(
   const primary = await request(key);
   if (primary.ok) return { response: primary, key };
 
-  const fallback = primary.status >= 500 ? providerKey(provider, true) : undefined;
-  if (!fallback || fallback === key || isCooling(provider, model, fallback)) {
+  const fallback = primary.status >= 500
+    ? providerKeys(provider).find(k => k !== key && !isCooling(provider, model, k)) : undefined;
+  if (!fallback) {
     markFailure(provider, model, key, primary.status, primary.headers.get("retry-after"));
     await primary.body?.cancel().catch(() => {});
     return { response: primary, key };
   }
 
   await primary.body?.cancel().catch(() => {});
+  markFailure(provider, model, key, primary.status, primary.headers.get("retry-after"));
   const response = await request(fallback);
   if (!response.ok) {
-    markFailure(provider, model, key, primary.status, primary.headers.get("retry-after"));
     markFailure(provider, model, fallback, response.status, response.headers.get("retry-after"));
     await response.body?.cancel().catch(() => {});
   }

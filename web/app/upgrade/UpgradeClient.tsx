@@ -3,6 +3,9 @@
 import { SignInButton, useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { LocaleCode, LocalizedPageContent } from "@/lib/i18n/types";
+import type { sections } from "@/lib/i18n/sections";
+import type { StudioCopy } from "@/lib/i18n/studio";
 import { sendFunnelEvent } from "@/app/FunnelBeacon";
 import { DEFAULT_LIMITS, PLAN_COPY, PRICES } from "@/lib/billing/core";
 
@@ -109,8 +112,19 @@ const DEFAULT_STATUS: Status = {
 };
 
 /** `defaultPeriod` picks the first billing period shown. `extras` adds the daily-limits table and the billing FAQ (for /upgrade; /pricing has its own). */
-export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { extras?: boolean; defaultPeriod?: Period } = {}) {
+interface TranslatedPlans {
+  locale: LocaleCode;
+  words: typeof sections[LocaleCode];
+  studio: StudioCopy;
+  prices: LocalizedPageContent["pricingCardCopy"];
+  signIn: string;
+}
+
+export function UpgradeClient({ extras = true, defaultPeriod = "yearly", translated }: {
+  extras?: boolean; defaultPeriod?: Period; translated?: TranslatedPlans;
+} = {}) {
   const { user } = useUser();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [liveStatus, setLiveStatus] = useState<Status | null>(null);
   const [period, setPeriod] = useState<Period>(defaultPeriod);
   const [busy, setBusy] = useState<Paid | "cancel" | null>(null);
@@ -125,8 +139,8 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
     let alive = true;
     fetch("/api/billing/status", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (alive && d) setLiveStatus(d); })
-      .catch(() => undefined);
+      .then((d) => { if (!alive) return; if (d) setLiveStatus(d); else setLoadFailed(true); })
+      .catch(() => { if (alive) setLoadFailed(true); });
     return () => { alive = false; };
   }, []);
 
@@ -192,6 +206,64 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
   const open = status.open.includes(currency);
   const locked = current !== "free" && b?.status !== "cancelled";
   const yearlySave = Math.round((1 - status.prices[currency].pro.yearly / (status.prices[currency].pro.monthly * 12)) * 100);
+
+  // All locales use the same server prices, account status and verified payment handler.
+  if (translated) {
+    const { locale, studio: t, words: w, prices, signIn } = translated;
+    const plans = ["free", "pro", "ultra"] as const;
+    const returnTo = "/" + locale + "/pricing";
+    const format = (amount: number) => new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount);
+    if (done) return <section className="plan-confirm" role="status">
+      <h2>{NAMES[done.plan]} · {done.pending ? w.paymentPending : w.current}</h2>
+      <div className="dk-actions">
+        <Link href="/account/billing" className="dk-primary">{t.billing} →</Link>
+        <button type="button" className="dk-try" onClick={()=>setDone(null)}>{w.back}</button>
+      </div>
+    </section>;
+    return <section className="local-plans">
+      <div className="plan-notes"><p>{w.trial}</p><p>{w.founder}</p></div>
+      <div role="group" aria-label={t.billing} className="plan-toggle">
+        {(["monthly","yearly"] as const).map(p => <button key={p} type="button" aria-pressed={period===p}
+          disabled={busy!==null} onClick={()=>setPeriod(p)}>{p==="monthly" ? w.monthly : w.annual}</button>)}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {loadFailed && <button className="dk-try" type="button" onClick={()=>window.location.reload()}>{w.retry}</button>}
+      {status.test && open && <p role="status">Razorpay · {w.testMode}</p>}
+      <div className="plan-grid">
+        {plans.map(plan=>{
+          const price = plan==="free" ? 0 : status.prices[currency][plan][period];
+          const active = status.signedIn && !onTrial && plan===current;
+          return <section className="kl-card" key={plan}>
+            <h2>{NAMES[plan]}</h2>
+            <strong>{format(price)}</strong>
+            <p>{plan==="free" ? prices.forever : period==="monthly" ? w.monthly : w.perYear}</p>
+            <ul>{prices.planLines[plan].map(line=><li key={line}>{line}</li>)}</ul>
+            {active || (locked && RANK[plan] < RANK[current]) ?
+              <Link href="/account/billing" className="outline-link">{active ? w.current : w.included} ↗</Link>
+            : plan==="free" ? <Link href={"/"+locale+"/download"} className="outline-link">{t.get}</Link>
+            : !ready ? <button disabled className="dk-primary">{loadFailed?t.checkout:"…"}</button>
+            : !status.signedIn ? <SignInButton forceRedirectUrl={returnTo} signUpForceRedirectUrl={returnTo}>
+                <button type="button" className="dk-primary">{signIn} · {NAMES[plan]}</button>
+              </SignInButton>
+            : locked ? <Link href="/account/billing" className="outline-link">{t.billing} ↗</Link>
+            : <button type="button" className="dk-primary" disabled={!open || busy!==null} onClick={()=>void buy(plan)}>
+                {busy===plan ? "…" : !open ? t.checkout : w.select+" · "+NAMES[plan]}
+              </button>}
+          </section>;
+        })}
+      </div>
+      <p className="plan-terms">{w.terms} <Link href="/account/billing">{t.billing} ↗</Link></p>
+      <div className="limit-scroll">
+        <table><caption>{w.daily}</caption>
+          <thead><tr><th scope="col">{w.daily}</th>{plans.map(p=><th key={p} scope="col">{NAMES[p]}</th>)}</tr></thead>
+          <tbody>{(["messages","voice","tokens"] as const).map(k=><tr key={k}>
+            <th scope="row">{w[k]}</th>
+            {plans.map(p=><td key={p}>{status.limits[p][k].toLocaleString(locale)}</td>)}
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </section>;
+  }
 
   if (done) {
     const unlockedPerks = done.plan === "ultra"

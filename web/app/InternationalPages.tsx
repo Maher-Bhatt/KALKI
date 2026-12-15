@@ -3,13 +3,15 @@ import { Suspense } from "react";
 import { type ChromeLocale, type LocaleCode, LOCALIZED_PAGES, CHROME_COPY } from "@/lib/i18n-landing";
 import { install } from "@/lib/i18n/install";
 import { studio } from "@/lib/i18n/studio";
-import { SITE } from "@/lib/site";
+import { PETS, SCENES, SITE } from "@/lib/site";
 import { homePath, sitePath } from "@/lib/studioRoutes";
 import { breadcrumbJsonLd, faqJsonLd, sectionAlternates } from "@/lib/seo";
 import { Band, Faq, Hero, PrimaryLink, SecondaryLink } from "./SiteUI";
 import { FunnelView } from "./FunnelBeacon";
-import { PetImg, Icon } from "./SiteArt";
-import { GeoHomePricingGrid, HomePricingGrid } from "./HomePricingCards";
+import { PetImg, Icon, VoiceDemo, SceneImg } from "./SiteArt";
+import { UpgradeClient } from "./upgrade/UpgradeClient";
+import { sections } from "@/lib/i18n/sections";
+import { Reel } from "./fx/Reel";
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
 import { featured } from "./FeaturedScenes";
@@ -72,6 +74,7 @@ function Crumbs({locale, section}: { locale: ChromeLocale; section: Section }) {
 
 export function Download({ locale }: { locale: ChromeLocale }) {
   const copy = install[locale];
+  const info = locale === "en" ? null : sections[locale];
   const {nav, footer} = CHROME_COPY[locale];
   return <main lang={locale} className="install">
     <Crumbs locale={locale} section="download"/>
@@ -97,7 +100,9 @@ export function Download({ locale }: { locale: ChromeLocale }) {
         <Link className="dk-try" href={sitePath(locale,"/marketplace")}>{nav.marketplace} →</Link>
       </div>
     </Band>
-    {locale === "en" && <Band eyebrow="Before you install" title="What you’ll need">
+    {info ? <Band title={info.requirements}>
+      <div className="steps"><p>{info.disk}</p><p>{info.network}</p><p>{info.updates}</p></div>
+    </Band> : <Band eyebrow="Before you install" title="What you’ll need">
       <div className="steps">
         <p>Allow about 1 GB of free space on a 64-bit Windows 10 or 11 PC. Voice commands need a microphone.</p>
         <p>Open apps and adjust the volume offline. Sign-in, marketplace purchases and cloud AI need an internet connection.</p>
@@ -111,9 +116,10 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
   const c = LOCALIZED_PAGES[locale];
   const t = studio[locale];
   const nav = CHROME_COPY[locale].nav;
-  const copy = { ...c.pricingCardCopy, planLabels:c.planLabels,
-    outsideIndia:(usd:string)=>usd + " " + c.pricingCardCopy.outsideIndiaLabel,
-    inIndia:(inr:string)=>inr + " " + c.pricingCardCopy.inIndiaLabel };
+  const info = sections[locale];
+  const help = info.help.map(([q,a])=>({q,a}));
+  const faq = [...c.faqs, ...help];
+  const market = sitePath(locale, "/marketplace");
   return <main lang={locale}>
     <Crumbs locale={locale} section={section}/>
     {section === "features" && <>
@@ -122,27 +128,66 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
         <PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink>
         <SecondaryLink href={sitePath(locale,"/marketplace")}>{nav.marketplace}</SecondaryLink>
       </Hero>
-      <Band eyebrow={c.voiceEyebrow} title={c.voiceTitleStart + " " + c.voiceTitleAccent + " " + c.voiceTitleEnd} intro={c.voiceIntro}>
+      <nav className="dk-width question-links" aria-label={nav.features}>
+        <a href="#voice">{c.voiceEyebrow}</a><a href="#themes">{t.themes}</a>
+        <a href="#pets">{t.pets}</a><a href="#daily">{t.features}</a>
+      </nav>
+      <Band id="voice" eyebrow={c.voiceEyebrow} title={c.voiceTitleStart+c.voiceTitleAccent+c.voiceTitleEnd} intro={c.voiceIntro}>
+        <div className="demo-pair">
+          <VoiceDemo holdToTalkLabel={c.voiceHoldToTalk} lines={c.voiceDemoLines}/>
+          <Reel copy={c.reelCopy}/>
+        </div>
         <ul className="steps">{c.voiceBullets.map(item=><li key={item}>{item}</li>)}</ul>
       </Band>
-      <Band title={c.everydayTitle}><div className="dk-tools">{c.everyday.map(f=><div key={f.icon}><Icon name={f.icon}/><div><h3>{f.title}</h3><p>{f.text}</p></div></div>)}</div></Band>
+      <Band id="themes" eyebrow={t.themes} title={c.scenesTitleStart+c.scenesTitleAccent} intro={c.scenesIntro}>
+        <div className="scene-strip">
+          {SCENES.map(scene=><figure key={scene.id}>
+            <SceneImg id={scene.id}/>
+            <figcaption><strong>{c.sceneCards[scene.id]?.name ?? scene.name}</strong>
+            <span>{c.planLabels[scene.plan]}</span></figcaption>
+            {c.sceneCards[scene.id]?.blurb && <p>{c.sceneCards[scene.id].blurb}</p>}
+          </figure>)}
+        </div>
+        <div className="dk-actions"><PrimaryLink href={market+"?kind=theme"}>{t.themes}</PrimaryLink>
+          <SecondaryLink href="/themes">{t.palette}</SecondaryLink></div>
+      </Band>
+      <Band id="pets" eyebrow={t.pets} title={c.petsTitleStart+c.petsTitleAccent} intro={c.petsIntro}>
+        <div className="pet-strip">{PETS.map(pet=><figure key={pet.id}>
+          <PetImg id={pet.id} size={156}/><figcaption>{c.petNames[pet.id] || pet.name}<small>{c.planLabels[pet.plan]}</small></figcaption>
+        </figure>)}</div>
+        <div className="dk-actions"><PrimaryLink href={market+"?kind=pet"}>{t.choose}</PrimaryLink></div>
+      </Band>
+      <Band id="daily" title={c.everydayTitle}><div className="dk-tools">{c.everyday.map(f=><div key={f.icon}><Icon name={f.icon}/><div>
+        <h3>{f.icon==="lock" ? install[locale].trust : f.title}</h3><p>{f.text}</p>
+      </div></div>)}</div>
+        <div className="dk-actions"><PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink>
+        <SecondaryLink href={sitePath(locale,"/pricing")}>{nav.pricing}</SecondaryLink></div>
+      </Band>
     </>}
     {section === "pricing" && <>
       <FunnelView event="pricing_view"/>
       <Hero eyebrow={nav.pricing} title={c.pricingTitleStart+" "+c.pricingTitleAccent+" "+c.pricingTitleEnd} intro={c.pricingIntro}/>
       <div className="dk-width pb-20">
-        <Suspense fallback={<HomePricingGrid copy={copy} currency={locale==="hi"?"INR":"USD"}/>}>
-          <GeoHomePricingGrid copy={copy}/>
+        <Suspense fallback={<p role="status">{t.loading}</p>}>
+          <UpgradeClient extras={false} defaultPeriod="monthly" translated={{
+            locale, words:info, studio:t, prices:c.pricingCardCopy, signIn:nav.signIn
+          }}/>
         </Suspense>
-        <div className="dk-actions"><PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink><SecondaryLink href="/pricing">{copy.comparePlans} (EN)</SecondaryLink></div>
+        <div className="dk-actions"><PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink>
+          <SecondaryLink href={sitePath(locale,"/faq")}>{t.faq}</SecondaryLink></div>
       </div>
     </>}
     {section === "faq" && <>
-      <JsonLd data={faqJsonLd(c.faqs)}/>
+      <JsonLd data={faqJsonLd(faq)}/>
       <Hero eyebrow="KALKI" title={c.faqTitle}/>
-      <div className="dk-width pb-20"><Faq items={c.faqs.map(({q,a})=>({q,a}))}/>
+      <nav className="dk-width question-links" aria-label={t.faq}>
+        <a href="#kalki">KALKI</a><a href="#help">{nav.support}</a>
+      </nav>
+      <Band id="kalki" title="KALKI"><Faq items={c.faqs.map(({q,a})=>({q,a}))}/></Band>
+      <Band id="help" title={nav.support}><Faq items={help}/>
+        <div className="dk-actions"><SecondaryLink href={market}>{nav.marketplace}</SecondaryLink><SecondaryLink href="/account/billing">{t.billing}</SecondaryLink></div>
         <div className="dk-actions"><PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink><SecondaryLink href="/support">{nav.support}</SecondaryLink></div>
-      </div>
+      </Band>
     </>}
   </main>;
 }

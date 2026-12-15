@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from email.utils import parsedate_to_datetime
 import json
 import sys
 import threading
@@ -27,7 +28,8 @@ NO_PROVIDER_MESSAGE = (
 )
 
 _PROVIDER_FAILURES: dict = {}
-_CIRCUIT_BREAKER_SECONDS = 600
+_CIRCUIT_BREAKER_SECONDS = 30
+_RETRY_AFTER = {}
 _DEAD_KEY_SECONDS = 6 * 3600
 _PROVIDER_DEAD: dict = {}
 _PROVIDER_KEY_NAMES = {
@@ -516,25 +518,54 @@ def is_provider_healthy(provider_name):
     dead_map = _srv("_PROVIDER_DEAD", _PROVIDER_DEAD)
     fail_map = _srv("_PROVIDER_FAILURES", _PROVIDER_FAILURES)
     dead = dead_map.get(provider_name)
-    if dead and dead[1] == _provider_key_tag(provider_name) and time.time() - dead[0] < _DEAD_KEY_SECONDS:
-        return False
-    last_fail = fail_map.get(provider_name, 0)
-    return (time.time() - last_fail) >= _CIRCUIT_BREAKER_SECONDS
+    if dead:
+        if dead[1] != _provider_key_tag(provider_name):
+            mark_provider_healthy(provider_name)
+            return True
+        if time.time() - dead[0] < _DEAD_KEY_SECONDS:
+            return False
+    last_fail = fail_map.get(provider_name)
+    if last_fail is None:
+        return True
+    retry = _RETRY_AFTER.get(provider_name)
+    delay = retry[1] if retry and retry[0] == last_fail else _CIRCUIT_BREAKER_SECONDS
+    return (time.time() - last_fail) >= delay
+
+
+def _retry_seconds(err):
+    if getattr(err, "code", None) not in (429, 503):
+        return _CIRCUIT_BREAKER_SECONDS
+    value = str((getattr(err, "headers", None) or {}).get("Retry-After", "")).strip()
+    try:
+        if value.isdecimal():
+            return max(1, int(value))
+        if value:
+            return max(1, int(parsedate_to_datetime(value).timestamp() - time.time()) + 1)
+    except (TypeError, ValueError, OverflowError):
+        pass
+    return 45 if err.code == 429 else _CIRCUIT_BREAKER_SECONDS
 
 
 def mark_provider_failed(provider_name, err=None):
+    if getattr(err, "code", None) in (400, 413, 422):
+        return
     fail_map = _srv("_PROVIDER_FAILURES", _PROVIDER_FAILURES)
     dead_map = _srv("_PROVIDER_DEAD", _PROVIDER_DEAD)
     log = _srv("log", print)
-    fail_map[provider_name] = time.time()
+    now = time.time()
+    delay = _retry_seconds(err)
+    fail_map[provider_name] = now
+    _RETRY_AFTER[provider_name] = (now, delay)
     if err is not None and _is_dead_key_error(err):
         dead_map[provider_name] = (time.time(), _provider_key_tag(provider_name))
         log(f"[CircuitBreaker] Provider '{provider_name}' rejected the key or model; skipping it for {_DEAD_KEY_SECONDS // 3600}h or until the key changes")
         return
-    log(f"[CircuitBreaker] Provider '{provider_name}' marked unhealthy for {_CIRCUIT_BREAKER_SECONDS}s")
+    log(f"[CircuitBreaker] Provider '{provider_name}' marked unhealthy for {delay}s")
 
 
 def mark_provider_healthy(provider_name):
+    _RETRY_AFTER.pop(provider_name, None)
+    _srv("_PROVIDER_DEAD", _PROVIDER_DEAD).pop(provider_name, None)
     _srv("_PROVIDER_FAILURES", _PROVIDER_FAILURES).pop(provider_name, None)
 
 

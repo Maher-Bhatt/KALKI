@@ -116,7 +116,7 @@ export const studio = {
     choose: "संग्रह देखें",
   },
   es: {
-    title: "Your Windows",
+    title: "Tu Windows",
     accent: "desde arriba.",
     intro: "Cambia de canción, activa el temporizador o ajusta el volumen desde la muesca superior sin salir de la ventana en la que trabajas.",
     get: "Descarga KALKI gratis",
@@ -173,7 +173,7 @@ export const studio = {
     choose: "Explorar la colección",
   },
   de: {
-    title: "Your Windows",
+    title: "Dein Windows",
     accent: "oben im Blick.",
     intro: "Steuere Musik, Fokuszeit und Lautstärke über die kleine Leiste am oberen Bildschirmrand. Dein Arbeitsfenster bleibt offen.",
     get: "KALKI kostenlos holen",
@@ -230,7 +230,7 @@ export const studio = {
     choose: "Sammlung entdecken",
   },
   fr: {
-    title: "Your Windows",
+    title: "Votre Windows",
     accent: "tout en haut.",
     intro: "Changez de morceau, lancez un minuteur ou réglez le volume depuis la petite encoche en haut de l’écran, sans quitter votre fenêtre.",
     get: "Obtenir KALKI gratuitement",
@@ -344,7 +344,7 @@ export const studio = {
     choose: "コレクションを見る",
   },
   nl: {
-    title: "Your Windows",
+    title: "Jouw Windows",
     accent: "bovenaan.",
     intro: "Wissel van nummer, start een focussessie of pas het volume aan in de kleine inkeping bovenaan. Je huidige venster blijft open.",
     get: "Download KALKI gratis",

@@ -187,3 +187,21 @@ test("sign-in targets preserve catalog selections and exclude unrelated paramete
   assert.equal(marketDestination("hi", input), "/hi/marketplace?item=pet-studio-manta&kind=pet");
   assert.equal(marketDestination("en", new URLSearchParams()), "/marketplace");
 });
+
+import { sections } from "../lib/i18n/sections.ts";
+import { marketplaceDescription } from "../lib/i18n/marketplace.ts";
+import { MARKETPLACE_CATALOG } from "../lib/marketplace.ts";
+
+test("each translation includes setup, help, pricing and catalog details", () => {
+  for (const locale of TRANSLATED_LOCALES) {
+    const copy = sections[locale];
+    assert.notEqual(studio[locale].title, studio.en.title);
+    assert.ok(copy.help.length >= 4 && copy.help.every(([q,a]) => q && a));
+    for (const label of Object.values(copy)) if (typeof label === "string") assert.ok(label.trim());
+    for (const item of MARKETPLACE_CATALOG) {
+      const text = marketplaceDescription(item, locale, studio[locale].genres);
+      assert.ok(text.trim() && !text.includes("undefined") && text !== item.subtitle);
+      assert.equal(marketplaceDescription(item, "en", studio.en.genres), item.subtitle);
+    }
+  }
+});
