@@ -273,9 +273,9 @@ test("rejected or unavailable remote manifests leave the built-in routing usable
   assert.equal(fetch.mock.calls.length, 3);
 });
 
-test("hosted routing ignores key pools and retries only server failures with a configured secondary key", async (t) => {
+test("hosted routing ignores comma lists and retries only server failures with a configured secondary key", async (t) => {
   process.env.GROQ_API_KEYS = "pool-key-one,pool-key-two";
-  process.env.GROQ_API_KEY_1 = "numbered-key";
+  process.env.GROQ_API_KEY_1 = "PASTE_GROQ_KEY";
   process.env.GROQ_API_KEY_FALLBACK = "test-fallback-secondary";
   const credentials: Array<string | null> = [];
   let primaryStatus = 503;
@@ -302,4 +302,50 @@ test("hosted routing ignores key pools and retries only server failures with a c
     assert.equal(await startCloudChatStream([...shortTurn], {}), null);
     assert.deepEqual(credentials, [`Bearer test-primary-status-${status}`]);
   }
+});
+test("numbered credentials work for both providers, including replacements after rejected credentials", async (t) => {
+  const sent: string[] = [];
+  const ids = ["GROQ_API_KEY_1","GROQ_API_KEY2","GROQ_3KEY","GROQ_API_4_KEY","GROQ_API_KEY_5",
+    "GEMINI_API_KEY1","GEMINI_API_KEY_2","GEMINI_KEY3","GEMINI_API_KEY_4"];
+  for (const id of ids) process.env[id] = "fixture-" + id;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    sent.push(new Headers(init.headers).get("authorization")!);
+    return new Response(null, {status:401});
+  });
+  assert.equal(cloudAiConfigured(), true);
+  for (let i=0;i<5;i++) {
+    const before = sent.length;
+    await startCloudChatStream([...shortTurn], {});
+    assert.ok(sent.length-before <= 2);
+  }
+  assert.deepEqual([...sent].sort(), ids.map(id=>"Bearer fixture-"+id).sort());
+});
+
+test("a shared model throttle pauses every numbered slot and honors Retry-After", async (t) => {
+  process.env.GROQ_API_KEY_1 = "fixture-limit-1";
+  process.env.GROQ_API_KEY_2 = "fixture-limit-2";
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, {status:429, headers:{"retry-after":"180"}}));
+  await startCloudChatStream([...shortTurn], {});
+  now += 150_000;
+  await startCloudChatStream([...shortTurn], {});
+  assert.equal(fetch.mock.calls.length, 1);
+  now += 31_000;
+  await startCloudChatStream([...shortTurn], {});
+  assert.equal(fetch.mock.calls.length, 2);
+});
+
+test("numbered standby retries once on a server error and skips duplicate values", async (t) => {
+  process.env.GROQ_API_KEY_1 = "fixture-main";
+  process.env.GROQ_API_KEY_2 = "fixture-main";
+  process.env.GROQ_API_KEY_3 = "fixture-alt";
+  process.env.GROQ_API_KEY_4 = "fixture-other";
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url:string,init:RequestInit) => {
+    sent.push(new Headers(init.headers).get("authorization")!);
+    return new Response(null,{status:503});
+  });
+  await startCloudChatStream([...shortTurn], {});
+  assert.deepEqual(sent, ["Bearer fixture-main","Bearer fixture-alt"]);
 });

@@ -50,7 +50,7 @@ Set `KALKI_MODEL_CONFIG_URL` to an operator-controlled HTTPS endpoint serving ve
 }
 ```
 
-Chat lists accept `groq`, `gemini`, and `openai` in priority order, with Cerebras and OpenRouter still available through explicit server model settings. `"vision": []` disables hosted vision inference. Set `PROVIDER_API_KEY` to one key and optionally set `PROVIDER_API_KEY_FALLBACK` for HTTP `5xx` failover. Migrate any numbered or pooled secrets before rolling out the server change.
+Chat lists accept `groq`, `gemini`, and `openai` in priority order, with Cerebras and OpenRouter still available through explicit server model settings. `"vision": []` disables hosted vision inference. Set `PROVIDER_API_KEY` to one key and optionally set `PROVIDER_API_KEY_FALLBACK` for HTTP `5xx` failover. As of 15 Dec 2026, the server also accepts GROQ_API_KEY_1 through GROQ_API_KEY_5 and GEMINI_API_KEY_1 through GEMINI_API_KEY_4 in order after the named credentials. A rejected credential cools down for subsequent requests. HTTP 429 pauses that model across all slots on the worker for the retry window. Do not use comma lists.
 
 ---
 

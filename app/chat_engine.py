@@ -262,6 +262,8 @@ def _active_tools_schema():
 def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thinking=False,
                               tools=None, depth=0, max_depth=2, timeout=45):
     """Stream SSE text tokens and execute OpenAI-compatible delta.tool_calls cleanly."""
+    import cloud_ai
+    messages = cloud_ai.fit_messages(messages)
     payload_dict = {
         "model": model,
         "messages": list(messages),
@@ -272,7 +274,7 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
     if disable_thinking and ("gemini" in str(model).lower() or "qwen" in str(model).lower()):
         payload_dict["reasoning_effort"] = "none"
     if tools and depth < max_depth:
-        payload_dict["tools"] = tools
+        payload_dict["tools"] = [_compact_tool_schema(t) for t in tools]
         payload_dict["tool_choice"] = "auto"
 
     req = urllib.request.Request(
@@ -325,9 +327,10 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
         next_msgs.append({"role": "assistant", "content": "", "tool_calls": ordered})
         for idx, tc in enumerate(ordered):
             t_id = tc.get("id") or f"call_{depth}_{idx}"
+            tc["id"] = t_id
             t_name = (tc.get("function") or {}).get("name") or ""
             t_args = (tc.get("function") or {}).get("arguments") or "{}"
-            _srv("log")(f"[STREAM TOOL USE] {t_name}({t_args})")
+            _srv("log")(f"[STREAM TOOL USE] {t_name}")
             t_res = _srv("execute_tool_call")(t_name, t_args)
             next_msgs.append({
                 "role": "tool",
@@ -336,17 +339,35 @@ def _stream_openai_with_tools(api_url, headers, model, messages, *, disable_thin
                 "content": str(t_res),
             })
         yield ""
-        yield from _srv("_stream_openai_with_tools")(
-            api_url,
-            headers,
-            model,
-            next_msgs,
-            disable_thinking=disable_thinking,
-            tools=tools,
-            depth=depth + 1,
-            max_depth=max_depth,
-            timeout=timeout,
-        )
+        try:
+            yield from _srv("_stream_openai_with_tools")(
+                api_url, headers, model, next_msgs, disable_thinking=disable_thinking,
+                tools=tools, depth=depth + 1, max_depth=max_depth, timeout=timeout,
+            )
+        except Exception as err:
+            # A tool has already run. Never restart the original turn or allow another
+            # model to invoke the action again while summarizing these results.
+            provider = ("gemini" if model.startswith("gemini") else
+                        "openai" if model.startswith("gpt") else "groq")
+            _srv("mark_provider_failed")(provider, err)
+            _srv("log")(f"Tool follow-up failed for {provider} ({getattr(err, 'code', 'stream')})")
+            if cloud_ai.configured():
+                try:
+                    # First hosted request for this direct-key turn is billable.
+                    answered = False
+                    for event in cloud_ai.stream_chat_events(next_msgs, tools=None):
+                        if event.get("token"):
+                            answered = True
+                            yield event["token"]
+                    if answered:
+                        return
+                except Exception as follow_error:
+                    _srv("log")(f"Tool summary unavailable ({type(follow_error).__name__})")
+                    if isinstance(follow_error, (cloud_ai.QuotaExceededError, cloud_ai.CloudAuthError)):
+                        yield str(follow_error)
+                        return
+            yield "The tool ran, but I couldn't finish the reply. Check the result before repeating the action."
+
 
 def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_depth=2):
     tool_calls_acc = {}
@@ -390,9 +411,10 @@ def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_d
         next_msgs.append({"role": "assistant", "content": "".join(emitted_text), "tool_calls": ordered})
         for idx, tc in enumerate(ordered):
             t_id = tc.get("id") or f"call_{depth}_{idx}"
+            tc["id"] = t_id
             t_name = (tc.get("function") or {}).get("name") or ""
             t_args = (tc.get("function") or {}).get("arguments") or "{}"
-            _srv("log")(f"[CLOUD STREAM TOOL USE] {t_name}({t_args})")
+            _srv("log")(f"[CLOUD STREAM TOOL USE] {t_name}")
             t_res = _srv("execute_tool_call")(t_name, t_args)
             next_msgs.append({
                 "role": "tool",
@@ -489,6 +511,8 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             yield from _srv("_stream_cloud_with_tools")(msgs, fast=voice_mode, tools=turn_tools)
             return
         except _srv("cloud_ai").QuotaExceededError:
+            raise
+        except ValueError:
             raise
         except Exception as e_cloud:
             _srv("log")(f"KALKI Cloud stream failed: {e_cloud}")
@@ -587,8 +611,9 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
         except urllib.error.HTTPError as e_gem_http:
             auth_failed = e_gem_http.code in (401, 403)
             _srv("log")(f"[GeminiStream] Model {gemini_model} HTTP {e_gem_http.code}: {e_gem_http}. Falling back...")
-            if auth_failed:
-                _srv("mark_provider_failed")("gemini", e_gem_http)
+            _srv("mark_provider_failed")("gemini", e_gem_http)
+            if e_gem_http.code in (400, 413, 422, 429, 503):
+                is_savage_ctx = False
         except Exception as e_gem:
             auth_failed = "401" in str(e_gem) or "403" in str(e_gem) or "UNAUTHENTICATED" in str(e_gem)
             _srv("log")(f"[GeminiStream] Model {gemini_model} failed: {e_gem}. Falling back...")
@@ -606,8 +631,7 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             except Exception as e_native:
                 _srv("log")(f"[GeminiNativeStream] Model {gemini_model} failed: {e_native}")
                 _srv("mark_provider_failed")("gemini")
-        elif not auth_failed:
-            _srv("mark_provider_failed")("gemini")
+
 
         tried = set(_tried or ()) | {"gemini"}
         best_groq = _srv("_pick_groq_model")(fast=voice_mode)
@@ -653,6 +677,8 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             tools=turn_tools,
             timeout=45,
         )
+    except ValueError:
+        raise
     except Exception as e:
         _srv("log")(f"Cloud stream failed for {chosen}: {e}")
         provider_name = "gemini" if chosen.startswith("gemini") else "openai" if chosen.startswith("gpt") else "anthropic" if chosen.startswith("claude") else "groq"

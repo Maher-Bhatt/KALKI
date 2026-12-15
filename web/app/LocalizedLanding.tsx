@@ -43,7 +43,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
     outsideIndia: usd => usd + " " + c.pricingCardCopy.outsideIndiaLabel,
     inIndia: inr => inr + " " + c.pricingCardCopy.inIndiaLabel,
   } : undefined;
-  const features = c ? c.everyday.filter(f => f.icon !== "lock") : tasks;
+  const features = c ? c.everyday.map(f => f.icon === "lock" ? {...f,title:install[locale].trust} : f) : tasks;
   return (
     <main lang={locale} className="dk-home">
       <FunnelView event="landing_view"/>

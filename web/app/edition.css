@@ -9,21 +9,21 @@
   --color-sun: #ffaa76;
   --color-sun-soft: #ffc19d;
   --hairline: var(--line);
-  --measure: min(92%, 1560px);
-  --headroom: 98px;
+  --measure: min(93%, 1920px);
+  --headroom: clamp(102px,6.5vw,128px);
 }
 html {scroll-padding-top:var(--headroom)}
 body.kalki-bg,.dk-home,.mk {background:var(--canvas);color:var(--paper);--red:var(--warm)}
-body.kalki-bg {font-size:17px}
+body.kalki-bg {font-size:clamp(18px,1.24vw,23px)}
 #main,#main>*,.dk-width>* {min-width:0}
 .dk-width {width:var(--measure);margin-inline:auto}
-.dk-header {background:var(--canvas);font-size:16px;border-color:var(--line)}
-.dk-header>.dk-width {height:82px;gap:clamp(18px,3vw,56px)}
+.dk-header {background:var(--canvas);font-size:clamp(17px,1.15vw,22px);border-color:var(--line)}
+.dk-header>.dk-width {height:clamp(86px,5.5vw,110px);gap:clamp(18px,3vw,56px)}
 .dk-wide {gap:clamp(16px,2.2vw,38px)}
 .dk-user {gap:clamp(10px,1.4vw,23px)}
 .dk-user>div>button[aria-haspopup],.dk-user>div>button[aria-expanded] {font-size:14px;min-height:40px}
 .dk-wide a,.dk-sign {padding-block:10px}
-.dk-brand {font-size:18px;letter-spacing:.16em}
+.dk-brand {font-size:clamp(19px,1.4vw,26px);letter-spacing:.16em}
 .dk-download {background:var(--paper);padding:12px 19px;border-radius:12px}
 .dk-home h1,.lead-title,.login-grid h1,.mk .mk-mast h1,.account-heading h1 {
   font-family:var(--font-geist-sans);font-weight:560;font-size:clamp(48px,5.35vw,94px);
@@ -36,23 +36,23 @@ body.kalki-bg {font-size:17px}
 }
 .dk-hero {grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:4%;padding:clamp(54px,5vw,94px) 0}
 .dk-intro,.lead-description,.mk-mast p:last-child,.login-grid p {
-  font-size:clamp(19px,1.43vw,24px);line-height:1.55;max-width:64ch;color:var(--dim);text-wrap:pretty;
+  font-size:clamp(21px,1.6vw,29px);line-height:1.55;max-width:64ch;color:var(--dim);text-wrap:pretty;
 }
 .dk-intro {max-width:44ch}
-.dk-primary,.dk-try,.outline-link {font-size:17px;line-height:1.35;min-height:50px;font-weight:600}
+.dk-primary,.dk-try,.outline-link {font-size:clamp(18px,1.28vw,23px);line-height:1.35;min-height:56px;font-weight:600}
 .dk-primary,.outline-link {display:inline-flex;justify-content:center;align-items:center;gap:12px;padding:16px 22px;border-radius:12px}
 .dk-primary,.mk .mk-action {color:#231912;background:var(--warm)}
 .dk-primary:hover,.mk .mk-action:hover {background:#ffc6a4;color:#231912}
 .outline-link {border:1px solid #ffffff40}
 .outline-link:hover {background:#ffffff10}
 .dk-try {text-decoration-color:#ffffff55}
-.dk-note,.dk-caption,.dk-caption b,.dk-gallery p {font-size:16px;color:var(--dim)}
-.dk-tag,.dk-caption b {font-size:13px}
+.dk-note,.dk-caption,.dk-caption b,.dk-gallery p {font-size:clamp(17px,1.14vw,21px);color:var(--dim)}
+.dk-tag,.dk-caption b {font-size:clamp(14px,1vw,18px)}
 .dk-caption b:before {background:#84d6ad}
-.dk-screen {height:clamp(410px,35vw,610px);border-color:#262b2e;border-radius:28px;box-shadow:0 20px 50px #0003}
-.dk-notch {width:min(400px,94%);padding:14px 17px 18px}
-.dk-tabs button {font-size:15px;min-height:40px}
-.dk-widget {min-height:70px}
+.dk-screen {height:clamp(456px,38vw,755px);border-color:#262b2e;border-radius:28px;box-shadow:0 20px 50px #0003}
+.dk-notch {width:min(clamp(430px,31vw,570px),94%);padding:14px 17px 18px}
+.dk-tabs button {font-size:clamp(16px,1.08vw,21px);min-height:44px}
+.dk-widget {min-height:clamp(76px,5vw,100px)}
 .dk-scenes {font-size:14px}
 .dk-scenes button {width:40px;height:42px}
 .proof {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:24px;padding:30px 0;border-top:1px solid var(--line);font-size:16px}
@@ -60,7 +60,7 @@ body.kalki-bg {font-size:17px}
 .proof svg {width:23px;height:23px;color:var(--warm)}
 .proof a:hover,.colophon a:hover,.package-links a:hover {color:var(--warm)}
 .dk-rail {background:#161b1c;border-block:1px solid var(--line)}
-.dk-tools h3 {font-size:22px}
+.dk-tools h3 {font-size:clamp(23px,1.6vw,30px)}
 .dk-tools p,.dk-gallery p,.page-band header p {font-size:18px}
 .dk-tools svg {width:23px;height:23px}
 .dk-trio a>span {font-size:20px}
@@ -70,23 +70,23 @@ body.kalki-bg {font-size:17px}
 .kl-glow {background:none}
 .kl-card,.kl-panel {background:var(--surface);border:1px solid var(--line);box-shadow:none}
 .kl-spot:before,.kl-glow-border:before,.kl-cursor {display:none}
-#main .max-w-6xl {max-width:min(96%, 1560px)}
+#main .max-w-6xl {max-width:min(96%, 1920px)}
 .page-lead {padding-block:clamp(50px,5vw,94px)}
 .lead-grid {display:grid;gap:5%;align-items:center}
 .lead-split {grid-template-columns:1fr 1fr}
 .lead-split>* {min-width:0}
-.lead-title {font-size:clamp(44px,5vw,88px);max-width:24ch;margin-top:18px}
-.lead-split .lead-title {font-size:clamp(42px,4.55vw,82px)}
+.lead-title {font-size:clamp(52px,5.5vw,106px);max-width:24ch;margin-top:18px}
+.lead-split .lead-title {font-size:clamp(46px,4.85vw,96px)}
 .lead-text>.kl-rise:first-child p,.page-band [data-reveal]>div>p {font:600 14px/1.45 var(--font-geist-mono);letter-spacing:.11em}
 .lead-description {margin-top:22px}
 .lead-centered {text-align:center}
 .lead-centered :is(.lead-title,.lead-description) {margin-inline:auto}
-.page-band h2 {font-size:clamp(34px,3.7vw,64px)}
+.page-band h2 {font-size:clamp(38px,4.1vw,78px)}
 .page-band :is(.text-sm,.text-\[14px\],.text-\[15px\]),.dk-rail .kl-card ul {font-size:17px;line-height:1.6}
 .page-band .text-neutral-400,.reading,.dk-tools p {color:var(--dim)}
-.reading {width:min(92%,850px);margin-inline:auto;line-height:1.8;overflow-wrap:anywhere}
+.reading {width:min(92%,960px);margin-inline:auto;line-height:1.8;overflow-wrap:anywhere}
 .reading h2 {font-size:clamp(26px,2.3vw,38px);line-height:1.25;letter-spacing:-.035em}
-.guide {display:grid;grid-template-columns:minmax(205px,1fr) minmax(0,3fr);gap:7%;align-items:start;max-width:1330px}
+.guide {display:grid;grid-template-columns:minmax(205px,1fr) minmax(0,3fr);gap:7%;align-items:start;max-width:1580px}
 .guide .reading {width:100%;margin:0}
 .guide nav {position:sticky;top:var(--headroom);display:grid;gap:4px;max-height:calc(100vh - var(--headroom) - 16px);overflow:auto}
 .guide nav a,.question-links a {font-size:16px;line-height:1.4;border:0;border-radius:0;border-left:2px solid var(--line);background:none;padding:11px 16px;color:var(--dim)}
@@ -112,7 +112,7 @@ body.kalki-bg {font-size:17px}
 .colophon>div:last-child {font-size:14px}
 
 .mk-mast {padding-top:clamp(44px,4vw,76px)}
-.mk .mk-mast h1 {font-size:clamp(44px,4.9vw,86px)}
+.mk .mk-mast h1 {font-size:clamp(48px,5.2vw,100px)}
 .mk-mast>div:first-child {min-width:0;flex:1 1 630px}
 .mk-access,.mk-controls,.mk-switch button,.mk-switch a,.mk-details p,.mk-buttons,.mk .mk-action,.mk .mk-more,.mk-status {font-size:16px}
 .mk-access a,.mk-access span {padding:12px 15px;line-height:1.25;border:1px solid var(--line);border-radius:10px}
@@ -125,7 +125,7 @@ body.kalki-bg {font-size:17px}
 .mk-kinds button[aria-pressed=true] {background:var(--paper);color:var(--canvas)}
 .mk-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 24px}
 .mk-grid article {background:var(--surface);padding:13px;border-radius:22px;min-width:0}
-.mk-grid article>.relative:first-child {height:clamp(176px,15vw,270px)}
+.mk-grid article>.relative:first-child {height:clamp(196px,16.4vw,350px)}
 .mk h2 {font-size:clamp(22px,1.74vw,30px);margin-block:10px}
 .mk-kind {font-size:13px}
 .mk-details {padding:18px 10px 10px}
@@ -159,7 +159,7 @@ body.kalki-bg {font-size:17px}
 :where(button:not(:disabled),summary) {cursor:pointer}
 :where(.page-lead,.dk-home,.mk):is(:lang(hi),:lang(ja)) :is(.lead-title,h1,h1 em,h2) {letter-spacing:-.025em;line-height:1.3}
 @media(min-width:961px) {
-  .dk-home:lang(en) h1 {font-size:min(5.5vw,94px)}
+  .dk-home:lang(en) h1 {font-size:min(6.12vw,124px)}
   .dk-home:lang(en) h1 em {font-size:1.18em}
 }
 @media(max-width:1250px) {
@@ -188,7 +188,7 @@ body.kalki-bg {font-size:17px}
   .dk-header>.dk-width {height:66px}
   .dk-user {gap:8px;font-size:14px}
   .dk-brand {font-size:14px}
-  .dk-home h1,.dk-home:is(:lang(de),:lang(es),:lang(fr)) h1 {font-size:clamp(42px,11.3vw,68px)}
+  .dk-home h1,.dk-home:is(:lang(de),:lang(es),:lang(fr)) h1 {font-size:clamp(42px,12.4vw,74px)}
   .dk-home h1 em {display:block}
   .dk-hero {padding-block:36px}
   .dk-intro,.lead-description,.mk-mast p:last-child {font-size:18px}
@@ -226,7 +226,7 @@ body.kalki-bg {font-size:17px}
   .colophon {padding-top:40px}
 }
 @media(max-width:430px) {
-  .dk-brand {font-size:0;gap:0}
+   .dk-brand {font-size:14px;gap:6px}
   .dk-user>div>nav {right:-72px}
 }
 @media print {
@@ -252,5 +252,71 @@ body:has(.identity) .colophon {display:none}
 @media(min-width:1251px) and (max-width:1430px) {
   .dk-header>.dk-width {gap:22px}
   .dk-wide {gap:18px}
-  .dk-wide a {font-size:15px}
+  .dk-wide a {font-size:16px}
 }
+.demo-pair,.scene-strip,.pet-strip,.plan-grid,.plan-notes {display:grid;gap:clamp(20px,2vw,38px);align-items:stretch}
+.demo-pair,.plan-notes {grid-template-columns:repeat(2,minmax(0,1fr))}
+.demo-pair {align-items:center}
+.demo-pair>div:first-child>div:nth-child(2) {height:155px}
+.demo-pair p {font-size:17px}
+.scene-strip {display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:24px;scrollbar-color:var(--warm) var(--surface)}
+.scene-strip figure {flex:0 0 clamp(290px,28vw,550px);scroll-snap-align:start}
+.scene-strip img {width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:20px}
+.scene-strip figcaption {display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:14px 0 6px;font-size:21px}
+.scene-strip span,.pet-strip small {display:block;color:var(--warm);font-size:16px}
+.scene-strip p,.plan-notes,.plan-terms {color:var(--dim);font-size:clamp(17px,1.3vw,22px);line-height:1.58}
+.pet-strip {grid-template-columns:repeat(6,minmax(0,1fr));text-align:center;font-size:21px}
+.pet-strip img {width:min(100%,180px);margin:0 auto 12px}
+.local-plans {display:grid;gap:32px;overflow-wrap:anywhere}
+.plan-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+.plan-grid .kl-card {display:flex;flex-direction:column;gap:16px;padding:clamp(22px,2vw,42px);border-radius:22px}
+.plan-grid .kl-card:nth-child(2) {border-color:var(--warm)}
+.plan-grid h2,.plan-confirm h2 {font-size:clamp(28px,2.1vw,42px);font-weight:600}
+.plan-grid strong {font-size:clamp(36px,3vw,60px);font-weight:550;letter-spacing:-.045em;line-height:1.1}
+.plan-grid p,.plan-grid li {color:var(--dim);line-height:1.5}
+.plan-grid ul {display:grid;gap:14px;margin-bottom:auto;padding:18px 0 22px}
+.plan-grid li {border-top:1px solid var(--line);padding-top:14px}
+.plan-grid button {cursor:pointer}
+.plan-grid button:disabled {opacity:.72;cursor:default}
+.plan-toggle {display:flex;justify-self:center;gap:5px;padding:5px;border:1px solid var(--line);border-radius:16px}
+.plan-toggle button {padding:12px 20px;border-radius:12px;cursor:pointer}
+.plan-toggle button[aria-pressed=true] {background:var(--paper);color:var(--canvas)}
+.plan-terms a {color:var(--warm)}
+.limit-scroll {overflow-x:auto}
+.limit-scroll table {width:100%;font-size:clamp(17px,1.25vw,22px);font-variant-numeric:tabular-nums}
+.limit-scroll caption {font-size:clamp(27px,2vw,42px);text-align:left;margin-block:16px}
+.limit-scroll :is(th,td) {padding:17px 12px;text-align:right;border-bottom:1px solid var(--line)}
+.limit-scroll th:first-child {text-align:left}
+.limit-scroll thead {color:var(--warm)}
+@media(min-width:961px) {
+  .dk-home:is(:lang(hi),:lang(ja)) :is(h1,h1 em) {font-size:clamp(49px,5.1vw,108px)}
+  .dk-home:is(:lang(de),:lang(es),:lang(fr),:lang(nl)) h1 {font-size:clamp(55px,5.75vw,115px)}
+  .dk-widget [role=timer] {font-size:clamp(42px,3.1vw,62px)}
+  .dk-widget button {min-width:50px;height:50px}
+  .dk-brand svg {width:clamp(36px,2.6vw,48px);height:auto}
+  .dk-tools p,.dk-gallery p,.reading,.proof,.page-band details summary,.dk-faq details summary {font-size:clamp(19px,1.35vw,24px)}
+  .colophon,.mk-access,.mk-controls,.mk-switch button,.mk-switch a,.mk-details p,.mk-buttons,.mk .mk-action,.mk .mk-more,.mk-status,
+  .account-menu nav a,.admin-frame nav a,.account-sheet :is(.text-sm,.text-xs),.admin-frame :is(.text-sm,.text-xs) {font-size:clamp(17px,1.15vw,21px)}
+  .dk-rail .kl-card ul,.page-band :is(.text-sm,.text-\[14px\],.text-\[15px\]) {font-size:clamp(18px,1.2vw,22px)}
+  .dk-rail .kl-card .kl-display {font-size:clamp(56px,4vw,82px)}
+  .dk-home h2 {font-size:clamp(48px,4.4vw,88px)}
+  .dk-trio a>span {font-size:clamp(22px,1.55vw,30px)}
+}
+@media(max-width:1100px) {
+  .pet-strip {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .plan-grid {gap:14px}
+  .plan-grid .kl-card {padding:17px}
+}
+@media(max-width:960px) {
+  .demo-pair,.plan-grid,.plan-notes {grid-template-columns:minmax(0,1fr)}
+  .plan-grid .kl-card {padding:26px}
+  .dk-width,.plan-grid,.demo-pair,.plan-notes,.local-plans,.limit-scroll {min-width:0}
+}
+@media(max-width:700px) {
+  .pet-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dk-home:is(:lang(hi),:lang(ja)) :is(h1,h1 em) {font-size:clamp(38px,10.1vw,58px)}
+  .limit-scroll :is(th,td) {padding:12px 7px;white-space:nowrap}
+  .plan-toggle button {padding:12px 14px;font-size:16px}
+  .demo-pair p {font-size:15px}
+}
+@media(max-width:370px) {.dk-header .dk-brand {font-size:0;gap:0}}

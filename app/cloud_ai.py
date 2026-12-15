@@ -143,6 +143,8 @@ def _parse_http_error(exc: urllib.error.HTTPError) -> Exception:
     except ValueError:
         if raw.strip():
             msg = raw.strip()[:200]
+    if exc.code == 413:
+        return ValueError("Request too large. Shorten the message or split this task into steps.")
     if exc.code == 429 or code == "QUOTA_EXCEEDED":
         return QuotaExceededError(msg)
     if exc.code == 401:
@@ -158,6 +160,61 @@ def _headers(token: str) -> Dict[str, str]:
     }
 
 
+def _units(text: str) -> int:
+    """The gateway measures content in JavaScript UTF-16 code units."""
+    return len(text.encode("utf-16-le", "replace")) // 2
+
+
+def _excerpt(text: str, limit: int) -> str:
+    if _units(text) <= limit:
+        return text
+    marker = "\n[shortened]\n"
+    budget = limit - len(marker)
+    raw = text.encode("utf-16-le", "replace")
+    return (raw[:2 * (budget * 3 // 4)].decode("utf-16-le", "ignore") + marker
+            + raw[-2 * (budget // 4):].decode("utf-16-le", "ignore"))
+
+
+def fit_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Retain the current turn and whole prior turns. Never orphan tool replies."""
+    system, turns = [], []
+    for msg in messages:
+        if msg.get("role") == "system":
+            system.append(dict(msg))
+        else:
+            if msg.get("role") == "user" or not turns:
+                turns.append([])
+            turns[-1].append(dict(msg))
+    current = turns.pop() if turns else []
+    if len(system) + len(current) > 40:
+        raise ValueError("Too many tool results for one turn. Split the task into smaller steps.")
+    for msg in system:
+        msg["content"] = _excerpt(str(msg.get("content") or ""), 16_000)
+    tools = [m for m in current if m.get("role") == "tool"]
+    for msg in current:
+        text = str(msg.get("content") or "")
+        if msg.get("role") == "user" and _units(text) > 16_000:
+            raise ValueError("This message exceeds 16,000 characters. Split it into smaller parts.")
+        msg["content"] = _excerpt(text, 16_000)
+    remaining = 48_000 - sum(_units(m["content"]) for m in system + current if m.get("role") != "tool")
+    if remaining < len(tools) * 64:
+        raise ValueError("This turn is too large. Split the task into smaller steps.")
+    for msg in tools:
+        msg["content"] = _excerpt(msg["content"], min(6000, remaining // len(tools)))
+    remaining -= sum(_units(m["content"]) for m in tools)
+    for turn in reversed(turns):
+        if len(system) + len(current) + len(turn) > 40:
+            break
+        for msg in turn:
+            msg["content"] = _excerpt(str(msg.get("content") or ""), 2500)
+        size = sum(_units(m["content"]) for m in turn)
+        if size > remaining:
+            break
+        current = turn + current
+        remaining -= size
+    return system + current
+
+
 def _clean_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out = []
     for m in messages:
@@ -169,7 +226,7 @@ def _clean_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if m.get("name"):
             entry["name"] = str(m["name"])
         out.append(entry)
-    return out
+    return fit_messages(out)
 
 
 def stream_chat_events(
@@ -220,6 +277,7 @@ def stream_chat_events(
                     raise RuntimeError(str(chunk["error"]))
                 tool_calls = chunk.get("tool_calls")
                 if isinstance(tool_calls, list) and tool_calls:
+                    note_outcome(True)
                     yield {"tool_calls": tool_calls}
                 token_text = chunk.get("token")
                 if isinstance(token_text, str) and token_text:
@@ -230,7 +288,7 @@ def stream_chat_events(
     except urllib.error.HTTPError as exc:
         err = _parse_http_error(exc)
         # Quota and sign-in problems don't mean the service is down.
-        if not isinstance(err, (QuotaExceededError, CloudAuthError)):
+        if exc.code >= 500 and not isinstance(err, (QuotaExceededError, CloudAuthError)):
             note_outcome(False, str(err))
         raise err from exc
     except (urllib.error.URLError, TimeoutError) as exc:
