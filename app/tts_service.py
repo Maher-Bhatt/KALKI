@@ -221,6 +221,21 @@ async def _edge_hedged(text, voice, rate, volume, pitch, *, budget: float, hedge
             t.cancel()
 
 
+def _is_network_down_error(exc: Exception) -> bool:
+    msg = str(exc or "").lower()
+    if isinstance(exc, OSError) and any(tok in msg for tok in ("getaddrinfo", "name resolution", "network is unreachable", "no address", "errno 11001")):
+        return True
+    return any(tok in msg for tok in (
+        "getaddrinfo failed",
+        "cannot connect to host",
+        "temporary failure in name resolution",
+        "network is unreachable",
+        "failed to establish a new connection",
+        "nodename nor servname",
+        "no route to host",
+    ))
+
+
 async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
     script = _text_script_tag(text)
     voices_to_try = _fast_twin_voices(voice, text, _edge_fallbacks_for(voice, text))
@@ -250,6 +265,8 @@ async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
                 return audio
         except Exception as exc:
             last_exc = exc
+            if _is_network_down_error(exc):
+                break
     raise last_exc or RuntimeError("Edge TTS failed for candidate voices")
 
 
@@ -288,6 +305,7 @@ _SPEECH_FILTERS = [
     (re.compile(r"TOOL CALL:\s*.+"), " "),
     (re.compile(r"```[\s\S]*?```"), " "),                    # code blocks: skip entirely
     (re.compile(r"`([^`]+)`"), r"\1"),                       # `inline code`
+    (re.compile(r"</?(?:speak|prosody|voice|break|say-as|emphasis|sub|p|s|br|span|div|code|pre|b|i|strong|em|a|li|ul|ol)\b[^>]*>", re.IGNORECASE), " "),
     (re.compile(r"https?://\S+"), " "),                      # URLs: skip raw links
     (re.compile(r"\|.*\|"), " "),                            # table lines
     (re.compile(r"\*\*([^*]+)\*\*"), r"\1"),                 # **bold**
@@ -748,6 +766,18 @@ def _parse_tts_rate_to_sapi(rate_str: str) -> int:
         return 1
 
 
+def _build_sapi_xml(text: str, pitch_str: str) -> Optional[str]:
+    """Return SAPI5 XML wrapped with pitch shift when non-zero; None for plain text."""
+    try:
+        hz = int(str(pitch_str or "0").lower().replace("hz", "").replace("+", "").strip() or 0)
+    except ValueError:
+        hz = 0
+    absmiddle = max(-8, min(8, round(hz / 2)))
+    if absmiddle == 0:
+        return None
+    return f'<pitch absmiddle="{absmiddle}">{html.escape(text)}</pitch>'
+
+
 def _sapi_worker_loop(req_q) -> None:
     import comtypes
     import comtypes.client
@@ -798,20 +828,15 @@ def _sapi_worker_loop(req_q) -> None:
                 voice.AudioOutputStream = stream
                 cfg_cur = _srv("config", config)
                 spoke_xml = False
-                if getattr(cfg_cur, "TTS_EMOTIONS", True) and (pitch_str != "+0Hz" or rate_str != "+0%"):
-                    try:
-                        # Convert Hz shift (~-8..+6Hz) into rough percentage shift for SAPI XML prosody
-                        hz = int(str(pitch_str).replace("Hz", "").replace("+", "").strip() or 0)
-                        pitch_pct = f"{max(-25, min(25, hz * 3)):+d}%"
-                        ssml = (
-                            f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{html.escape(language or "en-US")}">'
-                            f'<prosody rate="{html.escape(rate_str)}" pitch="{html.escape(pitch_pct)}">'
-                            f'{html.escape(text)}</prosody></speak>'
-                        )
-                        voice.Speak(ssml, 16 | 8)
-                        spoke_xml = True
-                    except Exception:
-                        spoke_xml = False
+                if getattr(cfg_cur, "TTS_EMOTIONS", True):
+                    sapi_xml = _build_sapi_xml(text, pitch_str)
+                    if sapi_xml:
+                        try:
+                            # Use SVSFIsXML (8) alone; mixing SVSFIsNotXML (16) reads XML tags aloud.
+                            voice.Speak(sapi_xml, 8)
+                            spoke_xml = bool(stream.GetData())
+                        except Exception:
+                            spoke_xml = False
                 if not spoke_xml:
                     voice.Speak(text, 16)
                 pcm = bytes(stream.GetData() or b"")

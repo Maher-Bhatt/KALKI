@@ -2,6 +2,7 @@
 
 ## 2.4.5 (2026-12-15)
 
+- **Offline Windows SAPI voice fix (`app/tts_service.py`):** Fixed offline Windows SAPI speech speaking raw `<speak>`/`<prosody>` XML tags aloud before `"Internet connection lost."` (caused by combining `SVSFIsNotXML | SVSFIsXML` flags in `SpVoice.Speak`), switched to clean SAPI5 `<pitch>` XML (`SVSFIsXML = 8` only) with markup stripping in `clean_for_speech()`, and fast network-down failback when Edge Neural cannot resolve DNS.
 - **Cloud AI resilience & large tool turns (`app/` + `web/lib/cloudAi.ts`):** Improved standby credential handling and rate-limit cooldown recovery in `app/llm_providers.py`, `app/cloud_ai.py`, `app/chat_engine.py`, and `web/lib/cloudAi.ts`, while preserving multi-step tool call groups and UTF-16 history limits on large tool responses.
 - **Storefront localization, Notch showcase & Install guides (`getkalki.xyz`):** Unified the 7-locale storefronts (`EN`, `HI`, `ES`, `DE`, `FR`, `JA`, `NL`) with localized `/marketplace`, `/features`, `/pricing`, `/download`, `/faq`, Windows Notch showcase, expanded member navigation, and Upgrade flow.
 - **Billing trial accuracy & live Razorpay one-time capture reconciliation (`web/lib/adminMetrics.ts`, `marketplaceDb.ts`):** Separated active free `Trial` accounts cleanly from `Paid` / `Cancelling` users in `/admin/users` and Overview KPIs, and synced captured Razorpay one-time Marketplace purchases and PDF receipts automatically from Razorpay Orders/Payments APIs.

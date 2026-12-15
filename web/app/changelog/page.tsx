@@ -14,6 +14,7 @@ const RELEASES: { version: string; date: string; items: string[] }[] = [
     version: "2.4.5",
     date: "December 2026",
     items: [
+      "Fixed offline Windows SAPI voice reading XML/SSML code aloud on offline alerts such as \"Internet connection lost.\" (fixed SVSFIsXML flag handling and accelerated offline TTS failover).",
       "Hardened Cloud AI standby credential failover, rate-limit cooldown recovery, and large multi-step tool-turn context preservation across both the desktop assistant and hosted API.",
       "Unified the 7-locale website and storefronts (English, Hindi, Spanish, German, French, Japanese, Dutch) with localized Marketplace, Features, Pricing, FAQ, Download, and Windows Notch showcase pages.",
       "Fixed Admin trial user classification so active 3-day Ultra trials never count as Paid or Cancelling, and added automatic live Razorpay Orders/Payments reconciliation for Marketplace purchases and PDF receipts.",
