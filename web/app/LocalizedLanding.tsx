@@ -2,26 +2,28 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CHROME_COPY, LOCALIZED_PAGES, type ChromeLocale } from "@/lib/i18n-landing";
 import { studio } from "@/lib/i18n/studio";
-import { marketPath } from "@/lib/studioRoutes";
+import { marketPath, sitePath } from "@/lib/studioRoutes";
 import { featured } from "./FeaturedScenes";
 import { install } from "@/lib/i18n/install";
-import { sitePath } from "@/lib/studioRoutes";
 import { faqJsonLd } from "@/lib/seo";
-import { SITE } from "@/lib/site";
+import { PETS, SITE } from "@/lib/site";
 import { LiveShaderArt } from "@/components/marketplace/LiveShaderScenes";
 import { FunnelView, TrackedLink } from "./FunnelBeacon";
 import { GeoHomePricingGrid, HomePricingGrid, type HomePricingCopy } from "./HomePricingCards";
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
-import { Icon } from "./SiteArt";
+import { Icon, PetImg } from "./SiteArt";
 import { Faq } from "./SiteUI";
-import { Reel } from "./fx/Reel";
+import { PixelSky, FilmButton } from "./PixelSky";
+import { PixelType } from "./PixelType";
+import { horizon } from "@/lib/i18n/horizon";
 
 const tasks = [
   { icon: "calendar", title: "Plan a session", text: "Write down one task, set a reminder and start a focus timer." },
   { icon: "shield", title: "Check a link", text: "Use Shield to inspect a suspicious link before opening it." },
   { icon: "clock", title: "Review screen time", text: "See which apps took up your afternoon, grouped by category." },
   { icon: "bolt", title: "Speak a command", text: "Say “open Calculator” or “turn the volume down”. Everyday PC commands work offline." },
+  { icon: "lock", title: "Choose what stays offline", text: "Use PC commands without a cloud AI key. Turn to the cloud for questions when you choose." },
   { icon: "music", title: "Keep listening", text: "Follow synced lyrics and control music without covering your work." },
 ] as const;
 
@@ -35,6 +37,7 @@ const FAQ = [
 export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
   const c = locale === "en" ? null : LOCALIZED_PAGES[locale];
   const t = studio[locale];
+  const hero = horizon[locale];
   const nav = CHROME_COPY[locale].nav;
   const market = marketPath(locale);
   const faq = c?.faqs ?? FAQ;
@@ -48,56 +51,83 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
     <main lang={locale} className="dk-home">
       <FunnelView event="landing_view"/>
       <JsonLd data={faqJsonLd(faq)} />
-      <section className="dk-hero dk-width">
-        <div>
-          <p className="dk-tag"><Icon name="windows"/> Windows 10 + 11 · x64</p>
-          <h1>{t.title} <em>{t.accent}</em></h1>
-          <p className="dk-intro">{t.intro}</p>
+      <section className="px-hero">
+        <PixelSky play={hero.play} pause={hero.pause}/>
+        <div className="dk-width px-content">
+          <p className="dk-tag">
+            <svg width="29" height="22" fill="currentColor" viewBox="0 0 29 22" aria-hidden>
+              {[6,14,22,10,16,6].map((h,i)=><rect key={i} x={i*5} y={11-h/2} width="3" height={h}/>)}
+            </svg>{hero.label}
+          </p>
+          <h1>{hero.first} <span className="px-line">{hero.second} <em><PixelType text={hero.accent}/></em></span></h1>
+          <p className="dk-intro">{hero.description}</p>
           <div className="dk-actions">
-            <TrackedLink href={sitePath(locale,"/download")} event="download_click" className="dk-primary"><Icon name="download"/>{t.get}</TrackedLink>
-            <a href="#notch" className="dk-try">{t.tryDemo} <span aria-hidden>↗</span></a>
+            <TrackedLink href={SITE.storeUrl || sitePath(locale,"/download")} event={SITE.storeUrl?"store_click":"download_click"}
+              external={!!SITE.storeUrl} className="dk-primary">
+              <svg viewBox="0 0 20 20" width="20" fill="currentColor" aria-hidden><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>{t.get}
+            </TrackedLink>
+            <FilmButton label={hero.watch} title={t.video} back={hero.close}/>
           </div>
-          <p className="dk-note">{install[locale].trust}</p>
+          <div className="px-byline">
+            <Link href={sitePath(locale,"/download")}>Windows 10 / 11 · x64</Link>
+            <Link href="/changelog">v{SITE.version} ↗</Link>
+          </div>
+        </div>
+      </section>
+      <section className="dk-width px-lab" id="features">
+        <div className="px-brief" data-reveal>
+          <a className="dk-tag" href="#notch">{t.tryDemo} ↓</a>
+          <h2>{hero.notch}</h2>
+          <dl>
+            <div><dt><Icon name="bolt"/>{hero.offline}</dt><dd>{hero.localExample}</dd></div>
+            <div><dt><Icon name="chat"/>{hero.cloud}</dt><dd>{hero.cloudExample}</dd></div>
+          </dl>
+          <Link className="dk-try" href="/privacy">{CHROME_COPY[locale].footer.links["/privacy"] || "Privacy"} ↗</Link>
         </div>
         <DeskPreview t={t} scenes={featured}/>
       </section>
-      <nav className="proof dk-width" aria-label="KALKI">
-        {SITE.storeUrl && <TrackedLink href={SITE.storeUrl} event="store_click" external><Icon name="windows"/>Microsoft Store ↗</TrackedLink>}
-        <Link href="/changelog"><Icon name="clock"/>KALKI {SITE.version} · {install[locale].release}</Link>
-        <Link href="/privacy"><Icon name="shield"/>{CHROME_COPY[locale].footer.links["/privacy"] || "Privacy"}</Link>
-        <Link href="/support"><Icon name="user"/>{nav.support}</Link>
-      </nav>
-      <section className="dk-rail" id="features">
-        <div className="dk-width dk-row"><span className="dk-tag">01 / {nav.features}</span><h2>{t.features}</h2></div>
-        <div className="dk-features dk-width">
-          <div><Reel copy={c?.reelCopy}/><p className="mt-3 text-sm text-neutral-400">{t.video} · Windows</p></div>
+      <section className="dk-rail px-use">
+        <div className="dk-width">
+          <div className="dk-row"><h2>{hero.daily}</h2>
+            <Link className="dk-try" href={sitePath(locale,"/features")}>{nav.features} →</Link></div>
           <div className="dk-tools">
-            {features.map(f => <div key={f.icon}><Icon name={f.icon} className="size-5"/><div><h3>{f.title}</h3><p>{f.text}</p></div></div>)}
-            <Link className="dk-try" href={sitePath(locale,"/features")}>{nav.features} →</Link>
+            {features.map(f => <div data-reveal key={f.icon}><Icon name={f.icon} className="size-5"/><div><h3>{f.title}</h3><p>{f.text}</p></div></div>)}
           </div>
         </div>
       </section>
       <section className="dk-width dk-gallery">
-        <span className="dk-tag">02 / {nav.marketplace}</span>
+        <span className="dk-tag">{nav.marketplace}</span>
         <div className="dk-row"><h2>{t.personal}</h2><p>{t.marketIntro}</p></div>
-        <div className="dk-trio">
+        <div className="dk-trio" data-reveal>
           {featured.slice(1).map(({id,name,live}) => <Link href={market + "?item=" + id} key={id} className="kl-market-card">
             <LiveShaderArt spec={live} mini className="aspect-video w-full overflow-hidden rounded-2xl"/>
             <span>{name} <span>↗</span></span>
           </Link>)}
         </div>
         <div className="dk-actions"><Link className="dk-primary" href={market}>{t.choose} →</Link>
-          <Link className="dk-try" href={market + "?kind=pet"}>{t.pets}</Link>
+          <Link className="dk-try px-friends" href={market + "?kind=pet"}>
+            <span aria-hidden>{PETS.map(pet=><PetImg key={pet.id} id={pet.id} size={96}/>)}</span>{t.pets} →
+          </Link>
           <Link className="dk-try" href="/themes">{t.palette}</Link>
         </div>
       </section>
       <section className="dk-rail" id="pricing">
         <div className="dk-width">
-          <h2>{nav.pricing}</h2>
+          <div className="dk-row"><h2>{nav.pricing}</h2><Link className="dk-try" href={sitePath(locale,"/pricing")}>{c?.pricingCardCopy.comparePlans || "Compare all plans"} →</Link></div>
           <Suspense fallback={<HomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy} currency={locale === "hi" ? "INR" : "USD"}/>}>
             <GeoHomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy}/>
           </Suspense>
           <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
+        </div>
+      </section>
+      <section className="px-end">
+        <div className="dk-width">
+          <h2>{t.get}</h2>
+          <p>{install[locale].trust}</p>
+          <div className="dk-actions">
+            <TrackedLink href={sitePath(locale,"/download")} className="dk-primary" event="download_click"><Icon name="download"/>{nav.download}</TrackedLink>
+            <Link className="dk-try" href="/support">{nav.support} ↗</Link>
+          </div>
         </div>
       </section>
     </main>

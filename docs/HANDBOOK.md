@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- P2-08 · 15 Dec 2026. The Windows voice homepage now uses the original KALKI mark, a pixel wordmark and an animated sunset in seven languages. The Store is the main download route. The on-page notch is interactive and the demo dialog plays the existing silent Store reel. Regenerate the two landscape plates with `node tools/draw-horizon.mjs` after installing web dependencies.
+
 - 15 Dec 2026. Desktop chat now bounds large tool histories and avoids replaying completed actions after direct streaming errors. Hosted routing recognizes five numbered Groq slots and four Gemini slots. GetKalki uses larger controls and restores localized previews, setup, FAQ, product descriptions and plan selection in six languages.
 
 - 14 Dec 2026 release review. All 15 built-in palettes are free. 71 live packs and 26 store companions use shared desktop and web artwork. Bolt is preserved. Run node tools/sync-workshop.mjs --check after design edits. Solid contrast tests cover 86 palettes. The web production build uses system font fallbacks. The [release checklist](KALKI-Release-Check.md) supersedes earlier counts and build notes. Piper remains the default with Windows fallback.
@@ -688,6 +690,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- P2-08 / P2-09 · Check the deployed Store link, guest and member navigation, and five-second product comprehension. Record current English, Hinglish and music/notch clips for the next film. The existing reel predates 2.4.5.
 
 - 15 Dec 2026. Verify provider names on Vercel after deployment without printing secret values. Smoke-test one multi-step chat on the updated desktop build, check provider quotas and verify signed-in checkout in test mode. Local fixtures do not prove production readiness.
 

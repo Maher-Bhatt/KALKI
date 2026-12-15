@@ -41,7 +41,7 @@ export function DeskPreview({ t, scenes }: { t: StudioCopy; scenes: Scene[] }) {
         <div className="dk-tabs">
           {[t.focus,t.music,t.volume].map((title,i) => <button key={title} aria-pressed={tab === i} onClick={() => setTab(i)}>{title}</button>)}
         </div>
-        <div className="dk-widget">
+        <div className="dk-widget" key={tab}>
           {tab === 0 && <>
             <svg className="dk-dial" viewBox="0 0 44 44" width="44" fill="none" strokeWidth="3" aria-hidden="true">
               <circle cx="22" cy="22" r="18" stroke="#363432"/>

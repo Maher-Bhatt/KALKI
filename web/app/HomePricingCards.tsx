@@ -36,8 +36,8 @@ const DEFAULT_PRICING_COPY: HomePricingCopy = {
 export function HomePricingGrid({ currency, copy, href = "/pricing" }: { currency: Currency; href?: string; copy?: HomePricingCopy }) {
   const t = copy ?? DEFAULT_PRICING_COPY;
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      {(["free", "pro", "ultra"] as const).map((p, i) => {
+    <div className="grid gap-4 md:grid-cols-2">
+      {(["free", "pro"] as const).map((p, i) => {
         const mainPrice = currency === "INR" ? PLAN_PRICE[p].inr : PLAN_PRICE[p].usd;
         const altNote =
           p === "free"

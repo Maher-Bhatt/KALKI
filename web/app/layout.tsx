@@ -18,6 +18,7 @@ import { SocialIcon } from "./SiteArt";
 import "./globals.css";
 import "./studio.css";
 import "./edition.css";
+import "./horizon.css";
 import { SiteHeader } from "./SiteHeader";
 
 
