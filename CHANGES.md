@@ -1,5 +1,12 @@
 # KALKI Change History
 
+## 2.4.5 (2026-12-15)
+
+- **Cloud AI resilience & large tool turns (`app/` + `web/lib/cloudAi.ts`):** Improved standby credential handling and rate-limit cooldown recovery in `app/llm_providers.py`, `app/cloud_ai.py`, `app/chat_engine.py`, and `web/lib/cloudAi.ts`, while preserving multi-step tool call groups and UTF-16 history limits on large tool responses.
+- **Storefront localization, Notch showcase & Install guides (`getkalki.xyz`):** Unified the 7-locale storefronts (`EN`, `HI`, `ES`, `DE`, `FR`, `JA`, `NL`) with localized `/marketplace`, `/features`, `/pricing`, `/download`, `/faq`, Windows Notch showcase, expanded member navigation, and Upgrade flow.
+- **Billing trial accuracy & live Razorpay one-time capture reconciliation (`web/lib/adminMetrics.ts`, `marketplaceDb.ts`):** Separated active free `Trial` accounts cleanly from `Paid` / `Cancelling` users in `/admin/users` and Overview KPIs, and synced captured Razorpay one-time Marketplace purchases and PDF receipts automatically from Razorpay Orders/Payments APIs.
+- **Packaging & CI reliability (`desktop/electron-builder.yml`, `tests/test_cloud_resilience.py`):** Configured `npmRebuild: false` for prebuilt N-API native addons (`uiohook-napi`, `koffi`) so GitHub Actions Windows release packaging succeeds reliably alongside local builds.
+
 ## 2.4.4 (2026-12-14)
 
 - **Light-theme Notch visibility, sliders & viewport clamping:** Replaced hardcoded white text (`text-white/50`) in `AppScenes.tsx` with `var(--n-mut)` and added light-theme `.scene-name` and `--n-pill` / `--n-shadow-*` overrides in `notch.css` so light themes like `Kyoto Blossom Glass` stay crisp; added unified high-contrast range slider styles across Dark & Light themes (`styles.css` + visible `.notch-seek` thumb); clamped `WhatsNew` / `AppTourInvite` cards inside narrow viewports and upgraded light-theme contrast in `Shell.tsx`, `NotificationsPopover.tsx`, and `PetRoster.tsx`.
