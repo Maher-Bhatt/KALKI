@@ -84,6 +84,21 @@ class TestFastLocalTTSAndPushDefault(unittest.TestCase):
         self.assertGreater(len(wav_bytes), 200)
         self.assertLess(elapsed_ms, 500.0)
 
+    @unittest.skipUnless(os.name == "nt", "Windows COM SAPI check")
+    def test_fast_sapi_does_not_speak_xml_tags_on_offline_alerts(self):
+        import tts_service
+
+        with mock.patch.object(server.config, "TTS_EMOTIONS", True, create=True), \
+                mock.patch.object(server.config, "TTS_RATE", "+15%", create=True), \
+                mock.patch.object(server.config, "AI_PERSONA", "savage", create=True):
+            _ = server._build_fast_sapi_bytes("Warmup.")
+            wav_bytes = server._build_fast_sapi_bytes("Internet connection lost.")
+        # Plain "Internet connection lost." is ~80-115 KB; reading raw SSML tags inflates to ~900+ KB.
+        self.assertTrue(wav_bytes.startswith(b"RIFF"))
+        self.assertLess(len(wav_bytes), 220_000)
+        cleaned = tts_service.clean_for_speech('<speak><prosody rate="+10%">Internet connection lost.</prosody></speak>')
+        self.assertEqual(cleaned, "Internet connection lost.")
+
 
 class TestMusicSearchAndPriority(unittest.TestCase):
     def test_now_json_prioritizes_active_kalki_music_over_paused_browser(self):
