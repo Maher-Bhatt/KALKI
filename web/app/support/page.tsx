@@ -34,7 +34,7 @@ export default function SupportPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Support", path: "/support" }])} />
-      <Hero
+      <Hero world="arcade"
         eyebrow="Support"
         title="How can we help?"
         intro="Most answers are in the FAQ and the getting started guide. For everything else, write to us: we reply within 2 working days, Monday to Saturday, and payment problems come first."

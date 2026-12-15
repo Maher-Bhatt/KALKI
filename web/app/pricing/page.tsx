@@ -78,7 +78,7 @@ export default function PricingPage() {
     <main className="w-full">
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Pricing", path: "/pricing" }])} />
       <FunnelView event="pricing_view" />
-      <Hero
+      <Hero world="summit"
         center
         eyebrow="Pricing"
         title={<>Free on your PC. <span className="kl-gradient-text">More when you want it.</span></>}

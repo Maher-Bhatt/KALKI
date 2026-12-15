@@ -110,7 +110,7 @@ export default function FeaturesPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Features", path: "/features" }])} />
-      <Hero aside={<Reel/>}
+      <Hero world="arcade" aside={<Reel/>}
         eyebrow="Features"
         title={<>A closer look at <span className="kl-gradient-text">KALKI.</span></>}
         intro="See the notch in action, try a voice command and meet the companions. Start free on Windows 10 or 11."

@@ -86,7 +86,7 @@ export default function WindowsNotchPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero aside={<DeskPreview t={studio.en} scenes={featured}/>}
+      <Hero world="launch" aside={<DeskPreview t={studio.en} scenes={featured}/>}
         eyebrow="Windows Notch"
         title={<>One notch for <span className="kl-gradient-text">Windows.</span></>}
         intro="Hover the compact pill at the top of your screen for music, synced lyrics, timers, quick toggles, clipboard history, and a drag-and-drop file shelf — styled in your KALKI palette."

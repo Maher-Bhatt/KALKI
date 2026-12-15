@@ -5,12 +5,13 @@ import { type SiteLocale } from "@/lib/localeDetect";
 import { homePath, marketPath } from "@/lib/studioRoutes";
 import { MarketplaceClient } from "@/components/marketplace/MarketplaceClient";
 import { breadcrumbJsonLd } from "@/lib/seo";
+import { PixelVista } from "./PixelVista";
 import { JsonLd } from "./JsonLd";
 
 export function Marketplace({locale}: {locale: SiteLocale}) {
   const nav = CHROME_COPY[locale].nav;
   return <main lang={locale} className="mk">
     <JsonLd data={breadcrumbJsonLd([{name:"KALKI",path:homePath(locale)}, {name:nav.marketplace,path:marketPath(locale)}])}/>
-    <MarketplaceClient locale={locale} nav={nav} t={studio[locale]} previews={MARKETPLACE_CATALOG}/>
+    <MarketplaceClient locale={locale} nav={nav} t={studio[locale]} previews={MARKETPLACE_CATALOG} backdrop={<PixelVista world="arcade" locale={locale}/>}/>
   </main>;
 }

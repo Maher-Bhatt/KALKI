@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import type { FunnelEvent } from "@/lib/funnelCore";
+import { PixelVista, PixelSigil, type Vista } from "./PixelVista";
+import { PixelType } from "./PixelType";
+import type { SiteLocale } from "@/lib/localeDetect";
 import { TrackedLink } from "./FunnelBeacon";
 
 /**
@@ -15,12 +18,13 @@ export function Eyebrow({ children, className = "" }: { children: ReactNode; cla
   return <p className={`font-mono text-[11px] uppercase tracking-[0.24em] text-sun ${className}`}>{children}</p>;
 }
 
-export function Hero({ eyebrow, title, intro, children, aside, center = false }: { eyebrow?: ReactNode; title: ReactNode; intro?: ReactNode; children?: ReactNode; aside?: ReactNode; center?: boolean }) {
+export function Hero({ eyebrow, title, intro, children, aside, center = false, world="summit", locale="en" }: { world?: Vista; locale?: SiteLocale; eyebrow?: ReactNode; title: ReactNode; intro?: ReactNode; children?: ReactNode; aside?: ReactNode; center?: boolean }) {
   return (
-    <section className="page-lead">
+    <section className={`page-lead vista-frame${aside ? " vista-product" : ""}${center ? " vista-plans" : ""}`}>
+      <PixelVista world={world} locale={locale}/>
       <div className={`dk-width lead-grid${aside ? " lead-split" : ""}${center ? " lead-centered" : ""}`}>
         <div className="lead-text">
-          {eyebrow && <div className="kl-rise" style={stagger(0)}>{typeof eyebrow === "string" ? <Eyebrow>{eyebrow}</Eyebrow> : eyebrow}</div>}
+          {eyebrow && <div className="kl-rise vista-kicker" style={stagger(0)}><PixelSigil/>{typeof eyebrow === "string" ? <Eyebrow>{eyebrow}</Eyebrow> : eyebrow}</div>}
           <h1 className="lead-title" style={stagger(1)}>{title}</h1>
           {intro && <p className={`lead-description ${center ? "mx-auto" : ""}`} style={stagger(2)}>{intro}</p>}
           {children && <div className={`kl-rise mt-8 flex flex-wrap items-center gap-3 ${center ? "justify-center" : ""}`} style={stagger(3)}>{children}</div>}
@@ -35,7 +39,7 @@ export function Hero({ eyebrow, title, intro, children, aside, center = false }:
 export function SectionMark({ index, children, center = false }: { index?: number; children: ReactNode; center?: boolean }) {
   return (
     <div className={`mb-5 flex items-center gap-4 ${center ? "justify-center" : ""}`}>
-      {index !== undefined && <span className="kl-display text-[22px] text-sun">{String(index).padStart(2, "0")}</span>}
+      {index !== undefined && <span className="vista-index"><PixelType text={String(index).padStart(2, "0")}/></span>}
       <Eyebrow className="!text-neutral-400">{children}</Eyebrow>
       {!center && <span className="kl-rule h-px max-w-40 flex-1 bg-gradient-to-r from-sun/60 to-transparent" aria-hidden="true" />}
     </div>
@@ -141,7 +145,7 @@ export function Prose({ children }: { children: ReactNode }) {
 export function CtaBand({ title, intro, children, scene = "campfire" }: { title: ReactNode; intro?: ReactNode; children: ReactNode; scene?: string }) {
   return (
     <section className="px-6 pb-24 pt-4">
-      <div data-reveal="scale" className="kl-glow-border relative mx-auto max-w-6xl overflow-hidden rounded-[28px] border border-[var(--hairline)]">
+      <div data-reveal="scale" className="vista-close kl-glow-border relative mx-auto max-w-6xl overflow-hidden rounded-[28px] border border-[var(--hairline)]">
         <picture>
           <source srcSet={`/art/scenes/${scene}-still.svg`} media="(prefers-reduced-motion: reduce)" />
           <img src={`/art/scenes/${scene}.svg`} alt="" loading="lazy" decoding="async" className="kl-scene-drift absolute inset-0 size-full object-cover object-[50%_78%]" />

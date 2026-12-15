@@ -93,7 +93,7 @@ export default function AiVoiceAssistantPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero aside={<VoiceDemo/>}
+      <Hero world="summit" aside={<VoiceDemo/>}
         eyebrow="Global Voice Assistant · Windows 10 & 11"
         title={<>Voice control for <span className="kl-gradient-text">Windows.</span></>}
         intro="Hold a key, speak naturally, and let go. Instant offline PC commands meet fast cloud answers across English, Spanish, French, German, Japanese, Dutch, and Hindi."

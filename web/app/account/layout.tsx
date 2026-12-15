@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PixelSigil } from "../PixelVista";
 import { AccountNav } from "./AccountNav";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export default function AccountLayout({ children }: LayoutProps<"/account">) {
   return (
     <div className="dk-width account-frame">
       <aside className="account-menu">
-        <p className="mb-3 px-3 font-mono text-[10.5px] uppercase tracking-[0.18em] text-neutral-500">Account</p>
+        <p className="mb-3 px-3 font-mono text-[10.5px] uppercase tracking-[0.18em] text-neutral-500 vista-kicker"><PixelSigil/>Account</p>
         <Suspense fallback={<div className="h-28" />}>
           <AccountNav />
         </Suspense>

@@ -19,6 +19,8 @@ import "./globals.css";
 import "./studio.css";
 import "./edition.css";
 import "./horizon.css";
+import "./journey.css";
+import { PixelType } from "./PixelType";
 import { SiteHeader } from "./SiteHeader";
 
 
@@ -181,7 +183,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <footer className="colophon">
             <div className="dk-width grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
               <div>
-                <Link href="/" className="flex items-center gap-2.5"><Logo /><span className="font-mono text-xs font-bold tracking-[0.26em] text-neutral-200">KALKI</span></Link>
+                <Link href="/" className="flex items-center gap-2.5"><Logo /><PixelType text="KALKI"/></Link>
                 <p className="mt-3 max-w-xs leading-relaxed">
                   <Suspense fallback={`${SITE.tagline}. Made in India for Windows 10 and 11.`}>
                     <ChromeFooterText part="tagline" fallback={`${SITE.tagline}. Made in India for Windows 10 and 11.`} />

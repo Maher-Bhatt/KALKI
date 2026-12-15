@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default function UpgradePage() {
   return (
     <main className="w-full flex-1 pb-20">
-      <Hero
+      <Hero world="summit"
         center
         eyebrow="Upgrade"
         title={<>Free on your PC. <span className="kl-gradient-text">More cloud when you want it.</span></>}
