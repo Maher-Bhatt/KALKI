@@ -1,12 +1,13 @@
 """No live credentials or providers. Use the test profile for desktop imports."""
 import os
 import sys
-import unittest
-import urllib.error
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolation  # noqa: E402,F401
+
+import unittest  # noqa: E402
+import urllib.error  # noqa: E402
+from unittest import mock  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "app"))
 import chat_engine  # noqa: E402

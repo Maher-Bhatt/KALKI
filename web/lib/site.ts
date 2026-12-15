@@ -11,7 +11,7 @@ export const SITE = {
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
     "Download KALKI for Windows 10 and 11. Control music, start focus timers and open apps by voice. Try the notch, live themes and desktop companions for free.",
-  version: "2.4.4",
+  version: "2.4.5",
   downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
   storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "https://apps.microsoft.com/detail/9P6HJPQZBGFQ").trim(),

@@ -2,6 +2,7 @@ appId: xyz.getkalki.desktop
 productName: KALKI
 copyright: Copyright © 2026 Maher Bhatt
 asar: true
+npmRebuild: false
 asarUnpack:
   - "**/*.node"
 directories:
