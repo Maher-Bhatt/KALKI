@@ -140,7 +140,7 @@
 
 /* Member, desktop authentication and console */
 .identity.vista-frame {padding-bottom:0}
-.vista-login .vista-plate {right:auto;left:0;transform:translateX(-28%);mask-image:none}
+.vista-login .vista-plate {right:auto;left:0;transform:translateX(-33%);mask-image:none}
 .vista-login .vista:after {background:linear-gradient(#090e1d 3%,#090e1df0 32%,transparent 68%,#090e1d 102%),linear-gradient(90deg,#090e1d44 5%,transparent 31%,#090e1d 72%)}
 .login-grid {align-items:start;max-width:1510px;padding-block:clamp(52px,6vw,130px);min-height:clamp(670px,57vw,1080px)}
 .login-grid>div:first-child {padding-top:6%}
@@ -167,9 +167,11 @@
 .vista-notice .font-mono,.account-menu .vista-kicker {color:var(--warm);font-weight:600;letter-spacing:.12em}
 .vista-console {padding:40px 30px;margin-bottom:18px}
 .vista-console .vista-kicker {font-size:clamp(17px,1.5vw,28px);line-height:1.3;color:var(--warm)}
-.vista-console .vista-plate {right:5%;height:146%;bottom:-25%}
+.vista-console .vista-plate {right:5%;height:146%;bottom:-25%;mask-image:linear-gradient(to right,transparent,#000 47%,#000 88%,transparent)}
 .vista-console .vista-toggle,.account-heading .vista-toggle {bottom:12px;right:12px}
 .admin-frame {padding-top:26px}
+.admin-frame .grid>.kl-panel {min-width:0}
+.admin-frame .kl-panel li>span {overflow-wrap:anywhere}
 .admin-frame nav {gap:8px;border-bottom:1px solid var(--line);padding-bottom:16px}
 .admin-frame .kl-panel,.account-sheet .kl-card,.account-sheet .kl-panel {border-radius:15px;border-color:var(--line);background-color:var(--surface)}
 .admin-frame table tbody tr:hover,.account-sheet table tbody tr:hover {background:#ffb1690a}
@@ -199,9 +201,9 @@
   .account-frame .account-menu {padding:8px}
   .account-menu nav {flex-direction:row}
   .account-heading>p,.account-heading h1 {max-width:62%}
-  .vista-login .vista-plate {height:60cqw;left:6%;bottom:0}
+  .vista-login .vista-plate {height:51cqw;left:auto;right:0;bottom:0;transform:none}
   .vista-login .vista:after {background:linear-gradient(#090e1d 42%,#090e1dc9 64%,transparent 100%)}
-  .login-grid {padding:38px 0 26vw;min-height:0;gap:27px}
+  .login-grid {padding:38px 0 38vw;min-height:0;gap:27px}
   .login-grid>div:first-child {padding-top:0}
   .login-grid h1 {margin-block:14px}
   .login-grid p {font-size:18px}
@@ -228,7 +230,8 @@
   .vista-plans~.max-w-5xl {margin-block:22px}
   .limit-scroll {padding-inline:4px}
   .account-heading {padding:23px 18px;min-height:135px}
-  .account-heading .vista-plate {height:110%;right:-60px}
+  .account-heading .vista-plate {height:95%;right:-40px}
+  .account-heading .vista-toggle {bottom:auto;top:8px;right:8px}
   .account-heading h1,.account-heading>p {max-width:70%;font-size:16px}
   .account-heading h1 {font-size:32px}
   .account-heading .vista:after,.vista-console .vista:after {background:linear-gradient(90deg,#090e1d 3%,#090e1dc9 56%,transparent)}
@@ -236,10 +239,12 @@
   .vista-notice>p,.vista-notice>h1 {max-width:100%}
   .vista-console {padding:28px 15px}
   .vista-console .vista-plate {right:0}
+  .vista-console .vista-toggle {right:8px;bottom:8px}
   .admin-frame nav {flex-wrap:nowrap;white-space:nowrap;overflow-x:auto}
   .account-menu nav a,.admin-frame nav a {font-size:15px;padding:10px 12px}
   .login-grid h1 {font-size:clamp(38px,10vw,60px)}
-  .vista-login .vista-plate {height:78cqw;left:4%}
+  .vista-login .vista-plate {height:56cqw}
+  .login-grid {padding-bottom:45vw}
   .vista-desktop main {padding-bottom:34vw}
   .vista-desktop .vista:after {background:linear-gradient(#090e1d 30%,#090e1dd1 58%,transparent)}
   .vista-desktop .vista-plate {height:55cqw}
