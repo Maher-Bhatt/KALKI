@@ -11,6 +11,7 @@ import { FunnelView } from "./FunnelBeacon";
 import { PetImg, Icon, VoiceDemo, SceneImg } from "./SiteArt";
 import { UpgradeClient } from "./upgrade/UpgradeClient";
 import { sections } from "@/lib/i18n/sections";
+import { PixelType } from "./PixelType";
 import { Reel } from "./fx/Reel";
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
@@ -78,22 +79,22 @@ export function Download({ locale }: { locale: ChromeLocale }) {
   const {nav, footer} = CHROME_COPY[locale];
   return <main lang={locale} className="install">
     <Crumbs locale={locale} section="download"/>
-    <Hero eyebrow={"Windows 10 + 11  /  x64"} title={copy.title} intro={copy.intro}
-      aside={<div className="package">
-        <PetImg id="bolt" size={192} priority className="w-32"/>
+    <Hero world="launch" locale={locale} eyebrow={"Windows 10 + 11  /  x64"} title={copy.title} intro={copy.intro}>
+      {SITE.storeUrl && <PrimaryLink href={SITE.storeUrl} track="store_click">Microsoft Store</PrimaryLink>}
+      <SecondaryLink href={SITE.downloadUrl} track="download_click">{copy.alternate} ↗</SecondaryLink>
+      <p className="install-caution">{copy.warning}</p>
+    </Hero>
+    <div className="package dk-width">
+        <PetImg id="bolt" size={104} className="w-20"/>
         <div><p>KALKI {SITE.version}</p><span>Windows 10 + 11 · 64-bit</span></div>
         <div className="package-links">
           <Link href="/changelog">{copy.release} ↗</Link>
           <Link href="/privacy">{footer.links["/privacy"] || "Privacy"} ↗</Link>
           <Link href="/support">{nav.support} ↗</Link>
         </div>
-      </div>}>
-      {SITE.storeUrl && <PrimaryLink href={SITE.storeUrl} track="store_click">Microsoft Store</PrimaryLink>}
-      <SecondaryLink href={SITE.downloadUrl} track="download_click">{copy.alternate} ↗</SecondaryLink>
-      <p className="install-caution">{copy.warning}</p>
-    </Hero>
+    </div>
     <Band title={copy.setup}>
-      <ol className="steps">{copy.steps.map((text, i) => <li key={text}><span>0{i+1}</span>{text}</li>)}</ol>
+      <ol className="steps">{copy.steps.map((text, i) => <li key={text}><span><PixelType text={String(i+1).padStart(2,"0")}/></span>{text}</li>)}</ol>
       <div className="dk-actions">
         <Link className="dk-try" href={sitePath(locale,"/faq")}>{studio[locale].faq} →</Link>
         <Link className="dk-try" href="/docs">{nav.docs} →</Link>
@@ -123,7 +124,7 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
   return <main lang={locale}>
     <Crumbs locale={locale} section={section}/>
     {section === "features" && <>
-      <Hero eyebrow={nav.features} title={c.notchTitleStart + " " + c.notchTitleAccent + " " + c.notchTitleEnd}
+      <Hero world="arcade" locale={locale} eyebrow={nav.features} title={c.notchTitleStart + " " + c.notchTitleAccent + " " + c.notchTitleEnd}
         intro={c.notchIntro} aside={<DeskPreview t={t} scenes={featured}/>}>
         <PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink>
         <SecondaryLink href={sitePath(locale,"/marketplace")}>{nav.marketplace}</SecondaryLink>
@@ -166,7 +167,7 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
     </>}
     {section === "pricing" && <>
       <FunnelView event="pricing_view"/>
-      <Hero eyebrow={nav.pricing} title={c.pricingTitleStart+" "+c.pricingTitleAccent+" "+c.pricingTitleEnd} intro={c.pricingIntro}/>
+      <Hero world="summit" center locale={locale} eyebrow={nav.pricing} title={c.pricingTitleStart+" "+c.pricingTitleAccent+" "+c.pricingTitleEnd} intro={c.pricingIntro}/>
       <div className="dk-width pb-20">
         <Suspense fallback={<p role="status">{t.loading}</p>}>
           <UpgradeClient extras={false} defaultPeriod="monthly" translated={{
@@ -179,7 +180,7 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
     </>}
     {section === "faq" && <>
       <JsonLd data={faqJsonLd(faq)}/>
-      <Hero eyebrow="KALKI" title={c.faqTitle}/>
+      <Hero locale={locale} eyebrow="KALKI" title={c.faqTitle}/>
       <nav className="dk-width question-links" aria-label={t.faq}>
         <a href="#kalki">KALKI</a><a href="#help">{nav.support}</a>
       </nav>

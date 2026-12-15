@@ -82,7 +82,7 @@ export default function HindiVoiceAssistantPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero aside={<VoiceDemo/>}
+      <Hero world="afterglow" aside={<VoiceDemo/>}
         eyebrow="Voice Assistant for Windows"
         title={<>Speak in English, Hinglish <span className="kl-gradient-text">or Hindi.</span></>}
         intro="Hold a key, speak naturally, and let go. Everyday Windows controls run locally on your PC; deeper questions use KALKI Cloud with fast spoken replies."

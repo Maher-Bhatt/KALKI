@@ -17,7 +17,7 @@ export default function ThemesPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Themes", path: "/themes" }])} />
-      <Hero aside={<DeskPreview t={studio.en} scenes={[...featured].reverse()}/>}
+      <Hero world="afterglow" aside={<DeskPreview t={studio.en} scenes={[...featured].reverse()}/>}
         eyebrow="Appearance · 15 free palettes"
         title="Pick your palette."
         intro="All 15 palettes are included for free. Choose a light or dark look for your windows and notch."

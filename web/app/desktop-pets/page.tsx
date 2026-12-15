@@ -75,7 +75,7 @@ export default function DesktopPetsPage() {
           faqJsonLd(FAQ_ITEMS),
         ]}
       />
-      <Hero aside={<Crew/>}
+      <Hero world="arcade" aside={<Crew/>}
         eyebrow="Desktop Companions"
         title={<>Desktop pets that <span className="kl-gradient-text">dance and dock.</span></>}
         intro="Bolt and the crew live right by your Windows taskbar, dock into the top notch, groove to whatever song is playing, and pair with 12 atmospheric scenes."

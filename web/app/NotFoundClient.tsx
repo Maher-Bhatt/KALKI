@@ -1,12 +1,13 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element -- uses existing Bolt sprite */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import type { ChromeLocale } from "@/lib/i18n/types";
 import { sitePath } from "@/lib/studioRoutes";
 import { TRANSLATED_LOCALES } from "@/lib/localeDetect";
+import { PixelVista } from "./PixelVista";
+import { PixelType } from "./PixelType";
 import { Arrow } from "./SiteUI";
 
 interface NotFoundCopy {
@@ -132,12 +133,13 @@ export function NotFoundClient() {
   const t = NOT_FOUND_COPY[locale] ?? NOT_FOUND_COPY.en;
 
   return (
-    <main lang={locale} className="kl-glow relative flex flex-1 items-center overflow-x-clip px-6 py-20">
+    <main lang={locale} className="vista-frame vista-lost relative flex flex-1 items-center py-20">
+      <PixelVista world="summit" locale={locale}/>
       <div className="dk-width grid items-center gap-10 lg:grid-cols-[1.2fr_0.8fr]">
         <div>
           <p className="kl-mono-label text-sun">{t.eyebrow}</p>
           <p className="kl-display mt-3 text-[88px] leading-none text-white sm:text-[136px]">
-            4<span className="kl-shine">0</span>4
+            <PixelType text="404"/>
           </p>
           <h1 className="kl-display mt-4 text-[34px] text-white sm:text-[52px]">{t.title}</h1>
           <p className="mt-4 max-w-xl text-pretty text-[19px] leading-relaxed text-neutral-300">{t.intro}</p>
@@ -169,16 +171,7 @@ export function NotFoundClient() {
           </nav>
         </div>
 
-        <div className="kl-card kl-spot flex flex-col items-center justify-center rounded-3xl p-8 text-center">
-          <div className="kl-float">
-            <img
-              src="/art/pets/bolt-head-bob.png"
-              alt={t.boltAlt}
-              width={180}
-              height={180}
-              className="size-36 object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.6)] sm:size-44"
-            />
-          </div>
+        <div className="vista-lost-path">
           <p className="mt-4 font-mono text-xs tracking-[0.2em] text-neutral-300 uppercase">
             {mounted && pathname && pathname !== "/" ? pathname : "/404"}
           </p>

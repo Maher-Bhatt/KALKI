@@ -1,3 +1,4 @@
+import { PixelVista, PixelSigil } from "../PixelVista";
 import { AdminNav } from "./AdminNav";
 import { SignInButton } from "@clerk/nextjs";
 import type { ReactNode } from "react";
@@ -11,8 +12,11 @@ export async function AdminGate({ children }: { children: (admin: { email: strin
   const check = await requireAdmin();
   if (check.ok) return (
     <>
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-6">
-        <p className="font-mono text-xs font-medium tracking-widest text-amber-200">KALKI &nbsp; / &nbsp; ADMIN</p>
+      <header className="mb-8">
+        <div className="vista-frame vista-console">
+          <PixelVista world="launch"/>
+          <p className="vista-kicker"><PixelSigil/>KALKI / ADMIN</p>
+        </div>
         <div className="min-w-0 max-w-full"><AdminNav /></div>
       </header>
       {await children({ email: check.email || check.userId })}
@@ -35,7 +39,8 @@ export async function AdminGate({ children }: { children: (admin: { email: strin
 
 function Notice({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
   return (
-    <div className="mx-auto max-w-lg py-24 text-center">
+    <div className="vista-frame vista-notice">
+      <PixelVista world="launch"/>
       <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-neutral-500">{eyebrow}</p>
       <h1 className="mt-2 text-2xl font-semibold text-white">{title}</h1>
       {children}

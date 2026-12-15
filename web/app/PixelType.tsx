@@ -16,6 +16,16 @@ const letters: Record<string,[number,string]> = {
   t:[5,"M1 1h2v2h2v2H3v3h2v2H2V9H1V5H0V3h1z"],
   u:[6,"M0 3h2v5h2V3h2v7H4V9H3v1H1V9H0z"],
   z:[6,"M0 3h6v2H5v1H4v1H3v1h3v2H0V8h1V7h1V6h1V5H0z"],
+  "0":[7,"M1 0h5v1h1v8H6v1H1V9H0V1h1zM2 2v6h3V2z"],
+  "1":[5,"M2 0h2v8h1v2H0V8h2V3H0V1h2z"],
+  "2":[7,"M0 0h6v1h1v4H6v1H4v1H2v1h5v2H0V6h1V5h2V4h2V2H0z"],
+  "3":[7,"M0 0h6v1h1v3H6v2h1v3H6v1H0V8h5V6H2V4h3V2H0z"],
+  "4":[7,"M0 0h2v5h3V0h2v10H5V7H0z"],
+  "5":[7,"M0 0h7v2H2v2h4v1h1v4H6v1H0V8h5V6H0z"],
+  "6":[7,"M1 0h6v2H2v2h4v1h1v4H6v1H1V9H0V1h1zM2 6v2h3V6z"],
+  "7":[7,"M0 0h7v4H6v2H5v2H4v2H2V7h1V5h1V3h1V2H0z"],
+  "8":[7,"M1 0h5v1h1v3H6v2h1v3H6v1H1V9H0V6h1V4H0V1h1zM2 2v2h3V2zM2 6v2h3V6z"],
+  "9":[7,"M1 0h5v1h1v8H6v1H0V8h5V6H1V5H0V1h1zM2 2v2h3V2z"],
   ".":[2,"M0 8h2v2H0z"],
 };
 letters["é"]=[6,letters.e[1]+" M3 0h2v1H4v1H2V1h1z"];

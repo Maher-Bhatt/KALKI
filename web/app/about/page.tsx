@@ -15,7 +15,7 @@ export default function AboutPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "About", path: "/about" }])} />
-      <Hero eyebrow="About" title="Built in Gujarat for Windows users everywhere." intro="KALKI is an independent desktop app. Here’s who makes it and how it handles your everyday commands." />
+      <Hero world="afterglow" eyebrow="About" title="Built in Gujarat for Windows users everywhere." intro="KALKI is an independent desktop app. Here’s who makes it and how it handles your everyday commands." />
       <Prose>
         <p>
           KALKI started from a simple idea: the computer you sit at all day should be able to do the small things for you

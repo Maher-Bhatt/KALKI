@@ -153,6 +153,7 @@ function PackVisualPreview({ item, t: copy }: { item: MarketplaceItem; t: Studio
 }
 
 type Props = {
+  backdrop?: React.ReactNode;
   previews: readonly MarketplaceItem[];
   locale: SiteLocale;
   nav: ChromeCopy["nav"];
@@ -165,7 +166,7 @@ export function MarketplaceClient(props: Props) {
   return <Collection key={userId || "guest"} {...props} ready={isLoaded} signedIn={!!userId} />;
 }
 
-function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { ready: boolean; signedIn: boolean }) {
+function Collection({ backdrop, previews, locale, nav, t, ready, signedIn }: Props & { ready: boolean; signedIn: boolean }) {
   const [initialized, setInitialized] = useState(false);
   const [library, setLibrary] = useState(false);
   const [freeOnly, setFreeOnly] = useState(false);
@@ -360,8 +361,10 @@ function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { rea
     </SignInButton>;
   }
 
-  return <div className="dk-width">
-    <header className="mk-mast">
+  return <>
+    <header className="mk-horizon vista-frame">
+      {backdrop}
+      <div className="dk-width mk-mast">
       <div>
         <p className="dk-tag">KALKI / {nav.marketplace}</p>
         <h1>{library ? t.library : t.collection}</h1>
@@ -376,7 +379,9 @@ function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { rea
           </button>
         </> : login()}
       </div>
+      </div>
     </header>
+    <div className="dk-width">
     <div className="mk-switch">
       <button aria-pressed={!library} onClick={() => {setLibrary(false); reset();}}>{nav.marketplace} <small>{data?.items.length ?? previews.length}</small></button>
       {signedIn && <button aria-pressed={library} onClick={() => {setLibrary(true); reset();}}>{t.library} <small>{data ? owned : "…"}</small></button>}
@@ -451,5 +456,6 @@ function Collection({ previews, locale, nav, t, ready, signedIn }: Props & { rea
       })}
     </div>
     {visible.length > limit && <button className="mk-more" onClick={() => setLimit(v => v + PAGE_SIZE)}>{t.more} · {limit} / {visible.length}</button>}
-  </div>;
+  </div>
+  </>;
 }
