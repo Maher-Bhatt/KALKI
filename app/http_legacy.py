@@ -1497,6 +1497,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/music/play":
             import orchestrator
             self._json(orchestrator.play_builtin(
+                track_id=str(body.get("trackId") or "").strip()[:97],
                 query=body.get("query") or "",
                 video_id=body.get("videoId") or "",
                 title=body.get("title") or "",

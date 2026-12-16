@@ -18,6 +18,8 @@ import { computeFocusRemainingSec, useStore, type ThreadSummary } from '@/state/
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
 import { Orb } from '@/components/Orb'
 import { BrandMark } from '@/components/BrandMark'
+import { ExampleReview } from '@/components/ExampleReview'
+import { SessionControls } from '@/components/SessionControls'
 import { Composer, MessageList } from '@/components/Conversation'
 import { BugReportModal } from '@/components/BugReportModal'
 import type { Page } from '@/components/Shell'
@@ -436,7 +438,9 @@ export function Home({
   const [bugDashboard, setBugDashboard] = useState<BugDashboardData | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const phase = voicePhase(status, streaming)
-  const name = status?.owner && status.owner !== 'YourName' ? status.owner.split(' ')[0] : ''
+  const firstName = status?.owner?.trim().split(/\s+/)[0] ?? ''
+  const name = !firstName || /^(yourname|user|owner)$/i.test(firstName) || firstName.includes('@') ? '' : firstName.slice(0,32)
+  const today = status?.todayEvents?.[0]
 
   useEffect(() => {
     kalki().prefs.get().then(setPrefs)
@@ -519,6 +523,7 @@ export function Home({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col kl-content-in">
+      <SessionControls voiceLive={voiceLive} streaming={streaming}/>
       {/* Sub-header Utility Strip */}
       <div className="flex flex-wrap items-center gap-2.5 px-6 pt-3 pb-2">
         <button
@@ -719,7 +724,11 @@ export function Home({
                   {greeting(status?.sttLanguage, status?.persona || (status?.roastMode ? 'savage' : 'buddy'))}{name ? `, ${name}.` : '.'}
                 </h1>
                 <p className="m-0 mt-0.5 text-[14px] text-mut">
-                  {greetingLine || 'What are we working on today?'}
+                  {status?.focus?.active
+                    ? (status.focus.paused ? 'Your focus session is paused.' : status.focus.label || 'Your focus timer is running.')
+                    : today?.summary ? [today.when, today.summary].filter(Boolean).join(' · ')
+                    : greetingLine && !/^(good (morning|afternoon|evening)|hi\b|hello\b|hey\b)/i.test(greetingLine)
+                      ? greetingLine : 'What are we working on today?'}
                 </p>
               </div>
             </div>
@@ -870,6 +879,7 @@ export function Home({
               <p className="m-0 text-[13px] text-mut">Ask a question, attach a file, inspect your screen, or run a routine.</p>
             </div>
           )}
+          {!streaming && !voiceLive && <ExampleReview messages={messages}/>}
           <Composer autoFocus talkLabel={talkLabel} listening={voice.phase === 'listening'} />
         </>
       )}

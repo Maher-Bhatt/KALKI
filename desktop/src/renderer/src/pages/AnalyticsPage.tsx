@@ -1,10 +1,11 @@
+import { attempt, requestSequence } from '../../../shared/deskRequests'
 /**
  * Productivity Analytics Workspace:
  * - Real telemetry aggregated from /api/analytics, /api/screentime, and /api/focus/history
  * - Screen Time & App Activity with 1-click enable, Pause 1h / Resume, Category Breakdown & Forget app
  * - Focus Depth & History, AI Tokens/Cost/Latency, Voice & Speech Telemetry, Top Routines & Multi-Series Daily Chart
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity, Ban, BarChart3, CheckCircle2, Clock, Download, Flame, Gauge, Mic,
   Monitor, Pause, Play, RefreshCw, Shield, Sparkles, Terminal, Trash2, Workflow,
@@ -260,8 +261,16 @@ export function AnalyticsPage() {
   const [hoveredDay, setHoveredDay] = useState<ScreenTimeDay | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
 
+  const requests = useRef(requestSequence())
+  const [updated, setUpdated] = useState('')
   const refresh = useCallback(async () => {
-    if (!ready) return
+    const current = requests.current.begin()
+    if (!ready) { setLoading(false); setError('Waiting for the KALKI service.'); return }
+    if (period === 'custom' && (!startDate || !endDate || startDate > endDate)) {
+      setData(null); setScreenTime(null); setFocusHistory(null); setLoading(false); setUpdated('')
+      setError('Choose a start and end date in chronological order.')
+      return
+    }
     setLoading(true)
     setError('')
     const qs = new URLSearchParams({ period })
@@ -270,37 +279,45 @@ export function AnalyticsPage() {
     const focusDays = period === 'today' ? 1 : period === '30d' ? 30 : 7
 
     const [anRes, stRes, fhRes] = await Promise.all([
-      kalki().get<AnalyticsSummary>(`/api/analytics?${qs.toString()}`),
-      kalki().get<ScreenTimePayload>(`/api/screentime?${qs.toString()}`),
-      kalki().post<FocusHistoryPayload>('/api/focus/history', { days: focusDays }),
+      attempt(kalki().get<AnalyticsSummary>(`/api/analytics?${qs.toString()}`)),
+      attempt(kalki().get<ScreenTimePayload>(`/api/screentime?${qs.toString()}`)),
+      attempt(kalki().post<FocusHistoryPayload>('/api/focus/history', { days: focusDays })),
     ])
 
+    if (!current()) return
+    setData(null)
+    setScreenTime(null)
+    setFocusHistory(null)
     const errs: string[] = []
-    if (anRes.ok && anRes.data) {
+    if (anRes.ok && anRes.data && anRes.data.ok !== false) {
       setData(anRes.data)
-      if (!stRes.ok && anRes.data.screenTime) setScreenTime(anRes.data.screenTime)
+      if ((!stRes.ok || stRes.data?.ok === false) && anRes.data.screenTime) setScreenTime(anRes.data.screenTime)
     } else {
       errs.push(anRes.data?.error || `Analytics failed (${anRes.status || 'network'})`)
     }
 
-    if (stRes.ok && stRes.data) {
+    if (stRes.ok && stRes.data && stRes.data.ok !== false) {
       setScreenTime(stRes.data)
-    } else if (!anRes.data?.screenTime) {
+    } else if (!anRes.ok || anRes.data?.ok === false || !anRes.data?.screenTime) {
       errs.push(stRes.data?.error || `Screen time failed (${stRes.status || 'network'})`)
     }
 
-    if (fhRes.ok && fhRes.data) {
-      setFocusHistory(fhRes.data)
-    } else if (!anRes.ok) {
+    if (fhRes.ok && fhRes.data && fhRes.data.ok !== false) {
+      // The history endpoint accepts trailing days, not a calendar range.
+      if (period !== 'custom') setFocusHistory(fhRes.data)
+    } else if (period !== 'custom') {
       errs.push(fhRes.data?.error || `Focus history failed (${fhRes.status || 'network'})`)
     }
 
+    setUpdated(errs.length ? '' : new Date().toLocaleTimeString())
     if (errs.length > 0) setError(errs.join(' · '))
     setLoading(false)
   }, [ready, period, startDate, endDate])
 
   useEffect(() => {
+    setData(null); setScreenTime(null); setFocusHistory(null); setHoveredDay(null); setUpdated('')
     void refresh()
+    return () => requests.current.cancel()
   }, [refresh])
 
   const runScreenTimeAction = async (
@@ -310,7 +327,7 @@ export function AnalyticsPage() {
     play('tick')
     setStBusy(true)
     setError('')
-    const r = await fn()
+    const r = await attempt(fn())
     setStBusy(false)
     if (!r.ok || r.data?.ok === false) {
       setError(r.data?.error || fallbackMsg)
@@ -362,7 +379,11 @@ export function AnalyticsPage() {
       const next = existing.includes(clean) ? existing : [...existing, clean]
       const r = await kalki().post('/api/settings/save', { SCREEN_TIME_EXCLUDED: next })
       if (r.ok && r.data?.ok !== false) {
-        await kalki().post('/api/screentime/forget', { app })
+        const erased = await kalki().post('/api/screentime/forget', { app })
+        if (!erased.ok || erased.data?.ok === false) {
+          await refresh()
+          return {ok:false, status:erased.status, data:{error:'Tracking excluded. Previous activity could not be cleared.'}}
+        }
       }
       return r
     }, `Could not exclude ${app}.`)
@@ -514,11 +535,11 @@ export function AnalyticsPage() {
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => downloadExport('csv')}
+            <button type="button" disabled={loading || !ready || !updated} onClick={() => downloadExport('csv')}
               className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text">
               <Download size={12} /> CSV
             </button>
-            <button type="button" onClick={() => downloadExport('json')}
+            <button type="button" disabled={loading || !ready || !updated} onClick={() => downloadExport('json')}
               className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text">
               <Download size={12} /> JSON
             </button>
@@ -529,6 +550,7 @@ export function AnalyticsPage() {
           </div>
         </header>
 
+        {updated && !error && !loading && <p role="status" className="mb-3 text-xs text-mut">Updated at {updated}</p>}
         {error && (
           <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-3 text-[12.5px] text-dng">
             <span>{error}</span>

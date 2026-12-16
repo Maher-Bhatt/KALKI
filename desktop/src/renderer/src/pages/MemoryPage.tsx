@@ -1,8 +1,9 @@
+import { attempt, confirmed, requestSequence } from '../../../shared/deskRequests'
 /**
  * Memory workspace: view, search, add, edit and delete long-term memories backed by
  * /api/memory/{list,add,update,delete} and RAM-only search.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Brain, Edit3, Plus, Search, Trash2 } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
@@ -48,10 +49,18 @@ export function MemoryPage() {
   const [errorMsg, setErrorMsg] = useState('')
   const [notice, setNotice] = useState('')
 
+  const [unreadable, setUnreadable] = useState(0)
+  const listRequests = useRef(requestSequence())
+  const searchRequests = useRef(requestSequence())
   const load = useCallback(async () => {
+    const current = listRequests.current.begin()
     if (!ready) return
-    const r = await kalki().post<{ ok?: boolean; memories?: MemoryDoc[]; error?: string }>('/api/memory/list', {})
+    const r = await attempt(kalki().post<{ ok?: boolean; memories?: MemoryDoc[]; unreadableCount?: number; error?: string }>('/api/memory/list', {}))
+    if (!current()) return
     if (r.ok && r.data?.ok !== false && Array.isArray(r.data?.memories)) {
+      searchRequests.current.cancel()
+      setSearchResults(null)
+      setUnreadable(r.data.unreadableCount ?? 0)
       setMemories(r.data.memories)
       setErrorMsg('')
     } else {
@@ -59,7 +68,11 @@ export function MemoryPage() {
     }
   }, [ready])
 
-  useEffect(() => { void load() }, [load, seq])
+  useEffect(() => {
+    void load()
+    window.addEventListener('focus', load)
+    return () => { listRequests.current.cancel(); window.removeEventListener('focus', load) }
+  }, [load, seq])
 
   useEffect(() => {
     const q = query.trim()
@@ -67,10 +80,11 @@ export function MemoryPage() {
       setSearchResults(null)
       return
     }
-    let cancelled = false
+    setSearchResults(null)
+    const current = searchRequests.current.begin()
     const timer = setTimeout(async () => {
-      const r = await kalki().post<{ ok?: boolean; memories?: MemoryDoc[]; error?: string }>('/api/memory/search', { query: q, limit: 25 })
-      if (!cancelled) {
+      const r = await attempt(kalki().post<{ ok?: boolean; memories?: MemoryDoc[]; error?: string }>('/api/memory/search', { query: q, limit: 25 }))
+      if (current()) {
         if (r.ok && r.data?.ok !== false && Array.isArray(r.data?.memories)) setSearchResults(r.data.memories)
         else {
           setSearchResults(null)
@@ -78,8 +92,8 @@ export function MemoryPage() {
         }
       }
     }, 150)
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [query, ready])
+    return () => { searchRequests.current.cancel(); clearTimeout(timer) }
+  }, [query, ready, memories])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -97,14 +111,14 @@ export function MemoryPage() {
     play('tick')
     setBusy(true)
     setErrorMsg('')
-    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/memory/add', { text: newText.trim(), importance })
+    const r = await attempt(kalki().post<{ ok?: boolean; error?: string }>('/api/memory/add', { text: newText.trim(), importance }))
     setBusy(false)
-    if (r.ok && r.data?.ok !== false) {
-      setNewText('')
+    if (confirmed(r)) {
+      setNewText((draft) => draft === newText ? '' : draft)
       setNotice('Saved to encrypted memory')
       setTimeout(() => setNotice(''), 2000)
       await load()
-      void kalki().sync.now()
+      void kalki().sync.now().catch(() => setErrorMsg('Saved on this PC. Sync is unavailable.'))
     } else {
       setErrorMsg(r.data?.error || 'Could not save memory — your text was preserved.')
     }
@@ -115,14 +129,14 @@ export function MemoryPage() {
     play('tick')
     setBusy(true)
     setErrorMsg('')
-    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/memory/update', { id: editing.id, text: editing.text.trim() })
+    const r = await attempt(kalki().post<{ ok?: boolean; error?: string }>('/api/memory/update', { id: editing.id, text: editing.text.trim() }))
     setBusy(false)
-    if (r.ok && r.data?.ok) {
-      setEditing(null)
+    if (confirmed(r)) {
+      setEditing(current => current?.id === editing.id && current.text === editing.text ? null : current)
       setNotice('Updated encrypted memory')
       setTimeout(() => setNotice(''), 2000)
       await load()
-      void kalki().sync.now()
+      void kalki().sync.now().catch(() => setErrorMsg('Saved on this PC. Sync is unavailable.'))
     } else {
       setErrorMsg(r.data?.error || 'Could not update memory — edits were kept open.')
     }
@@ -134,11 +148,16 @@ export function MemoryPage() {
     setBusy(true)
     setConfirmDeleteId(null)
     setErrorMsg('')
-    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/memory/delete', { id })
+    const r = await attempt(kalki().post<{ ok?: boolean; error?: string }>('/api/memory/delete', { id }))
     setBusy(false)
-    if (r.ok && r.data?.ok) {
+    if (confirmed(r)) {
+      setMemories(items => items.filter(m => m.id !== id))
+      setEditing(current => current?.id === id ? null : current)
+      setSearchResults(null)
+      setNotice('Memory removed')
+      setTimeout(() => setNotice(''), 2000)
       await load()
-      void kalki().sync.now()
+      void kalki().sync.now().catch(() => setErrorMsg('Saved on this PC. Sync is unavailable.'))
     } else {
       setErrorMsg(r.data?.error || 'Could not delete memory.')
     }
@@ -147,6 +166,9 @@ export function MemoryPage() {
   return (
     <div className="scroll-quiet flex-1 overflow-y-auto">
       <div className="mx-auto max-w-[860px] px-10 py-8 kl-content-in">
+        {unreadable > 0 && <p role="status" className="mb-3 rounded-xl border border-warn/30 p-3 text-sm text-warn">
+          {unreadable} saved {unreadable === 1 ? 'memory is' : 'memories are'} unreadable on this Windows profile. The original records are still in storage.
+        </p>}
         {errorMsg && (
           <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-dng/40 bg-dng/10 px-4 py-2.5 text-[12.5px] text-t2">
             <span>{errorMsg}</span>
@@ -172,7 +194,7 @@ export function MemoryPage() {
               placeholder="Teach KALKI something to remember…"
               className="flex-1 rounded-xl border border-line bg-inset px-3.5 py-2 text-[13.5px] text-text outline-none focus:border-lst"
             />
-            <button type="submit" disabled={!newText.trim()}
+            <button type="submit" disabled={!newText.trim() || busy || !ready}
               className="kl-btn-press inline-flex items-center gap-1.5 rounded-xl bg-fil px-4 py-2 text-[13px] font-medium text-on-fil disabled:opacity-35">
               <Plus size={14} /> Remember
             </button>

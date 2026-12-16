@@ -304,7 +304,8 @@ export function createWindowManager(deps: WindowManagerDeps) {
       state.rects, cursor.x - b.x, cursor.y - b.y, win.webContents.getZoomFactor(),
     ))
     if (catching !== state.catching) {
-      win.setIgnoreMouseEvents(!catching, { forward: true })
+      if (catching) win.setIgnoreMouseEvents(false)
+      else win.setIgnoreMouseEvents(true, { forward: true })
       state.catching = catching
     }
     return catching
@@ -350,7 +351,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
       win.webContents.send('notch:cursorInside', false)
       updateNotchAndPetHits()
     })
-    win.on('closed', () => { delete windows.notch })
+    win.on('closed', () => { if (windows.notch === win) delete windows.notch })
     loadRenderer(win, 'notch')
     return win
   }
@@ -412,7 +413,14 @@ export function createWindowManager(deps: WindowManagerDeps) {
       if (((p.petVisible && !p.petDocked) || !p.onboarded) && p.companionVisibility !== 'hidden') win.showInactive()
     })
     win.on('blur', () => { if (prefs().onboarded) win.setFocusable(false) })
-    win.on('closed', () => { delete windows.pet })
+    win.on('show', () => updateNotchAndPetHits())
+    win.on('hide', () => {
+      if (windows.pet !== win) return
+      hitState.pet.locked = false
+      updateNotchAndPetHits()
+    })
+    win.on('closed', () => { if (windows.pet === win) delete windows.pet })
+    hitState.pet = { rects: [], locked: false, catching: false }
     loadRenderer(win, 'pet')
     return win
   }

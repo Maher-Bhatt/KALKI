@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 /** Deterministic scatter, so the stars sit in the same place every launch. */
 export function scatter(seed: number, n: number): Array<[number, number, number]> {
@@ -52,24 +52,25 @@ const GRAIN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://
 
 /** The same finish on every scene: a light bloom from the top, a vignette and fine film grain. */
 export function Finish() {
+  const prefix = useId()
   return (
     <>
       <defs>
-        <radialGradient id="sc-fin-vig" cx="50%" cy="48%" r="75%">
+        <radialGradient id={prefix+"-sc-fin-vig"} cx="50%" cy="48%" r="75%">
           <stop offset="55%" stopColor="#000" stopOpacity="0" />
-          <stop offset="100%" stopColor="#000" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#000" stopOpacity="0.43" />
         </radialGradient>
-        <linearGradient id="sc-fin-bloom" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={prefix+"-sc-fin-bloom"} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#fff" stopOpacity="0.07" />
           <stop offset="40%" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
-        <pattern id="sc-fin-grain" width="180" height="180" patternUnits="userSpaceOnUse">
+        <pattern id={prefix+"-sc-fin-grain"} width="180" height="180" patternUnits="userSpaceOnUse">
           <image href={GRAIN} width="180" height="180" />
         </pattern>
       </defs>
-      <rect width="1600" height="900" fill="url(#sc-fin-bloom)" />
-      <rect width="1600" height="900" fill="url(#sc-fin-vig)" />
-      <rect width="1600" height="900" fill="url(#sc-fin-grain)" opacity="0.07" style={{ mixBlendMode: 'overlay' }} />
+      <rect width="1600" height="900" fill={`url(#${prefix}-sc-fin-bloom)`} />
+      <rect width="1600" height="900" fill={`url(#${prefix}-sc-fin-vig)`} />
+      <rect width="1600" height="900" fill={`url(#${prefix}-sc-fin-grain)`} opacity="0.045" style={{ mixBlendMode: 'overlay' }} />
     </>
   )
 }

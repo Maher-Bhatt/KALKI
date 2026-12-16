@@ -34,3 +34,21 @@ test('an ordinary drag docks only when dropped on the notch', () => {
   assert.equal(dropAction({ inDock: true, fromNotch: false, leftDock: true }), 'dock')
   assert.equal(dropAction({ inDock: false, fromNotch: false, leftDock: true }), 'stay')
 })
+
+import { leaseExpired, overDock } from '../src/main/petDragLogic.ts'
+
+test('stale pointer capture releases the notch without interrupting a real hold', () => {
+  assert.equal(leaseExpired(1600,1700,false), true)
+  assert.equal(leaseExpired(1600,1700,null), true)
+  assert.equal(leaseExpired(1600,1700,true), false)
+  assert.equal(leaseExpired(1600,1500,false), false)
+  assert.equal(leaseExpired(0,1700,false), false)
+})
+test('dock belongs to the actual notch display and follows right alignment', () => {
+  const b={x:-1200,y:-300,width:580}
+  assert.ok(overDock({x:-910,y:-290},b,false))
+  assert.ok(overDock({x:-690,y:-264},b,true))
+  assert.ok(!overDock({x:-910,y:-290},b,true))
+  assert.ok(!overDock({x:-910,y:-290},null,false))
+  assert.ok(!overDock({x:-910,y:0},b,false))
+})

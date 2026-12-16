@@ -1,3 +1,4 @@
+import { attempt, requestSequence } from '../../../shared/deskRequests'
 /**
  * Integrations & Skills Hub:
  * - Preserves all classic cards (AI Engine, Voice Listener, Google/iCal Calendar, Email/Gmail, Spotify, GitHub)
@@ -5,7 +6,7 @@
  *   toggle enable/disable, disconnect, Discord guild/channel message dispatch, Telegram test send,
  *   and Gmail Inbox reader + confirmed send
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CalendarDays, CheckCircle2, Cpu, ExternalLink, GitBranch, Mail,
   MessageCircle, Mic, Music2, Plug, Send, Sparkles, Trash2, X,
@@ -104,24 +105,34 @@ export function IntegrationsPage({ labsEnabled }: { labsEnabled: boolean }) {
     setTimeout(() => setMsg((cur) => (cur === m ? '' : cur)), 3200)
   }
 
+  const loads = useRef(requestSequence())
+  const [missingStatus, setMissingStatus] = useState(false)
+  const loadedForm = useRef(false)
   const loadSkills = useCallback(async () => {
+    const current = loads.current.begin()
     if (!ready) return
     const [skRes, stRes, calRes, hubRes] = await Promise.all([
-      kalki().get<{ skills?: SkillItem[] }>('/api/skills/list'),
-      kalki().get<{ settings?: Record<string, unknown>; secretStatus?: Record<string, boolean> }>('/api/settings/get'),
-      kalki().get<{ icalUrl?: string }>('/api/calendar/status'),
-      kalki().get<{ integrations?: HubItem[] }>('/api/integrations/status'),
+      attempt(kalki().get<{ skills?: SkillItem[] }>('/api/skills/list')),
+      attempt(kalki().get<{ settings?: Record<string, unknown>; secretStatus?: Record<string, boolean> }>('/api/settings/get')),
+      attempt(kalki().get<{ icalUrl?: string }>('/api/calendar/status')),
+      attempt(kalki().get<{ integrations?: HubItem[] }>('/api/integrations/status')),
     ])
+    if (!current()) return
+    setMissingStatus(!skRes.ok || !stRes.ok || !hubRes.ok || !calRes.ok)
+    if (!hubRes.ok) setHubStatus({})
+    if (!stRes.ok) setSecretStatus({})
     if (skRes.ok && Array.isArray(skRes.data?.skills)) setSkills(skRes.data.skills)
-    if (calRes.ok && calRes.data?.icalUrl) setIcalFeed(calRes.data.icalUrl)
+    if (!loadedForm.current && calRes.ok && calRes.data?.icalUrl) setIcalFeed(calRes.data.icalUrl)
     if (hubRes.ok && Array.isArray(hubRes.data?.integrations)) {
       const mapped: Record<string, HubItem> = {}
       for (const item of hubRes.data.integrations) mapped[item.id] = item
       setHubStatus(mapped)
     }
-    if (stRes.ok) {
-      const v = stRes.data.settings ?? {}
+    if (stRes.ok && stRes.data) {
       setSecretStatus(stRes.data.secretStatus ?? {})
+      if (loadedForm.current) return
+      loadedForm.current = true
+      const v = stRes.data.settings ?? {}
       const vipRaw = v.EMAIL_VIP_SENDERS
       const vipStr = Array.isArray(vipRaw) ? vipRaw.map(String).join(', ') : String(vipRaw ?? '')
       setForm((f) => ({
@@ -144,11 +155,15 @@ export function IntegrationsPage({ labsEnabled }: { labsEnabled: boolean }) {
 
   useEffect(() => {
     void loadSkills()
+    window.addEventListener('focus',loadSkills)
+    return () => { loads.current.cancel(); window.removeEventListener('focus',loadSkills) }
   }, [loadSkills])
 
   const toggleSkill = async (skill: SkillItem) => {
     play('tick')
-    await kalki().post('/api/skills/toggle', { name: skill.id ?? skill.name, enabled: !skill.enabled })
+    const result = await attempt(kalki().post('/api/skills/toggle', { name: skill.id ?? skill.name, enabled: !skill.enabled }))
+    if (!result.ok || result.data?.ok === false) { setErr('Could not update ' + skill.name); return }
+    setErr('')
     await loadSkills()
     flash(`${skill.name} ${!skill.enabled ? 'enabled' : 'disabled'}`)
   }
@@ -162,19 +177,19 @@ export function IntegrationsPage({ labsEnabled }: { labsEnabled: boolean }) {
       return
     }
     if (r.data?.secretStatus) setSecretStatus(r.data.secretStatus)
-    setForm((f) => ({
-      ...f,
-      EMAIL_APP_PASSWORD: '',
-      SPOTIFY_CLIENT_SECRET: '',
-      GITHUB_TOKEN: '',
-      GOOGLE_CLIENT_SECRET: '',
-      DISCORD_BOT_TOKEN: '',
-      DISCORD_WEBHOOK_URL: '',
-      TELEGRAM_BOT_TOKEN: '',
-    }))
+    // Saving one provider should never wipe unsaved credentials in another form.
+    setForm(f => {
+      const next = {...f}
+      for (const k of ['EMAIL_APP_PASSWORD','SPOTIFY_CLIENT_SECRET','GITHUB_TOKEN','GOOGLE_CLIENT_SECRET',
+        'DISCORD_BOT_TOKEN','DISCORD_WEBHOOK_URL','TELEGRAM_BOT_TOKEN'] as const) {
+        if (Object.hasOwn(patch,k) && f[k] === form[k]) next[k] = ''
+      }
+      return next
+    })
     if (testRoute) {
       const t = await kalki().get<{ ok?: boolean; message?: string }>(testRoute)
-      flash(t.data?.message || `${label} saved`)
+      if (!t.ok || t.data?.ok === false) setErr(label + ' saved. ' + (t.data?.message || 'Connection test failed.'))
+      else flash(t.data?.message || `${label} saved`)
     } else {
       flash(`${label} saved`)
     }
@@ -470,6 +485,7 @@ export function IntegrationsPage({ labsEnabled }: { labsEnabled: boolean }) {
               {labsEnabled ? 'Manage Google Calendar, Spotify, Gmail, Discord, Telegram and GitHub.' : 'Connect Google Calendar and Spotify.'}
             </p>
           </div>
+          {missingStatus && <button type="button" className="text-xs text-warn" onClick={() => void loadSkills()}>Some connections are unverified · Retry</button>}
           {msg && <span className="surface-pill kl-toast-in rounded-full px-3 py-1 text-[12px] text-text">{msg}</span>}
         </header>
 

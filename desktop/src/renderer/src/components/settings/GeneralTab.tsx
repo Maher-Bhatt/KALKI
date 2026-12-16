@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import { Check, ExternalLink, FolderUp, ImagePlus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import type { Plan } from '../../../../shared/entitlement'
 import { SceneArt } from '../SceneBackdrop'
-import { ACCENTS, THEMES, SCENES, paletteAllowed, sceneAllowed, type CustomThemeManifest } from '@/lib/theme'
+import { ACCENTS, THEMES, SCENES, PIXEL_THEMES, paletteAllowed, sceneAllowed, type CustomThemeManifest } from '@/lib/theme'
 import { kalki, type Prefs } from '@/lib/bridge'
 import { LiveShaderArt } from '@/components/scenes/LiveShaderScenes'
 import { setVoiceLanguageHint } from '@/audio/voiceEngine'
@@ -290,6 +290,21 @@ export function GeneralTab({
                   </button>
                 })}
               </div>
+              <section className="space-y-2" aria-label="Pixel landscapes">
+                <h3 className="text-sm font-semibold text-text">Pixel landscapes</h3>
+                <p className="text-xs text-mut">Included with KALKI. Choose a landscape for the app and notch. Open the notch to see it move.</p>
+                <div className="kl-studio-grid">{PIXEL_THEMES.map(t => {
+                  const selected = prefs.customThemeId === t.id && !prefs.scene
+                  return <button type="button" key={t.id} aria-pressed={selected}
+                    className="kl-pal-card rounded-xl border border-line p-2 text-left"
+                    onClick={() => void setPref({customThemeId:t.id,scene:'',palette:'',theme:'dark',accent:''},t.name)}>
+                    <LiveShaderArt spec={t.live!} mini className="aspect-video w-full rounded-lg"/>
+                    <div className="mt-2 flex items-center justify-between text-sm">{t.name}
+                      {selected && <span className="text-xs text-accent">Active</span>}</div>
+                    <div className="mt-1 text-xs text-mut">{t.blurb}</div>
+                  </button>
+                })}</div>
+              </section>
               <h3 className="text-sm font-semibold text-text">Illustrated scenes</h3>
               <div className="kl-studio-grid">{SCENES.filter(t=>t.id).map(t=>{
                 const allowed=sceneAllowed(t.id,plan)

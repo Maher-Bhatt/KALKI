@@ -849,6 +849,20 @@
   --n-shadow-rest: 0 6px 18px -6px rgba(15, 23, 42, 0.2), inset 0 -1px 0 rgba(31, 23, 16, 0.08);
   --n-shadow-open: 0 18px 42px -12px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
-:root[data-live-theme] .notch-scene {opacity:.18;pointer-events:none}
-:root[data-live-theme] .notch-scene * {animation:none!important}
+.notch-shell, .notch-shell * { app-region: no-drag; }
+.notch-scene, .notch-scene * {pointer-events:none!important}
+.notch-panel, .notch-face {z-index:1}
+:root[data-live-theme] .notch-scene {opacity:.46}
+:root[data-live-theme] .notch-scene.is-open {opacity:.94}
+:root[data-live-theme] .notch-scene.is-open::after {
+  background:linear-gradient(180deg,rgb(var(--scene-tint)/.85),rgb(var(--scene-tint)/.62) 16%,transparent 39%,rgb(var(--scene-tint)/.7));
+}
+:root[data-live-theme] .notch-shell.is-open .notch-tile:not(.notch-talk) {
+  background:color-mix(in srgb, var(--n-tile) 88%, transparent);
+  border-color:color-mix(in srgb,var(--n-accent) 21%,var(--n-hair));
+}
+:root[data-live-theme] .notch-shell.is-ghost .notch-scene {opacity:0}
+.notch-scene[data-still] *, :root[data-motion-paused] .notch-scene * {
+  animation-play-state:paused!important;
+}
 .notch-shell button:focus-visible {outline:2px solid var(--n-accent);outline-offset:-3px}

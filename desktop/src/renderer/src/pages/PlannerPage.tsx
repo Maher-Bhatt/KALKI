@@ -1,3 +1,4 @@
+import { attempt, confirmed, requestSequence } from '../../../shared/deskRequests'
 /**
  * Unified Planner: Today (Smart Digest, Meeting Recorder, Calendar, Focus & Pomodoro),
  * Notes (markdown + tags + search + export), Tasks (checklist), Reminders,
@@ -151,22 +152,49 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
     if (r.ok && r.data) setFocusHistory(r.data)
   }, [ready])
 
+  const reads = useRef(requestSequence())
+  const [readIssue, setReadIssue] = useState('')
+  const [writeIssue, setWriteIssue] = useState('')
+  const [revision, setRevision] = useState(0)
+  const pending = useRef(new Set<string>())
+  const saveItem = async (path: string, body: {id?:number|string; [key:string]:unknown}) => {
+    const key = path + '/' + (body.id ?? '')
+    if (pending.current.has(key)) return null
+    pending.current.add(key)
+    setWriteIssue('')
+    try {
+      const r = await attempt(kalki().post<{ok?:boolean;error?:string;deleted?:NoteItem}>(path,body))
+      if (!confirmed(r)) {
+        setWriteIssue(r.data?.error || 'Could not confirm this change. Refresh before trying again.')
+        return null
+      }
+      reads.current.cancel()
+      setRevision(n => n + 1)
+      return r.data
+    } finally { pending.current.delete(key) }
+  }
   const loadAll = useCallback(async () => {
+    const current = reads.current.begin()
     if (!ready) return
     const [tRes, rRes, nRes, tgRes, cRes] = await Promise.all([
-      kalki().post<{ tasks?: TaskItem[] }>('/api/tasks/list', { all: showDoneTasks }),
-      kalki().post<{ reminders?: ReminderItem[] }>('/api/reminders/list', {}),
+      attempt(kalki().post<{ tasks?: TaskItem[] }>('/api/tasks/list', { all: showDoneTasks })),
+      attempt(kalki().post<{ reminders?: ReminderItem[] }>('/api/reminders/list', {})),
       noteQuery.trim() || noteTag
-        ? kalki().post<{ notes?: NoteItem[] }>('/api/notes/search', { q: noteQuery.trim(), tag: noteTag })
-        : kalki().post<{ notes?: NoteItem[] }>('/api/notes/list', { n: 50 }),
-      kalki().post<{ tags?: string[] }>('/api/notes/tags', {}),
-      kalki().post<{ connected?: boolean; source?: 'google' | 'ical' | null; icalUrl?: string; events?: CalEvent[] }>('/api/calendar/today', {}),
+        ? attempt(kalki().post<{ notes?: NoteItem[] }>('/api/notes/search', { q: noteQuery.trim(), tag: noteTag }))
+        : attempt(kalki().post<{ notes?: NoteItem[] }>('/api/notes/list', { n: 50 })),
+      attempt(kalki().post<{ tags?: string[] }>('/api/notes/tags', {})),
+      attempt(kalki().post<{ connected?: boolean; source?: 'google' | 'ical' | null; icalUrl?: string; events?: CalEvent[] }>('/api/calendar/today', {})),
     ])
+    if (!current()) return
+    const failed = [!tRes.ok && 'tasks', !rRes.ok && 'reminders', !nRes.ok && 'notes',
+      !tgRes.ok && 'tags', !cRes.ok && 'calendar'].filter(Boolean)
+    setReadIssue(failed.length ? 'Could not refresh ' + failed.join(', ') + '. Showing the last available data.' : '')
+    if (!nRes.ok) setNotes([])
     if (tRes.ok && Array.isArray(tRes.data?.tasks)) setTasks(tRes.data.tasks)
     if (rRes.ok && Array.isArray(rRes.data?.reminders)) setReminders(rRes.data.reminders)
     if (nRes.ok && Array.isArray(nRes.data?.notes)) setNotes(nRes.data.notes)
     if (tgRes.ok && Array.isArray(tgRes.data?.tags)) setTags(tgRes.data.tags)
-    if (cRes.ok) {
+    if (cRes.ok && cRes.data) {
       setCalConnected(Boolean(cRes.data?.connected))
       setCalSource(cRes.data?.source ?? null)
       if (cRes.data?.icalUrl) setIcalInput((cur) => cur || cRes.data!.icalUrl!)
@@ -422,36 +450,43 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
     }
   }
 
-  useEffect(() => { void loadAll() }, [loadAll])
+  const conversationSeq = status?.conversationSeq
+  useEffect(() => {
+    const timer = setTimeout(loadAll, noteQuery.trim() ? 180 : 0)
+    window.addEventListener('focus',loadAll)
+    return () => {
+      clearTimeout(timer)
+      reads.current.cancel()
+      window.removeEventListener('focus',loadAll)
+    }
+  }, [loadAll, revision, conversationSeq])
 
   const addTask = async () => {
     if (!newTask.trim()) return
     play('tick')
-    const r = await kalki().post('/api/tasks/add', {
+    const r = await saveItem('/api/tasks/add', {
       text: newTask.trim(),
       priority: newPriority,
       dueAt: newDueAt.trim(),
     })
-    if (r.ok) {
-      setNewTask('')
-      setNewDueAt('')
-      await loadAll()
+    if (r) {
+      setNewTask(v => v === newTask ? '' : v)
+      setNewDueAt(v => v === newDueAt ? '' : v)
     }
   }
 
   const saveEditTask = async () => {
     if (!editingTask || !editingTask.text.trim()) return
     play('tick')
-    const r = await kalki().post('/api/tasks/update', {
+    const r = await saveItem('/api/tasks/update', {
       id: editingTask.id,
       text: editingTask.text.trim(),
       priority: editingTask.priority || 'medium',
       dueAt: editingTask.dueAt || '',
     })
-    if (r.ok) {
+    if (r) {
       setEditingTask(null)
       flash('Task updated')
-      await loadAll()
     }
   }
 
@@ -461,8 +496,8 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
     const r = await kalki().post<{ ok?: boolean; kind?: string }>('/api/planner/parse_ai', { text: nlPrompt.trim() })
     if (r.ok && r.data?.ok) {
       setNlPrompt('')
+      setRevision(n => n + 1)
       flash(`Added ${r.data.kind || 'item'} from natural language`)
-      await loadAll()
     }
   }
 
@@ -477,55 +512,50 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
 
   const toggleTask = async (id: number) => {
     play('tick')
-    await kalki().post('/api/tasks/complete', { id })
-    await loadAll()
+    const done = !tasks.find(t => t.id === id)?.done
+    if (await saveItem('/api/tasks/update', { id, done })) flash(done ? 'Task complete' : 'Task reopened')
   }
 
   const deleteTask = async (id: number) => {
     play('tick')
-    await kalki().post('/api/tasks/delete', { id })
-    await loadAll()
+    if (await saveItem('/api/tasks/delete', { id })) flash('Task removed')
   }
 
   const addNote = async () => {
     if (!newNote.trim()) return
     play('tick')
-    const r = await kalki().post('/api/notes/add', { text: newNote.trim() })
-    if (r.ok) {
-      setNewNote('')
+    const r = await saveItem('/api/notes/add', { text: newNote.trim() })
+    if (r) {
+      setNewNote(v => v === newNote ? '' : v)
       flash('Note saved')
-      await loadAll()
     }
   }
 
   const saveEditNote = async () => {
     if (!editingNote || !editingNote.text.trim()) return
     play('tick')
-    const r = await kalki().post('/api/notes/update', { id: editingNote.id, text: editingNote.text.trim() })
-    if (r.ok) {
+    const r = await saveItem('/api/notes/update', { id: editingNote.id, text: editingNote.text.trim() })
+    if (r) {
       setEditingNote(null)
       flash('Note updated')
-      await loadAll()
     }
   }
 
   const deleteNote = async (n: NoteItem) => {
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; deleted?: NoteItem }>('/api/notes/delete', { id: n.id })
-    if (r.ok) {
-      setDeletedUndo(r.data?.deleted ?? n)
-      await loadAll()
+    const r = await saveItem('/api/notes/delete', { id: n.id })
+    if (r) {
+      setDeletedUndo(r.deleted ?? n)
     }
   }
 
   const restoreNote = async () => {
     if (!deletedUndo) return
     play('tick')
-    const r = await kalki().post('/api/notes/restore', { note: deletedUndo })
-    if (r.ok) {
+    const r = await saveItem('/api/notes/restore', { note: deletedUndo })
+    if (r) {
       setDeletedUndo(null)
       flash('Note restored')
-      await loadAll()
     }
   }
 
@@ -550,35 +580,25 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
     setCapBusy(true)
     play('tick')
     const r = capKind === 'task'
-      ? await kalki().post('/api/tasks/add', { text, priority: 'medium', dueAt: '' })
+      ? await saveItem('/api/tasks/add', { text, priority: 'medium', dueAt: '' })
       : capKind === 'note'
-        ? await kalki().post('/api/notes/add', { text })
-        : await kalki().post<{ ok?: boolean; error?: string }>('/api/reminders/add', { text, due: capWhen.trim(), repeat: '' })
+        ? await saveItem('/api/notes/add', { text })
+        : await saveItem('/api/reminders/add', { text, due: capWhen.trim(), repeat: '' })
     setCapBusy(false)
-    if (r.ok && (r.data as { ok?: boolean } | undefined)?.ok !== false) {
-      setCapText('')
+    if (r) {
+      setCapText(v => v === capText ? '' : v)
       flash(capKind === 'task' ? 'Task added' : capKind === 'note' ? 'Note saved' : 'Reminder set')
-      await loadAll()
-    } else {
-      flash((r.data as { error?: string } | undefined)?.error || "Couldn't save that. Try again.")
     }
   }
 
   const addReminder = async () => {
     if (!remText.trim() || !remDue.trim()) return
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/reminders/add', {
-      text: remText.trim(),
-      due: remDue.trim(),
-      repeat: remRepeat,
-    })
-    if (r.ok && r.data?.ok !== false) {
-      setRemText('')
+    const r = await saveItem('/api/reminders/add', {text:remText.trim(),due:remDue.trim(),repeat:remRepeat})
+    if (r) {
+      setRemText(value => value === remText ? '' : value)
       setRemRepeat('')
       flash('Reminder set')
-      await loadAll()
-    } else {
-      flash(r.data?.error || 'Could not parse reminder time')
     }
   }
 
@@ -592,10 +612,14 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
   return (
     <div className="scroll-quiet flex-1 overflow-y-auto">
       <div className="mx-auto max-w-[920px] px-10 py-8">
+        {(writeIssue || readIssue) && <div role="alert" className="mb-4 flex justify-between gap-4 rounded-xl border border-warn/30 p-3 text-sm text-warn">
+          {writeIssue || readIssue}
+          <button type="button" onClick={() => { setWriteIssue(''); void loadAll() }}>Refresh</button>
+        </div>}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="m-0 font-display text-[26px] font-semibold text-text">Planner</h1>
-            <p className="mt-1 text-[13px] text-mut">Your schedule, notes, checklist, and reminders in one workspace.</p>
+            <p className="mt-1 text-[13px] text-mut">{tasks.filter(t => !t.done).length} open tasks · {reminders.length} reminders · {events.length} calendar events today</p>
           </div>
           <div className="flex items-center gap-3">
             {notice && <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{notice}</span>}

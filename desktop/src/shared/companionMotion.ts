@@ -1,5 +1,7 @@
 // The main pose always wins. Small signature gestures only run while the companion is idle.
 export function signaturePose(id:string,t:number) {
+  // Stagger the gallery's idle cycles. Keep movement and gesture durations unchanged.
+  t *= .83 + ((id.charCodeAt(0) + id.length * 7) % 19) * .021
   const s=Math.sin(t*2.2), c=Math.cos(t*2.2), hop=Math.max(0,s)**3, sway=Math.sin(t*1.4)
   switch(id){
     case 'kibo': return {hrot:11*sway,ar:28+21*s,hy:3*c}

@@ -497,6 +497,7 @@ export function lockOverlayHit(on: boolean): void {
  */
 export function trackOverlayHits(observeResize = false): () => void {
   let last = ''
+  let sentAt = 0
   let stopped = false
   let observed: Element | null = null
   const resize = observeResize ? new ResizeObserver(() => report()) : null
@@ -522,7 +523,9 @@ export function trackOverlayHits(observeResize = false): () => void {
       return [Math.round(left), Math.round(r.top), Math.round(w), Math.round(h)] as [number, number, number, number]
     }).filter(([, , w, h]) => w > 0 && h > 0)
     const key = JSON.stringify(rects)
-    if (key !== last) {
+    // A renderer can outlive a reset of the native window's hit map.
+    if (key !== last || (!document.hidden && performance.now() - sentAt > 1500)) {
+      sentAt = performance.now()
       last = key
       kalki().overlay.rects(rects)
     }
@@ -531,14 +534,19 @@ export function trackOverlayHits(observeResize = false): () => void {
   // mouse move, a CSS animation or transition starting); otherwise every 500ms is enough.
   let busyUntil = 0
   const wake = (): void => { busyUntil = performance.now() + 1500 }
-  const mutObs = new MutationObserver(() => { wake(); requestAnimationFrame(report) })
+  const mutObs = new MutationObserver(() => {
+    wake()
+    if (!moveFrame) moveFrame = requestAnimationFrame(() => { moveFrame = 0; report() })
+  })
   mutObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-hit'] })
   const onVis = () => { last = ''; requestAnimationFrame(report) }
   let moveFrame = 0
   const onMove = () => {
     wake()
+    // Forwarded mousemove is the fastest way to restore a click-through window.
+    last = ''
     if (moveFrame) return
-    moveFrame = requestAnimationFrame(() => { moveFrame = 0; last = ''; report() })
+    moveFrame = requestAnimationFrame(() => { moveFrame = 0; report() })
   }
   document.addEventListener('visibilitychange', onVis)
   window.addEventListener('resize', onVis)

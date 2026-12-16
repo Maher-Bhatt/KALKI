@@ -30,7 +30,7 @@ import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
 import { currentOwnedMarketplaceIds, currentPlan } from './accountUtils'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { hasPlan } from '../shared/entitlement'
-import { paletteAllowed, sceneAllowed } from '../shared/theme'
+import { bundledLook, paletteAllowed, sceneAllowed } from '../shared/theme'
 
 export type WinKind = 'main' | 'notch' | 'pet' | 'auth' | 'pointer' | 'glitch'
 export type OverlayHitKind = 'notch' | 'pet' | 'glitch'
@@ -295,7 +295,7 @@ export function registerIpc(ctx: MainIpcContext): void {
     if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
     if ('customThemeId' in rawPatch && rawPatch.customThemeId !== '') {
       const targetId = typeof rawPatch.customThemeId === 'string' ? rawPatch.customThemeId : ''
-      const match = listInstalledThemes().find((t) => t.id === targetId)
+      const match = bundledLook(targetId) ?? listInstalledThemes().find((t) => t.id === targetId)
       if (!match || !isThemeEntitled(match)) delete rawPatch.customThemeId
     }
     if ('scene' in rawPatch && !sceneAllowed(rawPatch.scene, currentPlan())) delete rawPatch.scene
@@ -379,6 +379,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.on('overlay:lock', (event, on: unknown) => {
     const kind = windowOf(event.sender)
     if (kind === 'notch' || kind === 'pet' || kind === 'glitch') {
+      if (kind === 'pet') ctx.setDragLockUntil(on ? Date.now() + 1600 : 0)
       hitState[kind].locked = !!on
       if (kind === 'glitch') updateOverlayHit(kind)
       else updateNotchAndPetHits()
@@ -441,7 +442,8 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('pet:rageResetCooldown', () => lockController.resetCooldown())
   ipcMain.on('pet:dock', () => dockPet())
   ipcMain.on('pet:undock', () => undockPet())
-  ipcMain.on('pet:startDrag', (_e, offX: unknown, offY: unknown) => {
+  ipcMain.on('pet:startDrag', (event, offX: unknown, offY: unknown) => {
+    if (windowOf(event.sender) !== 'pet' || !windows.pet?.isVisible()) return
     const ox = Number.isFinite(offX) ? Number(offX) : petDimensions.width / 2
     const oy = Number.isFinite(offY) ? Number(offY) : petDimensions.height - petDimensions.figure / 2
     trackCursorPetDrag(ox, oy)

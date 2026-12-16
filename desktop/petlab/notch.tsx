@@ -16,6 +16,8 @@ let prefs: Record<string, unknown> = {
   accent: q.get('accent') || '',
   palette: q.get('palette') || '',
   scene: q.get('scene') || '',
+  customThemeId: q.get('look') ? 'kalki-horizon-' + q.get('look') : '',
+  lowEndMode: q.has('low'),
   notchDeckTiles: [],
 }
 // A tiny warm gradient "album cover" as a data URL so the artwork tint can be sampled.
@@ -58,6 +60,7 @@ const loose = <T extends object>(o: T): T => new Proxy(o, { get: (t, k) => (k in
 const bridge = {
   prefs: loose({ get: () => Promise.resolve(prefs), set: (p: Record<string, unknown>) => { prefs = { ...prefs, ...p }; emit('prefs', prefs); return Promise.resolve(prefs) }, onChange: on('prefs') }),
   account: loose({ get: () => Promise.resolve({ phase: 'signedIn', user: { id: 'u1', name: 'Maher', email: 'maher@example.com', profile: { plan } } }), onChange: on('account') }),
+  themes: loose({ list: () => Promise.resolve([]), onChanged: on('themes') }),
   voice: loose({ onState: on('voice'), toggle: noop, stop: noop }),
   events: loose({ on: on('events') }),
   notch: loose({ onPreview: on('preview'), onCursorInside: on('cursorInside') }),
@@ -82,7 +85,15 @@ const voice = (phase: string, extra: Record<string, unknown> = {}) => {
   send()
   if (phase === 'listening' || phase === 'speaking') levelTimer = setInterval(send, 110)
 }
+const chooseLook = (key: string) => {
+  void bridge.prefs.set({customThemeId:'kalki-horizon-' + key, scene:''})
+  emit('preview', {open:true,tab:'grid'})
+}
 const actions: Record<string, () => void> = {
+  'Last light': () => chooseLook('afterglow'),
+  'Night market': () => chooseLook('arcade'),
+  'Polar lodge': () => chooseLook('summit'),
+  'Lunar harbour': () => chooseLook('launch'),
   Open: () => emit('preview', { open: true, tab: 'grid' }),
   Close: () => emit('preview', { open: false }),
   Idle: () => { voice('idle'); media = { status: 'NoMedia', title: '' }; emit('events', { type: 'music', data: { status: 'NoMedia', title: '' } }) },
@@ -100,3 +111,14 @@ for (const [name, fn] of Object.entries(actions)) {
   const b = document.createElement('button'); b.textContent = name; b.onclick = fn; bar.appendChild(b)
 }
 ;(window as unknown as { lab: unknown }).lab = actions
+if (q.has('open')) {
+  const show = () => {
+    if (!subs.preview?.length) return false
+    actions.Open()
+    return true
+  }
+  if (!show()) {
+    const timer = window.setInterval(() => { if (show()) window.clearInterval(timer) }, 100)
+    window.setTimeout(() => window.clearInterval(timer), 5000)
+  }
+}

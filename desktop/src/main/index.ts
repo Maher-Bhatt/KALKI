@@ -156,15 +156,18 @@ function refreshTray(): void {
   if (!tray) return
   const p = prefs()
   const signedIn = accountState().phase === 'signedIn'
+  const restore = { label: 'Restart notch and companion', click: () => overlay.restoreOverlays() }
   const quit = { label: 'Quit KALKI', click: () => { quitting = true; app.quit() } }
   tray.setContextMenu(Menu.buildFromTemplate(signedIn ? [
     { label: 'Open KALKI', click: () => winMgr.showMain() },
+    restore,
     { label: p.petVisible ? 'Hide the companion' : 'Show the companion', click: () => { overlay.setPetVisible(!prefs().petVisible); refreshTray() } },
     { type: 'separator' },
     { label: 'Sign out', click: () => signOut() },
     quit,
   ] : [
     { label: 'Open KALKI', click: () => winMgr.showMain() },
+    restore,
     { label: 'Sign in to KALKI', click: () => acct.showSignIn() },
     { type: 'separator' },
     quit,

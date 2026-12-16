@@ -1,3 +1,4 @@
+import { PixelLandscape, isLandscape } from './PixelLandscape'
 import { useId, type CSSProperties } from 'react'
 import type { LiveThemeSpec } from '../../../../shared/theme'
 
@@ -13,7 +14,7 @@ const sequence=(n:number)=>Array.from({length:n},(_,i)=>i)
 const point=(a:number,r:number)=>[Math.cos(a)*r,Math.sin(a)*r].join(',')
 
 // Fixed composition per pack. The same SVG is used on the web, in the notch and on the desktop.
-export function LiveShaderArt({spec,mini=false,className='size-full'}:{spec:LiveThemeSpec;mini?:boolean;className?:string}){
+export function LiveShaderArt({spec,mini=false,compact=false,className='size-full'}:{spec:LiveThemeSpec;mini?:boolean;compact?:boolean;className?:string}){
   const uid='art'+useId().replace(/[^\w-]/g,'')
   const {preset,bgTop,bgBottom,glowA:a,glowB:b,particleColor:p}=spec
   const family=families[preset]??'orbit'
@@ -32,9 +33,10 @@ export function LiveShaderArt({spec,mini=false,className='size-full'}:{spec:Live
         <linearGradient id={uid+'veil'}><stop stopColor={bgBottom} stopOpacity=".7"/><stop offset="1" stopColor={bgBottom} stopOpacity="0"/></linearGradient>
       </defs>
       <rect width="1600" height="900" fill={url('sky')}/>
-      {spec.wallpaperUrl ? <image href={spec.wallpaperUrl} width="1600" height="900" preserveAspectRatio="xMidYMid slice"/> : <>
+      {isLandscape(spec.edition) ? <PixelLandscape edition={spec.edition} compact={mini || compact}/> :
+        spec.wallpaperUrl ? <image href={spec.wallpaperUrl} width="1600" height="900" preserveAspectRatio="xMidYMid slice"/> : <>
       <circle cx={x} cy={y} r="790" fill={url('sun')}/>
-      <g opacity=".64">{sequence(mini?16:57).map(i=><circle key={i} cx={rand(i+17)*1600} cy={rand(i+85)*900} r={1+rand(i)*2.3} fill={p}/>)}</g>
+      <g opacity=".64">{sequence((mini||compact)?16:57).map(i=><circle key={i} cx={rand(i+17)*1600} cy={rand(i+85)*900} r={1+rand(i)*2.3} fill={p}/>)}</g>
       {special.has(spec.edition??'') ? <Signature spec={spec} light={url('light')}/> : <>
       {family==='alpine' && <>
         <circle cx={x} cy={y} r={100+seed%81} fill={url('light')} opacity=".85"/>
@@ -100,12 +102,12 @@ export function LiveShaderArt({spec,mini=false,className='size-full'}:{spec:Live
           d={'M-500 '+(y+10*i)+' C120 '+(-680+44*i)+' 650 '+(1410-i*24)+' 1070 '+(y+9*i)+' S1760 '+(i*31-400)+' 2300 500'}/>)}
       </g>}
       </>}
-      <g className="kl-motes" fill={p} opacity=".68">
-        {sequence(mini?9:30).map(i=><path key={i} transform={'translate('+rand(i+131)*1600+' '+rand(i+204)*900+') scale('+(.3+rand(i+67)*.85)+')'}
+      <g className="kl-motes" data-weather={preset} fill={p} opacity=".68">
+        {sequence((mini||compact)?9:30).map(i=><path key={i} transform={'translate('+rand(i+131)*1600+' '+rand(i+204)*900+') scale('+(.3+rand(i+67)*.85)+')'}
           d={preset==='rain'||preset==='blizzard'?'M0 0l-5 28 3 0Z':preset==='sakura'?'M0 0Q-19 7 -13 19Q4 19 0 0':'M0 -8L2 -2L8 0L2 2L0 8L-2 2L-8 0L-2 -2Z'}/>)}
       </g>
       </>}
-      <rect width="1600" height="900" fill={url('veil')}/>
+      <rect width="1600" height="900" opacity={isLandscape(spec.edition) ? .48 : 1} fill={url('veil')}/>
     </svg>
   </div>
 }
