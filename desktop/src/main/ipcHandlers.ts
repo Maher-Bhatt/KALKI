@@ -248,7 +248,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   })
   ipcMain.handle('kalki:voice:speak', async (_e, text: unknown) => {
     if (typeof text !== 'string' || !text.trim()) return null
-    const buf = await sidecar.speakBytes(text, accountState().phase !== 'signedIn')
+    const buf = await sidecar.speakBytes(text, false)
     return buf ? new Uint8Array(buf) : null
   })
   ipcMain.handle('kalki:voice:diag', () => ({
