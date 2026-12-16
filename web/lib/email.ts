@@ -1,6 +1,5 @@
 import "server-only";
-import { clerkClient } from "@clerk/nextjs/server";
-import { SITE } from "@/lib/site";
+import { SITE } from "./site.ts";
 
 /**
  * Transactional email through Resend (https://resend.com), sent with one HTTPS call.
@@ -68,6 +67,7 @@ export async function sendEmail(mail: Mail): Promise<{ ok: boolean; skipped?: bo
 /** The account's primary email and first name, from Clerk. */
 export async function recipientOf(userId: string): Promise<{ email: string; name: string } | null> {
   try {
+    const { clerkClient } = await import("@clerk/nextjs/server");
     const client = await clerkClient();
     const u = await client.users.getUser(userId);
     const email = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress || u.emailAddresses[0]?.emailAddress;
@@ -110,7 +110,7 @@ export function paymentReceiptEmail(v: { name: string; planName: string; amount:
       ...founderLine,
       "Your receipt is in your account, where you can view or print it any time. This is a payment receipt, not a GST tax invoice.",
       "Refunds: you can ask for a full refund within 24 hours of your first payment. After that, payments are not refunded, but you can cancel any time and keep your plan until the end of the period you paid for.",
-    ], { label: "View your receipts", url: `${SITE.url}/account/receipts` }),
+    ], { label: "View your receipts", url: `${SITE.url}/account/invoices` }),
   };
 }
 
