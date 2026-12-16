@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -132,16 +133,23 @@ def screenshot_save(path: Optional[str] = None) -> Optional[str]:
         return None
 
 
-def ocr_screen() -> Optional[str]:
-    """Capture the screen and extract text using local OCR (pytesseract)."""
-    if not HAS_PIL:
+def ocr_screen(display_bounds: Optional[Dict[str, Any]] = None, img: Optional["Image.Image"] = None) -> Optional[str]:
+    """Capture the screen and extract text using built-in Windows OCR (multi-locale) with fallback."""
+    if img is None and not HAS_PIL:
         return None
-    img = take_screenshot()
-    if img is None:
+    target_img = img if img is not None else take_screenshot(display_bounds=display_bounds)
+    if target_img is None:
         return None
+    try:
+        import ocr_native
+        txt = ocr_native.extract_text(target_img)
+        if txt:
+            return txt
+    except Exception:
+        pass
     if HAS_OCR:
         try:
-            return pytesseract.image_to_string(img).strip()
+            return pytesseract.image_to_string(target_img).strip()
         except Exception as e:
             return f"[OCR error] {e}"
     return None
@@ -323,14 +331,55 @@ def _parse_guide_json(raw: str) -> Optional[Dict[str, Any]]:
     }
 
 
+def _extract_target_phrase(goal: str) -> str:
+    raw = str(goal or "").strip()
+    m = re.match(
+        r"^(?:please\s+)?(?:click|tap|press|open|select|highlight|point\s+to)\s+(?:on\s+)?(?:the\s+)?(.+?)(?:\s+button|\s+tab|\s+link)?[.!?]*$",
+        raw,
+        re.I,
+    )
+    if m:
+        return m.group(1).strip().strip('"\'')
+    if 1 <= len(raw.split()) <= 3:
+        return raw.strip('"\'')
+    return ""
+
+
 def find_ui_element_on_screen(
     goal: str,
     step_history: Optional[List[Dict[str, Any]]] = None,
     display_bounds: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Capture screen and ask vision model to localize the next target UI box [ymin, xmin, ymax, xmax]."""
-    img_b64 = screenshot_b64(display_bounds=display_bounds)
-    if not img_b64:
+    """Resolve UI targets via: (1) local UIA tree, (2) local Windows OCR, (3) VLM with UIA hints."""
+    bounds = dict(display_bounds) if isinstance(display_bounds, dict) else {"x": 0, "y": 0, "width": 1920, "height": 1080}
+    target_phrase = _extract_target_phrase(goal)
+    controls = []
+    hints: List[List[Any]] = []
+    t_uia0 = time.perf_counter() if hasattr(os, "name") else 0.0
+    try:
+        import uia_map
+        controls = uia_map.uia_worker.snapshot(bounds)
+        if controls:
+            hints = uia_map.build_hints(controls)
+            if target_phrase and not step_history:
+                hit = uia_map.find_label_match(controls, target_phrase)
+                if hit:
+                    return {
+                        "ok": True,
+                        "status": "found",
+                        "source": "uia",
+                        "latency_ms": round((time.perf_counter() - t_uia0) * 1000.0, 2),
+                        "instruction": f"Click {hit.name or hit.role}.",
+                        "target_label": hit.name or hit.role,
+                        "box": list(hit.box),
+                        "uia_target": hit.target_ref(),
+                    }
+    except Exception:
+        controls = []
+        hints = []
+
+    img = take_screenshot(display_bounds=display_bounds)
+    if img is None:
         return {
             "ok": False,
             "status": "error",
@@ -339,13 +388,42 @@ def find_ui_element_on_screen(
             "box": None,
         }
 
+    # Tier 2: zero-install local Windows OCR fuzzy match for explicit single-step labels.
+    if target_phrase and not step_history:
+        try:
+            import ocr_native
+            ocr_hit = ocr_native.find_text_box(img, target_phrase)
+            if ocr_hit and ocr_hit.get("box"):
+                return {
+                    "ok": True,
+                    "status": "found",
+                    "source": "ocr",
+                    "instruction": f"Click {ocr_hit['text']}.",
+                    "target_label": str(ocr_hit["text"])[:80],
+                    "box": list(ocr_hit["box"]),
+                }
+        except Exception:
+            pass
+
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=82, optimize=True)
+    img_b64 = base64.b64encode(buf.getvalue()).decode()
+
     history_lines = []
     for idx, step in enumerate(step_history or [], 1):
         lbl = step.get("target_label") or step.get("instruction") or ""
         if lbl:
             history_lines.append(f"{idx}. {lbl}")
     history_block = "\nCompleted steps so far:\n" + "\n".join(history_lines[-6:]) if history_lines else ""
-    prompt = f"User goal: {goal.strip()}{history_block}\nLocate the next UI control to click."
+    hints_block = (
+        "\nDetected UI controls [role, label, x, y] in 0..1000 coordinates:\n"
+        + json.dumps(hints[:36], ensure_ascii=False)
+        if hints
+        else ""
+    )
+    prompt = f"User goal: {goal.strip()}{history_block}{hints_block}\nLocate the next UI control to click."
 
     raw = ask_vision(prompt, img_b64, json_mode=True, system=SYSTEM_UI_GUIDE, max_tokens=500)
     if not raw:
@@ -367,7 +445,7 @@ def find_ui_element_on_screen(
             "box": None,
         }
 
-    return {"ok": True, **parsed}
+    return {"ok": True, "source": "vision", **parsed}
 
 
 def analyze_user_image(img_b64: str, question: str = "", mime_type: str = "image/jpeg") -> Dict[str, str]:

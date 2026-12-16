@@ -161,6 +161,11 @@ const kalki = {
     setAutoRun: (enabled: boolean) => ipcRenderer.invoke('kalki:guide:autoRun', enabled),
     stop: () => ipcRenderer.invoke('kalki:guide:stop'),
     onState: (fn: Listener<unknown>) => subscribe('guide:state', fn),
+    getNumbersState: () => ipcRenderer.invoke('kalki:guide:numbersState'),
+    showNumbers: () => ipcRenderer.invoke('kalki:guide:showNumbers'),
+    hideNumbers: () => ipcRenderer.invoke('kalki:guide:hideNumbers'),
+    clickNumber: (n: number) => ipcRenderer.invoke('kalki:guide:clickNumber', n),
+    onNumbers: (fn: Listener<unknown>) => subscribe('numbers:state', fn),
   },
   themes: {
     list: () => ipcRenderer.invoke('kalki:themes:list'),

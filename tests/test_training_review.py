@@ -1,11 +1,24 @@
-import hashlib
-import json
-from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+import os as _os
+import sys as _sys
 
-import pytest
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolation  # noqa: E402,F401
 
-from tools.prepare_training import prepare
+import hashlib  # noqa: E402
+import importlib.util  # noqa: E402
+import json  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
+from pathlib import Path  # noqa: E402
+from uuid import uuid4  # noqa: E402
+
+import pytest  # noqa: E402
+
+_PREPARE_PATH = Path(__file__).resolve().parents[1] / "tools" / "prepare_training.py"
+_SPEC = importlib.util.spec_from_file_location("_kalki_prepare_training", _PREPARE_PATH)
+assert _SPEC and _SPEC.loader
+_MOD = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_MOD)
+prepare = _MOD.prepare
 
 
 def test_offline_review_gate(tmp_path):

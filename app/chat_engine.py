@@ -213,6 +213,7 @@ _VOICE_CORE_TOOLS = frozenset({
     "manage_focus",
     "inspect_screen",
     "guide_on_screen",
+    "screen_numbers",
     "search_web",
     "read_url",
     "store_user_memory",

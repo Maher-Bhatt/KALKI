@@ -4,7 +4,7 @@
  * extending a crisp vector pointer + pulsing spotlight box with readable step cue.
  */
 import { useEffect, useRef, useState } from 'react'
-import { kalki, type GuideState } from '@/lib/bridge'
+import { kalki, type GuideState, type NumbersState } from '@/lib/bridge'
 import './pointer.css'
 
 export type PointerGuidePayload = GuideState
@@ -16,6 +16,7 @@ function easeOutPow(t: number): number {
 
 export function PointerOverlay() {
   const [guide, setGuide] = useState<PointerGuidePayload>({ active: false })
+  const [numbers, setNumbers] = useState<NumbersState>({ active: false, badges: [] })
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const stateRef = useRef<{
     curX: number
@@ -74,11 +75,18 @@ export function PointerOverlay() {
         st.pointerExtend = 0
       }
     })
+    const offNumbers = kalki().guide?.onNumbers?.((next) => {
+      setNumbers(next)
+    })
     void kalki().guide?.getState().then((s) => {
       if (s) setGuide(s)
     })
+    void kalki().guide?.getNumbersState?.().then((n) => {
+      if (n) setNumbers(n)
+    })
     return () => {
       off?.()
+      offNumbers?.()
       document.documentElement.classList.remove('pointer-mode')
     }
   }, [])
@@ -268,6 +276,15 @@ export function PointerOverlay() {
   return (
     <div className="pointer-root" aria-hidden="true">
       <canvas ref={canvasRef} className="pointer-canvas" />
+      {numbers.active && numbers.badges?.map((b) => (
+        <span
+          key={`${b.number}-${b.id}`}
+          className="pointer-number-badge"
+          style={{ left: `${b.xDip}px`, top: `${b.yDip}px` }}
+        >
+          {b.number}
+        </span>
+      ))}
       {guide.active && guide.instruction && cardStyle && (
         <div className="pointer-card" style={cardStyle}>
           <div className="pointer-card-head">
