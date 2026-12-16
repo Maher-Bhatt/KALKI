@@ -98,6 +98,8 @@ export interface Prefs {
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
+  activeCommandDays: string[]
+  reviewPromptStatus: 'pending' | 'dismissed' | 'submitted'
 }
 
 const DEFAULTS: Prefs = {
@@ -161,6 +163,8 @@ const DEFAULTS: Prefs = {
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
+  activeCommandDays: [],
+  reviewPromptStatus: 'pending',
 }
 
 let cached: Prefs | null = null
@@ -267,6 +271,14 @@ function valid(value: unknown): Partial<Prefs> {
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture
   if (typeof v.cinemaQuietEnabled === 'boolean') out.cinemaQuietEnabled = v.cinemaQuietEnabled
   if (typeof v.focusDndEnabled === 'boolean') out.focusDndEnabled = v.focusDndEnabled
+  if (Array.isArray(v.activeCommandDays)) {
+    out.activeCommandDays = v.activeCommandDays
+      .filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .slice(-14)
+  }
+  if (v.reviewPromptStatus === 'pending' || v.reviewPromptStatus === 'dismissed' || v.reviewPromptStatus === 'submitted') {
+    out.reviewPromptStatus = v.reviewPromptStatus
+  }
 
   const k = v.talkKey as Record<string, unknown> | null | undefined
   if (k === null) out.talkKey = null

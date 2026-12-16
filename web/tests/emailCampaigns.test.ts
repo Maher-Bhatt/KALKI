@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  CAMPAIGN_SEGMENTS,
+  CAMPAIGN_TEMPLATES,
+  chunkIdempotencyKey,
+  chunkItems,
+  filterAudienceSegment,
+  parseMarketingDailyCap,
+  renderCampaignMail,
+  type AudienceMember,
+} from "../lib/emailCampaignCore.ts";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = 1_765_000_000_000;
+
+function sampleAudience(): AudienceMember[] {
+  return [
+    {
+      userId: "u_opted_pro",
+      email: "pro@example.com",
+      firstName: 'Kiran <script>"',
+      plan: "pro",
+      userState: "paid",
+      isFounder: true,
+      isMarketplaceBuyer: true,
+      signedUpAt: NOW - 10 * DAY_MS,
+      hasUsage: true,
+      marketingOptIn: true,
+      reviewOptIn: true,
+      bounced: false,
+      complained: false,
+      unsubscribedAt: null,
+      lastReviewAskedAt: null,
+    },
+    {
+      userId: "u_default_off",
+      email: "free@example.com",
+      firstName: "Asha",
+      plan: "free",
+      userState: "free",
+      isFounder: false,
+      isMarketplaceBuyer: false,
+      signedUpAt: NOW - 15 * DAY_MS,
+      hasUsage: true,
+      marketingOptIn: false,
+      reviewOptIn: false,
+      bounced: false,
+      complained: false,
+      unsubscribedAt: null,
+      lastReviewAskedAt: null,
+    },
+    {
+      userId: "u_bounced",
+      email: "bounced@example.com",
+      firstName: "Rohan",
+      plan: "ultra",
+      userState: "paid",
+      isFounder: false,
+      isMarketplaceBuyer: false,
+      signedUpAt: NOW - 20 * DAY_MS,
+      hasUsage: true,
+      marketingOptIn: true,
+      reviewOptIn: true,
+      bounced: true,
+      complained: false,
+      unsubscribedAt: null,
+      lastReviewAskedAt: null,
+    },
+    {
+      userId: "u_review_too_recent",
+      email: "asked@example.com",
+      firstName: "Meera",
+      plan: "pro",
+      userState: "paid",
+      isFounder: false,
+      isMarketplaceBuyer: false,
+      signedUpAt: NOW - 20 * DAY_MS,
+      hasUsage: true,
+      marketingOptIn: true,
+      reviewOptIn: true,
+      bounced: false,
+      complained: false,
+      unsubscribedAt: null,
+      lastReviewAskedAt: NOW - 30 * DAY_MS, // within 90d cooldown
+    },
+    {
+      userId: "u_review_new_signup",
+      email: "newbie@example.com",
+      firstName: "Dev",
+      plan: "ultra",
+      userState: "trial",
+      isFounder: false,
+      isMarketplaceBuyer: false,
+      signedUpAt: NOW - 1 * DAY_MS, // signed up < 3 days
+      hasUsage: true,
+      marketingOptIn: true,
+      reviewOptIn: true,
+      bounced: false,
+      complained: false,
+      unsubscribedAt: null,
+      lastReviewAskedAt: null,
+    },
+  ];
+}
+
+test("campaign segments cover all cohorts, honor opt-ins, exclude bounces, and enforce 90d review cooldown", () => {
+  const members = sampleAudience();
+  assert.equal(CAMPAIGN_SEGMENTS.length, 12);
+  assert.equal(CAMPAIGN_TEMPLATES.length, 5);
+
+  const all = filterAudienceSegment(members, "all_opted_in", NOW);
+  assert.deepEqual(all.map((m) => m.userId), ["u_opted_pro", "u_review_too_recent", "u_review_new_signup"]);
+
+  const founders = filterAudienceSegment(members, "founders_circle", NOW);
+  assert.deepEqual(founders.map((m) => m.userId), ["u_opted_pro"]);
+
+  const review = filterAudienceSegment(members, "review_cohort", NOW);
+  assert.deepEqual(review.map((m) => m.userId), ["u_opted_pro"]);
+});
+
+test("renderCampaignMail escapes interpolated names & template markup safely", () => {
+  const rendered = renderCampaignMail({
+    subjectTpl: "Hello {{firstName}} on {{plan}}",
+    bodyTpl: "Hi {{firstName}},\n\nEnjoy <b>{{plan}}</b> safely.",
+    ctaLabel: "Open",
+    ctaUrl: "https://www.getkalki.xyz",
+    member: { firstName: 'Riya <img src=x onerror=1>', plan: "ultra" },
+    footerHtml: "Sent by KALKI",
+  });
+  assert.equal(rendered.html.includes("<img"), false);
+  assert.equal(rendered.html.includes("<b>Ultra</b>"), false);
+  assert.ok(rendered.html.includes("Riya &lt;img src=x onerror=1&gt;"));
+  assert.ok(rendered.html.includes("&lt;b&gt;Ultra&lt;/b&gt;"));
+  assert.ok(rendered.text.includes("Ultra"));
+});
+
+test("daily cap defaults to 60 and chunkItems freezes deterministic chunk idempotency keys", () => {
+  assert.equal(parseMarketingDailyCap(undefined), 60);
+  assert.equal(parseMarketingDailyCap("120"), 120);
+  assert.equal(parseMarketingDailyCap("0"), 60);
+
+  const ids = Array.from({ length: 125 }, (_, i) => i + 1);
+  const chunks = chunkItems(ids, 60);
+  assert.equal(chunks.length, 3);
+  assert.equal(chunks[0].length, 60);
+  assert.equal(chunks[1].length, 60);
+  assert.equal(chunks[2].length, 5);
+  assert.equal(chunkIdempotencyKey("cmp_abc", 0), "camp:cmp_abc:chunk:0");
+  assert.equal(chunkIdempotencyKey("cmp_abc", 2), "camp:cmp_abc:chunk:2");
+});

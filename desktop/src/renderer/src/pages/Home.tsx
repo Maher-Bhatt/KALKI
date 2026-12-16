@@ -436,6 +436,7 @@ export function Home({
   const [threadSearch, setThreadSearch] = useState('')
   const [bugOpen, setBugOpen] = useState(false)
   const [bugDashboard, setBugDashboard] = useState<BugDashboardData | null>(null)
+  const [reviewPrompt, setReviewPrompt] = useState<{ shouldPrompt: boolean; isStore: boolean; actionLabel: string } | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const phase = voicePhase(status, streaming)
   const firstName = status?.owner?.trim().split(/\s+/)[0] ?? ''
@@ -465,6 +466,7 @@ export function Home({
     }
     fetchBugs()
     const offAcc = kalki().account.onChange(() => fetchBugs())
+    void kalki().review?.status?.().then(setReviewPrompt).catch(() => undefined)
     return () => { stop = true; offAcc() }
   }, [])
 
@@ -774,6 +776,39 @@ export function Home({
 
             {/* 4-Card Bento Telemetry Row */}
             <Cards onConnectCalendar={onOpenIntegrations} onNavigate={onNavigate} labsEnabled={prefs?.labsEnabled === true} />
+
+            {reviewPrompt?.shouldPrompt && (
+              <div className="glass-card flex flex-wrap items-center justify-between gap-3 border border-fil/30 bg-fil/[0.06] px-4 py-3 text-[12.5px]">
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 font-medium text-text">How is KALKI working on your PC?</p>
+                  <p className="m-0 mt-0.5 text-[11.5px] text-mut">
+                    You have used KALKI across multiple days — an honest rating or note helps other Windows users find it.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      play('tick')
+                      void kalki().review?.open?.().then(() => setReviewPrompt(null))
+                    }}
+                    className="kl-btn-press rounded-lg bg-fil px-3 py-1.5 text-[11.5px] font-semibold text-on-fil hover:brightness-110"
+                  >
+                    {reviewPrompt.actionLabel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      play('tick')
+                      void kalki().review?.dismiss?.().then(() => setReviewPrompt(null))
+                    }}
+                    className="kl-btn-press rounded-lg border border-line px-2.5 py-1.5 text-[11.5px] text-mut hover:text-text"
+                  >
+                    Not now
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Recent Conversations */}
             <section aria-label="Recent conversations" className="pt-1">

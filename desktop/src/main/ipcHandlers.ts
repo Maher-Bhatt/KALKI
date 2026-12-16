@@ -27,6 +27,8 @@ import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, s
 import { checkForUpdatesNow, dismissWhatsNew, installDownloadedUpdate, updateState } from './updater'
 import { fetchMarketplaceCatalog, importThemeFile, importWallpaperImage, installMarketplacePackFromSite, installThemeFromSite, isThemeEntitled, listInstalledThemes, reconcileMarketplaceEntitlements, removeInstalledTheme } from './themes'
 import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
+import { reviewTargetForBuild, shouldPromptReview } from './reviewPromptLogic'
+import { isStoreBuild } from './updater'
 import { currentOwnedMarketplaceIds, currentPlan } from './accountUtils'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { hasPlan } from '../shared/entitlement'
@@ -558,6 +560,30 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:marketplace:owned', () => currentOwnedMarketplaceIds())
   ipcMain.handle('kalki:marketplace:sync', () => reconcileMarketplaceEntitlements())
   ipcMain.handle('kalki:marketplace:installFromSite', (_e, packId: unknown) => installMarketplacePackFromSite(String(packId ?? '')))
+  ipcMain.handle('kalki:review:status', () => {
+    const p = prefs()
+    const target = reviewTargetForBuild(isStoreBuild())
+    return {
+      shouldPrompt: shouldPromptReview({
+        activeCommandDays: p.activeCommandDays,
+        reviewPromptStatus: p.reviewPromptStatus,
+        onboarded: p.onboarded,
+      }),
+      isStore: isStoreBuild(),
+      targetUrl: target.url,
+      actionLabel: target.label,
+    }
+  })
+  ipcMain.handle('kalki:review:open', async () => {
+    const target = reviewTargetForBuild(isStoreBuild())
+    updatePrefs({ reviewPromptStatus: 'submitted' })
+    await shell.openExternal(target.url)
+    return { ok: true, url: target.url }
+  })
+  ipcMain.handle('kalki:review:dismiss', () => {
+    updatePrefs({ reviewPromptStatus: 'dismissed' })
+    return { ok: true }
+  })
   ipcMain.handle('kalki:dialog:pickFile', async () => {
     const owner = Object.values(windows).find((w) => w && !w.isDestroyed() && w.isFocused()) ?? windows.main
     const opts: Electron.OpenDialogOptions = { properties: ['openFile'] }
