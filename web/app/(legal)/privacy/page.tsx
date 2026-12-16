@@ -31,6 +31,7 @@ export default function PrivacyPage() {
           <><strong className="text-neutral-100">Usage counters:</strong> how many AI messages and voice turns you used each day, to apply your plan&apos;s limits. Not the content.</>,
           <><strong className="text-neutral-100">Synced chats and memories</strong>, so they follow you to another PC. Sync is on while you&apos;re signed in, and you can turn it off. They are encrypted with a key unique to your account (AES-256-GCM) before they are stored.</>,
           <><strong className="text-neutral-100">Your plan:</strong> which plan you have and until when.</>,
+          <><strong className="text-neutral-100">Receipts &amp; email preferences:</strong> numbered payment receipt records, transactional delivery status, bounce/complaint suppression flags, and whether you opted in to optional product updates or review invitations.</>,
         ]} />
       </Section>
 
@@ -61,7 +62,7 @@ export default function PrivacyPage() {
       <Section title="Who we share data with">
         <p>
           Only the services that run KALKI: Clerk (sign-in), Vercel (hosting), Neon (database), Razorpay
-          (payments) and the AI providers above. We don&apos;t sell your data or share it for advertising.
+          (payments), Resend (transactional &amp; opted-in emails) and the AI providers above. We don&apos;t sell your data or share it for advertising.
           Some of these services store data outside India.
         </p>
       </Section>
@@ -69,6 +70,7 @@ export default function PrivacyPage() {
       <Section title="Your choices">
         <List items={[
           <>Turn sync off in Settings at any time. To also delete what was already synced, write to <Mail />.</>,
+          <>Manage or unsubscribe from optional product &amp; review emails with one click from any email footer or in Account Email Preferences.</>,
           "Use KALKI without an account for everything that runs on your PC.",
           <>Ask for a copy of your data, a correction, or deletion of your account by writing to <Mail />. We reply within 30 days.</>,
         ]} />
