@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { verifyRazorpayWebhook } from "@/lib/billing/core";
 import { withBillingLock } from "@/lib/billing/ledger";
 import { razorpayConfig } from "@/lib/billing/razorpay";
+import { deliverMarketplaceReceipt, deliverMarketplaceRefundMail } from "@/lib/emailReceipts";
 import { marketplaceItemById } from "@/lib/marketplace";
 import {
   grantMarketplaceEntitlement,
@@ -33,7 +36,8 @@ export async function POST(request: Request) {
   }
 
   const eventName = String(event.event || "");
-  const eventId = (request.headers.get("x-razorpay-event-id") || "").slice(0, 80);
+  const headerEventId = (request.headers.get("x-razorpay-event-id") || "").trim();
+  const eventId = (headerEventId || `sha:${createHash("sha256").update(raw).digest("hex").slice(0, 48)}`).slice(0, 80);
   const orderEntity = event.payload?.order?.entity;
   const paymentEntity = event.payload?.payment?.entity;
   const refundEntity = event.payload?.refund?.entity;
@@ -64,6 +68,16 @@ export async function POST(request: Request) {
       }),
     );
     await completed();
+    const amount = ((orderEntity?.amount_paid || orderEntity?.amount || paymentEntity?.amount) ?? 0) / 100;
+    if (amount > 0) {
+      after(async () => {
+        await deliverMarketplaceReceipt({
+          userId,
+          orderId,
+          paymentId: paymentEntity?.id || undefined,
+        });
+      });
+    }
     return Response.json({ ok: true, granted: item.id });
   }
 
@@ -76,6 +90,13 @@ export async function POST(request: Request) {
     });
     if (!res.userId) return Response.json({error:"Refund is awaiting order reconciliation."},{status:503});
     await completed();
+    after(async () => {
+      await deliverMarketplaceRefundMail({
+        userId: res.userId || undefined,
+        orderId: paymentEntity?.order_id || undefined,
+        paymentId: refundEntity?.payment_id || paymentEntity?.id || undefined,
+      });
+    });
     return Response.json({ ok: true, revoked: res.revoked });
   }
 

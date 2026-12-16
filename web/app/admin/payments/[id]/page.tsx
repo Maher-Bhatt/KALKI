@@ -15,6 +15,7 @@ import { ReceiptDocument } from "../../../ReceiptDocument";
 import { PIXEL_STEP_SM, pixelFont } from "../../../pixelBilling";
 import { PrintButton } from "../../../account/receipts/[id]/PrintButton";
 import { AdminGate } from "../../AdminGate";
+import { EmailReceiptButton } from "../EmailReceiptButton";
 
 export default function AdminReceiptPage({ params }: PageProps<"/admin/payments/[id]">) {
   return (
@@ -33,8 +34,9 @@ export default function AdminReceiptPage({ params }: PageProps<"/admin/payments/
               <div className="mx-auto max-w-2xl">
                 <div className="mb-6 flex items-center justify-between print:hidden">
                   <Link href="/admin/payments" className="text-sm text-neutral-400 hover:text-white">← Payments</Link>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <PrintButton />
+                    <EmailReceiptButton receiptId={inv.id} />
                     <a
                       href={`/api/admin/receipts/${inv.id}/pdf`}
                       className={`${pixelFont.className} bg-[#f97316] px-4 py-2 text-[12px] tracking-[0.08em] text-[#09090b] transition hover:bg-[#fb923c]`}
@@ -66,8 +68,9 @@ export default function AdminReceiptPage({ params }: PageProps<"/admin/payments/
             <div className="mx-auto max-w-2xl">
               <div className="mb-6 flex items-center justify-between print:hidden">
                 <Link href="/admin/payments" className="text-sm text-neutral-400 hover:text-white">← Payments</Link>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <PrintButton />
+                  <EmailReceiptButton receiptId={orderKey} />
                   <a
                     href={`/api/admin/receipts/${encodeURIComponent(orderKey)}/pdf`}
                     className={`${pixelFont.className} bg-[#f97316] px-4 py-2 text-[12px] tracking-[0.08em] text-[#09090b] transition hover:bg-[#fb923c]`}
