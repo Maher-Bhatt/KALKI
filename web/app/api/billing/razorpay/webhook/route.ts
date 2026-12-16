@@ -3,8 +3,10 @@ import { claimFoundersSpot } from "@/lib/billing/founders";
 import { razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
 import { BillingBusy, eventSeen, markEvent, withBillingLock } from "@/lib/billing/ledger";
 import { after } from "next/server";
-import { longDate, money, PLAN_NAME } from "@/lib/account";
-import { cancelledEmail, paymentReceiptEmail, recipientOf, sendEmail } from "@/lib/email";
+import { longDate, PLAN_NAME } from "@/lib/account";
+import { cancelledEmail, recipientOf, sendEmail } from "@/lib/email";
+import { claimEmailDelivery, markEmailFailed, markEmailSent } from "@/lib/emailDeliveries";
+import { deliverSubscriptionReceipt } from "@/lib/emailReceipts";
 
 /**
  * Razorpay webhook (Dashboard > Webhooks: this URL, the subscription.* events, and
@@ -19,7 +21,7 @@ export async function POST(request: Request) {
   if (!verifyRazorpayWebhook(raw, request.headers.get("x-razorpay-signature"), cfg.webhookSecret)) {
     return Response.json({ error: "Bad signature." }, { status: 400 });
   }
-  let event: { event?: string; created_at?: number; payload?: { subscription?: { entity?: RazorpaySubscription }; payment?: { entity?: { id?: string; amount?: number; currency?: string } } } };
+  let event: { event?: string; created_at?: number; payload?: { subscription?: { entity?: RazorpaySubscription }; payment?: { entity?: { id?: string; invoice_id?: string; amount?: number; currency?: string } } } };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -56,21 +58,40 @@ export async function POST(request: Request) {
       });
       if (claim) founderNumber = claim.member.memberNumber;
     }
-    if (billing && (kind === "subscription.charged" || kind === "subscription.cancelled")) {
+    if (billing && (kind === "subscription.charged" || kind === "subscription.activated")) {
+      const invoiceId = payment?.invoice_id || undefined;
+      after(async () => {
+        await deliverSubscriptionReceipt({
+          userId,
+          paymentId: payment?.id || undefined,
+          invoiceId,
+          subscriptionId: billing.provider === "razorpay" ? billing.subscriptionId : sub.id,
+          plan: billing.plan,
+          period: billing.period,
+          untilMs: billing.status === "active" ? billing.until : null,
+          founderNumber,
+        });
+      });
+    } else if (billing && kind === "subscription.cancelled") {
       after(async () => {
         const who = await recipientOf(userId);
         if (!who) return;
         const planName = PLAN_NAME[billing.plan];
-        const mail = kind === "subscription.charged"
-          ? paymentReceiptEmail({
-              name: who.name,
-              planName,
-              amount: payment?.amount ? money(payment.amount / 100, (payment.currency || "INR").toUpperCase()) : `KALKI ${planName}`,
-              renewsOn: billing.status === "active" ? longDate(billing.until) : "",
-              founderNumber,
-            })
-          : cancelledEmail({ name: who.name, planName, until: longDate(billing.until) });
-        await sendEmail({ to: who.email, ...mail, idempotencyKey: `${kind}:${payment?.id || sub.id}:${eventId}` });
+        const mail = cancelledEmail({ name: who.name, planName, until: longDate(billing.until) });
+        const dedupeKey = `sub:cancel:${sub.id}:${billing.until}`;
+        const claim = await claimEmailDelivery({
+          dedupeKey,
+          kind: "subscription_cancelled",
+          userId,
+          recipientEmail: who.email,
+          subject: mail.subject,
+        });
+        if (!claim.claimed && claim.reason !== "no_db") return;
+        const res = await sendEmail({ to: who.email, ...mail, idempotencyKey: dedupeKey });
+        if (claim.claimed) {
+          if (res.ok) await markEmailSent(dedupeKey, res.id ?? null).catch(() => {});
+          else await markEmailFailed(dedupeKey, res.error || "send failed").catch(() => {});
+        }
       });
     }
     return Response.json({ ok: true });

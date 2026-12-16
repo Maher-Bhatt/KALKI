@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { requireAdmin } from "@/lib/adminAuth";
 import { sanitizeMeetUrl, updateFounderMeetAdmin, type FounderMeetStatus } from "@/lib/billing/founders";
+import { deliverFoundersMeetMail } from "@/lib/emailReceipts";
 import { refuseCrossSite } from "@/lib/sameOrigin";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -19,7 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return Response.json({ error: "Unknown user." }, { status: 400 });
   }
 
-  const body = (await request.json().catch(() => ({}))) as { meetStatus?: unknown; meetUrl?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { meetStatus?: unknown; meetUrl?: unknown; notifyEmail?: unknown };
   let meetStatus: FounderMeetStatus | undefined;
   if (body.meetStatus !== undefined) {
     if (typeof body.meetStatus !== "string" || !VALID_STATUSES.has(body.meetStatus as FounderMeetStatus)) {
@@ -40,6 +42,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const updated = await updateFounderMeetAdmin(id, { meetStatus, meetUrl });
   if (!updated) {
     return Response.json({ error: "Founding member not found." }, { status: 404 });
+  }
+  const shouldEmail = body.notifyEmail !== false && (updated.meetStatus === "scheduled" || Boolean(updated.meetUrl) || body.notifyEmail === true);
+  if (shouldEmail) {
+    after(async () => {
+      await deliverFoundersMeetMail({
+        userId: id,
+        memberNumber: updated.memberNumber,
+        meetStatus: updated.meetStatus,
+        meetUrl: updated.meetUrl || undefined,
+      });
+    });
   }
   return Response.json({ ok: true, member: updated }, { headers: NO_STORE });
 }

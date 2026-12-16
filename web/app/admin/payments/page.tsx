@@ -1,3 +1,4 @@
+import { EmailReceiptButton } from "./EmailReceiptButton";
 import { orderState } from "@/lib/adminPolicy";
 import { OrderTable } from "./OrderTable";
 import Link from "next/link";
@@ -72,7 +73,7 @@ export default function AdminPaymentsPage() {
                         <td className="px-4 py-3 text-right tabular-nums text-neutral-200">{money(p.amount, p.currency)}</td>
                         <td className="px-4 py-3 text-right">
                           {p.status === "paid"
-                            ? <span className="inline-flex gap-3"><Link href={`/admin/payments/${p.id}`} className="text-sun-soft hover:underline">View</Link><a href={`/api/admin/receipts/${p.id}/pdf`} className="text-neutral-300 hover:text-white hover:underline">PDF</a></span>
+                            ? <span className="inline-flex items-center gap-3"><Link href={`/admin/payments/${p.id}`} className="text-sun-soft hover:underline">View</Link><a href={`/api/admin/receipts/${p.id}/pdf`} className="text-neutral-300 hover:text-white hover:underline">PDF</a><EmailReceiptButton receiptId={p.id} compact /></span>
                             : <span className="text-neutral-600">—</span>}
                         </td>
                       </tr>
