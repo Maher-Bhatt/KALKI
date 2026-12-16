@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { SCENE_MS, type AppSceneData } from './AppScenes'
 import { deckHeight, packDeck } from './deckLayout'
-import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type Prefs, type VoiceState } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type LiveCopilotState, type Prefs, type VoiceState } from '@/lib/bridge'
+import { startLiveAudioAndScreen, stopLiveAudioAndScreen } from '@/audio/liveEngine'
 import {LiveShaderArt} from '../components/scenes/LiveShaderScenes'
 import { applyTheme, getActiveLiveSpec, subscribeActiveLive } from '@/lib/theme'
 import { isVideoMediaKind, shouldShowNotchMediaPill } from '../../../shared/theme'
@@ -41,6 +42,7 @@ export function NotchWindow() {
   const [tab, setTab] = useState<'grid' | 'chat' | 'approvals'>('grid')
   const [customizing, setCustomizing] = useState(false)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
+  const [liveCopilot, setLiveCopilot] = useState<LiveCopilotState | null>(null)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [installedThemes, setInstalledThemes] = useState<import('@/lib/theme').CustomThemeManifest[]>([])
   const sidecarPhase = useStore((s) => s.sidecar.phase)
@@ -206,6 +208,22 @@ export function NotchWindow() {
     const offHits = trackOverlayHits(true)
     const offGuide = k.guide?.onState(setGuide) ?? (() => {})
     void k.guide?.getState().then((g) => { if (g) setGuide(g) })
+    const offLive = k.live?.onState((st) => {
+      setLiveCopilot(st)
+      if (st?.active) {
+        void startLiveAudioAndScreen({ mic: st.streamingMic !== false, screen: Boolean(st.streamingScreen) })
+      } else {
+        stopLiveAudioAndScreen()
+      }
+    }) ?? (() => {})
+    void k.live?.getState().then((r) => {
+      if (r?.ok && r.data) {
+        setLiveCopilot(r.data)
+        if (r.data.active) {
+          void startLiveAudioAndScreen({ mic: r.data.streamingMic !== false, screen: Boolean(r.data.streamingScreen) })
+        }
+      }
+    }).catch(() => undefined)
     const offPreview = k.notch.onPreview(({ open: wantOpen, tab: wantTab }) => {
       if (wantTab) setTab(wantTab)
       setOpen(wantOpen)
@@ -284,7 +302,7 @@ export function NotchWindow() {
       if (burstTimer.current) clearTimeout(burstTimer.current)
       burstTimer.current = setTimeout(() => setBurst(null), 4500)
     })
-    return () => { offPrefs(); offVoice(); offCursor(); offHits(); offGuide(); offPreview(); offEvents() }
+    return () => { offPrefs(); offVoice(); offCursor(); offHits(); offGuide(); offLive(); stopLiveAudioAndScreen(); offPreview(); offEvents() }
   }, [])
 
   useEffect(() => {
@@ -462,12 +480,13 @@ export function NotchWindow() {
   for (const row of lyricRows) { if (row.t <= position + 0.25) lyricLine = row.line; else break }
   const showRibbon = live || !!replyRibbon
   const hasTimer = !!status?.timers?.length
-  const sceneBlocked = open || showRibbon || guide.active || !!undoOffer || !!undoNote || !!burst
+    const liveActive = Boolean(liveCopilot?.active)
+  const sceneBlocked = open || showRibbon || guide.active || liveActive || !!undoOffer || !!undoNote || !!burst
   sceneBlockedRef.current = sceneBlocked
   const sceneOn = !!scene && !sceneBlocked
-  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !docked && !status?.focus?.active && !hasTimer && !sceneOn && !showMediaPill
+  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !liveActive && !docked && !status?.focus?.active && !hasTimer && !sceneOn && !showMediaPill
   const rest = computeRestSize({
-    showRibbon, guideActive: Boolean(guide.active), hasUndo: Boolean(undoOffer || undoNote),
+    showRibbon, guideActive: Boolean(guide.active || liveActive), hasUndo: Boolean(undoOffer || undoNote),
     hasBurst: Boolean(burst), sceneOn, focusActive: Boolean(status?.focus?.active),
     hasTimer, showMediaPill, docked, isHoverGhost,
   })
@@ -509,7 +528,7 @@ export function NotchWindow() {
   const focusRingR = 6
   const focusRingCirc = 2 * Math.PI * focusRingR
   const voicePhaseClass = computeVoicePhaseClass(voice, showRibbon)
-  const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : undoOffer || undoNote ? 'undo' : burst ? 'burst' : sceneOn ? `scene:${scene?.name}` : focusActive ? 'focus'
+  const restKind = showRibbon ? 'ribbon' : guide.active ? 'guide' : liveActive ? 'live' : undoOffer || undoNote ? 'undo' : burst ? 'burst' : sceneOn ? `scene:${scene?.name}` : focusActive ? 'focus'
     : nextTimer && !showMediaPill ? 'timer' : docked ? 'docked' : showMediaPill ? 'music' : 'idle'
   const focusPillClass = focusActive && !open && !showRibbon && !guide.active && !burst ? `is-focus ${focus?.paused ? 'is-paused' : ''}` : ''
 
@@ -527,7 +546,7 @@ export function NotchWindow() {
           )}
           <span className="notch-light" aria-hidden="true" />
           <NotchRestFace
-            open={open} restKind={restKind} showRibbon={showRibbon} live={live} voice={voice} replyRibbon={replyRibbon}
+            open={open} restKind={restKind} showRibbon={showRibbon} live={live} voice={voice} liveCopilot={liveCopilot} replyRibbon={replyRibbon}
             guide={guide} undoOffer={undoOffer} undoNote={undoNote} undoNow={undoNow} burst={burst} sceneOn={sceneOn}
             scene={scene} prefs={prefs} focusActive={focusActive} focus={focus} focusSec={focusSec} focusRingR={focusRingR}
             focusRingCirc={focusRingCirc} focusProgress={focusProgress} nextTimer={nextTimer} timerLeft={timerLeft}

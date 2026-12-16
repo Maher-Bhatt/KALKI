@@ -60,6 +60,7 @@ export class Sidecar {
   private eventListeners = new Set<(ev: SidecarEvent) => void>()
   private ws: WebSocket | null = null
   private wsTimer: ReturnType<typeof setTimeout> | null = null
+  private liveWs: WebSocket | null = null
   private wsStopped = false
   private wakeListenerWanted = false
   private autoRetried = false
@@ -547,6 +548,50 @@ export class Sidecar {
       const reply = typeof data.reply === 'string' ? data.reply : ''
       if (!res.ok || !reply) return { ok: false, reply: '', error: data.error || `HTTP ${res.status}`, code: data.code }
       return { ok: true, reply, source: data.source }
+    }
+  }
+
+  connectLiveStream(onFrame: (ev: SidecarEvent) => void): void {
+    this.disconnectLiveStream()
+    if (this.state.phase !== 'ready' || !this.token) return
+    const url = `ws://127.0.0.1:${this.port}/ws/live?token=${encodeURIComponent(this.token)}`
+    try {
+      const sock = new WebSocket(url)
+      this.liveWs = sock
+      sock.addEventListener('message', (msg) => {
+        try {
+          const parsed = JSON.parse(String(msg.data)) as SidecarEvent
+          if (parsed && typeof parsed.type === 'string') onFrame(parsed)
+        } catch {
+          // ignore malformed frames
+        }
+      })
+      sock.addEventListener('close', () => {
+        if (this.liveWs === sock) this.liveWs = null
+      })
+      sock.addEventListener('error', () => {
+        if (this.liveWs === sock) this.liveWs = null
+      })
+    } catch {
+      this.liveWs = null
+    }
+  }
+
+  sendLiveFrame(msg: Record<string, unknown>): boolean {
+    if (!this.liveWs || this.liveWs.readyState !== WebSocket.OPEN) return false
+    try {
+      this.liveWs.send(JSON.stringify(msg))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  disconnectLiveStream(): void {
+    const s = this.liveWs
+    this.liveWs = null
+    if (s) {
+      try { s.close() } catch { /* ignore */ }
     }
   }
 }

@@ -504,6 +504,92 @@ def create_app() -> FastAPI:
         res = await anyio.to_thread.run_sync(lambda: uia_map.numbers_mgr.click_number(num))
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
+    @app.get("/api/live/state")
+    async def live_state_route() -> Dict[str, Any]:
+        import live_session
+        return live_session.live_copilot.state()
+
+    @app.post("/api/live/start")
+    async def live_start_route(request: Request) -> Response:
+        import live_session
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+        res = await anyio.to_thread.run_sync(
+            lambda: live_session.live_copilot.start(
+                modality=str(body.get("modality") or "AUDIO"),
+                screen=bool(body.get("screen", False)),
+                mic=bool(body.get("mic", True)),
+            )
+        )
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.post("/api/live/stop")
+    async def live_stop_route() -> Dict[str, Any]:
+        import live_session
+        return await anyio.to_thread.run_sync(live_session.live_copilot.stop)
+
+    @app.post("/api/live/barge-in")
+    async def live_barge_in_route() -> Dict[str, Any]:
+        import live_session
+        return await anyio.to_thread.run_sync(live_session.live_copilot.handle_barge_in)
+
+    @app.post("/api/live/text")
+    async def live_text_route(request: Request) -> Response:
+        import live_session
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        txt = str((body or {}).get("text") or "").strip() if isinstance(body, dict) else ""
+        if not txt:
+            return JSONResponse({"ok": False, "error": "text required"}, status_code=400)
+        res = await anyio.to_thread.run_sync(lambda: live_session.live_copilot.send_text(txt))
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.post("/api/live/audio")
+    async def live_audio_route(request: Request) -> Response:
+        import base64
+        import live_session
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        b64 = str((body or {}).get("audio") or "") if isinstance(body, dict) else ""
+        if not b64:
+            return JSONResponse({"ok": False, "error": "audio base64 required"}, status_code=400)
+        try:
+            pcm = base64.b64decode(b64)
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid base64 audio"}, status_code=400)
+        ok = live_session.live_copilot.feed_audio_pcm16(pcm)
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 409)
+
+    @app.post("/api/live/screen")
+    async def live_screen_route(request: Request) -> Response:
+        import base64
+        import live_session
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        b64 = str((body or {}).get("image") or "") if isinstance(body, dict) else ""
+        if not b64:
+            return JSONResponse({"ok": False, "error": "image base64 required"}, status_code=400)
+        try:
+            jpeg = base64.b64decode(b64)
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid base64 image"}, status_code=400)
+        ok = live_session.live_copilot.feed_screen_frame(jpeg)
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 429)
+
     @app.get("/api/system/foreground_rect")
     async def system_foreground_rect_route() -> Dict[str, Any]:
         import media_mod
@@ -1292,6 +1378,73 @@ def create_app() -> FastAPI:
             if active_cancel is not None:
                 active_cancel.set()
             return
+
+    @app.websocket("/ws/live")
+    async def ws_live(websocket: WebSocket) -> None:
+        import base64
+        import live_session
+
+        port = _request_port(websocket.scope)
+        if (
+            not _host_allowed(websocket.headers, port)
+            or not _origin_allowed(websocket.headers, port)
+            or not runtime_security.token_matches(_websocket_token(websocket))
+        ):
+            await websocket.close(code=1008)
+            return
+
+        await websocket.accept()
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue = asyncio.Queue()
+        unsub = live_session.live_copilot.register_audio_listener(loop, q)
+
+        async def _pump_audio() -> None:
+            while True:
+                item = await q.get()
+                await websocket.send_json(item)
+
+        async def _recv_client() -> None:
+            while True:
+                raw_msg = await websocket.receive_text()
+                try:
+                    msg = json.loads(raw_msg)
+                except Exception:
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+                mtype = msg.get("type")
+                if mtype == "audio" and isinstance(msg.get("data"), str):
+                    try:
+                        live_session.live_copilot.feed_audio_pcm16(base64.b64decode(msg["data"]))
+                    except Exception:
+                        pass
+                elif mtype == "screen" and isinstance(msg.get("data"), str):
+                    try:
+                        live_session.live_copilot.feed_screen_frame(base64.b64decode(msg["data"]))
+                    except Exception:
+                        pass
+                elif mtype == "text" and isinstance(msg.get("text"), str):
+                    await anyio.to_thread.run_sync(lambda t=msg["text"]: live_session.live_copilot.send_text(t))
+                elif mtype == "barge_in":
+                    await anyio.to_thread.run_sync(live_session.live_copilot.handle_barge_in)
+                elif mtype == "ping":
+                    await websocket.send_json({"type": "pong", "ts": time.time()})
+
+        pump_task = asyncio.create_task(_pump_audio())
+        recv_task = asyncio.create_task(_recv_client())
+        try:
+            await websocket.send_json({"type": "ready", "state": live_session.live_copilot.state()})
+            done, pending = await asyncio.wait(
+                {pump_task, recv_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+            for t in pending:
+                t.cancel()
+        except WebSocketDisconnect:
+            return
+        finally:
+            unsub()
+            pump_task.cancel()
+            recv_task.cancel()
 
     routes_ecosystem.register_routes(app, legacy_server)
 
