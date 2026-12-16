@@ -427,6 +427,47 @@ def create_app() -> FastAPI:
         snap = await anyio.to_thread.run_sync(lambda: screen_guide.guide.click_current_step(display_bounds=bounds))
         return JSONResponse(snap, status_code=200 if snap.get("ok") else 400)
 
+    @app.post("/api/guide/resume")
+    async def guide_resume_route(request: Request) -> Response:
+        import screen_guide
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        bounds = body.get("displayBounds") if isinstance(body, dict) and isinstance(body.get("displayBounds"), dict) else None
+        snap = await anyio.to_thread.run_sync(lambda: screen_guide.guide.resume_paused(display_bounds=bounds))
+        return JSONResponse(snap, status_code=200 if snap.get("ok") else 400)
+
+    @app.post("/api/guide/overlay_state")
+    async def guide_overlay_state_route(request: Request) -> Response:
+        import control_guard
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+        notch_rect = body.get("notch") if isinstance(body.get("notch"), dict) else None
+        pet_rect = body.get("pet") if isinstance(body.get("pet"), dict) else None
+        control_guard.guard.set_overlay_rects(notch=notch_rect, pet=pet_rect)
+        return JSONResponse({"ok": True})
+
+    @app.post("/api/guide/overlay_ack")
+    async def guide_overlay_ack_route(request: Request) -> Response:
+        import control_guard
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+        hide_id = str(body.get("hideId") or "")
+        acked = control_guard.guard.ack_overlay_hide(hide_id, ok=bool(body.get("ok", True)))
+        return JSONResponse({"ok": acked})
+
     @app.get("/api/system/foreground_rect")
     async def system_foreground_rect_route() -> Dict[str, Any]:
         import media_mod

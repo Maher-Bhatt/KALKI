@@ -519,6 +519,10 @@ export function registerIpc(ctx: MainIpcContext): void {
     const { physicalBounds } = resolveTargetDisplay()
     return sidecar.request('POST', '/api/guide/click_step', { displayBounds: physicalBounds })
   })
+  ipcMain.handle('kalki:guide:resume', () => {
+    const { physicalBounds } = resolveTargetDisplay()
+    return sidecar.request('POST', '/api/guide/resume', { displayBounds: physicalBounds })
+  })
   ipcMain.handle('kalki:guide:autoRun', (_e, enabled: unknown) => {
     return sidecar.request('POST', '/api/guide/auto_run', { enabled: Boolean(enabled) })
   })

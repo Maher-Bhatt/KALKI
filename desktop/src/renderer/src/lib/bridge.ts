@@ -138,9 +138,12 @@ export interface GuideState {
   sessionId?: string
   goal?: string
   stepIndex?: number
-  status?: 'locating' | 'pointing' | 'waiting_click' | 'completed' | 'stopped' | 'error'
+  maxAutoSteps?: number
+  status?: 'locating' | 'pointing' | 'waiting_click' | 'paused' | 'completed' | 'stopped' | 'error'
   instruction?: string
   targetLabel?: string
+  pauseReason?: string
+  approvalId?: string | null
   autoRun?: boolean
   box?: number[] | null
   boxLocalDip?: { x: number; y: number; width: number; height: number } | null
@@ -442,6 +445,7 @@ interface KalkiBridge {
     start(goal: string): Promise<unknown>
     next(): Promise<unknown>
     clickStep?(): Promise<unknown>
+    resume?(): Promise<unknown>
     setAutoRun?(enabled: boolean): Promise<unknown>
     stop(): Promise<unknown>
     onState(fn: (s: GuideState) => void): () => void
