@@ -253,6 +253,21 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
                 step_txt = snap.get("instruction") or "Follow the highlight on your screen."
                 return f"Screen Guide active (Step {snap.get('stepIndex', 1)} — highlighting {lbl or 'target'}): {step_txt}"
             return str(snap.get("instruction") or snap.get("error") or "Unable to start screen guide.")
+        elif tool_name == "screen_numbers":
+            import uia_map
+            act = str(args.get("action") or "show").lower().strip()
+            if act == "hide":
+                uia_map.numbers_mgr.hide()
+                return "Hid screen numbers."
+            if act == "click":
+                num = int(args.get("number") or 0)
+                if num <= 0:
+                    return "Specify a badge number (1..48) to click."
+                res = uia_map.numbers_mgr.click_number(num)
+                return f"Clicked {res.get('clicked') or num}." if res.get("ok") else str(res.get("error") or "Click paused.")
+            snap = uia_map.numbers_mgr.show()
+            cnt = len(snap.get("badges") or [])
+            return f"Showing {cnt} numbered controls on screen." if cnt else "No interactive controls found to number."
         elif tool_name == "manage_focus":
             act = str(args.get("action") or "status").lower().strip()
             mins = int(args.get("minutes") or 25)

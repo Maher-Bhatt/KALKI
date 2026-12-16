@@ -211,6 +211,28 @@ TOOLS_SCHEMA = [
     {
         "type": "function",
         "function": {
+            "name": "screen_numbers",
+            "description": "Overlays numbered badges (1..48) on interactive Windows UI controls ('show'), clears them ('hide'), or safely clicks a numbered control ('click') via ControlGuard.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["show", "hide", "click"],
+                        "description": "'show', 'hide', or 'click'."
+                    },
+                    "number": {
+                        "type": "integer",
+                        "description": "Badge number (1..48) when action is 'click'."
+                    }
+                },
+                "required": ["action"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "manage_focus",
             "description": "Starts, stops, pauses, resumes, extends, or checks a Pomodoro/focus timer session.",
             "parameters": {

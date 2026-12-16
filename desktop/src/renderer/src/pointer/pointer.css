@@ -82,3 +82,23 @@ html.pointer-mode body {
   font-size: 10.5px;
   color: rgba(244, 241, 234, 0.6);
 }
+
+.pointer-number-badge {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 14, 12, 0.94);
+  color: #f6c46d;
+  border: 1.5px solid #f2bd66;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}

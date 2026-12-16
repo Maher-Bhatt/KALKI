@@ -53,6 +53,7 @@ export interface MainIpcContext {
   getShortcutWarning: () => string
   getFullscreenAside: () => boolean
   getLatestGuideState: () => Record<string, unknown>
+  getLatestNumbersState?: () => Record<string, unknown>
   setDragLockUntil: (ts: number) => void
   isMainHidden: () => boolean
   broadcast: (channel: string, payload: unknown) => void
@@ -527,6 +528,17 @@ export function registerIpc(ctx: MainIpcContext): void {
   })
   ipcMain.handle('kalki:guide:autoRun', (_e, enabled: unknown) => {
     return sidecar.request('POST', '/api/guide/auto_run', { enabled: Boolean(enabled) })
+  })
+  ipcMain.handle('kalki:guide:numbersState', () => ctx.getLatestNumbersState?.() ?? { active: false, badges: [] })
+  ipcMain.handle('kalki:guide:showNumbers', () => {
+    const { physicalBounds, display } = resolveTargetDisplay()
+    return sidecar.request('POST', '/api/guide/numbers/show', {
+      displayBounds: { ...physicalBounds, scaleFactor: display.scaleFactor },
+    })
+  })
+  ipcMain.handle('kalki:guide:hideNumbers', () => sidecar.request('POST', '/api/guide/numbers/hide'))
+  ipcMain.handle('kalki:guide:clickNumber', (_e, n: unknown) => {
+    return sidecar.request('POST', '/api/guide/numbers/click', { number: Number(n) || 0 })
   })
   ipcMain.on('kalki:auth:close', () => {
     if (accountState().phase === 'waiting') cancelSignIn()

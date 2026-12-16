@@ -468,6 +468,42 @@ def create_app() -> FastAPI:
         acked = control_guard.guard.ack_overlay_hide(hide_id, ok=bool(body.get("ok", True)))
         return JSONResponse({"ok": acked})
 
+    @app.get("/api/guide/numbers/state")
+    async def guide_numbers_state_route() -> Dict[str, Any]:
+        import uia_map
+        return uia_map.numbers_mgr.state()
+
+    @app.post("/api/guide/numbers/show")
+    async def guide_numbers_show_route(request: Request) -> Response:
+        import uia_map
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        bounds = body.get("displayBounds") if isinstance(body, dict) and isinstance(body.get("displayBounds"), dict) else None
+        snap = await anyio.to_thread.run_sync(lambda: uia_map.numbers_mgr.show(display_bounds=bounds))
+        return JSONResponse({"ok": True, **snap})
+
+    @app.post("/api/guide/numbers/hide")
+    async def guide_numbers_hide_route() -> Dict[str, Any]:
+        import uia_map
+        return {"ok": True, **uia_map.numbers_mgr.hide()}
+
+    @app.post("/api/guide/numbers/click")
+    async def guide_numbers_click_route(request: Request) -> Response:
+        import uia_map
+        raw = await request.body()
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            body = {}
+        num = int(body.get("number") or 0) if isinstance(body, dict) else 0
+        if num <= 0:
+            return JSONResponse({"ok": False, "error": "Valid number 1..48 required."}, status_code=400)
+        res = await anyio.to_thread.run_sync(lambda: uia_map.numbers_mgr.click_number(num))
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
     @app.get("/api/system/foreground_rect")
     async def system_foreground_rect_route() -> Dict[str, Any]:
         import media_mod

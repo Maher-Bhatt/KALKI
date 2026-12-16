@@ -152,6 +152,22 @@ export interface GuideState {
   homeLocalDip?: { x: number; y: number } | null
 }
 
+export interface NumberBadge {
+  number: number
+  id: string
+  role: string
+  label: string
+  xDip: number
+  yDip: number
+  box?: number[]
+}
+
+export interface NumbersState {
+  active: boolean
+  expiresAt?: number
+  badges: NumberBadge[]
+}
+
 /** What the voice engine (in the notch page) is doing. Shared with every window. */
 export interface VoiceState {
   phase: 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error'
@@ -449,6 +465,11 @@ interface KalkiBridge {
     setAutoRun?(enabled: boolean): Promise<unknown>
     stop(): Promise<unknown>
     onState(fn: (s: GuideState) => void): () => void
+    getNumbersState?(): Promise<NumbersState>
+    showNumbers?(): Promise<unknown>
+    hideNumbers?(): Promise<unknown>
+    clickNumber?(n: number): Promise<unknown>
+    onNumbers?(fn: (s: NumbersState) => void): () => void
   }
   bugs?: {
     summary(): Promise<{ ok: boolean } & BugDashboardData>

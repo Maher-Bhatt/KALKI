@@ -32,6 +32,7 @@ class ScreenTimeTest(unittest.TestCase):
         folder = tempfile.mkdtemp()
         self.file = os.path.join(folder, "productivity.json")
         patches = [
+            mock.patch.object(p, "_running", False),
             mock.patch.object(p, "DATA_FILE", self.file),
             mock.patch.object(server.config, "SCREEN_TIME_ENABLED", True, create=True),
             mock.patch.object(server.config, "SCREEN_TIME_EXCLUDED", [], create=True),
