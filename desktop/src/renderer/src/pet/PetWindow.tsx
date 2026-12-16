@@ -17,6 +17,7 @@ import { Orb } from '@/components/Orb'
 import { FuturisticCompanion, type Pose } from './Mascot'
 import { Bolt, setLiveBeat } from './Bolt'
 import { useActivePet } from '@/lib/pets'
+import { overDock } from '../../../main/petDragLogic'
 import './pet.css'
 
 const SLEEP_AFTER_S = 120
@@ -25,7 +26,6 @@ const ANGRY_HIDE_MS = 60_000
 const DRAG_PX = 5
 const PET_W = 280
 const PET_H = 300
-const DOCK_ZONE = { top: 48, halfWidth: 140 }
 
 type HabitKind = 'check-watch' | 'yawn' | 'groom' | 'paw-tap' | 'ear-twitch' | 'tail-chase' | 'shrug' | 'look-left' | 'look-right' | 'work' | 'inspect' | 'clean' | 'stretch' | 'walk' | 'sit-chair' | 'teleport' | 'perch'
 type Habit = { kind: HabitKind; ms: number; weight: number; cooldownMs: number }
@@ -219,7 +219,7 @@ export function PetWindow() {
       document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
     }
     k.prefs.get().then((p) => { nativeCarry.current = p.hotkeyAvailable === true; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
-    const offPrefs = k.prefs.onChange((p) => { setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
+    const offPrefs = k.prefs.onChange((p) => { nativeCarry.current = p.hotkeyAvailable === true; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
     const offGuide = k.guide?.onState((g) => {
@@ -581,7 +581,6 @@ export function PetWindow() {
     let lastX = e.screenX
     let lastT = performance.now()
     let lean = 0
-    let end = { x: e.screenX, y: e.screenY }
 
     const cleanup = () => {
       releaseGesture.current = null
@@ -622,7 +621,6 @@ export function PetWindow() {
       const vx = (ev.screenX - lastX) / Math.max(1, now - lastT) * 16
       lastX = ev.screenX
       lastT = now
-      end = { x: ev.screenX, y: ev.screenY }
       lean = lean * 0.75 + Math.max(-40, Math.min(40, -vx * 3)) * 0.25
       setTilt(lean)
       kalki().pet.moveTo(Math.round(ev.screenX - offX), Math.round(ev.screenY - offY))
@@ -656,15 +654,11 @@ export function PetWindow() {
       lockOverlayHit(false)
       setTilt(0)
       const where = await kalki().pet.position()
-      if (where) {
-        const screenCentre = where.area.x + where.area.width / 2
-        const nearNotch = prefs?.notchMode !== 'off' && end.y >= where.area.y - 8 && end.y <= where.area.y + DOCK_ZONE.top && Math.abs(end.x - screenCentre) < DOCK_ZONE.halfWidth
-        if (nearNotch) {
-          play('whooshIn')
-          kalki().pet.dock()
-          setPose('idle')
-          return
-        }
+      if (where && overDock({ x: ev.screenX, y: ev.screenY }, where.dock, where.right)) {
+        play('whooshIn')
+        kalki().pet.dock()
+        setPose('idle')
+        return
       }
       play('thud')
       kalki().pet.savePosition()

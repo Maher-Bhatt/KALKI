@@ -281,7 +281,7 @@ export function AnalyticsPage() {
     const [anRes, stRes, fhRes] = await Promise.all([
       attempt(kalki().get<AnalyticsSummary>(`/api/analytics?${qs.toString()}`)),
       attempt(kalki().get<ScreenTimePayload>(`/api/screentime?${qs.toString()}`)),
-      attempt(kalki().post<FocusHistoryPayload>('/api/focus/history', { days: focusDays })),
+      period === 'custom' ? null : attempt(kalki().post<FocusHistoryPayload>('/api/focus/history', { days: focusDays })),
     ])
 
     if (!current()) return
@@ -302,11 +302,11 @@ export function AnalyticsPage() {
       errs.push(stRes.data?.error || `Screen time failed (${stRes.status || 'network'})`)
     }
 
-    if (fhRes.ok && fhRes.data && fhRes.data.ok !== false) {
+    if (fhRes?.ok && fhRes.data && fhRes.data.ok !== false) {
       // The history endpoint accepts trailing days, not a calendar range.
       if (period !== 'custom') setFocusHistory(fhRes.data)
     } else if (period !== 'custom') {
-      errs.push(fhRes.data?.error || `Focus history failed (${fhRes.status || 'network'})`)
+      errs.push(fhRes?.data?.error || `Focus history failed (${fhRes?.status || 'network'})`)
     }
 
     setUpdated(errs.length ? '' : new Date().toLocaleTimeString())
@@ -1031,7 +1031,7 @@ export function AnalyticsPage() {
               <div className="rounded-xl bg-inset/80 px-3 py-2.5">
                 <div className="font-mono text-[9.5px] uppercase text-faint">Total Focus</div>
                 <div className="mt-0.5 font-mono text-[18px] font-semibold text-text tabular-nums">{focusMinutes}m</div>
-                <div className="text-[10.5px] text-mut">{focusHistory?.todayMinutes ?? 0}m today</div>
+                <div className="text-[10.5px] text-mut">{focusHistory?.todayMinutes != null ? `${focusHistory.todayMinutes}m today` : period === 'custom' ? 'Selected range' : 'Today unavailable'}</div>
               </div>
               <div className="rounded-xl bg-inset/80 px-3 py-2.5">
                 <div className="font-mono text-[9.5px] uppercase text-faint">Completion</div>

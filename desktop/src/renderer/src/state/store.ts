@@ -105,6 +105,7 @@ export interface ThreadSummary {
 interface State {
   sidecar: SidecarState
   status: Status | null
+  saveErrorFor: string | null
   statusError: string
   homeMode: 'voice' | 'chat'
   threadId: string
@@ -205,9 +206,13 @@ async function postFocusAction(path: string, body: Record<string, unknown>): Pro
   return r.ok
 }
 
+// A later navigation or send wins over any outstanding thread read.
+let navigation = 0
+
 export const useStore = create<State>((set, get) => ({
   sidecar: { phase: 'starting', port: 0, owned: false, detail: '' },
   status: null,
+  saveErrorFor: null,
   statusError: '',
   homeMode: 'voice',
   threadId: uid('t_'),
@@ -239,8 +244,9 @@ export const useStore = create<State>((set, get) => ({
 
   newConversation: () => {
     if (get().streamingId) return
+    navigation++
     const nextTid = uid('t_')
-    set({ threadId: nextTid, messages: [], homeMode: 'voice' })
+    set({ saveErrorFor: null, threadId: nextTid, messages: [], homeMode: 'voice' })
     kalki().activeThread?.set(nextTid)
   },
 
@@ -253,12 +259,15 @@ export const useStore = create<State>((set, get) => ({
 
   loadThread: async (targetId) => {
     if (get().streamingId) return
+    const request = ++navigation
     const r = await kalki().post<{ threads?: ThreadSummary[] }>('/api/threads/list', {})
+    if (request !== navigation || get().streamingId) return
     if (!r.ok || !Array.isArray(r.data?.threads)) return
     const sorted = [...r.data.threads].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
     const hit = sorted.find((t) => t.id === targetId)
     if (hit) {
       set({
+        saveErrorFor: null,
         threadId: hit.id,
         messages: Array.isArray(hit.messages) ? dedupeMessages(hit.messages) : [],
         recentThreads: sorted.slice(0, 12),
@@ -272,6 +281,7 @@ export const useStore = create<State>((set, get) => ({
     const content = text.trim()
     if (!content || get().streamingId) return
     const user: Message = { id: uid('m_'), role: 'user', content, ts: Date.now(), done: true }
+    navigation++
     const reply: Message = { id: uid('m_'), role: 'assistant', content: '', ts: Date.now(), tools: [], reviewable: source === 'typed' && get().messages.length === 0 }
     const history = [...get().messages, user]
     set({ messages: [...history, reply], streamingId: reply.id, homeMode: 'chat' })
@@ -297,6 +307,7 @@ export const useStore = create<State>((set, get) => ({
     }
     if (!promptText) return
     const priorHistory = msgs.slice(0, idx)
+    navigation++
     const reply: Message = { id: uid('m_'), role: 'assistant', content: '', ts: Date.now(), tools: [] }
     set({ messages: [...priorHistory, reply], streamingId: reply.id, homeMode: 'chat' })
     const started = await kalki().chat.start(reply.id, {
@@ -321,25 +332,26 @@ function patchMessage(id: string, patch: (m: Message) => Partial<Message>): void
 }
 
 function finish(id: string, end: ChatEnd): void {
+  if (useStore.getState().streamingId !== id) return
   patchMessage(id, (m) => ({
     done: true,
     reviewable: !!m.reviewable && !end.stopped && !end.error,
-    failed: !!end.error && !m.content,
-    error: end.error && !m.content ? end.error : undefined,
+    failed: Boolean(end.error || end.stopped),
+    error: end.stopped ? 'Stopped by you.' : end.error || undefined,
   }))
-  // A late completion from an earlier thread must not unlock a newer request.
-  if (useStore.getState().streamingId !== id) return
   useStore.setState({ streamingId: null })
   void saveThread()
 }
 
 /** Keep the conversation in KALKI's history, so it's there in the classic app and for voice. */
-async function saveThread(): Promise<void> {
+export async function saveThread(): Promise<void> {
   if (windowKind !== 'main') return
-  const { threadId, messages } = useStore.getState()
+  const { threadId, messages, streamingId } = useStore.getState()
+  if (streamingId) return
   const first = messages.find((m) => m.role === 'user')
   if (!first) return
-  const r = await kalki().post('/api/threads/save', {
+  useStore.setState({ saveErrorFor: null })
+  const r = await kalki().post<{ ok?: boolean }>('/api/threads/save', {
     replaceMessages: true,
     thread: {
       id: threadId,
@@ -351,18 +363,24 @@ async function saveThread(): Promise<void> {
         content: m.content,
         ts: m.ts,
         done: m.done,
+        ...(m.failed ? { failed: true, error: m.error } : {}),
         ...(m.model ? { model: m.model } : {}),
         ...(m.tools && m.tools.length > 0 ? { tools: m.tools } : {}),
       })),
     },
-  })
-  if (r.ok) {
+  }).catch(() => null)
+  const current = useStore.getState()
+  if (current.threadId !== threadId || current.messages !== messages) return
+  if (!r?.ok || r.data?.ok === false) {
+    useStore.setState({ saveErrorFor: threadId })
+  } else {
     void useStore.getState().refreshThreads()
     void kalki().sync.now()
   }
 }
 
 function onFrame({ id, payload }: ChatFrame): void {
+  if (useStore.getState().streamingId !== id) return
   if (payload.tool) {
     const tool = payload.tool
     patchMessage(id, (m) => {
@@ -389,10 +407,12 @@ let restoredInitialThreads = false
 let lastExchangeSeq = -1
 
 async function restoreRecentConversations(): Promise<void> {
-  if (restoredInitialThreads) return
+  if (restoredInitialThreads || navigation !== 0) return
   restoredInitialThreads = true
   const st = useStore.getState()
+  const stale = () => navigation !== 0 || useStore.getState().messages !== st.messages || useStore.getState().threadId !== st.threadId
   const r = await kalki().post<{ threads?: ThreadSummary[] }>('/api/threads/list', {})
+  if (stale()) return
   if (r.ok && Array.isArray(r.data?.threads) && r.data.threads.length > 0) {
     const sorted = [...r.data.threads].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
     useStore.setState({ recentThreads: sorted.slice(0, 12) })
@@ -408,6 +428,7 @@ async function restoreRecentConversations(): Promise<void> {
   }
   // Fallback: hydrate from backend rolling /api/history if threads table is empty
   const hr = await kalki().get<{ history?: Array<{ role?: string; content?: string }> }>('/api/history')
+  if (stale()) return
   if (hr.ok && Array.isArray(hr.data?.history) && hr.data.history.length > 0 && st.messages.length === 0) {
     const hydrated: Message[] = hr.data.history
       .filter((h) => h.content && (h.role === 'user' || h.role === 'assistant'))
@@ -547,13 +568,15 @@ export function startStore(): void {
   })
   k.account.onChange((acc) => {
     if (acc.phase === 'signedOut') {
+      navigation++
       useStore.setState({ threadId: uid('t_'), messages: [], streamingId: null, homeMode: 'voice' })
     }
   })
   k.activeThread?.onChange((tid) => {
     if (!tid || useStore.getState().streamingId) return
     if (useStore.getState().threadId !== tid) {
-      useStore.setState({ threadId: tid })
+      navigation++
+      useStore.setState({ threadId: tid, messages: [] })
     }
   })
   k.chat.onFrame(onFrame)

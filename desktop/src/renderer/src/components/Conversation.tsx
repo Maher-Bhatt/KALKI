@@ -12,7 +12,7 @@ import {
   Paperclip, RotateCcw, Send, ShieldAlert, Sparkles, Square, Volume2, X,
 } from 'lucide-react'
 import { kalki, type ToolCard } from '@/lib/bridge'
-import { useStore, type Message } from '@/state/store'
+import { saveThread, useStore, type Message } from '@/state/store'
 import { play } from '@/audio/sfx'
 import { FixButton } from './FixButton'
 import { Markdown } from './Markdown'
@@ -176,7 +176,7 @@ function Row({ message, streaming }: { message: Message; streaming: boolean }) {
       {message.error && (
         <div role="alert" className="mt-1 flex items-start gap-2 text-[13px] text-dng">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>KALKI couldn't answer. <span className="text-mut">{message.error}</span></span>
+          <span>{message.content ? 'Incomplete answer.' : 'Reply ended.'} <span className="text-mut">{message.error}</span></span>
         </div>
       )}
       {(message.done || message.failed) && !streaming && (
@@ -226,6 +226,7 @@ function Row({ message, streaming }: { message: Message; streaming: boolean }) {
 }
 
 export function MessageList() {
+  const saveFailed = useStore((s) => s.saveErrorFor === s.threadId)
   const messages = useStore((s) => s.messages)
   const streamingId = useStore((s) => s.streamingId)
   const end = useRef<HTMLDivElement>(null)
@@ -234,6 +235,12 @@ export function MessageList() {
     <div className="scroll-quiet flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[820px] flex-col gap-6 px-8 py-8" aria-live="polite">
         {messages.map((m) => <Row key={m.id} message={m} streaming={m.id === streamingId} />)}
+        {saveFailed && !streamingId && (
+          <div role="alert" className="text-sm text-dng">
+            This chat hasn’t been saved. Retry before leaving.
+            <button className="ml-2 underline" onClick={() => void saveThread()}>Retry save</button>
+          </div>
+        )}
         <div ref={end} />
       </div>
     </div>

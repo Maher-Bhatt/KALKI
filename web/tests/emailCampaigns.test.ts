@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  validCampaignAudience,
   CAMPAIGN_SEGMENTS,
   CAMPAIGN_TEMPLATES,
   chunkIdempotencyKey,
@@ -128,7 +129,9 @@ test("renderCampaignMail escapes interpolated names & template markup safely", (
     member: { firstName: 'Riya <img src=x onerror=1>', plan: "ultra" },
     footerHtml: "Sent by KALKI",
   });
-  assert.equal(rendered.html.includes("<img"), false);
+  assert.deepEqual(rendered.html.match(/<img[^>]*>/g)?.map(tag => tag.match(/src="([^"]+)"/)?.[1]),
+    ["https://www.getkalki.xyz/art/crossing.png"]);
+  assert.equal(rendered.html.includes("<img src=x"), false);
   assert.equal(rendered.html.includes("<b>Ultra</b>"), false);
   assert.ok(rendered.html.includes("Riya &lt;img src=x onerror=1&gt;"));
   assert.ok(rendered.html.includes("&lt;b&gt;Ultra&lt;/b&gt;"));
@@ -148,4 +151,19 @@ test("daily cap defaults to 60 and chunkItems freezes deterministic chunk idempo
   assert.equal(chunks[2].length, 5);
   assert.equal(chunkIdempotencyKey("cmp_abc", 0), "camp:cmp_abc:chunk:0");
   assert.equal(chunkIdempotencyKey("cmp_abc", 2), "camp:cmp_abc:chunk:2");
+});
+
+test("campaign editions keep consent scopes distinct and unsubscribe actionable in text", () => {
+  const scenes = new Set();
+  for (const t of CAMPAIGN_TEMPLATES) {
+    assert.equal(validCampaignAudience(t.key, "review_cohort"), t.key === "store_review");
+    assert.equal(validCampaignAudience(t.key, "all_opted_in"), t.key !== "store_review");
+    const mail = renderCampaignMail({ ...t, templateKey: t.key, member: { firstName: "Asha", plan: "pro" },
+      footerHtml: '<a href="https://example.org/unsub?a=1&amp;b=2">Unsubscribe</a>', ctaUrl: "javascript:void(0)" });
+    assert.ok(mail.text.includes("https://example.org/unsub?a=1&b=2"));
+    assert.ok(!mail.html.includes("javascript:") && !mail.text.includes("javascript:"));
+    assert.ok(!mail.html.includes("{{"));
+    scenes.add(mail.html.match(/art\/([a-z]+)\.png/)?.[1]);
+  }
+  assert.equal(scenes.size, 5);
 });

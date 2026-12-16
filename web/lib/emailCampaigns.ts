@@ -1,3 +1,4 @@
+import { getUnsubscribeSecret } from "@/lib/emailTokens";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { clerkClient } from "@clerk/nextjs/server";
@@ -14,6 +15,7 @@ import {
   filterAudienceSegment,
   parseMarketingDailyCap,
   renderCampaignMail,
+  validCampaignAudience,
   type AudienceMember,
   type SegmentKey,
   type TemplateKey,
@@ -180,6 +182,7 @@ export async function loadAudienceMembers(): Promise<AudienceMember[]> {
 }
 
 export async function previewAudienceCampaign(params: {
+  templateKey: TemplateKey;
   segmentKey: SegmentKey;
   subjectTpl: string;
   bodyTpl: string;
@@ -212,6 +215,7 @@ export async function previewAudienceCampaign(params: {
     scope,
   });
   const rendered = renderCampaignMail({
+    templateKey: params.templateKey,
     subjectTpl: params.subjectTpl,
     bodyTpl: params.bodyTpl,
     ctaLabel: params.ctaLabel,
@@ -235,6 +239,7 @@ export async function sendCampaignSelfTest(params: {
   adminUserId: string;
   adminEmail: string;
   adminName: string;
+  templateKey: TemplateKey;
   segmentKey: SegmentKey;
   subjectTpl: string;
   bodyTpl: string;
@@ -248,6 +253,7 @@ export async function sendCampaignSelfTest(params: {
     scope,
   });
   const rendered = renderCampaignMail({
+    templateKey: params.templateKey,
     subjectTpl: `[TEST] ${params.subjectTpl}`,
     bodyTpl: params.bodyTpl,
     ctaLabel: params.ctaLabel,
@@ -276,6 +282,7 @@ export async function createCampaignSnapshot(params: {
   ctaUrl: string;
   createdBy: string;
 }): Promise<EmailCampaignSummary | null> {
+  if (!validCampaignAudience(params.templateKey, params.segmentKey) || !getUnsubscribeSecret()) return null;
   const sql = await ensureCampaignsSchema().catch(() => null);
   if (!sql) return null;
 
@@ -304,6 +311,7 @@ export async function createCampaignSnapshot(params: {
     for (const m of chunk) {
       const unsub = buildNonBillingUnsubscribeMeta({ userId: m.userId, email: m.email, scope });
       const rendered = renderCampaignMail({
+        templateKey: params.templateKey,
         subjectTpl: params.subjectTpl,
         bodyTpl: params.bodyTpl,
         ctaLabel: params.ctaLabel,
@@ -488,8 +496,15 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
     };
   }
 
-  const campMetaRows = (await sql`SELECT segment_key FROM kalki_email_campaigns WHERE id = ${campaignId} LIMIT 1`) as Array<{ segment_key: string }>;
+  const campMetaRows = (await sql`SELECT segment_key, template_key FROM kalki_email_campaigns WHERE id = ${campaignId} LIMIT 1`) as Array<{ segment_key: string; template_key: string }>;
   const segKey = (campMetaRows[0]?.segment_key || "all_opted_in") as SegmentKey;
+
+  if (!getUnsubscribeSecret() || !validCampaignAudience(campMetaRows[0]?.template_key, segKey)) {
+    return { ok: false, error: "Check the unsubscribe configuration and the snapshot audience before dispatch." };
+  }
+  if (candidates.some(c => {
+    try { return !JSON.parse(c.headers_json)["List-Unsubscribe"]; } catch { return true; }
+  })) return { ok: false, error: "This snapshot lacks unsubscribe links. Create a fresh snapshot." };
 
   // Re-check late unsubscribes/bounces right before dispatch!
   const candidateIds = candidates.map((c) => c.user_id);

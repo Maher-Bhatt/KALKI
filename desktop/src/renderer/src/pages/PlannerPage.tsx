@@ -173,6 +173,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
       return r.data
     } finally { pending.current.delete(key) }
   }
+  const lastNoteFilter = useRef('')
   const loadAll = useCallback(async () => {
     const current = reads.current.begin()
     if (!ready) return
@@ -186,15 +187,23 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
       attempt(kalki().post<{ connected?: boolean; source?: 'google' | 'ical' | null; icalUrl?: string; events?: CalEvent[] }>('/api/calendar/today', {})),
     ])
     if (!current()) return
-    const failed = [!tRes.ok && 'tasks', !rRes.ok && 'reminders', !nRes.ok && 'notes',
-      !tgRes.ok && 'tags', !cRes.ok && 'calendar'].filter(Boolean)
-    setReadIssue(failed.length ? 'Could not refresh ' + failed.join(', ') + '. Showing the last available data.' : '')
-    if (!nRes.ok) setNotes([])
-    if (tRes.ok && Array.isArray(tRes.data?.tasks)) setTasks(tRes.data.tasks)
-    if (rRes.ok && Array.isArray(rRes.data?.reminders)) setReminders(rRes.data.reminders)
-    if (nRes.ok && Array.isArray(nRes.data?.notes)) setNotes(nRes.data.notes)
-    if (tgRes.ok && Array.isArray(tgRes.data?.tags)) setTags(tgRes.data.tags)
-    if (cRes.ok && cRes.data) {
+    const valid = (r: { ok: boolean; data?: unknown }) =>
+      r.ok && !!r.data && (r.data as { ok?: boolean }).ok !== false && !(r.data as { error?: string }).error
+    const failed = [(!valid(tRes) || !Array.isArray(tRes.data?.tasks)) && 'tasks',
+      (!valid(rRes) || !Array.isArray(rRes.data?.reminders)) && 'reminders',
+      (!valid(nRes) || !Array.isArray(nRes.data?.notes)) && 'notes',
+      (!valid(tgRes) || !Array.isArray(tgRes.data?.tags)) && 'tags',
+      (!valid(cRes) || typeof cRes.data?.connected !== 'boolean') && 'calendar'].filter(Boolean)
+    setReadIssue(failed.length ? 'Could not refresh ' + failed.join(', ') + '. Previously loaded data may be out of date.' : '')
+    if (failed.includes('notes') && lastNoteFilter.current !== JSON.stringify([noteQuery, noteTag])) { setNotes([]); lastNoteFilter.current = '' }
+    if (!failed.includes('tasks') && tRes.ok && Array.isArray(tRes.data?.tasks)) setTasks(tRes.data.tasks)
+    if (!failed.includes('reminders') && rRes.ok && Array.isArray(rRes.data?.reminders)) setReminders(rRes.data.reminders)
+    if (!failed.includes('notes') && nRes.ok && Array.isArray(nRes.data?.notes)) {
+      lastNoteFilter.current = JSON.stringify([noteQuery, noteTag])
+      setNotes(nRes.data.notes)
+    }
+    if (!failed.includes('tags') && tgRes.ok && Array.isArray(tgRes.data?.tags)) setTags(tgRes.data.tags)
+    if (!failed.includes('calendar') && cRes.ok && cRes.data) {
       setCalConnected(Boolean(cRes.data?.connected))
       setCalSource(cRes.data?.source ?? null)
       if (cRes.data?.icalUrl) setIcalInput((cur) => cur || cRes.data!.icalUrl!)

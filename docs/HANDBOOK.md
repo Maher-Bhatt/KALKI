@@ -159,6 +159,14 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+### 16 December 2026 · v2.5.0 email and desktop follow-up
+
+- Six transactional emails and five campaign starters share a responsive layout with seven original site landscapes, text alternatives, receipt summaries and direct account links. Preview sample data on desktop, mobile or in plain text under Admin → Email. Preview, self-test and snapshot use the selected edition. Editing the message invalidates the tested draft.
+- Review invitations and marketing use separate audiences. Campaign snapshots require unsubscribe signing. Dispatch rejects mismatched legacy audiences or missing unsubscribe headers. Existing snapshots retain their original HTML. Recreate an unsent draft to use the new design. Avoid re-sending to recipients of a partially delivered campaign.
+- Delayed chat loads no longer overwrite newer selections in the regression tests. Partial answers stay marked after interruption and are excluded from subsequent prompts. Retry save does not re-run the prompt. The pet fallback uses visible notch bounds. Overlay crash recovery is rate limited. Memory reports resolved sync failures, Planner validates payloads and Analytics avoids false “today” zeros.
+- Local checks passed for 100 desktop and 109 website tests, both production builds, desktop type checking and web lint. No email was sent.
+
+
 - 16 Dec 2026 · Desktop changes awaiting Windows QA. The expanded notch now uses the live renderer. A closed or paused surface can retain its artwork without continuous motion. Four bundled landscapes follow existing theme rules. The tray can restart both overlays. Interrupted carries release their input locks and custom drops retain their position. Alternate companions have individual tempos and effects. Bolt keeps the original design.
 - Planner, memory, analytics, activities and music reject stale responses. The mini player supports seek, repeat and retry. Three original instrumentals ship with the offline catalog. Run `tools/render_horizons.py` with NumPy and FFmpeg to regenerate them. Home prioritizes an active focus session or calendar item and offers a single stop action for active text, voice or guide work. Press Escape twice inside Home to stop.
 - Future model evaluation is offline and optional. Only a newly typed, first, completed exchange without attachments or tool calls can offer review. Editing either field resets approval. An explicit single-use confirmation can save plain-text JSONL on the user's device. This flow never uploads a file, alters sync, scans stored threads, or sends text into analytics. Users can delete the saved example. The sensitive-text check is heuristic and cannot guarantee anonymity.
@@ -699,6 +707,9 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+Before public rollout, verify an installed Windows build after sleep, unlock and mixed-scale display changes with the pet on and off. Check real inbox rendering with images blocked, unsubscribe links and PDF attachments on test accounts. Verify Copilot, sign-in, payment and live provider behavior separately.
+
 
 - Exercise the tray recovery action, sleep, unlock, interrupted drags, companion-off hit testing, fullscreen, multi-monitor scaling and theme changes on real Windows hardware. Verify actual playback, storage, export and vault-backed integrations in a separate profile. Full Python regression still needs an isolated speech mock.
 - Before any collection service or model run, complete privacy, consent, age, retention, revocation and deletion reviews. Offline file approvals do not authenticate the contributor. Do not ingest production chat logs or assume existing telemetry permission grants training rights.

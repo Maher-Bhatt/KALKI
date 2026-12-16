@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { validCampaignAudience, renderCampaignMail } from "@/lib/emailCampaignCore";
 import type { CampaignTemplate, SegmentKey, SegmentMeta, TemplateKey } from "@/lib/emailCampaignCore";
 import type { EmailCampaignSummary } from "@/lib/emailCampaigns";
 
@@ -27,7 +28,17 @@ export function EmailConsoleClient(props: {
     sampleEmails: Array<{ email: string; firstName: string; plan: string }>;
     preview: { subject: string; html: string; text: string };
   } | null>(null);
-  const [testSent, setTestSent] = useState(false);
+  const [view, setView] = useState<"Desktop" | "Mobile" | "Text">("Desktop");
+  const draft = JSON.stringify({ templateKey, segmentKey, subjectTpl, bodyTpl, ctaLabel, ctaUrl });
+  const [testedDraft, setTestedDraft] = useState("");
+  const [previewDraft, setPreviewDraft] = useState("");
+  const testSent = testedDraft === draft;
+  const current = previewDraft === draft ? previewData : null;
+  const sample = current?.preview ?? renderCampaignMail({
+    templateKey, subjectTpl, bodyTpl, ctaLabel, ctaUrl,
+    member: { firstName: "Asha", plan: "pro" },
+    footerHtml: "Sample only · Account preferences and unsubscribe links appear in the recipient preview.",
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -39,8 +50,8 @@ export function EmailConsoleClient(props: {
     setBodyTpl(t.bodyTpl);
     setCtaLabel(t.ctaLabel);
     setCtaUrl(t.ctaUrl);
-    if (t.key === "store_review") setSegmentKey("review_cohort");
-    setTestSent(false);
+    if (!validCampaignAudience(t.key, segmentKey)) setSegmentKey(t.key === "store_review" ? "review_cohort" : "all_opted_in");
+    setTestedDraft("");
     setPreviewData(null);
   }
 
@@ -52,11 +63,11 @@ export function EmailConsoleClient(props: {
       const res = await fetch("/api/admin/email/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ segmentKey, subjectTpl, bodyTpl, ctaLabel, ctaUrl }),
+        body: draft,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) setErr(data.error || "Preview failed.");
-      else setPreviewData(data);
+      else { setPreviewDraft(draft); setPreviewData(data); }
     } catch {
       setErr("Network error loading preview.");
     } finally {
@@ -72,13 +83,13 @@ export function EmailConsoleClient(props: {
       const res = await fetch("/api/admin/email/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ segmentKey, subjectTpl, bodyTpl, ctaLabel, ctaUrl }),
+        body: draft,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         setErr(data.error || "Test send failed.");
       } else {
-        setTestSent(true);
+        setTestedDraft(draft);
         setMsg(`Test email sent to ${data.sentTo}. Verify rendering before creating a snapshot.`);
       }
     } catch {
@@ -196,7 +207,7 @@ export function EmailConsoleClient(props: {
                 onChange={(e) => { setSegmentKey(e.target.value as SegmentKey); setPreviewData(null); }}
                 className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white"
               >
-                {props.segments.map((s) => (
+                {props.segments.filter(s => validCampaignAudience(templateKey, s.key)).map((s) => (
                   <option key={s.key} value={s.key}>{s.label}</option>
                 ))}
               </select>
@@ -210,8 +221,8 @@ export function EmailConsoleClient(props: {
           <div>
             <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">Subject (supports {"{{firstName}}"}, {"{{plan}}"})</label>
             <input
-              value={subjectTpl}
-              onChange={(e) => { setSubjectTpl(e.target.value); setTestSent(false); }}
+              value={subjectTpl} maxLength={200}
+              onChange={(e) => { setSubjectTpl(e.target.value); setTestedDraft(""); }}
               className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white"
             />
           </div>
@@ -220,8 +231,8 @@ export function EmailConsoleClient(props: {
             <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">Message body</label>
             <textarea
               rows={7}
-              value={bodyTpl}
-              onChange={(e) => { setBodyTpl(e.target.value); setTestSent(false); }}
+              value={bodyTpl} maxLength={8000}
+              onChange={(e) => { setBodyTpl(e.target.value); setTestedDraft(""); }}
               className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white"
             />
           </div>
@@ -230,7 +241,7 @@ export function EmailConsoleClient(props: {
             <div>
               <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">Button label</label>
               <input
-                value={ctaLabel}
+                value={ctaLabel} maxLength={80}
                 onChange={(e) => setCtaLabel(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white"
               />
@@ -238,7 +249,7 @@ export function EmailConsoleClient(props: {
             <div>
               <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">Button URL</label>
               <input
-                value={ctaUrl}
+                value={ctaUrl} maxLength={300}
                 onChange={(e) => setCtaUrl(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white"
               />
@@ -276,30 +287,30 @@ export function EmailConsoleClient(props: {
 
         <section className="kl-card space-y-4 rounded-2xl p-5 lg:col-span-5">
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-400">Live recipient preview</p>
-          {previewData ? (
-            <>
-              <div className="rounded-xl border border-white/10 bg-black/30 p-3 text-xs">
-                <span className="font-semibold text-white">{previewData.totalEligible}</span> eligible opted-in recipient(s)
-                {previewData.sampleEmails.length > 0 && (
-                  <p className="mt-1 text-neutral-400">
-                    Sample: {previewData.sampleEmails.map((s) => `${s.firstName} (${s.plan})`).join(", ")}
-                  </p>
-                )}
-              </div>
-              <div className="overflow-hidden rounded-xl border border-white/10 bg-[#f6f3ef] text-black">
-                <iframe
-                  title="Email preview"
-                  sandbox=""
-                  srcDoc={previewData.preview.html}
-                  className="h-80 w-full border-0"
-                />
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-neutral-400">
-              Click &ldquo;Preview cohort &amp; HTML&rdquo; to inspect exact audience count and rendered layout.
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {(["Desktop", "Mobile", "Text"] as const).map(mode => (
+              <button key={mode} type="button" aria-pressed={mode === view} onClick={() => setView(mode)}
+                className="rounded-lg border border-white/20 px-3 py-2 text-xs aria-pressed:bg-sun aria-pressed:text-black">{mode}</button>
+            ))}
+          </div>
+          <button type="button" className="text-xs text-sun underline" onClick={() => {
+            const dialog = document.getElementById("email-full-preview") as HTMLDialogElement;
+            dialog.showModal();
+          }}>Open full preview</button>
+          <dialog id="email-full-preview" aria-label="Full email preview" className="m-auto w-[min(94vw,720px)] rounded-xl bg-[#121934] p-3 text-white backdrop:bg-black/70">
+            <form method="dialog" className="mb-2 text-right"><button className="rounded-lg border border-white/25 px-4 py-2 text-sm">Close preview</button></form>
+            {view === "Text" ? <pre className="max-h-[75vh] overflow-auto whitespace-pre-wrap break-all p-4">{sample.text}</pre> :
+              <iframe sandbox="" title="Full email" srcDoc={sample.html} className="mx-auto block h-[75vh] w-full rounded-lg border-0" style={{ maxWidth: view === "Mobile" ? 375 : 680 }} />}
+          </dialog>
+          <p className="break-words text-sm font-semibold text-white">{sample.subject}</p>
+          <p className="text-xs text-neutral-400">{current
+            ? current.totalEligible + " eligible recipients · Preview only"
+            : "Sample for Asha · Pro. Preview the audience before sending."}</p>
+          {view === "Text" ? <pre className="max-h-[680px] overflow-auto whitespace-pre-wrap break-all rounded-xl bg-black/40 p-5 text-sm">{sample.text}</pre> :
+            <iframe title="Email preview" sandbox="" srcDoc={sample.html}
+              className="mx-auto block h-[680px] w-full rounded-xl border-0 bg-white"
+              style={{ maxWidth: view === "Mobile" ? 375 : 680 }} />}
+
         </section>
       </div>
 

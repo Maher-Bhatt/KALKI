@@ -1,4 +1,6 @@
 import "server-only";
+import { emailLayout, emailLink, escEmailHtml } from "./emailLayout.ts";
+export { emailLayout, escEmailHtml };
 import { SITE } from "./site.ts";
 
 /**
@@ -149,38 +151,6 @@ export async function recipientOf(userId: string): Promise<{ email: string; name
   }
 }
 
-export const escEmailHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-/** Shared responsive layout for KALKI transactional & campaign messages. */
-export function emailLayout(
-  title: string,
-  paragraphs: string[],
-  cta?: { label: string; url: string },
-  footerHtml?: string,
-): { html: string; text: string } {
-  const esc = escEmailHtml;
-  const body = paragraphs
-    .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2b2622">${p}</p>`)
-    .join("");
-  const button = cta
-    ? `<p style="margin:22px 0 8px"><a href="${esc(cta.url)}" style="display:inline-block;background:#f0a24f;color:#1a1008;text-decoration:none;font-weight:600;padding:11px 20px;border-radius:10px">${esc(cta.label)}</a></p>`
-    : "";
-  const defaultFooter = `You're getting this because you have a KALKI account. Questions? Reply to this email or visit ${esc(SITE.url)}/support.`;
-  const footer = footerHtml || defaultFooter;
-  const html = `<!doctype html><html><body style="margin:0;background:#f6f3ef;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
-<div style="max-width:560px;margin:0 auto;padding:32px 20px">
-<div style="font-weight:800;letter-spacing:.18em;font-size:14px;color:#1a1008;margin-bottom:20px">KALKI</div>
-<div style="background:#ffffff;border-radius:16px;padding:28px 26px;border:1px solid #ece6df">
-<h1 style="margin:0 0 16px;font-size:20px;color:#1a1008">${esc(title)}</h1>${body}${button}</div>
-<p style="font-size:12px;color:#8a817a;margin:18px 4px 0;line-height:1.6">${footer}</p>
-</div></body></html>`;
-  const strip = (s: string) =>
-    s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  const text = [title, "", ...paragraphs.map(strip), ...(cta ? ["", `${cta.label}: ${cta.url}`] : []), "", strip(footer)].join("\n");
-  return { html, text };
-}
-
 export function paymentReceiptEmail(v: {
   name: string;
   planName: string;
@@ -209,7 +179,7 @@ export function paymentReceiptEmail(v: {
       ...founderLine,
       receiptLine,
       "Refunds: you can ask for a full refund within 24 hours of your first payment. After that, payments are not refunded, but you can cancel any time and keep your plan until the end of the period you paid for.",
-    ], { label: v.receiptId ? "View receipt" : "View your receipts", url: ctaUrl }),
+    ], { label: v.receiptId ? "View receipt" : "View your receipts", url: ctaUrl }, undefined, "receipt", [["Plan", v.planName], ["Paid", v.amount], ["Renews", v.renewsOn], ["Receipt", v.receiptNumber]]),
   };
 }
 
@@ -222,7 +192,7 @@ export function cancelledEmail(v: { name: string; planName: string; until: strin
       hi,
       `Your KALKI ${esc(v.planName)} subscription is cancelled and you won't be charged again.${v.until ? ` You keep ${esc(v.planName)} until <strong>${esc(v.until)}</strong>, then your account moves to Free.` : ""}`,
       "Your chats, memories and settings stay as they are. You can subscribe again whenever you like.",
-    ], { label: "Manage your plan", url: `${SITE.url}/account` }),
+    ], { label: "Manage your plan", url: `${SITE.url}/account` }, undefined, "cancelled", [["Plan", v.planName], ["Access until", v.until]]),
   };
 }
 
@@ -244,7 +214,7 @@ export function marketplaceReceiptEmail(v: {
       v.receiptNumber
         ? `Your PDF receipt (<strong>${esc(v.receiptNumber)}</strong>) is attached below. This is a payment receipt, not a GST tax invoice.`
         : "Your receipt is available in your account. This is a payment receipt, not a GST tax invoice.",
-    ], { label: "View receipt", url: `${SITE.url}/account/receipts/${encodeURIComponent(v.orderId)}` }),
+    ], { label: "View receipt", url: `${SITE.url}/account/receipts/${encodeURIComponent(v.orderId)}` }, undefined, "purchase", [["Pack", v.itemName], ["Paid", v.amount], ["Receipt", v.receiptNumber]]),
   };
 }
 
@@ -262,7 +232,7 @@ export function marketplaceRefundEmail(v: {
       hi,
       `A refund of <strong>${esc(v.amount)}</strong> for <strong>${esc(v.itemName)}</strong> (order <code>${esc(v.orderId)}</code>) has been processed and your access to that pack has been closed.`,
       "Banks usually reflect Razorpay refunds in 5–7 working days.",
-    ], { label: "View invoices", url: `${SITE.url}/account/invoices` }),
+    ], { label: "View invoices", url: `${SITE.url}/account/invoices` }, undefined, "refund", [["Refund", v.amount], ["Order", v.orderId]]),
   };
 }
 
@@ -273,16 +243,17 @@ export function foundersMeetScheduledEmail(v: {
   meetUrl?: string;
 }) {
   const esc = escEmailHtml;
+  const meetUrl = emailLink(v.meetUrl || "");
   const hi = v.name ? `Hi ${esc(v.name)},` : "Hi,";
   return {
     subject: `Founders Circle #${v.memberNumber}: Your 1-on-1 Meet update`,
     ...emailLayout("Your Founders Circle 1-on-1 Meet", [
       hi,
       `Your Founders Circle (#${v.memberNumber} / 100) call status is now <strong>${esc(v.meetStatus)}</strong>.`,
-      v.meetUrl
-        ? `Join or confirm your session using this link: <a href="${esc(v.meetUrl)}" style="color:#b85b00">${esc(v.meetUrl)}</a>.`
+      meetUrl
+        ? `Join or confirm your session using this link: <a href="${esc(meetUrl)}" style="color:#b85b00">${esc(meetUrl)}</a>.`
         : "Open your account page to check details or update your preferred time slot.",
-    ], { label: v.meetUrl ? "Open Meet link" : "Open account", url: v.meetUrl || `${SITE.url}/account` }),
+    ], { label: meetUrl ? "Open Meet link" : "Open account", url: meetUrl || `${SITE.url}/account` }, undefined, "founders", [["Member", "#" + v.memberNumber], ["Status", v.meetStatus]]),
   };
 }
 
@@ -295,6 +266,6 @@ export function giftedPlanEmail(v: { name: string; planName: string; until: stri
       hi,
       `Good news — KALKI <strong>${esc(v.planName)}</strong> has been unlocked on your account${v.until ? ` through <strong>${esc(v.until)}</strong>` : ""}.`,
       "Sign in inside KALKI Desktop (or click Sync) to start using all included scenes, companions, voices and hosted AI right away.",
-    ], { label: "View your plan", url: `${SITE.url}/account` }),
+    ], { label: "View your plan", url: `${SITE.url}/account` }, undefined, "gift", [["Plan", v.planName], ["Available until", v.until]]),
   };
 }

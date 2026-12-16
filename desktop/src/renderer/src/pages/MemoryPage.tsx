@@ -95,6 +95,13 @@ export function MemoryPage() {
     return () => { searchRequests.current.cancel(); clearTimeout(timer) }
   }, [query, ready, memories])
 
+  function syncChanges() {
+    const warn = () => setErrorMsg('Saved on this PC. Sync is unavailable.')
+    void kalki().sync.now().then(({ phase }) => {
+      if (phase === 'offline' || phase === 'error') warn()
+    }).catch(warn)
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return memories
@@ -118,7 +125,7 @@ export function MemoryPage() {
       setNotice('Saved to encrypted memory')
       setTimeout(() => setNotice(''), 2000)
       await load()
-      void kalki().sync.now().catch(() => setErrorMsg('Saved on this PC. Sync is unavailable.'))
+      syncChanges()
     } else {
       setErrorMsg(r.data?.error || 'Could not save memory — your text was preserved.')
     }
@@ -136,7 +143,7 @@ export function MemoryPage() {
       setNotice('Updated encrypted memory')
       setTimeout(() => setNotice(''), 2000)
       await load()
-      void kalki().sync.now().catch(() => setErrorMsg('Saved on this PC. Sync is unavailable.'))
+      syncChanges()
     } else {
       setErrorMsg(r.data?.error || 'Could not update memory — edits were kept open.')
     }
@@ -157,7 +164,7 @@ export function MemoryPage() {
       setNotice('Memory removed')
       setTimeout(() => setNotice(''), 2000)
       await load()
-      void kalki().sync.now().catch(() => setErrorMsg('Saved on this PC. Sync is unavailable.'))
+      syncChanges()
     } else {
       setErrorMsg(r.data?.error || 'Could not delete memory.')
     }
