@@ -83,7 +83,7 @@ export function updateState(): UpdateState {
   return { ...state, currentVersion: app.getVersion() }
 }
 
-function isStoreBuild(): boolean {
+export function isStoreBuild(): boolean {
   if (!app.isPackaged) return false
   if (process.windowsStore) return true
   try {
