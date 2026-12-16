@@ -469,6 +469,11 @@ interface KalkiBridge {
     sync(): Promise<{ synced: number; revoked: number }>
     installFromSite(packId: string): Promise<{ ok: boolean; message?: string; error?: string }>
   }
+  review?: {
+    status(): Promise<{ shouldPrompt: boolean; isStore: boolean; targetUrl: string; actionLabel: string }>
+    open(): Promise<{ ok: boolean; url: string }>
+    dismiss(): Promise<{ ok: boolean }>
+  }
   dialog?: {
     pickFile(): Promise<string | null>
   }

@@ -181,6 +181,11 @@ const kalki = {
     submit: (payload: unknown) => ipcRenderer.invoke('kalki:bugs:submit', payload),
     captureScreen: () => ipcRenderer.invoke('kalki:bugs:captureScreen'),
   },
+  review: {
+    status: () => ipcRenderer.invoke('kalki:review:status'),
+    open: () => ipcRenderer.invoke('kalki:review:open'),
+    dismiss: () => ipcRenderer.invoke('kalki:review:dismiss'),
+  },
   dialog: {
     pickFile: () => ipcRenderer.invoke('kalki:dialog:pickFile'),
   },
