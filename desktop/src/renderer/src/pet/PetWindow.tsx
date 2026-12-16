@@ -75,6 +75,8 @@ export function PetWindow() {
   const [mediaMood, setMediaMood] = useState<'music' | 'movie' | null>(null)
   const asleep = useRef(false)
   const dragging = useRef(false)
+  const nativeCarry = useRef(false)
+  const releaseGesture = useRef<(() => void) | null>(null)
   const hidingRef = useRef(false)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const petPlaybackRef = useRef<Playback | null>(null)
@@ -100,6 +102,7 @@ export function PetWindow() {
   }, [paused])
 
   useEffect(() => () => {
+    releaseGesture.current?.()
     if (hideTimer.current) clearTimeout(hideTimer.current)
     if (tapTimer.current) clearTimeout(tapTimer.current)
     if (tipTimer.current) clearTimeout(tipTimer.current)
@@ -215,7 +218,7 @@ export function PetWindow() {
     const applyLowEnd = (p: Prefs) => {
       document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false'
     }
-    k.prefs.get().then((p) => { setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
+    k.prefs.get().then((p) => { nativeCarry.current = p.hotkeyAvailable === true; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offPrefs = k.prefs.onChange((p) => { setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offVoice = k.voice.onState(setVoice)
     const offHits = trackOverlayHits()
@@ -565,7 +568,9 @@ export function PetWindow() {
   // ── Click, poke, drag ─────────────────────────────────────────────────────
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button === 2) { kalki().pet.menu(); return }
-    if (e.button !== 0) return
+    if (e.button !== 0 || !e.isPrimary || dragging.current) return
+    releaseGesture.current?.()
+    const pointer = e.pointerId
     const el = e.currentTarget
     try { el.setPointerCapture(e.pointerId) } catch { /* capture is optional */ }
     const offX = e.screenX - window.screenX
@@ -579,6 +584,7 @@ export function PetWindow() {
     let end = { x: e.screenX, y: e.screenY }
 
     const cleanup = () => {
+      releaseGesture.current = null
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancelDrag)
@@ -590,7 +596,8 @@ export function PetWindow() {
     }
 
     const move = (ev: PointerEvent) => {
-      if (finished) return
+      if (finished || ev.pointerId !== pointer) return
+      if (!(ev.buttons & 1)) { cancelDrag(); return }
       if (!moved && Math.hypot(ev.screenX - start.x, ev.screenY - start.y) < DRAG_PX) return
       if (!moved) {
         moved = true
@@ -602,7 +609,7 @@ export function PetWindow() {
         asleep.current = false
         setTipNote('')
         // Hand off drag directly to main-process cursor tracker so crossing out of the transparent window never stalls
-        if (kalki().pet.startDrag) {
+        if (nativeCarry.current && e.pointerType === 'mouse' && kalki().pet.startDrag) {
           finished = true
           cleanup()
           kalki().pet.startDrag?.(offX, offY)
@@ -635,8 +642,8 @@ export function PetWindow() {
       }
     }
 
-    const up = async () => {
-      if (finished) return
+    const up = async (ev: PointerEvent) => {
+      if (finished || ev.pointerId !== pointer) return
       finished = true
       cleanup()
       if (!moved) {
@@ -651,7 +658,7 @@ export function PetWindow() {
       const where = await kalki().pet.position()
       if (where) {
         const screenCentre = where.area.x + where.area.width / 2
-        const nearNotch = end.y <= where.area.y + DOCK_ZONE.top && Math.abs(end.x - screenCentre) < DOCK_ZONE.halfWidth
+        const nearNotch = prefs?.notchMode !== 'off' && end.y >= where.area.y - 8 && end.y <= where.area.y + DOCK_ZONE.top && Math.abs(end.x - screenCentre) < DOCK_ZONE.halfWidth
         if (nearNotch) {
           play('whooshIn')
           kalki().pet.dock()
@@ -664,6 +671,9 @@ export function PetWindow() {
       void act('drop', 560)
     }
 
+    releaseGesture.current = cancelDrag
+    // Reserve pointer input before the cursor can leave the small, moving sprite.
+    lockOverlayHit(true)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancelDrag)
@@ -771,7 +781,7 @@ export function PetWindow() {
       )}
       {visibleNow && (
         <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null } if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
-          className="cursor-grab p-1 active:cursor-grabbing" aria-label={`${pet.name}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={-1}>
+          className="cursor-grab touch-none p-1 active:cursor-grabbing" aria-label={`${pet.name}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={-1}>
           {compStyle === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} tilt={tilt} facing={facing} size={116} /></div>
             : compStyle === 'futuristic'

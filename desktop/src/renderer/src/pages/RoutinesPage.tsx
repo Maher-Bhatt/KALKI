@@ -1,3 +1,4 @@
+import { attempt, requestSequence } from '../../../shared/deskRequests'
 /**
  * Routines & Automation Pipelines:
  * - Visual step builder with Everyday Productivity templates ("Morning Kickoff", "Deep Sprint", "Quick Break", "Evening Wrap")
@@ -163,12 +164,16 @@ export function RoutinesPage() {
     setTimeout(() => setNotice((m) => (m === msg ? '' : m)), 2800)
   }
 
+  const loads = useRef(requestSequence())
+  const [launching, setLaunching] = useState<string[]>([])
   const load = useCallback(async () => {
+    const current = loads.current.begin()
     if (!ready) return
     const [rRes, runRes] = await Promise.all([
-      kalki().get<{ routines?: RoutineItem[] }>('/api/workflow/list'),
-      kalki().get<{ ok?: boolean; runs?: RunItem[]; schedules?: ScheduleItem[]; error?: string }>('/api/routines/runs'),
+      attempt(kalki().get<{ routines?: RoutineItem[] }>('/api/workflow/list')),
+      attempt(kalki().get<{ ok?: boolean; runs?: RunItem[]; schedules?: ScheduleItem[]; error?: string }>('/api/routines/runs')),
     ])
+    if (!current()) return
     if (rRes.ok && Array.isArray(rRes.data?.routines)) {
       setRoutines(rRes.data.routines)
       setSchedRoutine((prev) => prev || rRes.data?.routines?.[0]?.name || '')
@@ -176,7 +181,7 @@ export function RoutinesPage() {
     if (runRes.ok && runRes.data?.ok !== false) {
       if (Array.isArray(runRes.data?.schedules)) setSchedules(runRes.data.schedules)
       if (Array.isArray(runRes.data?.runs)) setRuns(runRes.data.runs)
-      setErrorMsg('')
+      setErrorMsg(rRes.ok && Array.isArray(rRes.data?.routines) ? '' : 'Routine list unavailable. Refresh to retry.')
     } else if (!runRes.ok || runRes.data?.error) {
       setErrorMsg(runRes.data?.error || 'Could not load routine trigger & run history.')
     }
@@ -184,6 +189,7 @@ export function RoutinesPage() {
 
   useEffect(() => {
     void load()
+    return () => loads.current.cancel()
   }, [load])
 
   // A routine that is already on isn't run again (its apps would open twice). A second
@@ -197,6 +203,8 @@ export function RoutinesPage() {
     const force = !!arm && arm.mode === mode && Date.now() < arm.until
     rerunArm.current = null
     runningNow.current.add(mode)
+    setLaunching([...runningNow.current])
+    setErrorMsg('')
     try {
       const r = await kalki().post<{ ok?: boolean; result?: string; message?: string; error?: string; persistError?: string; alreadyOn?: boolean; alreadyRunning?: boolean }>('/api/workflow', { mode, force })
       if (!r.ok || r.data?.ok === false) {
@@ -211,8 +219,12 @@ export function RoutinesPage() {
       } else {
         flash(r.data?.result || r.data?.message || `Started ${mode}`)
       }
+      if (r.ok && r.data?.ok !== false && !r.data?.persistError) await load()
+    } catch {
+      setErrorMsg('Could not confirm this run. Check run history before restarting.')
     } finally {
       runningNow.current.delete(mode)
+      setLaunching([...runningNow.current])
     }
     void load()
   }
@@ -439,9 +451,9 @@ export function RoutinesPage() {
                         </button>
                       )
                     )}
-                    <button type="button" onClick={() => void runRoutine(rt.name)}
+                    <button type="button" disabled={!ready || launching.includes(rt.name)} onClick={() => void runRoutine(rt.name)}
                       className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] text-text hover:bg-fil hover:text-on-fil">
-                      <Play size={11} /> Run
+                      <Play size={11} /> {launching.includes(rt.name) ? 'Starting…' : 'Run'}
                     </button>
                   </div>
                 </div>

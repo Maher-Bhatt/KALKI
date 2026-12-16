@@ -204,6 +204,64 @@
       "mime": "audio/mpeg",
       "offline": true,
       "tier": 1
+    },
+    {
+      "id": "local:intl-last-light",
+      "trackId": "local:intl-last-light",
+      "title": "Last Light",
+      "artist": "KALKI Studio",
+      "region": "intl",
+      "genre": "lofi",
+      "bpm": 80,
+      "tags": [
+        "chill",
+        "focus",
+        "lofi",
+        "piano"
+      ],
+      "durationSec": 100.0,
+      "file": "intl/last_light.mp3",
+      "mime": "audio/mpeg",
+      "offline": true,
+      "tier": 1
+    },
+    {
+      "id": "local:intl-night-market",
+      "trackId": "local:intl-night-market",
+      "title": "Night Market",
+      "artist": "KALKI Studio",
+      "region": "intl",
+      "genre": "synthwave",
+      "bpm": 112,
+      "tags": [
+        "synthwave",
+        "electronic",
+        "energy"
+      ],
+      "durationSec": 72.6,
+      "file": "intl/night_market.mp3",
+      "mime": "audio/mpeg",
+      "offline": true,
+      "tier": 1
+    },
+    {
+      "id": "local:intl-polar-lodge",
+      "trackId": "local:intl-polar-lodge",
+      "title": "Polar Lodge",
+      "artist": "KALKI Studio",
+      "region": "intl",
+      "genre": "ambient",
+      "bpm": 64,
+      "tags": [
+        "ambient",
+        "sleep",
+        "study"
+      ],
+      "durationSec": 124.0,
+      "file": "intl/polar_lodge.mp3",
+      "mime": "audio/mpeg",
+      "offline": true,
+      "tier": 1
     }
   ],
   "packs": [

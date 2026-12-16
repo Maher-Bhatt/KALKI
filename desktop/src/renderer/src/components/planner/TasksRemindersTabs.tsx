@@ -95,9 +95,9 @@ export function TasksTabPanel(p: {
           <div key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
             <button
               type="button"
-              disabled={t.done}
+              aria-pressed={t.done}
               onClick={() => void toggleTask(t.id)}
-              aria-label={t.done ? 'Completed' : 'Mark complete'}
+              aria-label={t.done ? 'Reopen task' : 'Mark complete'}
               className={`grid size-5 shrink-0 place-items-center rounded-md border ${
                 t.done ? 'border-ok/60 bg-ok/20 text-ok' : 'border-lst hover:border-fil'
               }`}

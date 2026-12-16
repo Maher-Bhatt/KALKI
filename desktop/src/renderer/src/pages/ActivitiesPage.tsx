@@ -3,6 +3,7 @@
  * - Shows recent KALKI assistant actions, automated tasks, tool executions & statuses
  * - Supports source/status/search filters and real Undo where supported
  */
+import { attempt, requestSequence } from '../../../shared/deskRequests'
 import { useCallback, useEffect, useState } from 'react'
 import { Activity, AlertTriangle, CheckCircle2, Clock, RefreshCw, RotateCcw, Search } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
@@ -40,6 +41,10 @@ export function ActivitiesPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [kindFilter, setKindFilter] = useState('')
   const [notice, setNotice] = useState('')
+  const [requests] = useState(requestSequence)
+  const [revision, setRevision] = useState(0)
+  const [undoing, setUndoing] = useState<number | null>(null)
+  const [warning, setWarning] = useState('')
   const [loading, setLoading] = useState(true)
 
   const flash = (m: string) => {
@@ -49,32 +54,42 @@ export function ActivitiesPage() {
 
   const refresh = useCallback(async () => {
     if (!ready) return
+    const latest = requests.begin()
     setLoading(true)
     const [actRes, execRes] = await Promise.all([
-      kalki().post<{ items?: ActivityEntry[] }>('/api/activity/list', {
+      attempt(kalki().post<{ items?: ActivityEntry[] }>('/api/activity/list', {
         n: 60,
         q: query.trim() || undefined,
         source: sourceFilter || undefined,
         status: statusFilter || undefined,
         kind: kindFilter || undefined,
-      }),
-      kalki().get<{ executions?: ActionExec[] }>(`/api/actions/history?limit=40${statusFilter ? `&status=${encodeURIComponent(statusFilter)}` : ''}`),
+      })),
+      attempt(kalki().get<{ executions?: ActionExec[] }>(`/api/actions/history?limit=40${statusFilter ? `&status=${encodeURIComponent(statusFilter)}` : ''}`)),
     ])
+    if (!latest()) return
     if (actRes.ok && Array.isArray(actRes.data?.items)) setItems(actRes.data.items)
     if (execRes.ok && Array.isArray(execRes.data?.executions)) setActions(execRes.data.executions)
+    else setActions([])
+    if (!actRes.ok || !Array.isArray(actRes.data?.items)) setItems([])
+    setWarning(!actRes.ok || !execRes.ok || !actRes.data?.items || !execRes.data?.executions
+      ? 'Some activity could not be loaded. Refresh to try again.' : '')
     setLoading(false)
-  }, [ready, query, sourceFilter, statusFilter, kindFilter])
+  }, [ready, query, sourceFilter, statusFilter, kindFilter, requests])
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    const timer = window.setTimeout(() => void refresh(), 160)
+    return () => { window.clearTimeout(timer); requests.cancel() }
+  }, [refresh, requests, revision])
 
   const undo = async (id: number) => {
+    if (undoing !== null) return
+    setUndoing(id)
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; detail?: string; error?: string }>('/api/activity/undo', { id })
+    const r = await attempt(kalki().post<{ ok?: boolean; detail?: string; error?: string }>('/api/activity/undo', { id }))
+    setUndoing(null)
     if (r.ok && r.data?.ok) {
       flash(r.data.detail || 'Action undone')
-      void refresh()
+      setRevision(value => value + 1)
     } else {
       flash(r.data?.error || r.data?.detail || 'Could not undo action')
     }
@@ -89,6 +104,7 @@ export function ActivitiesPage() {
             <p className="m-0 mt-1 text-[13px] text-mut">Filter every executed task, tool action, workflow run, and undoable change.</p>
           </div>
           <div className="flex items-center gap-2">
+            {warning && <span role="alert" className="text-xs text-warn">{warning}</span>}
             {notice && <span className="surface-pill kl-toast-in rounded-full px-3 py-1 text-[12px] text-text">{notice}</span>}
             <button type="button" onClick={() => void refresh()}
               className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">
@@ -152,9 +168,9 @@ export function ActivitiesPage() {
                       {it.ts && <span className="mt-1 block font-mono text-[10.5px] text-faint">{it.ts}</span>}
                     </div>
                     {it.undoable && (
-                      <button type="button" onClick={() => void undo(it.id)}
+                      <button type="button" disabled={undoing !== null || loading} onClick={() => void undo(it.id)}
                         className="kl-btn-press surface-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] text-t2 hover:text-text">
-                        <RotateCcw size={11} /> Undo
+                        <RotateCcw size={11} /> {undoing===it.id?'Undoing…':'Undo'}
                       </button>
                     )}
                   </div>

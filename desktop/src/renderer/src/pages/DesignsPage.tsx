@@ -4,6 +4,7 @@
  * - Honest configuration notice + interactive Canvas Studio overlays when offline/unconfigured
  * - 5 layout templates, resolution presets, reference upload, PNG download & persistent asset library
  */
+import { attempt, requestSequence } from '../../../shared/deskRequests'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Download, Image as ImageIcon, Layers, Palette, Plus, Sparkles, Trash2, Upload } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
@@ -67,14 +68,17 @@ export function DesignsPage({ onOpenSettings }: { onOpenSettings: () => void }) 
     setTimeout(() => setNotice((cur) => (cur === m ? '' : cur)), 2800)
   }
 
+  const [reads] = useState(requestSequence)
   const loadLibrary = useCallback(async () => {
     if (!ready) return
-    const r = await kalki().get<{ designs?: DesignItem[]; providerStatus?: ProviderState }>('/api/designs/list')
+    const latest = reads.begin()
+    const r = await attempt(kalki().get<{ designs?: DesignItem[]; providerStatus?: ProviderState }>('/api/designs/list'))
+    if (!latest()) return
     if (r.ok && r.data) {
       setDesigns(r.data.designs ?? [])
       setProviders(r.data.providerStatus ?? {})
-    }
-  }, [ready])
+    } else setErr('Could not load the design library. Your canvas is still available.')
+  }, [ready, reads])
 
   useEffect(() => {
     void loadLibrary()
@@ -132,7 +136,9 @@ export function DesignsPage({ onOpenSettings }: { onOpenSettings: () => void }) 
         ctx.drawImage(img, 0, 0, w, h)
         drawForeground()
       }
+      img.onerror = () => setErr('Image unavailable. Choose another background.')
       img.src = bgImage
+      return () => { img.onload = null; img.onerror = null }
     } else {
       const grad = ctx.createLinearGradient(0, 0, w, h)
       grad.addColorStop(0, '#0c0a09')
@@ -179,16 +185,16 @@ export function DesignsPage({ onOpenSettings }: { onOpenSettings: () => void }) 
     play('tick')
     setErr('')
     setGenerating(true)
-    const r = await kalki().post<{ ok?: boolean; needsConfig?: boolean; error?: string; design?: DesignItem }>('/api/designs/generate', {
+    const r = await attempt(kalki().post<{ ok?: boolean; needsConfig?: boolean; error?: string; design?: DesignItem }>('/api/designs/generate', {
       prompt: `${prompt.trim()}${style ? ` (${style})` : ''}`,
       title: headline.trim() || prompt.trim().slice(0, 48),
       kind: templateId,
       templateId,
       resolution,
       referenceImage: bgImage,
-    })
+    }))
     setGenerating(false)
-    if (!r.ok || r.data?.ok === false) {
+    if (!r.ok || r.data?.ok === false || !r.data?.design?.previewData) {
       setErr(r.data?.error || 'Could not generate image.')
       return
     }
@@ -205,16 +211,19 @@ export function DesignsPage({ onOpenSettings }: { onOpenSettings: () => void }) 
     if (!canvas || exporting) return
     play('tick')
     setExporting(true)
-    const imageDataUrl = canvas.toDataURL('image/png')
+    setErr('')
+    let imageDataUrl: string
+    try { imageDataUrl = canvas.toDataURL('image/png') }
+    catch { setExporting(false); setErr('This background cannot be exported. Try a local image.'); return }
     const [wStr, hStr] = resolution.split('x')
-    const r = await kalki().post<{ ok?: boolean; id?: string }>('/api/designs/export', {
+    const r = await attempt(kalki().post<{ ok?: boolean; id?: string }>('/api/designs/export', {
       title: headline.trim() || prompt.trim().slice(0, 48) || 'KALKI Design',
       kind: 'export',
       templateId,
       width: Number(wStr) || 1280,
       height: Number(hStr) || 720,
       imageDataUrl,
-    })
+    }))
     setExporting(false)
     if (r.ok && r.data?.ok) {
       if (r.data.id) setActiveId(r.data.id)

@@ -5,7 +5,7 @@ import {
   isPalette,
   isThemeMode,
   normalizeThemeId,
-  PALETTES,
+  PALETTES, PIXEL_THEMES, bundledLook,
   paletteAllowed,
   resolveMode,
   THEMES,
@@ -164,4 +164,15 @@ test('unlocked system mode follows Windows and local wallpaper imports do not fe
   const pack=validateThemeManifest({...THEMES[0],id:'my-desk',live:{preset:'rain',wallpaperUrl:'https://example.invalid/a.png'}})
   assert.ok(pack)
   assert.equal(pack.live?.wallpaperUrl,undefined)
+})
+
+test('the four bundled landscapes have distinct live scenes and work without marketplace access', () => {
+  assert.equal(PIXEL_THEMES.length,4)
+  assert.equal(new Set(PIXEL_THEMES.map(t=>t.id)).size,4)
+  for (const theme of PIXEL_THEMES) {
+    assert.equal(bundledLook(theme.id)?.tier,'free')
+    assert.equal(theme.live?.edition,theme.id)
+    assert.ok(validateThemeManifest(theme))
+  }
+  assert.equal(bundledLook('untrusted-look'),undefined)
 })

@@ -7,9 +7,10 @@
  * Performance: one requestAnimationFrame loop at ~30 fps writing transforms straight to SVG
  * nodes (no React re-render per frame), and it stops completely while `paused`.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Pose } from './Mascot'
 import './pet.css'
+import { Trails } from './Trails'
 import {signaturePose} from '../../../shared/companionMotion'
 import { Garment, looks, Portrait } from '../../../shared/Couture'
 import { defaultOutfit, hoodieOf, speciesOf, type HoodieColor, type PetOutfit, type PetSpecies } from '../../../shared/pets.ts'
@@ -345,7 +346,7 @@ function Sneaker({ H }: { H: HoodieColor | null }) {
 }
 
 /** Goggles: strap round the head, two mirrored lenses with a shine, pushed up on the forehead. */
-function Goggles({ robot }: { robot: boolean }) {
+function Goggles({ robot, gradientId }: { robot: boolean; gradientId: string }) {
   const y = robot ? 52 : 63
   const xs = robot ? [84, 116] : [86, 114]
   const strap = robot
@@ -359,7 +360,7 @@ function Goggles({ robot }: { robot: boolean }) {
       {xs.map((cx) => (
         <g key={cx}>
           <rect x={cx - 12.5} y={y - 9} width={25} height={18} rx={8.5} fill="#2a2e42" stroke={INK} strokeWidth={SW} />
-          <rect x={cx - 9.5} y={y - 6} width={19} height={12} rx={6} fill="url(#pet-lens)" />
+          <rect x={cx - 9.5} y={y - 6} width={19} height={12} rx={6} fill={`url(#${gradientId}-pet-lens)`} />
           <path d={`M${cx - 6.5} ${y - 0.5} Q${cx - 6} ${y - 4} ${cx - 1.5} ${y - 4}`} stroke="#fff" strokeOpacity={0.85} strokeWidth={1.8} fill="none" strokeLinecap="round" />
           <circle cx={cx + 5} cy={y + 2.6} r={1.1} fill="#fff" opacity={0.6} />
         </g>
@@ -749,6 +750,7 @@ export interface BoltProps {
 
 export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused = false, headOnly = false, eyeColor, species, outfit }: BoltProps) {
   const C = speciesOf(species)
+  const gradientId = useId()
   const style = looks[C.id]
   const fit = outfit === undefined ? defaultOutfit(C.id) : outfit
   const dye = style && fit?.hoodie === defaultOutfit(C.id).hoodie ? style[3] : undefined
@@ -881,10 +883,10 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
     }
     alive = true
     next(0)
-    const wake = () => { if (!alive && !live.current.paused && !document.hidden) { alive = true; last = performance.now(); next(0) } }
+    const wake = () => { if (!alive && !live.current.paused && !document.hidden && !motionOff.matches) { alive = true; last = performance.now(); next(0) } }
     document.addEventListener('visibilitychange', wake)
-    const poll = paused ? undefined : setInterval(wake, 400)
-    return () => { halt(); clearInterval(poll); document.removeEventListener('visibilitychange', wake) }
+    motionOff.addEventListener('change', wake)
+    return () => { halt(); motionOff.removeEventListener('change', wake); document.removeEventListener('visibilitychange', wake) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, species, headOnly])
 
@@ -904,19 +906,20 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       role="img"
       aria-label={label}
       className="bolt"
+      data-paused={paused || undefined}
       style={{ overflow: 'visible' }}
     >
       <defs>
-        <radialGradient id="bolt-portal" cx="50%" cy="50%" r="50%">
+        <radialGradient id={gradientId+"-bolt-portal"} cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#62f3ff" stopOpacity="0" />
           <stop offset="70%" stopColor="#62f3ff" stopOpacity="0.35" />
           <stop offset="100%" stopColor="#a78bfa" stopOpacity="0.95" />
         </radialGradient>
-        <linearGradient id="bolt-screen" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gradientId+"-bolt-screen"} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#1d2742" />
           <stop offset="100%" stopColor={C.belly} />
         </linearGradient>
-        <linearGradient id="pet-lens" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={gradientId+"-pet-lens"} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#62f3ff" />
           <stop offset="45%" stopColor="#7c5cff" />
           <stop offset="100%" stopColor="#ff6fb5" />
@@ -924,7 +927,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       </defs>
 
       {!headOnly && has('portal') && (
-        <g className="bolt-portal"><ellipse cx={100} cy={186} rx={62} ry={12} fill="url(#bolt-portal)" stroke="#a78bfa" strokeWidth={3} /></g>
+        <g className="bolt-portal"><ellipse cx={100} cy={186} rx={62} ry={12} fill={`url(#${gradientId}-bolt-portal)`} stroke="#a78bfa" strokeWidth={3} /></g>
       )}
       {!headOnly && <ellipse ref={n.shadow} transform="translate(100 189)" cx={0} cy={0} rx={38} ry={6} fill="#000" opacity={0.22} />}
 
@@ -935,6 +938,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
             <path d="M82 174 L78 190 M118 174 L122 190" stroke={INK} strokeWidth={4} strokeLinecap="round" />
           </g>
         )}
+        {!headOnly && style && !paused && pose === 'idle' && <Trails id={C.id}/>}
         <g ref={n.body}>
           {!headOnly && (
             <>
@@ -992,7 +996,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
             <circle cx={143} cy={84} r={9} fill={C.inner} stroke={INK} strokeWidth={SW} />
             <rect x={60} y={53} width={80} height={62} rx={24} fill={C.fur} stroke={INK} strokeWidth={SW} />
             <path d="M120 56 Q138 60 138 84 Q138 108 118 113 Q132 96 128 72 Q126 62 120 56 Z" fill={C.shade} />
-            <rect x={68} y={62} width={64} height={44} rx={15} fill="url(#bolt-screen)" stroke={INK} strokeWidth={2.8} />
+            <rect x={68} y={62} width={64} height={44} rx={15} fill={`url(#${gradientId}-bolt-screen)`} stroke={INK} strokeWidth={2.8} />
             <path d="M74 70 Q76 66 82 66" stroke="#fff" strokeOpacity={0.35} strokeWidth={2.6} fill="none" strokeLinecap="round" />
             <path d="M68 60 Q70 56 76 56" stroke="#fff" strokeWidth={2.4} fill="none" strokeLinecap="round" />
               </>
@@ -1016,7 +1020,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
                 <path d="M68 70 Q72 60 82 57" stroke="#fff" strokeOpacity={0.6} strokeWidth={2.4} fill="none" strokeLinecap="round" />
               </>
             )}
-            {!style && wear.goggles && <Goggles robot={robot} />}
+            {!style && wear.goggles && <Goggles robot={robot} gradientId={gradientId} />}
             <g ref={n.eyes}>
               <Eyes expr={look.expr} color={eyes} />
             </g>

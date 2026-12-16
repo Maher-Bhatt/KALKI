@@ -301,7 +301,7 @@ export function Composer({
 
     if (!finalPrompt.trim()) return
     setText('')
-    void send(finalPrompt)
+    void send(finalPrompt, attachment ? undefined : 'typed')
     onSubmitted?.()
   }
 

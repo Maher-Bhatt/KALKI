@@ -563,6 +563,8 @@ def play_builtin(
                 resolved_item = music_library.resolve_local_track(track_id)
             except Exception:
                 resolved_item = None
+            if not resolved_item:
+                return {"ok": False, "error": "This offline track is unavailable. Reinstall its pack."}
         if not resolved_item and track_id.startswith("radio:"):
             slug = track_id.split(":", 1)[1]
             fb = next((r for r in BUILTIN_AUDIO_FALLBACKS if slug in r.get("tag", "").replace(" ", "-")), BUILTIN_AUDIO_FALLBACKS[0])

@@ -62,6 +62,8 @@ export function PersistentMusicPlayer({
   const [volume, setVolume] = useState(85)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [useIframe, setUseIframe] = useState(false)
+  const [failedKey, setFailedKey] = useState('')
+  const [repeat, setRepeat] = useState(false)
   const [progress, setProgress] = useState({ cur: 0, dur: 0 })
   const [feedback, setFeedback] = useState<'like' | 'dislike' | null>(null)
   const speaking = useStore((s) => s.status?.speaking)
@@ -271,7 +273,7 @@ export function PersistentMusicPlayer({
   if (track.videoId) audioQs.set('videoId', track.videoId)
   const audioSrc = `kalki-audio://track?${audioQs.toString()}`
   const currentKey = trackKey(track)
-  const pct = progress.dur > 0 ? Math.min(100, (progress.cur / progress.dur) * 100) : 0
+  const clock = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
 
   return (
     <>
@@ -280,6 +282,8 @@ export function PersistentMusicPlayer({
           ref={audioRef}
           key={currentKey}
           src={audioSrc}
+          loop={repeat}
+          onPlaying={() => setFailedKey('')}
           autoPlay={track.playing}
           preload="auto"
           onCanPlay={() => {
@@ -315,6 +319,7 @@ export function PersistentMusicPlayer({
           onError={() => {
             // Never fall back to online YouTube iframe for local/offline tracks.
             if (!offlineTrack && track.videoId && !useIframe) setUseIframe(true)
+            else setFailedKey(currentKey)
           }}
           className="hidden"
         />
@@ -418,9 +423,24 @@ export function PersistentMusicPlayer({
               <X size={12} />
             </button>
           </div>
-          {progress.dur > 0 && (
-            <div className="h-[2.5px] w-full bg-float/60">
-              <div className="h-full bg-fil transition-[width] duration-300" style={{ width: `${pct}%` }} />
+          {failedKey === currentKey ? <div role="alert" className="flex justify-between p-3 text-xs text-warn">
+            Playback unavailable
+            <button onClick={() => { setFailedKey(''); audioRef.current?.load() }}>Retry</button>
+            <button onClick={() => void kalki().post('/api/media/next', {})}>Skip</button>
+          </div> : progress.dur > 0 && (!useIframe || offlineTrack) && (
+            <div className="flex items-center gap-2 px-3 pb-2 text-xs tabular-nums">
+              {clock(progress.cur)}
+              <input type="range" min="0" step="0.5" max={progress.dur}
+                className="min-w-0 flex-1 cursor-pointer accent-fil" aria-label="Seek within track"
+                aria-valuetext={clock(progress.cur)} value={Math.min(progress.cur, progress.dur)}
+                onChange={e => {
+                  const cur = Number(e.target.value)
+                  if (audioRef.current) audioRef.current.currentTime = cur
+                  setProgress(value => ({...value, cur}))
+                }}/>
+              {clock(progress.dur)}
+              <button aria-pressed={repeat} className="rounded px-1.5 py-1 aria-pressed:bg-fil/25"
+                onClick={() => setRepeat(v => !v)}>Repeat</button>
             </div>
           )}
           <div className="sr-only"><Volume2 size={10} /></div>

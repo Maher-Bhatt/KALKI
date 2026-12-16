@@ -87,14 +87,26 @@ export function SystemPage() {
     }
   }, [ready])
 
+  const refreshing = useRef(false)
+  const pollGeneration = useRef(0)
+  const [unavailable,setUnavailable] = useState<string[]>([])
+  const [checkedAt,setCheckedAt] = useState('')
   const load = useCallback(async () => {
-    if (!ready) return
+    if (!ready || refreshing.current || document.hidden) return
+    const generation = pollGeneration.current
+    refreshing.current = true
+    const failed: string[] = []
     // Each section shows as soon as its own data arrives: the slow ones (process list,
     // antivirus, Wi-Fi) no longer hold back telemetry and the hardware controls.
-    const apply = <T,>(p: Promise<{ ok: boolean; data: T }>, use: (data: T) => void) =>
-      p.then((r) => { if (r.ok && r.data) use(r.data) }).catch(() => undefined)
+    const apply = async <T,>(label: string, p: Promise<{ ok: boolean; data: T }>, use: (data:T) => void, clear: () => void) => {
+      const r = await p.catch(() => null)
+      if (generation !== pollGeneration.current) return
+      if (r?.ok && r.data && (r.data as {ok?:boolean}).ok !== false) use(r.data)
+      else { failed.push(label); clear() }
+    }
+    try {
     await Promise.all([
-      apply(kalki().get<Telemetry>('/api/system/telemetry'), (tel) => {
+      apply('PC', kalki().get<Telemetry>('/api/system/telemetry'), (tel) => {
         setTelemetry(tel)
         if (typeof tel.cpu_percent === 'number') setCpuHist((h) => [...h.slice(-23), tel.cpu_percent!])
         if (typeof tel.memory?.percent === 'number') setRamHist((h) => [...h.slice(-23), tel.memory!.percent])
@@ -103,28 +115,40 @@ export function SystemPage() {
           setMuted(Boolean(tel.volume.muted))
         }
         if (typeof tel.brightness === 'number' && Date.now() > brightDirtyUntilRef.current) setBright(tel.brightness!)
-      }),
-      apply(kalki().get<SystemCapabilities>('/api/system/capabilities'), setCaps),
-      apply(kalki().get<{ processes?: Proc[] }>('/api/system/processes'), (d) => { if (Array.isArray(d.processes)) setProcs(d.processes) }),
-      apply(kalki().get<AvStatus>('/api/antivirus/status'), setAvStatus),
-      apply(kalki().post<{ pending?: ApprovalItem[]; approvals?: ApprovalItem[] }>('/api/approvals/list', {}), (d) => {
+      }, () => { setTelemetry(null); setVol(null); setBright(null) }),
+      apply('Capabilities', kalki().get<SystemCapabilities>('/api/system/capabilities'), setCaps, () => { setCaps(null) }),
+      apply('Processes', kalki().get<{ processes?: Proc[] }>('/api/system/processes'), (d) => { if (Array.isArray(d.processes)) setProcs(d.processes) }, () => { setProcs([]) }),
+      apply('Protection', kalki().get<AvStatus>('/api/antivirus/status'), setAvStatus, () => { setAvStatus(null) }),
+      apply('Approvals', kalki().post<{ pending?: ApprovalItem[]; approvals?: ApprovalItem[] }>('/api/approvals/list', {}), (d) => {
         const list = d.pending ?? d.approvals
         if (Array.isArray(list)) setApprovals(list)
-      }),
-      apply(kalki().get<WifiOverview>('/api/wifi/overview'), setWifiOverview),
-      apply(kalki().get<{ ok?: boolean; watchedSites?: WatchedSite[] }>('/api/oversight/status'), (d) => {
+      }, () => { setApprovals([]) }),
+      apply('Wi-Fi', kalki().get<WifiOverview>('/api/wifi/overview'), setWifiOverview, () => { setWifiOverview(null) }),
+      apply('Site watch', kalki().get<{ ok?: boolean; watchedSites?: WatchedSite[] }>('/api/oversight/status'), (d) => {
         if (Array.isArray(d.watchedSites)) setWatchedSites(d.watchedSites)
-      }),
-      apply(kalki().get<{ ok?: boolean; entries?: VaultEntryMeta[] }>('/api/vault/list'), (d) => {
+      }, () => { setWatchedSites([]) }),
+      apply('Vault', kalki().get<{ ok?: boolean; entries?: VaultEntryMeta[] }>('/api/vault/list'), (d) => {
         if (Array.isArray(d.entries)) setVaultEntries(d.entries)
-      }),
+      }, () => { setVaultEntries([]) }),
     ])
+      if (generation === pollGeneration.current) {
+        setUnavailable(failed)
+        setCheckedAt(new Date().toLocaleTimeString())
+      }
+    } finally { if (generation === pollGeneration.current) refreshing.current = false }
   }, [ready])
 
   useEffect(() => {
+    if (!ready) { setAvStatus(null); setWifiOverview(null); setCheckedAt(''); setTelemetry(null) }
     void load()
+    document.addEventListener('visibilitychange', load)
     const id = setInterval(load, 4000)
-    return () => clearInterval(id)
+    return () => {
+      pollGeneration.current++
+      refreshing.current = false
+      document.removeEventListener('visibilitychange', load)
+      clearInterval(id)
+    }
   }, [load])
 
   // Hardware Control handlers
@@ -191,10 +215,14 @@ export function SystemPage() {
             )}
           </div>
         )}
+        {ready && unavailable.length > 0 && <p role="status" className="rounded-lg border border-warn/30 p-3 text-xs text-warn">
+          No current reading for {unavailable.join(', ')}. KALKI will retry automatically.
+        </p>}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">System &amp; Protection</h1>
             <p className="m-0 mt-1 text-[13px] text-mut">
+              {checkedAt && <span className="font-mono text-xs">{checkedAt} · </span>}
               {telemetry?.hostname ? `${telemetry.hostname} · ` : ''}
               {telemetry?.hardware?.cpu || telemetry?.os || 'Hardware telemetry, OS controls, and defensive security'}
             </p>
@@ -454,7 +482,7 @@ export function SystemPage() {
                               play('tick')
                               setConfirmKillPid(null)
                               const res = await kalki().post<{ ok?: boolean; error?: string; message?: string }>('/api/system/process/kill', { pid: p.pid, confirmed: true })
-                              setKillMsg(res.ok ? (res.data?.message || `Ended ${p.name}`) : (res.data?.error || 'Could not terminate process'))
+                              setKillMsg(res.ok && res.data?.ok !== false ? (res.data?.message || `Ended ${p.name}`) : (res.data?.error || 'Could not terminate process'))
                               setTimeout(() => setKillMsg(''), 3000)
                               void load()
                             }}
@@ -510,10 +538,10 @@ export function SystemPage() {
                 ))}
               </div>
               <div className="flex items-center gap-2 font-mono text-[11px] text-mut">
-                <span>Shields {activeShieldsCount}/4</span>
+                <span>{avStatus?.shields ? 'Shields ' + activeShieldsCount + '/' + SHIELD_DEFS.length : 'Shield status unavailable'}</span>
                 <span>·</span>
                 <span className={avStatus?.system_protected ? 'text-ok' : 'text-warn'}>
-                  {avStatus?.system_protected ? 'Defender Active' : avStatus?.protection_state || 'Checking'}
+                  {avStatus?.system_protected ? 'Protection active' : avStatus?.protection_state || (checkedAt ? 'Unavailable' : 'Checking')}
                 </span>
               </div>
             </div>

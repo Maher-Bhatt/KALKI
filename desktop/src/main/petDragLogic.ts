@@ -45,3 +45,16 @@ export function dropAction({ inDock, fromNotch, leftDock }: DropInfo): 'dock' | 
   if (fromNotch && !leftDock) return 'popOut'
   return inDock ? 'dock' : 'stay'
 }
+
+/** A dead renderer cannot release its lock. Never let a stale lease block the notch. */
+export function leaseExpired(until: number, now: number, down: boolean | null): boolean {
+  return until > 0 && now >= until && down !== true
+}
+
+/** Use the actual notch window, including its monitor and right-aligned mode. */
+export function overDock(cursor: {x:number;y:number}, bounds: {x:number;y:number;width:number} | null, right: boolean): boolean {
+  if (!bounds) return false
+  const anchor = bounds.x + (right ? bounds.width - 64 : bounds.width / 2)
+  return cursor.y >= bounds.y - 8 && cursor.y <= bounds.y + 48
+    && Math.abs(cursor.x - anchor) <= 160
+}

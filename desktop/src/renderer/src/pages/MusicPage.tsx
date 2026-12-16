@@ -2,6 +2,7 @@
  * Music Studio: visual dark-glass player, segmented player switcher, live song search,
  * 1-click Vibe Stations, side-by-side Playlists + Up Next Queue, and URL/screenshot import.
  */
+import { attempt, confirmed, requestSequence } from '../../../shared/deskRequests'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
@@ -46,6 +47,9 @@ export function MusicPage() {
   const [trackQuery, setTrackQuery] = useState('')
   const [musicVol, setMusicVol] = useState(85)
   const [progress, setProgress] = useState({ cur: 0, dur: 0 })
+  const [playerError, setPlayerError] = useState('')
+  const [mediaReads] = useState(requestSequence)
+  const [searchReads] = useState(requestSequence)
   const [notice, setNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -194,8 +198,10 @@ export function MusicPage() {
     if (!ready) return
     let stop = false
     const loadNow = async () => {
-      const r = await kalki().get<NowPlaying>('/api/media/now_json')
-      if (!stop && r.ok) setMedia(r.data)
+      if (document.hidden) return
+      const latest = mediaReads.begin()
+      const r = await attempt(kalki().get<NowPlaying>('/api/media/now_json'))
+      if (!stop && latest() && r.ok && r.data) setMedia(r.data)
     }
     void loadNow()
     const id = setInterval(loadNow, 3000)
@@ -205,18 +211,20 @@ export function MusicPage() {
     }
     window.addEventListener('kalki-music-progress', onProgress)
     return () => { stop = true; clearInterval(id); window.removeEventListener('kalki-music-progress', onProgress) }
-  }, [ready])
+  }, [ready, mediaReads])
 
   const searchSongs = async () => {
     const q = searchQuery.trim()
     if (!q || searching) return
     setSearching(true)
-    const r = await kalki().post<{ ok?: boolean; tracks?: TrackItem[] }>('/api/music/search', { query: q, limit: 8 })
+    const current = searchReads.begin()
+    const r = await attempt(kalki().post<{ ok?: boolean; tracks?: TrackItem[] }>('/api/music/search', { query: q, limit: 8 }))
+    if (!current()) return
     setSearching(false)
     if (r.ok && Array.isArray(r.data?.tracks)) {
       setSearchResults(r.data.tracks)
       if (r.data.tracks.length === 0) flash('No matching tracks found.')
-    }
+    } else setPlayerError('Search failed. Check the connection and try again.')
   }
 
   const importUrl = async () => {
@@ -279,18 +287,31 @@ export function MusicPage() {
   }
 
   const refreshMedia = async () => {
-    const r = await kalki().get<NowPlaying>('/api/media/now_json')
-    if (r.ok) setMedia(r.data)
+    const current = mediaReads.begin()
+    const r = await attempt(kalki().get<NowPlaying>('/api/media/now_json'))
+    if (current() && r.ok && r.data) setMedia(r.data)
   }
 
   const transport = async (endpoint: '/api/media/prev' | '/api/media/play' | '/api/media/pause' | '/api/media/next') => {
-    await kalki().post(endpoint, {})
+    const result = await attempt(kalki().post<{ok?:boolean}>(endpoint, {}))
+    setPlayerError(result.ok && result.data?.ok !== false ? '' : 'The player did not accept that command.')
     await refreshMedia()
+  }
+
+  const startTrack = async (label: string, request: Record<string, unknown>) => {
+    setPlayerError('')
+    const result = await attempt(kalki().post<{ok:boolean;error?:string}>('/api/music/play', request))
+    if (!confirmed(result)) {
+      setPlayerError(result.data?.error || 'Could not start this track. Try another song.')
+      return
+    }
+    await refreshMedia()
+    flash(`Queued ${label}`)
   }
 
   const playStation = async (st: StationItem) => {
     const tid = st.trackId || (st.id.includes(':') ? st.id : `radio:${st.id}`)
-    await kalki().post('/api/music/play', {
+    await startTrack(st.label, {
       trackId: tid,
       ...(st.videoId ? { videoId: st.videoId } : {}),
       ...(st.query ? { query: st.query } : {}),
@@ -298,13 +319,11 @@ export function MusicPage() {
       ...(st.region ? { region: st.region } : {}),
       ...(st.offline !== undefined ? { offline: st.offline } : {}),
     })
-    await refreshMedia()
-    flash(`Playing ${st.label}`)
   }
 
   const playTrack = async (tr: TrackItem) => {
     const tid = resolveTrackId(tr)
-    await kalki().post('/api/music/play', {
+    await startTrack(tr.title, {
       ...(tid ? { trackId: tid } : {}),
       ...(tr.videoId ? { videoId: tr.videoId } : {}),
       title: tr.title,
@@ -312,18 +331,14 @@ export function MusicPage() {
       ...(tr.offline !== undefined ? { offline: tr.offline } : {}),
       ...(tr.region ? { region: tr.region } : {}),
     })
-    await refreshMedia()
-    flash(`Playing ${tr.title}`)
   }
 
   const playPlaylist = async (pl: Playlist) => {
     const firstTid = pl.tracks[0] ? resolveTrackId(pl.tracks[0]) : ''
-    await kalki().post('/api/music/play', {
+    await startTrack(pl.title, {
       playlistId: pl.id,
       ...(firstTid ? { trackId: firstTid } : {}),
     })
-    await refreshMedia()
-    flash(`Playing ${pl.title}`)
   }
 
   const sendTrackFeedback = async (tr: TrackItem, kind: 'like' | 'dislike') => {
@@ -465,6 +480,9 @@ export function MusicPage() {
             </div>
           </div>
         </header>
+        {playerError && <div role="alert" className="flex justify-between rounded-xl border border-warn/40 px-4 py-3 text-sm text-warn">
+          {playerError}<button onClick={() => setPlayerError('')}>Dismiss</button>
+        </div>}
 
         {musicApp === 'spotify' && !status?.spotifyConfigured && (
           <div className="glass-card border border-warn/35 px-4 py-2.5 text-[12px] text-t2">
@@ -479,7 +497,7 @@ export function MusicPage() {
         />
 
         <OfflinePacksAndStations
-          searchQuery={searchQuery} setSearchQuery={setSearchQuery} searching={searching}
+          searchQuery={searchQuery} setSearchQuery={value => { searchReads.cancel(); setSearchQuery(value); setSearching(false); setSearchResults([]) }} searching={searching}
           searchSongs={searchSongs} filter={filter} setFilter={setFilter} packsOpen={packsOpen}
           setPacksOpen={setPacksOpen} starterReady={starterReady} starterCount={starterCount}
           downloadableCount={downloadableCount} packs={packs} packError={packError}

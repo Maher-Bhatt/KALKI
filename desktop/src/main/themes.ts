@@ -1,3 +1,4 @@
+import { bundledLook } from '../shared/theme'
 /**
  * Synced and imported .kalkitheme.json packs stored under userData/themes/, plus
  * full KALKI Marketplace entitlements reconciliation (themes, collectible pets,
@@ -35,7 +36,7 @@ export function broadcastPrefs(p: Prefs): void {
 
 function verifiedTheme(raw:unknown) {
   const parsed=validateThemeManifest(raw)
-  if(!parsed) return null
+  if(!parsed || bundledLook(parsed.id)) return null
   const builtIn=THEMES.find(t=>t.id===parsed.id)
   if(builtIn){
     if(!hasPlan(currentPlan(),builtIn.plan)) return null

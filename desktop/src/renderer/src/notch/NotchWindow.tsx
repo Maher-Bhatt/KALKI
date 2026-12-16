@@ -519,9 +519,10 @@ export function NotchWindow() {
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
-          {(themeScene || wall) && !prefs?.lowEndMode && (
-            <div className={`notch-scene ${open ? 'is-open' : ''}`} aria-hidden="true" inert>
-              {themeScene ? <SceneArt scene={themeScene} className="size-full"/> : wall && <LiveShaderArt spec={wall} mini/>}
+          {(themeScene || wall) && (
+            <div className={`notch-scene ${open ? 'is-open' : ''}`}
+              data-still={prefs?.lowEndMode || cinemaQuiet || status?.quietActive || undefined} aria-hidden="true" inert>
+              {themeScene ? <SceneArt scene={themeScene} className="size-full"/> : wall && <LiveShaderArt spec={wall} compact/>}
             </div>
           )}
           <span className="notch-light" aria-hidden="true" />

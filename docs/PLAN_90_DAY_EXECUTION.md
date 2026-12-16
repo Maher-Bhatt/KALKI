@@ -26,6 +26,22 @@ Extend the approved hero across existing pages, including all localized landings
 - [x] Verify skip while playing, theme changes, timer, pause and volume in the offline browser fixture.
 - [ ] Check real sign-in, checkout and deployment after a successful push.
 
+## 15 December owner request · desktop reliability and visual refresh
+
+The owner requested this desktop pass after reviewing the animated website. Keep it within the existing notch, companion, gallery and tools. Preserve Bolt, saved identifiers, purchase gates and opt-in Labs. Keep the default install quiet. Do not introduce new cyber tools or external integrations.
+
+1. Fix dropped clicks, stuck drags, lost placement and recovery without closing the client. Test hover, interrupted drags, fullscreen, unlock and display changes.
+2. Render full live art in the notch. Reuse the original KALKI landscapes in the existing gallery. Give each existing companion distinct movement. Keep static art in reduced motion and low-power modes.
+3. Make today's work reliable. Check planner and memory persistence, music transport, routines, greeting and connection states. Show stale or missing data explicitly in the system and security views. Use the existing voice, text, guide and stop controls for assisted work.
+4. Keep anonymous metrics separate from any future training examples. Limit this version to local review and deliberate export. No automatic collection, server ingestion or training run. A future release requires separate consent, deletion and governance checks.
+5. Run focused regression tests, production build, offline service tests and isolated preview checks. Require real Windows hardware confirmation before publication.
+
+### Implementation checkpoint · 16 December
+
+- [x] Overlay recovery, dock placement, four bundled looks, companion movement, desktop data and playback feedback, assisted-session stop controls and optional local review. Passed desktop type checking, production build, 90 tests, Ruff and four targeted Python tests.
+- [ ] Real Windows recovery and input testing, installed GPU load and media playback. Test provider-backed flows separately. The full Python suite remains unverified because automatic review stopped a potential speech network call.
+- [ ] No automated training or collection. Retain the release and privacy checks above.
+
 ## 14 December owner request · 15 December release review
 
 Scope for the requested marketplace expansion only, within the existing workshop and companion systems. No new pages, services or cyber tools.

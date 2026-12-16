@@ -83,6 +83,7 @@ export interface Status {
 }
 
 export interface Message {
+  reviewable?: boolean // ephemeral, never persisted to history or sync
   id: string
   role: 'user' | 'assistant'
   content: string
@@ -125,7 +126,7 @@ interface State {
   stopFocus(): Promise<boolean>
   setStartupGreeting(text: string): void
   setHomeMode(mode: 'voice' | 'chat'): void
-  send(text: string): Promise<void>
+  send(text: string, source?: 'typed'): Promise<void>
   retry(assistantMsgId: string): Promise<void>
   stop(): Promise<void>
   newConversation(): void
@@ -267,18 +268,18 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
-  send: async (text) => {
+  send: async (text, source) => {
     const content = text.trim()
     if (!content || get().streamingId) return
     const user: Message = { id: uid('m_'), role: 'user', content, ts: Date.now(), done: true }
-    const reply: Message = { id: uid('m_'), role: 'assistant', content: '', ts: Date.now(), tools: [] }
+    const reply: Message = { id: uid('m_'), role: 'assistant', content: '', ts: Date.now(), tools: [], reviewable: source === 'typed' && get().messages.length === 0 }
     const history = [...get().messages, user]
     set({ messages: [...history, reply], streamingId: reply.id, homeMode: 'chat' })
     const started = await kalki().chat.start(reply.id, {
       messages: history.filter((m) => !m.failed).map(({ role, content }) => ({ role, content })),
       stream: true,
       threadId: get().threadId,
-    })
+    }).catch(() => false)
     if (!started) finish(reply.id, { id: reply.id, error: "Couldn't start the request." })
   },
 
@@ -302,13 +303,16 @@ export const useStore = create<State>((set, get) => ({
       messages: priorHistory.filter((m) => !m.failed).map(({ role, content }) => ({ role, content })),
       stream: true,
       threadId: get().threadId,
-    })
+    }).catch(() => false)
     if (!started) finish(reply.id, { id: reply.id, error: "Couldn't restart the request." })
   },
 
   stop: async () => {
     const id = get().streamingId
-    if (id) await kalki().chat.stop(id)
+    if (id) {
+      patchMessage(id, () => ({reviewable:false}))
+      await kalki().chat.stop(id)
+    }
   },
 }))
 
@@ -319,9 +323,12 @@ function patchMessage(id: string, patch: (m: Message) => Partial<Message>): void
 function finish(id: string, end: ChatEnd): void {
   patchMessage(id, (m) => ({
     done: true,
+    reviewable: !!m.reviewable && !end.stopped && !end.error,
     failed: !!end.error && !m.content,
     error: end.error && !m.content ? end.error : undefined,
   }))
+  // A late completion from an earlier thread must not unlock a newer request.
+  if (useStore.getState().streamingId !== id) return
   useStore.setState({ streamingId: null })
   void saveThread()
 }

@@ -3,6 +3,7 @@ import {buttonInk, readable} from '../../../shared/finish'
 /** Accent colour presets, curated 15 themes, custom synced packs, and window styling applier. */
 import { hasPlan } from '../../../shared/entitlement'
 import {
+  bundledLook,
   effectivePalette,
   effectiveScene,
   resolveBuiltinTheme,
@@ -114,7 +115,7 @@ function injectTokens(tokens: ThemeTokens, polarity: 'dark' | 'light', sceneActi
 
 export {
   PALETTES,
-  SCENES,
+  SCENES, PIXEL_THEMES,
   THEMES,
   THEME_MODES,
   paletteAllowed,
@@ -167,7 +168,7 @@ export function applyTheme(
   const scene = sceneAppliesToWindow(win) ? effectiveScene(p.scene, plan) : ''
 
   const customMatch = p.customThemeId
-    ? installedThemes.find(
+    ? bundledLook(p.customThemeId) ?? installedThemes.find(
         (t) =>
           t.id === p.customThemeId &&
           (t.marketplaceId ? Boolean(resolvePack(t,ownedMarketplaceIds)) : hasPlan(plan,t.tier)),

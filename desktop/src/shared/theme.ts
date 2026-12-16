@@ -353,6 +353,27 @@ export const THEMES: readonly ThemeDefinition[] = foundations.map(t=>{
 })
 export const PALETTES = THEMES
 
+// Bundled looks use the same renderer as an installed live pack. Their IDs are reserved
+// so a file on disk cannot silently replace the artwork or the palette.
+const horizons = [
+  ['afterglow', 'Last light', 'alpenglow-dusk', 'golden', '#ffae69', '#ed8094', 'Ripples and swallows on a mountain lake'],
+  ['arcade', 'Night market', 'linear-indigo-glass', 'synthwave', '#ffa25c', '#b993ff', 'Lanterns over the city at dusk'],
+  ['summit', 'Polar lodge', 'abyssal-cyan', 'aurora', '#70e6cb', '#83bfff', 'A warm cabin in the first snowfall'],
+  ['launch', 'Lunar harbour', 'nordic-slate', 'space', '#ffb67c', '#9accff', 'A launch over a moonlit bay'],
+] as const
+
+export const PIXEL_THEMES: readonly CustomThemeManifest[] = horizons.map(([key,name,palette,preset,fil,accent2,blurb]) => {
+  const base = THEMES.find(t => t.id === palette)!.tokens
+  const id = 'kalki-horizon-' + key
+  return {
+    id, name, blurb, tier:'free', polarity:'dark', schemaVersion:1, appMinVersion:'2.4.5',
+    tokens: {...base, fil, onFil:'#120f1c', accent2 },
+    live:{ edition:id, preset, bgTop:base.panel, bgBottom:base.base, glowA:fil, glowB:accent2, particleColor:'#fff1ca' },
+  }
+})
+export const bundledLook = (id: unknown) => PIXEL_THEMES.find(t => t.id === id)
+
+
 export const LEGACY_PALETTE_ALIAS: Record<string, CanonicalThemeId> = {
   '': 'obsidian-core',
   graphite: 'nordic-slate',
