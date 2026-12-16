@@ -444,20 +444,33 @@ export function NotchTopToolbar(p: {
 
 export function NotchGuideBanner({ guide }: { guide: GuideState }) {
   if (!guide.active) return null
+  const isPaused = guide.status === 'paused'
+  const stepNum = guide.stepIndex ?? 1
+  const maxSteps = guide.maxAutoSteps ?? 8
+  const stepText = guide.autoRun || isPaused ? `Step ${stepNum} / ${maxSteps}` : `Step ${stepNum}`
+  const msg = isPaused ? (guide.pauseReason || 'Paused · Review required.') : (guide.instruction || 'Scanning…')
   return (
     <div className="notch-tile notch-tab-in mb-1.5 flex items-center gap-1.5 rounded-xl px-2.5 py-1">
-      <MousePointerClick size={12} className="n-accent-solid shrink-0" aria-hidden="true" />
+      <MousePointerClick size={12} className={`${isPaused ? 'text-amber-300' : 'n-accent-solid'} shrink-0`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <span className="n-accent-solid font-mono text-[9.5px] uppercase tracking-wider">Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` · ${guide.targetLabel}` : ''}</span>
-        <p className="n-text m-0 truncate text-[10.5px]">{guide.instruction || 'Scanning…'}</p>
+        <span className={`${isPaused ? 'text-amber-300' : 'n-accent-solid'} font-mono text-[9.5px] uppercase tracking-wider`}>
+          {stepText}{guide.targetLabel ? ` · ${guide.targetLabel}` : ''}
+        </span>
+        <p className="n-text m-0 truncate text-[10.5px]" title={msg}>{msg}</p>
       </div>
-      {guide.status === 'pointing' && (
-        <button type="button" onClick={() => void kalki().guide?.clickStep?.()} className="n-btn-accent rounded-md px-2 py-0.5 text-[9.5px] font-semibold hover:opacity-90">Click</button>
+      {isPaused ? (
+        <button type="button" onClick={() => void kalki().guide?.resume?.()} className="n-btn-accent rounded-md px-2 py-0.5 text-[9.5px] font-semibold hover:opacity-90">Resume</button>
+      ) : (
+        <>
+          {guide.status === 'pointing' && (
+            <button type="button" onClick={() => void kalki().guide?.clickStep?.()} className="n-btn-accent rounded-md px-2 py-0.5 text-[9.5px] font-semibold hover:opacity-90">Click</button>
+          )}
+          <button type="button" onClick={() => void kalki().guide?.setAutoRun?.(!guide.autoRun)} className={`rounded-md px-2 py-0.5 text-[9.5px] font-medium ${guide.autoRun ? 'n-chip-ok' : 'n-pill'}`}>
+            {guide.autoRun ? 'Auto ON' : 'Auto'}
+          </button>
+          <button type="button" onClick={() => void kalki().guide?.next()} className="n-pill rounded-md px-1.5 py-0.5 text-[9.5px] font-medium">Next</button>
+        </>
       )}
-      <button type="button" onClick={() => void kalki().guide?.setAutoRun?.(!guide.autoRun)} className={`rounded-md px-2 py-0.5 text-[9.5px] font-medium ${guide.autoRun ? 'n-chip-ok' : 'n-pill'}`}>
-        {guide.autoRun ? 'Auto ON' : 'Auto'}
-      </button>
-      <button type="button" onClick={() => void kalki().guide?.next()} className="n-pill rounded-md px-1.5 py-0.5 text-[9.5px] font-medium">Next</button>
       <button type="button" onClick={() => void kalki().guide?.stop()} className="n-chip-dng rounded-md px-1.5 py-0.5 text-[9.5px] font-medium hover:opacity-85">Stop</button>
     </div>
   )

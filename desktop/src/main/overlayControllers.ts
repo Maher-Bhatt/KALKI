@@ -8,7 +8,7 @@ import { enableFocusDnd, isFocusActive, restoreFocusDnd } from './dndRegistry'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
-import { hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setTalkKey, watchScreenGuideTarget } from './hotkey'
+import { hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setTalkKey, suppressGuideTargetClick, watchScreenGuideTarget } from './hotkey'
 import type { OverlayHitState, WinKind } from './ipcHandlers'
 import type { LockController } from './lockController'
 import { computeHitPollMs, shouldCreateNotchWindow, shouldKeepPetWindow, shouldPollFullscreen } from './overlayLifecycle'
@@ -38,6 +38,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   let pointerHideTimer: ReturnType<typeof setTimeout> | null = null
   let pointerDestroyTimer: ReturnType<typeof setTimeout> | null = null
   let petIdleDestroyTimer: ReturnType<typeof setTimeout> | null = null
+  let overlayTempHideTimer: ReturnType<typeof setTimeout> | null = null
   let tourTimers: NodeJS.Timeout[] = []
   let registeredCompanionShortcut = ''
   let shortcutWarning = ''
@@ -55,6 +56,68 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     clearPetIdleDestroy()
     if (pointerHideTimer) { clearTimeout(pointerHideTimer); pointerHideTimer = null }
     if (pointerDestroyTimer) { clearTimeout(pointerDestroyTimer); pointerDestroyTimer = null }
+    if (overlayTempHideTimer) { clearTimeout(overlayTempHideTimer); overlayTempHideTimer = null }
+  }
+
+  function physicalRectFor(win: BrowserWindow | undefined): Electron.Rectangle | null {
+    if (!win || win.isDestroyed() || !win.isVisible()) return null
+    try {
+      return screen.dipToScreenRect(null, win.getBounds())
+    } catch {
+      return null
+    }
+  }
+
+  function syncOverlayBoundsToSidecar(): void {
+    void sidecar.request('POST', '/api/guide/overlay_state', {
+      notch: physicalRectFor(windows.notch),
+      pet: physicalRectFor(windows.pet),
+    })
+  }
+
+  function handleGuideClicking(data: Record<string, unknown>): void {
+    if (Boolean(data.active)) suppressGuideTargetClick(1200)
+  }
+
+  function handleGuideOverlayHide(data: Record<string, unknown>): void {
+    const hideId = typeof data.hideId === 'string' ? data.hideId : ''
+    const durationMs = Math.max(25, Math.min(200, Number(data.durationMs ?? 35) || 35))
+    const targets = Array.isArray(data.targets) ? data.targets.map((v) => String(v)) : ['notch', 'pet']
+    const hidden: BrowserWindow[] = []
+    let failed = false
+    suppressGuideTargetClick(1200)
+
+    for (const kind of targets) {
+      if (kind !== 'notch' && kind !== 'pet') continue
+      const win = windows[kind]
+      if (!win || win.isDestroyed() || !win.isVisible()) continue
+      try {
+        win.hide()
+        hidden.push(win)
+      } catch {
+        failed = true
+      }
+    }
+
+    if (hideId) {
+      void sidecar.request('POST', '/api/guide/overlay_ack', { hideId, ok: !failed })
+    }
+
+    if (overlayTempHideTimer) {
+      clearTimeout(overlayTempHideTimer)
+      overlayTempHideTimer = null
+    }
+    if (hidden.length > 0) {
+      overlayTempHideTimer = setTimeout(() => {
+        overlayTempHideTimer = null
+        if (fullscreenAside) return
+        for (const win of hidden) {
+          if (!win.isDestroyed()) {
+            try { win.showInactive() } catch { /* ignore */ }
+          }
+        }
+      }, durationMs)
+    }
   }
 
   function handleGuideEvent(raw: Record<string, unknown>): void {
@@ -69,6 +132,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     const active = Boolean(raw.active)
     const petBounds = windows.pet && !windows.pet.isDestroyed() ? windows.pet.getBounds() : null
     const stopGuide = (): void => { void sidecar.request('POST', '/api/guide/stop') }
+    syncOverlayBoundsToSidecar()
 
     if (!active || !prefs().screenGuidePointer) {
       watchScreenGuideTarget(null, null, null)
@@ -540,6 +604,8 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     setDragLockUntil: (ts: number) => { dragLockUntil = ts },
     clearAllTimers,
     handleGuideEvent,
+    handleGuideClicking,
+    handleGuideOverlayHide,
     restoreOverlays,
     setPetVisible,
     dockPet,
