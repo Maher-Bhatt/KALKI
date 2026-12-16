@@ -158,6 +158,18 @@ let guideTarget: { rect: { x: number; y: number; width: number; height: number }
 let guideEscape: (() => void) | null = null
 let rageEscape: (() => void) | null = null
 let guideMouseDownInside = false
+let guideSuppressUntil = 0
+
+/** Temporarily ignore physical mouse clicks matching the guide box (prevents double-advance on programmatic click). */
+export function suppressGuideTargetClick(durationMs = 1200): void {
+  const until = Date.now() + Math.max(0, durationMs)
+  if (until > guideSuppressUntil) guideSuppressUntil = until
+  guideMouseDownInside = false
+}
+
+export function isGuideClickSuppressed(now = Date.now()): boolean {
+  return now < guideSuppressUntil
+}
 
 function clearStuckTimer(): void {
   if (stuckTimer) {
@@ -311,7 +323,7 @@ export function startHotkey(handlers: { down: Handler; up: Handler }): void {
   uIOhook.on('keyup', (e: UiohookKeyboardEvent) => release({ kind: 'key', code: e.keycode, label: '' }))
   uIOhook.on('mousedown', (e: UiohookMouseEvent) => {
     const button = Number(e.button)
-    if (button === 1 && guideTarget) {
+    if (button === 1 && guideTarget && !isGuideClickSuppressed()) {
       const r = guideTarget.rect
       guideMouseDownInside = e.x >= r.x && e.x <= r.x + r.width && e.y >= r.y && e.y <= r.y + r.height
     }
@@ -320,7 +332,7 @@ export function startHotkey(handlers: { down: Handler; up: Handler }): void {
   })
   uIOhook.on('mouseup', (e: UiohookMouseEvent) => {
     if (Number(e.button) === 1) {
-      if (guideTarget) {
+      if (guideTarget && !isGuideClickSuppressed()) {
         const r = guideTarget.rect
         const upInside = e.x >= r.x && e.x <= r.x + r.width && e.y >= r.y && e.y <= r.y + r.height
         if (guideMouseDownInside && upInside) {
@@ -331,6 +343,8 @@ export function startHotkey(handlers: { down: Handler; up: Handler }): void {
         } else {
           guideMouseDownInside = false
         }
+      } else {
+        guideMouseDownInside = false
       }
       if (leftUp) {
         const fn = leftUp

@@ -310,6 +310,10 @@ async function boot(): Promise<void> {
       }
     } else if (ev.type === 'guide' && ev.data && typeof ev.data === 'object') {
       overlay.handleGuideEvent(ev.data as Record<string, unknown>)
+    } else if (ev.type === 'guide_clicking' && ev.data && typeof ev.data === 'object') {
+      overlay.handleGuideClicking(ev.data as Record<string, unknown>)
+    } else if (ev.type === 'guide_overlay_hide' && ev.data && typeof ev.data === 'object') {
+      overlay.handleGuideOverlayHide(ev.data as Record<string, unknown>)
     }
   })
   createTray()
