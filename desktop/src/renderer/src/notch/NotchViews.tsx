@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { ask } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
 import { FixButton } from '@/components/FixButton'
-import { kalki, type GuideState, type Prefs, type SidecarState, type VoiceState } from '@/lib/bridge'
+import { kalki, type GuideState, type LiveCopilotState, type Prefs, type SidecarState, type VoiceState } from '@/lib/bridge'
 import type { Status } from '@/state/store'
 import type { PetProfile } from '../../../shared/pets'
 import { Bolt } from '@/pet/Bolt'
@@ -27,6 +27,7 @@ export function NotchRestFace(p: {
   showRibbon: boolean
   live: boolean
   voice: VoiceState
+  liveCopilot?: LiveCopilotState | null
   replyRibbon: string
   guide: GuideState
   undoOffer: { id: string; action: string; until: number } | null
@@ -57,7 +58,7 @@ export function NotchRestFace(p: {
   badge: { text: string; dot: string; tone: string }
 }) {
   const {
-    open, restKind, showRibbon, live, voice, replyRibbon, guide, undoOffer, undoNote, undoNow,
+    open, restKind, showRibbon, live, voice, liveCopilot, replyRibbon, guide, undoOffer, undoNote, undoNow,
     burst, sceneOn, scene, prefs, focusActive, focus, focusSec, focusRingR, focusRingCirc,
     focusProgress, nextTimer, timerLeft, timerText, showMediaPill, docked, pet, media,
     isVideoMedia, artTint, cinemaQuiet, appVol, lyricLine, badge,
@@ -80,6 +81,14 @@ export function NotchRestFace(p: {
             <span className="notch-guide-dot n-dot-accent size-1.5 shrink-0 rounded-full" aria-hidden="true" />
             <span className="n-accent-text truncate text-[10.5px] font-medium" role="status">
               Step {guide.stepIndex ?? 1}{guide.targetLabel ? ` · ${guide.targetLabel}` : ' · Scanning…'}
+            </span>
+          </div>
+        ) : liveCopilot?.active ? (
+          <div className="flex min-w-0 items-center gap-1.5" role="status">
+            <span className="n-dot-ok size-1.5 shrink-0 rounded-full animate-pulse" aria-hidden="true" />
+            <Mic size={10} className="n-accent-solid shrink-0" aria-hidden="true" />
+            <span className="n-text truncate text-[10.5px] font-medium">
+              Live{liveCopilot.streamingScreen ? ' + Screen' : ''} · {liveCopilot.phase === 'speaking' ? 'Speaking' : liveCopilot.phase === 'connecting' ? 'Connecting…' : 'Listening'}
             </span>
           </div>
         ) : undoOffer || undoNote ? (

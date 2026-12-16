@@ -137,6 +137,8 @@ HIDDEN_IMPORTS = [
     "uia_map",
     "ocr_native",
     "quick_actions",
+    "live_session",
+    "websockets",
     "version",
     "safe_json",
     "secure_store",

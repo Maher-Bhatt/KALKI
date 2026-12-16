@@ -540,6 +540,36 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:guide:clickNumber', (_e, n: unknown) => {
     return sidecar.request('POST', '/api/guide/numbers/click', { number: Number(n) || 0 })
   })
+  ipcMain.handle('kalki:live:getState', () => sidecar.request('GET', '/api/live/state'))
+  ipcMain.handle('kalki:live:start', async (_e, opts: unknown) => {
+    const o = opts && typeof opts === 'object' ? (opts as { modality?: string; screen?: boolean; mic?: boolean }) : {}
+    const res = await sidecar.request('POST', '/api/live/start', {
+      modality: o.modality === 'TEXT' ? 'TEXT' : 'AUDIO',
+      screen: Boolean(o.screen),
+      mic: o.mic !== false,
+    })
+    if (res.ok) {
+      sidecar.connectLiveStream((ev) => {
+        if (ev.type === 'audio') broadcast('live:audio', ev)
+        else if (ev.type === 'clear') broadcast('live:clear', ev)
+      })
+    }
+    return res
+  })
+  ipcMain.handle('kalki:live:stop', async () => {
+    sidecar.disconnectLiveStream()
+    return sidecar.request('POST', '/api/live/stop')
+  })
+  ipcMain.handle('kalki:live:bargeIn', () => sidecar.request('POST', '/api/live/barge-in'))
+  ipcMain.handle('kalki:live:text', (_e, text: unknown) => {
+    return sidecar.request('POST', '/api/live/text', { text: String(text ?? '') })
+  })
+  ipcMain.on('kalki:live:audio', (_e, b64: unknown) => {
+    if (typeof b64 === 'string' && b64) sidecar.sendLiveFrame({ type: 'audio', data: b64 })
+  })
+  ipcMain.on('kalki:live:screen', (_e, b64: unknown) => {
+    if (typeof b64 === 'string' && b64) sidecar.sendLiveFrame({ type: 'screen', data: b64 })
+  })
   ipcMain.on('kalki:auth:close', () => {
     if (accountState().phase === 'waiting') cancelSignIn()
     windows.auth?.close()
