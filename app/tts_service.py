@@ -25,6 +25,16 @@ try:
 except ImportError:
     edge_tts = None
 
+if getattr(sys, "frozen", False):
+    try:
+        import certifi
+        _ca = certifi.where()
+        if _ca and os.path.isfile(_ca):
+            os.environ.setdefault("SSL_CERT_FILE", _ca)
+            os.environ.setdefault("REQUESTS_CA_BUNDLE", _ca)
+    except Exception:
+        pass
+
 import config
 import locale_voices
 import persona
@@ -1047,6 +1057,21 @@ def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str
             return audio, "audio/wav", "groq"
         except Exception as e_groq_fb:
             log(f"[tts] Groq fallback failed: {e_groq_fb}")
+
+    if provider != "groq":
+        cloud_mod = _srv("cloud_ai")
+        if cloud_mod is not None and cloud_mod.configured():
+            try:
+                audio, mime, cprov = cloud_mod.speak_bytes(
+                    clean_text,
+                    voice=voice,
+                    language=language,
+                    persona=persona.current(cfg),
+                )
+                _cache_tts_put(cache_key, audio, mime, cprov)
+                return audio, mime, cprov
+            except Exception as e_cloud:
+                log(f"[tts] KALKI Cloud TTS fallback failed: {e_cloud}")
 
     return _srv("_build_local_tts", _build_local_tts)(clean_text, language, "piper")
 

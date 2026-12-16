@@ -166,7 +166,6 @@ function refreshTray(): void {
     { label: 'Sign out', click: () => signOut() },
     quit,
   ] : [
-    { label: 'Open KALKI', click: () => winMgr.showMain() },
     restore,
     { label: 'Sign in to KALKI', click: () => acct.showSignIn() },
     { type: 'separator' },
@@ -178,7 +177,7 @@ function createTray(): void {
   const icon = iconPath()
   tray = new Tray(icon ? nativeImage.createFromPath(icon) : nativeImage.createEmpty())
   tray.setToolTip('KALKI')
-  tray.on('click', () => winMgr.showMain())
+  tray.on('click', () => (accountState().phase === 'signedIn' ? winMgr.showMain() : acct.showSignIn()))
   refreshTray()
 }
 
@@ -213,10 +212,15 @@ if (!app.requestSingleInstanceLock()) {
     if (link) {
       void routeIncomingDeepLink(link)
       if (!link.startsWith(`${PROTOCOL}://install-theme`) && !link.startsWith(`${PROTOCOL}://install-pack`)) {
+        if (windows.auth?.isMinimized()) windows.auth.restore()
         windows.auth?.show()
         windows.auth?.focus()
       }
-    } else winMgr.showMain()
+    } else if (accountState().phase === 'signedIn') {
+      winMgr.showMain()
+    } else {
+      acct.showSignIn()
+    }
   })
   app.whenReady().then(boot)
 }
@@ -286,7 +290,7 @@ async function boot(): Promise<void> {
       void sidecar.request('POST', '/api/settings/save', { LISTEN_MODE: wake ? 'always' : 'push' })
       void sidecar.request('POST', wake ? '/api/listener/resume' : '/api/listener/pause', {})
       sidecar.setWakeListener(wake)
-      winMgr.syncMainHiddenState()
+      if (acct.isInApp()) winMgr.syncMainHiddenState()
     }
     if (state.phase === 'failed') recordCrash('sidecar_failed', state.detail || 'sidecar failed')
   })
@@ -332,10 +336,19 @@ async function boot(): Promise<void> {
     }
   })
   void sidecar.start()
-  acct.enterApp()
   const coldLink = deepLinkIn(process.argv)
-  void initAccount().finally(() => { if (coldLink) void routeIncomingDeepLink(coldLink) })
-  startHotkey({ down: () => winMgr.dispatchPtt(true), up: () => winMgr.dispatchPtt(false) })
+  await initAccount()
+  if (coldLink) await routeIncomingDeepLink(coldLink)
+  const st = accountState()
+  if (st.phase === 'signedIn') {
+    if (!acct.isInApp()) acct.enterApp(st.user)
+  } else {
+    acct.showSignIn()
+  }
+  startHotkey({
+    down: () => { if (acct.isInApp()) winMgr.dispatchPtt(true); else acct.showSignIn() },
+    up: () => { if (acct.isInApp()) winMgr.dispatchPtt(false) },
+  })
   overlay.applyPrefs(prefs())
   overlay.watchIdle()
   overlay.watchOverlayHits()
