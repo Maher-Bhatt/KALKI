@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { currentAccount, longDate, PLAN_NAME, planSentence } from "@/lib/account";
 import { getFounderMember } from "@/lib/billing/founders";
+import { getEmailPrefs } from "@/lib/emailPrefs";
 import { marketplaceInstallUri, marketplaceItemById } from "@/lib/marketplace";
 import { readUserMarketplaceOwnership } from "@/lib/marketplaceDb";
+import { EmailPrefsCard } from "./EmailPrefsCard";
 import { FoundersMeetCard } from "./FoundersMeetCard";
 import { PageTitle, SignInPrompt } from "./SignInPrompt";
 
@@ -18,9 +20,10 @@ export default function AccountOverviewPage() {
 async function Overview() {
   const a = await currentAccount();
   if (!a) return <SignInPrompt what="your account" />;
-  const [founder, ownership] = await Promise.all([
+  const [founder, ownership, emailPrefs] = await Promise.all([
     getFounderMember(a.userId),
     readUserMarketplaceOwnership(a.userId).catch(() => null),
+    getEmailPrefs(a.userId, a.email).catch(() => null),
   ]);
   const ownedItems = (ownership?.expandedIds ?? [])
     .map((id) => marketplaceItemById(id))
@@ -96,6 +99,8 @@ async function Overview() {
           </div>
         )}
       </section>
+
+      {emailPrefs && <EmailPrefsCard initial={emailPrefs} />}
 
       <section aria-label="Shortcuts" className="grid gap-4 py-8 sm:grid-cols-2">
         <Shortcut href="/download" title="Get the desktop app" text="KALKI runs on Windows 10 and 11. Sign in there with this account." />
