@@ -37,7 +37,7 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
     title: "Voice",
     rows: [
       { label: "Offline commands in English, Hinglish and Hindi", free: YES, pro: YES, ultra: YES },
-      { label: "Spoken replies", free: "Local Piper / Windows", pro: "Hosted English voice", ultra: "Hosted English voice" },
+      { label: "Spoken replies", free: "Hosted English & local voices", pro: "Hosted English & local voices", ultra: "Hosted English & local voices" },
     ],
   },
   {

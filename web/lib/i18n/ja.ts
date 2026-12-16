@@ -172,8 +172,8 @@ export const JA_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "インド国内 / 月",
     comparePlans: "プランを比較する",
     planLines: {
-      free: ["1日30 AIメッセージ · 15音声ターン", "Bolt、Campfire Night、15パレット"],
-      pro: ["1日250 AIメッセージ · 100音声ターン", "ペット3体、5シーン、クラウド英語音声"],
+      free: ["1日30 AIメッセージ · 15音声ターン", "クラウド英語音声、Bolt、Campfire Night、15パレット"],
+      pro: ["1日250 AIメッセージ · 100音声ターン", "ペット3体、5シーン、Vision・Live Copilot"],
       ultra: ["1日800 AIメッセージ · 350音声ターン", "全6体のペット、12シーン、15パレット"],
     },
   },
