@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { ACCOUNT_URL } from './account'
 import { prefs, updatePrefs } from './prefs'
+import { recordCommandDay } from './reviewPromptLogic'
 
 type Event =
   | { event: 'app_installed' | 'first_launch' | 'talk_key_set' | 'first_cloud_answer' | 'daily_active' | 'crash' }
@@ -44,6 +45,12 @@ export function reportDesktopActive(): void {
 }
 
 export function reportTurn(category: 'chat' | 'voice', source: unknown): void {
+  const cur = prefs()
+  const today = new Date().toISOString().slice(0, 10)
+  const nextDays = recordCommandDay(cur.activeCommandDays, today)
+  if (nextDays.length !== cur.activeCommandDays.length || nextDays[nextDays.length - 1] !== cur.activeCommandDays[cur.activeCommandDays.length - 1]) {
+    updatePrefs({ activeCommandDays: nextDays })
+  }
   reportDesktopActive()
   if (source === 'local') void reportUsage({ event: 'first_command_success', category })
   else if (source === 'ai') void reportUsage({ event: 'first_cloud_answer' })
