@@ -20,6 +20,8 @@ import "./studio.css";
 import "./edition.css";
 import "./horizon.css";
 import "./journey.css";
+import "./crossing.css";
+import { Crossing } from "./PixelJourney";
 import { PixelType } from "./PixelType";
 import { SiteHeader } from "./SiteHeader";
 
@@ -180,6 +182,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div id="main" className="flex flex-1 flex-col">
             {children}
           </div>
+          <Crossing/>
           <footer className="colophon">
             <div className="dk-width grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
               <div>

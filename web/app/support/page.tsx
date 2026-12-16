@@ -52,7 +52,7 @@ export default function SupportPage() {
                 <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-sun-soft">{t.cta}<span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span></span>
               </>
             );
-            const cls = "kl-card kl-spot kl-lift group flex flex-col rounded-2xl p-6";
+            const cls = "topic-tile kl-card kl-spot kl-lift group flex flex-col rounded-2xl p-6";
             return t.href.startsWith("/")
               ? <Link key={t.title} href={t.href} data-reveal style={stagger(i)} className={cls}>{inner}</Link>
               : <a key={t.title} href={t.href} data-reveal style={stagger(i)} className={cls}>{inner}</a>;

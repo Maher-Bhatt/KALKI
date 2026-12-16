@@ -39,7 +39,7 @@ export function PixelSky({ play, pause }: { play: string; pause: string }) {
         </svg>
       </div>
     </div>
-    <button className="px-pause" type="button" onClick={()=>setPaused(!paused)} aria-label={paused?play:pause} title={paused?play:pause}>
+    <button className="px-pause" aria-pressed={paused} type="button" onClick={()=>setPaused(!paused)} aria-label={paused?play:pause} title={paused?play:pause}>
       <svg viewBox="0 0 16 16" width="16" aria-hidden fill="currentColor"><path d={paused?"M3 1l11 7L3 15z":"M3 2h3v12H3zm7 0h3v12h-3z"}/></svg>
     </button>
   </>;
