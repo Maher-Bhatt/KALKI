@@ -145,6 +145,7 @@ export interface GuideState {
   pauseReason?: string
   approvalId?: string | null
   autoRun?: boolean
+  action?: 'click' | 'type' | 'key' | 'scroll'
   box?: number[] | null
   boxLocalDip?: { x: number; y: number; width: number; height: number } | null
   anchorLocalDip?: { x: number; y: number; side: 'right' | 'left' | 'bottom' | 'top' } | null

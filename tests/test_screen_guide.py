@@ -243,6 +243,56 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
         self.assertTrue(d_start.call_args.kwargs.get("auto_run"))
         self.assertIn("Discord", msg)
 
+    def test_vlm_off_target_box_snaps_to_matching_uia_control_and_ocr(self):
+        from PIL import Image
+        import uia_map
+        import ocr_native
+
+        fake_img = Image.new("RGB", (1920, 1080), "#1e1f22")
+        add_btn = uia_map.UIAControl(
+            id="add1",
+            role="button",
+            name="Add a Server",
+            box=[782, 10, 818, 34],
+            x=22,
+            y=800,
+            rect_px=(20, 845, 65, 883),
+        )
+        with mock.patch.object(vision.config, "ACCOUNT_PLAN", "pro", create=True), \
+                mock.patch.object(uia_map.uia_worker, "snapshot", return_value=[add_btn]), \
+                mock.patch.object(vision, "take_screenshot", return_value=fake_img), \
+                mock.patch.object(ocr_native, "recognize_image", return_value=("", [])), \
+                mock.patch.object(
+                    vision,
+                    "ask_vision",
+                    return_value='{"status":"found","action":"click","instruction":"Click Add Server.","target_label":"Add Server","box":[150,80,185,110]}',
+                ):
+            res = vision.find_ui_element_on_screen("Hey, make a new Discord server called Games")
+        self.assertEqual(res["source"], "uia+vision")
+        self.assertEqual(res["box"], [782, 10, 818, 34])
+
+        with mock.patch.object(vision.config, "ACCOUNT_PLAN", "pro", create=True), \
+                mock.patch.object(uia_map.uia_worker, "snapshot", return_value=[]), \
+                mock.patch.object(vision, "take_screenshot", return_value=fake_img), \
+                mock.patch.object(ocr_native, "recognize_image", return_value=("Create My Own", [ocr_native.OcrWord("Create", 800, 400, 70, 20), ocr_native.OcrWord("My", 878, 400, 28, 20), ocr_native.OcrWord("Own", 914, 400, 42, 20)])), \
+                mock.patch.object(
+                    vision,
+                    "ask_vision",
+                    return_value='{"status":"found","action":"click","instruction":"Click Create My Own.","target_label":"Create My Own","box":[100,100,150,200]}',
+                ):
+            ocr_res = vision.find_ui_element_on_screen("Make a new Discord server", step_history=[{"target_label": "Add a Server"}])
+        self.assertEqual(ocr_res["source"], "ocr+vision")
+        self.assertGreater(ocr_res["box"][0], 350)
+        self.assertGreater(ocr_res["box"][1], 400)
+
+    def test_guide_on_screen_tool_enables_auto_run_for_paid_plans(self):
+        import tool_dispatch
+        with mock.patch.object(vision.config, "ACCOUNT_PLAN", "ultra", create=True), \
+                mock.patch.object(screen_guide.guide, "start", return_value={"status": "pointing", "stepIndex": 1, "targetLabel": "Add a Server", "instruction": "Click Add a Server."}) as st:
+            reply = tool_dispatch.execute_tool_call("guide_on_screen", {"goal": "Make a Discord server"})
+        self.assertTrue(st.call_args.kwargs.get("auto_run"))
+        self.assertIn("Auto-Run", reply)
+
 
 if __name__ == "__main__":
     unittest.main()

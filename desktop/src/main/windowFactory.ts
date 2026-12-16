@@ -436,6 +436,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     win.setIgnoreMouseEvents(true)
+    try { win.setContentProtection(true) } catch { /* unsupported on some virtual displays */ }
     lockDown(win)
     win.on('closed', () => { delete windows.pointer })
     loadRenderer(win, 'pointer')

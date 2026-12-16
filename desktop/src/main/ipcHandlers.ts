@@ -512,12 +512,17 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:bugs:submit', (_e, payload: unknown) => submitBugReport(payload, sidecar.state.phase))
   ipcMain.handle('kalki:bugs:captureScreen', () => captureBugScreenshot())
   ipcMain.handle('kalki:guide:getState', () => ctx.getLatestGuideState())
-  ipcMain.handle('kalki:guide:start', (_e, goal: unknown) => {
+  ipcMain.handle('kalki:guide:start', (_e, goal: unknown, opts?: unknown) => {
     if (!['pro', 'ultra'].includes(currentPlan())) {
       return { ok: false, status: 403, error: 'Vision requires Pro or Ultra.' }
     }
+    const o = opts && typeof opts === 'object' ? (opts as { autoRun?: unknown }) : {}
     const { physicalBounds } = resolveTargetDisplay()
-    return sidecar.request('POST', '/api/guide/start', { goal: String(goal ?? ''), displayBounds: physicalBounds })
+    return sidecar.request('POST', '/api/guide/start', {
+      goal: String(goal ?? ''),
+      displayBounds: physicalBounds,
+      autoRun: typeof o.autoRun === 'boolean' ? o.autoRun : true,
+    })
   })
   ipcMain.handle('kalki:guide:next', () => {
     const { physicalBounds } = resolveTargetDisplay()

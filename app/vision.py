@@ -59,12 +59,15 @@ SYSTEM_VISION = (
 )
 
 SYSTEM_UI_GUIDE = (
-    "You are KALKI's autonomous visual desktop agent. Analyze the screenshot + [UIA_HINTS] and decide the SINGLE NEXT step toward the user's goal. Respond ONLY with a valid JSON object:\n"
+    "You are KALKI's autonomous visual desktop agent. Analyze the screenshot (with its yellow 0..1000 coordinate grid "
+    "and orange [#id] UIA markers) + [UIA_CONTROLS] and decide the SINGLE NEXT step toward the user's goal. "
+    "Respond ONLY with a valid JSON object:\n"
     "{\n"
     '  "status": "found" | "done" | "uncertain",\n'
     '  "action": "click" | "type" | "key" | "scroll",\n'
+    '  "uia_id": integer | null,\n'
     '  "instruction": "Short natural spoken description of this step (1 crisp sentence).",\n'
-    '  "target_label": "Short control or field name (2-5 words)",\n'
+    '  "target_label": "Exact visible control or field name",\n'
     '  "box": [ymin, xmin, ymax, xmax] | null,\n'
     '  "text": "Exact string to type when action is type",\n'
     '  "press_enter": true | false,\n'
@@ -72,8 +75,10 @@ SYSTEM_UI_GUIDE = (
     '  "direction": "down" | "up"\n'
     "}\n"
     "Rules:\n"
-    "- box MUST be integers 0..1000 normalized to this image (ymin < ymax, xmin < xmax).\n"
-    "- For clicking buttons/tabs/links/items: action='click' with accurate box.\n"
+    "- Prefer matching an annotated [#id] control in [UIA_CONTROLS] by setting uia_id and copying its exact box.\n"
+    "- Otherwise read box carefully from the yellow 0..1000 grid lines (top/left rulers show 200, 400, 600, 800; "
+    "box MUST be integers 0..1000 normalized to this image, ymin < ymax, xmin < xmax).\n"
+    "- Never guess a top channel/header if the control (like Discord's '+' Add a Server icon) is at the bottom-left server rail.\n"
     "- For filling search bars or text inputs: action='type' with input box (so KALKI focuses it first), exact 'text', and 'press_enter' true if submitting search.\n"
     "- For shortcuts (e.g. ctrl+k, enter, escape): action='key' with lowercase key list.\n"
     "- For revealing hidden playlist/list items: action='scroll' with direction 'down' or 'up'.\n"
@@ -347,8 +352,10 @@ def _parse_guide_json(raw: str) -> Optional[Dict[str, Any]]:
     raw_keys = parsed.get("keys")
     keys_val = [str(k).strip().lower() for k in raw_keys[:4] if str(k).strip()] if isinstance(raw_keys, list) else []
     direction_val = "up" if str(parsed.get("direction") or "").lower().strip() == "up" else "down"
+    raw_uid = parsed.get("uia_id")
+    uia_id = int(raw_uid) if isinstance(raw_uid, (int, float)) and not isinstance(raw_uid, bool) and int(raw_uid) >= 0 else None
     box = _clamp_box(parsed.get("box")) if status == "found" and parsed.get("box") is not None else None
-    if status == "found" and action == "click" and box is None:
+    if status == "found" and action == "click" and box is None and uia_id is None:
         status = "uncertain"
     if status == "found" and action == "type" and not text_val:
         status = "uncertain"
@@ -361,6 +368,8 @@ def _parse_guide_json(raw: str) -> Optional[Dict[str, Any]]:
         "target_label": target_label,
         "box": box,
     }
+    if uia_id is not None:
+        out["uia_id"] = uia_id
     if text_val:
         out["text"] = text_val
         out["press_enter"] = press_enter
@@ -385,17 +394,80 @@ def _extract_target_phrase(goal: str) -> str:
     return ""
 
 
+def _default_display_bounds() -> Dict[str, Any]:
+    if os.name == "nt":
+        try:
+            import ctypes
+            u32 = ctypes.windll.user32
+            w = int(u32.GetSystemMetrics(0) or 0)
+            h = int(u32.GetSystemMetrics(1) or 0)
+            if w > 0 and h > 0:
+                return {"x": 0, "y": 0, "width": w, "height": h}
+        except Exception:
+            pass
+    return {"x": 0, "y": 0, "width": 1920, "height": 1080}
+
+
+def _prioritize_controls(controls: List[Any], limit: int = 42) -> List[Any]:
+    priority = {"button": 0, "textbox": 1, "tab": 2, "menuitem": 3, "switch": 4, "checkbox": 5, "radio": 6, "link": 7, "slider": 8}
+    usable = [c for c in controls if getattr(c, "enabled", True) and getattr(c, "name", "") and len(getattr(c, "box", [])) == 4]
+    ordered = sorted(usable, key=lambda c: (priority.get(getattr(c, "role", ""), 20), len(getattr(c, "name", ""))))
+    return ordered[:limit]
+
+
+def _annotate_vlm_screenshot(img: "Image.Image", indexed_controls: List[Any]) -> "Image.Image":
+    """Return a copy annotated with a 0..1000 coordinate grid and orange [#id] UIA tags."""
+    if not HAS_PIL or not isinstance(img, Image.Image):
+        return img
+    try:
+        from PIL import ImageDraw
+        canvas = img.convert("RGB").copy()
+        draw = ImageDraw.Draw(canvas)
+        w, h = canvas.size
+        grid_color = (240, 200, 80)
+        for tick in range(200, 1000, 200):
+            gx = int(round((tick / 1000.0) * w))
+            gy = int(round((tick / 1000.0) * h))
+            draw.line([(gx, 0), (gx, h)], fill=grid_color, width=1)
+            draw.line([(0, gy), (w, gy)], fill=grid_color, width=1)
+            draw.rectangle([max(0, gx - 16), 2, min(w - 1, gx + 18), 16], fill=(20, 18, 14))
+            draw.text((max(2, gx - 13), 3), str(tick), fill=(255, 225, 110))
+            draw.rectangle([2, max(0, gy - 8), 32, min(h - 1, gy + 8)], fill=(20, 18, 14))
+            draw.text((4, max(2, gy - 6)), str(tick), fill=(255, 225, 110))
+
+        for idx, ctrl in enumerate(indexed_controls):
+            ymin, xmin, ymax, xmax = ctrl.box
+            # Skip huge container boxes that cover large screen regions
+            if (ymax - ymin) > 350 and (xmax - xmin) > 350:
+                continue
+            bx = int(round((xmin / 1000.0) * w))
+            by = int(round((ymin / 1000.0) * h))
+            bx2 = int(round((xmax / 1000.0) * w))
+            by2 = int(round((ymax / 1000.0) * h))
+            draw.rectangle([bx, by, bx2, by2], outline=(255, 150, 40), width=1)
+            tag = f"#{idx}"
+            tw = 8 + len(tag) * 6
+            ty = max(0, by - 13) if by >= 14 else min(h - 14, by2 + 1)
+            tx = max(0, min(w - tw - 2, bx))
+            draw.rectangle([tx, ty, tx + tw, ty + 13], fill=(235, 120, 20))
+            draw.text((tx + 2, ty + 1), tag, fill=(15, 12, 10))
+        return canvas
+    except Exception:
+        return img
+
+
 def find_ui_element_on_screen(
     goal: str,
     step_history: Optional[List[Dict[str, Any]]] = None,
     display_bounds: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Resolve UI targets via: (1) local UIA tree, (2) local Windows OCR, (3) VLM with UIA hints."""
+    """Resolve UI targets via: (1) local UIA tree, (2) local Windows OCR, (3) grid+SoM VLM with UIA/OCR snap."""
     if not vision_allowed():
         return {"ok": False, "status": "error", "instruction": PLAN_NOTICE, "box": None}
-    bounds = dict(display_bounds) if isinstance(display_bounds, dict) else {"x": 0, "y": 0, "width": 1920, "height": 1080}
+    bounds = dict(display_bounds) if isinstance(display_bounds, dict) else _default_display_bounds()
     target_phrase = _extract_target_phrase(goal)
     controls = []
+    indexed_controls = []
     hints: List[List[Any]] = []
     t_uia0 = time.perf_counter() if hasattr(os, "name") else 0.0
     try:
@@ -403,6 +475,7 @@ def find_ui_element_on_screen(
         controls = uia_map.uia_worker.snapshot(bounds)
         if controls:
             hints = uia_map.build_hints(controls)
+            indexed_controls = _prioritize_controls(controls, limit=40)
             if target_phrase and not step_history:
                 hit = uia_map.find_label_match(controls, target_phrase)
                 if hit:
@@ -418,6 +491,7 @@ def find_ui_element_on_screen(
                     }
     except Exception:
         controls = []
+        indexed_controls = []
         hints = []
 
     img = take_screenshot(display_bounds=display_bounds)
@@ -430,21 +504,22 @@ def find_ui_element_on_screen(
             "box": None,
         }
 
-    # Tier 2: zero-install local Windows OCR fuzzy match for explicit single-step labels.
-    if target_phrase and not step_history:
-        try:
-            import ocr_native
-            from calculator_vision import keypad_box
+    ocr_words: List[Any] = []
+    try:
+        import ocr_native
+        from calculator_vision import keypad_box
 
-            _, words = ocr_native.recognize_image(img)
-            key_box = keypad_box(img, words, target_phrase)
+        _, ocr_words = ocr_native.recognize_image(img)
+        # Tier 2: zero-install local Windows OCR fuzzy match for explicit single-step labels.
+        if target_phrase and not step_history:
+            key_box = keypad_box(img, ocr_words, target_phrase)
             if key_box:
                 return {
                     "ok": True, "status": "found", "source": "calculator",
                     "instruction": f"Press {target_phrase} in Calculator.",
                     "target_label": target_phrase, "box": key_box,
                 }
-            ocr_hit = ocr_native.match_ocr_words(words, target_phrase, *img.size)
+            ocr_hit = ocr_native.match_ocr_words(ocr_words, target_phrase, *img.size)
             if ocr_hit and ocr_hit.get("box"):
                 return {
                     "ok": True,
@@ -454,13 +529,14 @@ def find_ui_element_on_screen(
                     "target_label": str(ocr_hit["text"])[:80],
                     "box": list(ocr_hit["box"]),
                 }
-        except Exception:
-            pass
+    except Exception:
+        ocr_words = []
 
-    if img.mode not in ("RGB", "L"):
-        img = img.convert("RGB")
+    vlm_img = _annotate_vlm_screenshot(img, indexed_controls)
+    if vlm_img.mode not in ("RGB", "L"):
+        vlm_img = vlm_img.convert("RGB")
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=82, optimize=True)
+    vlm_img.save(buf, format="JPEG", quality=84, optimize=True)
     img_b64 = base64.b64encode(buf.getvalue()).decode()
 
     history_lines = []
@@ -469,13 +545,17 @@ def find_ui_element_on_screen(
         if lbl:
             history_lines.append(f"{idx}. {lbl}")
     history_block = "\nCompleted steps so far:\n" + "\n".join(history_lines[-6:]) if history_lines else ""
-    hints_block = (
-        "\nDetected UI controls [role, label, x, y] in 0..1000 coordinates:\n"
-        + json.dumps(hints[:36], ensure_ascii=False)
-        if hints
-        else ""
-    )
-    prompt = f"User goal: {goal.strip()}{history_block}{hints_block}\nLocate the next UI control to click."
+    if indexed_controls:
+        som_lines = [[i, c.role, c.name, list(c.box)] for i, c in enumerate(indexed_controls)]
+        hints_block = (
+            "\nAnnotated UIA controls [#id, role, label, box=[ymin,xmin,ymax,xmax]]:\n"
+            + json.dumps(som_lines, ensure_ascii=False)
+        )
+    elif hints:
+        hints_block = "\nDetected UI controls [role, label, x, y] in 0..1000 coordinates:\n" + json.dumps(hints[:36], ensure_ascii=False)
+    else:
+        hints_block = ""
+    prompt = f"User goal: {goal.strip()}{history_block}{hints_block}\nLocate the SINGLE NEXT control or action."
 
     raw = ask_vision(prompt, img_b64, json_mode=True, system=SYSTEM_UI_GUIDE, max_tokens=500)
     if not raw:
@@ -497,7 +577,46 @@ def find_ui_element_on_screen(
             "box": None,
         }
 
-    return {"ok": True, "source": "vision", **parsed}
+    out: Dict[str, Any] = {"ok": True, "source": "vision", **parsed}
+    uid = parsed.pop("uia_id", None)
+    if out.get("status") == "found" and out.get("action") in ("click", "type"):
+        # Ground VLM output back to exact UIA or OCR pixel geometry whenever possible.
+        matched_ctrl = None
+        if uid is not None and 0 <= uid < len(indexed_controls):
+            cand = indexed_controls[uid]
+            # Verify the label isn't completely unrelated before snapping
+            if not out.get("target_label") or cand.name.lower() in out["target_label"].lower() or out["target_label"].lower() in cand.name.lower():
+                matched_ctrl = cand
+        if matched_ctrl is None and controls and out.get("target_label"):
+            try:
+                import uia_map
+                matched_ctrl = uia_map.find_label_match(controls, out["target_label"])
+            except Exception:
+                matched_ctrl = None
+        if matched_ctrl is not None:
+            out["box"] = list(matched_ctrl.box)
+            out["uia_target"] = matched_ctrl.target_ref()
+            out["source"] = "uia+vision"
+            return out
+
+        if ocr_words and out.get("action") == "click" and out.get("target_label"):
+            try:
+                import ocr_native
+                ocr_hit = ocr_native.match_ocr_words(ocr_words, out["target_label"], *img.size)
+                if ocr_hit and ocr_hit.get("box"):
+                    oy1, ox1, oy2, ox2 = ocr_hit["box"]
+                    if (oy2 - oy1) < 24:
+                        oy1 = max(0, oy1 - 6)
+                        oy2 = min(1000, oy2 + 6)
+                    if (ox2 - ox1) < 40:
+                        ox1 = max(0, ox1 - 8)
+                        ox2 = min(1000, ox2 + 8)
+                    out["box"] = [oy1, ox1, oy2, ox2]
+                    out["source"] = "ocr+vision"
+            except Exception:
+                pass
+
+    return out
 
 
 def analyze_user_image(img_b64: str, question: str = "", mime_type: str = "image/jpeg") -> Dict[str, str]:
