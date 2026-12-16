@@ -363,6 +363,11 @@ class ScreenGuideManager:
             return {"ok": False, "error": "goal required"}
 
         self._focus_target_app_for_goal(clean_goal)
+        if isinstance(display_bounds, dict):
+            resolved_bounds: Optional[Dict[str, Any]] = dict(display_bounds)
+        else:
+            pw, ph = self._guard.ops.primary_screen_size()
+            resolved_bounds = {"x": 0, "y": 0, "width": pw, "height": ph} if (pw > 0 and ph > 0) else None
         sid = uuid.uuid4().hex[:12]
         with self._lock:
             # Cancel any pending click from a prior goal before starting the new session.
@@ -382,7 +387,7 @@ class ScreenGuideManager:
             self._located_hwnd = None
             self._located_patch = None
             self._uia_target = None
-            self._display_bounds = dict(display_bounds) if isinstance(display_bounds, dict) else None
+            self._display_bounds = resolved_bounds
             self._history = []
             self._locate_fn = locate_fn
             self._auto_run = bool(auto_run)

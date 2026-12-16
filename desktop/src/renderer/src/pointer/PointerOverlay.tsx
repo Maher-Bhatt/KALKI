@@ -289,12 +289,26 @@ export function PointerOverlay() {
         <div className="pointer-card" style={cardStyle}>
           <div className="pointer-card-head">
             <span className="pointer-badge">
-              {guide.status === 'locating' ? 'Scanning…' : `Step ${guide.stepIndex ?? 1}`}
+              {guide.status === 'locating'
+                ? 'Scanning…'
+                : guide.status === 'paused'
+                  ? 'Paused'
+                  : guide.autoRun
+                    ? `Auto · Step ${guide.stepIndex ?? 1}`
+                    : `Step ${guide.stepIndex ?? 1}`}
             </span>
             {guide.targetLabel && <span className="pointer-target">{guide.targetLabel}</span>}
           </div>
           <p className="pointer-text">{guide.instruction}</p>
-          <span className="pointer-hint">Click the highlighted control to continue</span>
+          <span className="pointer-hint">
+            {guide.status === 'paused'
+              ? (guide.pauseReason || 'Paused — confirm in Notch to continue')
+              : guide.autoRun
+                ? (guide.action === 'type'
+                    ? 'Auto-typing soon — move mouse or say Stop to pause'
+                    : 'Auto-running — move mouse or say Stop to pause')
+                : 'Click the highlighted control to continue'}
+          </span>
         </div>
       )}
     </div>

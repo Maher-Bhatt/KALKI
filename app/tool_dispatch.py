@@ -247,11 +247,14 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
             return orchestrator.inspect_screen_context(args.get("question", ""), ask_ai_fn=_srv("ask_ai"))
         elif tool_name == "guide_on_screen":
             import screen_guide
-            snap = screen_guide.guide.start(args.get("goal", ""), blocking=True)
+            import vision
+            can_auto = bool(vision.vision_allowed())
+            snap = screen_guide.guide.start(args.get("goal", ""), blocking=True, auto_run=can_auto)
             if snap.get("status") == "pointing":
                 lbl = snap.get("targetLabel")
                 step_txt = snap.get("instruction") or "Follow the highlight on your screen."
-                return f"Screen Guide active (Step {snap.get('stepIndex', 1)} — highlighting {lbl or 'target'}): {step_txt}"
+                mode = "Auto-Run active — say Stop or move your mouse anytime to pause. " if can_auto else ""
+                return f"Screen Guide active ({mode}Step {snap.get('stepIndex', 1)} — highlighting {lbl or 'target'}): {step_txt}"
             return str(snap.get("instruction") or snap.get("error") or "Unable to start screen guide.")
         elif tool_name == "screen_numbers":
             import uia_map

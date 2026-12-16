@@ -20,12 +20,12 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 import control_guard
 import events
 
-MAX_CONTROLS = 128
-MAX_HINTS = 48
+MAX_CONTROLS = 240
+MAX_HINTS = 80
 MAX_SHOW_NUMBERS = 48
 NUMBERS_TTL_SEC = 20.0
-DEFAULT_WALK_BUDGET_MS = 220.0
-MAX_WALK_NODES = 512
+DEFAULT_WALK_BUDGET_MS = 450.0
+MAX_WALK_NODES = 1600
 MAX_WALK_DEPTH = 32
 
 # Targeted secret scrubbing: blocks tokens, emails, OTPs, and card numbers without
@@ -209,11 +209,12 @@ def find_label_match(controls: Sequence[UIAControl], query: str) -> Optional[UIA
 
 
 def build_hints(controls: Sequence[UIAControl], limit: int = MAX_HINTS) -> List[List[Any]]:
-    """Compact `[role, name, x, y]` tuples to ground VLM vision calls."""
+    """Compact `[id, role, name, x, y]` tuples to ground VLM vision calls, prioritizing action controls."""
+    priority = {"button": 0, "textbox": 1, "tab": 2, "menuitem": 3, "switch": 4, "checkbox": 5, "radio": 6, "link": 7, "slider": 8}
+    enabled_named = [c for c in controls if c.enabled and c.name]
+    ordered = sorted(enabled_named, key=lambda c: (priority.get(c.role, 20), len(c.name)))
     out: List[List[Any]] = []
-    for ctrl in controls:
-        if not ctrl.enabled or not ctrl.name:
-            continue
+    for ctrl in ordered:
         out.append([ctrl.role, ctrl.name, ctrl.x, ctrl.y])
         if len(out) >= limit:
             break
