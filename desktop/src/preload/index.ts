@@ -167,6 +167,19 @@ const kalki = {
     clickNumber: (n: number) => ipcRenderer.invoke('kalki:guide:clickNumber', n),
     onNumbers: (fn: Listener<unknown>) => subscribe('numbers:state', fn),
   },
+  live: {
+    getState: () => ipcRenderer.invoke('kalki:live:getState'),
+    start: (opts?: { modality?: 'AUDIO' | 'TEXT'; screen?: boolean; mic?: boolean }) =>
+      ipcRenderer.invoke('kalki:live:start', opts),
+    stop: () => ipcRenderer.invoke('kalki:live:stop'),
+    bargeIn: () => ipcRenderer.invoke('kalki:live:bargeIn'),
+    sendText: (text: string) => ipcRenderer.invoke('kalki:live:text', text),
+    sendAudio: (b64: string) => ipcRenderer.send('kalki:live:audio', b64),
+    sendScreen: (b64: string) => ipcRenderer.send('kalki:live:screen', b64),
+    onState: (fn: Listener<unknown>) => subscribe('live:state', fn),
+    onAudio: (fn: Listener<{ type: string; data?: string; generation?: number }>) => subscribe('live:audio', fn),
+    onClear: (fn: Listener<{ type: string; generation?: number }>) => subscribe('live:clear', fn),
+  },
   themes: {
     list: () => ipcRenderer.invoke('kalki:themes:list'),
     installFromSite: (id: string) => ipcRenderer.invoke('kalki:themes:installFromSite', id),

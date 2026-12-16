@@ -102,6 +102,10 @@ export function groqConfigured(): boolean {
   return Boolean(providerKey("groq"));
 }
 
+export function geminiApiKeys(): string[] {
+  return providerKeys("gemini");
+}
+
 export function cloudAiConfigured(): boolean {
   return (
     groqConfigured() ||

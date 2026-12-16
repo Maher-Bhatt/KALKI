@@ -311,6 +311,9 @@ async function boot(): Promise<void> {
       }
     } else if (ev.type === 'guide' && ev.data && typeof ev.data === 'object') {
       overlay.handleGuideEvent(ev.data as Record<string, unknown>)
+    } else if (ev.type === 'live' && ev.data && typeof ev.data === 'object') {
+      winMgr.broadcast('live:state', ev.data)
+      if ((ev.data as { active?: boolean }).active === false) sidecar.disconnectLiveStream()
     } else if (ev.type === 'numbers' && ev.data && typeof ev.data === 'object') {
       overlay.handleNumbersEvent(ev.data as Record<string, unknown>)
     } else if (ev.type === 'guide_clicking' && ev.data && typeof ev.data === 'object') {
@@ -370,6 +373,7 @@ app.on('before-quit', () => {
   for (const controller of voiceTurns.values()) controller.abort()
   stopSync()
   stopHotkey()
+  sidecar.disconnectLiveStream()
   sidecar.stop()
 })
 

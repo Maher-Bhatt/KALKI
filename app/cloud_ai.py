@@ -432,6 +432,25 @@ def usage() -> Dict[str, Any]:
         return {"ok": False, "configured": True, "error": str(exc)}
 
 
+def fetch_live_token() -> Dict[str, Any]:
+    """Mint a short-lived single-use Gemini Live ephemeral token from KALKI Cloud."""
+    url, token = _session()
+    if not url or not token:
+        return {"ok": False, "code": "CLOUD_SIGN_IN_REQUIRED", "error": "Sign in to start hosted Live Copilot."}
+    req = urllib.request.Request(f"{url}/api/desktop/ai/live-token", data=b"{}", headers=_headers(token), method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, dict) and data.get("ok") and data.get("token"):
+                return data
+            return {"ok": False, "error": "Hosted Live token response was invalid."}
+    except urllib.error.HTTPError as exc:
+        err = _parse_http_error(exc)
+        return {"ok": False, "error": str(err)}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def session_route(body: Dict[str, Any]) -> Result:
     url = str(body.get("url") or "").strip()
     token = str(body.get("token") or "").strip()

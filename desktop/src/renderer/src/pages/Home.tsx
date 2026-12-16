@@ -8,11 +8,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AudioLines, Bug, CalendarDays, ChevronRight, Code2, Cpu, FileText,
-  Maximize2, MessageSquare, Mic, MicOff, MoreVertical, Music2, Pause, Play,
-  RotateCw, Search, Settings, SkipBack, SkipForward, Square, SquarePen,
+  Maximize2, MessageSquare, Mic, MicOff, Monitor, MoreVertical, Music2, Pause, Play,
+  Radio, RotateCw, Search, Settings, SkipBack, SkipForward, Square, SquarePen,
   Target, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
-import { IDLE_VOICE, kalki, type BugDashboardData, type Prefs, type VoiceState } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, type BugDashboardData, type LiveCopilotState, type Prefs, type VoiceState } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { computeFocusRemainingSec, useStore, type ThreadSummary } from '@/state/store'
 import { voicePhase, phaseLine } from '@/lib/voicePhase'
@@ -431,6 +431,9 @@ export function Home({
   const dismissFocusNudge = useStore((s) => s.dismissFocusNudge)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
+  const [liveCopilot, setLiveCopilot] = useState<LiveCopilotState | null>(null)
+  const [liveBusy, setLiveBusy] = useState(false)
+  const [liveErr, setLiveErr] = useState('')
   const [voiceDrawer, setVoiceDrawer] = useState(false)
   const [outputs, setOutputs] = useState<Array<{ deviceId: string; label: string }>>([])
   const [threadSearch, setThreadSearch] = useState('')
@@ -447,6 +450,13 @@ export function Home({
     kalki().prefs.get().then(setPrefs)
     const offPrefs = kalki().prefs.onChange(setPrefs)
     const offVoice = kalki().voice.onState(setVoice)
+    const offLive = kalki().live?.onState((st) => {
+      setLiveCopilot(st)
+      if (st?.lastError) setLiveErr(st.lastError)
+    }) ?? (() => {})
+    void kalki().live?.getState().then((r) => {
+      if (r?.ok && r.data) setLiveCopilot(r.data)
+    }).catch(() => undefined)
     void navigator.mediaDevices?.enumerateDevices?.().then((devs) => {
       setOutputs(
         devs
@@ -454,7 +464,7 @@ export function Home({
           .map((d, idx) => ({ deviceId: d.deviceId, label: d.label || `Speaker ${idx + 1}` })),
       )
     }).catch(() => undefined)
-    return () => { offPrefs(); offVoice() }
+    return () => { offPrefs(); offVoice(); offLive() }
   }, [])
 
   useEffect(() => {
@@ -479,6 +489,31 @@ export function Home({
     play('tick')
     const micMuted = Boolean(status?.listenerPaused || status?.listenerMicMuted)
     void kalki().post(micMuted ? '/api/listener/resume' : '/api/listener/pause', {})
+  }
+
+  const toggleLiveCopilot = async (wantScreen = Boolean(liveCopilot?.streamingScreen)) => {
+    if (liveBusy || !kalki().live) return
+    play('tick')
+    setLiveErr('')
+    setLiveBusy(true)
+    try {
+      if (liveCopilot?.active && wantScreen === Boolean(liveCopilot?.streamingScreen)) {
+        const res = await kalki().live!.stop()
+        if (res.data) setLiveCopilot(res.data)
+      } else {
+        const res = await kalki().live!.start({
+          modality: prefs?.speechMuted ? 'TEXT' : 'AUDIO',
+          screen: wantScreen,
+          mic: true,
+        })
+        if (res.data) setLiveCopilot(res.data)
+        if (!res.ok) setLiveErr(res.data?.lastError || res.error || 'Could not start Live Copilot.')
+      }
+    } catch {
+      setLiveErr('Live Copilot is unavailable right now.')
+    } finally {
+      setLiveBusy(false)
+    }
   }
 
   const lastAssistantReply = useMemo(() => {
@@ -603,15 +638,45 @@ export function Home({
           </button>
 
           {!inChat && (
-            <button
-              type="button"
-              onClick={() => { play('tick'); setVoiceDrawer((v) => !v) }}
-              className={`kl-btn-press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] ${
-                showVoiceStage ? 'border border-fil/45 bg-fil/15 text-fil' : 'surface-pill text-t2 hover:text-text'
-              }`}
-            >
-              <AudioLines size={13} aria-hidden="true" /> Voice console
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={!ready || liveBusy}
+                onClick={() => void toggleLiveCopilot(false)}
+                title={liveCopilot?.active ? 'Stop Live Copilot (voice/screen)' : 'Start opt-in Live Copilot (Pro/Ultra or own Gemini key)'}
+                className={`kl-btn-press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] ${
+                  liveCopilot?.active
+                    ? 'border border-sage/50 bg-sage/15 text-sage'
+                    : 'surface-pill text-t2 hover:text-text'
+                }`}
+              >
+                <Radio size={13} className={liveCopilot?.active ? 'animate-pulse' : ''} aria-hidden="true" />
+                {liveCopilot?.active ? `Live · ${liveCopilot.phase}` : 'Live Copilot'}
+              </button>
+              {liveCopilot?.active && (
+                <button
+                  type="button"
+                  disabled={liveBusy}
+                  onClick={() => void toggleLiveCopilot(!liveCopilot.streamingScreen)}
+                  title={liveCopilot.streamingScreen ? 'Stop screen sharing with Live Copilot' : 'Share screen with Live Copilot'}
+                  className={`kl-btn-press inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11.5px] ${
+                    liveCopilot.streamingScreen ? 'bg-fil/15 text-fil' : 'surface-pill text-t2 hover:text-text'
+                  }`}
+                >
+                  <Monitor size={12} aria-hidden="true" />
+                  {liveCopilot.streamingScreen ? 'Screen on' : 'Share screen'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => { play('tick'); setVoiceDrawer((v) => !v) }}
+                className={`kl-btn-press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] ${
+                  showVoiceStage ? 'border border-fil/45 bg-fil/15 text-fil' : 'surface-pill text-t2 hover:text-text'
+                }`}
+              >
+                <AudioLines size={13} aria-hidden="true" /> Voice console
+              </button>
+            </>
           )}
 
           <button
@@ -635,6 +700,14 @@ export function Home({
       </div>
 
       <ServiceProblem />
+      {liveErr && (
+        <div className="mx-6 mt-2 flex items-center justify-between gap-2 rounded-xl border border-warn/35 bg-warn/10 px-3.5 py-2 text-[12px] text-warn sm:mx-8">
+          <span>{liveErr}</span>
+          <button type="button" onClick={() => setLiveErr('')} className="text-t2 hover:text-text" aria-label="Dismiss Live Copilot notice">
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {!inChat ? (
         <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-8 pt-4 sm:px-8">
