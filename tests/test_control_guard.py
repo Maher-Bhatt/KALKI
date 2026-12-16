@@ -2,15 +2,16 @@
 
 import os
 import sys
-import threading
-import time
-import unittest
-from pathlib import Path
-from unittest import mock
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TESTS_DIR)
 import _isolation  # noqa: E402,F401  isolated sandbox profile before importing app modules
+
+import threading  # noqa: E402
+import time  # noqa: E402
+import unittest  # noqa: E402
+from pathlib import Path  # noqa: E402
+from unittest import mock  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "app"))

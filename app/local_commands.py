@@ -227,7 +227,40 @@ def _handle_local_core(text):
 
     result = _brightness_command(t)
     if result is not None:
+        import quick_actions
+        quick_actions.followups.record("brightness", "up" if any(w in t for w in ("up", "higher", "more", "increase", "raise", "boost", "brighter")) else "down")
         return result
+
+    import quick_actions
+
+    def _step_volume(delta: int):
+        cur = _srv("get_volume")()
+        if cur is None:
+            return False, "I couldn't read the volume on this PC."
+        lvl = max(0, min(100, int(cur) + int(delta)))
+        before = _srv("_volume_snapshot")()
+        if _srv("get_mute")() and delta > 0:
+            _srv("set_mute")(False)
+        if _srv("set_volume")(lvl):
+            _srv("_offer_volume_undo")(before, f"Turned the volume {'up' if delta > 0 else 'down'} to {lvl}%", "voice")
+            return True, f"Volume {'up' if delta > 0 else 'down'} to {lvl} percent{_srv('_owner_addr')()}."
+        return False, "Couldn't adjust volume."
+
+    def _step_brightness(delta: int):
+        before = _srv("get_brightness")()
+        if before is None:
+            return False, "I can't read this display's brightness."
+        lvl = max(0, min(100, int(before) + int(delta)))
+        ok, msg = _srv("set_brightness")(lvl)
+        if ok:
+            _srv("_offer_brightness_undo")(before, f"Set the brightness to {lvl}%")
+        return ok, msg
+
+    quick_res = quick_actions.handle_screen_and_followup_command(
+        t, raw, volume_step_fn=_step_volume, brightness_step_fn=_step_brightness
+    )
+    if quick_res is not None:
+        return quick_res
 
     # ════════════════════════════════════════════════════
     # SMALL TALK & PERSONALITY (instant, no API call)
@@ -292,7 +325,7 @@ def _handle_local_core(text):
                  or _re_local.search(
                      r"^(scan|analyz|analys|inspect|audit|play|open|launch|quit|exit|kill|mute|unmute|remind|"
                      r"download|decode|encode|hash|crack|watch|search|send|add|"
-                     r"show|set|take|lookup|find|check|what|when|where|who|how|turn|enable)\b",
+                     r"show|hide|click|scroll|more|again|close|reopen|refresh|redo|save|set|take|lookup|find|check|what|when|where|who|how|turn|enable)\b",
                      t))
     mode_matched = None if _explicit else _srv("workflows").find_mode(t)
     if mode_matched:
@@ -835,6 +868,8 @@ def _handle_local_core(text):
         if _srv("get_mute")() and step > 0:
             _srv("set_mute")(False)
         if _srv("set_volume")(lvl):
+            import quick_actions
+            quick_actions.followups.record("volume", "up" if step > 0 else "down")
             _srv("_offer_volume_undo")(before, f"Turned the volume {'up' if step > 0 else 'down'} to {lvl}%", "voice")
             return True, f"Volume {'up' if step > 0 else 'down'} to {lvl} percent{_srv("_owner_addr")()}."
         return True, "I couldn't change the volume."

@@ -16,6 +16,7 @@ import uuid
 import approvals
 import control_guard
 import events
+import uia_map
 import vision
 
 AUTO_CLICK_DEDUPE_WINDOW_SEC = 1.25
@@ -44,7 +45,9 @@ class ScreenGuideManager:
         self._max_auto_steps = 8
         self._located_hwnd: Optional[int] = None
         self._located_patch: Optional[bytes] = None
+        self._uia_target: Optional[Dict[str, Any]] = None
         self._cancel_event = threading.Event()
+        self._auto_click_tls = threading.local()
         self._last_programmatic_click: Tuple[str, int, float] = ("", 0, 0.0)
         self._auto_delay_sec = 0.75
 
@@ -116,6 +119,7 @@ class ScreenGuideManager:
                 self._step_index = step_num
                 self._located_hwnd = snap_ctx.get("hwnd")
                 self._located_patch = snap_ctx.get("patch")
+                self._uia_target = dict(res["uia_target"]) if isinstance(res.get("uia_target"), dict) else None
                 self._history.append({"target_label": target_label, "instruction": self._instruction, "box": list(box)})
             elif status == "done":
                 self._active = False
@@ -180,7 +184,11 @@ class ScreenGuideManager:
                 or not self._box
             ):
                 return
-        self.click_current_step(from_auto=True)
+        self._auto_click_tls.from_auto = True
+        try:
+            self.click_current_step()
+        finally:
+            self._auto_click_tls.from_auto = False
 
     def set_auto_run(self, enabled: bool) -> Dict[str, Any]:
         with self._lock:
@@ -287,6 +295,7 @@ class ScreenGuideManager:
             self._box = None
             self._located_hwnd = None
             self._located_patch = None
+            self._uia_target = None
             self._display_bounds = dict(display_bounds) if isinstance(display_bounds, dict) else None
             self._history = []
             self._locate_fn = locate_fn
@@ -356,6 +365,7 @@ class ScreenGuideManager:
             self._box = None
             self._located_hwnd = None
             self._located_patch = None
+            self._uia_target = None
 
         snap = self._publish()
         settle = 0.28 if reason == "click" else 0.0
@@ -406,10 +416,11 @@ class ScreenGuideManager:
         blocking_advance: bool = False,
     ) -> Dict[str, Any]:
         """Validate and click the highlighted UI control through ControlGuard."""
+        is_auto = bool(from_auto or getattr(getattr(self, "_auto_click_tls", None), "from_auto", False))
         with self._lock:
             if not self._active or not self._box or len(self._box) != 4:
                 return {"ok": False, "error": "No highlighted control to click."}
-            if from_auto and not self._auto_run:
+            if is_auto and not self._auto_run:
                 return {"ok": False, "paused": True, "error": "Auto mode is turned off."}
             sid = self._session_id
             step_num = self._step_index
@@ -420,6 +431,7 @@ class ScreenGuideManager:
             instruction = self._instruction
             located_hwnd = self._located_hwnd
             located_patch = self._located_patch
+            uia_target = dict(self._uia_target) if isinstance(self._uia_target, dict) else None
             cancel_ev = self._cancel_event
             self._last_programmatic_click = (sid, step_num, time.monotonic())
 
@@ -431,11 +443,12 @@ class ScreenGuideManager:
                 goal=goal,
                 target_label=label,
                 instruction=instruction,
-                auto_run=bool(from_auto),
-                approved_by_user=bool(approved_by_user or not from_auto),
+                auto_run=is_auto,
+                approved_by_user=bool(approved_by_user or not is_auto),
                 confirmed=confirmed,
                 located_hwnd=located_hwnd,
                 located_patch=located_patch,
+                uia_verify_fn=(lambda tgt=uia_target: uia_map.numbers_mgr.matches_target(tgt)) if uia_target else None,
                 cancel_event=cancel_ev,
             )
         finally:

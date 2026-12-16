@@ -17,7 +17,9 @@ _OWN_THINGS = re.compile(
 
 # Clearly commands, whatever words follow: "add task explain the budget to sam".
 _EXPLICIT_COMMAND = re.compile(
-    r"^(?:add task|new task|save note:|note that|remember that|remind me (?:to|at|in|on|tomorrow|tonight))\b"
+    r"^(?:add task|new task|save note:|note that|remember that|remind me (?:to|at|in|on|tomorrow|tonight)|"
+    r"show (?:the )?numbers|hide (?:the )?numbers|click (?:number )?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)|"
+    r"scroll (?:up|down)|a little more|a bit more|close tab|reopen tab|refresh page)\b"
 )
 
 # Clearly questions, even about the user's own things: "how do I restart my computer".

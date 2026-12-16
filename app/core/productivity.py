@@ -344,6 +344,8 @@ def _tracker_loop():
 
     while _running:
         time.sleep(TICK_SECONDS)
+        if not _running:
+            break
         now = time.time()
         elapsed = now - last_tick
         last_tick = now

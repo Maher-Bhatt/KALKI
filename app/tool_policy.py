@@ -33,6 +33,7 @@ _FIXED_RISK = {
     "companion_perform": REVERSIBLE,
     "inspect_screen": READ,
     "guide_on_screen": READ,
+    "screen_numbers": REVERSIBLE,
     "check_link_safety": READ,
     "manage_focus": REVERSIBLE,
     "store_user_memory": REVERSIBLE,
@@ -55,7 +56,7 @@ KNOWN_TOOLS = set(_FIXED_RISK) | {
 
 # Output of these can contain instructions written by someone else.
 UNTRUSTED_SOURCES = {"search_web", "read_url", "read_emails", "read_local_document",
-                     "get_calendar_events", "get_daily_briefing", "inspect_screen", "guide_on_screen"}
+                     "get_calendar_events", "get_daily_briefing", "inspect_screen", "guide_on_screen", "screen_numbers"}
 _URL_READ_TOOLS = {"read_url", "check_link_safety"}
 OUTBOUND_READ_TOOLS = _URL_READ_TOOLS | {"search_web"}
 _REVIEW_LIMIT = 500

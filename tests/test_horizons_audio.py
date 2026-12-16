@@ -1,7 +1,13 @@
 """Check bundled originals resolve offline from a clean install."""
-from pathlib import Path
+import os as _os
+import sys as _sys
 
-import pytest
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import _isolation  # noqa: E402,F401
+
+from pathlib import Path  # noqa: E402
+
+import pytest  # noqa: E402
 
 
 @pytest.mark.parametrize("slug", ["last-light", "night-market", "polar-lodge"])
