@@ -30,7 +30,7 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
       { title: "Offline commands", text: "Volume, brightness, media, apps, timers, notes, focus mode and power commands work without the internet." },
       { title: "9 languages & native neural voices", text: "Speaks naturally with regional neural voices across US/UK/Indian English, Spanish (Spain & Mexico), French, German, Japanese, Dutch/Flemish, Hindi, and Hinglish (“awaaz 40 kar do”)." },
       { title: "Chat", text: "Type or talk with KALKI in the Chat page. Pick a personality (buddy, savage or calm) and how long replies should be." },
-      { title: "Screen understanding", text: "Ask “what's on my screen?” and KALKI looks once to answer. Every capture is listed in Activities, and none is kept." },
+      { title: "Vision · Pro and Ultra", text: "Ask “what's on my screen?” and KALKI looks once to answer. Every capture is listed in Activities, and none is kept." },
     ],
   },
   {

@@ -327,7 +327,9 @@ def music_command(t: str, deps: Dict[str, Any]) -> Reply:
         play_q = plain or query
         url = get_youtube_play_url(play_q)
         open_url(url)
-        return True, f"Opened a YouTube search for '{play_q}' and started playback. Connect Spotify in Settings to play songs directly."
+        if "youtube.com/results?" in url:
+            return True, f"Opened a YouTube search for '{play_q}'. Pick a video to play it."
+        return True, f"Opened a YouTube video for '{play_q}'."
     return None
 
 

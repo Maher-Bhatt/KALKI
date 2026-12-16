@@ -26,6 +26,22 @@ class _StubHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_args):
         return
 
+    def do_GET(self):
+        if self.path.startswith("/api/desktop/ai/usage"):
+            if self.mode == "down":
+                self.send_response(503)
+                self.end_headers()
+                return
+            raw = json.dumps({"ok": True, "configured": True}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        self.send_response(404)
+        self.end_headers()
+
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
@@ -144,6 +160,19 @@ class CloudAiCase(unittest.TestCase):
             self.assertEqual(res["text"], "own key heard")
             m_whisp.assert_called_once()
             m_cloud.assert_not_called()
+
+    def test_health_uses_lightweight_probe_and_fast_unhealthy_recovery(self):
+        cloud_ai.set_session(f"http://127.0.0.1:{self.port}", "tok_abc123")
+        _StubHandler.mode = "ok"
+        cloud_ai._check_health()
+        snap = cloud_ai.health()
+        self.assertTrue(snap["ready"])
+
+        # Quota or auth refusal must NOT flip global cloud status to unavailable.
+        _StubHandler.mode = "quota"
+        with self.assertRaises(cloud_ai.QuotaExceededError):
+            cloud_ai.ask_chat([{"role": "user", "content": "hi"}])
+        self.assertTrue(cloud_ai.health()["ready"])
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import base64  # noqa: E402
 from pathlib import Path  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
+from unittest import mock  # noqa: E402
 import unittest  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -112,6 +113,62 @@ class TestLiveCopilotSession(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertTrue(res["local"])
         self.assertEqual(res["reply"], "Scrolled down.")
+
+    def test_worker_exit_releases_capture_and_clears_resumption(self):
+        for failure in (None, RuntimeError("fake-sensitive-uri")):
+            sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True, "token": "test"})
+            sess.start(screen=True, connect_ws=False)
+            sess._resumption_handle = "old-session"
+            with mock.patch.object(sess, "_ws_main", new=mock.AsyncMock(side_effect=failure)):
+                sess._run_ws_thread({})
+            state = sess.state()
+            self.assertFalse(state["active"] or state["streamingMic"] or state["streamingScreen"])
+            self.assertFalse(sess._resumption_handle)
+            self.assertNotIn("fake-sensitive-uri", state["lastError"])
+
+    def test_real_ocr_tool_obeys_sharing_and_returns_text(self):
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True, "token": "test"})
+        sess.start(connect_ws=False)
+        with mock.patch("vision.ocr_screen", return_value="37 x 24 = 888") as capture:
+            self.assertFalse(sess._execute_single_tool("ocr_screen", {}, threading.Event())["ok"])
+            capture.assert_not_called()
+            self.assertTrue(sess.start(screen=True, connect_ws=False)["ok"])
+            self.assertEqual(sess._execute_single_tool("ocr_screen", {}, threading.Event())["text"], "37 x 24 = 888")
+            self.assertFalse(sess._execute_single_tool("click_number", {"number": 1}, threading.Event())["ok"])
+            self.assertTrue(sess.start(screen=False, connect_ws=False)["ok"])
+            self.assertFalse(sess._execute_single_tool("ocr_screen", {}, threading.Event())["ok"])
+            capture.assert_called_once()
+        sess.stop()
+        self.assertFalse(sess.state()["streamingMic"])
+        self.assertFalse(sess.feed_screen_frame(b"frame"))
+        self.assertFalse(sess.send_text("scroll down")["ok"])
+
+    def test_live_does_not_use_personal_key_to_skip_plan_check(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "dummy"}), \
+                mock.patch.object(live_session.cloud_ai, "fetch_live_token", return_value={"ok": False}) as check:
+            self.assertFalse(live_session.LiveCopilotSession().start(connect_ws=False)["ok"])
+            check.assert_called_once()
+
+    def test_stop_cancels_late_tool_result(self):
+        started, release = threading.Event(), threading.Event()
+
+        def slow_tool(*args):
+            started.set()
+            release.wait(2)
+            return {"ok": True, "text": "late"}
+
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True, "token": "test"},
+                                               tool_executor=slow_tool)
+        sess.start(screen=True, connect_ws=False)
+        with mock.patch.object(sess, "_enqueue_frame") as send:
+            work = threading.Thread(target=sess._run_tool_and_reply,
+                                    args=("id", "ocr_screen", {}, sess.state()["generation"], sess._cancel_event))
+            work.start()
+            self.assertTrue(started.wait(1))
+            sess.stop()
+            release.set()
+            work.join(3)
+            send.assert_not_called()
 
     def test_fail_closed_when_token_provider_rejects(self):
         sess = live_session.LiveCopilotSession(

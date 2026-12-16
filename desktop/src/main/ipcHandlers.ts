@@ -513,6 +513,9 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:bugs:captureScreen', () => captureBugScreenshot())
   ipcMain.handle('kalki:guide:getState', () => ctx.getLatestGuideState())
   ipcMain.handle('kalki:guide:start', (_e, goal: unknown) => {
+    if (!['pro', 'ultra'].includes(currentPlan())) {
+      return { ok: false, status: 403, error: 'Vision requires Pro or Ultra.' }
+    }
     const { physicalBounds } = resolveTargetDisplay()
     return sidecar.request('POST', '/api/guide/start', { goal: String(goal ?? ''), displayBounds: physicalBounds })
   })
@@ -545,6 +548,9 @@ export function registerIpc(ctx: MainIpcContext): void {
   })
   ipcMain.handle('kalki:live:getState', () => sidecar.request('GET', '/api/live/state'))
   ipcMain.handle('kalki:live:start', async (_e, opts: unknown) => {
+    if (!['pro', 'ultra'].includes(currentPlan())) {
+      return { ok: false, status: 403, error: 'Live Copilot requires Pro or Ultra.' }
+    }
     const o = opts && typeof opts === 'object' ? (opts as { modality?: string; screen?: boolean; mic?: boolean }) : {}
     const res = await sidecar.request('POST', '/api/live/start', {
       modality: o.modality === 'TEXT' ? 'TEXT' : 'AUDIO',

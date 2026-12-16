@@ -146,6 +146,7 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
     for (const controller of voiceTurns.values()) controller.abort()
     voiceTurns.clear()
     deps.setActiveThreadId('')
+    void sidecar.request('POST', '/api/live/stop', {}).catch(() => undefined)
     stopSync()
     stopClipHistory() // the next account must not see this one's copies
     clearShelf()
@@ -194,6 +195,7 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
         // A plan bought or cancelled on the website: the local service gates features on it too.
         void serviceReady().then(async (ok) => {
           if (ok && activeAccountId === state.user.id && currentPlan() === plan) {
+            if (plan === 'free') void sidecar.request('POST', '/api/live/stop', {}).catch(() => undefined)
             await sidecar.request('POST', '/api/settings/save', { ACCOUNT_PLAN: plan })
           }
         })

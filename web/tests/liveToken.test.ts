@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  GEMINI_LIVE_MODEL,
   GEMINI_LIVE_WS_URL,
   isLivePlanAllowed,
   mintGeminiLiveToken,
@@ -46,9 +45,11 @@ test("mintGeminiLiveToken sends x-goog-api-key header cleanly and never returns 
 
   assert.equal(seenUrl, "https://generativelanguage.googleapis.com/v1beta/auth_tokens");
   assert.equal(seenKeyHeader, fakeKey);
-  const parsed = JSON.parse(seenBody) as { uses: number; liveConnectConstraints: { model: string } };
+  const parsed = JSON.parse(seenBody) as { uses: number; expireTime: string; newSessionExpireTime: string; liveConnectConstraints?: unknown };
   assert.equal(parsed.uses, 1);
-  assert.equal(parsed.liveConnectConstraints.model, GEMINI_LIVE_MODEL);
+  assert.ok(parsed.expireTime);
+  assert.ok(parsed.newSessionExpireTime);
+  assert.equal("liveConnectConstraints" in parsed, false);
   assert.equal(res.ok, true);
   if (res.ok) {
     assert.equal(res.token, "auth_tokens/ephemeral_abc_123");

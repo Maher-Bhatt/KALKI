@@ -1,16 +1,18 @@
 /** One bundle, multiple windows: ?win=main (default), ?win=notch, ?win=pet, ?win=pointer. */
+import { startLiveAudioAndScreen, stopLiveAudioAndScreen } from '@/audio/liveEngine'
 import { applyTheme } from '@/lib/theme'
 import { usePlan } from '@/lib/plan'
 import { Component, StrictMode, Suspense, lazy, startTransition, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
-import { kalki, type Prefs } from '@/lib/bridge'
+import { kalki, type LiveCopilotState, type Prefs } from '@/lib/bridge'
 import { startStore, useStore } from '@/state/store'
 import { isLabPage, Shell, type Page } from '@/components/Shell'
 import { SearchPalette } from '@/components/SearchPalette'
 import { PersistentMusicPlayer } from '@/components/PersistentMusicPlayer'
 import { Home } from '@/pages/Home'
 import type { PlannerTab } from '@/pages/PlannerPage'
+import type { SettingsTab } from '@/components/settings/settingsData'
 
 const DesignsPage = lazy(() => import('@/pages/DesignsPage').then((m) => ({ default: m.DesignsPage })))
 const ActivitiesPage = lazy(() => import('@/pages/ActivitiesPage').then((m) => ({ default: m.ActivitiesPage })))
@@ -36,7 +38,7 @@ const params = new URLSearchParams(location.search)
 const win = params.get('win') ?? 'main'
 if (win === 'main' && params.get('glass') === '1') document.documentElement.classList.add('glass')
 
-const ROUTE_MAP: Record<string, { page: Page; sub?: PlannerTab }> = {
+const ROUTE_MAP: Record<string, { page: Page; sub?: string }> = {
   home: { page: 'home' },
   chat: { page: 'chat' },
   designs: { page: 'designs' },
@@ -46,6 +48,7 @@ const ROUTE_MAP: Record<string, { page: Page; sub?: PlannerTab }> = {
   plan: { page: 'plan' },
   help: { page: 'help' },
   settings: { page: 'settings' },
+  themes: { page: 'settings', sub: 'themes' },
   planner: { page: 'planner', sub: 'today' },
   today: { page: 'planner', sub: 'today' },
   notes: { page: 'planner', sub: 'notes' },
@@ -64,9 +67,29 @@ function MainApp() {
   const [history, setHistory] = useState<Page[]>(['home'])
   const [idx, setIdx] = useState(0)
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('today')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [installedThemes, setInstalledThemes] = useState<import('@/lib/theme').CustomThemeManifest[]>([])
   const { plan, ownedMarketplaceIds } = usePlan()
+  // The main window owns the stream even when the optional notch is disabled.
+  const [live, setLive] = useState<LiveCopilotState | null>(null)
+  useEffect(() => {
+    const bridge = kalki().live
+    if (!bridge) return
+    let initial = true
+    const update = (value: LiveCopilotState) => {
+      initial = false
+      setLive(value)
+      if (value.active) {
+        void startLiveAudioAndScreen({ mic: value.streamingMic !== false, screen: Boolean(value.streamingScreen) })
+      } else stopLiveAudioAndScreen()
+    }
+    const off = bridge.onState(update)
+    void bridge.getState().then(r => {
+      if (initial && r.ok && r.data) update(r.data)
+    }).catch(() => undefined)
+    return () => { initial = false; off(); stopLiveAudioAndScreen() }
+  }, [])
   const ownershipKey = JSON.stringify([plan,...ownedMarketplaceIds])
   useEffect(()=>{
     let current=true
@@ -87,6 +110,9 @@ function MainApp() {
     startTransition(() => {
       if (next === 'planner' && (subTab === 'today' || subTab === 'notes' || subTab === 'tasks' || subTab === 'reminders')) {
         setPlannerTab(subTab)
+      }
+      if (next === 'settings') {
+        setSettingsTab((subTab as SettingsTab | undefined) || undefined)
       }
       setHistory((h) => {
         const cur = h[idx]
@@ -150,6 +176,12 @@ function MainApp() {
 
   return (
     <>
+      {live?.active && page !== 'home' && page !== 'chat' && (
+        <button type="button" className="fixed bottom-5 right-5 z-50 rounded-full bg-fil px-5 py-3 font-semibold text-black"
+          onClick={() => { stopLiveAudioAndScreen(); void kalki().live?.stop() }}>
+          {live.streamingScreen ? 'Sharing primary screen · Stop Live' : 'Microphone active · Stop Live'}
+        </button>
+      )}
       <Shell
         page={page}
         onPage={(p) => navigate(p)}
@@ -160,9 +192,9 @@ function MainApp() {
         onOpenSearch={() => setSearchOpen(true)}
       >
         <Suspense fallback={<div className="flex-1" />}>
-          {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={(p) => navigate(p)} />}
-          {page === 'chat' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={(p) => navigate(p)} forceChatView onExitChatView={() => navigate('home')} />}
-          {page === 'designs' && <DesignsPage onOpenSettings={() => navigate('settings')} />}
+          {page === 'home' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={navigate} />}
+          {page === 'chat' && <Home onOpenIntegrations={() => navigate('integrations')} onNavigate={navigate} forceChatView onExitChatView={() => navigate('home')} />}
+          {page === 'designs' && <DesignsPage onOpenSettings={() => navigate('settings', 'themes')} />}
           {page === 'activities' && <ActivitiesPage />}
           {page === 'analytics' && <AnalyticsPage />}
           {page === 'alerts' && <AlertsPage onOpenAlertSettings={() => navigate('settings')} />}
@@ -174,7 +206,15 @@ function MainApp() {
           {page === 'routines' && <RoutinesPage />}
           {page === 'music' && <MusicPage />}
           {page === 'system' && <SystemPage />}
-          {page === 'settings' && <SettingsPage key={requestedPage} onOpenIntegrations={() => navigate('integrations')} openLabPage={navigate} fromLabPage={isLabPage(requestedPage)} />}
+          {page === 'settings' && (
+            <SettingsPage
+              key={`${requestedPage}:${settingsTab ?? 'default'}`}
+              onOpenIntegrations={() => navigate('integrations')}
+              openLabPage={navigate}
+              fromLabPage={isLabPage(requestedPage)}
+              initialTab={settingsTab}
+            />
+          )}
         </Suspense>
       </Shell>
       <SearchPalette

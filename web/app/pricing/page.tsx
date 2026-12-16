@@ -29,7 +29,8 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
       { label: "AI messages a day", free: n(DEFAULT_LIMITS.free.messages), pro: n(DEFAULT_LIMITS.pro.messages), ultra: n(DEFAULT_LIMITS.ultra.messages) },
       { label: "Voice turns a day", free: n(DEFAULT_LIMITS.free.voice), pro: n(DEFAULT_LIMITS.pro.voice), ultra: n(DEFAULT_LIMITS.ultra.voice) },
       { label: "AI tokens a day (long chats, research)", free: "60K", pro: "600K", ultra: "2M" },
-      { label: "Screen understanding, research, sync", free: "Within limits", pro: "Within limits", ultra: "Within limits" },
+      { label: "Vision and Live Copilot", free: "—", pro: "Included", ultra: "Included" },
+      { label: "Research and sync", free: "Within limits", pro: "Within limits", ultra: "Within limits" },
     ],
   },
   {

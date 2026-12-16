@@ -70,10 +70,8 @@ export function currencyForRequest(
 }
 
 /**
- * What each plan includes. Only what the server or the app actually enforces goes here (v2.1
- * audit: "screen understanding", "sync" and "best models first" were listed as Pro/Ultra extras
- * but every plan had them, so they were removed). Free users still get screen understanding,
- * research and sync, within their daily limits. Pets, palettes and scenes are enforced by the app's
+ * Vision and Live Copilot require Pro or Ultra. Research and sync remain
+ * available on Free. Pets, palettes and scenes are enforced by the app's
  * main process (desktop/src/shared/pets.ts, theme.ts) and listed the same way on its Plan page.
  */
 export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: string[] }> = {
@@ -84,7 +82,7 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
       "Notch, Bolt, music control, timers, screen time and Shield",
       "Offline voice commands in English, Hinglish and Hindi",
       "30 AI messages and 15 voice turns a day",
-      "Screen understanding, research and sync within those limits",
+      "Research and sync within those limits",
       "The Campfire Night scene and all 15 palettes, including Rose Quartz",
       "Local speech with Piper or Windows voices",
     ],
@@ -95,6 +93,7 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     features: [
       "250 AI messages and 100 voice turns a day",
       "600,000 AI tokens a day for long chats and research",
+      "Vision and Live Copilot",
       "Hosted English voice",
       "Up to 3 pets: Bolt, Cat and Dog",
       "15 palettes and 5 live scenes, including Pookie Pink and Midnight Rain",

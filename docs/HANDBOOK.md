@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- 2.5.0 candidate, 16 Dec. Pro/Ultra Vision, Live and multi-search guards, session cleanup, Calculator guidance and release announcements are local changes. See the execution plan for rollout. 59 focused Python, 101 desktop and 115 web tests passed.
+
 ### 16 December 2026 · v2.5.0 email and desktop follow-up
 
 - Six transactional emails and five campaign starters share a responsive layout with seven original site landscapes, text alternatives, receipt summaries and direct account links. Preview sample data on desktop, mobile or in plain text under Admin → Email. Preview, self-test and snapshot use the selected edition. Editing the message invalidates the tested draft.
@@ -707,6 +709,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Before deploying web gates, coordinate the older client transition. Verify a packaged 2.5.0 on paid accounts with real Chrome, microphone and screen consent. Test release mail on an isolated audience before enabling automated dispatch.
 
 Before public rollout, verify an installed Windows build after sleep, unlock and mixed-scale display changes with the pet on and off. Check real inbox rendering with images blocked, unsubscribe links and PDF attachments on test accounts. Verify Copilot, sign-in, payment and live provider behavior separately.
 

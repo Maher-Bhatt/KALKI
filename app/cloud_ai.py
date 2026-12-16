@@ -55,8 +55,11 @@ def set_session(url: str, token: str) -> bool:
         return False
     runtime_log.register_secret(clean_tok)
     with _lock:
+        changed = _account_url != clean_url or _token != clean_tok
         _account_url = clean_url
         _token = clean_tok
+        if changed or _health.get("ready") is False:
+            _health.update(ready=None, detail="", checked=0.0)
     return True
 
 
@@ -77,6 +80,7 @@ def configured() -> bool:
 # None = not checked yet. Refreshed in the background from /api/desktop/ai/usage (which
 # reports `configured`) at most every HEALTH_TTL seconds, and updated by real call outcomes.
 HEALTH_TTL = 120.0
+UNHEALTHY_HEALTH_TTL = 15.0
 _health: Dict[str, Any] = {"ready": None, "detail": "", "checked": 0.0, "checking": False}
 
 
@@ -92,16 +96,22 @@ def _check_health() -> None:
     url, token = _session()
     ready: Any = None
     detail = ""
-    try:
-        req = urllib.request.Request(f"{url}/api/desktop/ai/usage", headers=_headers(token))
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            data = json.loads(resp.read().decode("utf-8") or "{}")
-        ready = bool(data.get("configured"))
-        detail = "" if ready else "KALKI Cloud AI isn't configured on the server yet."
-    except urllib.error.HTTPError as exc:
-        ready, detail = False, str(_parse_http_error(exc))
-    except Exception:
-        ready, detail = False, "Can't reach KALKI Cloud."
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(f"{url}/api/desktop/ai/usage?health=1", headers=_headers(token))
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8") or "{}")
+            ready = bool(data.get("configured"))
+            detail = "" if ready else "KALKI Cloud AI isn't configured on the server yet."
+            break
+        except urllib.error.HTTPError as exc:
+            ready, detail = False, str(_parse_http_error(exc))
+            if exc.code < 500:
+                break
+        except Exception:
+            ready, detail = False, "Can't reach KALKI Cloud."
+        if attempt == 0:
+            _time.sleep(0.35)
     with _lock:
         _health.update(ready=ready, detail=detail, checked=_time.time(), checking=False)
 
@@ -112,7 +122,8 @@ def health() -> Dict[str, Any]:
     if not configured():
         return {"ready": None, "detail": ""}
     with _lock:
-        stale = _time.time() - _health["checked"] > HEALTH_TTL
+        ttl = UNHEALTHY_HEALTH_TTL if _health["ready"] is False else HEALTH_TTL
+        stale = _time.time() - _health["checked"] > ttl
         start = stale and not _health["checking"]
         if start:
             _health["checking"] = True
@@ -294,8 +305,9 @@ def stream_chat_events(
     except (urllib.error.URLError, TimeoutError) as exc:
         note_outcome(False, "Can't reach KALKI Cloud.")
         raise RuntimeError("Can't reach KALKI Cloud. Check your internet and try again.") from exc
-    except RuntimeError as exc:
-        note_outcome(False, str(exc))
+    except (QuotaExceededError, CloudAuthError):
+        raise
+    except RuntimeError:
         raise
 
 

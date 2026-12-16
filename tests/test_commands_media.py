@@ -69,7 +69,8 @@ class Music(unittest.TestCase):
 
     def test_opening_a_page_is_not_called_playing(self):
         d = deps()
-        reply = cm.music_command("play daft punk", d)[1]
+        with mock.patch.object(cm, "get_youtube_play_url", return_value="https://www.youtube.com/results?search_query=daft+punk"):
+            reply = cm.music_command("play daft punk", d)[1]
         self.assertIn("Opened a YouTube search", reply)
         self.assertIn("music.youtube.com", cm.music_command("resume", d)[1] + str(d["open_url"].call_args))
 

@@ -17,6 +17,14 @@ export async function GET(request: Request) {
   const limited = await rateLimit(request, "ai_usage", 60, 60_000, userId);
   if (limited) return limited;
 
+  const url = new URL(request.url);
+  if (url.searchParams.get("health") === "1") {
+    return Response.json(
+      { ok: true, configured: cloudAiConfigured() },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   try {
     const [quota, billingSummary] = await Promise.all([
       getQuota(userId, plan),

@@ -14,6 +14,9 @@ const IN_TARGET_RATE = 16_000
 const SCREEN_INTERVAL_MS = 1200
 
 let running = false
+let screenGeneration = 0
+let sessionGeneration = 0
+let sharing = false
 let micStream: MediaStream | null = null
 let inCtx: AudioContext | null = null
 let inSource: MediaStreamAudioSourceNode | null = null
@@ -98,6 +101,8 @@ function enqueuePcm24k(b64: string): void {
 }
 
 function stopScreenLoop(): void {
+  screenGeneration++
+  sharing = false
   if (screenTimer) {
     clearInterval(screenTimer)
     screenTimer = null
@@ -106,17 +111,20 @@ function stopScreenLoop(): void {
 }
 
 export function setLiveScreenStreaming(enabled: boolean): void {
+  if (enabled === sharing) return
   stopScreenLoop()
   if (!running || !enabled) return
+  sharing = true
+  const generation = screenGeneration
   screenTimer = setInterval(() => {
     if (!running || screenBusy) return
     screenBusy = true
     void kalki().bugs?.captureScreen?.().then((res) => {
-      if (!running || !res?.ok || !res.dataUrl) return
+      if (generation !== screenGeneration || !running || !res?.ok || !res.dataUrl) return
       const comma = res.dataUrl.indexOf(',')
       const b64 = comma >= 0 ? res.dataUrl.slice(comma + 1) : res.dataUrl
       if (b64) kalki().live?.sendScreen(b64)
-    }).catch(() => undefined).finally(() => { screenBusy = false })
+    }).catch(() => undefined).finally(() => { if (generation === screenGeneration) screenBusy = false })
   }, SCREEN_INTERVAL_MS)
 }
 
@@ -126,6 +134,8 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
     return
   }
   running = true
+  const session = ++sessionGeneration
+  setLiveScreenStreaming(opts.screen)
   const k = kalki()
   unsubAudio = k.live?.onAudio((ev) => {
     if (ev?.data) enqueuePcm24k(ev.data)
@@ -134,9 +144,9 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
     clearLivePlaybackQueue()
   }) ?? null
 
-  if (opts.mic && navigator.mediaDevices?.getUserMedia) {
+  if (opts.mic) {
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
           sampleRate: IN_TARGET_RATE,
@@ -145,10 +155,11 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
           autoGainControl: true,
         },
       })
-      if (!running) {
-        stopLiveAudioAndScreen()
+      if (!running || session !== sessionGeneration) {
+        stream.getTracks().forEach(track => track.stop())
         return
       }
+      micStream = stream
       inCtx = new AudioContext()
       inSource = inCtx.createMediaStreamSource(micStream)
       inProc = inCtx.createScriptProcessor(2048, 1, 1)
@@ -167,15 +178,19 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
       inProc.connect(inZero)
       inZero.connect(inCtx.destination)
     } catch {
-      // Fall back silently if mic permission denied; text + playback still function
+      if (session === sessionGeneration) {
+        stopLiveAudioAndScreen()
+        void k.live?.stop()
+        window.dispatchEvent(new Event('kalki-live-mic-error'))
+      }
     }
   }
 
-  setLiveScreenStreaming(opts.screen)
 }
 
 export function stopLiveAudioAndScreen(): void {
   running = false
+  sessionGeneration++
   stopScreenLoop()
   unsubAudio?.()
   unsubAudio = null

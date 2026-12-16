@@ -8,7 +8,6 @@ import { useEffect, useRef, useState } from 'react'
 import { SCENE_MS, type AppSceneData } from './AppScenes'
 import { deckHeight, packDeck } from './deckLayout'
 import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type LiveCopilotState, type Prefs, type VoiceState } from '@/lib/bridge'
-import { startLiveAudioAndScreen, stopLiveAudioAndScreen } from '@/audio/liveEngine'
 import {LiveShaderArt} from '../components/scenes/LiveShaderScenes'
 import { applyTheme, getActiveLiveSpec, subscribeActiveLive } from '@/lib/theme'
 import { isVideoMediaKind, shouldShowNotchMediaPill } from '../../../shared/theme'
@@ -208,20 +207,14 @@ export function NotchWindow() {
     const offHits = trackOverlayHits(true)
     const offGuide = k.guide?.onState(setGuide) ?? (() => {})
     void k.guide?.getState().then((g) => { if (g) setGuide(g) })
+    let acceptInitialLive = true
     const offLive = k.live?.onState((st) => {
+      acceptInitialLive = false
       setLiveCopilot(st)
-      if (st?.active) {
-        void startLiveAudioAndScreen({ mic: st.streamingMic !== false, screen: Boolean(st.streamingScreen) })
-      } else {
-        stopLiveAudioAndScreen()
-      }
     }) ?? (() => {})
     void k.live?.getState().then((r) => {
-      if (r?.ok && r.data) {
+      if (acceptInitialLive && r?.ok && r.data) {
         setLiveCopilot(r.data)
-        if (r.data.active) {
-          void startLiveAudioAndScreen({ mic: r.data.streamingMic !== false, screen: Boolean(r.data.streamingScreen) })
-        }
       }
     }).catch(() => undefined)
     const offPreview = k.notch.onPreview(({ open: wantOpen, tab: wantTab }) => {
@@ -302,7 +295,7 @@ export function NotchWindow() {
       if (burstTimer.current) clearTimeout(burstTimer.current)
       burstTimer.current = setTimeout(() => setBurst(null), 4500)
     })
-    return () => { offPrefs(); offVoice(); offCursor(); offHits(); offGuide(); offLive(); stopLiveAudioAndScreen(); offPreview(); offEvents() }
+    return () => { offPrefs(); offVoice(); offCursor(); offHits(); offGuide(); acceptInitialLive = false; offLive(); offPreview(); offEvents() }
   }, [])
 
   useEffect(() => {
