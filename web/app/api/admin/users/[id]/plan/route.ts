@@ -1,7 +1,10 @@
+import { after } from "next/server";
+import { PLAN_NAME } from "@/lib/account";
 import { requireAdmin } from "@/lib/adminAuth";
 import { grantBilling, parseGrant, revokeGift } from "@/lib/billing/grant";
 import { BillingBusy, withBillingLock } from "@/lib/billing/ledger";
 import { readBilling, writeBilling } from "@/lib/billing/razorpay";
+import { deliverGiftedPlanMail } from "@/lib/emailReceipts";
 import { refuseCrossSite } from "@/lib/sameOrigin";
 
 /**
@@ -51,6 +54,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!r.ok) return Response.json({ error: r.error }, { status: 409 });
       await writeBilling(g.id, r.billing);
       console.info(`[admin] ${g.admin} gave ${g.id} ${choice.plan} for ${choice.months} month(s), until ${new Date(r.billing.until).toISOString()}`);
+      const notify = (body as { notifyEmail?: unknown } | null)?.notifyEmail !== false;
+      if (notify) {
+        const planLabel = PLAN_NAME[r.billing.plan];
+        const untilMs = r.billing.until;
+        after(async () => {
+          await deliverGiftedPlanMail({ userId: g.id, planName: planLabel, untilMs });
+        });
+      }
       return Response.json({ ok: true, plan: r.billing.plan, until: r.billing.until }, { headers: NO_STORE });
     });
   } catch (err) {

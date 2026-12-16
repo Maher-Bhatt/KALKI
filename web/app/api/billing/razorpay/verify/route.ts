@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { applySubscription, effectivePlan, subscriptionOwner, verifyRazorpayCheckout } from "@/lib/billing/core";
 import { claimFoundersSpot } from "@/lib/billing/founders";
 import { fetchSubscription, razorpayConfig, readBilling, writeBilling } from "@/lib/billing/razorpay";
+import { deliverSubscriptionReceipt } from "@/lib/emailReceipts";
 import { rateLimit } from "@/lib/rateLimit";
 import { withBillingLock } from "@/lib/billing/ledger";
 import { refuseCrossSite } from "@/lib/sameOrigin";
@@ -56,6 +58,17 @@ export async function POST(request: Request) {
           userNote: claim.member.userNote,
         };
       }
+      after(async () => {
+        await deliverSubscriptionReceipt({
+          userId,
+          paymentId,
+          subscriptionId: next.subscriptionId,
+          plan: next.plan,
+          period: next.period,
+          untilMs: next.status === "active" ? next.until : null,
+          founderNumber: founderMember?.memberNumber,
+        });
+      });
     }
     return Response.json({ ok: true, plan, until: next?.until ?? null, pending: plan === "free", founderMember });
   } catch (err) {

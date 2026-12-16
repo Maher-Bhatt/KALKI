@@ -1,5 +1,5 @@
 import "server-only";
-import { neon } from "@neondatabase/serverless";
+import { getNeonDb } from "@/lib/db";
 import { LEGAL } from "@/lib/legal";
 import { fallbackReceiptNumber, receiptNumber, type ReceiptDoc } from "@/lib/billing/receipt";
 import type { PaymentRow, RazorpayInvoice } from "@/lib/billing/razorpay";
@@ -12,13 +12,8 @@ import type { MarketplaceOrderRecord } from "@/lib/marketplaceDb";
  */
 let ready: Promise<void> | null = null;
 
-function db() {
-  const url = process.env.DATABASE_URL;
-  return url ? neon(url) : null;
-}
-
 function ensureTable(): Promise<void> {
-  const sql = db();
+  const sql = getNeonDb();
   if (!sql) return Promise.resolve();
   ready ??= (async () => {
     await sql`CREATE TABLE IF NOT EXISTS kalki_receipts (
@@ -34,27 +29,59 @@ function ensureTable(): Promise<void> {
   return ready;
 }
 
-/** The receipt number for a paid invoice, assigned on first use. */
-export async function receiptNumberFor(invoiceId: string, ownerRef: string, paidAt: number | null): Promise<string> {
-  const sql = db();
-  if (!sql) return fallbackReceiptNumber(invoiceId, paidAt);
+/** Assign or look up a sequential Neon DB receipt number (null when DB unavailable). */
+export async function strictReceiptNumberFor(invoiceId: string, ownerRef: string, paidAt: number | null): Promise<string | null> {
+  const sql = getNeonDb();
+  if (!sql) return null;
   try {
     await ensureTable();
     await sql`INSERT INTO kalki_receipts (invoice_id, owner_ref, issued_at) VALUES (${invoiceId}, ${ownerRef}, ${Date.now()})
               ON CONFLICT (invoice_id) DO NOTHING`;
     const rows = (await sql`SELECT seq FROM kalki_receipts WHERE invoice_id = ${invoiceId}`) as Array<{ seq: string | number }>;
     const seq = Number(rows[0]?.seq);
-    return Number.isFinite(seq) && seq > 0 ? receiptNumber(seq, paidAt) : fallbackReceiptNumber(invoiceId, paidAt);
+    return Number.isFinite(seq) && seq > 0 ? receiptNumber(seq, paidAt) : null;
   } catch {
-    return fallbackReceiptNumber(invoiceId, paidAt);
+    return null;
   }
 }
 
-/** Numbers for many invoices at once (the invoices list), in one round trip where possible. */
+/** The receipt number for a paid invoice, assigned on first use. */
+export async function receiptNumberFor(invoiceId: string, ownerRef: string, paidAt: number | null): Promise<string> {
+  return (await strictReceiptNumberFor(invoiceId, ownerRef, paidAt)) ?? fallbackReceiptNumber(invoiceId, paidAt);
+}
+
+/** Numbers for many invoices at once (the invoices list), minimizing DB round trips. */
 export async function receiptNumbersFor(rows: PaymentRow[], ownerRef: string): Promise<Record<string, string>> {
+  const paidRows = rows.filter((x) => x.status === "paid");
   const out: Record<string, string> = {};
-  for (const r of rows.filter((x) => x.status === "paid")) out[r.id] = await receiptNumberFor(r.id, ownerRef, r.paidAt);
-  return out;
+  if (!paidRows.length) return out;
+  const sql = getNeonDb();
+  if (!sql) {
+    for (const r of paidRows) out[r.id] = fallbackReceiptNumber(r.id, r.paidAt);
+    return out;
+  }
+  try {
+    await ensureTable();
+    const ids = paidRows.map((r) => r.id);
+    const existing = (await sql`SELECT invoice_id, seq FROM kalki_receipts WHERE invoice_id = ANY(${ids})`) as Array<{
+      invoice_id: string;
+      seq: string | number;
+    }>;
+    const seqById = new Map<string, number>();
+    for (const row of existing) seqById.set(row.invoice_id, Number(row.seq));
+    for (const r of paidRows) {
+      const seq = seqById.get(r.id);
+      if (seq && Number.isFinite(seq) && seq > 0) {
+        out[r.id] = receiptNumber(seq, r.paidAt);
+      } else {
+        out[r.id] = (await strictReceiptNumberFor(r.id, ownerRef, r.paidAt)) ?? fallbackReceiptNumber(r.id, r.paidAt);
+      }
+    }
+    return out;
+  } catch {
+    for (const r of paidRows) out[r.id] = fallbackReceiptNumber(r.id, r.paidAt);
+    return out;
+  }
 }
 
 export function receiptDoc(opts: {
