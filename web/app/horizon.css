@@ -106,7 +106,6 @@ body:has(.px-film[open]) {overflow:hidden}
 .dk-home .dk-trio a>span {color:var(--paper)}
 .dk-home .dk-trio a:hover>span {color:var(--warm)}
 .dk-home #pricing h2 {margin:0}
-.dk-home #pricing .kl-card {background:#111b31}
 .dk-home #pricing .kl-card:hover {border-color:#ffb47899}
 .px-end {padding:clamp(65px,7vw,132px) 0;background-position:center 60%;background-image:linear-gradient(90deg,#090e1dfa,#090e1ddf 35%,transparent 86%),url("/art/lookout.png"),url("/art/afterglow.png");image-rendering:pixelated}
 .px-end p {margin-top:15px;color:var(--dim)}

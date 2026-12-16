@@ -13,6 +13,8 @@ import { GeoHomePricingGrid, HomePricingGrid, type HomePricingCopy } from "./Hom
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
 import { Icon, PetImg } from "./SiteArt";
+import { Camp, Crossing, RelicArt } from "./PixelJourney";
+import { PixelVista, PixelSigil } from "./PixelVista";
 import { Faq } from "./SiteUI";
 import { PixelSky, FilmButton } from "./PixelSky";
 import { PixelType } from "./PixelType";
@@ -74,7 +76,9 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           </div>
         </div>
       </section>
-      <section className="dk-width px-lab" id="features">
+      <section className="harbour" id="features">
+        <Crossing city/>
+        <div className="dk-width px-lab">
         <div className="px-brief" data-reveal>
           <a className="dk-tag" href="#notch">{t.tryDemo} ↓</a>
           <h2>{hero.notch}</h2>
@@ -85,19 +89,26 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <Link className="dk-try" href="/privacy">{CHROME_COPY[locale].footer.links["/privacy"] || "Privacy"} ↗</Link>
         </div>
         <DeskPreview t={t} scenes={featured}/>
+        </div>
       </section>
       <section className="dk-rail px-use">
         <div className="dk-width">
           <div className="dk-row"><h2>{hero.daily}</h2>
             <Link className="dk-try" href={sitePath(locale,"/features")}>{nav.features} →</Link></div>
-          <div className="dk-tools">
-            {features.map(f => <div data-reveal key={f.icon}><Icon name={f.icon} className="size-5"/><div><h3>{f.title}</h3><p>{f.text}</p></div></div>)}
+          <div className="play-deck">
+            {features.map((f,i) => <Link data-reveal key={f.icon} href={sitePath(locale,"/features") + "#" +
+              (locale === "en" ? ["productivity","shield","pc","voice","sync","notch"][i] : f.icon === "bolt" ? "voice" : "daily")}>
+              <RelicArt icon={f.icon}/><div><h3>{f.title}<span aria-hidden>↗</span></h3><p>{f.text}</p></div>
+            </Link>)}
           </div>
         </div>
       </section>
       <section className="dk-width dk-gallery">
-        <span className="dk-tag">{nav.marketplace}</span>
-        <div className="dk-row"><h2>{t.personal}</h2><p>{t.marketIntro}</p></div>
+        <div className="arcade-head vista-frame">
+          <PixelVista locale={locale} world="arcade"/>
+          <div className="dk-tag"><PixelSigil/>{nav.marketplace}</div>
+          <h2>{t.personal}</h2><p>{t.marketIntro}</p>
+        </div>
         <div className="dk-trio" data-reveal>
           {featured.slice(1).map(({id,name,live}) => <Link href={market + "?item=" + id} key={id} className="kl-market-card">
             <LiveShaderArt spec={live} mini className="aspect-video w-full overflow-hidden rounded-2xl"/>
@@ -117,10 +128,11 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <Suspense fallback={<HomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy} currency={locale === "hi" ? "INR" : "USD"}/>}>
             <GeoHomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy}/>
           </Suspense>
-          <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
+          <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link><Camp/></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
         </div>
       </section>
-      <section className="px-end">
+      <section className="px-end vista-frame">
+        <PixelVista locale={locale} world="launch"/>
         <div className="dk-width">
           <h2>{t.get}</h2>
           <p>{install[locale].trust}</p>

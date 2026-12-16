@@ -8,7 +8,8 @@ import { homePath, sitePath } from "@/lib/studioRoutes";
 import { breadcrumbJsonLd, faqJsonLd, sectionAlternates } from "@/lib/seo";
 import { Band, Faq, Hero, PrimaryLink, SecondaryLink } from "./SiteUI";
 import { FunnelView } from "./FunnelBeacon";
-import { PetImg, Icon, VoiceDemo, SceneImg } from "./SiteArt";
+import { RelicArt } from "./PixelJourney";
+import { PetImg, VoiceDemo, SceneImg } from "./SiteArt";
 import { UpgradeClient } from "./upgrade/UpgradeClient";
 import { sections } from "@/lib/i18n/sections";
 import { PixelType } from "./PixelType";
@@ -158,7 +159,7 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
         </figure>)}</div>
         <div className="dk-actions"><PrimaryLink href={market+"?kind=pet"}>{t.choose}</PrimaryLink></div>
       </Band>
-      <Band id="daily" title={c.everydayTitle}><div className="dk-tools">{c.everyday.map(f=><div key={f.icon}><Icon name={f.icon}/><div>
+      <Band id="daily" title={c.everydayTitle}><div className="play-deck">{c.everyday.map(f=><div key={f.icon}><RelicArt icon={f.icon}/><div>
         <h3>{f.icon==="lock" ? install[locale].trust : f.title}</h3><p>{f.text}</p>
       </div></div>)}</div>
         <div className="dk-actions"><PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink>

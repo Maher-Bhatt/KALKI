@@ -51,7 +51,7 @@ export function Band({ id, index, eyebrow, title, intro, children, className = "
     <section id={id} className={`page-band relative border-t border-[var(--hairline)] ${className}`}>
       <div className="dk-width py-14 sm:py-20">
         {(eyebrow || title || intro) && (
-          <div data-reveal className={center ? "mx-auto max-w-3xl text-center" : "max-w-3xl"}>
+          <div data-reveal className={center ? "mx-auto max-w-3xl text-center" : "map-title max-w-3xl"}>
             {eyebrow && <SectionMark index={index} center={center}>{eyebrow}</SectionMark>}
             {title && <h2 className="kl-display text-balance text-[38px] text-white sm:text-[58px]">{title}</h2>}
             {intro && <p className="mt-4 text-pretty text-[16px] leading-relaxed text-neutral-400">{intro}</p>}
@@ -66,7 +66,7 @@ export function Band({ id, index, eyebrow, title, intro, children, className = "
 /** A feature in a list of features: a short title and a sentence, on a quiet card. */
 export function FeatureGrid({ items }: { items: { title: string; text: ReactNode; icon?: ReactNode }[] }) {
   return (
-    <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="map-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((f, i) => (
         <div key={f.title} data-reveal style={stagger(i)} className="kl-card kl-spot kl-lift rounded-2xl p-6">
           {f.icon && <div className="mb-4 grid size-9 place-items-center rounded-xl bg-sun/10 text-sun">{f.icon}</div>}
