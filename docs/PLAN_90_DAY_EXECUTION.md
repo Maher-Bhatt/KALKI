@@ -23,6 +23,7 @@
 Extend the approved hero across existing pages, including all localized landings. Reuse KALKI's artwork for the interactive notch, illustrated features, themed marketplace, support, pricing and the footer. Give the music demo real previews from the original instrumentals. Keep checkout, authentication and safety controls unchanged.
 
 - [x] Implement and verify the web build, lint and 93 tests. Check 60 public routes at 360, 768 and 1440 CSS pixels for overflow.
+- [x] Verify skip while playing, theme changes, timer, pause and volume in the offline browser fixture.
 - [ ] Check real sign-in, checkout and deployment after a successful push.
 
 ## 14 December owner request · 15 December release review

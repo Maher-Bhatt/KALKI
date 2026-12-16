@@ -35,7 +35,8 @@ export function DeskPreview({ t, scenes }: { t: StudioCopy; scenes: Scene[] }) {
     const player = audio.current;
     if (!player) return;
     setUnavailable(false);
-    if (index !== track) {
+    // One owner for src. React setting it again after play() aborts a skip.
+    if (index !== track || !player.hasAttribute("src") || player.error) {
       player.src=clips[index];
       setTrack(index);
     }
@@ -52,7 +53,7 @@ export function DeskPreview({ t, scenes }: { t: StudioCopy; scenes: Scene[] }) {
     setEnd(end ? 0 : Date.now() + (seconds || 1500) * 1000);
   }
   return <section className="dk-demo" id="notch" aria-label={t.demo}>
-    <audio ref={audio} src={clips[track]} preload="none" onPlay={()=>setPlaying(true)}
+    <audio ref={audio} preload="none" onPlay={()=>setPlaying(true)}
       onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onError={()=>setUnavailable(true)}/>
     <div className="dk-screen">
       <LiveShaderArt key={current.id} spec={current.live} className="absolute inset-0 size-full" />
@@ -72,7 +73,7 @@ export function DeskPreview({ t, scenes }: { t: StudioCopy; scenes: Scene[] }) {
           </>}
           {tab === 1 && <>
             <div className={"dk-vinyl" + (playing ? " spinning" : "")} />
-            <span aria-live="polite">{unavailable ? t.music+" ×" : tracks[track]}</span>
+            <span aria-live="polite">{tracks[track]}</span>
             <button aria-label={t.next} onClick={() => cue((track + 1) % tracks.length,playing)}>
               <svg width="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4v16l13-8zm13 0h3v16h-3z"/></svg>
             </button>
@@ -99,6 +100,6 @@ export function DeskPreview({ t, scenes }: { t: StudioCopy; scenes: Scene[] }) {
         <span>{current.name}</span>
       </div>
     </div>
-    <div className="dk-caption"><b>{t.demo}</b><span aria-live="polite">{[t.timerHint,t.musicHint,t.volumeHint][tab]}</span></div>
+    <div className="dk-caption"><b>{t.demo}</b><span aria-live="polite">{tab === 1 && unavailable ? t.musicError : [t.timerHint,t.musicHint,t.volumeHint][tab]}</span></div>
   </section>;
 }
