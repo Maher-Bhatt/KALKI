@@ -485,7 +485,11 @@ export function Shell({
           </button>
 
           <div className="no-drag ml-auto flex items-center gap-2.5">
-            <span className="hidden items-center gap-2 rounded-full border border-subtle bg-raised px-3 py-1 text-[11.5px] text-t2 md:inline-flex" role="status">
+            <span
+              className="hidden items-center gap-2 rounded-full border border-subtle bg-raised px-3 py-1 text-[11.5px] text-t2 md:inline-flex"
+              role="status"
+              title={status?.cloudHealth?.detail || connState.text}
+            >
               <span className={`size-2 rounded-full ${connState.dot}`} aria-hidden="true" />
               <span>{connState.text}</span>
             </span>

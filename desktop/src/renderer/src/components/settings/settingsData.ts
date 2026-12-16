@@ -1,7 +1,7 @@
-import { Bell, Bot, KeyRound, Mic, Shield, ShieldAlert, Sliders, UserCircle2 } from 'lucide-react'
+import { Bell, Bot, KeyRound, Mic, Palette, Shield, ShieldAlert, Sliders, UserCircle2 } from 'lucide-react'
 
 export type Values = Record<string, unknown>
-export type SettingsTab = 'general' | 'voice' | 'ai' | 'companion' | 'alerts' | 'privacy' | 'account' | 'labs'
+export type SettingsTab = 'general' | 'themes' | 'voice' | 'ai' | 'companion' | 'alerts' | 'privacy' | 'account' | 'labs'
 
 export interface VoiceCatalogItem {
   id: string
@@ -23,7 +23,8 @@ export const DEFAULT_VOICE_CATALOG: VoiceCatalogItem[] = [
 ]
 
 export const TABS: Array<[SettingsTab, string, typeof Sliders, string]> = [
-  ['general', 'General', Sliders, 'Profile, appearance, briefing'],
+  ['general', 'General', Sliders, 'Profile, language & morning flow'],
+  ['themes', 'Themes', Palette, 'Palettes, live scenes & wallpapers'],
   ['voice', 'Voice', Mic, 'Talk key, wake word, voices'],
   ['ai', 'AI & Providers', KeyRound, 'Models and your own keys'],
   ['companion', 'Companion', Bot, 'Pets, notch, focus'],

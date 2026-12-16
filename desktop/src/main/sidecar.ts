@@ -552,6 +552,7 @@ export class Sidecar {
   }
 
   connectLiveStream(onFrame: (ev: SidecarEvent) => void): void {
+    if (this.liveWs && this.liveWs.readyState <= WebSocket.OPEN) return
     this.disconnectLiveStream()
     if (this.state.phase !== 'ready' || !this.token) return
     const url = `ws://127.0.0.1:${this.port}/ws/live?token=${encodeURIComponent(this.token)}`

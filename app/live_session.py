@@ -1,7 +1,7 @@
 """KALKI Live Copilot — bidirectional voice & screen session over Gemini Live API.
 
 100% original KALKI implementation designed specifically for Windows desktop safety:
-- Ephemeral token auth via `/api/desktop/ai/live-token` (Pro/Ultra hosted) or local BYOK Gemini key.
+- Ephemeral token auth via `/api/desktop/ai/live-token` (Pro/Ultra hosted).
 - 16 kHz mono PCM input, 260 ms server VAD, context window compression, session resumption.
 - Barge-in increments an isolated `generation` counter and cancels pending playback/ControlGuard actions
   WITHOUT tearing down the WebSocket or clearing `sessionResumption.handle`.
@@ -17,7 +17,6 @@ import base64
 from collections import deque
 from dataclasses import dataclass, field
 import json
-import os
 import threading
 import time
 from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
@@ -29,6 +28,11 @@ import quick_actions
 import tool_policy
 
 DEFAULT_LIVE_MODEL = "models/gemini-3.8-live"
+FALLBACK_LIVE_MODELS = (
+    DEFAULT_LIVE_MODEL,
+    "models/gemini-2.5-flash-native-audio-preview-12-2025",
+    "models/gemini-2.5-flash-native-audio-latest",
+)
 DIRECT_WS_BASE = (
     "wss://generativelanguage.googleapis.com/ws/"
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
@@ -47,7 +51,7 @@ MAX_SCREEN_FRAME_BYTES = 262_144
 LIVE_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
     {
         "name": "click_screen_element",
-        "description": "Find an interactive button/link/field on screen using UIA, WinRT OCR, or vision and safely click it via ControlGuard.",
+        "description": "Find an interactive button/link/field on screen using UIA, WinRT OCR, or vision and highlight it for the user to click.",
         "behavior": "NON_BLOCKING",
         "parameters": {
             "type": "OBJECT",
@@ -71,40 +75,10 @@ LIVE_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
         "parameters": {"type": "OBJECT", "properties": {}},
     },
     {
-        "name": "click_number",
-        "description": "Click numbered badge N currently displayed by show_numbers.",
-        "behavior": "NON_BLOCKING",
-        "parameters": {
-            "type": "OBJECT",
-            "properties": {"number": {"type": "INTEGER"}},
-            "required": ["number"],
-        },
-    },
-    {
         "name": "ocr_screen",
         "description": "Read visible screen text locally using Windows WinRT OCR.",
         "behavior": "NON_BLOCKING",
         "parameters": {"type": "OBJECT", "properties": {}},
-    },
-    {
-        "name": "open_app",
-        "description": "Launch or focus an installed desktop application.",
-        "behavior": "NON_BLOCKING",
-        "parameters": {
-            "type": "OBJECT",
-            "properties": {"name": {"type": "STRING"}},
-            "required": ["name"],
-        },
-    },
-    {
-        "name": "open_url",
-        "description": "Open a safe http/https webpage in the user's browser.",
-        "behavior": "NON_BLOCKING",
-        "parameters": {
-            "type": "OBJECT",
-            "properties": {"url": {"type": "STRING"}},
-            "required": ["url"],
-        },
     },
 ]
 
@@ -250,14 +224,7 @@ class LiveCopilotSession:
     def _resolve_connection_creds(self) -> Dict[str, Any]:
         if self._token_provider:
             return self._token_provider()
-        own_key = str(os.environ.get("GEMINI_API_KEY") or "").strip()
-        if own_key:
-            return {
-                "ok": True,
-                "wsUrl": DIRECT_WS_BASE,
-                "apiKey": own_key,
-                "model": DEFAULT_LIVE_MODEL,
-            }
+        # Hosted credentials are issued only after a server-side membership check.
         return cloud_ai.fetch_live_token()
 
     def _record_call_id(self, call_id: str) -> bool:
@@ -329,9 +296,15 @@ class LiveCopilotSession:
     ) -> Dict[str, Any]:
         with self._lock:
             if self._state.active:
+                if self._state.streaming_screen and not screen:
+                    self._cancel_event.set()
+                    self._cancel_event = threading.Event()
+                    self._state.generation += 1
                 self._state.streaming_screen = bool(screen)
                 self._state.streaming_mic = bool(mic)
-                return self._publish()
+                return {"ok": True, **self._publish()}
+            if self._worker_thread and self._worker_thread.is_alive():
+                return {"ok": False, "error": "Previous session is closing. Try again in a moment."}
             creds = self._resolve_connection_creds()
             if not creds.get("ok"):
                 err = str(creds.get("error") or "Could not start Live Copilot.")
@@ -345,6 +318,8 @@ class LiveCopilotSession:
             self._cancel_event = threading.Event()
             self._reconnect_needed = False
             self._state.active = True
+            self._state.transcript = ""
+            self._state.reply_text = ""
             self._state.phase = "connecting" if connect_ws else "listening"
             self._state.modality = _valid_modality(modality)
             self._state.streaming_mic = bool(mic)
@@ -433,6 +408,9 @@ class LiveCopilotSession:
         clean = str(text or "").strip()
         if not clean:
             return {"ok": False, "error": "Empty text."}
+        with self._lock:
+            if not self._state.active:
+                return {"ok": False, "error": "Live Copilot is off."}
         local_reply = self.try_local_shortcut(clean)
         if local_reply is not None:
             return {"ok": True, "local": True, "reply": local_reply}
@@ -564,14 +542,18 @@ class LiveCopilotSession:
         expected_gen: int,
         cancel_ev: threading.Event,
     ) -> None:
+        # Never hold the state lock across OCR, network calls or slow UI automation.
         with self._lock:
-            if self._state.generation != expected_gen or cancel_ev.is_set():
-                result: Dict[str, Any] = {"ok": False, "cancelled": True}
-            else:
-                result = self._execute_single_tool(name, args, cancel_ev)
-
-        if result.get("ok"):
-            with self._lock:
+            if self._state.generation != expected_gen or cancel_ev.is_set() or not self._state.active:
+                return
+        try:
+            result = self._execute_single_tool(name, args, cancel_ev)
+        except Exception:
+            result = {"ok": False, "error": "The desktop tool could not complete."}
+        with self._lock:
+            if self._state.generation != expected_gen or cancel_ev.is_set() or not self._state.active:
+                return
+            if result.get("ok"):
                 self._state.tools_run += 1
 
         self._enqueue_frame({
@@ -592,9 +574,20 @@ class LiveCopilotSession:
         if self._tool_executor:
             return self._tool_executor(name, args, cancel_ev)
 
-        allowed, reason = tool_policy.authorize_tool_call(name, args)
-        if not allowed:
-            return {"ok": False, "error": reason or f"Blocked tool {name}"}
+        # Live tool names map to the existing desktop policy. Model-generated
+        # requests must not act as user confirmation for clicks or app launches.
+        policy_name = {
+            "show_numbers": "screen_numbers", "hide_numbers": "screen_numbers",
+            "ocr_screen": "inspect_screen", "click_screen_element": "guide_on_screen",
+        }.get(name)
+        if not policy_name:
+            return {"ok": False, "error": "Use a direct desktop command to confirm this action."}
+        with self._lock:
+            if not self._state.active or (name != "hide_numbers" and not self._state.streaming_screen):
+                return {"ok": False, "error": "Start screen sharing first."}
+        reason = tool_policy.refusal(policy_name, args)
+        if reason or tool_policy.needs_approval(policy_name, args):
+            return {"ok": False, "error": reason or "This action requires confirmation."}
 
         if name == "show_numbers":
             import uia_map
@@ -604,28 +597,21 @@ class LiveCopilotSession:
             import uia_map
             uia_map.numbers_mgr.hide()
             return {"ok": True}
-        if name == "click_number":
-            import uia_map
-            return uia_map.numbers_mgr.click_number(int(args.get("number") or 0))
         if name == "ocr_screen":
             import vision
             res = vision.ocr_screen()
-            return {"ok": True, "text": (res or {}).get("text", "")[:2500]}
+            if cancel_ev.is_set() or not res or res.startswith("[OCR error]"):
+                return {"ok": False, "error": "No readable text available."}
+            return {"ok": True, "text": res[:2500]}
         if name == "click_screen_element":
             import screen_guide
             if cancel_ev.is_set():
                 return {"ok": False, "cancelled": True}
             target = str(args.get("target") or "").strip()
-            goal = str(args.get("goal") or target).strip()
-            return screen_guide.guide.start(f"click {target} ({goal})", blocking=True, auto_run=False)
-
-        try:
-            import server
-            if name in ("open_app", "open_url"):
-                res_txt = server.dispatch_tool(name, args)
-                return {"ok": True, "result": str(res_txt)}
-        except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            if not target:
+                return {"ok": False, "error": "Specify a control to highlight."}
+            snap = screen_guide.guide.start(f"click {target}", blocking=True, auto_run=False)
+            return {"ok": snap.get("status") == "pointing", "status": snap.get("status")}
         return {"ok": False, "error": f"Unknown Live tool: {name}"}
 
     def _ws_uri_for_creds(self, creds: Dict[str, Any]) -> str:
@@ -640,11 +626,22 @@ class LiveCopilotSession:
     def _run_ws_thread(self, initial_creds: Dict[str, Any]) -> None:
         try:
             asyncio.run(self._ws_main(initial_creds))
-        except Exception as exc:
+        except Exception:
+            with self._lock:
+                if not self._stop_requested.is_set():
+                    self._state.phase = "error"
+                    self._state.last_error = "Live connection failed. Start a new session."
+        finally:
             with self._lock:
                 self._state.active = False
-                self._state.phase = "error"
-                self._state.last_error = str(exc)[:200]
+                self._state.streaming_mic = False
+                self._state.streaming_screen = False
+                self._state.has_resumption = False
+                self._resumption_handle = ""
+                self._cancel_event.set()
+                self._loop = self._out_queue = None
+                if self._state.phase != "error":
+                    self._state.phase = "off"
             self._publish()
 
     async def _ws_main(self, initial_creds: Dict[str, Any]) -> None:
@@ -657,11 +654,16 @@ class LiveCopilotSession:
             self._out_queue = q
 
         creds = initial_creds
+        retries = 0
+        fallback_idx = 0
         while not self._stop_requested.is_set():
             uri = self._ws_uri_for_creds(creds)
+            got_server_frame = False
             try:
                 async with websockets.connect(uri, max_size=8 * 1024 * 1024, ping_interval=20, ping_timeout=20) as ws:
                     with self._lock:
+                        if self._stop_requested.is_set():
+                            return
                         self._reconnect_needed = False
                         self._state.phase = "listening"
                         handle = self._resumption_handle
@@ -677,9 +679,14 @@ class LiveCopilotSession:
                             item = await q.get()
                             if item is None:
                                 return
+                            if "video" in item.get("realtimeInput", {}) and not self.state()["streamingScreen"]:
+                                continue
+                            if self._stop_requested.is_set():
+                                return
                             await ws.send(json.dumps(item))
 
                     async def _receiver() -> None:
+                        nonlocal got_server_frame
                         async for raw in ws:
                             if self._stop_requested.is_set():
                                 return
@@ -687,6 +694,7 @@ class LiveCopilotSession:
                                 parsed = json.loads(raw) if isinstance(raw, (str, bytes)) else {}
                             except Exception:
                                 continue
+                            got_server_frame = True
                             self.process_server_message(parsed)
                             if self._reconnect_needed:
                                 return
@@ -702,27 +710,41 @@ class LiveCopilotSession:
                         exc = t.exception()
                         if exc and not self._stop_requested.is_set() and not self._reconnect_needed:
                             raise exc
+                    if not got_server_frame and not self._reconnect_needed and not self._stop_requested.is_set():
+                        raise RuntimeError("Live WebSocket closed before setup completed.")
             except Exception as exc:
                 if self._stop_requested.is_set():
                     break
+                if not got_server_frame and not self._resumption_handle and fallback_idx + 1 < len(FALLBACK_LIVE_MODELS):
+                    fallback_idx += 1
+                    with self._lock:
+                        self._state.model = FALLBACK_LIVE_MODELS[fallback_idx]
+                    next_creds = self._resolve_connection_creds()
+                    if next_creds.get("ok"):
+                        creds = next_creds
+                        self._publish()
+                        await asyncio.sleep(0.2)
+                        continue
                 with self._lock:
-                    if not self._resumption_handle:
+                    if not self._resumption_handle or retries >= 2:
                         self._state.active = False
                         self._state.phase = "error"
-                        self._state.last_error = str(exc)[:200]
+                        self._state.last_error = f"Live connection interrupted ({str(exc)[:100] or 'socket closed'})."
                         self._publish()
                         return
                     self._state.phase = "connecting"
                 self._publish()
+                retries += 1
                 await asyncio.sleep(0.8)
-                continue
+                self._reconnect_needed = True
 
-            if not self._reconnect_needed:
+            if not self._reconnect_needed or self._stop_requested.is_set():
                 break
             # Re-resolve fresh creds on reconnect if resumption is active
             next_creds = self._resolve_connection_creds()
-            if next_creds.get("ok"):
-                creds = next_creds
+            if not next_creds.get("ok"):
+                raise RuntimeError("Live authorization expired")
+            creds = next_creds
 
         with self._lock:
             self._loop = None

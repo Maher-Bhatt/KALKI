@@ -1,3 +1,4 @@
+import { isLivePlanAllowed } from "@/lib/liveToken";
 import { after } from "next/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudAiConfigured, cloudVision } from "@/lib/cloudAi";
@@ -11,6 +12,13 @@ export async function POST(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
   const plan = await planOf(userId);
+
+  if (!isLivePlanAllowed(plan)) {
+    return Response.json(
+      { error: "Vision requires KALKI Pro or Ultra.", code: "PLAN_REQUIRED" },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   const limited = await rateLimit(request, "ai_vision", 20, 60_000, userId);
   if (limited) return limited;

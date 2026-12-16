@@ -135,7 +135,7 @@ export async function updateDeliveryStatusByResendId(
 
 export async function countMarketingSendsLast24h(dbOverride?: NeonQueryFunction<false, false> | null): Promise<number> {
   const sql = await ensureDeliveriesSchema(dbOverride).catch(() => null);
-  if (!sql) return 0;
+  if (!sql) throw new Error("Cannot verify the daily email limit.");
   const since = Date.now() - 24 * 3600_000;
   const rows = (await sql`
     SELECT COUNT(*)::int AS c

@@ -7,6 +7,8 @@
 
 | Area | Current Status | Code / Test Reality (through 16 Dec 2026) | Key Gap / Risk | 90-Day Scope Decision |
 |---|---|---|---|---|
+| 2.5 Vision and Live | Calculator, local socket and entitlement tests | Pro/Ultra, search tabs and consent cleanup | Real Chrome, cloud, mic and installer | VERIFY |
+| Release announcements | Simulated publish and retry, render and opt-out tests | Stable versions, AI-ranked highlights, version artwork and queue | Stage inboxes and test volume before enabling | KEEP_OPT_IN |
 | v2.5.0 email | 109 web tests and production build passed | Six account emails and five campaign starters with illustrated layouts, audience separation, signing checks and admin previews | Verify inboxes, PDF delivery and opt-out end to end | KEEP_OPT_IN |
 | v2.5.0 chat and overlays | 100 desktop tests and production build passed | Delayed reads, interrupted replies and retry save have regression coverage. Fallback docking uses notch bounds and lost renderers receive bounded recovery | Check installed input, unlock and mixed displays | FIX_P0 |
 | Appearance and companions | Local build verified | 15 free palettes, 71 live themes, 26 store companions with individual gestures, Bolt preserved. Four additional bundled pixel landscapes, live expanded notch, tray recovery, interrupted drag handling and optional companion effects. [Release checklist](../KALKI-Release-Check.md) | Windows notch, reduced motion and GPU checks pending | KEEP_OPT_IN |

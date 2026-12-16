@@ -27,6 +27,7 @@ import {
 } from '@/components/settings/settingsData'
 import { SearchCtx } from '@/components/settings/SettingsControls'
 import { GeneralTab } from '@/components/settings/GeneralTab'
+import { ThemesTab } from '@/components/settings/ThemesTab'
 import { VoiceTab } from '@/components/settings/VoiceTab'
 import { AiTab } from '@/components/settings/AiTab'
 import { CompanionTab } from '@/components/settings/CompanionTab'
@@ -34,13 +35,14 @@ import { AlertsTab } from '@/components/settings/AlertsTab'
 import { LabsTab, PrivacyTab } from '@/components/settings/PrivacyLabsTabs'
 import { AccountTab } from '@/components/settings/AccountTab'
 
-export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage }: {
+export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage, initialTab }: {
   onOpenIntegrations: () => void
   openLabPage: (page: Page) => void
   fromLabPage?: boolean
+  initialTab?: SettingsTab
 }) {
   const sidecar = useStore((s) => s.sidecar)
-  const [tab, setTab] = useState<SettingsTab>(fromLabPage ? 'labs' : 'general')
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? (fromLabPage ? 'labs' : 'general'))
   const [query, setQuery] = useState('')
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const show = (id: SettingsTab) => (words.length ? true : tab === id)
@@ -292,7 +294,11 @@ export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage }: {
               {problem && <p role="alert" className="mb-6 rounded-lg border border-dng/40 bg-dng/10 px-4 py-3 text-[13px] text-t2">{problem}</p>}
 
               {show('general') && (
-                <GeneralTab values={values} prefs={prefs} plan={plan} save={save} setPref={setPref} setPrefs={setPrefs} flash={flash} />
+                <GeneralTab values={values} prefs={prefs} save={save} setPref={setPref} onOpenThemes={() => { setQuery(''); setTab('themes') }} />
+              )}
+
+              {show('themes') && (
+                <ThemesTab prefs={prefs} plan={plan} setPref={setPref} setPrefs={setPrefs} flash={flash} />
               )}
 
               {show('voice') && (

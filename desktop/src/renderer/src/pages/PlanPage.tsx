@@ -18,7 +18,7 @@ const PLANS: Array<{ id: Plan; name: string; price: string; note: string; featur
   },
   {
     id: 'pro', name: 'Pro', price: '₹299', note: 'a month · $6.99 outside India',
-    features: ['250 AI messages and 100 voice turns a day', '600,000 AI tokens a day', '5 live scenes, including Pookie Pink, + hosted English voice', 'Everything in Free'],
+    features: ['Vision and Live Copilot', '250 AI messages and 100 voice turns a day', '600,000 AI tokens a day', '5 live scenes, including Pookie Pink, + hosted English voice', 'Everything in Free'],
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',

@@ -19,6 +19,13 @@ const editions = {
 type Edition = keyof typeof editions;
 type Details = Array<[string, string | undefined]>;
 
+function releaseEdition(version: string) {
+  const scenes = ["launch", "afterglow", "summit", "arcade", "crossing", "midnight", "lookout"];
+  const colors = ["#ffcf76", "#ffabb2", "#8be9de", "#b7bcff", "#ade5ff", "#fcaee4", "#cbf389", "#ffc29b"];
+  const seed = version.split(".").reduce((n, part) => n * 101 + Number(part), 0);
+  return ["Update / " + version, scenes[seed % scenes.length], colors[seed % colors.length], "#eef1ff"];
+}
+
 function plain(html: string) {
   return html.replace(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/gi, "$2 ($1)")
     .replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
@@ -42,7 +49,8 @@ export function emailLayout(
   details: Details = [],
 ) {
   const esc = escEmailHtml;
-  const [section, scene, accent, tint] = editions[edition];
+  const version = edition === "release_news" && title.match(/^KALKI (\d+\.\d+\.\d+) is here$/)?.[1];
+  const [section, scene, accent, tint] = version ? releaseEdition(version) : editions[edition];
   const url = cta && emailLink(cta.url);
   const footer = footerHtml || "You received this account update because you use KALKI.";
   const rows = details.filter(([, value]) => value);

@@ -109,10 +109,10 @@ export async function ensureCampaignsSchema(dbOverride?: NeonQueryFunction<false
 export async function loadAudienceMembers(): Promise<AudienceMember[]> {
   const client = await clerkClient();
   const users: Awaited<ReturnType<typeof client.users.getUserList>>["data"] = [];
-  for (let offset = 0; offset < 5000; offset += 500) {
-    const page = await client.users.getUserList({ limit: 500, offset, orderBy: "-created_at" });
+  for (;;) {
+    const page = await client.users.getUserList({ limit: 500, offset: users.length, orderBy: "+created_at" });
     users.push(...page.data);
-    if (page.data.length < 500) break;
+    if (!page.data.length || users.length >= page.totalCount) break;
   }
 
   const sql = getNeonDb();
@@ -138,7 +138,7 @@ export async function loadAudienceMembers(): Promise<AudienceMember[]> {
       sql`SELECT DISTINCT user_id FROM kalki_daily_usage`.catch(() => []),
       sql`SELECT user_id FROM kalki_founders_club`.catch(() => []),
       sql`SELECT DISTINCT user_id FROM marketplace_orders WHERE status = 'paid'`.catch(() => []),
-      sql`SELECT user_id, marketing_opt_in, review_opt_in, bounced, complained, unsubscribed_at, last_review_asked_at FROM kalki_email_prefs`.catch(() => []),
+      sql`SELECT user_id, marketing_opt_in, review_opt_in, bounced, complained, unsubscribed_at, last_review_asked_at FROM kalki_email_prefs`,
     ]);
     for (const r of uRows as Array<{ user_id: string }>) usageUsers.add(String(r.user_id));
     for (const r of fRows as Array<{ user_id: string }>) founderUsers.add(String(r.user_id));
@@ -157,7 +157,8 @@ export async function loadAudienceMembers(): Promise<AudienceMember[]> {
 
   const now = Date.now();
   return users.map((u) => {
-    const email = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress || u.emailAddresses[0]?.emailAddress || "";
+    const primary = u.emailAddresses.find(e => e.id === u.primaryEmailAddressId);
+    const email = primary?.verification?.status === "verified" ? primary.emailAddress : "";
     const billing = cleanBilling((u.privateMetadata as Record<string, unknown>)?.kalkiBilling);
     const classified = classifyAdminUserState(billing, now);
     const p = prefsByUser.get(u.id);
@@ -281,19 +282,26 @@ export async function createCampaignSnapshot(params: {
   ctaLabel: string;
   ctaUrl: string;
   createdBy: string;
+  releaseId?: string;
 }): Promise<EmailCampaignSummary | null> {
   if (!validCampaignAudience(params.templateKey, params.segmentKey) || !getUnsubscribeSecret()) return null;
   const sql = await ensureCampaignsSchema().catch(() => null);
   if (!sql) return null;
 
   const members = await loadAudienceMembers();
-  const eligible = filterAudienceSegment(members, params.segmentKey);
-  const id = `cmp_${randomUUID().replace(/-/g, "").slice(0, 14)}`;
+  const seen = new Set<string>();
+  const eligible = filterAudienceSegment(members, params.segmentKey).filter(m => {
+    const key = m.email.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const id = params.releaseId ?? `cmp_${randomUUID().replace(/-/g, "").slice(0, 14)}`;
   const now = Date.now();
   const scope = params.segmentKey === "review_cohort" ? "review" : "marketing";
   const chunks = chunkItems(eligible, Math.min(100, parseMarketingDailyCap()));
 
-  await sql`
+  const operations = [sql`
     INSERT INTO kalki_email_campaigns (
       id, title, template_key, segment_key, subject_tpl, body_tpl, cta_label, cta_url,
       status, total_count, sent_count, failed_count, unknown_count, created_by, created_at, updated_at
@@ -303,12 +311,12 @@ export async function createCampaignSnapshot(params: {
       ${eligible.length === 0 ? "completed" : "draft"}, ${eligible.length}, 0, 0, 0,
       ${params.createdBy}, ${now}, ${now}
     )
-  `;
+  `];
 
   for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
     const chunk = chunks[cIdx];
     const idemKey = chunkIdempotencyKey(id, cIdx);
-    for (const m of chunk) {
+    const rows = chunk.map(m => {
       const unsub = buildNonBillingUnsubscribeMeta({ userId: m.userId, email: m.email, scope });
       const rendered = renderCampaignMail({
         templateKey: params.templateKey,
@@ -319,19 +327,21 @@ export async function createCampaignSnapshot(params: {
         member: m,
         footerHtml: unsub.footerHtml,
       });
-      await sql`
-        INSERT INTO kalki_email_campaign_recipients (
-          campaign_id, user_id, email, chunk_index, idempotency_key,
-          rendered_subject, rendered_html, rendered_text, headers_json, status, updated_at
-        ) VALUES (
-          ${id}, ${m.userId}, ${m.email}, ${cIdx}, ${idemKey},
-          ${rendered.subject}, ${rendered.html}, ${rendered.text}, ${JSON.stringify(unsub.headers)},
-          'queued', ${now}
-        )
-        ON CONFLICT (campaign_id, user_id) DO NOTHING
-      `;
-    }
+      return { user_id: m.userId, email: m.email, subject: rendered.subject,
+        html: rendered.html, plain: rendered.text, headers: JSON.stringify(unsub.headers) };
+    });
+    operations.push(sql`
+      INSERT INTO kalki_email_campaign_recipients (
+        campaign_id, user_id, email, chunk_index, idempotency_key,
+        rendered_subject, rendered_html, rendered_text, headers_json, status, updated_at
+      )
+      SELECT ${id}, user_id, email, ${cIdx}, ${idemKey}, subject, html, plain, headers, 'queued', ${now}
+      FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+        AS r(user_id text, email text, subject text, html text, plain text, headers text)
+    `);
   }
+  // Never expose half a snapshot to a scheduled dispatch or a concurrent publish event.
+  await sql.transaction(operations);
 
   return getCampaignSummary(id);
 }
@@ -509,7 +519,7 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
   // Re-check late unsubscribes/bounces right before dispatch!
   const candidateIds = candidates.map((c) => c.user_id);
   const livePrefs = (await sql`
-    SELECT user_id, marketing_opt_in, review_opt_in, bounced, complained, unsubscribed_at
+    SELECT user_id, email, marketing_opt_in, review_opt_in, bounced, complained, unsubscribed_at
     FROM kalki_email_prefs
     WHERE user_id = ANY(${candidateIds})
   `) as Array<Record<string, unknown>>;
@@ -519,7 +529,8 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
   const skipIds: string[] = [];
   for (const c of candidates) {
     const p = prefMap.get(c.user_id);
-    const blocked = !p || Boolean(p.bounced) || Boolean(p.complained) || p.unsubscribed_at != null || (segKey === "review_cohort" ? !p.review_opt_in : !p.marketing_opt_in);
+    const blocked = !p || String(p.email).trim().toLowerCase() !== c.email.trim().toLowerCase()
+      || Boolean(p.bounced) || Boolean(p.complained) || p.unsubscribed_at != null || (segKey === "review_cohort" ? !p.review_opt_in : !p.marketing_opt_in);
     if (blocked) skipIds.push(c.user_id);
     else sendable.push(c);
   }
@@ -528,7 +539,7 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
     await sql`
       UPDATE kalki_email_campaign_recipients
       SET status = 'skipped_optout', updated_at = ${now}
-      WHERE campaign_id = ${campaignId} AND user_id = ANY(${skipIds})
+      WHERE status = 'queued' AND campaign_id = ${campaignId} AND user_id = ANY(${skipIds})
     `;
   }
 
@@ -538,11 +549,13 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
   }
 
   const sendableIds = sendable.map((s) => s.user_id);
-  await sql`
+  const claimed = await sql`
     UPDATE kalki_email_campaign_recipients
     SET status = 'sending', updated_at = ${now}
-    WHERE campaign_id = ${campaignId} AND user_id = ANY(${sendableIds})
+    WHERE campaign_id = ${campaignId} AND user_id = ANY(${sendableIds}) AND status = 'queued'
+    RETURNING user_id
   `;
+  if (claimed.length !== sendableIds.length) return { ok: false, error: "Chunk already claimed. Check delivery status." };
 
   const frozenChunkKey = candidates[0].idempotency_key;
   const fromAddr = process.env.EMAIL_MARKETING_FROM || process.env.EMAIL_FROM;

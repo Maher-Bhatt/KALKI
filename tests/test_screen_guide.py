@@ -28,17 +28,90 @@ AUTH_HEADERS = {runtime_security.TOKEN_HEADER: TOKEN}
 
 
 class TestPhase2VisionAndScreenGuide(unittest.TestCase):
+    def tearDown(self):
+        import approvals
+        with approvals.lock:
+            approvals.pending.clear()
+        screen_guide.guide.stop(reason="test_cleanup")
+
     def test_vision_models_exclude_dead_groq_previews(self):
         dead = {"llama-3.2-11b-vision-preview", "llama-3.2-90b-vision-preview", "llava-v1.5-7b-4096-preview"}
         self.assertFalse(dead & set(vision.VISION_MODELS))
         self.assertIn("meta-llama/llama-4-scout-17b-16e-instruct", vision.VISION_MODELS)
 
     def test_vision_falls_back_to_cloud_ai_without_local_keys(self):
-        with mock.patch.object(vision, "_valid_key", return_value=""), \
+        with mock.patch.object(vision.config, "ACCOUNT_PLAN", "pro", create=True), \
+                mock.patch.object(vision, "_valid_key", return_value=""), \
                 mock.patch.object(vision.cloud_ai, "configured", return_value=True), \
                 mock.patch.object(vision.cloud_ai, "ask_vision", return_value=("Cloud sees Discord", "kalki-cloud")):
             ans = vision.ask_vision("What is on screen?", "ZmFrZQ==")
         self.assertEqual(ans, "Cloud sees Discord")
+
+    def test_free_or_unknown_plan_stops_before_capture_or_provider(self):
+        for plan in ("free", None, "unknown"):
+            with mock.patch.object(vision.config, "ACCOUNT_PLAN", plan, create=True), \
+                    mock.patch.object(vision, "take_screenshot") as capture, \
+                    mock.patch.object(vision, "_valid_key") as key:
+                self.assertEqual(vision.analyze_screen()["mode"], "plan_required")
+                self.assertEqual(vision.analyze_user_image("test")["mode"], "plan_required")
+                self.assertFalse(vision.find_ui_element_on_screen("click plus")["ok"])
+                self.assertIsNone(vision.ask_vision("test", "test"))
+                capture.assert_not_called()
+                key.assert_not_called()
+
+    def test_paid_image_keeps_original_format(self):
+        for plan in ("pro", "ultra"):
+            with mock.patch.object(vision.config, "ACCOUNT_PLAN", plan, create=True), \
+                    mock.patch.object(vision, "_valid_key", return_value=""), \
+                    mock.patch.object(vision.cloud_ai, "configured", return_value=True), \
+                    mock.patch.object(vision.cloud_ai, "ask_vision", return_value=("200", "test")) as ask:
+                self.assertEqual(vision.analyze_user_image("abc", mime_type="image/png")["reply"], "200")
+                self.assertEqual(ask.call_args.kwargs["mime_type"], "image/png")
+
+    def test_bad_region_never_expands_to_full_screen(self):
+        with mock.patch.object(vision.ImageGrab, "grab", side_effect=OSError("unavailable")) as grab:
+            self.assertIsNone(vision.take_screenshot({"x": 0, "y": 0, "width": 25, "height": 30}))
+            self.assertIsNone(vision.take_screenshot({"x": 0, "y": 0, "width": 0, "height": 0}))
+            self.assertEqual(grab.call_count, 1)
+
+    def test_calculator_layout_requires_all_anchors_and_regular_grid(self):
+        from PIL import Image, ImageDraw
+        from calculator_vision import keypad_box
+        from ocr_native import OcrWord
+        image = Image.new("RGB", (430, 620), "#aaaaaa")
+        draw = ImageDraw.Draw(image)
+        for row in range(6):
+            for col in range(4):
+                x, y = 15 + col * 100, 185 + row * 70
+                draw.rectangle((x, y, x + 95, y + 65), fill="white")
+        words = [OcrWord("Calculator", 42, 12, 77, 13), OcrWord("Standard", 40, 50, 85, 21),
+                 OcrWord("CE", 153, 213, 20, 14)]
+        for label, row, col in [("seven", 2, 0), ("0", 5, 1), ("plus", 4, 3), ("=", 5, 3)]:
+            y1, x1, y2, x2 = keypad_box(image, words, label)
+            self.assertAlmostEqual((x1 + x2) * 430 / 2000, 63 + col * 100, delta=3)
+            self.assertAlmostEqual((y1 + y2) * 620 / 2000, 218 + row * 70, delta=3)
+        self.assertIsNone(keypad_box(image, words[1:], "equals"))
+        self.assertIsNone(keypad_box(image, words + words, "equals"))
+        self.assertIsNone(keypad_box(image.crop((0, 0, 430, 580)), words, "equals"))
+        self.assertIsNone(keypad_box(image, words, "not a key"))
+
+    def test_live_and_guide_routes_require_paid_access_before_any_work(self):
+        import live_session
+        client = TestClient(api_app.create_app(), base_url=f"http://127.0.0.1:{server.config.PORT}")
+        payload = {"screen": False, "mic": True}
+        with mock.patch.object(live_session.live_copilot, "start", return_value={"ok": True}) as start:
+            with mock.patch.object(vision.config, "ACCOUNT_PLAN", "free", create=True):
+                for url in ("/api/guide/start", "/api/live/start"):
+                    self.assertEqual(client.post(url, headers=AUTH_HEADERS, json=payload).status_code, 403)
+                start.assert_not_called()
+            for plan in ("pro", "ultra"):
+                with mock.patch.object(vision.config, "ACCOUNT_PLAN", plan, create=True):
+                    start.reset_mock()
+                    for bad in ({}, {"screen": "false", "mic": True}, {"screen": True, "mic": 1}):
+                        self.assertEqual(client.post("/api/live/start", headers=AUTH_HEADERS, json=bad).status_code, 400)
+                    start.assert_not_called()
+                    self.assertEqual(client.post("/api/live/start", headers=AUTH_HEADERS, json=payload).status_code, 200)
+                    start.assert_called_once_with(modality="AUDIO", screen=False, mic=True)
 
     def test_parse_guide_json_validates_and_clamps_boxes(self):
         raw = '```json\n{"status": "found", "instruction": "Click the + button.", "target_label": "Add a Server", "box": [650, -10, 580, 1050]}\n```'
@@ -73,7 +146,8 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
         self.assertTrue(any(t == "guide" and d.get("status") == "pointing" for t, d in published))
 
         client = TestClient(api_app.create_app(), base_url=f"http://127.0.0.1:{server.config.PORT}")
-        with mock.patch.object(vision, "find_ui_element_on_screen", return_value={"ok": True, "status": "found", "instruction": "Click Create My Own.", "target_label": "Create My Own", "box": [220, 420, 270, 580]}):
+        with mock.patch.object(vision.config, "ACCOUNT_PLAN", "pro", create=True), \
+                mock.patch.object(vision, "find_ui_element_on_screen", return_value={"ok": True, "status": "found", "instruction": "Click Create My Own.", "target_label": "Create My Own", "box": [220, 420, 270, 580]}):
             started = client.post("/api/guide/start", headers=AUTH_HEADERS, json={"goal": "New server", "blocking": True})
             self.assertEqual(started.status_code, 200)
             self.assertEqual(started.json()["status"], "pointing")
@@ -81,6 +155,93 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
             stopped = client.post("/api/guide/stop", headers=AUTH_HEADERS)
             self.assertEqual(stopped.status_code, 200)
             self.assertFalse(stopped.json()["active"])
+
+    def test_parse_guide_json_supports_type_and_scroll_actions(self):
+        typed = vision._parse_guide_json(
+            '{"status": "found", "action": "type", "text": "Games", "press_enter": true, '
+            '"instruction": "Type Games as the server name.", "target_label": "Server Name", "box": [300, 400, 340, 600]}'
+        )
+        self.assertIsNotNone(typed)
+        self.assertEqual(typed["action"], "type")
+        self.assertEqual(typed["text"], "Games")
+        self.assertTrue(typed["press_enter"])
+
+        scrolled = vision._parse_guide_json(
+            '{"status": "found", "action": "scroll", "direction": "down", "instruction": "Scroll down"}'
+        )
+        self.assertIsNotNone(scrolled)
+        self.assertEqual(scrolled["action"], "scroll")
+        self.assertEqual(scrolled["direction"], "down")
+
+    def test_type_step_runs_automatically_only_when_explicit_in_goal(self):
+        mgr = screen_guide.ScreenGuideManager()
+        allow = screen_guide.control_guard.GuardOutcome(ok=True, code="allowed")
+        with mock.patch.object(screen_guide.events, "publish"), \
+                mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ, \
+                mock.patch.object(mgr._guard, "execute_click", return_value=allow), \
+                mock.patch.object(screen_guide.time, "sleep"):
+            # Explicit text ("Games") from user goal auto-types cleanly in Auto-Run mode
+            mgr.start(
+                "Make a new Discord server called Games",
+                locate_fn=lambda *a, **k: {
+                    "ok": True, "status": "found", "action": "type", "text": "Games",
+                    "press_enter": True, "instruction": "Type Games", "target_label": "Server Name", "box": [300, 400, 340, 600],
+                },
+                blocking=True,
+                auto_run=True,
+            )
+            mgr._auto_click_tls.from_auto = True
+            try:
+                res = mgr.click_current_step()
+            finally:
+                mgr._auto_click_tls.from_auto = False
+            typ.assert_called_once_with("Games", press_enter=True)
+            self.assertNotEqual(res.get("status"), "paused")
+
+            # Unrequested/invented text MUST pause for user approval instead of typing blindly
+            mgr2 = screen_guide.ScreenGuideManager()
+            with mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ2, \
+                    mock.patch.object(mgr2._guard, "execute_click", return_value=allow):
+                mgr2.start(
+                    "Make a new Discord server",
+                    locate_fn=lambda *a, **k: {
+                        "ok": True, "status": "found", "action": "type", "text": "UnexpectedPassword",
+                        "press_enter": False, "instruction": "Type text", "target_label": "Input", "box": [300, 400, 340, 600],
+                    },
+                    blocking=True,
+                    auto_run=True,
+                )
+                mgr2._auto_click_tls.from_auto = True
+                try:
+                    res2 = mgr2.click_current_step()
+                finally:
+                    mgr2._auto_click_tls.from_auto = False
+                typ2.assert_not_called()
+                self.assertEqual(res2.get("status"), "paused")
+
+    def test_apple_music_playlist_and_discord_phrase_trigger_auto_vision(self):
+        import media_apple
+        import local_commands
+        with mock.patch.object(vision.config, "ACCOUNT_PLAN", "pro", create=True), \
+                mock.patch.object(server, "apple_music_installed", return_value=True), \
+                mock.patch.object(server, "_open_apple_music") as open_am, \
+                mock.patch.object(screen_guide.guide, "start") as guide_start, \
+                mock.patch.object(media_apple.time, "sleep"):
+            reply = media_apple._apple_music("Just Enjoy playlist")
+        open_am.assert_called_once()
+        guide_start.assert_called_once()
+        self.assertTrue(guide_start.call_args.kwargs.get("auto_run"))
+        self.assertIn("Just Enjoy", guide_start.call_args.args[0])
+        self.assertIn("navigating visually", reply.lower())
+
+        with mock.patch.object(vision.config, "ACCOUNT_PLAN", "ultra", create=True), \
+                mock.patch.object(screen_guide.guide, "start", return_value={"active": True}) as d_start, \
+                mock.patch.object(local_commands, "_srv", side_effect=lambda n: {"events": mock.Mock(), "_has_own_cloud_key": lambda: False, "cloud_ai": mock.Mock(configured=lambda: True), "pick_ollama_model": lambda: None}.get(n, getattr(server, n))):
+            handled, msg = local_commands.handle_local("Hey, make a new server on the discord called Games")
+        self.assertTrue(handled)
+        d_start.assert_called_once()
+        self.assertTrue(d_start.call_args.kwargs.get("auto_run"))
+        self.assertIn("Discord", msg)
 
 
 if __name__ == "__main__":

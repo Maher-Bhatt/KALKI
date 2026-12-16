@@ -124,9 +124,12 @@ export async function captureBugScreenshot(): Promise<{ ok: boolean; dataUrl?: s
       types: ['screen'],
       thumbnailSize: { width: maxW, height: maxH },
     })
-    const hit = sources.find((s) => !s.thumbnail.isEmpty())
+    const hit = sources.find((s) => s.display_id === String(primary.id) && !s.thumbnail.isEmpty())
+      ?? (sources.length === 1 && !sources[0].thumbnail.isEmpty() ? sources[0] : undefined)
     if (!hit) return { ok: false, error: 'Screen capture returned an empty image.' }
-    const jpg = hit.thumbnail.toJPEG(80)
+    let jpg = hit.thumbnail.toJPEG(80)
+    if (jpg.length > 262144) jpg = hit.thumbnail.resize({ width: 960 }).toJPEG(65)
+    if (jpg.length > 262144) jpg = hit.thumbnail.resize({ width: 720 }).toJPEG(55)
     return { ok: true, dataUrl: `data:image/jpeg;base64,${jpg.toString('base64')}` }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Screen capture failed.' }

@@ -1,0 +1,49 @@
+name: KALKI release mail
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Retry a published release tag, or leave empty to drain the queue
+        required: false
+permissions:
+  contents: read
+# Only serialize drain runs. Never cancel a pending publication with a scheduled run.
+concurrency:
+  group: mail-${{ github.event.release.id || inputs.tag || 'queue' }}
+  cancel-in-progress: false
+jobs:
+  announce:
+    if: vars.RELEASE_MAIL_ENABLED == 'true' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - name: Queue published changes and deliver one consent-checked batch
+        env:
+          MAIL_SECRET: ${{ secrets.RELEASE_MAIL_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+          RETRY_TAG: ${{ inputs.tag }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from "node:fs";
+          const env = process.env;
+          let release = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")).release;
+          if (env.RETRY_TAG) {
+            const res = await fetch("https://api.github.com/repos/" + env.GITHUB_REPOSITORY +
+              "/releases/tags/" + encodeURIComponent(env.RETRY_TAG), {
+              headers: { Authorization: "Bearer " + env.GH_TOKEN }, redirect: "error"
+            });
+            if (!res.ok) throw Error("Cannot load published release");
+            release = await res.json();
+          }
+          const body = release ? { tag: release.tag_name, notes: release.body,
+            draft: release.draft, prerelease: release.prerelease } : { action: "drain" };
+          const res = await fetch("https://www.getkalki.xyz/api/email/release", {
+            method: "POST", redirect: "error", body: JSON.stringify(body),
+            headers: { Authorization: "Bearer " + env.MAIL_SECRET, "Content-Type": "application/json" }
+          });
+          if (!res.ok) throw Error("Check release notes, configuration and Admin Email. HTTP " + res.status);
+          console.log(await res.json());
+          JS

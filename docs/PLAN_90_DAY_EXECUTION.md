@@ -18,6 +18,14 @@
 
 ---
 
+## 16 December 2026 · Vision and release announcement candidate
+
+- Tested Windows Calculator with development modules, local socket peer, simulated YouTube tab handoff and simulated provider/route tests. Real installed 2.4.5 is not the candidate. Live browsing, remote vision, actual microphone, real delivery and packaged upgrade remain open.
+- Run a staging release with a verified opted-in account and a second address opting out before dispatch. Check unsubscribe, cap, retry, campaign counters, duplicate version, bounce and batch sizes at production volume. The snapshot uses one transaction. Measure the payload against the database request limit.
+- Deploy the web route and workflow together. Set a matching random RELEASE_MAIL_SECRET of at least 32 characters in the website environment and GitHub Actions secrets. Configure Resend, sender, unsubscribe signing and EMAIL_MARKETING_DAILY_CAP. Set GitHub variable RELEASE_MAIL_ENABLED=true only after checks. Disable it to stop future workflow runs.
+- Publish stable vX.Y.Z with reviewed customer-facing bullet points (8–220 characters each). Replace the CI placeholder. Public text only. AI ranks up to five highlights and selects an introduction using Gemini, optional XAI_API_KEY with RELEASE_GROK_MODEL, then Groq. No provider is required. Seven existing landscapes and eight accents rotate. Configure RELEASE_GEMINI_MODEL or RELEASE_GROQ_MODEL to override models.
+- One verified opted-in audience snapshot per version. The hourly worker drains pending chunks. Retry by published tag through Actions. Review failed and unknown deliveries in Admin Email and Resend before taking action. Do not recreate sent campaigns. No automatic retry of uncertain sends.
+
 ## 16 December 2026 · v2.5.0 email and desktop follow-up
 
 - Six transactional emails and five campaign starters share a responsive layout with seven original site landscapes, text alternatives, receipt summaries and direct account links. Preview sample data on desktop, mobile or in plain text under Admin → Email. Preview, self-test and snapshot use the selected edition. Editing the message invalidates the tested draft.

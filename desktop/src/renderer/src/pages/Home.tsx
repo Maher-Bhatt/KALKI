@@ -1,3 +1,5 @@
+import { stopLiveAudioAndScreen } from '@/audio/liveEngine'
+import { usePlan } from '@/lib/plan'
 /**
  * Home: Obsidian workstation landing view inspired by the official KALKI v2 identity:
  * - Left-aligned BrandMark + personalized greeting + collapsible Voice Mode visualizer
@@ -8,7 +10,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AudioLines, Bug, CalendarDays, ChevronRight, Code2, Cpu, FileText,
-  Maximize2, MessageSquare, Mic, MicOff, Monitor, MoreVertical, Music2, Pause, Play,
+  Maximize2, MessageSquare, Mic, MicOff, Monitor, MoreVertical, Music2, Palette, Pause, Play,
   Radio, RotateCw, Search, Settings, SkipBack, SkipForward, Square, SquarePen,
   Target, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
@@ -409,7 +411,7 @@ export function Home({
   onExitChatView,
 }: {
   onOpenIntegrations?: () => void
-  onNavigate?: (page: Page) => void
+  onNavigate?: (page: Page, subTab?: string) => void
   forceChatView?: boolean
   onExitChatView?: () => void
 }) {
@@ -432,6 +434,7 @@ export function Home({
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [liveCopilot, setLiveCopilot] = useState<LiveCopilotState | null>(null)
+  const { paid: liveAllowed } = usePlan()
   const [liveBusy, setLiveBusy] = useState(false)
   const [liveErr, setLiveErr] = useState('')
   const [voiceDrawer, setVoiceDrawer] = useState(false)
@@ -450,12 +453,16 @@ export function Home({
     kalki().prefs.get().then(setPrefs)
     const offPrefs = kalki().prefs.onChange(setPrefs)
     const offVoice = kalki().voice.onState(setVoice)
+    const micFailure = () => setLiveErr('Microphone unavailable. Check Windows microphone permissions and try again.')
+    window.addEventListener('kalki-live-mic-error', micFailure)
+    let acceptInitialLive = true
     const offLive = kalki().live?.onState((st) => {
+      acceptInitialLive = false
       setLiveCopilot(st)
       if (st?.lastError) setLiveErr(st.lastError)
     }) ?? (() => {})
     void kalki().live?.getState().then((r) => {
-      if (r?.ok && r.data) setLiveCopilot(r.data)
+      if (acceptInitialLive && r?.ok && r.data) setLiveCopilot(r.data)
     }).catch(() => undefined)
     void navigator.mediaDevices?.enumerateDevices?.().then((devs) => {
       setOutputs(
@@ -464,7 +471,7 @@ export function Home({
           .map((d, idx) => ({ deviceId: d.deviceId, label: d.label || `Speaker ${idx + 1}` })),
       )
     }).catch(() => undefined)
-    return () => { offPrefs(); offVoice(); offLive() }
+    return () => { window.removeEventListener('kalki-live-mic-error', micFailure); acceptInitialLive = false; offPrefs(); offVoice(); offLive() }
   }, [])
 
   useEffect(() => {
@@ -491,19 +498,25 @@ export function Home({
     void kalki().post(micMuted ? '/api/listener/resume' : '/api/listener/pause', {})
   }
 
-  const toggleLiveCopilot = async (wantScreen = Boolean(liveCopilot?.streamingScreen)) => {
+  const toggleLiveCopilot = async (wantScreen?: boolean) => {
     if (liveBusy || !kalki().live) return
+    if (!liveAllowed && !liveCopilot?.active) {
+      setLiveErr('Vision and Live Copilot require Pro or Ultra. Push-to-talk still works on Free.')
+      return
+    }
     play('tick')
     setLiveErr('')
     setLiveBusy(true)
     try {
-      if (liveCopilot?.active && wantScreen === Boolean(liveCopilot?.streamingScreen)) {
+      if (liveCopilot?.active && wantScreen === undefined) {
+        stopLiveAudioAndScreen()
         const res = await kalki().live!.stop()
         if (res.data) setLiveCopilot(res.data)
+        if (!res.ok) setLiveErr('Could not confirm Live stopped. Check your connection and try again.')
       } else {
         const res = await kalki().live!.start({
           modality: prefs?.speechMuted ? 'TEXT' : 'AUDIO',
-          screen: wantScreen,
+          screen: wantScreen ?? false,
           mic: true,
         })
         if (res.data) setLiveCopilot(res.data)
@@ -641,9 +654,9 @@ export function Home({
             <>
               <button
                 type="button"
-                disabled={!ready || liveBusy}
-                onClick={() => void toggleLiveCopilot(false)}
-                title={liveCopilot?.active ? 'Stop Live Copilot (voice/screen)' : 'Start opt-in Live Copilot (Pro/Ultra or own Gemini key)'}
+                disabled={(!ready && !liveCopilot?.active) || liveBusy}
+                onClick={() => void toggleLiveCopilot()}
+                title={liveCopilot?.active ? 'Stop Live Copilot (voice/screen)' : 'Start opt-in Live Copilot (Pro/Ultra)'}
                 className={`kl-btn-press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] ${
                   liveCopilot?.active
                     ? 'border border-sage/50 bg-sage/15 text-sage'
@@ -651,7 +664,7 @@ export function Home({
                 }`}
               >
                 <Radio size={13} className={liveCopilot?.active ? 'animate-pulse' : ''} aria-hidden="true" />
-                {liveCopilot?.active ? `Live · ${liveCopilot.phase}` : 'Live Copilot'}
+                {liveCopilot?.active ? 'Stop Live' : liveAllowed ? 'Live Copilot' : 'Live · Pro / Ultra'}
               </button>
               {liveCopilot?.active && (
                 <button
@@ -664,9 +677,17 @@ export function Home({
                   }`}
                 >
                   <Monitor size={12} aria-hidden="true" />
-                  {liveCopilot.streamingScreen ? 'Screen on' : 'Share screen'}
+                  {liveCopilot.streamingScreen ? 'Stop sharing' : 'Share primary screen'}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => { play('tick'); onNavigate('settings', 'themes') }}
+                title="Customize palettes, live scenes & wallpapers"
+                className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text"
+              >
+                <Palette size={13} aria-hidden="true" /> Themes
+              </button>
               <button
                 type="button"
                 onClick={() => { play('tick'); setVoiceDrawer((v) => !v) }}

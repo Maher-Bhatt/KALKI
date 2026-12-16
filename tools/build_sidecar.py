@@ -135,6 +135,7 @@ HIDDEN_IMPORTS = [
     "events",
     "control_guard",
     "uia_map",
+    "calculator_vision",
     "ocr_native",
     "quick_actions",
     "live_session",

@@ -40,6 +40,13 @@ try:
 except ImportError:
     HAS_OCR = False
 
+PLAN_NOTICE = "Vision and Live Copilot require KALKI Pro or Ultra. Offline PC commands still work on Free."
+
+
+def vision_allowed() -> bool:
+    return str(getattr(config, "ACCOUNT_PLAN", "free")).lower() in ("pro", "ultra")
+
+
 VISION_MODELS = [
     # Groq active vision models — ordered by speed -> capability
     "meta-llama/llama-4-scout-17b-16e-instruct",
@@ -52,19 +59,26 @@ SYSTEM_VISION = (
 )
 
 SYSTEM_UI_GUIDE = (
-    "You are KALKI's visual screen guide. Locate the exact single UI control the user should "
-    "interact with NEXT on this screenshot to achieve their goal. Respond ONLY with a valid JSON object:\n"
+    "You are KALKI's autonomous visual desktop agent. Analyze the screenshot + [UIA_HINTS] and decide the SINGLE NEXT step toward the user's goal. Respond ONLY with a valid JSON object:\n"
     "{\n"
     '  "status": "found" | "done" | "uncertain",\n'
-    '  "instruction": "Short natural spoken instruction (1-2 crisp sentences, e.g. \'Click the plus button on the left sidebar to add a server.\')",\n'
-    '  "target_label": "Short control name (2-5 words)",\n'
-    '  "box": [ymin, xmin, ymax, xmax]\n'
+    '  "action": "click" | "type" | "key" | "scroll",\n'
+    '  "instruction": "Short natural spoken description of this step (1 crisp sentence).",\n'
+    '  "target_label": "Short control or field name (2-5 words)",\n'
+    '  "box": [ymin, xmin, ymax, xmax] | null,\n'
+    '  "text": "Exact string to type when action is type",\n'
+    '  "press_enter": true | false,\n'
+    '  "keys": ["ctrl", "l"],\n'
+    '  "direction": "down" | "up"\n'
     "}\n"
     "Rules:\n"
     "- box MUST be integers 0..1000 normalized to this image (ymin < ymax, xmin < xmax).\n"
-    "- If the goal is already complete on screen, set status=\"done\" and omit or null box.\n"
-    "- If no relevant control is visible, set status=\"uncertain\" and explain briefly in instruction.\n"
-    "- Never output markdown fences or extra commentary outside the JSON."
+    "- For clicking buttons/tabs/links/items: action='click' with accurate box.\n"
+    "- For filling search bars or text inputs: action='type' with input box (so KALKI focuses it first), exact 'text', and 'press_enter' true if submitting search.\n"
+    "- For shortcuts (e.g. ctrl+k, enter, escape): action='key' with lowercase key list.\n"
+    "- For revealing hidden playlist/list items: action='scroll' with direction 'down' or 'up'.\n"
+    "- If the goal is ALREADY complete (e.g. target song/playlist is visibly playing or created): set status='done' and box=null.\n"
+    "- Never output markdown fences or commentary outside JSON."
 )
 
 
@@ -89,9 +103,11 @@ def take_screenshot(display_bounds: Optional[Dict[str, Any]] = None) -> Optional
                 h = int(display_bounds["height"])
                 if w > 0 and h > 0:
                     img = ImageGrab.grab(bbox=(x, y, x + w, y + h), all_screens=True)
+                else:
+                    return None
             except Exception as exc:
-                print(f"[screenshot region] fallback to primary: {exc}")
-                img = None
+                print(f"[screenshot region] capture failed: {exc}")
+                return None
         if img is None:
             img = ImageGrab.grab(all_screens=False)
         screen_log.note_capture()
@@ -224,6 +240,8 @@ def ask_vision(
     max_tokens: int = 900,
 ) -> Optional[str]:
     """Analyze an image across Gemini Vision, Groq Llama 4 Vision, and KALKI Cloud."""
+    if not vision_allowed():
+        return None
     gem_key = _valid_key("GEMINI_API_KEY")
     if gem_key:
         try:
@@ -269,6 +287,7 @@ def ask_vision(
             ans, _model = cloud_ai.ask_vision(
                 question or "What is on my screen?",
                 img_b64,
+                mime_type=mime_type,
                 system=system,
                 json_mode=json_mode,
                 max_tokens=max_tokens,
@@ -317,18 +336,39 @@ def _parse_guide_json(raw: str) -> Optional[Dict[str, Any]]:
         return None
     status = str(parsed.get("status") or "uncertain").lower().strip()
     if status not in ("found", "done", "uncertain"):
-        status = "found" if parsed.get("box") else "uncertain"
+        status = "found" if (parsed.get("box") or parsed.get("action") in ("type", "key", "scroll")) else "uncertain"
+    action = str(parsed.get("action") or "click").lower().strip()
+    if action not in ("click", "type", "key", "scroll"):
+        action = "click"
     instruction = str(parsed.get("instruction") or "").strip()[:280]
     target_label = str(parsed.get("target_label") or "").strip()[:80]
-    box = _clamp_box(parsed.get("box")) if status == "found" else None
-    if status == "found" and box is None:
+    text_val = str(parsed.get("text") or "")[:300]
+    press_enter = bool(parsed.get("press_enter", False))
+    raw_keys = parsed.get("keys")
+    keys_val = [str(k).strip().lower() for k in raw_keys[:4] if str(k).strip()] if isinstance(raw_keys, list) else []
+    direction_val = "up" if str(parsed.get("direction") or "").lower().strip() == "up" else "down"
+    box = _clamp_box(parsed.get("box")) if status == "found" and parsed.get("box") is not None else None
+    if status == "found" and action == "click" and box is None:
         status = "uncertain"
-    return {
+    if status == "found" and action == "type" and not text_val:
+        status = "uncertain"
+    if status == "found" and action == "key" and not keys_val:
+        status = "uncertain"
+    out: Dict[str, Any] = {
         "status": status,
+        "action": action,
         "instruction": instruction,
         "target_label": target_label,
         "box": box,
     }
+    if text_val:
+        out["text"] = text_val
+        out["press_enter"] = press_enter
+    if keys_val:
+        out["keys"] = keys_val
+    if action == "scroll":
+        out["direction"] = direction_val
+    return out
 
 
 def _extract_target_phrase(goal: str) -> str:
@@ -351,6 +391,8 @@ def find_ui_element_on_screen(
     display_bounds: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Resolve UI targets via: (1) local UIA tree, (2) local Windows OCR, (3) VLM with UIA hints."""
+    if not vision_allowed():
+        return {"ok": False, "status": "error", "instruction": PLAN_NOTICE, "box": None}
     bounds = dict(display_bounds) if isinstance(display_bounds, dict) else {"x": 0, "y": 0, "width": 1920, "height": 1080}
     target_phrase = _extract_target_phrase(goal)
     controls = []
@@ -392,7 +434,17 @@ def find_ui_element_on_screen(
     if target_phrase and not step_history:
         try:
             import ocr_native
-            ocr_hit = ocr_native.find_text_box(img, target_phrase)
+            from calculator_vision import keypad_box
+
+            _, words = ocr_native.recognize_image(img)
+            key_box = keypad_box(img, words, target_phrase)
+            if key_box:
+                return {
+                    "ok": True, "status": "found", "source": "calculator",
+                    "instruction": f"Press {target_phrase} in Calculator.",
+                    "target_label": target_phrase, "box": key_box,
+                }
+            ocr_hit = ocr_native.match_ocr_words(words, target_phrase, *img.size)
             if ocr_hit and ocr_hit.get("box"):
                 return {
                     "ok": True,
@@ -450,6 +502,8 @@ def find_ui_element_on_screen(
 
 def analyze_user_image(img_b64: str, question: str = "", mime_type: str = "image/jpeg") -> Dict[str, str]:
     """Analyze an uploaded image."""
+    if not vision_allowed():
+        return {"reply": PLAN_NOTICE, "mode": "plan_required"}
     if not img_b64:
         return {"reply": "No image received.", "mode": "error"}
     answer = ask_vision(question or "What is this image showing? Explain clearly.", img_b64, mime_type=mime_type)
@@ -460,6 +514,8 @@ def analyze_user_image(img_b64: str, question: str = "", mime_type: str = "image
 
 def analyze_screen(question: str = "") -> Dict[str, str]:
     """High-level entry point to capture the screen and analyze it (vision -> OCR fallback)."""
+    if not vision_allowed():
+        return {"reply": PLAN_NOTICE, "mode": "plan_required"}
     img_b64 = screenshot_b64()
     if not img_b64:
         return {"reply": "Screen capture isn't available right now.", "mode": "error"}

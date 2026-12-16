@@ -61,6 +61,64 @@ BRIEFING_PHRASES = frozenset((
 ))
 
 
+def _open_youtube_tabs(urls, chrome):
+    if chrome:
+        import subprocess
+        for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+            root = os.environ.get(key)
+            if not root:
+                continue
+            exe = os.path.join(root, "Google", "Chrome", "Application", "chrome.exe")
+            if os.path.isfile(exe):
+                subprocess.Popen([exe, *urls], shell=False)
+                return len(urls)
+        return 0
+    count = 0
+    for url in urls:
+        if not _srv("webbrowser").open_new_tab(url):
+            break
+        count += 1
+    return count
+
+
+def _youtube_research(raw):
+    """Only accept explicit searches. A navigation request never grants screen access."""
+    sep = r"(?:,\s*(?:(?:and )?then |and )?|\s+(?:and then|then|and)\s+)"
+    match = _re_local.fullmatch(
+        rf"(?:(open (?:google )?chrome){sep})?(?:open youtube{sep}search|search (?:on )?youtube) (?:for )?(.+)",
+        raw, _re_local.I,
+    )
+    if not match:
+        return None
+    parts = _re_local.split(sep + r"(?=search\b|analy[sz]e\b|compare\b|summari[sz]e\b|open\b|send\b|click\b|play\b|download\b|close\b)", match[2], flags=_re_local.I)
+    analyze = len(parts) > 1 and _re_local.match(r"(?i)(?:analy[sz]e|compare|summari[sz]e)\b", parts[-1])
+    if analyze:
+        parts.pop()
+    queries = [parts[0]]
+    for part in parts[1:]:
+        query = _re_local.fullmatch(r"search (?:(?:on )?youtube )?(?:for )?(.+)", part, _re_local.I)
+        if not query:
+            return True, "Please separate other actions from the YouTube searches."
+        queries.append(query[1])
+    if len(queries) > 1 or analyze:
+        import vision
+        if not vision.vision_allowed():
+            return True, "Multi-search and screen analysis require Pro or Ultra. Try one YouTube search at a time."
+    if len(queries) > 4 or any(not q.strip() or len(q) > 180 for q in queries):
+        return True, "Use up to four searches of 180 characters each."
+    urls = ["https://www.youtube.com/results?" + urllib.parse.urlencode({"search_query": q.strip()}) for q in queries]
+    try:
+        count = _open_youtube_tabs(urls, bool(match[1]))
+    except OSError:
+        return True, "I couldn't confirm the browser opened. Check your tabs before retrying."
+    if count != len(urls):
+        return True, f"Only {count} of {len(urls)} searches were handed to the browser. Check your browser settings."
+    reply = f"Sent {count} YouTube search{'es' if count > 1 else ''} to the browser."
+    if analyze:
+        reply += " Once the results load, select a tab and ask ‘What’s on my screen?’ for each page. I can only see the visible tab."
+    return True, reply
+
+
 def handle_local(text):
     """
     Returns (handled: bool, reply_text: str)
@@ -142,6 +200,10 @@ def _handle_local_core(text):
             t_clean = _POLITE_TRAIL.sub("", t).strip(" ,.!")
             if t_clean:
                 t = t_clean
+    if not _srv("STATE").get("pending_note_capture"):
+        research = _youtube_research(raw)
+        if research:
+            return research
     import orchestrator
     if not _srv("STATE").get("pending_note_capture") and orchestrator.has_compound_or_orchestrated_intent(raw):
         if _srv("_has_own_cloud_key")() or _srv("cloud_ai").configured() or _srv("pick_ollama_model")():
@@ -1096,18 +1158,23 @@ def _handle_local_core(text):
         last = mems[-1]["fact"]
         return True, f"I have {len(mems)} memories. The latest: {last}."
 
-    # Imperative multi-step UI goal ("make a discord server", "create a new discord server", etc.)
+    # Imperative multi-step UI goal ("make a discord server", "make a new server on the discord", etc.)
     _ui_goal_match = _re_local.search(
-        r"\b(?:make|create|build|setup|set\s+up|start)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+)?(discord\s+server|spotify\s+playlist|obs\s+scene)\b",
+        r"\b(?:make|create|build|setup|set\s+up|start)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+)?(discord\s+server|server\s+(?:in|on)\s+(?:the\s+)?discord|spotify\s+playlist|playlist\s+(?:in|on)\s+(?:the\s+)?spotify|obs\s+scene)\b",
         t,
     )
     if _ui_goal_match:
         import screen_guide
+        import vision
         target_phrase = _ui_goal_match.group(1).strip()
-        snap = screen_guide.guide.start(raw, blocking=False)
-        _srv("events").publish("pet", {"pose": "dash", "message": f"Heading to {target_phrase.split()[0].title()}!"})
+        app_label = "Discord" if "discord" in target_phrase else "Spotify" if "spotify" in target_phrase else target_phrase.split()[0].title()
+        can_auto = bool(vision.vision_allowed())
+        snap = screen_guide.guide.start(raw, blocking=False, auto_run=can_auto)
+        _srv("events").publish("pet", {"pose": "dash", "message": f"Heading to {app_label}!"})
+        if can_auto and (_srv("_has_own_cloud_key")() or _srv("cloud_ai").configured() or _srv("pick_ollama_model")()):
+            return True, f"Opening {app_label} and running visual automation automatically — say Stop or move your mouse anytime to pause."
         if _srv("_has_own_cloud_key")() or _srv("cloud_ai").configured() or _srv("pick_ollama_model")():
-            return True, f"Opening {target_phrase.split()[0].title()} and starting visual step guidance — click Auto-Click or Auto-Run in the notch."
-        return True, f"Opened {target_phrase.split()[0].title()}. Add a Gemini, Groq, or KALKI Cloud key in Settings → AI & Keys so I can highlight and click buttons step by step."
+            return True, f"Opening {app_label} with visual guidance. Upgrade to Pro or Ultra for hands-free Auto-Run."
+        return True, f"Opened {app_label}. Sign in to KALKI Pro/Ultra (or add a Gemini/Groq key) so I can guide and complete steps automatically."
 
     return False, ""

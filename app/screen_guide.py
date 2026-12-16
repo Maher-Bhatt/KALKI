@@ -22,6 +22,61 @@ import vision
 AUTO_CLICK_DEDUPE_WINDOW_SEC = 1.25
 
 
+def _win32_type_unicode(text: str, press_enter: bool = False) -> bool:
+    """Type arbitrary UTF-16 text into the foreground Win32 window without touching the clipboard."""
+    import os
+    if os.name != "nt" or not text:
+        return os.name != "nt" and False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _KEYBDINPUT(ctypes.Structure):
+            _fields_ = [
+                ("wVk", wintypes.WORD),
+                ("wScan", wintypes.WORD),
+                ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD),
+                ("dwExtraInfo", ctypes.c_size_t),
+            ]
+
+        class _INPUT_UNION(ctypes.Union):
+            _fields_ = [("ki", _KEYBDINPUT), ("padding", ctypes.c_ubyte * 32)]
+
+        class _INPUT(ctypes.Structure):
+            _fields_ = [("type", wintypes.DWORD), ("union", _INPUT_UNION)]
+
+        u32 = ctypes.windll.user32
+        input_keyboard = 1
+        keyeventf_keyup = 0x0002
+        keyeventf_unicode = 0x0004
+        vk_return = 0x0D
+
+        # Expressive/Unicode chars via UTF-16 code units
+        raw = text.encode("utf-16-le")
+        units = [int.from_bytes(raw[i : i + 2], "little") for i in range(0, len(raw), 2)]
+        events_arr = []
+        for u in units:
+            ev_d = _INPUT(type=input_keyboard)
+            ev_d.union.ki = _KEYBDINPUT(wVk=0, wScan=u, dwFlags=keyeventf_unicode, time=0, dwExtraInfo=0)
+            ev_u = _INPUT(type=input_keyboard)
+            ev_u.union.ki = _KEYBDINPUT(wVk=0, wScan=u, dwFlags=keyeventf_unicode | keyeventf_keyup, time=0, dwExtraInfo=0)
+            events_arr.extend((ev_d, ev_u))
+        if press_enter:
+            ev_d = _INPUT(type=input_keyboard)
+            ev_d.union.ki = _KEYBDINPUT(wVk=vk_return, wScan=0, dwFlags=0, time=0, dwExtraInfo=0)
+            ev_u = _INPUT(type=input_keyboard)
+            ev_u.union.ki = _KEYBDINPUT(wVk=vk_return, wScan=0, dwFlags=keyeventf_keyup, time=0, dwExtraInfo=0)
+            events_arr.extend((ev_d, ev_u))
+        if not events_arr:
+            return True
+        arr = (_INPUT * len(events_arr))(*events_arr)
+        sent = int(u32.SendInput(len(events_arr), arr, ctypes.sizeof(_INPUT)))
+        return sent == len(events_arr)
+    except Exception:
+        return False
+
+
 class ScreenGuideManager:
     """Thread-safe controller for interactive visual screen guidance."""
 
@@ -42,7 +97,12 @@ class ScreenGuideManager:
         self._history: List[Dict[str, Any]] = []
         self._locate_fn: Optional[Callable[..., Dict[str, Any]]] = None
         self._auto_run = False
-        self._max_auto_steps = 8
+        self._max_auto_steps = 12
+        self._action_kind = "click"
+        self._action_text = ""
+        self._press_enter = False
+        self._action_keys: List[str] = []
+        self._action_direction = "down"
         self._located_hwnd: Optional[int] = None
         self._located_patch: Optional[bytes] = None
         self._uia_target: Optional[Dict[str, Any]] = None
@@ -65,6 +125,7 @@ class ScreenGuideManager:
                 "pauseReason": self._pause_reason,
                 "approvalId": self._approval_id,
                 "autoRun": self._auto_run,
+                "action": self._action_kind,
                 "box": list(self._box) if self._box else None,
                 "displayBounds": dict(self._display_bounds) if self._display_bounds else None,
             }
@@ -109,18 +170,35 @@ class ScreenGuideManager:
                 return
             instruction = str(res.get("instruction") or "").strip()
             target_label = str(res.get("target_label") or "").strip()
+            action_kind = str(res.get("action") or "click").lower().strip()
+            if action_kind not in ("click", "type", "key", "scroll"):
+                action_kind = "click"
+            action_text = str(res.get("text") or "")[:300]
+            press_enter = bool(res.get("press_enter", False))
+            raw_keys = res.get("keys")
+            action_keys = [str(k).strip().lower() for k in raw_keys[:4] if str(k).strip()] if isinstance(raw_keys, list) else []
+            action_dir = "up" if str(res.get("direction") or "").lower().strip() == "up" else "down"
+            has_executable = bool(box) or (action_kind in ("type", "key", "scroll"))
             self._pause_reason = ""
             self._approval_id = None
-            if status == "found" and box:
+            if status == "found" and has_executable:
+                # Layout inference can guide the user, but must never trigger an automatic press.
+                if res.get("source") == "calculator":
+                    self._auto_run = False
                 self._status = "pointing"
                 self._instruction = instruction or f"Click {target_label or 'the highlighted item'}."
                 self._target_label = target_label
-                self._box = list(box)
+                self._box = list(box) if isinstance(box, (list, tuple)) and len(box) == 4 else None
+                self._action_kind = action_kind
+                self._action_text = action_text
+                self._press_enter = press_enter
+                self._action_keys = action_keys
+                self._action_direction = action_dir
                 self._step_index = step_num
                 self._located_hwnd = snap_ctx.get("hwnd")
                 self._located_patch = snap_ctx.get("patch")
                 self._uia_target = dict(res["uia_target"]) if isinstance(res.get("uia_target"), dict) else None
-                self._history.append({"target_label": target_label, "instruction": self._instruction, "box": list(box)})
+                self._history.append({"target_label": target_label, "instruction": self._instruction, "box": list(box) if box else None})
             elif status == "done":
                 self._active = False
                 self._auto_run = False
@@ -148,7 +226,7 @@ class ScreenGuideManager:
                 self._auto_run = False
         self._publish()
 
-        if status == "found" and box:
+        if status == "found" and (box or action_kind in ("type", "key", "scroll")):
             with self._lock:
                 should_auto = (
                     self._active
@@ -181,7 +259,7 @@ class ScreenGuideManager:
                 or self._step_index != expected_step
                 or not self._auto_run
                 or self._status != "pointing"
-                or not self._box
+                or (not self._box and self._action_kind not in ("type", "key", "scroll"))
             ):
                 return
         self._auto_click_tls.from_auto = True
@@ -204,7 +282,7 @@ class ScreenGuideManager:
                 self._auto_run
                 and self._active
                 and self._status == "pointing"
-                and bool(self._box)
+                and (bool(self._box) or self._action_kind in ("type", "key", "scroll"))
                 and self._step_index <= self._max_auto_steps
             )
             sid = self._session_id
@@ -224,19 +302,27 @@ class ScreenGuideManager:
         """If the user's goal mentions a desktop app (e.g. Discord), open/focus it and dash the companion there."""
         low = clean_goal.lower()
         import re as _re
-        known_apps = ("discord", "spotify", "chrome", "vscode", "code", "obs", "steam", "terminal", "notion", "slack", "figma")
+        known_apps = (
+            "apple music", "discord", "spotify", "chrome", "vscode", "code",
+            "obs", "steam", "terminal", "notion", "slack", "figma", "calculator",
+        )
         mentioned = next((app_name for app_name in known_apps if _re.search(rf"\b{_re.escape(app_name)}\b", low)), None)
         if not mentioned:
             return
         try:
             import app_launcher
             import media_mod
-            win = media_mod.find_app_window(mentioned)
+            search_title = "Apple Music" if mentioned == "apple music" else mentioned
+            win = media_mod.find_app_window(search_title)
             if not win:
-                app_launcher.launch(mentioned)
-                for _ in range(16):
-                    time.sleep(0.4)
-                    win = media_mod.find_app_window(mentioned)
+                if mentioned == "apple music":
+                    import media_apple
+                    media_apple._open_apple_music()
+                else:
+                    app_launcher.launch(mentioned)
+                for _ in range(18):
+                    time.sleep(0.45)
+                    win = media_mod.find_app_window(search_title)
                     if win:
                         break
             if win:
@@ -418,13 +504,20 @@ class ScreenGuideManager:
         """Validate and click the highlighted UI control through ControlGuard."""
         is_auto = bool(from_auto or getattr(getattr(self, "_auto_click_tls", None), "from_auto", False))
         with self._lock:
-            if not self._active or not self._box or len(self._box) != 4:
+            if not self._active:
+                return {"ok": False, "error": "No highlighted control to click."}
+            action_kind = self._action_kind
+            action_text = self._action_text
+            press_enter = self._press_enter
+            action_keys = list(self._action_keys)
+            action_dir = self._action_direction
+            if not self._box and action_kind not in ("type", "key", "scroll"):
                 return {"ok": False, "error": "No highlighted control to click."}
             if is_auto and not self._auto_run:
                 return {"ok": False, "paused": True, "error": "Auto mode is turned off."}
             sid = self._session_id
             step_num = self._step_index
-            box = list(self._box)
+            box = list(self._box) if self._box else None
             bounds = dict(display_bounds) if isinstance(display_bounds, dict) else dict(self._display_bounds or {})
             goal = self._goal
             label = self._target_label or "control"
@@ -437,20 +530,74 @@ class ScreenGuideManager:
 
         events.publish("guide_clicking", {"sessionId": sid, "stepIndex": step_num, "active": True})
         try:
-            outcome = self._guard.execute_click(
-                box=box,
-                display_bounds=bounds,
-                goal=goal,
-                target_label=label,
-                instruction=instruction,
-                auto_run=is_auto,
-                approved_by_user=bool(approved_by_user or not is_auto),
-                confirmed=confirmed,
-                located_hwnd=located_hwnd,
-                located_patch=located_patch,
-                uia_verify_fn=(lambda tgt=uia_target: uia_map.numbers_mgr.matches_target(tgt)) if uia_target else None,
-                cancel_event=cancel_ev,
-            )
+            if box and len(box) == 4:
+                outcome = self._guard.execute_click(
+                    box=box,
+                    display_bounds=bounds,
+                    goal=goal,
+                    target_label=label,
+                    instruction=instruction,
+                    auto_run=is_auto,
+                    approved_by_user=bool(approved_by_user or not is_auto),
+                    confirmed=confirmed,
+                    located_hwnd=located_hwnd,
+                    located_patch=located_patch,
+                    uia_verify_fn=(lambda tgt=uia_target: uia_map.numbers_mgr.matches_target(tgt)) if uia_target else None,
+                    cancel_event=cancel_ev,
+                )
+            else:
+                outcome = control_guard.GuardOutcome(ok=True, code="allowed")
+
+            if outcome.ok and action_kind == "type":
+                # Only allow automatic typing when the user explicitly supplied this string in their goal
+                # and no risky action keywords match; otherwise require explicit user approval.
+                goal_explicit_text = bool(
+                    action_text
+                    and action_text.strip().lower() in goal.lower()
+                    and not control_guard.detect_risky_intent(action_text, label, instruction)
+                )
+                type_outcome = self._guard.check_action(
+                    "type",
+                    text=action_text,
+                    target_label=label,
+                    instruction=instruction,
+                    goal=goal,
+                    auto_run=is_auto,
+                    approved_by_user=bool(approved_by_user or not is_auto or goal_explicit_text),
+                    confirmed=confirmed,
+                    located_hwnd=located_hwnd,
+                )
+                if not type_outcome.ok:
+                    outcome = type_outcome
+                else:
+                    time.sleep(0.14)
+                    if not _win32_type_unicode(action_text, press_enter=press_enter):
+                        outcome = control_guard.GuardOutcome(ok=False, paused=True, reason="Paused · Typing failed on desktop.", code="type_failed")
+
+            elif outcome.ok and action_kind == "key":
+                combo = "+".join(action_keys)
+                key_outcome = self._guard.check_action(
+                    "press",
+                    text=combo,
+                    target_label=label,
+                    instruction=instruction,
+                    goal=goal,
+                    auto_run=is_auto,
+                    approved_by_user=bool(approved_by_user or not is_auto),
+                    confirmed=confirmed,
+                    located_hwnd=located_hwnd,
+                )
+                if not key_outcome.ok:
+                    outcome = key_outcome
+                else:
+                    import quick_actions
+                    vks = tuple(quick_actions._VK_MAP[k] for k in action_keys if k in quick_actions._VK_MAP)
+                    if not vks or not quick_actions._win32_chord(vks):
+                        outcome = control_guard.GuardOutcome(ok=False, paused=True, reason=f"Paused · Unsupported key combo '{combo}'.", code="key_failed")
+
+            elif outcome.ok and action_kind == "scroll":
+                import quick_actions
+                quick_actions._win32_scroll(action_dir, 480)
         finally:
             events.publish("guide_clicking", {"sessionId": sid, "stepIndex": step_num, "active": False})
 
@@ -476,7 +623,7 @@ class ScreenGuideManager:
     ) -> Dict[str, Any]:
         """Execute a paused step after explicit user confirmation / Resume."""
         with self._lock:
-            if not self._active or self._status != "paused" or not self._box:
+            if not self._active or self._status != "paused" or (not self._box and self._action_kind not in ("type", "key", "scroll")):
                 return {"ok": False, "error": "No paused Screen Guide step to resume."}
             if expected_sid and self._session_id != expected_sid:
                 return {"ok": False, "error": "Screen Guide session changed."}

@@ -357,6 +357,9 @@ def create_app() -> FastAPI:
 
     @app.post("/api/guide/start")
     async def guide_start_route(request: Request) -> Response:
+        import vision
+        if not vision.vision_allowed():
+            return JSONResponse({"ok": False, "error": vision.PLAN_NOTICE, "code": "PLAN_REQUIRED"}, status_code=403)
         import screen_guide
         raw = await request.body()
         if len(raw) > 32_768:
@@ -511,14 +514,18 @@ def create_app() -> FastAPI:
 
     @app.post("/api/live/start")
     async def live_start_route(request: Request) -> Response:
+        import vision
+        if not vision.vision_allowed():
+            return JSONResponse({"ok": False, "error": vision.PLAN_NOTICE, "code": "PLAN_REQUIRED"}, status_code=403)
         import live_session
-        raw = await request.body()
         try:
-            body = json.loads(raw.decode("utf-8")) if raw else {}
-        except Exception:
-            body = {}
-        if not isinstance(body, dict):
-            return JSONResponse({"ok": False, "error": "object required"}, status_code=400)
+            body = await request.json()
+        except ValueError:
+            return JSONResponse({"ok": False, "error": "Valid JSON required."}, status_code=400)
+        if not isinstance(body, dict) or any(
+            not isinstance(body.get(key), bool) for key in ("mic", "screen")
+        ):
+            return JSONResponse({"ok": False, "error": "Explicit microphone and screen choices required."}, status_code=400)
         res = await anyio.to_thread.run_sync(
             lambda: live_session.live_copilot.start(
                 modality=str(body.get("modality") or "AUDIO"),

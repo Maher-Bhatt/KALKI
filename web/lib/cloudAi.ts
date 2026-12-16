@@ -98,6 +98,14 @@ function providerKey(provider: Provider): string | undefined {
   return providerKeys(provider)[0];
 }
 
+export function releaseProviders() {
+  return [
+    { name: "Gemini", url: completionUrls.gemini, key: providerKey("gemini"), model: process.env.RELEASE_GEMINI_MODEL || "gemini-3.5-flash-lite" },
+    { name: "Grok", url: "https://api.x.ai/v1/chat/completions", key: process.env.XAI_API_KEY, model: process.env.RELEASE_GROK_MODEL },
+    { name: "Groq", url: completionUrls.groq, key: providerKey("groq"), model: process.env.RELEASE_GROQ_MODEL || "openai/gpt-oss-20b" },
+  ];
+}
+
 export function groqConfigured(): boolean {
   return Boolean(providerKey("groq"));
 }

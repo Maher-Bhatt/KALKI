@@ -78,9 +78,6 @@ export async function mintGeminiLiveToken(opts: {
           uses: 1,
           expireTime,
           newSessionExpireTime,
-          liveConnectConstraints: {
-            model,
-          },
         }),
         signal: AbortSignal.timeout(12_000),
       });

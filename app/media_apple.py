@@ -100,26 +100,46 @@ def _open_apple_music():
 
 
 def _apple_music(query=None, wait_seconds=7.5):
-    """Play music in Apple Music using GSMTC and real UI Automation Play/Shuffle clicking."""
+    """Play music in Apple Music using GSMTC, UIA Play/Shuffle clicking, and Pro/Ultra Visual Guide."""
     global _apple_autoplay_failed_at
     mm = _srv("media_mod", media_mod)
     wb = _srv("webbrowser", webbrowser)
     if query:
-        term = urllib.parse.quote(query)
+        clean_q = str(query).strip()
+        is_playlist = "playlist" in clean_q.lower()
+        import re as _re
+        playlist_name = _re.sub(r"\b(?:the|my|a|an|playlist)\b", " ", clean_q, flags=_re.I)
+        playlist_name = _re.sub(r"\s+", " ", playlist_name).strip() or clean_q
+        term = urllib.parse.quote(playlist_name)
         try:
             if not _srv("apple_music_installed", apple_music_installed)():
                 raise OSError("not installed")
-            os.startfile("musics://music.apple.com/search?term=" + term)
-            time.sleep(3.2)
-            if mm.play_app("AppleMusic") or mm.uia_play_app("Apple Music"):
-                return f"Opened Apple Music and started '{query}'."
-            _apple_autoplay_failed_at = time.time()
-            srv = sys.modules.get("server")
-            if srv is not None:
-                srv._apple_autoplay_failed_at = _apple_autoplay_failed_at
+            if is_playlist:
+                _srv("_open_apple_music", _open_apple_music)()
+                time.sleep(1.5)
+            else:
+                os.startfile("musics://music.apple.com/search?term=" + term)
+                time.sleep(3.0)
+                if mm.play_app("AppleMusic") or mm.uia_play_app("Apple Music"):
+                    return f"Opened Apple Music and started '{playlist_name}'."
+            import vision
+            if vision.vision_allowed():
+                import screen_guide
+                goal = (
+                    f"In Apple Music, find the playlist '{playlist_name}' (check Playlists on the left sidebar or search '{playlist_name}'), open it, and click Play."
+                    if is_playlist
+                    else f"In Apple Music, open the result '{playlist_name}' and click Play."
+                )
+                screen_guide.guide.start(goal, blocking=False, auto_run=True)
+                return f"Opening Apple Music — navigating visually to play '{playlist_name}'."
+            if not is_playlist:
+                _apple_autoplay_failed_at = time.time()
+                srv = sys.modules.get("server")
+                if srv is not None:
+                    srv._apple_autoplay_failed_at = _apple_autoplay_failed_at
         except (OSError, AttributeError):
             wb.open("https://music.apple.com/search?term=" + term)
-        return f"Opened an Apple Music search for '{query}'. Pick a result to play it."
+        return f"Opened Apple Music for '{playlist_name}'. Pick a result there to play it."
     if mm.play_app("AppleMusic") or mm.uia_play_app("Apple Music"):
         return "Playing Apple Music."
     _srv("_open_apple_music", _open_apple_music)()
@@ -134,6 +154,15 @@ def _apple_music(query=None, wait_seconds=7.5):
     srv = sys.modules.get("server")
     if srv is not None:
         srv._apple_autoplay_failed_at = _apple_autoplay_failed_at
+    import vision
+    if vision.vision_allowed():
+        import screen_guide
+        screen_guide.guide.start(
+            "In Apple Music, open Home or Library and click Play on music.",
+            blocking=False,
+            auto_run=True,
+        )
+        return "Opened Apple Music — navigating visually to press Play."
     return "Opened Apple Music. It didn't start playing on its own, so press play there."
 
 
