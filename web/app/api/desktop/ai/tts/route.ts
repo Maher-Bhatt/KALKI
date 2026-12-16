@@ -26,14 +26,16 @@ export async function POST(request: Request) {
   const language = typeof body.language === "string" ? body.language.trim() : "";
   const restriction = hostedSpeechRestriction(plan, text, language);
   if (restriction) {
-    const paidPlanRequired = restriction === "PAID_PLAN_REQUIRED";
-    const error = paidPlanRequired
-      ? "Hosted voice is available on Pro and Ultra. Use a local voice on the Free plan."
-      : "Hosted voice requires an English locale and Latin-script text. Use a local voice for other languages.";
-    return Response.json({ error, code: restriction }, {
-      status: paidPlanRequired ? 403 : 422,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return Response.json(
+      {
+        error: "Hosted voice requires an English locale and Latin-script text. Use a local voice for other languages.",
+        code: restriction,
+      },
+      {
+        status: 422,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   }
 
   if (!groqConfigured()) {

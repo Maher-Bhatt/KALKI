@@ -24,10 +24,11 @@ function textStream() {
   return new Response('data: {"choices":[{"delta":{"content":"4"}}]}\n\ndata: [DONE]\n\n');
 }
 
-test("hosted speech is limited to paid plans and an explicit English locale", () => {
-  assert.equal(hostedSpeechRestriction("free", "Hello", "en-IN"), "PAID_PLAN_REQUIRED");
+test("hosted speech is available on all plans with an explicit English locale", () => {
+  assert.equal(hostedSpeechRestriction("free", "Hello", "en-IN"), null);
   assert.equal(hostedSpeechRestriction("pro", "Hello", "en-IN"), null);
   assert.equal(hostedSpeechRestriction("ultra", "Hello!", "en_US"), null);
+  assert.equal(hostedSpeechRestriction("free", "Hola", "es-ES"), "ENGLISH_REQUIRED");
   assert.equal(hostedSpeechRestriction("pro", "Hola", "es-ES"), "ENGLISH_REQUIRED");
   assert.equal(hostedSpeechRestriction("pro", "Namaste", "hi-Latn"), "ENGLISH_REQUIRED");
   assert.equal(hostedSpeechRestriction("pro", "Hello", ""), "ENGLISH_REQUIRED");
