@@ -200,12 +200,12 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
       }
       lastPlan = plan
     } else if (state.phase === 'signedOut') {
-      if (activeAccountId) {
+      if (activeAccountId || inApp) {
         activeAccountId = ''
         lastPlan = ''
         if (inApp) leaveApp()
-        enterApp()
         void serviceReady(5000).then(async (ok) => { if (ok && accountState().phase !== 'signedIn') await sidecar.request('POST', '/api/settings/save', { ACCOUNT_PLAN: 'free' }) })
+        showSignIn()
       }
     }
   }
