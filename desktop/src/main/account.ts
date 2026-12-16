@@ -320,5 +320,9 @@ export function registerProtocol(appPath: string): void {
 
 /** A kalki:// link among command-line arguments (how Windows hands it over). */
 export function deepLinkIn(argv: string[]): string | undefined {
-  return argv.find((arg) => arg.startsWith(`${PROTOCOL}://`))
+  for (const raw of argv) {
+    const cleaned = String(raw || '').trim().replace(/^["']|["']$/g, '')
+    if (cleaned.toLowerCase().startsWith(`${PROTOCOL}://`)) return cleaned
+  }
+  return undefined
 }

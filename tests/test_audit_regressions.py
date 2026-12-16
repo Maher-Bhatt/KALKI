@@ -192,3 +192,18 @@ def test_piper_short_phrase_wav_cache_avoids_resynthesis(tmp_path):
     assert (m1, p1) == (m2, p2) == ("audio/wav", "piper")
     assert synth_calls == 1
     piper_speech.clear_wav_cache()
+
+
+def test_edge_tts_error_uses_cloud_ai_voice_before_local_sapi():
+    with mock.patch.object(server.config, "TTS_PROVIDER", "edge"), \
+         mock.patch.object(server.config, "GROQ_API_KEY", ""), \
+         mock.patch.object(tts_service, "_speak_async_bytes", side_effect=RuntimeError("edge unreachable")), \
+         mock.patch.object(server.cloud_ai, "configured", return_value=True), \
+         mock.patch.object(server.cloud_ai, "speak_bytes", return_value=(b"RIFFcloud", "audio/wav", "kalki-cloud")) as cloud_tts, \
+         mock.patch.object(server, "_build_local_tts") as local_tts:
+        audio, mime, prov = server._build_tts_bytes("Hello from Microsoft Store.")
+    assert audio == b"RIFFcloud"
+    assert mime == "audio/wav"
+    assert prov == "kalki-cloud"
+    cloud_tts.assert_called_once()
+    local_tts.assert_not_called()
