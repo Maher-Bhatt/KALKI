@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { filterOrders, type StoreOrderState } from "@/lib/adminPolicy";
+import { EmailReceiptButton } from "./EmailReceiptButton";
 
 const labels = {all:"All", paid:"Paid", pending:"Pending", refunded:"Refunded", free:"Free claims", failed:"Failed"};
 type Row = {
@@ -40,9 +41,10 @@ export function OrderTable({ rows }: { rows: Row[] }) {
             <td className="max-w-64 p-3 break-words">{r.contact}</td>
             <td className={"p-3 " + (r.state === "pending" ? "text-amber-200" : "")}>{labels[r.state]}</td>
             <td className="p-3 tabular-nums">{r.amount}</td>
-            <td className="p-3">{r.state === "paid" ? <div className="flex gap-3">
+            <td className="p-3">{r.state === "paid" ? <div className="flex items-center gap-3">
               <Link href={"/admin/payments/" + encodeURIComponent(r.ref)} className="text-amber-200 hover:underline">View</Link>
               <a href={"/api/admin/receipts/" + encodeURIComponent(r.ref) + "/pdf"} aria-label={"PDF " + r.ref}>PDF</a>
+              <EmailReceiptButton receiptId={r.ref} compact />
             </div> : "—"}</td>
           </tr>)}
         </tbody>

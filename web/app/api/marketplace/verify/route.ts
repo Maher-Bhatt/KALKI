@@ -1,6 +1,8 @@
+import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { withBillingLock } from "@/lib/billing/ledger";
 import { fetchRazorpayOrder, razorpayConfig } from "@/lib/billing/razorpay";
+import { deliverMarketplaceReceipt } from "@/lib/emailReceipts";
 import { marketplaceItemById, verifyRazorpayOrderSignature } from "@/lib/marketplace";
 import { grantMarketplaceEntitlement } from "@/lib/marketplaceDb";
 import { rateLimit } from "@/lib/rateLimit";
@@ -55,6 +57,12 @@ export async function POST(request: Request) {
         currency: (order.currency || "INR").toUpperCase(),
       }),
     );
+
+    if ((order.amount_paid || order.amount || 0) > 0) {
+      after(async () => {
+        await deliverMarketplaceReceipt({ userId, orderId, paymentId });
+      });
+    }
 
     return Response.json({
       ok: true,
