@@ -35,6 +35,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   let dragLockUntil = 0
   let endPetDrag: (() => void) | null = null
   let latestGuideState: Record<string, unknown> = { active: false }
+  let latestNumbersState: Record<string, unknown> = { active: false, badges: [] }
   let pointerHideTimer: ReturnType<typeof setTimeout> | null = null
   let pointerDestroyTimer: ReturnType<typeof setTimeout> | null = null
   let petIdleDestroyTimer: ReturnType<typeof setTimeout> | null = null
@@ -145,10 +146,10 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
       winMgr.broadcast('guide:state', payload)
       if (windows.pointer && !windows.pointer.isDestroyed()) {
         pointerHideTimer = setTimeout(() => {
-          if (!latestGuideState.active) windows.pointer?.hide()
+          if (!latestGuideState.active && !latestNumbersState.active) windows.pointer?.hide()
         }, 420)
         pointerDestroyTimer = setTimeout(() => {
-          if (!latestGuideState.active) winMgr.destroyOverlay('pointer')
+          if (!latestGuideState.active && !latestNumbersState.active) winMgr.destroyOverlay('pointer')
         }, 5000)
       }
       return
@@ -196,6 +197,41 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     } else {
       watchScreenGuideTarget(null, null, stopGuide)
     }
+  }
+
+  function handleNumbersEvent(raw: Record<string, unknown>): void {
+    if (pointerHideTimer) { clearTimeout(pointerHideTimer); pointerHideTimer = null }
+    if (pointerDestroyTimer) { clearTimeout(pointerDestroyTimer); pointerDestroyTimer = null }
+    const active = Boolean(raw.active) && Array.isArray(raw.badges) && raw.badges.length > 0
+    const payload = { ...raw, active }
+    latestNumbersState = payload
+
+    if (!active) {
+      winMgr.broadcast('numbers:state', payload)
+      if (!latestGuideState.active && windows.pointer && !windows.pointer.isDestroyed()) {
+        pointerHideTimer = setTimeout(() => {
+          if (!latestGuideState.active && !latestNumbersState.active) windows.pointer?.hide()
+        }, 250)
+        pointerDestroyTimer = setTimeout(() => {
+          if (!latestGuideState.active && !latestNumbersState.active) winMgr.destroyOverlay('pointer')
+        }, 5000)
+      }
+      return
+    }
+
+    const { display } = resolveTargetDisplay()
+    if (!windows.pointer || windows.pointer.isDestroyed()) {
+      windows.pointer = winMgr.createPointer()
+      windows.pointer.once('ready-to-show', () => {
+        if (latestNumbersState.active) windows.pointer?.webContents.send('numbers:state', latestNumbersState)
+      })
+    }
+    const pw = windows.pointer
+    pw.setBounds(display.bounds)
+    pw.setIgnoreMouseEvents(true)
+    if (!pw.isVisible()) pw.showInactive()
+    pw.moveTop()
+    winMgr.broadcast('numbers:state', payload)
   }
 
   function setPetVisible(visible: boolean): void {
@@ -601,9 +637,11 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     getShortcutWarning: () => shortcutWarning,
     getFullscreenAside: () => fullscreenAside,
     getLatestGuideState: () => latestGuideState,
+    getLatestNumbersState: () => latestNumbersState,
     setDragLockUntil: (ts: number) => { dragLockUntil = ts },
     clearAllTimers,
     handleGuideEvent,
+    handleNumbersEvent,
     handleGuideClicking,
     handleGuideOverlayHide,
     restoreOverlays,

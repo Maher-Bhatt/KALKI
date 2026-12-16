@@ -12,6 +12,10 @@ files:
   - out/**/*
   - package.json
   - "!**/*.map"
+  - "!node_modules/uiohook-napi/prebuilds/darwin-*/**"
+  - "!node_modules/uiohook-napi/prebuilds/linux-*/**"
+  - "!node_modules/@koromix/koffi-darwin-*/**"
+  - "!node_modules/@koromix/koffi-linux-*/**"
 extraResources:
   - from: ../assets/kalki_icon.ico
     to: kalki_icon.ico
