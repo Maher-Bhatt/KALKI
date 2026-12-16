@@ -157,6 +157,7 @@ const kalki = {
     start: (goal: string) => ipcRenderer.invoke('kalki:guide:start', goal),
     next: () => ipcRenderer.invoke('kalki:guide:next'),
     clickStep: () => ipcRenderer.invoke('kalki:guide:clickStep'),
+    resume: () => ipcRenderer.invoke('kalki:guide:resume'),
     setAutoRun: (enabled: boolean) => ipcRenderer.invoke('kalki:guide:autoRun', enabled),
     stop: () => ipcRenderer.invoke('kalki:guide:stop'),
     onState: (fn: Listener<unknown>) => subscribe('guide:state', fn),
