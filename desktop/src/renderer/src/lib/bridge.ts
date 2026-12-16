@@ -168,6 +168,21 @@ export interface NumbersState {
   badges: NumberBadge[]
 }
 
+export interface LiveCopilotState {
+  active: boolean
+  phase: 'off' | 'connecting' | 'listening' | 'speaking' | 'thinking' | 'paused' | 'error'
+  modality: 'AUDIO' | 'TEXT'
+  streamingMic: boolean
+  streamingScreen: boolean
+  generation: number
+  model?: string
+  transcript?: string
+  replyText?: string
+  lastError?: string
+  hasResumption?: boolean
+  toolsRun?: number
+}
+
 /** What the voice engine (in the notch page) is doing. Shared with every window. */
 export interface VoiceState {
   phase: 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error'
@@ -470,6 +485,18 @@ interface KalkiBridge {
     hideNumbers?(): Promise<unknown>
     clickNumber?(n: number): Promise<unknown>
     onNumbers?(fn: (s: NumbersState) => void): () => void
+  }
+  live?: {
+    getState(): Promise<{ ok: boolean; data?: LiveCopilotState }>
+    start(opts?: { modality?: 'AUDIO' | 'TEXT'; screen?: boolean; mic?: boolean }): Promise<{ ok: boolean; data?: LiveCopilotState; error?: string }>
+    stop(): Promise<{ ok: boolean; data?: LiveCopilotState }>
+    bargeIn(): Promise<{ ok: boolean }>
+    sendText(text: string): Promise<{ ok: boolean; data?: { local?: boolean; reply?: string } }>
+    sendAudio(b64: string): void
+    sendScreen(b64: string): void
+    onState(fn: (s: LiveCopilotState) => void): () => void
+    onAudio(fn: (ev: { type: string; data?: string; generation?: number }) => void): () => void
+    onClear(fn: (ev: { type: string; generation?: number }) => void): () => void
   }
   bugs?: {
     summary(): Promise<{ ok: boolean } & BugDashboardData>

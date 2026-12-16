@@ -11,6 +11,17 @@ export const metadata: Metadata = pageMetadata({
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.5.0",
+    date: "December 2026",
+    items: [
+      "Added opt-in KALKI Live Copilot powered by Gemini 3.8 Live with ephemeral single-use token provisioning on Pro/Ultra, barge-in cancellation, context window compression, and seamless session resumption.",
+      "Rebuilt Windows Screen Intelligence natively: in-process COM UI Automation tree mapping, multi-anchor Show Numbers badges (1–48), multi-locale Windows WinRT OCR for both light and dark UIs, and zero-LLM local follow-ups ('more', 'a little more') for scrolling, volume, and brightness.",
+      "Added ControlGuard safety verification before automated clicks (fullscreen/window drift checks, physical mouse movement/hotkey takeover pauses, click suppression, and explicit Approvals queue integration).",
+      "Launched transactional PDF payment receipts and invoices by email, HMAC-signed 1-click RFC 8058 unsubscribe preferences, an Admin email campaign console, and a 3-day in-app desktop review milestone.",
+      "Hardened Windows Electron packaging with stripped non-Windows native prebuilds and locked Electron security fuses.",
+    ],
+  },
+  {
     version: "2.4.5",
     date: "December 2026",
     items: [
