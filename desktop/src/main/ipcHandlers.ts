@@ -411,7 +411,10 @@ export function registerIpc(ctx: MainIpcContext): void {
     if (!pet) return null
     const [x, y] = pet.getPosition()
     const area = screen.getDisplayNearestPoint({ x, y }).workArea
-    return { x, y, area }
+    const notch = windows.notch
+    const dock = notch && !notch.isDestroyed() && notch.isVisible() && prefs().notchMode !== 'off'
+      ? notch.getBounds() : null
+    return { x, y, area, dock, right: prefs().notchPositionMode === 'desktop' }
   })
   ipcMain.handle('pet:foregroundRect', async () => {
     const res = await sidecar.request('GET', '/api/system/foreground_rect')

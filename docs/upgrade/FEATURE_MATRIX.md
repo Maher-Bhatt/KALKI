@@ -5,8 +5,10 @@
 
 > **Evidence Rule:** Automated tests and source inspection do **not** certify physical Windows runtime behavior. Every feature is tagged with both its current status and its **90-Day Scope Decision** (`KEEP_CORE`, `KEEP_OPT_IN`, `LABS`, `GATE_OR_REMOVE`, `FIX_P0`).
 
-| Area | Current Status | Code / Test Reality (13 Dec 2026) | Key Gap / Risk | 90-Day Scope Decision |
+| Area | Current Status | Code / Test Reality (through 16 Dec 2026) | Key Gap / Risk | 90-Day Scope Decision |
 |---|---|---|---|---|
+| v2.5.0 email | 109 web tests and production build passed | Six account emails and five campaign starters with illustrated layouts, audience separation, signing checks and admin previews | Verify inboxes, PDF delivery and opt-out end to end | KEEP_OPT_IN |
+| v2.5.0 chat and overlays | 100 desktop tests and production build passed | Delayed reads, interrupted replies and retry save have regression coverage. Fallback docking uses notch bounds and lost renderers receive bounded recovery | Check installed input, unlock and mixed displays | FIX_P0 |
 | Appearance and companions | Local build verified | 15 free palettes, 71 live themes, 26 store companions with individual gestures, Bolt preserved. Four additional bundled pixel landscapes, live expanded notch, tray recovery, interrupted drag handling and optional companion effects. [Release checklist](../KALKI-Release-Check.md) | Windows notch, reduced motion and GPU checks pending | KEEP_OPT_IN |
 | Daily desktop tools | Local build and focused tests passed | Task reopen and failures, refreshed memory and activity filters, analytics date checks, security status, routines, integration feedback, design exports, original audio and transport, in-window stop | Confirm on installed Windows build and staging accounts | FIX_P0 |
 | Model improvement | Local synthetic fixtures only | One typed exchange, manual editing, explicit approval, optional file export, independent review and offline split validation | No automatic uploads or model runs. Consent, retention and deletion remain future release gates | KEEP_OPT_IN |

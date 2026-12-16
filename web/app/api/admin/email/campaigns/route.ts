@@ -1,5 +1,6 @@
+import { getUnsubscribeSecret } from "@/lib/emailTokens";
 import { requireAdmin } from "@/lib/adminAuth";
-import { CAMPAIGN_SEGMENTS, CAMPAIGN_TEMPLATES, type SegmentKey, type TemplateKey } from "@/lib/emailCampaignCore";
+import { validCampaignAudience, CAMPAIGN_SEGMENTS, CAMPAIGN_TEMPLATES, type SegmentKey, type TemplateKey } from "@/lib/emailCampaignCore";
 import { createCampaignSnapshot, listEmailCampaigns } from "@/lib/emailCampaigns";
 import { refuseCrossSite } from "@/lib/sameOrigin";
 
@@ -42,12 +43,15 @@ export async function POST(request: Request) {
   const title = String(body.title || "").trim();
   const subjectTpl = String(body.subjectTpl || "").trim();
   const bodyTpl = String(body.bodyTpl || "").trim();
+  if (String(body.subjectTpl || "").length > 200 || String(body.bodyTpl || "").length > 8000 || String(body.ctaLabel || "").length > 80 || String(body.ctaUrl || "").length > 300) return Response.json({ error: "Shorten the subject, message or button fields." }, { status: 400 });
+  if (!validCampaignAudience(tpl, seg)) return Response.json({ error: "Review invitations require the review audience. Choose a marketing audience for other campaigns." }, { status: 400 });
   if (!VALID_SEGMENTS.has(seg)) return Response.json({ error: "Invalid segment." }, { status: 400 });
   if (!VALID_TEMPLATES.has(tpl)) return Response.json({ error: "Invalid template." }, { status: 400 });
   if (!title || !subjectTpl || !bodyTpl) {
     return Response.json({ error: "Title, subject and body are required." }, { status: 400 });
   }
 
+  if (!getUnsubscribeSecret()) return Response.json({ error: "Configure the unsubscribe secret before creating campaigns." }, { status: 503 });
   const campaign = await createCampaignSnapshot({
     title,
     templateKey: tpl as TemplateKey,

@@ -1,3 +1,4 @@
+import { emailLayout } from "./emailLayout.ts";
 import { SITE } from "./site.ts";
 
 export type SegmentKey =
@@ -63,16 +64,16 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
     label: "Microsoft Store Review Request",
     subjectTpl: "How is KALKI working for you, {{firstName}}?",
     bodyTpl:
-      "Hi {{firstName}},\n\nYou have been running KALKI on your {{plan}} plan for a little while now. If KALKI has saved you time on Windows, an honest rating on the Microsoft Store helps other Windows users find us.\n\nNo pressure at all — whether it is 5 stars or candid feedback on what to fix next, we read every single note.",
+      "Hi {{firstName}},\n\nYou have been running KALKI on your {{plan}} plan for a little while now. What worked well? What slowed you down?\n\nNo pressure at all — whether it is 5 stars or candid feedback on what to fix next, we read every single note.",
     ctaLabel: "Leave an honest rating",
     ctaUrl: SITE.storeUrl,
   },
   {
     key: "release_news",
     label: "Release & Feature News",
-    subjectTpl: "New in KALKI: faster screen control, safer Auto mode & more",
+    subjectTpl: "Take back control with one move",
     bodyTpl:
-      "Hi {{firstName}},\n\nA fresh update is rolling out for your {{plan}} setup. Highlights include KALKI Control Guard (target checks + instant takeover yield when you move your mouse or type), improved Windows UI control targeting, and sharper voice responses.\n\nUpdate inside Settings -> Updates or grab the latest installer on our download page.",
+      "Hi {{firstName}},\n\nWhen KALKI is helping on screen, move the mouse or start typing to take over. Control Guard also checks the target before KALKI acts.\n\nOpen Settings → Updates in KALKI, or use the download below.",
     ctaLabel: "Download latest KALKI",
     ctaUrl: `${SITE.url}/download`,
   },
@@ -81,16 +82,16 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
     label: "Offer & Trial Win-Back",
     subjectTpl: "Your KALKI {{plan}} setup is ready whenever you are",
     bodyTpl:
-      "Hi {{firstName}},\n\nThanks for trying KALKI on Windows. Everything in your local assistant — wake word, timers, music controls, and starter scenes — stays ready whenever you open the app, and upgrading to Pro or Ultra unlocks hosted voices, 12 scenes, and full desktop companions.\n\nTake a look at current plans any time.",
+      "Hi {{firstName}},\n\nThanks for trying KALKI on Windows. You can still set timers and control music on the Free plan. If you want more voice time or a different companion, compare the options below.\n\nKeep the plan that fits how you use KALKI.",
     ctaLabel: "Compare KALKI plans",
     ctaUrl: `${SITE.url}/pricing`,
   },
   {
     key: "marketplace_drop",
     label: "Theme & Pet Drop",
-    subjectTpl: "Fresh live themes & companions landed in KALKI Marketplace",
+    subjectTpl: "Meet your next desktop companion",
     bodyTpl:
-      "Hi {{firstName}},\n\nWe just refreshed the KALKI Marketplace with new collectible live themes and desktop companions that install directly into your notch and desktop in one click.\n\nPreview live animations on the site or claim your starter packs today.",
+      "Hi {{firstName}},\n\nChoose a companion for your desktop, then pair it with a scene that fits your workspace.\n\nPreview the artwork in the marketplace before you choose a pack.",
     ctaLabel: "Browse Marketplace",
     ctaUrl: `${SITE.url}/marketplace`,
   },
@@ -189,7 +190,7 @@ export function escTpl(s: string): string {
 function interpolateTokens(tpl: string, vars: { firstName: string; plan: string }, htmlEscape: boolean): string {
   const fn = htmlEscape ? escTpl(vars.firstName) : vars.firstName;
   const pl = htmlEscape ? escTpl(vars.plan) : vars.plan;
-  return tpl.replace(/\{\{\s*firstName\s*\}\}/gi, fn).replace(/\{\{\s*plan\s*\}\}/gi, pl);
+  return tpl.replace(/\{\{\s*(firstName|plan)\s*\}\}/gi, (_, key: string) => key.toLowerCase() === "plan" ? pl : fn);
 }
 
 const PLAN_LABELS: Record<AudienceMember["plan"], string> = {
@@ -199,6 +200,7 @@ const PLAN_LABELS: Record<AudienceMember["plan"], string> = {
 };
 
 export function renderCampaignMail(opts: {
+  templateKey?: TemplateKey;
   subjectTpl: string;
   bodyTpl: string;
   ctaLabel?: string;
@@ -206,7 +208,7 @@ export function renderCampaignMail(opts: {
   member: Pick<AudienceMember, "firstName" | "plan">;
   footerHtml: string;
 }): { subject: string; html: string; text: string } {
-  const firstName = (opts.member.firstName || "").trim() || "there";
+  const firstName = (opts.member.firstName || "").replace(/[\r\n]+/g, " ").trim() || "there";
   const plan = PLAN_LABELS[opts.member.plan] || "Free";
   const subject = interpolateTokens(opts.subjectTpl, { firstName, plan }, false).replace(/[\r\n]+/g, " ").trim().slice(0, 200);
 
@@ -219,37 +221,12 @@ export function renderCampaignMail(opts: {
       return interpolateTokens(escaped, { firstName, plan }, true).replace(/\n/g, "<br/>");
     });
 
-  const bodyHtml = safeBlocks
-    .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2b2622">${p}</p>`)
-    .join("");
-  const safeCtaUrl = (opts.ctaUrl || "").trim();
-  const safeCtaLabel = (opts.ctaLabel || "").trim();
-  const ctaHtml =
-    safeCtaUrl && /^https?:\/\//i.test(safeCtaUrl) && safeCtaLabel
-      ? `<p style="margin:22px 0 8px"><a href="${escTpl(safeCtaUrl)}" style="display:inline-block;background:#f0a24f;color:#1a1008;text-decoration:none;font-weight:600;padding:11px 20px;border-radius:10px">${escTpl(safeCtaLabel)}</a></p>`
-      : "";
-
-  const html = `<!doctype html><html><body style="margin:0;background:#f6f3ef;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
-<div style="max-width:560px;margin:0 auto;padding:32px 20px">
-<div style="font-weight:800;letter-spacing:.18em;font-size:14px;color:#1a1008;margin-bottom:20px">KALKI</div>
-<div style="background:#ffffff;border-radius:16px;padding:28px 26px;border:1px solid #ece6df">
-<h1 style="margin:0 0 16px;font-size:20px;color:#1a1008">${escTpl(subject)}</h1>${bodyHtml}${ctaHtml}</div>
-<p style="font-size:12px;color:#8a817a;margin:18px 4px 0;line-height:1.6">${opts.footerHtml}</p>
-</div></body></html>`;
-
-  const plainBody = interpolateTokens(opts.bodyTpl.trim(), { firstName, plan }, false);
-  const stripHtml = (s: string) =>
-    s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  const text = [
+  const label = opts.ctaLabel?.trim();
+  const url = opts.ctaUrl?.trim();
+  return {
     subject,
-    "",
-    plainBody,
-    ...(safeCtaUrl && safeCtaLabel ? ["", `${safeCtaLabel}: ${safeCtaUrl}`] : []),
-    "",
-    stripHtml(opts.footerHtml),
-  ].join("\n");
-
-  return { subject, html, text };
+    ...emailLayout(subject, safeBlocks, label && url ? { label, url } : undefined, opts.footerHtml, opts.templateKey),
+  };
 }
 
 export function chunkItems<T>(items: T[], chunkSize = 100): T[][] {
@@ -261,4 +238,10 @@ export function chunkItems<T>(items: T[], chunkSize = 100): T[][] {
 
 export function chunkIdempotencyKey(campaignId: string, chunkIndex: number): string {
   return `camp:${campaignId}:chunk:${chunkIndex}`;
+}
+
+export function validCampaignAudience(template: string, segment: string) {
+  return CAMPAIGN_TEMPLATES.some(t => t.key === template)
+    && CAMPAIGN_SEGMENTS.some(s => s.key === segment)
+    && (template === "store_review") === (segment === "review_cohort");
 }

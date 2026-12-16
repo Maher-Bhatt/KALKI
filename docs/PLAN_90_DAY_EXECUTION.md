@@ -18,6 +18,15 @@
 
 ---
 
+## 16 December 2026 · v2.5.0 email and desktop follow-up
+
+- Six transactional emails and five campaign starters share a responsive layout with seven original site landscapes, text alternatives, receipt summaries and direct account links. Preview sample data on desktop, mobile or in plain text under Admin → Email. Preview, self-test and snapshot use the selected edition. Editing the message invalidates the tested draft.
+- Review invitations and marketing use separate audiences. Campaign snapshots require unsubscribe signing. Dispatch rejects mismatched legacy audiences or missing unsubscribe headers. Existing snapshots retain their original HTML. Recreate an unsent draft to use the new design. Avoid re-sending to recipients of a partially delivered campaign.
+- Delayed chat loads no longer overwrite newer selections in the regression tests. Partial answers stay marked after interruption and are excluded from subsequent prompts. Retry save does not re-run the prompt. The pet fallback uses visible notch bounds. Overlay crash recovery is rate limited. Memory reports resolved sync failures, Planner validates payloads and Analytics avoids false “today” zeros.
+- Local checks passed for 100 desktop and 109 website tests, both production builds, desktop type checking and web lint. No email was sent.
+
+Before public rollout, verify an installed Windows build after sleep, unlock and mixed-scale display changes with the pet on and off. Check real inbox rendering with images blocked, unsubscribe links and PDF attachments on test accounts. Verify Copilot, sign-in, payment and live provider behavior separately.
+
 ## 16 December owner request · illustrated pages
 
 Extend the approved hero across existing pages, including all localized landings. Reuse KALKI's artwork for the interactive notch, illustrated features, themed marketplace, support, pricing and the footer. Give the music demo real previews from the original instrumentals. Keep checkout, authentication and safety controls unchanged.

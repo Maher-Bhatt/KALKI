@@ -390,7 +390,7 @@ interface KalkiBridge {
     moveTo(x: number, y: number): void
     startDrag?(offX: number, offY: number): void
     setHideTemp?(hide: boolean): void
-    position(): Promise<{ x: number; y: number; area: Rect } | null>
+    position(): Promise<{ x: number; y: number; area: Rect; dock: Rect | null; right: boolean } | null>
     foregroundRect?(): Promise<{ ok: boolean; title?: string; exe?: string; x: number; y: number; width: number; height: number; area: Rect } | null>
     savePosition(): void
     menu(): void

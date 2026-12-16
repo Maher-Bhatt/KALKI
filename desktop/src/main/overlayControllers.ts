@@ -531,6 +531,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   function watchOverlayHits(): void {
     const kinds = ['notch', 'pet', 'glitch'] as const
     const watched = new WeakSet<BrowserWindow>()
+    const lastRestart = { notch: 0, pet: 0 }
     let geometry = 0
     const bump = (): void => { geometry++ }
     const reassert = (): void => {
@@ -594,6 +595,16 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
         const win = windows[kind]
         if (win && !win.isDestroyed() && !watched.has(win)) {
           watched.add(win)
+          if (kind !== 'glitch') win.webContents.once('render-process-gone', () => {
+            if (windows[kind] !== win || win.isDestroyed()) return
+            if (kind === 'pet') interruptCarry()
+            winMgr.destroyOverlay(kind)
+            // Avoid an automatic restart loop if a broken renderer crashes on startup.
+            const now = Date.now()
+            if (now - lastRestart[kind] < 30_000) return
+            lastRestart[kind] = now
+            applyPrefs(prefs())
+          })
           for (const ev of ['move', 'resize', 'show', 'hide'] as const) win.on(ev as 'move', bump)
           bump()
         }
