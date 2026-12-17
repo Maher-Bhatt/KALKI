@@ -69,6 +69,9 @@ if ($Sign) {
 
 Write-Host "Pipeline 4 of 4: Validating package..." -ForegroundColor Yellow
 & powershell -ExecutionPolicy Bypass -File (Join-Path $ScriptsDir "validate.ps1")
+if ($LASTEXITCODE -ne 0) {
+    throw "MSIX validation failed (exit $LASTEXITCODE)."
+}
 Write-Host ""
 
 $elapsed = (Get-Date) - $startTime
