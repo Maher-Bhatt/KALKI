@@ -51,3 +51,22 @@ first if you captured chats before, so earlier conversations don't show up on ot
 | Tile icon, poster, box art, hero | `marketing/store/logos/` |
 | Instagram, story, X, LinkedIn, YouTube images and captions | `marketing/social/` |
 | Promo videos, thumbnail and script | `marketing/video/` |
+
+## Windows command proof
+
+Capture the 30-second walkthrough and three 10-second command clips from a clean Windows profile
+running the packaged app. Record the English offline command, a Hinglish command, and a music
+command with the Notch visible. Include the spoken input and the visible result in each continuous
+take. Take five Store screenshots from that profile and check for personal information before use.
+
+Run the media check with FFprobe on the capture files:
+
+```bash
+python tools/marketing/check_proof_media.py --hero hero.mp4 --english english.mp4 \
+  --hinglish hinglish.mp4 --music-notch music-notch.mp4 store-{1,2,3,4,5}.png
+```
+
+Review the recordings manually for the expected behavior, intelligible audio, continuous capture
+and the correct Windows build. The media check verifies container, duration, audio track and
+screenshot format. Use the approved clips in `web/public/reel/` and retain the five screenshots
+for Store submission.
