@@ -1,46 +1,61 @@
-$ErrorActionPreference = "Stop"
+[CmdletBinding()]
+param(
+    [string] $MsixPath,
+    [string] $SignToolPath
+)
 
-$ScriptDir = $PSScriptRoot
-if (-not $ScriptDir) { $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
-$ProjectRoot = (Get-Item (Split-Path -Parent (Split-Path -Parent $ScriptDir))).FullName
-$StoreDir = Join-Path $ProjectRoot "microsoft_store"
-$OutputFolder = Join-Path $StoreDir "output"
+$ErrorActionPreference = 'Stop'
 
-$SignTool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
-if (-not $SignTool) {
-    $SignTool = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe"
+$storeDir = Split-Path -Parent $PSScriptRoot
+if (-not $MsixPath) {
+    $MsixPath = Join-Path $storeDir 'output\KALKI.msix'
+}
+$sourcePackage = Get-Item -LiteralPath $MsixPath
+if ($sourcePackage.PSIsContainer -or $sourcePackage.Extension -ne '.msix') {
+    throw 'Provide the path to the unsigned KALKI MSIX.'
 }
 
-$MsixPath = Join-Path $OutputFolder "KALKI.msix"
-$CertPath = Join-Path $OutputFolder "KalkiTestCert.pfx"
-$CerPath = Join-Path $OutputFolder "KalkiTestCert.cer"
+if (-not $SignToolPath) {
+    $sdkBins = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    $SignToolPath = Get-ChildItem -Path "$sdkBins\*\x64\signtool.exe" |
+        Sort-Object -Property FullName -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $SignToolPath -or -not (Test-Path -LiteralPath $SignToolPath -PathType Leaf)) {
+    throw 'Install the Windows SDK signing tools or provide -SignToolPath.'
+}
+$SignToolPath = (Resolve-Path -LiteralPath $SignToolPath).ProviderPath
 
-Write-Host "Generating Self-Signed Certificate for Local Testing..."
-$cert = New-SelfSignedCertificate -Type Custom -Subject "CN=5077752A-5182-4523-A5DB-4EBB2626926D" -KeyUsage DigitalSignature -FriendlyName "KALKI Sandbox Test Cert" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+[xml] $manifest = Get-Content -LiteralPath (Join-Path $storeDir 'AppxManifest.xml') -Raw
+[xml] $sandbox = Get-Content -LiteralPath (Join-Path $storeDir 'test_kalki_sandbox.wsb') -Raw
+$sandboxDir = Join-Path $storeDir ("output\sandbox-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $sandboxDir -Force | Out-Null
+$testPackage = Join-Path $sandboxDir 'KALKI.msix'
+$publicCertificate = Join-Path $sandboxDir 'KalkiTestCert.cer'
+$sandboxConfig = Join-Path $sandboxDir 'test_kalki_sandbox.wsb'
+$cert = $null
 
-$password = ConvertTo-SecureString -String "testpassword" -Force -AsPlainText
-Export-PfxCertificate -Cert $cert -FilePath $CertPath -Password $password | Out-Null
-Export-Certificate -Cert $cert -FilePath $CerPath | Out-Null
+try {
+    Copy-Item -LiteralPath $sourcePackage.FullName -Destination $testPackage
+    $cert = New-SelfSignedCertificate -Type Custom -Subject $manifest.Package.Identity.Publisher `
+        -KeyUsage DigitalSignature -FriendlyName 'KALKI Sandbox Test Cert' `
+        -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy NonExportable `
+        -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+    & $SignToolPath sign /fd SHA256 /s My /sha1 $cert.Thumbprint $testPackage
+    if ($LASTEXITCODE -ne 0) {
+        throw "SignTool exited with code $LASTEXITCODE."
+    }
+    Export-Certificate -Cert $cert -FilePath $publicCertificate | Out-Null
 
-Write-Host "Signing KALKI.msix with SignTool..."
-& $SignTool sign /fd SHA256 /a /f $CertPath /p "testpassword" $MsixPath
+    $sandbox.Configuration.MappedFolders.MappedFolder.HostFolder = $sandboxDir
+    $sandbox.Save($sandboxConfig)
+} catch {
+    Remove-Item -LiteralPath $sandboxDir -Recurse -Force
+    throw
+} finally {
+    if ($cert) {
+        Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
+    }
+}
 
-# Generate the WSB config dynamically using the correct absolute host folder path
-$wsbTemplatePath = Join-Path $StoreDir "test_kalki_sandbox.wsb"
-$wsbContent = @"
-<Configuration>
-  <MappedFolders>
-    <MappedFolder>
-      <HostFolder>$OutputFolder</HostFolder>
-      <SandboxFolder>C:\kalki_test</SandboxFolder>
-      <ReadOnly>true</ReadOnly>
-    </MappedFolder>
-  </MappedFolders>
-  <LogonCommand>
-    <Command>powershell.exe -ExecutionPolicy Bypass -WindowStyle Maximized -Command "Write-Host 'Installing KALKI Certificate...'; Import-Certificate -FilePath C:\kalki_test\KalkiTestCert.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople; Write-Host 'Installing KALKI Package (v1.2.1)...'; Add-AppxPackage -Path C:\kalki_test\KALKI.msix; Write-Host 'Installation Complete! Launching KALKI...'; Start-Sleep -Seconds 2; Start-Process shell:AppsFolder\MaherBhatt.Kalki_pwae4j5tndj8e!App"</Command>
-  </LogonCommand>
-</Configuration>
-"@
-Set-Content -Path $wsbTemplatePath -Value $wsbContent
-
-Write-Host "Done! The MSIX is now signed for Sandbox testing, and test_kalki_sandbox.wsb has been generated."
+Write-Output $sandboxConfig
