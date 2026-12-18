@@ -33,7 +33,7 @@ export default function AboutPage() {
         </p>
         <h2>How we work</h2>
         <ul>
-          <li>Local first: if it can run on your PC, it does.</li>
+          <li>Everyday PC commands run offline. Cloud AI and sync require an internet connection.</li>
           <li>Nothing hidden: every screen capture and action is listed in the app, and you can delete what KALKI remembers.</li>
           <li>Fair plans: everything on your PC is free; paid plans only raise cloud limits.</li>
         </ul>

@@ -1,6 +1,7 @@
 import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import Script from "next/script";
 import { Suspense } from "react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
@@ -165,10 +166,13 @@ const structuredData = {
   ],
 };
 
+const PAGE_LANGUAGE_SCRIPT = `document.documentElement.lang = location.pathname.split("/")[1]?.match(/^(hi|es|de|fr|ja|nl)$/)?.[0] || "en";`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="kalki-bg flex min-h-full flex-col text-neutral-200">
+        <Script id="page-language" strategy="beforeInteractive">{PAGE_LANGUAGE_SCRIPT}</Script>
         <div className="kl-progress-bar" aria-hidden="true" />
         <div className="pointer-events-none fixed inset-0 z-[1] overflow-hidden" aria-hidden="true">
           <div className="kl-cursor" />

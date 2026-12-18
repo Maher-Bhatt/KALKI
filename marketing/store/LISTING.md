@@ -28,7 +28,7 @@ DYNAMIC WINDOWS NOTCH & OPTIONAL COMPANIONS
 
 ZERO API KEY SETUP + FAIR PLANS
 • Offline PC commands work free with zero login.
-• Sign in to unlock KALKI Cloud with a one-time **3-day Ultra trial**, followed by 30 daily free messages & 15 voice turns—or upgrade to Pro / Ultra when you need higher daily capacity (and bring your own OpenAI/Gemini/Groq/Ollama keys anytime).
+• Sign in to unlock KALKI Cloud with a one-time **3-day Ultra trial**, followed by up to 20 daily free cloud messages and 10 cloud voice turns—or upgrade to Pro / Ultra when you need higher daily capacity (and bring your own OpenAI/Gemini/Groq/Ollama keys anytime).
 • First 100 paid subscribers unlock the Founding Members Circle and a 1-on-1 onboarding call with the maker.
 
 PRIVATE & APPROVAL-FIRST
@@ -40,7 +40,7 @@ Source-available for Windows (see `LICENSE`): https://github.com/Maher-Bhatt/KAL
 ## What's new in this version (under 1,500 characters)
 • Version 2.4.1 (`getkalki.xyz`): Signed-out offline PC command mode—use volume, apps, timers, focus, and music controls immediately without login.
 • Improved English & Hinglish offline command matching across natural phrasings and wake-word prefixes.
-• Local-first Piper neural TTS & cached prompt playback with clean Windows SAPI fallback and 8-language support (EN, HI/Hinglish, ES, FR, DE, JA, NL).
+• Offline speech and cached prompt playback with Windows SAPI fallback and 8-language support (EN, HI/Hinglish, ES, FR, DE, JA, NL).
 • Lazy-created overlay windows & lower idle polling for lighter background RAM and CPU use.
 • Automatic 3-day Ultra trial for new free accounts + Founding Members Circle on Pro/Ultra.
 

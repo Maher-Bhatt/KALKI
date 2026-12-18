@@ -154,7 +154,7 @@ export const JA_CONTENT: LocalizedPageContent = {
     { icon: "clock", title: "スクリーンタイム", text: "アプリごとの利用時間をローカル保存。ウィンドウタイトルは一切記録しません。" },
     { icon: "bolt", title: "PC を音声で操作", text: "音量・明るさ・アプリ・電源を声で操作。直前の操作を元に戻すことも可能です。" },
     { icon: "music", title: "音楽ともっと楽しく", text: "同期歌詞、プレイリスト、「Spotify / YouTube / Apple Music で再生」、ビートダンス。" },
-    { icon: "lock", title: "ローカルファースト", text: "日常の操作はお使いの PC 上で完結。クラウド通信は必要な質問のみです。" },
+    { icon: "lock", title: "オフラインの PC 操作", text: "日常の操作はお使いの PC 上で完結。クラウド通信は必要な質問のみです。" },
   ],
   everydayLink: "すべての機能を見る",
 
@@ -172,9 +172,9 @@ export const JA_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "インド国内 / 月",
     comparePlans: "プランを比較する",
     planLines: {
-      free: ["1日30 AIメッセージ · 15音声ターン", "Bolt、Campfire Night、15パレット"],
-      pro: ["1日250 AIメッセージ · 100音声ターン", "ペット3体、5シーン、クラウド英語音声"],
-      ultra: ["1日800 AIメッセージ · 350音声ターン", "全6体のペット、12シーン、15パレット"],
+      free: ["1日20 AIメッセージ · 10音声ターン", "Bolt、Campfire Night、15パレット"],
+      pro: ["1日150 AIメッセージ · 60音声ターン", "ペット3体、5シーン、クラウド英語音声"],
+      ultra: ["1日500 AIメッセージ · 200音声ターン", "全6体のペット、12シーン、15パレット"],
     },
   },
 
@@ -183,7 +183,7 @@ export const JA_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "KALKI は本当に無料ですか？",
-      a: "はい。アプリ本体、ノッチ、Bolt、Campfire シーン、オフライン音声コマンドなどローカル機能はすべて無料で、毎日30回のクラウド AI と15回の音声ターンも含まれます。Pro と Ultra は上限とペット・シーンを拡張します。",
+      a: "はい。アプリ本体、ノッチ、Bolt、Campfire シーン、オフライン音声コマンドなどローカル機能はすべて無料で、毎日20回のクラウド AI と10回の音声ターンも含まれます。Pro と Ultra は上限とペット・シーンを拡張します。",
     },
     {
       q: "対応している Windows のバージョンは？",

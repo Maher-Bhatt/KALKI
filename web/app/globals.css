@@ -212,7 +212,7 @@ html { scroll-behavior: smooth; }
 ::selection { background: rgb(240 162 79 / 0.35); color: #fff; }
 
 /* ======================================================================
- * 2.4 motion system: intro, display type, embers, marquees, reel, crew.
+ * 2.4 motion system: display type, embers, marquees, reel, crew.
  * Every loop below stops for prefers-reduced-motion (end of this block).
  * ====================================================================== */
 
@@ -239,28 +239,11 @@ body::after {
   background: radial-gradient(closest-side, rgb(240 162 79 / 0.10), rgb(255 143 107 / 0.04) 45%, transparent 70%); transform: translate3d(var(--px, -999px), var(--py, -999px), 0); transition: opacity 400ms var(--ease-out); opacity: 0; }
 :root[data-pointer] .kl-cursor { opacity: 1; }
 
-/* ---------- Intro: hidden by default; active ONLY on homepage first-visit in session ---------- */
-@property --kl-p { syntax: "<integer>"; inherits: false; initial-value: 0; }
-.kl-intro { position: fixed; inset: 0; z-index: 100; display: none; place-items: center; background: #070605; color: var(--color-ink); pointer-events: none;
-  animation: kl-intro-out 900ms var(--ease-in-out) 2.15s forwards; }
-:root[data-intro-active] .kl-intro { display: grid; }
-@keyframes kl-intro-out { 0% { clip-path: inset(0 0 0 0); } 99% { clip-path: inset(0 0 100% 0); visibility: visible; } 100% { clip-path: inset(0 0 100% 0); visibility: hidden; } }
-.kl-intro-count { counter-reset: p var(--kl-p); animation: kl-count 1.95s cubic-bezier(0.65, 0, 0.2, 1) forwards; }
-.kl-intro-count::before { content: counter(p); }
-@keyframes kl-count { to { --kl-p: 100; } }
-.kl-intro-logo { animation: kl-intro-logo 1.2s var(--ease-spring) both; }
-@keyframes kl-intro-logo { from { opacity: 0; transform: scale(0.4) rotate(-18deg); filter: blur(10px); } }
-.kl-intro-letter { display: inline-block; animation: kl-letter 700ms var(--ease-out) both; animation-delay: calc(var(--i) * 70ms + 250ms); }
-@keyframes kl-letter { from { opacity: 0; transform: translateY(0.6em) rotate(8deg); filter: blur(8px); } }
-.kl-intro-step { opacity: 0.25; animation: kl-step 300ms var(--ease-out) both; animation-delay: calc(var(--i) * 420ms + 200ms); }
-@keyframes kl-step { to { opacity: 1; } }
-.kl-intro-bar { transform-origin: left; animation: kl-grow 1.95s cubic-bezier(0.65, 0, 0.2, 1) both; }
-
 /* ---------- Hero ---------- */
+@keyframes kl-letter { from { opacity: 0; transform: translateY(0.6em) rotate(8deg); filter: blur(8px); } }
 .kl-split > span { display: inline-block; animation: kl-letter 900ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + var(--d, 0ms)); }
 /* A gradient word rises as one piece: background-clip:text skips animated inline-block children. */
 .kl-split-word { animation: kl-letter 1000ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + var(--d, 0ms)); }
-:root[data-intro-active] :is(.kl-split > span, .kl-split-word) { --d: 2300ms; }
 .kl-shine { background: linear-gradient(100deg, #ffd9a8 0%, #f0a24f 30%, #fff3e0 45%, #f0a24f 60%, #ff8f6b 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: kl-shine 5s linear infinite; }
 @keyframes kl-shine { from { background-position: 120% 0; } to { background-position: -130% 0; } }
 .kl-tilt { transform: perspective(1400px) rotateY(calc(var(--cx, 0) * -7deg)) rotateX(calc(var(--cy, 0) * 5deg)); transition: transform 600ms var(--ease-out); transform-style: preserve-3d; }
@@ -340,7 +323,6 @@ body::after {
 .kl-page-fade { animation: kl-page-fade 260ms var(--ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .kl-intro { display: none !important; }
   .kl-split > span, .kl-split-word, .kl-shine, .kl-scroll-cue, .kl-marquee-rev, .kl-spot-beam, .kl-glow-border::after, .kl-rule, .kl-reel, .kl-day-line, .kl-scene-drift, .kl-page-fade, :root[data-motion] [data-reveal][data-in] { animation: none !important; }
   .kl-tilt, .kl-parallax, .kl-magnetic, .kl-btn-primary:hover { transform: none !important; }
   .kl-cursor { display: none; }

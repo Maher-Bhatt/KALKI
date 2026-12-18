@@ -1,15 +1,15 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { type Currency } from "@/lib/billing/core";
+import { DEFAULT_LIMITS, type Currency } from "@/lib/billing/core";
 import { requestGeo } from "@/lib/billing/razorpay";
 import { PLAN_LOOKS, PLAN_PRICE, type SitePlan } from "@/lib/site";
 import { PlanBadge } from "./SiteArt";
 import { stagger } from "./SiteUI";
 
 const PLAN_LINES: Record<SitePlan, string[]> = {
-  free: ["30 AI messages · 15 voice turns a day", `Bolt, Campfire Night, ${PLAN_LOOKS.free.palettes} palettes`],
-  pro: ["250 AI messages · 100 voice turns a day", `${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.scenes} scenes, hosted English voice`],
-  ultra: ["800 AI messages · 350 voice turns a day", `All ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.scenes} scenes, ${PLAN_LOOKS.ultra.palettes} palettes`],
+  free: [`${DEFAULT_LIMITS.free.messages} AI messages · ${DEFAULT_LIMITS.free.voice} voice turns a day`, `Bolt, Campfire Night, ${PLAN_LOOKS.free.palettes} palettes`],
+  pro: [`${DEFAULT_LIMITS.pro.messages} AI messages · ${DEFAULT_LIMITS.pro.voice} voice turns a day`, `${PLAN_LOOKS.pro.pets} pets, ${PLAN_LOOKS.pro.scenes} scenes, hosted English voice`],
+  ultra: ["500 AI messages · 200 voice turns a day", `All ${PLAN_LOOKS.ultra.pets} pets, ${PLAN_LOOKS.ultra.scenes} scenes, ${PLAN_LOOKS.ultra.palettes} palettes`],
 };
 
 export interface HomePricingCopy {
@@ -36,8 +36,8 @@ const DEFAULT_PRICING_COPY: HomePricingCopy = {
 export function HomePricingGrid({ currency, copy }: { currency: Currency; copy?: HomePricingCopy }) {
   const t = copy ?? DEFAULT_PRICING_COPY;
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      {(["free", "pro", "ultra"] as const).map((p, i) => {
+    <div className="grid gap-4 md:grid-cols-2">
+      {(["free", "pro"] as const).map((p, i) => {
         const mainPrice = currency === "INR" ? PLAN_PRICE[p].inr : PLAN_PRICE[p].usd;
         const altNote =
           p === "free"

@@ -74,7 +74,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       petAlt: "Bolt desktop companion waving hello",
       principles: [
         {
-          title: "Local first",
+          title: "Offline PC commands",
           text: "Everyday PC commands—volume, apps, media, timers, Focus, and power—run locally on your machine.",
         },
         {
@@ -170,7 +170,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       petAlt: "हाथ हिलाकर अभिवादन करता Bolt डेस्कटॉप साथी",
       principles: [
         {
-          title: "लोकल फ़र्स्ट",
+          title: "ऑफ़लाइन PC कमांड",
           text: "रोज़मर्रा के PC कमांड—वॉल्यूम, ऐप्स, म्यूज़िक, टाइमर और पावर—सीधे आपके कंप्यूटर पर चलते हैं।",
         },
         {
@@ -266,7 +266,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       petAlt: "Bolt, el compañero de escritorio, saludando",
       principles: [
         {
-          title: "Local primero",
+          title: "Comandos del PC sin conexión",
           text: "Los comandos diarios del PC—volumen, apps, música, temporizadores y energía—se ejecutan localmente.",
         },
         {
@@ -362,7 +362,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       petAlt: "Desktop-Begleiter Bolt winkt freundlich",
       principles: [
         {
-          title: "Lokal zuerst",
+          title: "Offline-PC-Befehle",
           text: "Alltagsbefehle für Lautstärke, Apps, Musik, Timer und Energie laufen direkt lokal auf deinem PC.",
         },
         {
@@ -458,7 +458,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       petAlt: "Bolt le compagnon de bureau qui fait signe",
       principles: [
         {
-          title: "Local d’abord",
+          title: "Commandes PC hors connexion",
           text: "Les commandes du quotidien—volume, apps, musique, minuteurs, alimentation—tournent localement sur votre PC.",
         },
         {
@@ -554,7 +554,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       petAlt: "手を振るデスクトップペット Bolt",
       principles: [
         {
-          title: "ローカルファースト",
+          title: "オフラインの PC 操作",
           text: "音量、アプリ起動、音楽、タイマー、電源などの日常操作は PC 上でローカル実行されます。",
         },
         {
@@ -650,7 +650,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       petAlt: "Desktop-metgezel Bolt die zwaait",
       principles: [
         {
-          title: "Lokaal eerst",
+          title: "Offline-pc-opdrachten",
           text: "Dagelijkse pc-opdrachten—volume, apps, muziek, timers en energie—draaien lokaal op je eigen computer.",
         },
         {

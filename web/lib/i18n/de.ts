@@ -154,7 +154,7 @@ export const DE_CONTENT: LocalizedPageContent = {
     { icon: "clock", title: "Bildschirmzeit", text: "Zeit pro App und Kategorie lokal auf deinem PC. Fenstertitel werden nie gespeichert." },
     { icon: "bolt", title: "PC steuern", text: "Lautstärke, Helligkeit, Apps und Energie per Sprache – samt Rückgängig-Funktion." },
     { icon: "music", title: "Musik im Takt", text: "Synchronisierte Songtexte, Playlists, „Spiel es auf Spotify / YouTube / Apple Music“ und tanzendes Pet." },
-    { icon: "lock", title: "Lokal zuerst", text: "Alltägliche Befehle laufen direkt auf deinem PC. Nur Cloud-Anfragen verlassen das Gerät." },
+    { icon: "lock", title: "Offline-PC-Befehle", text: "Alltägliche Befehle laufen direkt auf deinem PC. Nur Cloud-Anfragen verlassen das Gerät." },
   ],
   everydayLink: "Alle Funktionen",
 
@@ -172,9 +172,9 @@ export const DE_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "in Indien / Monat",
     comparePlans: "Tarife vergleichen",
     planLines: {
-      free: ["30 KI-Nachrichten · 15 Sprachzüge/Tag", "Bolt, Campfire Night & 15 Paletten"],
-      pro: ["250 KI-Nachrichten · 100 Sprachzüge/Tag", "3 Pets, 5 Szenen & gehostete englische Stimme"],
-      ultra: ["800 KI-Nachrichten · 350 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 15 Paletten"],
+      free: ["20 KI-Nachrichten · 10 Sprachzüge/Tag", "Bolt, Campfire Night & 15 Paletten"],
+      pro: ["150 KI-Nachrichten · 60 Sprachzüge/Tag", "3 Pets, 5 Szenen & gehostete englische Stimme"],
+      ultra: ["500 KI-Nachrichten · 200 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 15 Paletten"],
     },
   },
 
@@ -183,7 +183,7 @@ export const DE_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "Ist KALKI kostenlos?",
-      a: "Ja. App, Notch, Bolt, die Campfire-Szene, Offline-Sprachbefehle und alle lokalen Werkzeuge sind kostenlos – inklusive 30 KI-Nachrichten und 15 Sprachzügen pro Tag. Pro und Ultra erweitern Limits, Pets und Szenen.",
+      a: "Ja. App, Notch, Bolt, die Campfire-Szene, Offline-Sprachbefehle und alle lokalen Werkzeuge sind kostenlos – inklusive 20 KI-Nachrichten und 10 Sprachzügen pro Tag. Pro und Ultra erweitern Limits, Pets und Szenen.",
     },
     {
       q: "Auf welchen Windows-Versionen läuft es?",

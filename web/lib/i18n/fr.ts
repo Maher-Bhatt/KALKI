@@ -154,7 +154,7 @@ export const FR_CONTENT: LocalizedPageContent = {
     { icon: "clock", title: "Temps d’écran", text: "Temps par application conservé sur votre PC. Les titres de fenêtres ne sont jamais enregistrés." },
     { icon: "bolt", title: "Piloter votre PC", text: "Volume, luminosité, logiciels et alimentation à la voix, avec Annuler en cas d’erreur." },
     { icon: "music", title: "Musique synchronisée", text: "Paroles en direct, playlists, « sur Spotify / YouTube / Apple Music » et compagnon danseur." },
-    { icon: "lock", title: "Local d’abord", text: "Les commandes usuelles restent sur votre PC. Seules les requêtes cloud sortent." },
+    { icon: "lock", title: "Commandes PC hors connexion", text: "Les commandes usuelles restent sur votre PC. Seules les requêtes cloud sortent." },
   ],
   everydayLink: "Toutes les fonctionnalités",
 
@@ -172,9 +172,9 @@ export const FR_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "en Inde / mois",
     comparePlans: "Comparer les offres",
     planLines: {
-      free: ["30 messages IA · 15 voix par jour", "Bolt, Campfire Night et 15 palettes"],
-      pro: ["250 messages IA · 100 voix par jour", "3 compagnons, 5 scènes, voix anglaise hébergée"],
-      ultra: ["800 messages IA · 350 voix par jour", "Les 6 compagnons, 12 scènes, 15 palettes"],
+      free: ["20 messages IA · 10 voix par jour", "Bolt, Campfire Night et 15 palettes"],
+      pro: ["150 messages IA · 60 voix par jour", "3 compagnons, 5 scènes, voix anglaise hébergée"],
+      ultra: ["500 messages IA · 200 voix par jour", "Les 6 compagnons, 12 scènes, 15 palettes"],
     },
   },
 
@@ -183,7 +183,7 @@ export const FR_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "KALKI est-il gratuit ?",
-      a: "Oui. L’app, l’encoche, Bolt, la scène Campfire, les commandes vocales hors ligne et tout ce qui tourne en local sont gratuits, avec 30 messages IA cloud et 15 requêtes vocales par jour. Pro et Ultra augmentent ces limites et ajoutent compagnons et scènes.",
+      a: "Oui. L’app, l’encoche, Bolt, la scène Campfire, les commandes vocales hors ligne et tout ce qui tourne en local sont gratuits, avec 20 messages IA cloud et 10 requêtes vocales par jour. Pro et Ultra augmentent ces limites et ajoutent compagnons et scènes.",
     },
     {
       q: "Sur quelles versions de Windows fonctionne-t-il ?",

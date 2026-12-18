@@ -54,5 +54,6 @@ test("dailyToolContinuationLimit scales safely with plan message limits", () => 
   assert.equal(dailyToolContinuationLimit(40), 160);
   assert.equal(dailyToolContinuationLimit(400), 1600);
   assert.equal(dailyToolContinuationLimit(1500), 6000);
-  assert.equal(dailyToolContinuationLimit(0), 160);
+  assert.equal(dailyToolContinuationLimit(20), 80);
+  assert.equal(dailyToolContinuationLimit(0), 80);
 });

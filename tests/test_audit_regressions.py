@@ -4,6 +4,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolation  # noqa: F401,E402
 from pathlib import Path
+from queue import Queue
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
@@ -165,6 +166,40 @@ def test_groq_tts_error_falls_back_to_local_tts():
     assert mime == "audio/wav"
     assert prov == "piper"
     local_tts.assert_called_once()
+
+
+@pytest.mark.parametrize(("text", "locale"), [("नमस्ते", "hi-IN"), ("Haan bhai", "hi-Latn")])
+def test_non_english_groq_selection_uses_local_speech(text, locale):
+    with mock.patch.object(server.config, "TTS_PROVIDER", "groq"), \
+         mock.patch.object(server.config, "STT_LANGUAGE", "hi-Latn"), \
+         mock.patch.object(server, "_build_local_tts", return_value=(b"wav", "audio/wav", "piper")) as local, \
+         mock.patch.object(server, "_build_groq_tts_bytes") as byok, \
+         mock.patch.object(server.cloud_ai, "speak_bytes") as hosted:
+        assert server._build_tts_bytes(text) == (b"wav", "audio/wav", "piper")
+    local.assert_called_once_with(text, locale, "piper")
+    byok.assert_not_called()
+    hosted.assert_not_called()
+
+
+def test_sapi_worker_reselects_voice_after_a_preference_change():
+    voice = mock.Mock()
+    stream = mock.Mock()
+    stream.Format.GetWaveFormatEx.return_value = mock.Mock(Channels=1, BitsPerSample=16, SamplesPerSec=22050)
+    stream.GetData.return_value = b"\x00\x00"
+    client = mock.Mock()
+    client.CreateObject.side_effect = {"SAPI.SpVoice": voice, "SAPI.SpMemoryStream": stream}.__getitem__
+    com = mock.Mock(client=client)
+    requests, reply = Queue(), Queue()
+    requests.put(("Hello", "david", "en-US", 0, reply))
+    requests.put(("Hello again", "zira", "en-US", 0, reply))
+    requests.put(None)
+    with mock.patch.dict(sys.modules, {"comtypes": com, "comtypes.client": client}), \
+         mock.patch.object(server, "_sapi_voice_token") as choose:
+        tts_service._sapi_worker_loop(requests)
+    assert choose.call_args_list == [mock.call(voice, "en-US", "david"), mock.call(voice, "en-US", "zira")]
+    for _ in range(2):
+        ok, audio = reply.get_nowait()
+        assert ok and audio.startswith(b"RIFF")
 
 
 def test_piper_short_phrase_wav_cache_avoids_resynthesis(tmp_path):
