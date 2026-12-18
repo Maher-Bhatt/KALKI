@@ -6,6 +6,8 @@ on:
     tags: ['v*.*.*']
     paths:
       - .github/workflows/release.yml
+      - desktop/package-lock.json
+      - desktop/electron-builder.yml
       - tools/verify_updater_metadata.py
       - tools/dev/sidecar_smoke.py
       - microsoft_store/build_msix.ps1
