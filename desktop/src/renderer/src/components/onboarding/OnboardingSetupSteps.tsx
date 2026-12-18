@@ -10,8 +10,8 @@ export function OnboardingSetupSteps(p: {
   stage: Stage
   setStage: (s: Stage) => void
   copy: ObCopy
-  persona: 'buddy' | 'savage' | 'calm'
-  choosePersona: (id: 'buddy' | 'savage' | 'calm', cue: string) => Promise<void>
+  persona: 'buddy' | 'calm'
+  choosePersona: (id: 'buddy' | 'calm', cue: string) => Promise<void>
   welcomeBack: boolean
   setWelcomeBack: (v: boolean) => void
   micLevel: number
@@ -68,7 +68,7 @@ export function OnboardingSetupSteps(p: {
           {stage === 'personality' && (
             <>
               <h1 className="mb-6 text-[26px] font-semibold tracking-tight text-text">{copy.personalityTitle}</h1>
-              <div className="grid grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-2 gap-3.5">
                 {PERSONAS.map((item) => {
                   const Icon = item.icon
                   const selected = persona === item.id
@@ -110,7 +110,7 @@ export function OnboardingSetupSteps(p: {
                 />
                 <span className="text-[13px] text-text">
                   Say something when I reopen KALKI
-                  <span className="block text-[12px] text-mut">Off by default. In Savage mode it&apos;s a roast.</span>
+                  <span className="block text-[12px] text-mut">Off by default.</span>
                 </span>
               </label>
               <div className="mt-8 flex items-center justify-between">

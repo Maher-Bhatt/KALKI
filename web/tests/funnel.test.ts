@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { analyticsRateKey } from "../lib/analyticsRateKey.ts";
 import { aggregateFunnelRows, desktopTelemetryKey, FUNNEL_EVENTS, isFunnelEvent } from "../lib/funnelCore.ts";
 import { indexNowKey, indexNowPayload, submitIndexNow } from "../lib/indexnow.ts";
+
+test("anonymous analytics rate keys rotate and keep client addresses out of the database key", () => {
+  const day = Date.UTC(2026, 11, 18);
+  const secret = "test secret with at least 32 characters";
+  const ip = "192.0.2.41";
+  const key = analyticsRateKey("desktop-telemetry", ip, day, secret);
+  assert.match(key, /^desktop-telemetry:anonymous:[A-Za-z0-9_-]{43}$/);
+  assert.equal(analyticsRateKey("desktop-telemetry", ip, day + 59_000, secret), key);
+  assert.notEqual(analyticsRateKey("desktop-telemetry", ip, day + 86_400_000, secret), key);
+  assert.notEqual(analyticsRateKey("desktop-telemetry", "192.0.2.42", day, secret), key);
+  assert.notEqual(analyticsRateKey("funnel", ip, day, secret).split(":").at(-1), key.split(":").at(-1));
+  assert.equal(analyticsRateKey("desktop-telemetry", ip, day, undefined), "desktop-telemetry:anonymous");
+  assert.equal(analyticsRateKey("funnel", "unknown", day, secret), "funnel:anonymous");
+});
 
 test("isFunnelEvent accepts only allowlisted conversion events", () => {
   for (const e of FUNNEL_EVENTS) assert.ok(isFunnelEvent(e), e);
@@ -51,6 +66,33 @@ test("desktop telemetry accepts only fixed event fields and aggregates without i
   ], [day]);
   assert.deepEqual(summary.desktopTotals, { command_failed: 11 });
   assert.deepEqual(summary.byDay, [{ day, value: 3 }]);
+});
+
+test("desktop retention uses eligible UTC cohorts and the previous complete week", () => {
+  const days = ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"];
+  const summary = aggregateFunnelRows([
+    { day: "2026-11-11", event: "retention_start", count: 5 },
+    { day: "2026-12-04", event: "retention_start", count: 10 },
+    { day: "2026-12-07", event: "retention_start", count: 1000 },
+    { day: "2026-12-10", event: "retention_start", count: 8 },
+    { day: "2026-12-11", event: "retention_d1", count: 3 },
+    { day: "2026-12-11", event: "retention_d7", count: 2 },
+    { day: "2026-12-11", event: "retention_d30", count: 1 },
+    { day: "2026-12-14", event: "retention_d7", count: 900 },
+    { day: "2026-12-07", event: "active_weekly", count: 5 },
+    { day: "2026-12-13", event: "active_weekly", count: 6 },
+    { day: "2026-12-14", event: "active_weekly", count: 9 },
+    { day: "2026-12-10", event: "download_click", count: 99 },
+  ], days);
+  assert.deepEqual(summary.retention, {
+    1: { started: 8, returned: 3 },
+    7: { started: 10, returned: 2 },
+    30: { started: 5, returned: 1 },
+  });
+  assert.equal(summary.lastCompleteWeekActive, 11);
+  assert.equal(summary.totals.download_click, 0);
+  assert.equal(desktopTelemetryKey({ event: "retention_d7", cohort: "2026-12-04" }), null);
+  assert.equal(aggregateFunnelRows([], days).lastCompleteWeekActive, null);
 });
 
 test("indexNow helpers validate key format and submit canonical URLs", async () => {

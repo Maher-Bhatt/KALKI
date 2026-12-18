@@ -29,6 +29,7 @@ export default function PrivacyPage() {
           <><strong className="text-neutral-100">Your account:</strong> name, email address and profile picture from the sign-in you choose (Google, Microsoft, GitHub or email), handled by our sign-in provider Clerk.</>,
           <><strong className="text-neutral-100">Your KALKI profile:</strong> the preferences you set during setup (name to call you, personality, language, voice), so a new PC picks them up.</>,
           <><strong className="text-neutral-100">Usage counters:</strong> how many AI messages and voice turns you used each day, to apply your plan&apos;s limits. Not the content.</>,
+          <><strong className="text-neutral-100">Optional desktop usage counts:</strong> If you opt in, setup, activity, return visit, command outcome and crash event codes are counted by day. Event payloads contain no account or installation ID, conversation text, audio, or file paths.</>,
           <><strong className="text-neutral-100">Synced chats and memories</strong>, so they follow you to another PC. Sync is on while you&apos;re signed in, and you can turn it off. They are encrypted with a key unique to your account (AES-256-GCM) before they are stored.</>,
           <><strong className="text-neutral-100">Your plan:</strong> which plan you have and until when.</>,
         ]} />
@@ -70,6 +71,7 @@ export default function PrivacyPage() {
         <List items={[
           <>Turn sync off in Settings at any time. To also delete what was already synced, write to <Mail />.</>,
           "Use KALKI without an account for everything that runs on your PC.",
+          "Turn off Share anonymous usage counts in Settings to stop sending these events.",
           <>Ask for a copy of your data, a correction, or deletion of your account by writing to <Mail />. We reply within 30 days.</>,
         ]} />
       </Section>

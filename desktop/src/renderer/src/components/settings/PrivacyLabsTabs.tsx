@@ -136,7 +136,7 @@ export function PrivacyTab({
           <Toggle label="Anonymous telemetry" on={Boolean(values.TELEMETRY_ENABLED)}
             onChange={(v) => void save({ TELEMETRY_ENABLED: v })} />
         </Row>
-        <Row title="Share anonymous usage counts" hint="Sends setup, activity, command outcome and crash counts. Conversation text, audio and file paths stay out of these events.">
+        <Row title="Share anonymous usage counts" hint="Sends setup, activity, return visit, command outcome and crash counts. Conversation text, audio and file paths stay out of these events.">
           <Toggle label="Share anonymous usage counts" on={prefs?.usageTelemetry === true}
             onChange={(v) => void kalki().prefs.set({ usageTelemetry: v }).then(setPrefs)} />
         </Row>

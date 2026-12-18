@@ -3,7 +3,7 @@
  * settings saver for the OnboardingPage workflow.
  */
 import { useEffect, useState } from 'react'
-import { Coffee, Flame, HeartHandshake } from 'lucide-react'
+import { Coffee, HeartHandshake } from 'lucide-react'
 import { kalki } from '@/lib/bridge'
 
 export function extractSpokenName(raw: string): string {
@@ -74,7 +74,7 @@ export interface ObCopy {
   talkSub: string
   notchTitle: string
   trySample: string
-  personaSample: Record<'buddy' | 'savage' | 'calm', string>
+  personaSample: Record<'buddy' | 'calm', string>
   lines: (first: string, talkLabel: string) => Record<Stage, string>
 }
 
@@ -92,7 +92,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: "“What time is it and what's on my day?”",
     personaSample: {
       buddy: 'Buddy mode locked in — always in your corner.',
-      savage: 'Savage mode active. Zero filters, lethal efficiency — now let us move.',
       calm: 'Calm mode set. Clean, steady, no noise.',
     },
     lines: (first, talkLabel) => ({
@@ -120,7 +119,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: '“Abhi time kya hua hai aur aaj ka plan kya hai?”',
     personaSample: {
       buddy: 'Buddy mode set hai bhai — har scene mein tere saath hoon.',
-      savage: 'Savage mode on hai bhai. Zero filter, full swag — ab scene tight karte hain.',
       calm: 'Calm mode set. Shaant aur seedha kaam.',
     },
     lines: (first, talkLabel) => ({
@@ -129,7 +127,7 @@ export const OB_COPY: Record<string, ObCopy> = {
       source: `Badhiya ${first}! KALKI ke baare mein kahan se pata chala?`,
       focus: `Sun ${first}, tu apna PC zyada tar kis cheez ke liye use karta hai?`,
       look: 'Light, dark ya Windows jaisa? Bata main kaisa dikhun.',
-      personality: 'Chun le mera vibe — chill, loyal ya full Savage?',
+      personality: 'Chun le mera vibe — friendly ya calm?',
       talk: 'Apna talk button set kar. Kisi bhi app mein dabake bol aur chhod de.',
       notch: 'Screen ke top par quick control bar chahiye? Upar dekh.',
       try: `Sab set hai ${first}! Ab ${talkLabel} dabake kuch pooch ke dekh!`,
@@ -148,7 +146,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: '“अभी समय क्या हुआ है और आज मेरे क्या काम हैं?”',
     personaSample: {
       buddy: 'बडी मोड तैयार है — मैं हमेशा आपके साथ हूँ।',
-      savage: 'सैवेज मोड चालू है। बिना किसी लाग-लपेट के, पूरी तेज़ी से काम होगा।',
       calm: 'शांत मोड सेट है। सीधा और सटीक साथ।',
     },
     lines: (first, talkLabel) => ({
@@ -176,7 +173,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: '“¿Qué hora es y qué tengo pendiente hoy?”',
     personaSample: {
       buddy: 'Modo colega activado — siempre contigo.',
-      savage: 'Modo salvaje activado. Cero filtros y directo al grano.',
       calm: 'Modo tranquilo listo. Claro y directo.',
     },
     lines: (first, talkLabel) => ({
@@ -204,7 +200,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: '« Quelle heure est-il et quel est mon programme ? »',
     personaSample: {
       buddy: 'Mode pote activé — toujours là pour toi.',
-      savage: 'Mode sans filtre activé. Du répondant et zéro blabla inutile.',
       calm: 'Mode calme prêt. Clair et posé.',
     },
     lines: (first, talkLabel) => ({
@@ -232,7 +227,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: '„Wie spät ist es und was steht heute an?“',
     personaSample: {
       buddy: 'Buddy-Modus aktiv — immer auf deiner Seite.',
-      savage: 'Savage-Modus scharfgeschaltet. Direkt, bissig und ohne Ausreden.',
       calm: 'Ruhiger Modus aktiv. Klar und auf den Punkt.',
     },
     lines: (first, talkLabel) => ({
@@ -260,7 +254,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: '「今何時？あと今日の予定を教えて」',
     personaSample: {
       buddy: 'バディモード設定完了、いつでも味方だよ。',
-      savage: 'サベージモード起動。容赦なし・最速で片付けるぞ。',
       calm: 'カームモード設定完了。静かにサポートします。',
     },
     lines: (first, talkLabel) => ({
@@ -288,7 +281,6 @@ export const OB_COPY: Record<string, ObCopy> = {
     trySample: '“Hoe laat is het en wat staat er vandaag op mijn planning?”',
     personaSample: {
       buddy: 'Buddy-modus actief — altijd aan jouw kant.',
-      savage: 'Savage-modus actief. Geen filters, direct raak — laten we aan de slag gaan.',
       calm: 'Kalm-modus ingesteld. Helder, rustig en zonder gedoe.',
     },
     lines: (first, talkLabel) => ({
@@ -319,9 +311,8 @@ export const WORK_MODES = [
   { id: 'all', label: 'A bit of everything' },
 ]
 
-export const PERSONAS: Array<{ id: 'buddy' | 'savage' | 'calm'; label: string; desc: string; icon: typeof HeartHandshake; cue: string }> = [
+export const PERSONAS: Array<{ id: 'buddy' | 'calm'; label: string; desc: string; icon: typeof HeartHandshake; cue: string }> = [
   { id: 'buddy', label: 'Buddy', desc: 'Warm, encouraging and sharp in your language.', icon: HeartHandshake, cue: 'happy' },
-  { id: 'savage', label: 'Savage', desc: 'Badass Pro Max — ruthless wit, fearless swagger, zero fluff.', icon: Flame, cue: 'annoyed' },
   { id: 'calm', label: 'Calm', desc: 'Quiet, grounded and straight to the point.', icon: Coffee, cue: 'idle' },
 ]
 
