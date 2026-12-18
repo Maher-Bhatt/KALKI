@@ -7,17 +7,17 @@
 <br />
 <br />
 
-[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.1%20Signed%20(2.4.5%20MSIX%20Ready)-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
-[![Desktop](https://img.shields.io/badge/GitHub%20Release-v2.4.5-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.6%20MSIX%20Submitted-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![GitHub Release](https://img.shields.io/badge/GitHub%20Release-v2.4.6%20Latest-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6)
+[![Next Release](https://img.shields.io/badge/main-v2.5.0%20Release%20Candidate-fb923c?style=for-the-badge&labelColor=090a0d)](CHANGES.md#250-upcoming-release--main)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](https://www.getkalki.xyz/download)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/dev/ARCHITECTURE.md)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-38bdf8?style=for-the-badge&labelColor=090a0d)](app/requirements.txt)
 [![License](https://img.shields.io/badge/License-Source--Available%20EULA-64748b?style=for-the-badge&labelColor=090a0d)](LICENSE)
 
-<h3>Voice-first PC control for Windows — built for English, Hindi, and Hinglish speakers.</h3>
+<h3>Voice-first PC control &amp; live screen copilot for Windows — built for English, Hindi, and Hinglish speakers.</h3>
 <p>
   <strong>Hold any key. Say what you want. Done.</strong><br />
-  Volume, apps, music, timers, and power commands run offline on your PC. Deeper questions go to fast cloud AI with zero API-key setup, paired with a compact top-screen <strong>Windows Notch</strong>.
+  Volume, apps, music, timers, and power commands run offline on your PC. Deeper questions, hosted English Neural voice, native UIA/OCR screen understanding, and Live Copilot route cleanly through <code>getkalki.xyz</code> with zero API-key setup, paired with a compact top-screen <strong>Windows Notch</strong>.
 </p>
 
 <p>
@@ -29,7 +29,7 @@
   &nbsp;&middot;&nbsp;
   <a href="CHANGES.md">Changelog</a>
   &nbsp;&middot;&nbsp;
-  <a href="docs/PLAN_90_DAY_EXECUTION.md">90-Day Plan</a>
+  <a href="docs/MASTER_ROADMAP.md">Master Roadmap</a>
   &nbsp;&middot;&nbsp;
   <a href="docs/HANDBOOK.md">Handbook</a>
   &nbsp;&middot;&nbsp;
@@ -41,7 +41,7 @@
 ---
 
 > [!IMPORTANT]
-> **Project Status (`v2.4.5` — 15 Dec 2026):** KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)). Offline PC commands run locally without third-party API keys, while Cloud AI & synced Marketplace purchases connect to [`getkalki.xyz`](https://www.getkalki.xyz). See [`docs/KALKI-Release-Check.md`](docs/KALKI-Release-Check.md) and [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) for current candidate checks and release gates.
+> **Project Status (18 Dec 2026):** Latest published release is **`v2.4.6`** ([GitHub Release](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6) · Microsoft Store `2.4.6.0` MSIX update submitted). The `main` branch is staged at **`v2.5.0`** (Live Copilot, native COM UIA + WinRT OCR screen grounding, `ControlGuard` safe execution, Resend email receipts & campaigns, Themes Studio, and Free-tier Hosted English Voice live on [`getkalki.xyz`](https://www.getkalki.xyz)). KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)).
 
 ---
 
@@ -49,7 +49,8 @@
 
 - **Hold-to-Talk Offline PC Control:** Bind any key or mouse button (`Mouse 5`, `F9`, `Right Alt`, etc.). Control Windows volume, brightness, apps, media playback (Spotify / YouTube / Apple Music), voice timers, Focus DND, and cancellable shutdown/restart commands offline in **English, Hindi, and Hinglish**.
 - **Top-Screen Windows Notch:** Compact smoked-glass panel keeping active music (with lyrics & per-app volume), timers, Focus status, clipboard history, and drag-and-drop files one glance away, with automatic fullscreen hiding and theme-reactive shaders.
-- **Optional Cloud AI & Expressive Speech (No API Keys Required):** Deeper questions and writing route through `getkalki.xyz` across **7 UI languages** (`EN`, `HI`, `ES`, `DE`, `FR`, `JA`, `NL`) with Neural HD / Piper / SAPI voices, emotion prosody controls, and uncapped Savage mode replies.
+- **Zero-Key Cloud AI & Expressive Neural Voice (Free, Pro, Ultra):** Sign in at launch with Google, Microsoft, GitHub, or Email (`kalki://` handoff; **3-day Ultra trial** on new accounts, plus **Founders Circle** 1-on-1 call for the first 100 paid subscribers). Deeper questions and **Hosted English Voice (`canopylabs/orpheus-v1-english`)** work on **Free, Pro, and Ultra** plans alongside Edge Neural HD (`edge-tts`) and Piper / Windows SAPI fallbacks across **7 UI languages** (`EN`, `HI`, `ES`, `DE`, `FR`, `JA`, `NL`).
+- **Native Windows Screen Intelligence & Live Copilot (`v2.5.0` on `main`):** Pro and Ultra unlock **Screen Vision** (in-process COM UI Automation tree mapping, WinRT multi-locale OCR, `Show Numbers` anchor badges `1–48`, coordinate grid snapping, overlay self-exclusion, and `ControlGuard` drift/takeover protection) and opt-in **KALKI Live Copilot** powered by **Gemini 3.8 Live** ephemeral single-use tokens.
 - **Wallpaper-Engine Live Theme Workshop & Desktop Companions:** Includes **15 free built-in palettes**, **71 live animated shader themes** (`14` free starter packs across `24` presets), **12 illustrated scenes**, **Bolt + 5 plan pets + 26 collectible companions**, **2 outfits**, and **5 bundles** synced with [`getkalki.xyz/marketplace`](https://www.getkalki.xyz/marketplace).
 - **Analytics, Shield & Defensive Cyber Toolkit:** Automatic Screen Time with hourly activity heatmap and category trends, Defender Quick Scan & live threat sweeps, and domain/TLS/port auditing (`SECURITY_LABS_ENABLED` + verified targets).
 
@@ -57,13 +58,24 @@
 
 ## Install & Distribution Channels
 
-| Channel | Package | Signing & SmartScreen | Where to Get It |
+| Channel | Package | Signing & Install Notes | Where to Get It |
 |---|---|---|---|
-| **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.1.0` live; `2.4.5.0` MSIX staged) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
-| **GitHub Releases (Direct)** | `KALKI-2.4.5-win-x64.exe` / `.msi` / `.msix` | **Currently unsigned** — Windows SmartScreen will warn until OV code-signing is funded | [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) |
+| **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.6.0` submitted) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
+| **GitHub Releases (Direct PC Install)** | `KALKI-2.4.6-win-x64.exe` / `.msi` | **Currently unsigned** — use `.exe` or `.msi` to install directly on a PC (`SHA256SUMS.txt` included) | [GitHub Releases (`v2.4.6`)](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6) |
+| **Store Reference MSIX** | `KALKI-2.4.6-win-x64.msix` (`2.4.6.0`) | Intentionally **unsigned** for Partner Center upload (Windows blocks unsigned `.msix` double-click installs unless sideload-signed with `microsoft_store/scripts/sign.ps1`) | [GitHub Releases (`v2.4.6`)](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6) |
 
 > [!NOTE]
-> Every GitHub release includes `SHA256SUMS.txt`. Unless you specifically need the standalone `.exe`/`.msi`, install from the **Microsoft Store** for a signed, verified install.
+> Use the **Microsoft Store** or `KALKI-2.4.6-win-x64.exe` when installing on a Windows 10/11 PC. Do not double-click the raw unsigned `.msix` file directly outside Partner Center or a dev-signed sideload.
+
+---
+
+## What's Updating Next (`v2.5.0` GA & Beyond)
+
+See [`CHANGES.md`](CHANGES.md#250-upcoming-release--main) and [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md#next-version--v250-ga--v251-roadmap) for full task tracking:
+
+1. **Publish `v2.5.0` Windows Installers & Store Update (`2.5.0.0`):** Rebuild `KALKI-2.5.0-win-x64.exe` / `.msi` / `KALKI.msix` from `main` (incorporating the launch sign-in gate, Neural HD voice + cloud fallback, Free-tier Hosted English voice copy, Live Copilot, and UIA/OCR grounding snap), run clean Windows 11 physical hardware soak, and promote GitHub Release `v2.5.0` out of Draft.
+2. **Production Proof & Resend Release Mail Verification:** Verify `RELEASE_MAIL_ENABLED` announcement flow on opted-in accounts, populate Microsoft Store ratings, real testimonials, and official social links on `getkalki.xyz`, and verify Search Console / IndexNow indexing.
+3. **`v2.5.1+` Architecture & Scale:** Finish retiring the remaining `1,777`-line `app/server.py` `legacy_bridge` into `app/routes_*.py` FastAPI routers, evaluate OV Authenticode code-signing for direct `.exe`/`.msi` installers, run the Hinglish campus beta (`50+` WAU, `≥ 95%` live mic command accuracy), and test Pro pricing / international checkout improvements.
 
 ---
 
@@ -74,20 +86,23 @@ See [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md) and [`docs/HANDBOOK.m
 ```text
 KALKI/
 ├── desktop/                # Electron 45 + React 19 + Vite 8 + Tailwind CSS 4 + Zustand
-│   ├── src/main/           # Sandboxed windows, hotkeys (uiohook/koffi), sidecar supervisor, updater
+│   ├── src/main/           # Sandboxed windows, auth launch gate, hotkeys (uiohook/koffi), sidecar, guideOverlay, updater
 │   ├── src/preload/        # Context-isolated IPC bridge (senderFrame-validated)
-│   └── src/renderer/       # Main UI, Notch overlay, Pet overlay, voiceEngine
+│   └── src/renderer/       # Main UI, Notch overlay, Pet overlay, PointerOverlay, voiceEngine
 ├── app/                    # Local Python 3.11+ / FastAPI loopback service (127.0.0.1)
-│   ├── api_app.py          # FastAPI ASGI app + /ws/events + /ws/voice + legacy bridge
-│   ├── server.py           # Legacy HTTP handler & core orchestration (scheduled for modular extraction)
+│   ├── api_app.py          # FastAPI ASGI app + /ws/events + /ws/voice + modular routers
+│   ├── server.py           # Core compatibility bridge (1,777 lines, retiring into routes_*.py)
+│   ├── live_session.py     # KALKI Live Copilot client (Gemini 3.8 Live ephemeral sessions)
+│   ├── uia_map.py / ocr_native.py / control_guard.py  # Native Win UIA, WinRT OCR, safe click/takeover guard
+│   ├── tts_service.py / cloud_ai.py                   # Edge Neural HD, Hosted Orpheus TTS fallback, Piper, SAPI
 │   ├── commands_*.py       # Offline Windows PC voice command handlers (English/Hindi/Hinglish)
 │   ├── tool_policy.py      # Risk classification (READ / REVERSIBLE / CONSEQUENTIAL) & taint tracking
 │   └── vault.py / db.py    # Windows DPAPI secret storage + SQLite FTS5 local persistence
-├── web/                    # Next.js 16 + Clerk + Neon Postgres + Razorpay billing (getkalki.xyz)
-├── microsoft_store/        # AppxManifest.xml & Store MSIX packaging scripts
+├── web/                    # Next.js 16 + Clerk + Neon Postgres + Razorpay + Resend (getkalki.xyz)
+├── microsoft_store/        # AppxManifest.xml & Store MSIX packaging/signing/validation scripts
 ├── tests/                  # Python pytest suite, Node desktop & web unit tests
-├── tools/                  # PyInstaller --onedir sidecar builder & dev helpers
-└── docs/                   # Consolidated engineering, execution, and growth documentation
+├── tools/                  # PyInstaller --onedir sidecar builder, workshop sync & dev helpers
+└── docs/                   # Consolidated engineering, execution, audit, and growth documentation
 ```
 
 ---
@@ -123,10 +138,12 @@ npm --prefix desktop run typecheck
 npm --prefix desktop test
 npm --prefix desktop run build
 
-# Web TypeScript, ESLint & unit tests
+# Web TypeScript, ESLint, Next build & unit tests
+npx --prefix web next typegen
 .\web\node_modules\.bin\tsc.cmd -p web\tsconfig.json --noEmit
 npm --prefix web run lint
 npm --prefix web test
+npm --prefix web run build
 ```
 
 ### 3. Build Sidecar, EXE, MSI & MSIX
@@ -146,17 +163,16 @@ powershell -ExecutionPolicy Bypass -File microsoft_store\build_msix.ps1 -SkipBui
 
 | Document | Purpose |
 |---|---|
-| [`docs/KALKI-Release-Check.md`](docs/KALKI-Release-Check.md) | `v2.4.2` release candidate review, counts & rollout gates |
-| [`docs/KALKI_PREMIUM_AUDIT_2026-12-14.md`](docs/KALKI_PREMIUM_AUDIT_2026-12-14.md) | Product & design audit + remediation verification |
-| [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) | Active 90-day turnaround plan (14 Dec 2026 – 14 Mar 2027) |
-| [`docs/PHASE_1_2_ENGINEERING_SPEC.md`](docs/PHASE_1_2_ENGINEERING_SPEC.md) | File-by-file technical specs for Phase 1 & Phase 2 fixes |
-| [`docs/GROWTH_AND_POSITIONING_PLAYBOOK.md`](docs/GROWTH_AND_POSITIONING_PLAYBOOK.md) | Positioning, Hinglish beta, ASO, SEO & 30-day content sprint |
+| [`CHANGES.md`](CHANGES.md) | Dated release history (`v2.4.6` Live + `v2.5.0` Upcoming) |
+| [`INSTALLATION_GUIDE.md`](INSTALLATION_GUIDE.md) | End-user & developer installation instructions (EXE, MSI, MSIX) |
+| [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md) | Task-by-task execution waves (`v2.4.x` -> `v2.5.0` GA & `v2.5.1+`) |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | High-level milestone history & next-version gates |
 | [`docs/HANDBOOK.md`](docs/HANDBOOK.md) | Architecture, UI/UX rules, dev workflow & live status |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | High-level milestone history & upcoming phase gates |
-| [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md) | System diagram, data flows & `server.py` extraction plan |
-| [`docs/SUPPORT_AND_OPERATIONS.md`](docs/SUPPORT_AND_OPERATIONS.md) | Release checklist, Defender/SmartScreen, billing & incident ops |
+| [`docs/dev/ARCHITECTURE.md`](docs/dev/ARCHITECTURE.md) | System topology, security invariants & `server.py` router retirement plan |
 | [`docs/upgrade/FEATURE_MATRIX.md`](docs/upgrade/FEATURE_MATRIX.md) | Current verified feature status & scope decisions |
-| [`INSTALLATION_GUIDE.md`](INSTALLATION_GUIDE.md) | End-user & developer installation instructions |
-| [`CHANGES.md`](CHANGES.md) | Dated release changelog |
+| [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) | 90-day execution log & operational checklist |
+| [`docs/GROWTH_AND_POSITIONING_PLAYBOOK.md`](docs/GROWTH_AND_POSITIONING_PLAYBOOK.md) | Positioning, Hinglish beta, ASO, SEO & 30-day content sprint |
+| [`docs/SUPPORT_AND_OPERATIONS.md`](docs/SUPPORT_AND_OPERATIONS.md) | Release checklist, Defender/SmartScreen, billing & incident ops |
+| [`docs/KALKI-Release-Check.md`](docs/KALKI-Release-Check.md) | Release review, workshop counts & rollout verification |
 | [`SECURITY.md`](SECURITY.md) & [`CONTRIBUTING.md`](CONTRIBUTING.md) | Security disclosure & contribution guidelines |
-| [`PRIVACY.md`](PRIVACY.md) · [`TERMS.md`](TERMS.md) · [`LICENSE`](LICENSE) | Legal notices & proprietary EULA |
+| [`PRIVACY.md`](PRIVACY.md) · [`TERMS.md`](TERMS.md) · [`LICENSE`](LICENSE) | Privacy notice, Terms of Use & proprietary EULA |

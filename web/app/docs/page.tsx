@@ -7,15 +7,16 @@ import { Hero, Prose } from "../SiteUI";
 export const metadata: Metadata = pageMetadata({
   path: "/docs",
   title: "Getting started",
-  description: "How to install KALKI on Windows, sign in, set your talk key, use voice commands, the notch, Bolt, Planner and Shield, and manage your plan.",
+  description: "How to install KALKI on Windows, sign in, set your talk key, use voice commands, Vision, Live Copilot, the notch, themes, Shield, and your plan.",
 });
 
 const TOC = [
   ["install", "Install and sign in"],
   ["voice", "Talking to KALKI"],
   ["commands", "Commands to try"],
+  ["vision", "Vision & Live Copilot"],
   ["notch", "The notch"],
-  ["bolt", "Bolt"],
+  ["bolt", "Pets & live themes"],
   ["planner", "Planner, focus and routines"],
   ["shield", "Shield"],
   ["privacy", "Privacy controls"],
@@ -36,49 +37,56 @@ export default function DocsPage() {
       </nav>
       <Prose>
         <h2 id="install">Install and sign in</h2>
-        <p>Download KALKI from the <Link href="/download">download page</Link> and run the installer. When KALKI opens, sign in with Google, Microsoft, GitHub or email. The browser opens to finish signing in, then sends you back to the app.</p>
-        <p>On a new account, Bolt walks you through setup: what to call you, a personality (buddy, savage or calm), how long replies should be, and your talk key. Returning accounts skip setup and get their settings back.</p>
+        <p>Install KALKI from the Microsoft Store or the Windows installer on the <Link href="/download">download page</Link>. (The Store package updates automatically and has no SmartScreen prompt; if downloading directly from GitHub, run the `.exe` installer rather than opening raw unsigned `.msix` packages directly.)</p>
+        <p>When KALKI launches, sign in with Google, Microsoft, GitHub or email. Your browser opens to finish signing in and sends you straight back to the app (`kalki://`). New accounts automatically receive a one-time <strong>3-day Ultra trial</strong>, and the first 100 paid subscribers unlock a Founders Circle call with the creator.</p>
+        <p>On first launch, Bolt walks you through setup: what to call you, a personality (buddy, savage or calm), your language, and your talk key. Returning accounts skip setup and restore their saved settings.</p>
 
         <h2 id="voice">Talking to KALKI</h2>
-        <p>Hold your talk key, speak, and let go. You can change the key in Settings. Short commands run on your PC immediately; anything that needs thinking goes to KALKI Cloud and the answer is spoken back.</p>
-        <p>KALKI understands English, Hinglish and Hindi. To change the language KALKI listens for, go to Settings → Voice.</p>
+        <p>Hold your talk key, speak, and let go. You can change the key in Settings → Voice. Short PC commands run offline immediately; deeper questions go to KALKI Cloud and replies are spoken back in expressive Neural HD or hosted English voice — even on the <strong>Free plan</strong> (within your 15 daily voice turns).</p>
+        <p>KALKI understands English, Hinglish and Hindi, with native voice support across English, Hindi, Spanish, French, German, Japanese, and Dutch.</p>
 
         <h2 id="commands">Commands to try</h2>
         <ul>
           <li>&ldquo;volume 40&rdquo;, &ldquo;mute&rdquo;, &ldquo;brightness up&rdquo;</li>
-          <li>&ldquo;open Spotify&rdquo;, &ldquo;close Chrome&rdquo;, &ldquo;play some lo-fi&rdquo;, &ldquo;next song&rdquo;</li>
+          <li>&ldquo;open Spotify&rdquo;, &ldquo;close Chrome&rdquo;, &ldquo;play some lo-fi on Apple Music&rdquo;, &ldquo;next song&rdquo;</li>
           <li>&ldquo;set a timer for 10 minutes&rdquo;, &ldquo;note: call the bank tomorrow&rdquo;</li>
           <li>&ldquo;start focus mode&rdquo;, &ldquo;plan my day&rdquo;</li>
           <li>&ldquo;what&apos;s on my screen?&rdquo;, &ldquo;research the best budget monitors&rdquo;</li>
+          <li>&ldquo;more&rdquo; / &ldquo;a little more&rdquo; right after volume, brightness or scroll commands</li>
           <li>&ldquo;undo&rdquo; after a change you didn&apos;t mean</li>
           <li>&ldquo;shut down&rdquo; (then &ldquo;yes&rdquo;, or &ldquo;cancel the shutdown&rdquo; during the countdown)</li>
           <li>Hinglish: &ldquo;awaaz 40 kar do&rdquo;, &ldquo;brightness badhao&rdquo;, &ldquo;focus mode chalu karo&rdquo;</li>
         </ul>
 
-        <h2 id="notch">The notch</h2>
-        <p>Hover over the pill at the top of your screen to open it. You&apos;ll find what&apos;s playing, timers, quick toggles, clipboard history and the file shelf. Drop files onto it to keep them, drag them out to use them. It hides while an app is fullscreen; you can turn that off in Settings.</p>
+        <h2 id="vision">Vision &amp; Live Copilot (Pro &amp; Ultra)</h2>
+        <p>On Pro and Ultra (or during your 3-day Ultra trial), KALKI can map on-screen buttons and labels natively via Windows UI Automation and WinRT OCR, highlight numbered controls (`Show Numbers`), or guide multi-step tasks across apps like Apple Music or Discord with `ControlGuard` safety (moving your physical mouse or pressing `Escape` pauses control immediately).</p>
+        <p>You can also start an opt-in <strong>Live Copilot</strong> voice session for continuous real-time help when needed.</p>
 
-        <h2 id="bolt">Bolt</h2>
-        <p>Drag Bolt anywhere on your desktop or drop him on the notch to dock him. He dances when music plays and naps after a couple of idle minutes. You can hide him in Settings.</p>
+        <h2 id="notch">The notch</h2>
+        <p>Hover over the pill at the top of your screen to open it. You&apos;ll find what&apos;s playing (with synced lyrics and per-app volume), timers, quick toggles, clipboard history and the file shelf. Drop files onto it to keep them, or drag them out to use them. It hides automatically during fullscreen games and videos.</p>
+
+        <h2 id="bolt">Pets &amp; live themes</h2>
+        <p>Drag Bolt anywhere on your desktop or drop him on the notch to dock him. He dances when music plays and naps after a couple of idle minutes. All 15 built-in colour palettes are free, and you can install 71 live shader themes and 26 collectible companions from the <Link href="/marketplace">Marketplace</Link> directly into Settings → General.</p>
 
         <h2 id="planner">Planner, focus and routines</h2>
-        <p>Open Planner in the sidebar to add tasks and see your day. Focus mode turns on Windows do-not-disturb for the session. Routines chain actions together and can run on a schedule.</p>
+        <p>Open Planner in the sidebar to add tasks and see your day. Focus mode turns on Windows do-not-disturb for the session. Routines chain actions together and run on a schedule or by voice.</p>
 
         <h2 id="shield">Shield</h2>
-        <p>Open System &amp; Security. From there you can run a Defender scan, check a link, see what the clipboard guard caught, and manage quarantined files. A link KALKI couldn&apos;t reach is shown as &ldquo;Couldn&apos;t check&rdquo;, not as dangerous.</p>
+        <p>Open System &amp; Security to run a Microsoft Defender sweep, check a suspicious link, see what the clipboard guard caught, and manage quarantined files. A link KALKI couldn&apos;t reach is shown as &ldquo;Couldn&apos;t check&rdquo;, not as dangerous.</p>
 
         <h2 id="privacy">Privacy controls</h2>
-        <p>Settings lets you turn sync off, clear history, and see every screen capture in Activities. Memory shows everything KALKI remembers, and you can edit or delete any of it. The <Link href="/privacy">privacy policy</Link> explains what leaves your PC.</p>
+        <p>Settings lets you turn sync off, clear history, exclude apps or clear automatic Screen Time tracking in Analytics, and review every screen capture in Activities. Memory shows everything KALKI remembers, and you can edit or delete any of it. The <Link href="/privacy">privacy policy</Link> explains what leaves your PC.</p>
 
         <h2 id="plan">Your plan</h2>
-        <p>The Plan page in the app shows your plan, today&apos;s usage and when it renews. To subscribe, change or cancel, use <Link href="/account/billing">Account → Plan &amp; billing</Link> on this site. The app picks up the change when you switch back to it.</p>
+        <p>The Plan page in the app shows your plan, today&apos;s usage and when it renews. Free accounts include hosted English voice, 30 AI messages and 15 voice turns every day. To subscribe, download receipts or cancel, use <Link href="/account/billing">Account → Plan &amp; billing</Link> on this site. The app picks up changes when you switch back to it.</p>
 
         <h2 id="trouble">Troubleshooting</h2>
         <ul>
           <li><strong>KALKI doesn&apos;t hear me:</strong> check the microphone in Settings → Voice and Windows&apos; microphone privacy settings.</li>
+          <li><strong>Offline / robotic voice:</strong> confirm you are signed in and Settings → Voice → TTS Engine is set to Neural HD (`edge`), not Windows SAPI.</li>
           <li><strong>&ldquo;Service stopped&rdquo; in the sidebar:</strong> use the Fix button next to it, or restart KALKI from the tray icon.</li>
-          <li><strong>Daily limit reached:</strong> local commands keep working; cloud features come back at midnight UTC.</li>
-          <li><strong>Still stuck:</strong> Help Centre → Report a bug sends us the details we need, with keys and passwords removed.</li>
+          <li><strong>Daily limit reached:</strong> offline PC commands keep working; cloud limits reset at midnight UTC.</li>
+          <li><strong>Still stuck:</strong> Help Centre → Report a bug sends diagnostic details with keys and passwords scrubbed out.</li>
         </ul>
       </Prose>
       </div>

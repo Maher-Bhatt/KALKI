@@ -4,9 +4,9 @@ The single source of truth for anyone (human or AI agent) working on KALKI v2. K
 current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
 same commit.** If something here contradicts the code, the code wins — fix this file.
 
-Last updated: 2026-12-15 (`v2.4.5` — Cloud AI standby/tool resilience, unified 7-locale storefronts, Admin trial accuracy + Razorpay capture sync, and release CI packaging fix) · branch `main`
+Last updated: 2026-12-18 (`v2.4.6` released on GitHub & Microsoft Partner Center · `v2.5.0` release candidate on `main` @ `b6c8fe3`) · branch `main`
 
-> **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task Waves 1–6 plan, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) and [`PHASE_1_2_ENGINEERING_SPEC.md`](PHASE_1_2_ENGINEERING_SPEC.md). Earlier dated plans/prompts are archived in `docs/archive/`.
+> **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task plan & next-version (`v2.5.0` GA & `v2.5.1+`) checklist, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`ROADMAP.md`](ROADMAP.md) and [`CHANGES.md`](../CHANGES.md). Earlier dated plans/prompts are archived in `docs/archive/`.
 
 ---
 
@@ -159,7 +159,18 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
-- 2.5.0 candidate, 16 Dec. Pro/Ultra Vision, Live and multi-search guards, session cleanup, Calculator guidance and release announcements are local changes. See the execution plan for rollout. 59 focused Python, 101 desktop and 115 web tests passed.
+- **18 Dec 2026 · Docs & Next-Version Alignment (`v2.4.6` Released · `v2.5.0` Release Candidate on `main`):**
+  - Synchronized `README.md`, `CHANGES.md`, `INSTALLATION_GUIDE.md`, `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `ROADMAP.md`, `MASTER_ROADMAP.md`, `ARCHITECTURE.md`, `FEATURE_MATRIX.md`, `desktop/README.md`, and `web/` (`/docs`, `/changelog`, `llms.txt`) to reflect shipped `v2.4.6`, `v2.5.0` (`main` Waves 1–6 + Vision grounding + Free Hosted English Voice), and remaining `v2.5.0` GA / `v2.5.1+` steps (`app/server.py` now `1,777` lines).
+  - **Next immediate steps (`v2.5.0` GA):** Rebuild `KALKI-2.5.0-win-x64.exe` / `.msi` / `2.5.0.0` MSIX from `main` (`>= b6c8fe3`), run clean Windows 11 hardware QA (Live Copilot, Vision grounding on Apple Music/Discord/Calculator, Launch Sign-In Gate, Free Hosted Voice, multi-DPI Notch), verify Resend inbox/unsubscribe E2E, fill Store rating + social links in `web/lib/{trustData,site}.ts`, and publish `v2.5.0` out of Draft.
+- **16 Dec 2026 · Free-Account Hosted English Voice Live on `getkalki.xyz` (`main` @ `b6c8fe3`):**
+  - Removed `PAID_PLAN_REQUIRED` paywall in `web/lib/hostedSpeech.ts` and `403` handler in `web/app/api/desktop/ai/tts/route.ts`, raised `DEFAULT_LIMITS.free.costMicroUsd` (`7_500 -> 50_000` microUSD = `$0.05/day`) so Free users get their full 15 hosted daily voice turns + 30 AI messages, synced copy across all 7 website locales (`web/lib/i18n/*`, `pricing`, `faq`, `HomePricingCards`, `UpgradeClient`) + `desktop/src/renderer/src/pages/PlanPage.tsx`.
+  - Verified `web`: `77/77` + `38/38` unit tests, ESLint, `next typegen`, `next build` (`120/120` pages); `desktop`: `typecheck` + `101/101` tests; live Vercel deploy `dpl_5DDPjV1eushsL3yJS5yy6x72hCuE` `READY` on `getkalki.xyz`.
+- **16 Dec 2026 · `v2.4.6` Hotfix Release + `main` Port (`hotfix/2.4.6` @ `6df9f12`, GitHub `v2.4.6` Latest, Store `2.4.6.0` MSIX; `main` @ `5950c39`):**
+  - Enforced strict Launch Sign-In Gate (`index.ts` awaits `initAccount()` + `deepLinkIn`, `accountLifecycle.ts` blocks app until `phase === 'signedIn'`, guarded tray/second-instance/hotkey while signed out), fixed `kalki:voice:speak` `localOnly = false`, added frozen `certifi` CA bundle for `edge_tts` + `cloud_ai.speak_bytes` fallback ahead of Windows SAPI, and set `edge` (`en-US-AndrewNeural`) headless default.
+  - Published `KALKI-2.4.6-win-x64.exe`, `.msi`, `KALKI-2.4.6-win-x64.msix`, `latest.yml`, and `SHA256SUMS.txt` on GitHub Release `v2.4.6` (`Latest`), plus validated Partner Center `KALKI.msix` (`2.4.6.0`, `16/16` checks passed, `0` warnings).
+- **16 Dec 2026 · Vision Grounding Snap & Coordinate Grid (`main` @ `a339bfe`):**
+  - Added UIA/OCR grounding snap, coordinate grid overlay, overlay self-exclusion during screenshots, and `Auto-Run` default for Vision automation across `app/vision.py`, `uia_map.py`, `ocr_native.py`, and `desktop/`.
+- 2.5.0 candidate, 16 Dec (Waves 1–6 merged). Pro/Ultra Vision, Live Copilot (Gemini 3.8 Live ephemeral tokens), `ControlGuard`, native Windows UIA/OCR screen intelligence, Resend email receipts & release announcements, and multi-search guards. 59 focused Python, 101 desktop and 115 web tests passed.
 
 ### 16 December 2026 · v2.5.0 email and desktop follow-up
 
