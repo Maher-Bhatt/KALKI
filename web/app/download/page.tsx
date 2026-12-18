@@ -17,9 +17,8 @@ export const metadata: Metadata = pageMetadata({
 
 const STEPS: { title: string; text: ReactNode }[] = [
   { title: "Install KALKI", text: <>Select Install in the Microsoft Store. For direct installs, open <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and follow Windows setup.</> },
-  { title: "Sign in", text: "Sign in with Google, Microsoft, GitHub or email in your browser. You can create an account in the same step." },
   { title: "Meet Bolt", text: "Bolt walks you through setup: your name, a personality, how KALKI looks, and your talk key, captured live." },
-  { title: "Hold the key and talk", text: <>Say &ldquo;what can you do?&rdquo;. Everything after that is up to you.</> },
+  { title: "Hold the key and talk", text: <>Try &ldquo;volume thirty&rdquo; without signing in. Sign in when you want to use cloud AI or sync.</> },
 ];
 
 const NOTES: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text: ReactNode }[] = [
@@ -28,7 +27,7 @@ const NOTES: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text: Re
   { icon: "download", title: "Direct GitHub installer", text: <>The GitHub release includes <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and an MSI for managed installs.</> },
   { icon: "shield", title: "SmartScreen on direct downloads", text: "Windows may warn about the unsigned standalone installer. Use the Microsoft Store if Windows blocks it or reports it as unrecognized." },
   { icon: "lock", title: "Smart App Control", text: "If Smart App Control blocks the standalone installer, install KALKI from the Microsoft Store." },
-  { icon: "spark", title: "Updates", text: "KALKI checks for new versions and installs them when you close the app. Your settings, chats, pets and memories are kept." },
+  { icon: "spark", title: "Updates", text: "Microsoft Store installs get updates through the Store. Direct installs use the in-app updater when available." },
   { icon: "user", title: "Your data", text: <>Everyday commands run on your PC. The <Link href="/privacy" className="text-sun-soft hover:underline">privacy policy</Link> lists exactly what goes to the cloud and why.</> },
 ];
 
@@ -39,7 +38,7 @@ export default function DownloadPage() {
       <Hero
         eyebrow={`Download · version ${SITE.version}`}
         title={<>KALKI for <span className="kl-gradient-text">Windows</span></>}
-        intro="Free to download and use. The installer sets KALKI up in a minute and keeps it up to date by itself."
+        intro="Install from the Microsoft Store for Windows-managed updates. Offline PC commands work without an account."
         aside={
           <div className="relative mx-auto max-w-md">
             <div className="absolute inset-0 -z-10 rounded-full bg-[radial-gradient(closest-side,rgb(240_162_79/0.25),transparent)] blur-2xl" aria-hidden="true" />
@@ -70,8 +69,8 @@ export default function DownloadPage() {
         {SITE.storeUrl && <span className="w-full text-[13px] text-neutral-400">The direct installer may show a Windows SmartScreen warning.</span>}
       </Hero>
 
-      <Band eyebrow="Setup" title="Up and talking in four steps">
-        <ol className="relative grid gap-4 md:grid-cols-4">
+      <Band eyebrow="Setup" title="Up and talking in three steps">
+        <ol className="relative grid gap-4 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <li key={s.title} data-reveal style={stagger(i)} className="kl-card kl-spot rounded-2xl p-6">
               <span className="grid size-8 place-items-center rounded-full bg-sun/15 font-mono text-sm font-semibold text-sun">{i + 1}</span>

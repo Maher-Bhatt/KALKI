@@ -513,6 +513,8 @@ def _speech_language(text: str) -> str:
     chosen = str(getattr(cfg, "STT_LANGUAGE", "en-IN") or "en-IN").replace("_", "-")
     script = _text_script_tag(text)
     if script == "deva":
+        if locale_voices.language_key(chosen) == "hi-Latn":
+            return "hi-IN"
         return chosen if chosen.split("-")[0].lower() in ("hi", "mr", "ne") else "hi-IN"
     return chosen if script == "latin" else script
 
@@ -576,16 +578,13 @@ def _sapi_worker_loop(req_q) -> None:
                 if voice is None:
                     voice = comtypes.client.CreateObject("SAPI.SpVoice")
                     last_voice_choice = None
-                    preference = str(voice_pref or "").lower()
-                    try:
-                        picked_lang_voice = locale_voices.chosen(language)
-                        if picked_lang_voice and not preference:
-                            g = locale_voices.gender_of(picked_lang_voice)
-                            preference = "zira" if g == "f" else "david"
-                    except Exception:
-                        pass
-                    if preference in ("sapi-female", "female"):
-                        preference = "zira"
+                preference = str(voice_pref or "").strip().lower()
+                if not preference:
+                    picked_lang_voice = locale_voices.chosen(language)
+                    if picked_lang_voice:
+                        preference = "zira" if locale_voices.gender_of(picked_lang_voice) == "f" else "david"
+                if preference in ("sapi-female", "female"):
+                    preference = "zira"
                 choice = (language, preference)
                 if choice != last_voice_choice:
                     try:
@@ -702,12 +701,14 @@ def _build_groq_tts_bytes(text: str) -> bytes:
     cfg = _srv("config", config)
     voice_meta = _VOICE_BY_ID.get(_srv("_resolve_tts_voice", _resolve_tts_voice)(), {})
     groq_voice = voice_meta.get("groq_voice") or ("daniel" if persona.current(cfg) == "savage" else "troy")
-    segments = chunk_text_for_tts(text, max_chars=950) or [str(text or "").strip()]
+    limit = 200  # Orpheus provider request limit.
+    chunks = chunk_text_for_tts(text, max_chars=limit) or [str(text or "").strip()]
+    segments = [chunk[start:start + limit] for chunk in chunks for start in range(0, len(chunk), limit)]
     wav_parts = []
     for seg in segments:
         payload = json.dumps({
             "model": "canopylabs/orpheus-v1-english",
-            "input": seg[:1200],
+            "input": seg,
             "voice": groq_voice,
             "response_format": "wav",
         }).encode("utf-8")
@@ -780,6 +781,8 @@ def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str
         return synthesize(provider, clean_text, key, timeout=_srv("_tts_timeout_seconds", _tts_timeout_seconds)())
     if provider in ("piper", "sapi"):
         return _srv("_build_local_tts", _build_local_tts)(clean_text, language, provider)
+    if provider == "groq" and language.split("-", 1)[0].lower() != "en":
+        return _srv("_build_local_tts", _build_local_tts)(clean_text, language, "piper")
 
     voice = _srv("_select_speech_voice", _select_speech_voice)(clean_text, _srv("_resolve_tts_voice", _resolve_tts_voice)())
     rate, pitch, volume = analyze_speech_emotion(clean_text)

@@ -21,7 +21,7 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
       { q: "Is it related to the Kalki film?", a: "No. KALKI at getkalki.xyz is independent Windows software and has no connection to any film." },
       { q: "Does it work on Mac or Linux?", a: "Not today. KALKI is built for Windows 10 and 11." },
       { q: "Can I read the source code?", a: "KALKI is source-available under its proprietary EULA. The source code and license are on GitHub." },
-      { q: "Does it need the internet?", a: "Everyday commands (volume, apps, media, timers, notes, focus, power) work offline. Questions, research, screen understanding and sync need the internet." },
+      { q: "Does it need the internet?", a: "Everyday PC commands such as volume, opening apps, timers and focus work offline. Cloud AI, research, screen understanding and sync need the internet." },
     ],
   },
   {
@@ -36,7 +36,7 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
   {
     title: "Plans and payments",
     items: [
-      { q: "What's free?", a: "Everything on your PC, plus 30 cloud AI messages and 15 voice turns every day." },
+      { q: "What's free?", a: "Offline PC commands are free without an account. After signing in, the Free plan includes up to 20 cloud AI messages and 10 cloud voice turns per day, subject to a daily usage budget." },
       { q: "What do Pro and Ultra add?", a: <>Bigger daily cloud limits and hosted English voice. The <L href="/pricing">pricing page</L> compares them.</> },
       { q: "How do I cancel?", a: <>Account → <L href="/account/billing">Plan &amp; billing</L> → Cancel subscription. You keep the plan until the end of the period you paid for.</> },
       { q: "Can I get a refund?", a: <>Only for your first payment for a plan, and only if you ask within {LEGAL.refundHours} hours of paying. Renewals aren&apos;t refundable, so cancel before your renewal date if you don&apos;t want to continue. A charge made in error is always corrected. See <L href="/refunds">cancellation &amp; refunds</L>.</> },
@@ -59,12 +59,12 @@ const FAQ_SCHEMA = [
   { q: "Is it related to the Kalki film?", a: "No. KALKI at getkalki.xyz is independent Windows software and has no connection to any film." },
   { q: "Does it work on Mac or Linux?", a: "Not today. KALKI is built for Windows 10 and 11." },
   { q: "Can I read the source code?", a: "KALKI is source-available under its proprietary EULA. The source code and license are on GitHub." },
-  { q: "Does it need the internet?", a: "Everyday commands (volume, apps, media, timers, notes, focus, power) work offline. Questions, research, screen understanding and sync need the internet." },
+  { q: "Does it need the internet?", a: "Everyday PC commands such as volume, opening apps, timers and focus work offline. Cloud AI, research, screen understanding and sync need the internet." },
   { q: "Does KALKI record everything I say?", a: "No. It listens only while you hold your talk key. Simple commands are understood on your PC." },
   { q: "Does it watch my screen?", a: "Only when you ask about your screen, for that one answer. Every capture is listed in Activities and none is kept." },
   { q: "Are my chats private?", a: "Chats and memories stay on your PC unless sync is on. Synced data is encrypted with a key unique to your account. See the privacy policy." },
   { q: "Is KALKI antivirus?", a: "No. Shield runs Microsoft Defender scans and adds link and clipboard checks on top. Keep Windows Security turned on." },
-  { q: "What's free?", a: "Everything on your PC, plus 30 cloud AI messages and 15 voice turns every day." },
+  { q: "What's free?", a: "Offline PC commands are free without an account. After signing in, the Free plan includes up to 20 cloud AI messages and 10 cloud voice turns per day, subject to a daily usage budget." },
   { q: "What do Pro and Ultra add?", a: "Bigger daily cloud limits and hosted English voice. The pricing page compares them." },
   { q: "How do I cancel?", a: "Account -> Plan & billing -> Cancel subscription. You keep the plan until the end of the period you paid for." },
   { q: "Can I get a refund?", a: `Only for your first payment for a plan, and only if you ask within ${LEGAL.refundHours} hours of paying. Renewals aren't refundable, so cancel before your renewal date if you don't want to continue. A charge made in error is always corrected.` },

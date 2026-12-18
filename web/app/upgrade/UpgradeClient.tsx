@@ -109,7 +109,7 @@ const DEFAULT_STATUS: Status = {
 };
 
 /** `defaultPeriod` picks the first billing period shown. `extras` adds the daily-limits table and the billing FAQ (for /upgrade; /pricing has its own). */
-export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { extras?: boolean; defaultPeriod?: Period } = {}) {
+export function UpgradeClient({ extras = true, defaultPeriod = "yearly", showUltra = true }: { extras?: boolean; defaultPeriod?: Period; showUltra?: boolean } = {}) {
   const { user } = useUser();
   const [liveStatus, setLiveStatus] = useState<Status | null>(null);
   const [period, setPeriod] = useState<Period>(defaultPeriod);
@@ -195,8 +195,8 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
 
   if (done) {
     const unlockedPerks = done.plan === "ultra"
-      ? ["800 AI messages & 350 voice turns every day", "2 million daily AI tokens", "All 6 desktop pets & all 12 live scenes", "All 15 palettes + hosted English voice"]
-      : ["250 AI messages & 100 voice turns every day", "600,000 daily AI tokens", "3 desktop pets (Bolt, Cat, Dog) & 5 live scenes", "All 15 palettes + hosted English voice"];
+      ? ["500 AI messages & 200 voice turns every day", "1.2 million daily AI tokens", "All 6 desktop pets & all 12 live scenes", "Hosted English voice"]
+      : ["150 AI messages & 60 voice turns every day", "350,000 daily AI tokens", "3 desktop pets (Bolt, Cat, Dog) & 5 live scenes", "Hosted English voice"];
     const founder = done.founderMember;
     const meetLink = founder?.meetUrl || founder?.bookingUrl || "/account";
     return (
@@ -285,8 +285,8 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
 
   return (
     <div className="mt-10">
-      <div className="mb-8 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-sun/30 bg-sun/[0.07] px-5 py-4">
+      <div className={`mb-8 grid gap-3 ${showUltra ? "sm:grid-cols-2" : ""}`}>
+        {showUltra && <div className="rounded-2xl border border-sun/30 bg-sun/[0.07] px-5 py-4">
           <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun">
             {onTrial && b ? `3-Day Ultra Trial Active · Until ${date(b.until)}` : "3-Day Ultra Trial"}
           </p>
@@ -295,7 +295,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
               ? "You are currently enjoying full KALKI Ultra for 3 days free. Pick Pro or Ultra below whenever you are ready."
               : "Every new account starts with 3 days of full KALKI Ultra unlocked — zero card needed."}
           </p>
-        </div>
+        </div>}
         <div className="rounded-2xl border border-white/[0.12] bg-white/[0.03] px-5 py-4">
           <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun-soft">
             {status.founderMember
@@ -334,8 +334,8 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly" }: { ext
         <p role="alert" className="mx-auto mt-6 max-w-xl rounded-xl bg-red-500/10 px-4 py-3 text-center text-sm text-red-200">{error}</p>
       )}
 
-      <div className="mt-8 grid items-stretch gap-4 md:grid-cols-3">
-        {(["free", "pro", "ultra"] as const).map((plan) => {
+      <div className={`mt-8 grid items-stretch gap-4 ${showUltra ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+        {(["free", "pro", "ultra"] as const).filter((plan) => plan !== "ultra" || showUltra).map((plan) => {
           const copy = status.copy[plan];
           const price = plan === "free" ? 0 : status.prices[currency][plan][period];
           const isCurrent = status.signedIn && current === plan;

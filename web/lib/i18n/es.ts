@@ -154,7 +154,7 @@ export const ES_CONTENT: LocalizedPageContent = {
     { icon: "clock", title: "Tiempo de pantalla", text: "Uso por app y categoría guardado en tu PC. Nunca se registran títulos de ventanas." },
     { icon: "bolt", title: "Controla tu PC", text: "Volumen, brillo, programas y energía por voz, con Deshacer si cambias de idea." },
     { icon: "music", title: "Música a tu ritmo", text: "Letras sincronizadas, listas, “ponlo en Spotify / YouTube / Apple Music” y mascota bailarina." },
-    { icon: "lock", title: "Local primero", text: "Los comandos diarios corren en tu PC. Solo lo necesario viaja a la nube, con total transparencia." },
+    { icon: "lock", title: "Comandos del PC sin conexión", text: "Los comandos diarios corren en tu PC. Solo lo necesario viaja a la nube, con total transparencia." },
   ],
   everydayLink: "Todas las funciones",
 
@@ -172,9 +172,9 @@ export const ES_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "en la India / mes",
     comparePlans: "Comparar planes",
     planLines: {
-      free: ["30 mensajes IA · 15 turnos de voz al día", "Bolt, Campfire Night y 15 paletas"],
-      pro: ["250 mensajes IA · 100 turnos de voz al día", "3 mascotas, 5 escenas y voz en inglés alojada"],
-      ultra: ["800 mensajes IA · 350 turnos de voz al día", "Las 6 mascotas, 12 escenas y 15 paletas"],
+      free: ["20 mensajes IA · 10 turnos de voz al día", "Bolt, Campfire Night y 15 paletas"],
+      pro: ["150 mensajes IA · 60 turnos de voz al día", "3 mascotas, 5 escenas y voz en inglés alojada"],
+      ultra: ["500 mensajes IA · 200 turnos de voz al día", "Las 6 mascotas, 12 escenas y 15 paletas"],
     },
   },
 
@@ -183,7 +183,7 @@ export const ES_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "¿KALKI es gratis?",
-      a: "Sí. La app, el notch, Bolt, la escena Campfire, los comandos de voz sin conexión y todo lo que funciona en tu PC son gratis, con 30 mensajes IA y 15 turnos de voz al día. Pro y Ultra amplían esos límites y añaden mascotas y escenas.",
+      a: "Sí. La app, el notch, Bolt, la escena Campfire, los comandos de voz sin conexión y todo lo que funciona en tu PC son gratis, con 20 mensajes IA y 10 turnos de voz al día. Pro y Ultra amplían esos límites y añaden mascotas y escenas.",
     },
     {
       q: "¿En qué versiones de Windows funciona?",

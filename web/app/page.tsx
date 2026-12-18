@@ -37,16 +37,32 @@ export default function Home() {
         <div className="mx-auto flex min-h-[560px] max-w-7xl flex-col justify-center px-6 py-20 sm:min-h-[650px] sm:px-10">
           <p className="font-mono text-xs uppercase tracking-[0.24em] text-amber-200">KALKI &nbsp; / &nbsp; Windows 10 + 11</p>
           <h1 className="mt-6 max-w-3xl text-[clamp(3rem,7.3vw,6.7rem)] leading-[0.99] font-semibold tracking-[-0.065em]">
-            A little room<br />at the <em className="font-serif font-normal text-amber-100">top.</em>
+            Talk to your PC. <em className="font-serif font-normal text-amber-100">It actually listens.</em>
           </h1>
-          <p className="mt-7 max-w-md text-lg leading-relaxed text-slate-100">Start a focus timer, skip a track or open an app from the notch at the top of your Windows desktop.</p>
+          <p className="mt-7 max-w-md text-lg leading-relaxed text-slate-100">Hold a key and speak to change the volume, open an app or start a timer on Windows. Everyday commands work offline without signing in.</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <StoreButton compact />
-            <SecondaryLink href="/download">Download for Windows</SecondaryLink>
+            {SITE.storeUrl ? <StoreButton primary /> : <PrimaryLink href="/download">Download for Windows</PrimaryLink>}
+            {SITE.storeUrl && <SecondaryLink href="/download">Download options</SecondaryLink>}
           </div>
         </div>
         <Link className="absolute right-5 bottom-4 rounded-full bg-black/60 px-4 py-2 font-mono text-xs hover:underline" href="/marketplace?item=monsoon-local">Monsoon Local &nbsp; ↗</Link>
       </section>
+
+      <Band title="Offline commands and cloud AI">
+        <div className="kl-card overflow-hidden rounded-2xl">
+          <table className="w-full table-fixed text-left text-sm sm:text-base">
+            <thead className="border-b border-white/10 text-white">
+              <tr><th scope="col" className="p-4 sm:p-6">Offline on Windows</th><th scope="col" className="p-4 sm:p-6">Optional cloud AI</th></tr>
+            </thead>
+            <tbody className="text-neutral-300">
+              <tr>
+                <td className="p-4 align-top sm:p-6">Volume, brightness, app launching, timers and focus. No sign-in required.</td>
+                <td className="p-4 align-top sm:p-6">Questions, web research, screen understanding and chat sync. Requires an account and internet access.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Band>
 
       <div className="mx-auto max-w-7xl space-y-20 px-6 py-20 sm:px-10">
         <section className="grid items-center gap-10 lg:grid-cols-[2fr_3fr]">
@@ -70,7 +86,7 @@ export default function Home() {
       <section className="bg-[#eee9de] text-[#1e2426]">
         <div className="mx-auto max-w-7xl px-6 py-16 sm:px-10">
           <p className="font-mono text-xs tracking-widest">03 &nbsp; APPEARANCE</p>
-          <h2 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl">What’s outside your window?</h2>
+          <h2 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl">Optional themes and companions</h2>
           <div className="mt-9 grid gap-5 sm:grid-cols-3">
             {[
               ["salt-lake", "Salt Lake"], ["jellyfish-radio", "Jellyfish Radio"], ["kite-festival", "Kite Festival"],

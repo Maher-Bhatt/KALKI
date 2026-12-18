@@ -25,9 +25,9 @@ export interface PlanLimits {
 
 /** Daily cloud limits. Each can be overridden per plan with env vars (see lib/plans.ts). */
 export const DEFAULT_LIMITS: Record<Plan, PlanLimits> = {
-  free: { messages: 30, voice: 15, tokens: 60_000, costMicroUsd: 7_500 },
-  pro: { messages: 250, voice: 100, tokens: 600_000, costMicroUsd: 150_000 },
-  ultra: { messages: 800, voice: 350, tokens: 2_000_000, costMicroUsd: 450_000 },
+  free: { messages: 20, voice: 10, tokens: 40_000, costMicroUsd: 5_000 },
+  pro: { messages: 150, voice: 60, tokens: 350_000, costMicroUsd: 100_000 },
+  ultra: { messages: 500, voice: 200, tokens: 1_200_000, costMicroUsd: 350_000 },
 };
 
 export type Currency = "INR" | "USD";
@@ -83,7 +83,7 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     features: [
       "Notch, Bolt, music control, timers, screen time and Shield",
       "Offline voice commands in English, Hinglish and Hindi",
-      "30 AI messages and 15 voice turns a day",
+      `${DEFAULT_LIMITS.free.messages} AI messages and ${DEFAULT_LIMITS.free.voice} cloud voice turns a day`,
       "Screen understanding, research and sync within those limits",
       "The Campfire Night scene and all 15 palettes, including Rose Quartz",
       "Local speech with Piper or Windows voices",
@@ -93,8 +93,8 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     name: "Pro",
     tagline: "For everyday use.",
     features: [
-      "250 AI messages and 100 voice turns a day",
-      "600,000 AI tokens a day for long chats and research",
+      `${DEFAULT_LIMITS.pro.messages} AI messages and ${DEFAULT_LIMITS.pro.voice} cloud voice turns a day`,
+      `${DEFAULT_LIMITS.pro.tokens.toLocaleString("en-US")} AI tokens a day for long chats and research`,
       "Hosted English voice",
       "Up to 3 pets: Bolt, Cat and Dog",
       "15 palettes and 5 live scenes, including Pookie Pink and Midnight Rain",
@@ -105,8 +105,8 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     name: "Ultra",
     tagline: "For people who live in KALKI all day.",
     features: [
-      "800 AI messages and 350 voice turns a day",
-      "2 million AI tokens a day",
+      `${DEFAULT_LIMITS.ultra.messages} AI messages and ${DEFAULT_LIMITS.ultra.voice} cloud voice turns a day`,
+      `${DEFAULT_LIMITS.ultra.tokens.toLocaleString("en-US")} AI tokens a day`,
       "All 6 pets: adds Fox, Bunny and Panda",
       "All 15 palettes and all 12 live scenes",
       "Everything in Pro",

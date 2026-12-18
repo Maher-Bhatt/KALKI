@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * The showreel: real KALKI footage (the 2.3 Store trailer, silent). Plays only while on screen;
- * with reduced motion it waits for the play button.
+ * The showreel: real KALKI footage (the 2.3 Store trailer, silent). Fetches the video only after the viewer starts playback.
  */
 export interface ReelCopy {
   label: string;
@@ -29,10 +28,8 @@ export function Reel({ copy }: { copy?: ReelCopy } = {}) {
   useEffect(() => {
     const el = v.current;
     if (!el) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting) el.play().then(() => setPlaying(true)).catch(() => undefined);
-      else { el.pause(); setPlaying(false); }
+      if (!e.isIntersecting) el.pause();
     }, { threshold: 0.25 });
     io.observe(el);
     return () => io.disconnect();
@@ -40,12 +37,16 @@ export function Reel({ copy }: { copy?: ReelCopy } = {}) {
   const toggle = () => {
     const el = v.current;
     if (!el) return;
-    if (el.paused) el.play().then(() => setPlaying(true)).catch(() => undefined);
-    else { el.pause(); setPlaying(false); }
+    if (el.paused) {
+      if (!el.hasAttribute("src")) el.src = "/reel/kalki-reel.mp4";
+      void el.play().catch(() => undefined);
+    } else {
+      el.pause();
+    }
   };
   return (
     <div className="kl-reel relative overflow-hidden rounded-[24px] border border-white/10 bg-black shadow-[0_60px_160px_-50px_rgba(240,162,79,0.45)]">
-      <video ref={v} src="/reel/kalki-reel.mp4" poster="/reel/kalki-reel-poster.jpg" muted loop playsInline preload="metadata" className="aspect-video w-full object-cover" aria-label={t.ariaVideo} />
+      <video ref={v} poster="/reel/kalki-reel-poster.jpg" muted loop playsInline preload="none" onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} className="aspect-video w-full object-cover" aria-label={t.ariaVideo} />
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_60%,rgb(0_0_0/0.55))]" />
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-4 p-4 sm:p-6">
         <span className="kl-mono-label !text-white/70">{t.label}</span>

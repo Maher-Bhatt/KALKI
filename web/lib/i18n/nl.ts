@@ -154,7 +154,7 @@ export const NL_CONTENT: LocalizedPageContent = {
     { icon: "clock", title: "Schermtijd", text: "Tijd per app en categorie lokaal bewaard. Venstertitels worden nooit opgeslagen." },
     { icon: "bolt", title: "Bedien je pc", text: "Volume, helderheid, apps en energie via spraak, met Ongedaan maken." },
     { icon: "music", title: "Muziek die meebeweegt", text: "Gesynchroniseerde songteksten, afspeellijsten en een dansend huisdier." },
-    { icon: "lock", title: "Lokaal eerst", text: "Dagelijkse opdrachten draaien op je pc. Alleen cloudvragen verlaten je apparaat." },
+    { icon: "lock", title: "Offline-pc-opdrachten", text: "Dagelijkse opdrachten draaien op je pc. Alleen cloudvragen verlaten je apparaat." },
   ],
   everydayLink: "Alle functies",
 
@@ -172,9 +172,9 @@ export const NL_CONTENT: LocalizedPageContent = {
     inIndiaLabel: "in India / maand",
     comparePlans: "Vergelijk pakketten",
     planLines: {
-      free: ["30 AI-berichten · 15 spraakbeurten per dag", "Bolt, Campfire Night en 15 paletten"],
-      pro: ["250 AI-berichten · 100 spraakbeurten per dag", "3 huisdieren, 5 scènes, gehoste Engelse stem"],
-      ultra: ["800 AI-berichten · 350 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 15 paletten"],
+      free: ["20 AI-berichten · 10 spraakbeurten per dag", "Bolt, Campfire Night en 15 paletten"],
+      pro: ["150 AI-berichten · 60 spraakbeurten per dag", "3 huisdieren, 5 scènes, gehoste Engelse stem"],
+      ultra: ["500 AI-berichten · 200 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 15 paletten"],
     },
   },
 
@@ -183,7 +183,7 @@ export const NL_CONTENT: LocalizedPageContent = {
   faqs: [
     {
       q: "Is KALKI gratis?",
-      a: "Ja. De app, de notch, Bolt, de Campfire-scène, offline spraakopdrachten en alles lokaal zijn gratis, met 30 cloud-AI-berichten en 15 spraakbeurten per dag. Pro en Ultra verhogen die limieten en voegen huisdieren en scènes toe.",
+      a: "Ja. De app, de notch, Bolt, de Campfire-scène, offline spraakopdrachten en alles lokaal zijn gratis, met 20 cloud-AI-berichten en 10 spraakbeurten per dag. Pro en Ultra verhogen die limieten en voegen huisdieren en scènes toe.",
     },
     {
       q: "Op welke Windows-versies werkt het?",

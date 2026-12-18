@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { PRICES } from "../lib/billing/core.ts";
+import { DEFAULT_LIMITS, PRICES } from "../lib/billing/core.ts";
 import { PETS, PLAN_LOOKS, PLAN_PRICE, SCENES } from "../lib/site.ts";
 
 /**
@@ -38,6 +38,18 @@ test("plan looks count what the app unlocks", () => {
     const m = ent.match(new RegExp(`${plan}: \\{[^}]*pets: (\\d+)`));
     assert.equal(PLAN_LOOKS[plan].pets, Number(m?.[1]), plan);
   }
+});
+
+test("desktop fallback cloud quotas match hosted plan defaults", () => {
+  const entitlements = desktop("shared/entitlement.ts");
+  for (const [plan, limits] of Object.entries(DEFAULT_LIMITS)) {
+    const match = entitlements.match(new RegExp(
+      `${plan}: \\{ dailyMessages: (\\d+), dailyVoiceTurns: (\\d+),`,
+    ));
+    assert.equal(Number(match?.[1]), limits.messages, plan);
+    assert.equal(Number(match?.[2]), limits.voice, plan);
+  }
+  assert.deepEqual(DEFAULT_LIMITS.free, { messages: 20, voice: 10, tokens: 40_000, costMicroUsd: 5_000 });
 });
 
 test("site prices match the checkout and the app's Plan page", () => {

@@ -35,7 +35,7 @@
 
 ## Pricing (Global USD & India INR)
 
-- **Free ($0 / ₹0):** Offline PC voice commands without login, Windows notch, Bolt desktop companion, and daily starter cloud AI/voice usage (`30 messages / 15 voice turns per day`), plus a one-time **3-day Ultra trial** on account creation — no API keys required.
-- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** Higher daily cloud AI/voice quotas (`250 messages / 100 voice turns per day`), premium voices, and 3 desktop companions + 5 scenes.
-- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas (`800 messages / 350 voice turns per day`) and all 6 companions + 12 scenes.
+- **Free ($0 / ₹0):** Offline PC voice commands without login, Windows notch, Bolt desktop companion, and daily starter cloud AI/voice usage (`20 messages / 10 voice turns per day`), plus a one-time **3-day Ultra trial** on account creation — no API keys required.
+- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** Higher daily cloud AI/voice quotas (`150 messages / 60 voice turns per day`), premium voices, and 3 desktop companions + 5 scenes.
+- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas (`500 messages / 200 voice turns per day`) and all 6 companions + 12 scenes.
 - **Founders Circle:** The first 100 verified paid subscribers receive a sequential founder slot and a 1-on-1 online onboarding call with founder Maher Bhatt.
