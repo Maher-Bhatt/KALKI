@@ -83,6 +83,16 @@ export function Overview({ m }: { m: AdminMetrics }) {
         <Mini label="Active desktop days (30d)" value={m.funnel.desktopTotals.daily_active ?? 0} note="Sum of anonymous daily counts" />
       </section>}
 
+      <section aria-label="Opt-in desktop retention" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {([1, 7, 30] as const).map((day) => {
+          const { started, returned } = m.funnel.retention[day];
+          const rate = started && returned <= started ? `${((returned / started) * 100).toFixed(1)}%` : "—";
+          return <Mini key={day} label={`Day ${day} retention`} value={rate}
+            note={`${returned.toLocaleString("en-IN")} returns / ${started.toLocaleString("en-IN")} eligible opt-ins`} />;
+        })}
+        <Mini label="Weekly active desktops" value={m.funnel.lastCompleteWeekActive ?? "—"} note="Opt-in installs · last complete UTC week" />
+      </section>
+
       <div className="grid gap-4 lg:grid-cols-2">
         {show.users && <Panel title="Newest users" href="/admin/users" link="All users">
           <ul className="divide-y divide-white/[0.05]">
@@ -126,24 +136,24 @@ export function Overview({ m }: { m: AdminMetrics }) {
   );
 }
 
-function Hero({ i, label, value, note, kind = "number", spark, accent, glow = false }: { i: number; label: string; value: number; note: string; kind?: "number" | "inr"; spark?: number[]; accent: string; glow?: boolean }) {
+function Hero({ i, label, value, note, kind = "number", spark, accent, glow = false }: { i: number; label: string; value: number | string; note: string; kind?: "number" | "inr"; spark?: number[]; accent: string; glow?: boolean }) {
   return (
     <div className={`kl-panel kl-admin-in group relative overflow-hidden rounded-2xl p-5 ${glow ? "kl-glow-border" : ""}`} style={{ animationDelay: `${i * 90}ms`, ["--accent" as string]: accent }}>
       <span className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-[var(--accent)] opacity-[0.12] blur-3xl transition-opacity duration-500 group-hover:opacity-25" aria-hidden="true" />
       <span className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)] to-transparent opacity-70" aria-hidden="true" />
       <p className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.18em] text-neutral-400"><span className="size-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />{label}</p>
-      <p className="kl-display mt-3 text-[44px] leading-none text-white"><CountUp value={value} kind={kind} /></p>
+      <p className="kl-display mt-3 text-[44px] leading-none text-white">{typeof value === "number" ? <CountUp value={value} kind={kind} /> : value}</p>
       <p className="mt-2 text-xs text-neutral-500">{note}</p>
       {spark && <div className="mt-3"><Sparkline points={spark} color={accent} /></div>}
     </div>
   );
 }
 
-function Mini({ label, value, note, kind = "number" }: { label: string; value: number; note: string; kind?: "number" | "inr" }) {
+function Mini({ label, value, note, kind = "number" }: { label: string; value: number | string; note: string; kind?: "number" | "inr" }) {
   return (
     <div className="kl-panel rounded-2xl p-4">
       <p className="text-xs text-neutral-400">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums text-white"><CountUp value={value} kind={kind} /></p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums text-white">{typeof value === "number" ? <CountUp value={value} kind={kind} /> : value}</p>
       <p className="mt-1 text-[11.5px] leading-snug text-neutral-500">{note}</p>
     </div>
   );

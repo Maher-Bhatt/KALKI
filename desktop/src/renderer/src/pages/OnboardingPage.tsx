@@ -10,6 +10,7 @@ import { speak, type Playback } from '@/audio/speech'
 import { startMicCapture, stopMicCaptureAndTranscribe, setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
+import { QuickSetup } from '@/components/onboarding/QuickSetup'
 import { OnboardingAboutSteps } from '@/components/onboarding/OnboardingAboutSteps'
 import { OnboardingSetupSteps } from '@/components/onboarding/OnboardingSetupSteps'
 import {
@@ -18,6 +19,12 @@ import {
 } from '@/components/onboarding/onboardingData'
 
 export function OnboardingPage({ prefs }: { prefs: Prefs }) {
+  const [fullSetup, setFullSetup] = useState(false)
+  if (fullSetup) return <FullSetup prefs={prefs} />
+  return <QuickSetup prefs={prefs} openFullSetup={() => setFullSetup(true)} />
+}
+
+function FullSetup({ prefs }: { prefs: Prefs }) {
   const sidecar = useStore((s) => s.sidecar)
   const ready = sidecar.phase === 'ready'
 
@@ -26,7 +33,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const [lang, setLang] = useState('en-IN')
   const [foundVia, setFoundVia] = useState('')
   const [workMode, setWorkMode] = useState('')
-  const [persona, setPersona] = useState<'buddy' | 'savage' | 'calm'>('buddy')
+  const [persona, setPersona] = useState<'buddy' | 'calm'>('buddy')
   const [welcomeBack, setWelcomeBack] = useState(false)
   const [talkKey, setTalkKey] = useState<TalkKey | null>(prefs.talkKey)
   const [capturing, setCapturing] = useState(false)
@@ -209,11 +216,11 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     return true
   }
 
-  const choosePersona = async (id: 'buddy' | 'savage' | 'calm', cuePose: string) => {
+  const choosePersona = async (id: 'buddy' | 'calm', cuePose: string) => {
     play('tick')
     setPersona(id)
     kalki().pet.cue({ pose: cuePose })
-    await saveSettings({ PERSONA: id, ROAST_MODE: id === 'savage' })
+    await saveSettings({ PERSONA: id, ROAST_MODE: false })
     if (ready && !muted) {
       playback.current?.stop()
       playback.current = null
@@ -315,12 +322,9 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
       await chooseLook(mode)
       setStage('personality')
     } else if (stage === 'personality') {
-      const hit = low.includes('savage') || low.includes('roast') || low.includes('blunt')
-        ? PERSONAS[1]
-        : low.includes('calm') || low.includes('quiet') || low.includes('chill')
-          ? PERSONAS[2]
-          : PERSONAS[0]
-      await choosePersona(hit.id, hit.cue)
+      const id = /calm|quiet|chill/.test(low) ? 'calm' : 'buddy'
+      const hit = PERSONAS.find((item) => item.id === id)
+      if (hit) await choosePersona(id, hit.cue)
       setStage('talk')
     } else if (stage === 'notch') {
       if (low.includes('off') || low.includes('no thanks') || low.includes('hide')) {

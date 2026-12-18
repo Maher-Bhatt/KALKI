@@ -1,7 +1,7 @@
 # KALKI Privacy Notice
 
-**Version:** 2.4.1  
-**Last updated:** December 13, 2026
+**Version:** 2.4.2
+**Last updated:** December 14, 2026
 
 KALKI is a voice-first AI assistant for Windows with offline PC controls and optional cloud AI/sync. This Privacy Notice explains what data stays on your device, what can leave your device when you use optional cloud or AI features, and how you control it.
 
@@ -17,11 +17,12 @@ The Electron desktop shell communicates with the local FastAPI backend strictly 
 
 ## 2. KALKI Account, Cloud Sync & Hosted AI
 
-Offline Windows PC voice commands (volume, brightness, app launch, media playback, timers, Focus mode, and cancellable power controls) run locally without sending prompts to the cloud. (Note: In v2.4.1, sign-in is currently required at launch; decoupling offline commands from sign-in is scheduled in Phase 2 of the active roadmap.) When you use [getkalki.xyz](https://www.getkalki.xyz):
+Offline Windows PC voice commands (volume, brightness, app launch, media playback, timers, Focus mode, and cancellable power controls) run locally without sending prompts to the cloud. These commands are available without signing in. When you use [getkalki.xyz](https://www.getkalki.xyz):
 - **Authentication:** Handled via **Clerk**; the desktop app receives a short-lived single-use authorization code over `kalki://` and stores the resulting session token encrypted locally.
 - **Cross-Device Sync:** Conversation threads and semantic memories synced to **Neon Postgres** are encrypted before storage so synced records remain isolated per account ID.
 - **KALKI Cloud AI:** When no local provider key or Ollama model overrides it, chat, vision, transcription, and TTS requests routed through `kalki-cloud` pass through `getkalki.xyz` (hosted on **Vercel**) to configured inference providers (such as Groq, Google Gemini, Cerebras, OpenRouter, or OpenAI) with UTC daily usage counters enforced server-side.
 - **Billing & Receipts:** Paid subscriptions are processed by **Razorpay**; receipt records and optional transactional emails (if enabled via Resend) store only billing metadata.
+- **Optional desktop usage counts:** If you enable **Share anonymous usage counts**, KALKI sends setup, activity, return visit, command outcome and crash event codes. The app tracks which counts it has sent in local preferences. The server stores daily aggregate counts. Event payloads contain no account or installation ID, conversation text, audio, or file paths.
 - **Bug Reports:** If you voluntarily submit a bug report via `<Report Bug>`, only your chosen description, attached/pasted screenshots, and redacted diagnostic excerpts (`desktop/src/main/redact.ts` scrubs tokens, API keys, emails, and user home paths) are uploaded.
 
 ## 3. Voice, Microphone & Global Input

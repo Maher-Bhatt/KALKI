@@ -1,5 +1,6 @@
 import "server-only";
 import { getNeonDb } from "@/lib/db";
+import { analyticsRateKey } from "./analyticsRateKey.ts";
 
 /**
  * Simple fixed-window rate limiter backed by Neon Postgres (zero extra services or cost).
@@ -19,6 +20,8 @@ function ensureTable(): Promise<void> {
       count      INTEGER NOT NULL DEFAULT 1,
       expires_at BIGINT  NOT NULL
     )`;
+    await sql`DELETE FROM kalki_rate_limits
+              WHERE bucket_key LIKE 'desktop-telemetry:ip:%' OR bucket_key LIKE 'funnel:ip:%'`;
   })().catch((error) => {
     ready = null;
     throw error;
@@ -49,9 +52,10 @@ export async function rateLimit(
 ): Promise<Response | null> {
   const sql = db();
   if (!sql) return null;
-  const actor = userId ? `u:${userId}` : `ip:${clientIp(request)}`;
-  const key = `${scope}:${actor}`;
   const now = Date.now();
+  const key = scope === "desktop-telemetry" || scope === "funnel"
+    ? analyticsRateKey(scope, clientIp(request), now, process.env.KALKI_DESKTOP_SECRET)
+    : `${scope}:${userId ? `u:${userId}` : `ip:${clientIp(request)}`}`;
   try {
     await ensureTable();
     const rows = (await sql`

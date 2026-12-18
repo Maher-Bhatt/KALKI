@@ -46,7 +46,7 @@ interface NavItem {
   icon: typeof Home
 }
 
-export const LAB_PAGES = ['designs', 'routines', 'activities', 'system', 'analytics'] as const satisfies readonly Page[]
+export const LAB_PAGES = ['designs', 'routines', 'activities', 'system', 'analytics', 'alerts'] as const satisfies readonly Page[]
 
 export function isLabPage(page: Page): boolean {
   return LAB_PAGES.some((lab) => lab === page)

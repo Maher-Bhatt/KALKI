@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { recordCrash } from './crash'
 import type { OverlayHitKind, OverlayHitState, WinKind } from './ipcHandlers'
 import { overlayContains } from './overlayHitTest'
+import { shouldKeepPetWindow } from './overlayLifecycle'
 import { prefs } from './prefs'
 import type { RageState } from './rageLockLogic'
 import type { Sidecar } from './sidecar'
@@ -409,7 +410,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
     lockDown(win)
     win.once('ready-to-show', () => {
       const p = prefs()
-      if (((p.petVisible && !p.petDocked) || !p.onboarded) && p.companionVisibility !== 'hidden') win.showInactive()
+      if (shouldKeepPetWindow(p, true)) win.showInactive()
     })
     win.on('blur', () => { if (prefs().onboarded) win.setFocusable(false) })
     win.on('closed', () => { delete windows.pet })

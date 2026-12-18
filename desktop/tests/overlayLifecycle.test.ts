@@ -25,13 +25,14 @@ test('only allocates notch window when notchMode is not off', () => {
   assert.equal(shouldCreateNotchWindow({ notchMode: 'off' }), false)
 })
 
-test('destroys or skips pet window when docked, hidden, or out of app while keeping onboarding active', () => {
+test('keeps the pet off during onboarding unless it was enabled', () => {
   assert.equal(shouldKeepPetWindow(basePrefs, false), false)
   assert.equal(shouldKeepPetWindow(basePrefs, true), true)
   assert.equal(shouldKeepPetWindow({ ...basePrefs, petDocked: true }, true), false)
   assert.equal(shouldKeepPetWindow({ ...basePrefs, petVisible: false }, true), false)
   assert.equal(shouldKeepPetWindow({ ...basePrefs, companionVisibility: 'hidden' }, true), false)
-  assert.equal(shouldKeepPetWindow({ ...basePrefs, onboarded: false, petVisible: false }, true), true)
+  assert.equal(shouldKeepPetWindow({ ...basePrefs, onboarded: false, petVisible: false }, true), false)
+  assert.equal(shouldKeepPetWindow({ ...basePrefs, onboarded: false }, true), true)
 })
 
 test('backs off overlay hit polling to 500ms when no overlay is visible', () => {

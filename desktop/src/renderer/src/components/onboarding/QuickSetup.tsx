@@ -1,0 +1,107 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { BrandMark } from '@/components/BrandMark'
+import { IDLE_VOICE, kalki, type Prefs } from '@/lib/bridge'
+import { useStore } from '@/state/store'
+
+type Step = 'key' | 'command' | 'question'
+const STEPS: Step[] = ['key', 'command', 'question']
+const buttonClass = 'rounded-lg bg-fil px-4 py-2 text-sm font-medium text-on-fil disabled:opacity-50'
+const linkClass = 'text-sm text-mut underline-offset-4 hover:text-text hover:underline'
+
+export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSetup: () => void }) {
+  const [step, setStep] = useState<Step>('key')
+  const [voice, setVoice] = useState(IDLE_VOICE)
+  const [capturing, setCapturing] = useState(false)
+  const [keyError, setKeyError] = useState('')
+  const [question, setQuestion] = useState('')
+  const ready = useStore((state) => state.sidecar.phase === 'ready')
+
+  useEffect(() => {
+    if (step === 'command') return kalki().voice.onState(setVoice)
+  }, [step])
+
+  async function capture() {
+    setCapturing(true)
+    setKeyError('')
+    try {
+      const key = await kalki().prefs.captureKey()
+      if (key) await kalki().prefs.set({ talkKey: key })
+      else setKeyError('No key captured. Try again or keep your current key.')
+    } catch {
+      setKeyError('Could not save the talk key. Try again.')
+    } finally {
+      setCapturing(false)
+    }
+  }
+
+  function finish(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault()
+    const text = event ? question.trim() : ''
+    kalki().pet.onboarded()
+    // The regular chat IPC handles signed-out local turns and resumes a cloud turn after sign-in.
+    if (text) void useStore.getState().send(text)
+  }
+
+  return (
+    <main className="flex h-full flex-col bg-void text-text">
+      <header className="drag flex h-12 shrink-0 items-center gap-3 px-6 pr-[154px]">
+        <BrandMark size={20} />
+        <span className="text-sm text-mut">Setup · Step {STEPS.indexOf(step) + 1} of {STEPS.length}</span>
+      </header>
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-8">
+        <section className="surface-soft w-full max-w-lg rounded-2xl p-7">
+          {step === 'key' && <>
+            <h1 className="text-2xl font-semibold">Pick your talk key</h1>
+            <p className="mt-2 text-sm text-mut">
+              {prefs.hotkeyAvailable === false
+                ? 'A global talk key is unavailable on this PC. You can continue and use typed commands.'
+                : prefs.talkKey ? `Hold ${prefs.talkKey.label} while you speak. Release it when you’re done.`
+                  : 'Choose a keyboard key or a side mouse button to hold while you speak.'}
+            </p>
+            {keyError && <p className="mt-3 text-sm text-dng" role="alert">{keyError}</p>}
+            <div className="mt-6 flex flex-wrap items-center gap-4">
+              <button className={buttonClass} type="button" disabled={capturing} onClick={() => setStep('command')}>Continue</button>
+              {prefs.hotkeyAvailable !== false && <button className={linkClass} type="button" disabled={capturing} onClick={() => void capture()}>
+                {capturing ? 'Press a key or side mouse button…' : 'Capture talk key'}
+              </button>}
+              <button className={linkClass} type="button" disabled={capturing} onClick={openFullSetup}>Full setup</button>
+            </div>
+          </>}
+          {step === 'command' && <>
+            <h1 className="text-2xl font-semibold">Say “volume thirty”</h1>
+            <p className="mt-2 text-sm text-mut">
+              {prefs.talkKey && prefs.hotkeyAvailable !== false ? `Hold ${prefs.talkKey.label} and say the command.`
+                : 'You can skip the microphone check and try typed commands in the app.'}
+            </p>
+            <meter className="mt-4 w-full" min={0} max={1} value={Math.max(0, Math.min(1, voice.level))} aria-label="Microphone level" />
+            <div className="mt-2 min-h-12 text-sm text-mut" aria-live="polite">
+              {voice.error || voice.reply || (voice.phase === 'listening' ? 'Listening…' : voice.phase === 'transcribing' ? 'Transcribing…' : '')}
+            </div>
+            {!voice.level && <details className="text-sm text-mut">
+              <summary className="cursor-pointer">Troubleshoot the microphone</summary>
+              <p className="mt-2">In Windows Settings, open Privacy &amp; security → Microphone and allow desktop apps to access it. Check your input device under System → Sound.</p>
+            </details>}
+            <div className="mt-6 flex items-center gap-4">
+              <button className={buttonClass} type="button" onClick={() => setStep('question')}>{voice.reply ? 'Continue' : 'Skip voice test'}</button>
+              <button className={linkClass} type="button" onClick={() => { setVoice(IDLE_VOICE); setStep('key') }}>Back</button>
+            </div>
+          </>}
+          {step === 'question' && <>
+            <h1 className="text-2xl font-semibold">Ask anything</h1>
+            <p className="mt-2 text-sm text-mut">Cloud AI may ask you to sign in. You can also start with offline PC commands.</p>
+            <form className="mt-4" onSubmit={finish}>
+              <label className="sr-only" htmlFor="setup-question">Your question</label>
+              <input id="setup-question" className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm" value={question}
+                onChange={(event) => setQuestion(event.target.value)} placeholder="What can I do with KALKI?" maxLength={1000} />
+              <div className="mt-6 flex flex-wrap items-center gap-4">
+                <button className={buttonClass} disabled={!ready || !question.trim()} type="submit">Ask KALKI</button>
+                <button className={linkClass} type="button" onClick={() => finish()}>Skip to app</button>
+                <button className={linkClass} type="button" onClick={() => { setVoice(IDLE_VOICE); setStep('command') }}>Back</button>
+              </div>
+            </form>
+          </>}
+        </section>
+      </div>
+    </main>
+  )
+}
