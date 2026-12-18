@@ -1,54 +1,57 @@
 # KALKI Technical Architecture
 
-**Updated:** 13 Dec 2026 (`v2.4.1`, branch `audit/optimize-and-harden`)
+**Updated:** 18 Dec 2026 (`v2.4.6` Live Release · `v2.5.0` Release Candidate on `main`)
 
-The diagram shows the target architecture after the planned hardening. The v2.4.1 baseline still awaits the dynamic sidecar port and nonce, outbound tool approval after taint, Piper by default, cloud cost metering, persistent auth replay protection, and staged releases. Track readiness in the [execution plan](../PLAN_90_DAY_EXECUTION.md).
+KALKI pairs a sandboxed **Electron 45 + React 19** Windows workstation (`desktop/`) with an embedded local **Python 3.13 + FastAPI** loopback service (`app/`) and a **Next.js 16** cloud, billing, sync, and telemetry portal at [`getkalki.xyz`](https://www.getkalki.xyz) (`web/`).
 
 ## 1. System Topology
 
 ```mermaid
 flowchart LR
-  subgraph PC["User's Windows PC"]
-    R["Renderer (React 19, sandboxed)<br/>Main, Notch, Pet overlays"] -- "contextBridge IPC<br/>(senderFrame validated)" --> M["Electron Main<br/>index.ts, sidecar.ts, updater.ts"]
-    M -- "HTTP 127.0.0.1:<port><br/>X-KALKI-Token + launch nonce" --> F["FastAPI Sidecar (api_app.py)<br/>Host/Origin/Token checks + /ws/events + /ws/voice"]
-    F -- "legacy_bridge (shrinking)" --> L["Legacy Handler (server.py)<br/>9.8k lines → modular extraction"]
-    F --> T["tool_policy.py / approvals.py<br/>taint + outbound READ gate"]
-    L --> W["Windows Integrations<br/>commands_*.py, power.py, media_mod.py, uiohook/koffi"]
-    L --> S["Local Storage<br/>SQLite FTS5 (db.py), DPAPI vault"]
-    L --> LT["Local Speech & AI<br/>Piper TTS (default), optional Ollama"]
+  subgraph PC["User's Windows 10/11 PC"]
+    R["Renderer (React 19, sandboxed)<br/>Main, Notch, Pet, Auth, PointerOverlay"] -- "contextBridge IPC<br/>(senderFrame validated)" --> M["Electron Main<br/>index.ts, accountLifecycle.ts, sidecar.ts, updater.ts"]
+    M -- "HTTP 127.0.0.1:<ephemeralPort><br/>X-KALKI-Token + launch nonce" --> F["FastAPI Sidecar (api_app.py)<br/>Host/Origin/Token checks + /ws/events + /ws/voice"]
+    F -- "legacy_bridge (1,777 lines remaining)" --> L["server.py + Modular Engines<br/>chat_engine, local_commands, lifecycle, tool_dispatch"]
+    F --> T["tool_policy.py / approvals.py / control_guard.py<br/>taint tracking, outbound gate & takeover pause"]
+    L --> W["Windows Native & Speech<br/>uia_map (COM UIA), ocr_native (WinRT), power, media_mod<br/>tts_service (Edge Neural HD, cloud_ai, Piper, SAPI)"]
+    L --> S["Local Storage<br/>SQLite FTS5 (db.py), DPAPI Vault"]
   end
 
   subgraph Cloud["getkalki.xyz (Next.js 16 on Vercel)"]
-    A["/api/desktop/ai/*<br/>chat, Whisper STT, Pro TTS"] --> Q["Neon Postgres<br/>quotas, cost ledger, threads, memories, auth replay"]
-    A --> P["AI Providers (single paid keys + caps)<br/>Groq (gpt-oss-20b/120b), Gemini Flash"]
+    A["/api/desktop/ai/*<br/>chat, Whisper STT, Free+Paid Hosted TTS, Vision, Live Token"] --> Q["Neon Postgres<br/>quotas, cost ledger, threads, memories, receipts, auth replay"]
+    A --> P["AI Providers (Standby Rotation + Cooldowns)<br/>Groq (gpt-oss-20b/120b, Orpheus TTS), Gemini Flash & 3.8 Live"]
     B["Razorpay Checkout + HMAC Webhook"] --> Q
+    E["Resend Transactional PDFs & Campaigns<br/>HMAC RFC 8058 Unsubscribe"] --> Q
     C["Clerk Auth"] --> A
   end
 
   M -- "Bearer desktop token" --> A
-  M -- "electron-updater (staged)" --> GH["Microsoft Store (primary) / GitHub Releases"]
+  M -- "electron-updater / Store" --> GH["Microsoft Store (2.4.6.0) / GitHub Releases"]
 ```
 
 ## 2. Layer Responsibilities & Security Invariants
 
 1. **Electron Shell (`desktop/`):**
-   - Renderers run with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP (`script-src 'self'`, `object-src 'none'`), and `@electron/fuses` enabled (`desktop/scripts/afterPack.mjs`).
-   - Main process validates `event.senderFrame` on IPC (`desktop/src/main/index.ts`) and proxies `/api/*` requests with `X-KALKI-Token`.
-   - `sidecar.ts` must bind a dynamic port + startup nonce (Phase 2 `P2-06`) instead of attaching blindly on `8888`.
+   - Renderers run with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP (`script-src 'self'`, `object-src 'none'`), and `@electron/fuses` enabled (`ASAR` integrity validation, `RunAsNode` disabled in `desktop/scripts/afterPack.mjs`).
+   - `desktop/src/main/index.ts` awaits `initAccount()` and cold-launch `kalki://` deep links before entering the app, gating `main`, `notch`, and `pet` behind `AuthWindow.tsx` whenever signed out.
+   - `sidecar.ts` binds an ephemeral loopback port + per-launch nonce and forwards `/api/*` requests with `X-KALKI-Token`.
+   - `guideOverlay.ts` + `PointerOverlay` render numbered badges (`1–48`) and coordinate highlights without stealing physical clicks (`suppressGuideTargetClick`, `ControlGuard` drift & takeover pause).
+
 2. **Python Local Sidecar (`app/`):**
-   - FastAPI (`api_app.py`) owns `/ws/events`, `/ws/voice`, `Host`/`Origin`/`X-KALKI-Token` verification, and modern `routes_*.py` routers.
-   - `tool_policy.py` enforces `READ` / `REVERSIBLE` / `CONSEQUENTIAL` risk tiers, tracks untrusted-content taint, and (Phase 1 `P1-05`) gates outbound `READ` requests after taint.
+   - FastAPI (`app/api_app.py`) owns `/ws/events`, `/ws/voice`, `Host`/`Origin`/`X-KALKI-Token` verification (cookie auth removed — `KSEC-01` resolved), and modular routers (`routes_*.py`).
+   - **Native Screen Intelligence & Live (`v2.5.0`):** `uia_map.py` (COM UIA), `ocr_native.py` (WinRT OCR), `quick_actions.py` (zero-LLM follow-ups), `control_guard.py`, and `live_session.py` (Gemini 3.8 Live ephemeral sessions).
+   - **Speech Pipeline (`app/tts_service.py`):** Defaults to **Edge Neural HD (`edge_tts`)** with frozen `certifi` CA bundle -> `cloud_ai.speak_bytes` (Groq Orpheus via `getkalki.xyz`) -> offline **Piper / Windows SAPI** (`SVSFIsXML = 8` fix).
+   - **Tool Policy (`app/tool_policy.py`):** Enforces `READ` / `REVERSIBLE` / `CONSEQUENTIAL` risk tiers, taint tracking, and approval gates on tainted outbound reads (`S3` fix).
+
 3. **Cloud Backend (`web/`):**
-   - Next.js 16 + Clerk auth + Neon Postgres + Razorpay HMAC-verified billing (`web/lib/billing/`).
-   - Model selection lives in `web/lib/cloudAi.ts` (moving to remote JSON config in `P1-02`), metered by tokens and daily micro-USD cost in `web/lib/quota.ts`.
+   - Next.js 16 + Clerk Auth + Neon Postgres (with persistent desktop auth replay protection) + Razorpay HMAC billing + 3-day Ultra trial + Founders Circle.
+   - Hosted AI routes (`/api/desktop/ai/chat`, `transcribe`, `tts`, `vision`, `live-token`) meter daily quotas and micro-USD budgets (`Free: 30/15/$0.05`, `Pro: 250/100/$0.15`, `Ultra: 800/350/$0.45`). Hosted English TTS (`web/lib/hostedSpeech.ts`) is enabled for all signed-in plans (`Free`, `Pro`, `Ultra`).
+   - Resend email engine (`web/lib/email*`) delivers transactional PDF receipts, billing lifecycle notices, 1-click RFC 8058 unsubscribe preferences, and admin/release campaigns.
 
-## 3. `app/server.py` Strangler Extraction Plan (Week 13+)
+## 3. `app/server.py` Final Extraction Plan (`v2.5.1+`)
 
-`app/server.py` is currently ~9,871 lines and routes unmatched FastAPI calls through `api_app.py`'s `legacy_bridge`. Follow these rules to shrink it safely:
+`app/server.py` has been reduced from `9,871` lines down to **`1,777` lines** via Wave 1 (`chat_engine.py`, `local_commands.py`, `lifecycle.py`, `memory_hooks.py`, `tts_service.py`, `pc_hardware.py`, `web_search_mod.py`, `media_apple.py`, `tool_dispatch.py`, `llm_providers.py`, `http_legacy.py`). To finish retiring `legacy_bridge` in `v2.5.1+`:
 
-1. **Freeze `server.py`:** Never add new HTTP endpoints or domain modules inside `server.py`. All new routes go into `app/routes_*.py` FastAPI routers.
-2. **Extract One Cohesive Slice per Release:**
-   - Slice 1 (Phase 1 `P1-08`): Remove `edge-tts` and extract speech synthesis routing into `app/speech_router.py` + `app/piper_speech.py`.
-   - Slice 2 (Week 13): Extract media & GSMTC endpoints into `app/routes_media.py`.
-   - Slice 3 (Week 13): Extract status/diagnostics into `app/routes_status.py`.
-3. **Retire `legacy_bridge`:** Once telemetry/tests confirm zero hits to legacy routes, drop `legacy_bridge` in `api_app.py` and keep `server.py` solely as a thin launcher.
+1. Keep `server.py` frozen — place all new routes in `app/routes_*.py` FastAPI routers.
+2. Extract remaining media/SMTC and status/diagnostics HTTP handlers into `app/routes_media.py` and `app/routes_status.py`.
+3. Retire `legacy_bridge` in `api_app.py` once regression tests confirm zero dependencies on legacy handlers.
