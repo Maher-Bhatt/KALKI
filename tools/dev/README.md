@@ -2,6 +2,12 @@
 
 Never test against the owner's real `%APPDATA%\KALKI` profile.
 
+- `python tools/dev/sidecar_smoke.py` launches the development sidecar in a temporary profile and
+  checks the ephemeral port, launch proof, token authentication and signed-out routing.
+  Pass `--sidecar <path-to-KALKI_Server.exe>` to check packaged builds. The Windows release workflow
+  uses this mode before uploading checksummed artifacts. Manually running that workflow prepares
+  installers and updater metadata as artifacts without creating a GitHub release draft.
+
 - `run_ui_review.py` — serves KALKI's Python API on port 10022 from a throwaway profile
   (`tools/dev/kalki_sandbox_data`, git-ignored). No speech, no background loops.
   `.venv\Scripts\python tools\dev\run_ui_review.py`
@@ -13,3 +19,13 @@ Never test against the owner's real `%APPDATA%\KALKI` profile.
 - `node tools/dev/snap.mjs <win> <out.png>` — full-resolution screenshot of one window.
 - `chat_smoke.mjs` — end-to-end check of chat sync on the real Neon DB through the local
   account site: `KALKI_TEST_EMAIL=<email> node tools/dev/chat_smoke.mjs`. Cleans up after itself.
+
+## Idle Windows benchmark
+
+Warm up the packaged app in a clean Windows profile. Close active work, finish any overlays'
+animations, and leave the desktop untouched. In Task Manager → Details, find the parent KALKI PID,
+then run `python tools/dev/measure_idle.py <pid> --profile fresh-defaults`. Repeat with the relevant
+overlays enabled using `--profile overlays-enabled`. Keep the same hardware, power settings and
+sample duration. The CPU figure uses one logical core as 100%. Working set is summed across
+processes, so shared pages can appear more than once. Record the app version and test conditions
+with the JSON output.

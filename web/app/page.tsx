@@ -32,7 +32,7 @@ export default function Home() {
     <main>
       <JsonLd data={faqJsonLd(FAQ)} />
       <section className="relative isolate overflow-hidden bg-[#091222] text-white">
-        <LiveShaderArt spec={cover.live} className="absolute inset-0 -z-20 size-full" />
+        <LiveShaderArt spec={cover.live} className="kl-home-art absolute inset-0 -z-20 size-full" />
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#050c19]/95 via-[#050c19]/70 to-[#050c19]/25" />
         <div className="mx-auto flex min-h-[560px] max-w-7xl flex-col justify-center px-6 py-20 sm:min-h-[650px] sm:px-10">
           <p className="font-mono text-xs uppercase tracking-[0.24em] text-amber-200">KALKI &nbsp; / &nbsp; Windows 10 + 11</p>
@@ -45,7 +45,7 @@ export default function Home() {
             {SITE.storeUrl && <SecondaryLink href="/download">Download options</SecondaryLink>}
           </div>
         </div>
-        <Link className="absolute right-5 bottom-4 rounded-full bg-black/60 px-4 py-2 font-mono text-xs hover:underline" href="/marketplace?item=monsoon-local">Monsoon Local &nbsp; ↗</Link>
+        <Link className="absolute right-5 bottom-4 rounded-full bg-black/60 px-4 py-2 font-mono text-xs hover:underline" href="/marketplace?item=monsoon-local" prefetch={false}>Monsoon Local &nbsp; ↗</Link>
       </section>
 
       <Band title="Offline commands and cloud AI">
@@ -91,16 +91,16 @@ export default function Home() {
             {[
               ["salt-lake", "Salt Lake"], ["jellyfish-radio", "Jellyfish Radio"], ["kite-festival", "Kite Festival"],
             ].map(([id, title]) => (
-              <Link key={id} href={"/marketplace?item=" + id} className="kl-market-card overflow-hidden hover:underline">
+              <Link key={id} href={"/marketplace?item=" + id} prefetch={false} className="kl-market-card overflow-hidden hover:underline">
                 <LiveShaderArt spec={packs.find(p => p.id === id)!.live} mini className="aspect-video w-full overflow-hidden rounded-xl" />
                 <div className="mt-3 flex justify-between text-lg font-medium">{title}<span aria-hidden>↗</span></div>
               </Link>
             ))}
           </div>
           <div className="mt-9 flex flex-wrap gap-6 font-medium underline underline-offset-4">
-            <Link href="/marketplace?kind=theme">Browse {packs.length} live themes</Link>
+            <Link href="/marketplace?kind=theme" prefetch={false}>Browse {packs.length} live themes</Link>
             <Link href="/themes">Get all 15 free palettes</Link>
-            <Link href="/marketplace?kind=pet">Choose a companion</Link>
+            <Link href="/marketplace?kind=pet" prefetch={false}>Choose a companion</Link>
           </div>
         </div>
       </section>

@@ -191,7 +191,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </Link>
               <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
                 {NAV.map((n) => (
-                  <Link key={n.href} href={n.href} className="kl-navlink rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:text-white">
+                  <Link key={n.href} href={n.href} prefetch={n.href === "/marketplace" ? false : undefined} className="kl-navlink rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:text-white">
                     <Suspense fallback={n.label}>
                       <ChromeNavLabel k={NAV_KEYS[n.href]} fallback={n.label} />
                     </Suspense>
@@ -231,7 +231,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   </summary>
                   <nav aria-label="Main (mobile)" className="absolute right-0 mt-2 flex w-56 origin-top-right flex-col rounded-2xl border border-white/[0.08] bg-[#13100e] p-2 shadow-2xl">
                     {([...NAV, { href: "/download", label: "Download" }] as const).map((n) => (
-                      <Link key={n.href} href={n.href} className="rounded-lg px-3 py-2.5 text-neutral-300 transition-colors hover:bg-white/[0.05] hover:text-white">
+                      <Link key={n.href} href={n.href} prefetch={n.href === "/marketplace" ? false : undefined} className="rounded-lg px-3 py-2.5 text-neutral-300 transition-colors hover:bg-white/[0.05] hover:text-white">
                         <Suspense fallback={n.label}>
                           <ChromeNavLabel k={NAV_KEYS[n.href]} fallback={n.label} />
                         </Suspense>
