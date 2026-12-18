@@ -392,3 +392,4 @@ body::after {
 }
 .kl-market-card:not(:hover):not(:focus-within) .kl-scene-mini * {animation:none}
 .kl-market-card {content-visibility:auto;contain-intrinsic-block-size:auto 360px}
+.kl-home-art :is(.kl-train, .kl-shower, .kl-motes) { animation: none; }

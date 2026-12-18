@@ -48,10 +48,10 @@ export function NotchDemo({ copy }: { copy?: NotchDemoCopy } = {}) {
   return (
     <div style={vars}>
       <div className="relative overflow-hidden rounded-[26px] border border-white/10 bg-[rgb(var(--t))] transition-colors duration-500">
-        {LOOKS.filter((l) => l.scene).map((l) => (
+        {look.scene && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={l.id} src={`/art/scenes/${l.scene}-still.svg`} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-opacity duration-500" style={{ opacity: look.id === l.id ? 0.9 : 0 }} />
-        ))}
+          <img src={`/art/scenes/${look.scene}-still.svg`} alt="" loading="lazy" className="absolute inset-0 size-full object-cover opacity-90" />
+        )}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgb(var(--t)/0.2),rgb(var(--t)/0.75))]" />
         <div className="relative flex justify-center px-3 pb-12 pt-4 sm:px-8">
           <div className="w-full max-w-[600px] rounded-[22px] border border-white/10 bg-[rgb(var(--t)/0.72)] p-3 shadow-[0_30px_70px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl transition-colors duration-500" aria-hidden="true">
