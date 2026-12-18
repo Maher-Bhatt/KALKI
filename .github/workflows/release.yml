@@ -2,7 +2,15 @@ name: Draft Windows release
 
 on:
   push:
+    branches: ['audit/optimize-and-harden']
     tags: ['v*.*.*']
+    paths:
+      - .github/workflows/release.yml
+      - tools/verify_updater_metadata.py
+      - tools/dev/sidecar_smoke.py
+      - microsoft_store/build_msix.ps1
+      - microsoft_store/scripts/package.ps1
+      - microsoft_store/scripts/validate.ps1
   workflow_dispatch:
 
 permissions:
@@ -44,10 +52,10 @@ jobs:
           python tests/version_check.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content -LiteralPath desktop/package.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_EVENT_NAME -eq "push" -and $env:GITHUB_REF_NAME -cne "v$version") { throw "The release tag must match desktop/package.json (v$version)." }
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -cne "v$version") { throw "The release tag must match desktop/package.json (v$version)." }
       - name: Build the Python sidecar
         run: |
-          python -m pip install -r app/requirements.txt -c app/requirements.lock.txt pyinstaller==6.22.3
+          python -m pip install -r app/requirements.txt -c app/requirements.lock.txt pyinstaller==6.22.3 PyYAML
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/build_sidecar.py
       - run: npm --prefix desktop ci
@@ -89,6 +97,7 @@ jobs:
               Add-Content -LiteralPath $copied -Value "`nstagingPercentage: $staging"
             }
           }
+          python tools/verify_updater_metadata.py release-assets --version $version --channel $channel --staging-percentage $staging
       - name: Generate CycloneDX SBOMs
         run: |
           python -m pip install cyclonedx-bom==9.0.2
@@ -117,7 +126,7 @@ jobs:
   draft:
     name: Create GitHub release draft
     needs: package
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
