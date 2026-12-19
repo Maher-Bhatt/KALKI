@@ -6,11 +6,11 @@ the real KALKI in a throwaway profile with example data (the name "Aarav", sampl
 calendar and weather), so your own data is never touched or shown.
 
 ## Requirements
-- Python 3.11+ with: `playwright`, `Pillow`, `edge-tts`, `imageio-ffmpeg`
+- Python 3.11+ with: `playwright`, `Pillow`, `imageio-ffmpeg`
 - Microsoft Edge (Playwright drives it with `channel="msedge"`, so no browser download is needed)
 
 ```bash
-pip install playwright Pillow edge-tts imageio-ffmpeg
+pip install playwright Pillow imageio-ffmpeg
 ```
 
 ## Steps (from the repo root)
@@ -26,9 +26,9 @@ pip install playwright Pillow edge-tts imageio-ffmpeg
    ```bash
    python tools/marketing/make_assets.py
    ```
-4. Render the videos (`h` = 1920×1080, `v` = 1080×1920) with the voiceover:
+4. Record the scene lines from `make_video.py` as `intro.wav`, `voice.wav`, `today.wav`, `ask.wav`, `setup.wav`, `security.wav`, and `outro.wav`. Render the videos with those recordings (`h` = 1920×1080, `v` = 1080×1920):
    ```bash
-   python tools/marketing/make_video.py h v
+   python tools/marketing/make_video.py --voice-dir path/to/narration h v
    ```
 5. Render the 16-second beat-synced Reel (needs only the dark screenshots, including `09_savage_roast`):
    ```bash
@@ -41,7 +41,8 @@ To recapture only some screens, set `KALKI_SCENES`, for example
 `KALKI_SCENES=09_savage_roast python tools/marketing/capture.py dark`. Restart the demo studio
 first if you captured chats before, so earlier conversations don't show up on other screens.
 
-`edge-tts` needs an internet connection for the voiceover. Everything else runs offline.
+Video narration uses local audio. The phonk renderer can take an optional local vocal recording
+through `KALKI_REEL_VOCAL`.
 
 ## Where things go
 | Output | Folder |
