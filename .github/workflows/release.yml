@@ -12,7 +12,9 @@ on:
       - tools/dev/sidecar_smoke.py
       - microsoft_store/build_msix.ps1
       - microsoft_store/scripts/package.ps1
+      - microsoft_store/scripts/sign_for_sandbox.ps1
       - microsoft_store/scripts/validate.ps1
+      - microsoft_store/test_kalki_sandbox.wsb
   workflow_dispatch:
 
 permissions:
@@ -68,6 +70,33 @@ jobs:
           python tools/dev/sidecar_smoke.py --sidecar "desktop/dist/$version/win-unpacked/resources/sidecar/KALKI_Server.exe"
       - name: Assemble and validate unsigned MSIX
         run: ./microsoft_store/build_msix.ps1 -SkipBuild
+      - name: Verify Sandbox test signing
+        if: github.ref_type == 'branch'
+        run: |
+          $source = 'microsoft_store/output/KALKI.msix'
+          $before = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          $config = ./microsoft_store/scripts/sign_for_sandbox.ps1 -MsixPath $source
+          $folder = Split-Path -Parent $config
+          $copy = Join-Path $folder 'KALKI.msix'
+          $certificateFile = Join-Path $folder 'KalkiTestCert.cer'
+          $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificateFile)
+          [xml] $sandbox = Get-Content -LiteralPath $config -Raw
+          $mapping = $sandbox.Configuration.MappedFolders.MappedFolder
+          if ($mapping.HostFolder -ne $folder -or $mapping.ReadOnly -ne 'true') {
+            throw 'The generated Sandbox folder must map the test package read-only.'
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $copy
+          if ($signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint -or
+              $signature.Status -in @('NotSigned', 'HashMismatch')) {
+            throw 'The Sandbox MSIX did not retain a signature from the exported test certificate.'
+          }
+          if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $before) {
+            throw 'Test signing changed the unsigned release input.'
+          }
+          if (Test-Path -LiteralPath "Cert:\CurrentUser\My\$($certificate.Thumbprint)") {
+            throw 'The temporary test certificate was left in the runner certificate store.'
+          }
+          Remove-Item -LiteralPath $folder -Recurse -Force
       - name: Stage installers and updater metadata
         run: |
           $version = (Get-Content -LiteralPath desktop/package.json -Raw | ConvertFrom-Json).version
