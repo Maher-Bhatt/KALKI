@@ -19,6 +19,8 @@ Never test against the owner's real `%APPDATA%\KALKI` profile.
 - `node tools/dev/snap.mjs <win> <out.png>` — full-resolution screenshot of one window.
 - `chat_smoke.mjs` — end-to-end check of chat sync on the real Neon DB through the local
   account site: `KALKI_TEST_EMAIL=<email> node tools/dev/chat_smoke.mjs`. Cleans up after itself.
+- `python tools/dev/check_public_web.py` checks public routes, canonical sitemap coverage, and
+  signed-out admin responses. Use `--base-url` for a staging deployment.
 
 ## Idle Windows benchmark
 
