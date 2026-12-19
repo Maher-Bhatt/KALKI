@@ -41,7 +41,7 @@ try {
         -KeyUsage DigitalSignature -FriendlyName 'KALKI Sandbox Test Cert' `
         -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy NonExportable `
         -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-    & $SignToolPath sign /fd SHA256 /s My /sha1 $cert.Thumbprint $testPackage
+    & $SignToolPath sign /fd SHA256 /s My /sha1 $cert.Thumbprint $testPackage | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "SignTool exited with code $LASTEXITCODE."
     }
