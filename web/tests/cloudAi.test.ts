@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, test } from "node:test";
-import { cloudAiConfigured, cloudTranscribe, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
+import { cloudAiConfigured, cloudSpeak, cloudTranscribe, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
 import { getModelConfig } from "../lib/modelConfig.ts";
 import { hostedSpeechRestriction } from "../lib/hostedSpeech.ts";
 import { speechCostMicroUsd, tokenCostMicroUsd, transcriptionCostMicroUsd, wavDurationSeconds } from "../lib/cloudCost.ts";
@@ -202,7 +202,7 @@ test("cloud chat records the billed input and output split from the upstream str
   assert.equal(tokenCostMicroUsd("gemini", "gemini-3.5-flash-lite", 100, 80), 74);
 });
 
-test("voice costs use validated PCM duration and received text length", () => {
+function oneSecondWav() {
   const pcm = Buffer.alloc(44 + 2 * 16_000);
   pcm.write("RIFF", 0);
   pcm.writeUInt32LE(pcm.length - 8, 4);
@@ -216,11 +216,54 @@ test("voice costs use validated PCM duration and received text length", () => {
   pcm.writeUInt16LE(16, 34);
   pcm.write("data", 36);
   pcm.writeUInt32LE(32_000, 40);
+  return pcm;
+}
+
+test("voice costs use validated PCM duration and received text length", () => {
+  const pcm = oneSecondWav();
   assert.equal(wavDurationSeconds(pcm), 1);
   assert.equal(transcriptionCostMicroUsd("whisper-large-v3-turbo", 1), 112);
   assert.equal(speechCostMicroUsd("Hello"), 110);
   pcm.writeUInt32LE(1, 28);
   assert.equal(wavDurationSeconds(pcm), null);
+});
+
+test("Orpheus splits even unbroken input and joins every audio segment", async (t) => {
+  process.env.GROQ_API_KEY = "test-orpheus-chunks";
+  const received: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    received.push(JSON.parse(String(init.body)).input);
+    return new Response(new Uint8Array(oneSecondWav()));
+  });
+  const input = "x".repeat(451);
+  const result = await cloudSpeak(input);
+  assert.deepEqual(received.map((segment) => segment.length), [200, 200, 51]);
+  assert.equal(received.join(""), input);
+  assert.equal(result.costMicroUsd, speechCostMicroUsd(input));
+  assert.ok(result.wav);
+  assert.equal(wavDurationSeconds(new Uint8Array(result.wav)), 3);
+});
+
+test("Orpheus retains estimated cost when a later segment fails", async (t) => {
+  process.env.GROQ_API_KEY = "test-orpheus-early-failure";
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => ++requests === 1
+    ? new Response(new Uint8Array(oneSecondWav()))
+    : new Response(null, { status: 429 }));
+  assert.deepEqual(await cloudSpeak("x".repeat(451)), { wav: null, costMicroUsd: 4_400 });
+  assert.equal(requests, 2);
+});
+
+test("Orpheus refuses to join incompatible PCM segments while recording their cost", async (t) => {
+  process.env.GROQ_API_KEY = "test-orpheus-format";
+  const first = oneSecondWav();
+  const second = oneSecondWav();
+  second.writeUInt32LE(8_000, 24);
+  second.writeUInt32LE(16_000, 28);
+  const chunks = [first, second];
+  t.mock.method(globalThis, "fetch", async () => new Response(new Uint8Array(chunks.shift()!)));
+  assert.deepEqual(await cloudSpeak("x".repeat(230)), { wav: null, costMicroUsd: 5_060 });
+  assert.equal(chunks.length, 0);
 });
 
 test("manifest refresh is shared and serves the last valid manifest while the host is slow or invalid", async (t) => {
