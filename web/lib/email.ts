@@ -139,13 +139,13 @@ export async function sendEmailBatch(
 }
 
 /** The account's primary email and first name, from Clerk. */
-export async function recipientOf(userId: string): Promise<{ email: string; name: string } | null> {
+export async function recipientOf(userId: string): Promise<{ email: string; name: string; billingName: string } | null> {
   try {
     const { clerkClient } = await import("@clerk/nextjs/server");
     const client = await clerkClient();
     const u = await client.users.getUser(userId);
     const email = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress || u.emailAddresses[0]?.emailAddress;
-    return email ? { email, name: u.firstName || "" } : null;
+    return email ? { email, name: u.firstName || "", billingName: [u.firstName, u.lastName].filter(Boolean).join(" ") } : null;
   } catch {
     return null;
   }

@@ -1,146 +1,86 @@
-import { longDate, money } from "@/lib/account";
-import type { PaymentRow } from "@/lib/billing/razorpay";
-import { LEGAL } from "@/lib/legal";
+import { money } from "@/lib/account";
+import { NO_GST_CHARGED, pdfDate, RECEIPT_UNAVAILABLE, type ReceiptDoc } from "@/lib/billing/receipt";
 import { Logo } from "./Logo";
-import { PIXEL_STEP, PIXEL_STEP_SM, PIXEL_SURFACE_STYLE, pixelFont } from "./pixelBilling";
 
-function planTag(planName: string): string {
-  const up = planName.toUpperCase();
-  if (up.includes("ULTRA")) return "ULTRA";
-  if (up.includes("PRO")) return "PRO";
-  if (up.includes("THEME")) return "THEME";
-  if (up.includes("PET")) return "PET";
-  if (up.includes("OUTFIT")) return "OUTFIT";
-  if (up.includes("BUNDLE")) return "BUNDLE";
-  return "";
+export function ReceiptUnavailable() {
+  return <p role="status" className="rounded-xl border border-white/10 px-5 py-4 text-sm text-ink">{RECEIPT_UNAVAILABLE}</p>;
 }
 
-/**
- * The payment receipt as a page, shared by the customer's account pages and the admin console.
- * Styled to match PixelPlanCard and the downloadable pixel PDF (lib/billing/receipt.ts).
- * Deliberately not a GST tax invoice: KALKI has no GSTIN on file, so no tax lines are shown.
- */
-export function ReceiptDocument({ row, planName, billedTo, number }: { row: PaymentRow; planName: string; billedTo: string; number: string }) {
-  const tag = planTag(planName);
+export function ReceiptDocument({ doc }: { doc: ReceiptDoc }) {
+  const amount = money(doc.amount, doc.currency);
+  const coverage = doc.periodStart && doc.periodEnd
+    ? `${doc.cadence} · ${pdfDate(doc.periodStart)} to ${pdfDate(doc.periodEnd)}`
+    : doc.cadence === "One-time purchase" ? "One-time purchase · Lifetime unlock" : doc.cadence;
+
   return (
-    <article className="relative">
-      <div aria-hidden="true" className="absolute -inset-[2px] bg-[#f97316] opacity-90 print:hidden" style={{ clipPath: PIXEL_STEP }} />
-      <div
-        className="relative overflow-hidden bg-[#09090b] px-6 py-7 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)] sm:px-8 print:!bg-white print:!bg-none print:px-0 print:text-black print:shadow-none"
-        style={PIXEL_SURFACE_STYLE}
+    <article className="overflow-hidden rounded-2xl border border-white/10 bg-coal text-ink print:overflow-visible print:rounded-none print:border-0 print:bg-white print:text-black">
+      <header
+        className="grid gap-12 rounded-t-2xl border-b border-sun/25 bg-cover bg-center px-5 py-6 sm:px-8 print:gap-6 print:border-black/20 print:bg-[none]!"
+        style={{ backgroundImage: "url('/art/receipt-afterglow.jpg')" }}
       >
-        <div aria-hidden="true" className="kl-pixel-glow pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-[#f97316]/20 blur-3xl print:hidden" />
-
-        <header className="relative flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#f97316] pb-6 print:border-black/25">
-          <div className="flex items-center gap-4">
-            <Logo className="size-12 [image-rendering:pixelated]" />
-            <div>
-              <div className="flex items-center gap-2.5">
-                <p className={`${pixelFont.className} text-2xl font-bold leading-none tracking-[0.06em] text-white print:text-black`}>KALKI</p>
-                {tag && (
-                  <span className={`${pixelFont.className} bg-[#f97316] px-2 py-0.5 text-[11px] font-bold text-[#09090b]`} style={{ clipPath: PIXEL_STEP_SM }}>
-                    {tag}
-                  </span>
-                )}
-              </div>
-              <p className="mt-1.5 text-xs text-neutral-400 print:text-black/60">AI desktop companion for Windows</p>
-            </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-xl font-semibold text-sun-soft print:text-black">
+            <Logo className="size-[30px]" /><span className="font-mono tracking-wider">KALKI</span>
           </div>
-
-          <div className="text-right">
-            <h1 className={`${pixelFont.className} text-2xl font-bold leading-none tracking-[0.08em] text-[#fb923c] print:text-black`}>RECEIPT</h1>
-            <p className="mt-1.5 font-mono text-xs text-neutral-300 print:text-black/70">No. {number}</p>
-            <span
-              className={`${pixelFont.className} mt-2 inline-block bg-emerald-400 px-3 py-1 text-[10.5px] font-bold tracking-[0.12em] text-[#052e1c]`}
-              style={{ clipPath: PIXEL_STEP_SM }}
-            >
-              PAID
-            </span>
-          </div>
-        </header>
-
-        <div className="relative mt-6 grid gap-3 text-sm sm:grid-cols-2">
-          <div className="bg-white/[0.035] px-4 py-3.5 ring-1 ring-inset ring-white/[0.08] print:bg-black/[0.03] print:ring-black/15" style={{ clipPath: PIXEL_STEP_SM }}>
-            <p className={`${pixelFont.className} text-[10px] tracking-[0.14em] text-[#fb923c] print:text-black/60`}>FROM</p>
-            <p className="mt-2 font-semibold text-white print:text-black">{LEGAL.operator}</p>
-            <p className="text-neutral-400 print:text-black/70">{LEGAL.address}</p>
-            <p className="text-neutral-400 print:text-black/70">{LEGAL.email}</p>
-          </div>
-          <div className="bg-white/[0.035] px-4 py-3.5 ring-1 ring-inset ring-white/[0.08] print:bg-black/[0.03] print:ring-black/15" style={{ clipPath: PIXEL_STEP_SM }}>
-            <p className={`${pixelFont.className} text-[10px] tracking-[0.14em] text-[#fb923c] print:text-black/60`}>BILLED TO</p>
-            <p className="mt-2 break-words font-semibold text-white print:text-black">{billedTo}</p>
-          </div>
+          <span className="rounded-full border border-sage/60 bg-night px-3 py-1 text-xs font-semibold text-sage print:border-black/40 print:bg-white print:text-black">PAID</span>
         </div>
-
-        <dl className="relative mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-          <Item label="Receipt no." value={number} mono />
-          <Item label="Date paid" value={row.paidAt ? longDate(row.paidAt) : "—"} />
-          <Item label="Payment ref." value={row.paymentId || "—"} mono />
-          <Item label="Paid via" value="Razorpay" />
-        </dl>
-
-        <div aria-hidden="true" className="relative mt-6 grid grid-cols-24 gap-[3px] print:hidden">
-          {Array.from({ length: 24 }, (_, i) => (
-            <span key={i} className={`h-1.5 ${i >= 21 ? "bg-[#fdba74]" : i >= 16 ? "bg-[#fb923c]" : "bg-[#f97316]"}`} />
-          ))}
+        <div>
+          <h1 className="text-4xl font-bold tracking-tight">Payment receipt</h1>
+          <p className="mt-2 font-mono text-sm text-sun-soft print:text-black">{doc.number}</p>
         </div>
+      </header>
 
-        <div className="relative mt-6">
-          <div
-            className="border border-[#f97316]/60 bg-[#f97316]/[0.11] px-4 py-2.5 print:border-black/25 print:bg-black/[0.05]"
-            style={{ clipPath: PIXEL_STEP_SM }}
-          >
-            <div className={`${pixelFont.className} grid grid-cols-12 gap-2 text-[10px] tracking-[0.12em] text-[#fdba74] print:text-black/70`}>
-              <span className="col-span-5">DESCRIPTION</span>
-              <span className="col-span-4">SERVICE PERIOD</span>
-              <span className="col-span-3 text-right">AMOUNT</span>
-            </div>
+      <div className="space-y-7 px-5 py-6 sm:px-8 print:space-y-5">
+        <section className="grid gap-4 sm:grid-cols-3 print:grid-cols-3" aria-label="Seller, buyer and dates">
+          <div className="min-w-0 break-words">
+            <h2 className="mb-1 text-sm text-ink/75 print:text-black/70">Sold by</h2>
+            <p className="text-sm font-semibold">{doc.seller.name}</p>
+            <p className="whitespace-pre-line text-sm text-ink/75 print:text-black/70">{doc.seller.address}</p>
           </div>
-          <div
-            className="mt-2 grid grid-cols-12 items-center gap-2 bg-white/[0.035] px-4 py-4 text-sm ring-1 ring-inset ring-white/[0.08] print:bg-white print:ring-black/15"
-            style={{ clipPath: PIXEL_STEP_SM }}
-          >
-            <div className="col-span-5 font-medium text-white print:text-black">{planName}</div>
-            <div className="col-span-4 text-xs text-neutral-400 print:text-black/70">
-              {row.periodStart && row.periodEnd
-                ? `${longDate(row.periodStart)} – ${longDate(row.periodEnd)}`
-                : "One-time unlock (Lifetime)"}
-            </div>
-            <div className="col-span-3 text-right font-semibold tabular-nums text-white print:text-black">{money(row.amount, row.currency)}</div>
+          <div className="min-w-0 break-words">
+            <h2 className="mb-1 text-sm text-ink/75 print:text-black/70">Billed to</h2>
+            <p className="text-sm font-semibold">{doc.billedName}</p>
           </div>
-        </div>
+          <dl className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1 text-sm sm:justify-self-end print:justify-self-end">
+            <dt className="text-ink/75 print:text-black/70">Issued</dt><dd>{pdfDate(doc.issuedAt)}</dd>
+            <dt className="text-ink/75 print:text-black/70">Paid</dt><dd>{pdfDate(doc.paidAt)}</dd>
+          </dl>
+        </section>
 
-        <div className="relative mt-6 ml-auto max-w-sm space-y-2.5 text-sm">
-          <div className="flex justify-between px-1 text-neutral-400 print:text-black/70">
-            <span>Subtotal</span>
-            <span className="tabular-nums text-neutral-200 print:text-black">{money(row.amount, row.currency)}</span>
+        <section aria-label="Price breakdown">
+          <table className="w-full text-sm">
+            <thead className="bg-ash text-sun-soft print:bg-white print:text-black">
+              <tr><th scope="col" className="px-2 py-2 text-left">Description</th><th scope="col" className="px-2 py-2 text-right">Amount</th></tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-white/10 print:border-black/20">
+                <th scope="row" className="break-words px-2 py-3 text-left font-semibold">
+                  {doc.planName}<span className="block font-normal text-ink/75 print:text-black/70">{coverage}</span>
+                </th>
+                <td className="whitespace-nowrap px-2 py-3 text-right align-top tabular-nums">{amount}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-sun/25 bg-sun/10 px-4 py-3 print:border-black/20 print:bg-white">
+            <strong className="text-sm">Total paid</strong>
+            <span className="text-2xl font-bold tabular-nums text-sun-soft print:text-black">{amount}</span>
           </div>
-          <div
-            className="flex items-center justify-between border border-[#f97316] border-l-4 bg-[#f97316]/[0.14] px-4 py-3.5 print:border-black/30 print:bg-black/[0.04]"
-            style={{ clipPath: PIXEL_STEP_SM }}
-          >
-            <span className={`${pixelFont.className} text-xs tracking-[0.12em] text-[#fdba74] print:text-black`}>TOTAL PAID</span>
-            <span className={`${pixelFont.className} text-xl font-bold tabular-nums text-[#fdba74] print:text-black`}>{money(row.amount, row.currency)}</span>
-          </div>
-        </div>
+        </section>
 
-        <div className="relative mt-8 border-t border-white/[0.08] pt-5 print:border-black/15">
-          <p className={`${pixelFont.className} text-xs tracking-[0.08em] text-white print:text-black`}>THANK YOU FOR SUPPORTING KALKI</p>
-          <p className="mt-2 text-xs leading-relaxed text-neutral-400 print:text-black/60">
-            This is a receipt for a subscription payment made through Razorpay. It is not a GST tax invoice: no tax has been charged or shown.
-            Questions about this payment: {LEGAL.email}.
-          </p>
-        </div>
+        <section aria-label="Payment details">
+          <h2 className="mb-2 text-sm font-semibold">Payment details</h2>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-ink/75 print:text-black/70">Paid via</dt><dd>Razorpay</dd>
+            <dt className="text-ink/75 print:text-black/70">Payment ID</dt><dd className="break-all font-mono">{doc.paymentId || "-"}</dd>
+            <dt className="text-ink/75 print:text-black/70">Order / invoice ref.</dt><dd className="break-all font-mono">{doc.invoiceId}</dd>
+          </dl>
+        </section>
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3 text-sm text-ink/75 print:border-black/20 print:text-black/70">
+          <p>{NO_GST_CHARGED}</p>
+          <a className="break-all text-sun underline underline-offset-2 print:text-black" href={`mailto:${doc.seller.email}`}>{doc.seller.email}</a>
+        </footer>
       </div>
     </article>
-  );
-}
-
-function Item({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className="bg-white/[0.035] px-3.5 py-3 ring-1 ring-inset ring-white/[0.06] print:bg-black/[0.03] print:ring-black/15" style={{ clipPath: PIXEL_STEP_SM }}>
-      <dt className={`${pixelFont.className} text-[9.5px] tracking-[0.12em] text-neutral-500 print:text-black/60`}>{label.toUpperCase()}</dt>
-      <dd className={`mt-1 truncate font-medium text-neutral-100 print:text-black ${mono ? "font-mono text-[12px]" : ""}`} title={value}>{value}</dd>
-    </div>
   );
 }

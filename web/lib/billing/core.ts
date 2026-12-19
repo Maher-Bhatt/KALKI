@@ -93,7 +93,7 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
     features: [
       "250 AI messages and 100 voice turns a day",
       "600,000 AI tokens a day for long chats and research",
-      "Vision and Live Copilot",
+      "Screen understanding (Vision)",
       "Up to 3 pets: Bolt, Cat and Dog",
       "15 palettes and 5 live scenes, including Pookie Pink and Midnight Rain",
       "Everything in Free",

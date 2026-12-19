@@ -402,7 +402,7 @@ function Collection({ backdrop, previews, locale, nav, t, ready, signedIn }: Pro
       </div>
     </div>
     {notice && <p className="mk-status" role="status">{notice.text}</p>}
-    {!data && <div className="mk-status" role="status">{unavailable ? t.unavailable : t.loading}
+    {initialized && !data && <div className="mk-status" role="status">{unavailable ? t.unavailable : t.loading}
       {unavailable && <button onClick={() => ready ? void loadCatalog() : window.location.reload()}>{t.retry}</button>}</div>}
     {(data || !library) && !visible.length && <div className="mk-empty">
       <p>{library && !owned ? t.noItems : t.empty}</p>

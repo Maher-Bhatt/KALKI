@@ -168,10 +168,10 @@ export function FeatureProofDemo() {
     <div className="kl-panel rounded-3xl p-5 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
         <div>
-          <p className="font-mono text-[10.5px] uppercase tracking-[0.2em] text-sun">Interactive 2.4.1 preview</p>
-          <p className="mt-1 text-sm text-neutral-400">Try what shipped in 2.4.1 right in your browser.</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.2em] text-sun">Interactive feature preview</p>
+          <p className="mt-1 text-sm text-neutral-400">Try Shield link check, music routing and receipts right in your browser.</p>
         </div>
-        <div role="tablist" aria-label="2.4.1 feature previews" className="flex flex-wrap gap-1.5 rounded-full border border-white/[0.08] bg-black/40 p-1">
+        <div role="tablist" aria-label="KALKI feature previews" className="flex flex-wrap gap-1.5 rounded-full border border-white/[0.08] bg-black/40 p-1">
           {([
             ["shield", "Shield LinkGuard"],
             ["music", "Music by app"],

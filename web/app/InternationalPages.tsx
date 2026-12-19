@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { DEFAULT_LIMITS, PRICES } from "@/lib/billing/core";
 import { type ChromeLocale, type LocaleCode, LOCALIZED_PAGES, CHROME_COPY } from "@/lib/i18n-landing";
 import { install } from "@/lib/i18n/install";
 import { studio } from "@/lib/i18n/studio";
-import { PETS, SCENES, SITE } from "@/lib/site";
+import { PETS, PLAN_LOOKS, SCENES, SITE } from "@/lib/site";
 import { homePath, sitePath } from "@/lib/studioRoutes";
 import { breadcrumbJsonLd, faqJsonLd, sectionAlternates } from "@/lib/seo";
 import { Band, Faq, Hero, PrimaryLink, SecondaryLink } from "./SiteUI";
 import { FunnelView } from "./FunnelBeacon";
 import { RelicArt } from "./PixelJourney";
 import { PetImg, VoiceDemo, SceneImg } from "./SiteArt";
+import { ComparisonSection, PricingPerksStrip } from "./TrustSections";
 import { UpgradeClient } from "./upgrade/UpgradeClient";
 import { sections } from "@/lib/i18n/sections";
 import { PixelType } from "./PixelType";
@@ -98,20 +100,69 @@ export function Download({ locale }: { locale: ChromeLocale }) {
       <ol className="steps">{copy.steps.map((text, i) => <li key={text}><span><PixelType text={String(i+1).padStart(2,"0")}/></span>{text}</li>)}</ol>
       <div className="dk-actions">
         <Link className="dk-try" href={sitePath(locale,"/faq")}>{studio[locale].faq} →</Link>
+        <Link className="dk-try" href={sitePath(locale,"/pricing")}>{nav.pricing} →</Link>
+        <Link className="dk-try" href={sitePath(locale,"/features")}>{nav.features} →</Link>
         <Link className="dk-try" href="/docs">{nav.docs} →</Link>
         <Link className="dk-try" href={sitePath(locale,"/marketplace")}>{nav.marketplace} →</Link>
       </div>
     </Band>
     {info ? <Band title={info.requirements}>
       <div className="steps"><p>{info.disk}</p><p>{info.network}</p><p>{info.updates}</p></div>
+      <div className="dk-width mt-8"><PricingPerksStrip locale={locale} /></div>
     </Band> : <Band eyebrow="Before you install" title="What you’ll need">
       <div className="steps">
-        <p>Allow about 1 GB of free space on a 64-bit Windows 10 or 11 PC. Voice commands need a microphone.</p>
-        <p>Open apps and adjust the volume offline. Sign-in, marketplace purchases and cloud AI need an internet connection.</p>
-        <p>The GitHub releases page lists the standalone installer and release notes. If Smart App Control blocks installation, use the Microsoft Store.</p>
+        <p>Allow about 1 GB of free space on a 64-bit Windows 10 (22H2+) or Windows 11 PC. Voice commands use any microphone.</p>
+        <p>Open apps, control music, and adjust volume or brightness offline. Sign-in, hosted English voice, marketplace purchases, and optional cloud AI use an internet connection.</p>
+        <p>Recommended: install from Microsoft Store (listing live, signed MSIX with Store updates). Direct GitHub v2.4.6 installers (.exe / .msi) are published with SHA256SUMS.txt and are currently unsigned.</p>
       </div>
+      <div className="mt-8"><PricingPerksStrip locale="en" /></div>
     </Band>}
   </main>;
+}
+
+function LocalizedPricingFallback({ locale }: { locale: LocaleCode }) {
+  const c = LOCALIZED_PAGES[locale];
+  const t = studio[locale];
+  const info = sections[locale];
+  const currency = locale === "hi" ? "INR" : "USD";
+  const format = (amount: number) => new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount);
+  const names = { free: "Free", pro: "Pro", ultra: "Ultra" } as const;
+  return (
+    <section className="local-plans">
+      <div className="plan-notes"><p>{info.trial}</p><p>{info.founder}</p></div>
+      <div className="plan-grid">
+        {(["free", "pro", "ultra"] as const).map((plan) => {
+          const price = plan === "free" ? 0 : PRICES[currency][plan].monthly;
+          return (
+            <section className="kl-card" key={plan}>
+              <h2>{names[plan]}</h2>
+              <strong>{format(price)}</strong>
+              <p>{plan === "free" ? c.pricingCardCopy.forever : info.monthly}</p>
+              <ul>{c.pricingCardCopy.planLines[plan].map((line) => <li key={line}>{line}</li>)}</ul>
+              {plan === "free"
+                ? <Link href={sitePath(locale, "/download")} className="outline-link">{t.get}</Link>
+                : <Link href="/account/billing" className="outline-link">{t.billing} →</Link>}
+            </section>
+          );
+        })}
+      </div>
+      <p className="plan-terms">{info.terms}</p>
+      <div className="limit-scroll">
+        <table>
+          <caption>{info.daily}</caption>
+          <thead><tr><th scope="col">{info.daily}</th>{(["free", "pro", "ultra"] as const).map((p) => <th key={p} scope="col">{names[p]}</th>)}</tr></thead>
+          <tbody>
+            {(["messages", "voice", "tokens"] as const).map((k) => (
+              <tr key={k}>
+                <th scope="row">{info[k]}</th>
+                {(["free", "pro", "ultra"] as const).map((p) => <td key={p}>{DEFAULT_LIMITS[p][k].toLocaleString(locale)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
 }
 
 export function InternationalPage({locale, section}: {locale: LocaleCode; section: Exclude<Section,"download">}) {
@@ -169,15 +220,26 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
     {section === "pricing" && <>
       <FunnelView event="pricing_view"/>
       <Hero world="summit" center locale={locale} eyebrow={nav.pricing} title={c.pricingTitleStart+" "+c.pricingTitleAccent+" "+c.pricingTitleEnd} intro={c.pricingIntro}/>
-      <div className="dk-width pb-20">
-        <Suspense fallback={<p role="status">{t.loading}</p>}>
+      <div className="dk-width pb-12">
+        <Suspense fallback={<LocalizedPricingFallback locale={locale} />}>
           <UpgradeClient extras={false} defaultPeriod="monthly" translated={{
             locale, words:info, studio:t, prices:c.pricingCardCopy, signIn:nav.signIn
           }}/>
         </Suspense>
+        <div className="mt-8 grid gap-4 sm:grid-cols-3">
+          {(["free", "pro", "ultra"] as const).map((p) => (
+            <div key={p} className="kl-card rounded-2xl p-5 text-sm">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-sun-soft">{c.planLabels[p]}</p>
+              <p className="mt-2 font-medium text-white">{DEFAULT_LIMITS[p].messages} {info.messages} · {DEFAULT_LIMITS[p].voice} {info.voice}</p>
+              <p className="mt-1 text-neutral-300">{PLAN_LOOKS[p].pets} {t.pets} · {PLAN_LOOKS[p].scenes} {t.themes} · {PLAN_LOOKS[p].palettes} {t.palette}</p>
+            </div>
+          ))}
+        </div>
         <div className="dk-actions"><PrimaryLink href={sitePath(locale,"/download")}>{t.get}</PrimaryLink>
           <SecondaryLink href={sitePath(locale,"/faq")}>{t.faq}</SecondaryLink></div>
       </div>
+      <ComparisonSection locale={locale} />
+      <Band title={t.faq}><Faq items={help} /></Band>
     </>}
     {section === "faq" && <>
       <JsonLd data={faqJsonLd(faq)}/>

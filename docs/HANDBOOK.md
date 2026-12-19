@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **19 Dec 2026 - Website payment receipts:** The existing account and admin views use Afterglow artwork and aligned, print-safe margins. Downloads and transactional mail use the same ledger issue date and serial; new issues use an April-March series and require a configured seller address and buyer name. The browser print view supports names outside the downloadable PDF's built-in font.
+
 - **18 Dec 2026 · Docs & Next-Version Alignment (`v2.4.6` Released · `v2.5.0` Release Candidate on `main`):**
   - Synchronized `README.md`, `CHANGES.md`, `INSTALLATION_GUIDE.md`, `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, `ROADMAP.md`, `MASTER_ROADMAP.md`, `ARCHITECTURE.md`, `FEATURE_MATRIX.md`, `desktop/README.md`, and `web/` (`/docs`, `/changelog`, `llms.txt`) to reflect shipped `v2.4.6`, `v2.5.0` (`main` Waves 1–6 + Vision grounding + Free Hosted English Voice), and remaining `v2.5.0` GA / `v2.5.1+` steps (`app/server.py` now `1,777` lines).
   - **Next immediate steps (`v2.5.0` GA):** Rebuild `KALKI-2.5.0-win-x64.exe` / `.msi` / `2.5.0.0` MSIX from `main` (`>= b6c8fe3`), run clean Windows 11 hardware QA (Live Copilot, Vision grounding on Apple Music/Discord/Calculator, Launch Sign-In Gate, Free Hosted Voice, multi-DPI Notch), verify Resend inbox/unsubscribe E2E, fill Store rating + social links in `web/lib/{trustData,site}.ts`, and publish `v2.5.0` out of Draft.
@@ -720,6 +722,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- For receipt rollout, set the confirmed merchant address in `KALKI_RECEIPT_ADDRESS` (or the existing `KALKI_LEGAL_ADDRESS`), reconcile any receipts historically generated without Neon, then verify an authorized paid invoice end to end. See [Razorpay live activation](upgrade/RAZORPAY_LIVE_ACTIVATION_GUIDE.md).
 
 - Before deploying web gates, coordinate the older client transition. Verify a packaged 2.5.0 on paid accounts with real Chrome, microphone and screen consent. Test release mail on an isolated audience before enabling automated dispatch.
 

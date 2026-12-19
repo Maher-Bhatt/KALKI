@@ -65,6 +65,7 @@ export class PdfPage {
   private ops: string[] = [];
   /** The same drawing as SVG, for previewing the layout in a browser (tests and tools). */
   private svg: string[] = [];
+  private image?: { hex: string; width: number; height: number };
   private meta: { title: string; author: string };
 
   constructor(meta: { title: string; author: string }) {
@@ -100,6 +101,13 @@ export class PdfPage {
     this.svg.push(`<line x1="${num(x1)}" y1="${num(top1)}" x2="${num(x2)}" y2="${num(top2)}" stroke="${css(stroke)}" stroke-width="${num(width)}"/>`);
   }
 
+  jpeg(bytes: Uint8Array, width: number, height: number, x: number, top: number, w: number, h: number): void {
+    const data = Buffer.from(bytes);
+    this.image = { hex: data.toString("hex") + ">", width, height };
+    this.ops.push(`q ${num(w)} 0 0 ${num(h)} ${num(x)} ${num(PAGE_H - top - h)} cm /Art Do Q`);
+    this.svg.push(`<image x="${x}" y="${top}" width="${w}" height="${h}" preserveAspectRatio="none" href="data:image/jpeg;base64,${data.toString("base64")}"/>`);
+  }
+
   /** Text with its baseline at `top` points from the top of the page. */
   text(text: string, x: number, top: number, size: number, font: Font, fill: Rgb, spacing = 0): void {
     const s = toWinAnsi(text);
@@ -123,15 +131,19 @@ export class PdfPage {
   toBytes(): Uint8Array {
     const content = this.ops.join("\n");
     const date = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+    const image = this.image;
     const objects = [
       "<< /Type /Catalog /Pages 2 0 R >>",
       "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>${image ? ' /XObject << /Art 8 0 R >>' : ''} >> /Contents 6 0 R >>`,
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
       `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
       `<< /Title (${escape(toWinAnsi(this.meta.title))}) /Author (${escape(toWinAnsi(this.meta.author))}) /Producer (KALKI) /CreationDate (D:${date}Z) >>`,
     ];
+    if (image) {
+      objects.push(`<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${image.hex.length} >>\nstream\n${image.hex}\nendstream`);
+    }
     let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
     const offsets: number[] = [];
     objects.forEach((body, i) => {

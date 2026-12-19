@@ -11,6 +11,7 @@ import { ensureUserTrial } from "@/lib/billing/trial";
 export interface AccountView {
   userId: string;
   name: string;
+  billingName: string;
   email: string;
   imageUrl: string;
   createdAt: number;
@@ -31,9 +32,11 @@ export async function currentAccount(): Promise<AccountView | null> {
     billing = await ensureUserTrial(userId, "account", null);
   }
   const plan = effectivePlan(billing);
+  const billingName = [user.firstName, user.lastName].filter(Boolean).join(" ");
   return {
     userId,
-    name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0] || "KALKI user",
+    billingName,
+    name: billingName || user.username || email.split("@")[0] || "KALKI user",
     email,
     imageUrl: user.imageUrl,
     createdAt: user.createdAt,

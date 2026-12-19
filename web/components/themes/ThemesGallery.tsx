@@ -140,7 +140,7 @@ export function ThemesGallery({ userPlan = "free", signedIn = false }: { userPla
                       href={`kalki://install-theme?id=${theme.id}`}
                       className="inline-flex flex-1 items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-semibold text-neutral-950 transition hover:brightness-110"
                     >
-                      Install in KALKI 2.4.2
+                      Install in KALKI
                     </a>
                     <a
                       href={`/api/themes/${theme.id}/download`}

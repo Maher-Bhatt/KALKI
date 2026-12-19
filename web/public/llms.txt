@@ -1,20 +1,23 @@
 # KALKI — Voice Assistant for Windows 10 & 11
 
-> KALKI (https://www.getkalki.xyz) is an independent, source-available voice-first AI assistant for Windows 10 and Windows 11 (64-bit). Latest released desktop version is v2.4.6 (with v2.5.0 Live Copilot and Native Screen Intelligence staged on main). Simple PC commands (volume, brightness, apps, music, timers, focus mode, cancellable power, undo) run offline on your PC in English, Hindi, and Hinglish; deeper questions, hosted English neural voice, Vision, and Live Copilot route cleanly through getkalki.xyz, paired with a compact top-screen Windows notch and desktop companions.
+> KALKI (https://www.getkalki.xyz) is an independent, source-available voice-first AI assistant for Windows 10 and Windows 11 (64-bit), made by Maher Hardik Bhatt in Gujarat, India (not affiliated with any social network or film). GitHub v2.4.6 is the latest published release with unsigned direct installers, the Microsoft Store listing (9P6HJPQZBGFQ) is live with a 2.4.6.0 MSIX update submitted, and v2.5.0 is staged on main. Simple PC commands (volume, brightness, apps, music, timers, focus mode, cancellable power, undo) run offline on your PC in English, Hindi, and Hinglish; deeper questions and hosted English neural voice route through getkalki.xyz, paired with a compact top-screen Windows notch and desktop companions.
 
 ## Key Links
 
 - Website: https://www.getkalki.xyz
-- Microsoft Store (recommended, signed, auto-updating): https://apps.microsoft.com/detail/9P6HJPQZBGFQ
-- Download & Installers (Store / .exe / .msi): https://www.getkalki.xyz/download
+- Microsoft Store (recommended, Store-signed): https://apps.microsoft.com/detail/9P6HJPQZBGFQ
+- Download & Installers (Store / GitHub v2.4.6 .exe / .msi): https://www.getkalki.xyz/download
+- GitHub Repository: https://github.com/Maher-Bhatt/KALKI
 - All Features: https://www.getkalki.xyz/features
 - Windows Notch (Dynamic Island for Windows): https://www.getkalki.xyz/windows-notch
 - AI Voice Assistant (English, Spanish, French, German, Japanese, Dutch, Hindi & Hinglish): https://www.getkalki.xyz/ai-voice-assistant
 - Hindi & Hinglish Voice Assistant: https://www.getkalki.xyz/hindi-voice-assistant
 - Interactive Desktop Pets & Live Scenes: https://www.getkalki.xyz/desktop-pets
+- Themes (15 free palettes): https://www.getkalki.xyz/themes
 - Live Themes & Companions Marketplace: https://www.getkalki.xyz/marketplace
 - Pricing (Free, Pro, Ultra): https://www.getkalki.xyz/pricing
 - Getting Started Docs: https://www.getkalki.xyz/docs
+- About Maker: https://www.getkalki.xyz/about
 - FAQ: https://www.getkalki.xyz/faq
 - Changelog: https://www.getkalki.xyz/changelog
 
@@ -32,12 +35,11 @@
 - **Hold-to-Talk Voice Control:** Bind any keyboard key or mouse button. Simple PC controls (volume, brightness, apps, media playback, timers, focus mode, cancellable power, undo) run offline on your PC. Deeper questions and hosted English Neural voice work across Free, Pro, and Ultra (with Edge Neural HD and local fallbacks across English, Hindi, Hinglish, Spanish, French, German, Japanese, and Dutch).
 - **Music by App:** Say "play lo-fi on Spotify", "on YouTube", or "on Apple Music" to route playback to the requested player with synced lyrics and controls in the notch.
 - **Interactive Windows Notch:** Compact top-screen panel expanding into music controls, timers, volume/brightness/focus toggles, 10-item clipboard history, and a drag-and-drop file shelf with fullscreen auto-hide.
-- **Screen Vision & Live Copilot (`v2.5.0` Pro / Ultra):** Native Windows UI Automation and WinRT OCR element mapping (`Show Numbers`), `ControlGuard` safety checks, and opt-in real-time Gemini 3.8 Live Copilot.
 - **Desktop Companions, Palettes & Live Themes:** Bolt (free), Cat, Dog (Pro), Fox, Bunny, and Panda (Ultra), 15 free colour palettes, 12 live scenes, plus 71 live animated shader themes and 26 collectible companions in the Marketplace.
 
 ## Pricing (Global USD & India INR)
 
 - **Free ($0 / ₹0):** Windows notch, Bolt companion, 15 free palettes, offline PC commands, **hosted English voice**, and daily cloud AI/voice usage (`30 messages / 15 voice turns per day`), plus a one-time **3-day Ultra trial** on account creation — no API keys required.
-- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** Higher daily cloud AI/voice quotas (`250 messages / 100 voice turns per day`), Vision & Live Copilot, and 3 desktop companions + 5 scenes.
-- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas (`800 messages / 350 voice turns per day`), Vision & Live Copilot, and all 6 companions + 12 scenes.
+- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** Higher daily cloud AI/voice quotas (`250 messages / 100 voice turns per day`), Screen understanding (Vision), and 3 desktop companions + 5 scenes.
+- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas (`800 messages / 350 voice turns per day`), Screen Vision, and all 6 companions + 12 scenes.
 - **Founders Circle:** The first 100 verified paid subscribers receive a sequential founder slot and a 1-on-1 online onboarding call with founder Maher Bhatt.

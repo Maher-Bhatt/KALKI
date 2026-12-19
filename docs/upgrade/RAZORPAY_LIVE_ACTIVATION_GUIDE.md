@@ -102,3 +102,12 @@ You approved showing these. Add them under Settings → Environment Variables (P
 - API keys: <https://razorpay.com/docs/payments/dashboard/account-settings/api-keys/>
 - Test vs live modes: <https://razorpay.com/docs/payments/dashboard/test-live-modes/>
 - Subscription webhooks: <https://razorpay.com/docs/webhooks/subscriptions/>
+
+
+## Payment receipts for the unregistered seller
+
+Set the verified seller name and full address in the deployment configuration. The customer receipt uses `KALKI_RECEIPT_ADDRESS`, falling back to the configured `KALKI_LEGAL_ADDRESS`. The receipt gate checks for a plausible address with a six-digit Indian PIN and requires the buyer name from Razorpay or the Clerk profile. Keep the full address out of this public Git repository. Receipt generation and attachment sending defer when the address or sequence database is unavailable. Payment history and existing billing flows remain accessible.
+
+New documents use the `KAL-FYYYY-NNNNN` series, with YYYY the start of the Indian financial year. Existing Neon rows keep their earlier series and recorded issue date. Before production verification, reconcile any PDFs that were previously issued using the outage fallback because those numbers are absent from the Neon ledger. Check a verified paid invoice in the account, admin and email paths. Confirm that retries preserve the number and issue date and that names outside the PDF font can be printed from the account.
+
+The receipt reflects payments for which KALKI has stated that it is unregistered and collects no GST. Confirm GST registration eligibility and the rules applicable to direct online sales with an Indian adviser before treating this as a compliance sign-off. Rule 5 sets out the receipt particulars, including seller address and financial-year serial numbering. See [Consumer Protection (General) Rules, 2020](https://consumeraffairs.nic.in/sites/default/files/Consumer%20Commission%20Rules%20%26%20General%20Rules.pdf) and [CGST Act, section 32](https://www.indiacode.nic.in/bitstream/123456789/11229/1/the_central_goods_and_services_tax_act%2C_2017.pdf).

@@ -27,7 +27,7 @@ async function Invoices() {
   let rows: PaymentRow[] | null = [];
   if (subId && cfg) rows = await listInvoices(cfg, subId).then((l) => l.map(toPaymentRow)).catch(() => null);
   const paid = (rows ?? []).filter((r) => r.status === "paid");
-  const numbers = paid.length ? await receiptNumbersFor(paid, a.userId) : {};
+  const numbers = paid.length ? await receiptNumbersFor(paid) : {};
   await reconcileUserPendingMarketplaceOrders(a.userId).catch(() => 0);
   const marketplaceOrders = await listUserMarketplaceOrders(a.userId).catch(() => []);
   const paidMarketplace = marketplaceOrders.filter((o) => o.status === "paid" && o.amount > 0);
@@ -45,7 +45,7 @@ async function Invoices() {
 
   return (
     <>
-      <PageTitle title="Invoices" sub="A numbered receipt for every payment, ready to download as a PDF." />
+      <PageTitle title="Invoices" sub="View your payment history and available receipts." />
 
       <section aria-label="Summary" className="mb-8 grid gap-3 sm:grid-cols-3">
         <Tile label="Total paid" value={totals.size ? [...totals].map(([c, v]) => money(v, c)).join(" + ") : "—"} />
@@ -91,7 +91,7 @@ async function Invoices() {
                 {paid.map((r) => (
                   <tr key={r.id} className="transition hover:bg-white/[0.03]">
                     <td className="px-4 py-3.5">
-                      <span className="font-mono text-[12.5px] text-neutral-100">{numbers[r.id]}</span>
+                      <span className="font-mono text-[12.5px] text-neutral-100">{numbers[r.id] ?? "Receipt"}</span>
                       <span
                         className={`${pixelFont.className} ml-2 inline-block bg-emerald-400 px-2 py-0.5 text-[9.5px] font-bold tracking-[0.08em] text-[#052e1c]`}
                         style={{ clipPath: PIXEL_STEP_SM }}

@@ -18,6 +18,7 @@ import { PixelVista, PixelSigil } from "./PixelVista";
 import { Faq } from "./SiteUI";
 import { PixelSky, FilmButton } from "./PixelSky";
 import { PixelType } from "./PixelType";
+import { ComparisonSection, MakerStorySection, ProofStrip, ProofStripMarkup, TestimonialsSection, VoiceAndSystemBand } from "./TrustSections";
 import { horizon } from "@/lib/i18n/horizon";
 
 const tasks = [
@@ -72,8 +73,13 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           </div>
           <div className="px-byline">
             <Link href={sitePath(locale,"/download")}>Windows 10 / 11 · x64</Link>
+            <Link href={sitePath(locale,"/pricing")}>{nav.pricing}</Link>
+            <Link href={sitePath(locale,"/features")}>{nav.features}</Link>
             <Link href="/changelog">v{SITE.version} ↗</Link>
           </div>
+          <Suspense fallback={<ProofStripMarkup locale={locale} stars={null} />}>
+            <ProofStrip locale={locale} />
+          </Suspense>
         </div>
       </section>
       <section className="harbour" id="features">
@@ -122,6 +128,10 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <Link className="dk-try" href="/themes">{t.palette}</Link>
         </div>
       </section>
+      <VoiceAndSystemBand locale={locale} />
+      <ComparisonSection locale={locale} />
+      <MakerStorySection locale={locale} />
+      <TestimonialsSection locale={locale} />
       <section className="dk-rail" id="pricing">
         <div className="dk-width">
           <div className="dk-row"><h2>{nav.pricing}</h2><Link className="dk-try" href={sitePath(locale,"/pricing")}>{c?.pricingCardCopy.comparePlans || "Compare all plans"} →</Link></div>

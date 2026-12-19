@@ -112,3 +112,19 @@ test("every translated section has a reciprocal URL for all seven languages", ()
   assert.equal(sitePath("fr","/privacy"),"/privacy");
   assert.equal(sitePath("nl","/account"),"/account");
 });
+
+test("SEO & copy guardrails: exact shipped version, no 'free forever', 50-star threshold, and SSR chrome fallbacks", () => {
+  assert.equal(SITE.version, "2.4.6");
+  const trustSrc = readFileSync(webPath("app/TrustSections.tsx"), "utf8");
+  assert.match(trustSrc, /MIN_GITHUB_STARS_TO_SHOW\s*=\s*50/);
+  const layoutSrc = readFileSync(webPath("app/layout.tsx"), "utf8");
+  assert.match(layoutSrc, /StaticHeaderFallback/);
+  assert.match(layoutSrc, /FooterLanguagesFallback/);
+  const pixelTypeSrc = readFileSync(webPath("app/PixelType.tsx"), "utf8");
+  assert.ok(!pixelTypeSrc.includes('className="sr-only"'), "PixelType should keep text selectable in px-type-text");
+
+  for (const rel of ["lib/site.ts", "lib/billing/core.ts", "app/LocalizedLanding.tsx", "app/InternationalPages.tsx", "app/pricing/page.tsx", "app/HomePricingCards.tsx"]) {
+    const content = readFileSync(webPath(rel), "utf8");
+    assert.ok(!/free forever/i.test(content), `${rel} must never contain 'free forever'`);
+  }
+});
