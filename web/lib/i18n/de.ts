@@ -173,7 +173,7 @@ export const DE_CONTENT: LocalizedPageContent = {
     comparePlans: "Tarife vergleichen",
     planLines: {
       free: ["30 KI-Nachrichten · 15 Sprachzüge/Tag", "Gehostete englische Stimme, Bolt, Campfire Night & 15 Paletten"],
-      pro: ["250 KI-Nachrichten · 100 Sprachzüge/Tag", "3 Pets, 5 Szenen, Vision & Live Copilot"],
+      pro: ["250 KI-Nachrichten · 100 Sprachzüge/Tag", "3 Pets, 5 Szenen & Bildschirm-Vision"],
       ultra: ["800 KI-Nachrichten · 350 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 15 Paletten"],
     },
   },

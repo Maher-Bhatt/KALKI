@@ -8,7 +8,7 @@ import { PRICES } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
 import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { CORE_KEYWORDS } from "@/lib/seo";
-import { FOOTER, SITE, SOCIAL_LINKS } from "@/lib/site";
+import { FOOTER, NAV, SITE, SOCIAL_LINKS } from "@/lib/site";
 import { JsonLd } from "./JsonLd";
 import { LocalLink, LanguageLink } from "./LanguageSwitcher";
 import { ChromeFooterColumn, ChromeFooterLink, ChromeFooterText, ChromeNavLabel } from "./LocalizedChrome";
@@ -97,10 +97,13 @@ const structuredData = {
       "@type": "Organization",
       "@id": `${SITE.url}/#org`,
       name: "KALKI",
-      alternateName: "GetKalki",
+      alternateName: ["GetKalki", "KALKI for Windows"],
       url: SITE.url,
       logo: `${SITE.url}/icon.png`,
       email: LEGAL.email,
+      founder: { "@type": "Person", name: LEGAL.operator },
+      description:
+        "Independent Windows 10 and Windows 11 voice assistant, top-screen notch, and desktop companion software by Maher Hardik Bhatt at getkalki.xyz (not affiliated with any social network or film).",
       sameAs: [SITE.repoUrl, SITE.storeUrl].filter(Boolean),
       contactPoint: {
         "@type": "ContactPoint",
@@ -138,9 +141,10 @@ const structuredData = {
       releaseNotes: `${SITE.url}/changelog`,
       screenshot: `${SITE.url}/reel/kalki-reel-poster.jpg`,
       image: `${SITE.url}/opengraph-image`,
+      sameAs: [SITE.repoUrl, SITE.storeUrl].filter(Boolean),
       featureList: [
         "Hold-to-talk AI voice assistant across English, Spanish, French, German, Japanese, Dutch, Hindi, and Hinglish",
-        "Interactive desktop notch with music playback, synced lyrics, timers, and quick toggles",
+        "Interactive desktop notch with music playback, synced lyrics, timers, clipboard history, file shelf, and quick toggles",
         "Animated desktop pets and 12 live atmospheric scenes",
         "Offline Windows voice control for volume, brightness, apps, focus mode, and power",
         "Daily planner, reminders, routines, and private on-device screen time",
@@ -164,6 +168,39 @@ const structuredData = {
   ],
 };
 
+/** Non-JS / pre-stream static header fallback so crawlers and initial paint always have all nav links. */
+function StaticHeaderFallback() {
+  return (
+    <header className="dk-header">
+      <div className="dk-width">
+        <Link href="/" className="dk-brand"><Logo className="size-8" /><PixelType text="KALKI" /></Link>
+        <nav className="dk-wide" aria-label="KALKI">
+          {NAV.map((item) => (
+            <Link key={item.href} href={item.href}>{item.label}</Link>
+          ))}
+        </nav>
+        <div className="dk-user">
+          <Link className="dk-sign" href="/sign-in">Sign in</Link>
+          <Link className="dk-download" href="/download">Download ↓</Link>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** Non-JS / pre-stream static language links so all 7 locale links exist in initial HTML. */
+function FooterLanguagesFallback() {
+  return (
+    <nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {LANGUAGE_LINKS.map((l) => (
+        <Link key={l.code} href={l.href} hrefLang={l.code} lang={l.code} className="transition-colors hover:text-sun-soft">
+          {l.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
@@ -178,7 +215,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback="Skip to content"><ChromeNavLabel k="skipToContent" fallback="Skip to content"/></Suspense>
         </a>
         <ClerkProvider appearance={appearance} signInFallbackRedirectUrl="/marketplace" signUpFallbackRedirectUrl="/marketplace">
-          <Suspense fallback={<div className="h-18" />}><SiteHeader /></Suspense>
+          <Suspense fallback={<StaticHeaderFallback />}><SiteHeader /></Suspense>
           <div id="main" className="flex flex-1 flex-col">
             {children}
           </div>
@@ -253,7 +290,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <ChromeFooterText part="copyright" fallback="KALKI is an independent software product." />
                 </Suspense>
               </p>
-              <Suspense><nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Suspense fallback={<FooterLanguagesFallback />}><nav aria-label="Languages" className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {LANGUAGE_LINKS.map((l) => (
                   <LanguageLink key={l.code} href={l.href} code={l.code} className="transition-colors hover:text-sun-soft">
                     {l.label}

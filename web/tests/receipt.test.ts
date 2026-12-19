@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amountText, buildReceiptPdf, clip, fallbackReceiptNumber, receiptFilename, receiptNumber, wrap, type ReceiptDoc } from "../lib/billing/receipt.ts";
+import { amountText, buildReceiptPdf, canRenderReceiptPdf, clip, receiptFilename, receiptFinancialYear, receiptNumber, wrap, type ReceiptDoc } from "../lib/billing/receipt.ts";
 import { textWidth, toWinAnsi } from "../lib/billing/pdf.ts";
 
 const doc: ReceiptDoc = {
@@ -10,10 +10,11 @@ const doc: ReceiptDoc = {
   seller: { name: "KALKI", address: "Gujarat, India", email: "help@example.com", site: "https://www.getkalki.xyz" },
 };
 
-test("receipt numbers are sequential per year and stable without a database", () => {
+test("legacy receipt numbers stay stable and new issues use the Indian financial year", () => {
   assert.equal(receiptNumber(12, Date.UTC(2026, 11, 5)), "KAL-2026-00012");
   assert.equal(receiptNumber(0, Date.UTC(2026, 0, 1)), "KAL-2026-00001");
-  assert.equal(fallbackReceiptNumber("inv_Ab12Cd", Date.UTC(2026, 5, 1)), "KAL-2026-AB12CD");
+  assert.equal(receiptFinancialYear(Date.UTC(2027, 2, 31, 18, 29)), 2026);
+  assert.equal(receiptFinancialYear(Date.UTC(2027, 2, 31, 18, 30)), 2027);
   assert.equal(receiptFilename("KAL-2026-00012"), "KALKI-receipt-KAL-2026-00012.pdf");
 });
 
@@ -30,16 +31,16 @@ test("the PDF is well formed: header, xref offsets that point at objects, traile
   const startxref = Number(/startxref\n(\d+)/.exec(s)![1]);
   assert.equal(s.slice(startxref, startxref + 4), "xref");
   const offsets = [...s.slice(startxref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
-  assert.equal(offsets.length, 7);
+  assert.equal(offsets.length, 8);
   offsets.forEach((o, i) => assert.equal(s.slice(o, o + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
   const len = Number(/\/Length (\d+)/.exec(s)![1]);
   const start = s.indexOf("stream\n") + 7;
   assert.equal(s.slice(start + len, start + len + 10), "\nendstream");
 });
 
-test("the PDF carries the receipt facts and says it is not a GST tax invoice", () => {
+test("the PDF carries the receipt facts and the unregistered-seller notice", () => {
   const s = Buffer.from(buildReceiptPdf(doc)).toString("latin1");
-  for (const want of ["KAL-2026-00012", "INR 1,499.00", "pay_XYZ", String.raw`KALKI Pro \(monthly\)`, String.raw`Riya \(test\)`, "not a GST tax invoice", "PAID"]) {
+  for (const want of ["KAL-2026-00012", "INR 1,499.00", "pay_XYZ", String.raw`KALKI Pro \(monthly\)`, String.raw`Riya \(test\)`, "No GST charged.", "PAID"]) {
     assert.ok(s.includes(want), want);
   }
 });
@@ -51,6 +52,15 @@ test("text outside WinAnsi is replaced, and wrapping respects the width", () => 
     assert.ok(textWidth(line, 10, "regular") <= 80 || !line.includes(" "));
   }
   assert.ok(clip("a-very-long-email-address@example.com", 60, 10, "regular").endsWith("..."));
+  const id = "pay_" + "Q".repeat(200);
+  const parts = wrap(id, 90, 10, "regular");
+  assert.equal(parts.join(""), id);
+  assert.ok(parts.every((part) => textWidth(part, 10, "regular") <= 90));
+});
+
+test("receipts with non-Latin buyer names use the Unicode-capable print view", () => {
+  assert.equal(canRenderReceiptPdf(doc), true);
+  assert.equal(canRenderReceiptPdf({ ...doc, billedName: "રિયા પટેલ" }), false);
 });
 
 test("pixel font measures text widths and emits square glyph blocks", async () => {
@@ -62,18 +72,17 @@ test("pixel font measures text widths and emits square glyph blocks", async () =
   assert.ok(squares.every(([x, y, s]) => x >= 10 && y >= 20 && s === 2));
 });
 
-test("pixel SVG receipt preview renders dark card frame, stepped blocks and totals", async () => {
+test("receipt preview uses the sunset artwork, dark card and selectable totals", async () => {
   const { receiptPreviewSvg } = await import("../lib/billing/receipt.ts");
   const svg = receiptPreviewSvg(doc);
   assert.ok(svg.startsWith("<svg "));
-  assert.ok(svg.includes("rgb(9 9 11)") || svg.includes("rgb(5 5 7)"));
-  assert.ok(svg.includes("rgb(249 115 22)"));
+  assert.ok(svg.includes("data:image/jpeg;base64,"));
+  assert.ok(svg.includes("Payment receipt"));
   assert.ok(svg.includes("KAL-2026-00012"));
   assert.ok(svg.includes("INR 1,499.00"));
 });
 
 test("marketplace receipt numbers and one-time PDF layout render cleanly", () => {
-  assert.equal(fallbackReceiptNumber("order_Mk98Xy76", Date.UTC(2026, 11, 14)), "KAL-2026-MK98XY76");
   const marketDoc: ReceiptDoc = {
     number: "KAL-2026-MK98XY76",
     invoiceId: "order_Mk98Xy76",
@@ -92,7 +101,7 @@ test("marketplace receipt numbers and one-time PDF layout render cleanly", () =>
   };
   const pdf = Buffer.from(buildReceiptPdf(marketDoc)).toString("latin1");
   assert.ok(pdf.includes("Lifetime unlock"));
-  assert.ok(pdf.includes("KALKI Marketplace, lifetime unlock"));
+  assert.ok(pdf.includes("One-time purchase"));
   assert.ok(pdf.includes("Live Theme"));
   assert.ok(pdf.includes("INR 129.00"));
 });

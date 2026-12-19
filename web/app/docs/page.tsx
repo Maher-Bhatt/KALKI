@@ -7,14 +7,14 @@ import { Hero, Prose } from "../SiteUI";
 export const metadata: Metadata = pageMetadata({
   path: "/docs",
   title: "Getting started",
-  description: "How to install KALKI on Windows, sign in, set your talk key, use voice commands, Vision, Live Copilot, the notch, themes, Shield, and your plan.",
+  description: "How to install KALKI on Windows, sign in, set your talk key, use voice commands, screen vision, the notch, themes, Shield, and manage your plan.",
 });
 
 const TOC = [
   ["install", "Install and sign in"],
   ["voice", "Talking to KALKI"],
   ["commands", "Commands to try"],
-  ["vision", "Vision & Live Copilot"],
+  ["vision", "Screen Vision (Pro & Ultra)"],
   ["notch", "The notch"],
   ["bolt", "Pets & live themes"],
   ["planner", "Planner, focus and routines"],
@@ -58,9 +58,8 @@ export default function DocsPage() {
           <li>Hinglish: &ldquo;awaaz 40 kar do&rdquo;, &ldquo;brightness badhao&rdquo;, &ldquo;focus mode chalu karo&rdquo;</li>
         </ul>
 
-        <h2 id="vision">Vision &amp; Live Copilot (Pro &amp; Ultra)</h2>
-        <p>On Pro and Ultra (or during your 3-day Ultra trial), KALKI can map on-screen buttons and labels natively via Windows UI Automation and WinRT OCR, highlight numbered controls (`Show Numbers`), or guide multi-step tasks across apps like Apple Music or Discord with `ControlGuard` safety (moving your physical mouse or pressing `Escape` pauses control immediately).</p>
-        <p>You can also start an opt-in <strong>Live Copilot</strong> voice session for continuous real-time help when needed.</p>
+        <h2 id="vision">Screen Vision (Pro &amp; Ultra)</h2>
+        <p>On Pro and Ultra (or during your 3-day Ultra trial), ask &ldquo;what&apos;s on my screen?&rdquo; and KALKI looks once to answer what is visible, logs the check locally in Activities, and discards the image.</p>
 
         <h2 id="notch">The notch</h2>
         <p>Hover over the pill at the top of your screen to open it. You&apos;ll find what&apos;s playing (with synced lyrics and per-app volume), timers, quick toggles, clipboard history and the file shelf. Drop files onto it to keep them, or drag them out to use them. It hides automatically during fullscreen games and videos.</p>

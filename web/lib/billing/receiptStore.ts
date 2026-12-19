@@ -1,26 +1,46 @@
 import "server-only";
 import { getNeonDb } from "@/lib/db";
 import { LEGAL } from "@/lib/legal";
-import { fallbackReceiptNumber, receiptNumber, type ReceiptDoc } from "@/lib/billing/receipt";
+import { receiptFinancialYear, receiptNumber, type ReceiptDoc } from "@/lib/billing/receipt";
 import type { PaymentRow, RazorpayInvoice } from "@/lib/billing/razorpay";
 import type { MarketplaceOrderRecord } from "@/lib/marketplaceDb";
 
-/**
- * Receipt numbers. Each paid Razorpay invoice gets the next number the first time anyone opens or
- * downloads its receipt (KAL-2026-00001, ...), kept in one small table on the Neon database so
- * the number never changes. Without DATABASE_URL a stable number made from the invoice id is used.
- */
+/** Existing rows keep their legacy series. New numbers are allocated in the issue financial year. */
 let ready: Promise<void> | null = null;
 
-function ensureTable(): Promise<void> {
-  const sql = getNeonDb();
-  if (!sql) return Promise.resolve();
+export interface ReceiptIssue {
+  number: string;
+  issuedAt: number;
+}
+
+type StoredReceipt = { seq: number | string; number: string | null; issued_at: number | string };
+
+function displayedIssue(row: StoredReceipt, paidAt: number | null): ReceiptIssue {
+  const issuedAt = Number(row.issued_at);
+  return { number: row.number ?? receiptNumber(Number(row.seq), paidAt ?? issuedAt), issuedAt };
+}
+
+export function sellerReceiptAddress(): string {
+  return (process.env.KALKI_RECEIPT_ADDRESS || process.env.KALKI_LEGAL_ADDRESS || "").trim();
+}
+
+export function receiptDetailsReady(billedName: string): boolean {
+  const address = sellerReceiptAddress();
+  return address.length >= 16 && /\b[1-9]\d{5}\b/.test(address) && Boolean(billedName.trim()) && !billedName.includes("@");
+}
+
+function ensureTable(sql: NonNullable<ReturnType<typeof getNeonDb>>): Promise<void> {
   ready ??= (async () => {
     await sql`CREATE TABLE IF NOT EXISTS kalki_receipts (
       invoice_id TEXT PRIMARY KEY,
-      seq        BIGSERIAL UNIQUE,
-      owner_ref  TEXT NOT NULL,
-      issued_at  BIGINT NOT NULL
+      seq BIGSERIAL UNIQUE,
+      owner_ref TEXT NOT NULL,
+      issued_at BIGINT NOT NULL
+    )`;
+    await sql`ALTER TABLE kalki_receipts ADD COLUMN IF NOT EXISTS number TEXT UNIQUE`;
+    await sql`CREATE TABLE IF NOT EXISTS kalki_receipt_years (
+      financial_year INTEGER PRIMARY KEY,
+      last_number INTEGER NOT NULL CHECK (last_number BETWEEN 1 AND 99999)
     )`;
   })().catch((error) => {
     ready = null;
@@ -29,65 +49,53 @@ function ensureTable(): Promise<void> {
   return ready;
 }
 
-/** Assign or look up a sequential Neon DB receipt number (null when DB unavailable). */
-export async function strictReceiptNumberFor(invoiceId: string, ownerRef: string, paidAt: number | null): Promise<string | null> {
+/** Serial allocation and the original issue date commit together. A retry reads the stored row. */
+export async function receiptIssueFor(invoiceId: string, ownerRef: string, paidAt: number | null, billedName: string): Promise<ReceiptIssue | null> {
   const sql = getNeonDb();
-  if (!sql) return null;
+  if (!sql || !receiptDetailsReady(billedName)) return null;
   try {
-    await ensureTable();
-    await sql`INSERT INTO kalki_receipts (invoice_id, owner_ref, issued_at) VALUES (${invoiceId}, ${ownerRef}, ${Date.now()})
-              ON CONFLICT (invoice_id) DO NOTHING`;
-    const rows = (await sql`SELECT seq FROM kalki_receipts WHERE invoice_id = ${invoiceId}`) as Array<{ seq: string | number }>;
-    const seq = Number(rows[0]?.seq);
-    return Number.isFinite(seq) && seq > 0 ? receiptNumber(seq, paidAt) : null;
-  } catch {
+    await ensureTable(sql);
+    const issuedAt = Date.now();
+    const year = receiptFinancialYear(issuedAt);
+    const prefix = `KAL-F${year}-`;
+    const [, , rows] = await sql.transaction([
+      sql`SELECT pg_advisory_xact_lock(1262570578)`,
+      sql`WITH allocation AS (
+        INSERT INTO kalki_receipt_years (financial_year, last_number)
+        SELECT ${year}, 1 WHERE NOT EXISTS (SELECT 1 FROM kalki_receipts WHERE invoice_id = ${invoiceId})
+        ON CONFLICT (financial_year) DO UPDATE SET last_number = kalki_receipt_years.last_number + 1
+        RETURNING last_number
+      )
+      INSERT INTO kalki_receipts (invoice_id, owner_ref, issued_at, number)
+      SELECT ${invoiceId}, ${ownerRef}, ${issuedAt}, ${prefix} || lpad(last_number::text, 5, '0') FROM allocation`,
+      sql`SELECT seq, number, issued_at FROM kalki_receipts WHERE invoice_id = ${invoiceId}`,
+    ]);
+    const row = (rows as StoredReceipt[])[0];
+    return row ? displayedIssue(row, paidAt) : null;
+  } catch (error) {
+    console.error("Receipt issuance unavailable", error instanceof Error ? error.name : "Database error");
     return null;
   }
 }
 
-/** The receipt number for a paid invoice, assigned on first use. */
-export async function receiptNumberFor(invoiceId: string, ownerRef: string, paidAt: number | null): Promise<string> {
-  return (await strictReceiptNumberFor(invoiceId, ownerRef, paidAt)) ?? fallbackReceiptNumber(invoiceId, paidAt);
-}
-
-/** Numbers for many invoices at once (the invoices list), minimizing DB round trips. */
-export async function receiptNumbersFor(rows: PaymentRow[], ownerRef: string): Promise<Record<string, string>> {
-  const paidRows = rows.filter((x) => x.status === "paid");
-  const out: Record<string, string> = {};
-  if (!paidRows.length) return out;
+/** The history view shows assigned numbers without issuing receipts in bulk. */
+export async function receiptNumbersFor(rows: PaymentRow[]): Promise<Record<string, string>> {
   const sql = getNeonDb();
-  if (!sql) {
-    for (const r of paidRows) out[r.id] = fallbackReceiptNumber(r.id, r.paidAt);
-    return out;
-  }
+  if (!sql || !rows.length) return {};
   try {
-    await ensureTable();
-    const ids = paidRows.map((r) => r.id);
-    const existing = (await sql`SELECT invoice_id, seq FROM kalki_receipts WHERE invoice_id = ANY(${ids})`) as Array<{
-      invoice_id: string;
-      seq: string | number;
-    }>;
-    const seqById = new Map<string, number>();
-    for (const row of existing) seqById.set(row.invoice_id, Number(row.seq));
-    for (const r of paidRows) {
-      const seq = seqById.get(r.id);
-      if (seq && Number.isFinite(seq) && seq > 0) {
-        out[r.id] = receiptNumber(seq, r.paidAt);
-      } else {
-        out[r.id] = (await strictReceiptNumberFor(r.id, ownerRef, r.paidAt)) ?? fallbackReceiptNumber(r.id, r.paidAt);
-      }
-    }
-    return out;
+    await ensureTable(sql);
+    const byId = new Map(rows.filter((row) => row.status === "paid").map((row) => [row.id, row]));
+    const existing = (await sql`SELECT invoice_id, seq, number, issued_at FROM kalki_receipts
+      WHERE invoice_id = ANY(${[...byId.keys()]})`) as (StoredReceipt & { invoice_id: string })[];
+    return Object.fromEntries(existing.map((row) => [row.invoice_id, displayedIssue(row, byId.get(row.invoice_id)?.paidAt ?? null).number]));
   } catch {
-    for (const r of paidRows) out[r.id] = fallbackReceiptNumber(r.id, r.paidAt);
-    return out;
+    return {};
   }
 }
 
 export function receiptDoc(opts: {
-  inv: RazorpayInvoice;
   row: PaymentRow;
-  number: string;
+  issue: ReceiptIssue;
   planName: string;
   cadence: string;
   billedName: string;
@@ -95,20 +103,19 @@ export function receiptDoc(opts: {
 }): ReceiptDoc {
   const { row } = opts;
   return {
-    number: opts.number,
+    ...opts.issue,
     invoiceId: row.id,
     paymentId: row.paymentId,
     paidAt: row.paidAt,
     periodStart: row.periodStart,
     periodEnd: row.periodEnd,
-    issuedAt: Date.now(),
     planName: opts.planName,
     cadence: opts.cadence,
     amount: row.amount,
     currency: row.currency,
     billedName: opts.billedName,
     billedEmail: opts.billedEmail,
-    seller: { name: LEGAL.operator, address: LEGAL.address, email: LEGAL.email, site: LEGAL.site },
+    seller: { name: LEGAL.operator, address: sellerReceiptAddress(), email: LEGAL.email, site: LEGAL.site },
   };
 }
 
@@ -151,26 +158,25 @@ export function marketplaceRowFromOrder(order: MarketplaceOrderRecord): PaymentR
 
 export function marketplaceReceiptDoc(opts: {
   order: MarketplaceOrderRecord;
-  number: string;
+  issue: ReceiptIssue;
   billedName: string;
   billedEmail: string;
 }): ReceiptDoc {
   const row = marketplaceRowFromOrder(opts.order);
   return {
-    number: opts.number,
+    ...opts.issue,
     invoiceId: row.id,
     paymentId: row.paymentId,
     paidAt: row.paidAt,
     periodStart: null,
     periodEnd: null,
-    issuedAt: Date.now(),
     planName: `${opts.order.itemName} · ${marketplaceKindTitle(opts.order.kind)}`,
     cadence: "One-time purchase",
     amount: row.amount,
     currency: row.currency,
     billedName: opts.billedName,
     billedEmail: opts.billedEmail,
-    seller: { name: LEGAL.operator, address: LEGAL.address, email: LEGAL.email, site: LEGAL.site },
+    seller: { name: LEGAL.operator, address: sellerReceiptAddress(), email: LEGAL.email, site: LEGAL.site },
   };
 }
 
@@ -211,7 +217,7 @@ export async function adminReceiptParty(
       const { clerkClient } = await import("@clerk/nextjs/server");
       const user = await (await clerkClient()).users.getUser(userId).catch(() => null);
       if (user) {
-        billedName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || billedName;
+        billedName = billedName || [user.firstName, user.lastName].filter(Boolean).join(" ");
         billedEmail = user.primaryEmailAddress?.emailAddress || billedEmail;
       }
     }

@@ -165,6 +165,8 @@ Before changing code, resolve the two biggest unknowns left open by the audit:
 
 **P2-08 implementation update · 15 Dec 2026.** The seven homepages now lead with the Windows voice job, a Store button, a replayable app recording, and an offline/cloud comparison. The homepage highlights Free and Pro and links to full pricing. Verify the five-second comprehension test after deployment. P2-09 still needs new captures.
 
+**19 Dec 2026 receipt maintenance.** Existing payment-receipt routes share the storefront design. New receipts use a persisted April-March serial and issue date and require the seller's configured postal address and a buyer name. Production verification is pending a confirmed merchant address and an authorized paid-invoice check.
+
 **Phase 2 Exit Gate:** Signed-out first command < 60s · zero legal/scanner exposure · dynamic port + Neon replay guard live · job-first site deployed.
 
 ---

@@ -16,6 +16,17 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: { "/*": ["./public/art/receipt-afterglow.jpg"] },
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "getkalki.xyz" }],
+        destination: "https://www.getkalki.xyz/:path*",
+        statusCode: 301,
+      },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

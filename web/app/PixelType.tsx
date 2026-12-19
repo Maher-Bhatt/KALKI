@@ -34,9 +34,10 @@ export function PixelType({ text }: { text: string }) {
   const chars = Array.from(text);
   if (!chars.every(c => letters[c])) return <span className="px-native">{text}</span>;
   const width = chars.reduce((w,c)=> w + letters[c][0] + 1, -1);
-  return <span className="px-type"><span className="sr-only">{text}</span>
+  return <span className="px-type">
     <svg viewBox={"0 0 "+width+" 10"} aria-hidden="true" fill="currentColor" fillRule="evenodd" shapeRendering="crispEdges">
       {chars.map((c,i) => <path key={i} transform={"translate("+chars.slice(0,i).reduce((w,v)=>w+letters[v][0]+1,0)+" 0)"} d={letters[c][1]}/>)}
     </svg>
+    <span className="px-type-text">{text}</span>
   </span>;
 }

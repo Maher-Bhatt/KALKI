@@ -10,7 +10,7 @@ import { Band, CtaBand, Hero, PrimaryLink, SecondaryLink } from "../SiteUI";
 export const metadata: Metadata = pageMetadata({
   path: "/themes",
   title: "Themes — 15 Curated Dark & Light Packs",
-  description: "Explore 15 curated dark and light themes for KALKI 2.4.2 on Windows included for free with 1-click install.",
+  description: "Explore 15 curated dark and light themes for KALKI on Windows, included in the Free plan with 1-click install.",
 });
 
 export default function ThemesPage() {

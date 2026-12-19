@@ -8,7 +8,7 @@ import {
   razorpayConfig,
   toPaymentRow,
 } from "@/lib/billing/razorpay";
-import { buildReceiptPdf, receiptFilename } from "@/lib/billing/receipt";
+import { buildReceiptPdf, canRenderReceiptPdf, receiptFilename } from "@/lib/billing/receipt";
 import {
   adminReceiptParty,
   marketplaceKindTitle,
@@ -16,7 +16,7 @@ import {
   marketplaceReceiptDoc,
   planLine,
   receiptDoc,
-  strictReceiptNumberFor,
+  receiptIssueFor,
 } from "@/lib/billing/receiptStore";
 import {
   emailConfigured,
@@ -109,16 +109,10 @@ export async function deliverSubscriptionReceipt(params: {
     }
 
     const row = toPaymentRow(inv);
-    // Never generate/mail fallback receipt numbers without Neon persistence.
-    const seqNumber = await strictReceiptNumberFor(inv.id, params.userId || inv.subscription_id || inv.id, row.paidAt);
-    if (!seqNumber) {
-      return { ok: false, deferred: true, error: "receipt sequence database unavailable" };
-    }
-
     const party = params.userId ? null : await adminReceiptParty(inv);
     const clerkRecipient = params.userId ? await recipientOf(params.userId) : null;
     const to = clerkRecipient?.email || party?.billedEmail || inv.customer_details?.email || "";
-    const billedName = clerkRecipient?.name || party?.billedName || inv.customer_details?.name || "";
+    const billedName = inv.customer_details?.name?.trim() || clerkRecipient?.billingName || party?.billedName || "";
     if (!to) return { ok: false, error: "recipient email unavailable" };
 
     const line = params.plan && params.period
@@ -127,16 +121,18 @@ export async function deliverSubscriptionReceipt(params: {
         ? { planName: party.planName, cadence: party.cadence }
         : planLine(null);
 
+    const issue = await receiptIssueFor(inv.id, params.userId || inv.subscription_id || inv.id, row.paidAt, billedName);
+    if (!issue) return { ok: false, deferred: true, error: "Receipt details or sequence unavailable" };
+    const seqNumber = issue.number;
     const doc = receiptDoc({
-      inv,
       row,
-      number: seqNumber,
+      issue,
       planName: line.planName,
       cadence: line.cadence,
-      billedName: billedName || to,
+      billedName,
       billedEmail: to,
     });
-    const pdfBase64 = Buffer.from(buildReceiptPdf(doc)).toString("base64");
+    const pdfBase64 = canRenderReceiptPdf(doc) ? Buffer.from(buildReceiptPdf(doc)).toString("base64") : null;
 
     const planLabel = params.plan ? PLAN_NAME[params.plan] : line.planName;
     const mail = paymentReceiptEmail({
@@ -160,13 +156,13 @@ export async function deliverSubscriptionReceipt(params: {
       to,
       mail: {
         ...mail,
-        attachments: [
+        attachments: pdfBase64 ? [
           {
             filename: receiptFilename(seqNumber),
             content: pdfBase64,
             contentType: "application/pdf",
           },
-        ],
+        ] : undefined,
         tags: [{ name: "kind", value: "subscription_receipt" }],
       },
     });
@@ -195,23 +191,22 @@ export async function deliverMarketplaceReceipt(params: {
 
     const resolvedUserId = params.userId || order.userId;
     const orderKey = marketplaceOrderKey(order);
-    const seqNumber = await strictReceiptNumberFor(orderKey, resolvedUserId || orderKey, order.paidAt ?? order.createdAt);
-    if (!seqNumber) {
-      return { ok: false, deferred: true, error: "receipt sequence database unavailable" };
-    }
-
     const who = resolvedUserId ? await recipientOf(resolvedUserId) : null;
     const to = who?.email || "";
     if (!to) return { ok: false, error: "recipient email unavailable" };
     const name = who?.name || "";
 
+    const billedName = who?.billingName || "";
+    const issue = await receiptIssueFor(orderKey, resolvedUserId || orderKey, order.paidAt ?? order.createdAt, billedName);
+    if (!issue) return { ok: false, deferred: true, error: "Receipt details or sequence unavailable" };
+    const seqNumber = issue.number;
     const doc = marketplaceReceiptDoc({
       order,
-      number: seqNumber,
-      billedName: name || to,
+      issue,
+      billedName,
       billedEmail: to,
     });
-    const pdfBase64 = Buffer.from(buildReceiptPdf(doc)).toString("base64");
+    const pdfBase64 = canRenderReceiptPdf(doc) ? Buffer.from(buildReceiptPdf(doc)).toString("base64") : null;
 
     const mail = marketplaceReceiptEmail({
       name,
@@ -233,13 +228,13 @@ export async function deliverMarketplaceReceipt(params: {
       to,
       mail: {
         ...mail,
-        attachments: [
+        attachments: pdfBase64 ? [
           {
             filename: receiptFilename(seqNumber),
             content: pdfBase64,
             contentType: "application/pdf",
           },
-        ],
+        ] : undefined,
         tags: [{ name: "kind", value: "marketplace_receipt" }],
       },
     });

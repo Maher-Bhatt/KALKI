@@ -1,13 +1,13 @@
 import { currentAccount } from "@/lib/account";
 import { invoiceFor, razorpayConfig, toPaymentRow } from "@/lib/billing/razorpay";
-import { buildReceiptPdf, receiptFilename } from "@/lib/billing/receipt";
+import { buildReceiptPdf, canRenderReceiptPdf, receiptFilename, RECEIPT_UNAVAILABLE } from "@/lib/billing/receipt";
 import {
   marketplaceOrderKey,
   marketplaceReceiptDoc,
   pdfResponse,
   planLine,
   receiptDoc,
-  receiptNumberFor,
+  receiptIssueFor,
 } from "@/lib/billing/receiptStore";
 import { findRazorpayFallbackOrderById, findUserMarketplaceOrderById } from "@/lib/marketplaceDb";
 
@@ -22,9 +22,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const inv = cfg && subId ? await invoiceFor(cfg, subId, id).catch(() => null) : null;
   if (inv && inv.status === "paid") {
     const row = toPaymentRow(inv);
-    const number = await receiptNumberFor(inv.id, a.userId, row.paidAt);
-    const doc = receiptDoc({ inv, row, number, ...planLine(a.billing), billedName: a.name, billedEmail: a.email });
-    return pdfResponse(buildReceiptPdf(doc), receiptFilename(number), inline);
+    const billedName = inv.customer_details?.name?.trim() || a.billingName;
+    const issue = await receiptIssueFor(inv.id, a.userId, row.paidAt, billedName);
+    if (!issue) return Response.json({ error: RECEIPT_UNAVAILABLE }, { status: 503 });
+    const doc = receiptDoc({ row, issue, ...planLine(a.billing), billedName, billedEmail: a.email });
+    if (!canRenderReceiptPdf(doc)) return Response.redirect(new URL("/account/receipts/" + encodeURIComponent(id), req.url));
+    return pdfResponse(buildReceiptPdf(doc), receiptFilename(issue.number), inline);
   }
 
   const order =
@@ -34,7 +37,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return Response.json({ error: "Receipt not found." }, { status: 404 });
   }
   const orderKey = marketplaceOrderKey(order);
-  const number = await receiptNumberFor(orderKey, a.userId, order.paidAt ?? order.createdAt);
-  const doc = marketplaceReceiptDoc({ order, number, billedName: a.name, billedEmail: a.email });
-  return pdfResponse(buildReceiptPdf(doc), receiptFilename(number), inline);
+  const issue = await receiptIssueFor(orderKey, a.userId, order.paidAt ?? order.createdAt, a.billingName);
+  if (!issue) return Response.json({ error: RECEIPT_UNAVAILABLE }, { status: 503 });
+  const doc = marketplaceReceiptDoc({ order, issue, billedName: a.billingName, billedEmail: a.email });
+  if (!canRenderReceiptPdf(doc)) return Response.redirect(new URL("/account/receipts/" + encodeURIComponent(id), req.url));
+  return pdfResponse(buildReceiptPdf(doc), receiptFilename(issue.number), inline);
 }

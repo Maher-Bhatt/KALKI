@@ -38,7 +38,7 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
     title: "Plans and payments",
     items: [
       { q: "What's free?", a: "Everything on your PC, plus 30 cloud AI messages and 15 voice turns every day." },
-      { q: "What do Pro and Ultra add?", a: <>Bigger daily cloud limits, Vision, Live Copilot, extra pets and live scenes. The <L href="/pricing">pricing page</L> compares them.</> },
+      { q: "What do Pro and Ultra add?", a: <>Bigger daily cloud limits, Screen Vision, extra pets and live scenes. The <L href="/pricing">pricing page</L> compares them.</> },
       { q: "How do I cancel?", a: <>Account → <L href="/account/billing">Plan &amp; billing</L> → Cancel subscription. You keep the plan until the end of the period you paid for.</> },
       { q: "Can I get a refund?", a: <>Only for your first payment for a plan, and only if you ask within {LEGAL.refundHours} hours of paying. Renewals aren&apos;t refundable, so cancel before your renewal date if you don&apos;t want to continue. A charge made in error is always corrected. See <L href="/refunds">cancellation &amp; refunds</L>.</> },
       { q: "I paid but the app still shows Free.", a: "Switch back to KALKI (or restart it) and it checks your plan again. If it still shows Free after a few minutes, write to us with your payment ID." },
@@ -66,7 +66,7 @@ const FAQ_SCHEMA = [
   { q: "Are my chats private?", a: "Chats and memories stay on your PC unless sync is on. Synced data is encrypted with a key unique to your account. See the privacy policy." },
   { q: "Is KALKI antivirus?", a: "No. Shield runs Microsoft Defender scans and adds link and clipboard checks on top. Keep Windows Security turned on." },
   { q: "What's free?", a: "Everything on your PC, plus 30 cloud AI messages and 15 voice turns every day." },
-  { q: "What do Pro and Ultra add?", a: "Bigger daily cloud limits, Vision, Live Copilot, extra pets and live scenes. The pricing page compares them." },
+  { q: "What do Pro and Ultra add?", a: "Bigger daily cloud limits, Screen Vision, extra pets and live scenes. The pricing page compares them." },
   { q: "How do I cancel?", a: "Account -> Plan & billing -> Cancel subscription. You keep the plan until the end of the period you paid for." },
   { q: "Can I get a refund?", a: `Only for your first payment for a plan, and only if you ask within ${LEGAL.refundHours} hours of paying. Renewals aren't refundable, so cancel before your renewal date if you don't want to continue. A charge made in error is always corrected.` },
   { q: "I paid but the app still shows Free.", a: "Switch back to KALKI (or restart it) and it checks your plan again. If it still shows Free after a few minutes, write to us with your payment ID." },

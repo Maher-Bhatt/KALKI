@@ -173,7 +173,7 @@ export const FR_CONTENT: LocalizedPageContent = {
     comparePlans: "Comparer les offres",
     planLines: {
       free: ["30 messages IA · 15 voix par jour", "Voix anglaise hébergée, Bolt, Campfire Night et 15 palettes"],
-      pro: ["250 messages IA · 100 voix par jour", "3 compagnons, 5 scènes, Vision et Live Copilot"],
+      pro: ["250 messages IA · 100 voix par jour", "3 compagnons, 5 scènes et Vision d’écran"],
       ultra: ["800 messages IA · 350 voix par jour", "Les 6 compagnons, 12 scènes, 15 palettes"],
     },
   },
