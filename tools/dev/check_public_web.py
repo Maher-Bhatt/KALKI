@@ -21,11 +21,11 @@ def fetch(base, path):
     try:
         with urlopen(request, timeout=12) as response:
             body = response.read(512_000).decode("utf-8", errors="replace") if path in (*INDEX_FILES, *ADMIN_PAGES) else ""
-            return response.status, body
+            return response.status, body, response.headers
     except HTTPError as error:
-        return error.code, ""
+        return error.code, "", error.headers
     except (URLError, TimeoutError) as error:
-        return None, str(error)
+        return None, str(error), {}
 
 
 def check(base, canonical):
@@ -33,11 +33,16 @@ def check(base, canonical):
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = dict(zip(paths, pool.map(lambda path: fetch(base, path), paths), strict=True))
     problems = []
-    for path, (status, body) in results.items():
+    for path, (status, body, headers) in results.items():
         print(f"{path} {status if status is not None else body}")
         if path in ADMIN_PAGES:
             if status != 404 and not (status == 200 and "Sign in to open the admin console" in body):
                 problems.append(f"{path}: expected a signed-out notice or HTTP 404")
+            if status == 200:
+                cache = {item.strip().lower() for item in headers.get("Cache-Control", "").split(",")}
+                robots = {item.strip().lower() for item in headers.get("X-Robots-Tag", "").split(",")}
+                if not {"private", "no-store"} <= cache or not {"noindex", "nofollow"} <= robots:
+                    problems.append(f"{path}: expected private, non-cacheable and non-indexable responses")
         elif status != 200:
             problems.append(f"{path}: expected HTTP 200")
 

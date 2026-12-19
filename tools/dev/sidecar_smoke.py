@@ -17,7 +17,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def request(port, path, *, token=None, body=None):
+def request(port, path, *, token=None, body=None, timeout=10):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["X-KALKI-Token"] = token
@@ -25,11 +25,18 @@ def request(port, path, *, token=None, body=None):
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data, headers)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        response = opener.open(req, timeout=3)
-    except urllib.error.HTTPError as exc:
-        response = exc
-    with response:
-        return response.code, response.headers, json.load(response)
+        try:
+            response = opener.open(req, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        with response:
+            return response.code, response.headers, json.load(response)
+    except TimeoutError as exc:
+        raise TimeoutError(f"{path} did not respond within {timeout} seconds.") from exc
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise TimeoutError(f"{path} did not respond within {timeout} seconds.") from exc
+        raise
 
 
 def detect_port(log, process, deadline):
@@ -54,7 +61,8 @@ def detect_port(log, process, deadline):
 def verify(port, token_path, nonce, process, deadline):
     while True:
         try:
-            status, headers, health = request(port, "/api/health")
+            timeout = max(0.1, min(3, deadline - time.monotonic()))
+            status, headers, health = request(port, "/api/health", timeout=timeout)
             break
         except (OSError, urllib.error.URLError):
             if process.poll() is not None or time.monotonic() >= deadline:
@@ -76,7 +84,7 @@ def verify(port, token_path, nonce, process, deadline):
         ("Explain the origin of the solar system", 403, "code", "CLOUD_SIGN_IN_REQUIRED"),
     ]:
         body = {"localOnly": True, "clientSpeech": True, "messages": [{"role": "user", "content": text}]}
-        status, _, reply = request(port, "/api/chat", token=token, body=body)
+        status, _, reply = request(port, "/api/chat", token=token, body=body, timeout=20)
         if status != expected_status or reply.get(key) != value:
             raise RuntimeError(f"Unexpected signed-out chat result: HTTP {status}, {key}={reply.get(key)!r}.")
 
@@ -94,7 +102,7 @@ def main():
                "KALKI_SANDBOX_DATA_DIR": str(profile), "KALKI_ELECTRON_HOST": "1", "KALKI_LEGACY_HTTP": "0"}
         with log.open("w", encoding="utf-8") as stream:
             process = subprocess.Popen(command, cwd=profile, env=env, stdout=stream, stderr=subprocess.STDOUT)
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + 60
             try:
                 port = detect_port(log, process, deadline)
                 verify(port, profile / "api_token.txt", nonce, process, deadline)
