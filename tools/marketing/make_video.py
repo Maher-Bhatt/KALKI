@@ -4,15 +4,13 @@ Frames are rendered one by one in Edge (deterministic, no dropped frames) and pi
 ffmpeg. Makes 1920x1080 (Store trailer, YouTube, X, LinkedIn) and 1080x1920 (Reels, Shorts)."""
 REPO = __import__("pathlib").Path(__file__).resolve().parents[2]
 
-import asyncio
+import argparse
 import json
 import pathlib
 import re
 import subprocess
-import sys
 import tempfile
 
-import edge_tts
 import imageio_ffmpeg
 from playwright.sync_api import sync_playwright
 
@@ -23,7 +21,6 @@ OUT.mkdir(parents=True, exist_ok=True)
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="kalki_video_"))
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 FPS = 30
-VOICE = "en-US-AndrewMultilingualNeural"
 
 # id, screenshot (theme/name) or None, caption, sub, voice line, focus x% for the vertical cut
 SCENES = [
@@ -44,18 +41,20 @@ SCENES = [
 ]
 
 
-async def tts_lines():
-    out = []
-    for i, scene in enumerate(SCENES):
-        path = TMP / f"line_{i}.mp3"
-        await edge_tts.Communicate(scene[4], VOICE, rate="-4%").save(str(path))
-        out.append(path)
-    return out
+def narration_lines(directory):
+    lines = [directory / f"{scene[0]}.wav" for scene in SCENES]
+    missing = [line.name for line in lines if not line.is_file()]
+    if missing:
+        raise ValueError("Missing narrated WAV files: " + ", ".join(missing))
+    return lines
 
 
 def duration(path):
     info = subprocess.run([FFMPEG, "-i", str(path)], capture_output=True, text=True).stderr
-    h, m, s = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info).groups()
+    match = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info)
+    if not match:
+        raise ValueError(f"Could not read the duration of {path.name}")
+    h, m, s = match.groups()
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
@@ -190,20 +189,29 @@ def mix_audio(plan, lines, total):
 
 
 def main():
-    lines = asyncio.run(tts_lines())
-    plan, total = timeline(lines)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--voice-dir", type=pathlib.Path, required=True, help="Directory containing the scene WAV recordings.")
+    parser.add_argument("formats", nargs="*", help="h for horizontal, v for vertical. Defaults to both.")
+    args = parser.parse_args()
+    if any(value not in ("h", "v") for value in args.formats):
+        parser.error("Choose h, v, or both.")
+    try:
+        lines = narration_lines(args.voice_dir)
+        plan, total = timeline(lines)
+    except ValueError as error:
+        parser.error(str(error))
     for s in plan:
         print(f"{s['id']:9} {s['start']:6.2f}s to {s['end']:6.2f}s", flush=True)
     print(f"total {total:.1f}s", flush=True)
     audio = mix_audio(plan, lines, total)
-    which = sys.argv[1:] or ["h", "v"]
+    which = args.formats or ["h", "v"]
     if "h" in which:
         render(plan, total, 1920, 1080, False, OUT / "kalki_promo_1920x1080.mp4", audio)
     if "v" in which:
         render(plan, total, 1080, 1920, True, OUT / "kalki_promo_1080x1920.mp4", audio)
     (OUT / "SCRIPT.md").write_text("# KALKI promo · narration\n\n" + "\n".join(
         f"- **{s['start']:.1f}s, {s['caption']}**: {sc[4]}" for s, sc in zip(plan, SCENES)) +
-        f"\n\nLength: {total:.1f} s. Voice: Microsoft Edge neural voice {VOICE} (KALKI's default voice).\n", encoding="utf-8")
+        f"\n\nLength: {total:.1f} s. Narration from local audio recordings.\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
