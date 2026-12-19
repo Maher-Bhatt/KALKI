@@ -61,15 +61,26 @@ function parseRoutes(value: unknown): ModelRoute[] | null {
   return routes;
 }
 
-async function fetchConfig(url: string): Promise<ModelConfig | null> {
+function manifestUrl(source: string): URL {
+  const url = URL.parse(source.trim());
+  if (!url || url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("The manifest must use HTTPS without embedded credentials.");
+  }
+  return url;
+}
+
+export async function readRemoteModelConfig(source: string): Promise<ModelConfig> {
+  const url = manifestUrl(source);
+  const signal = AbortSignal.timeout(1500);
   try {
-    const response = await fetch(url, {
+    const response = await fetch(url.href, {
       headers: { Accept: "application/json" },
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(1500),
+      signal,
     });
-    if (!response.ok || !response.body) return null;
+    if (!response.ok) throw new Error(`Manifest endpoint returned HTTP ${response.status}.`);
+    if (!response.body) throw new Error("The manifest response has no body.");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let bytes = 0;
@@ -80,19 +91,30 @@ async function fetchConfig(url: string): Promise<ModelConfig | null> {
       bytes += value.byteLength;
       if (bytes > maxManifestBytes) {
         await reader.cancel();
-        return null;
+        throw new Error(`The manifest exceeds ${maxManifestBytes} bytes.`);
       }
       json += decoder.decode(value, { stream: true });
     }
-    const manifest = JSON.parse(json + decoder.decode()) as Record<string, unknown>;
-    if (manifest?.version !== 1 || !isModelId(manifest.stt)) return null;
+    let manifest: Record<string, unknown>;
+    try {
+      manifest = JSON.parse(json + decoder.decode()) as Record<string, unknown>;
+    } catch {
+      throw new Error("The manifest response is not valid JSON.");
+    }
+    if (manifest?.version !== 1 || !isModelId(manifest.stt)) {
+      throw new Error("The manifest must specify version 1 and a valid STT model ID.");
+    }
     const fast = parseRoutes(manifest.fast);
     const reasoning = parseRoutes(manifest.reasoning);
     const vision = parseRoutes(manifest.vision);
-    if (!fast?.length || !reasoning?.length || !vision) return null;
+    if (!fast?.length || !reasoning?.length || !vision) {
+      throw new Error("The manifest must define valid fast, reasoning, and vision routes.");
+    }
     return { fast, reasoning, vision, stt: manifest.stt };
-  } catch {
-    return null;
+  } catch (error) {
+    if (signal.aborted) throw new Error("The manifest request timed out.");
+    if (error instanceof TypeError) throw new Error("The manifest request failed. Check HTTPS access and redirects.");
+    throw error;
   }
 }
 
@@ -101,16 +123,14 @@ export async function getModelConfig(trackRefresh?: TrackModelRefresh): Promise<
   if (!rawUrl) return defaults;
   let url: URL;
   try {
-    url = new URL(rawUrl);
+    url = manifestUrl(rawUrl);
   } catch {
     return defaults;
   }
-  if (url.protocol !== "https:" || url.username || url.password) return defaults;
-
   if (cache?.url !== url.href) cache = { url: url.href, refreshAt: 0 };
   const entry = cache;
   if (!entry.pending && Date.now() >= entry.refreshAt) {
-    entry.pending = fetchConfig(entry.url).then((config) => {
+    entry.pending = readRemoteModelConfig(entry.url).catch(() => null).then((config) => {
       if (config) entry.config = config;
       entry.refreshAt = Date.now() + (config ? refreshMs : retryMs);
       entry.pending = undefined;

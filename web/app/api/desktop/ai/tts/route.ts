@@ -1,6 +1,5 @@
 import { desktopUser } from "@/lib/desktopAuth";
 import { cloudSpeak, groqConfigured } from "@/lib/cloudAi";
-import { speechCostMicroUsd } from "@/lib/cloudCost";
 import { hostedSpeechRestriction } from "@/lib/hostedSpeech";
 import { consumeQuota, quotaDenialMessage, recordTokens, refundQuota, todayKey } from "@/lib/quota";
 import { planOf } from "@/lib/plans";
@@ -64,7 +63,8 @@ export async function POST(request: Request) {
 
   const voice = typeof body.voice === "string" ? body.voice.trim().slice(0, 80) : "";
   const persona = typeof body.persona === "string" ? body.persona.trim().slice(0, 20) : "";
-  const wav = await cloudSpeak(text, { voice, persona, language });
+  const { wav, costMicroUsd } = await cloudSpeak(text, { voice, persona, language });
+  if (costMicroUsd) await recordTokens(userId, 0, day, costMicroUsd);
   if (!wav) {
     await refundQuota(userId, "voice", day);
     return Response.json(
@@ -72,7 +72,6 @@ export async function POST(request: Request) {
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
-  await recordTokens(userId, 0, day, speechCostMicroUsd(text));
 
   return Response.json(
     {

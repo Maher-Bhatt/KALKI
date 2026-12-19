@@ -1,5 +1,5 @@
 import "server-only";
-import { tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
+import { pcmWavInfo, speechCostMicroUsd, tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
 import { getModelConfig, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
 
 /**
@@ -613,106 +613,78 @@ const GROQ_VOICE_BY_EDGE: Record<string, string> = {
   "en-US-SteffanNeural": "troy",
 };
 
-function splitCloudSpeechChunks(text: string, maxChars = 1200): string[] {
-  const clean = text.trim();
-  if (!clean) return [];
-  if (clean.length <= maxChars) return [clean];
-  const out: string[] = [];
-  let buf = "";
-  for (const part of clean.split(/(?<=[.!?।॥。！？\n])\s+/)) {
-    const piece = part.trim();
-    if (!piece) continue;
-    if (piece.length > maxChars) {
-      if (buf) {
-        out.push(buf);
-        buf = "";
-      }
-      let cur = "";
-      for (const word of piece.split(/\s+/)) {
-        const next = cur ? `${cur} ${word}` : word;
-        if (next.length > maxChars && cur) {
-          out.push(cur);
-          cur = word;
-        } else {
-          cur = next;
-        }
-      }
-      if (cur) out.push(cur);
-      continue;
+// Groq's Orpheus endpoint accepts at most 200 input characters per call.
+const ORPHEUS_MAX_CHARS = 200;
+
+function splitCloudSpeechChunks(text: string): string[] {
+  const remaining = Array.from(text.trim());
+  const segments: string[] = [];
+  for (let start = 0; start < remaining.length;) {
+    let end = Math.min(start + ORPHEUS_MAX_CHARS, remaining.length);
+    if (end < remaining.length) {
+      const boundary = remaining.slice(start, end).findLastIndex((char) => /\s/.test(char));
+      if (boundary > ORPHEUS_MAX_CHARS / 2) end = start + boundary + 1;
     }
-    const candidate = buf ? `${buf} ${piece}` : piece;
-    if (candidate.length > maxChars && buf) {
-      out.push(buf);
-      buf = piece;
-    } else {
-      buf = candidate;
-    }
+    const part = remaining.slice(start, end).join("").trim();
+    if (part) segments.push(part);
+    start = end;
   }
-  if (buf) out.push(buf);
-  return out;
+  return segments;
 }
 
 function concatWavBuffers(parts: ArrayBuffer[]): ArrayBuffer | null {
-  if (parts.length === 0) return null;
-  if (parts.length === 1) return parts[0];
+  const parsed = parts.map((part) => pcmWavInfo(new Uint8Array(part)));
+  const first = parsed[0];
+  if (!first) return null;
   const chunks: Uint8Array[] = [];
-  let header: Uint8Array | null = null;
-  let totalDataBytes = 0;
-
-  for (const buf of parts) {
-    const view = new DataView(buf);
-    if (buf.byteLength < 44) return parts[0];
-    let offset = 12;
-    let dataStart = -1;
-    let dataSize = 0;
-    while (offset + 8 <= buf.byteLength) {
-      const id =
-        String.fromCharCode(view.getUint8(offset)) +
-        String.fromCharCode(view.getUint8(offset + 1)) +
-        String.fromCharCode(view.getUint8(offset + 2)) +
-        String.fromCharCode(view.getUint8(offset + 3));
-      const chunkLen = view.getUint32(offset + 4, true);
-      if (id === "data") {
-        dataStart = offset + 8;
-        dataSize = Math.min(chunkLen, buf.byteLength - dataStart);
-        break;
-      }
-      offset += 8 + chunkLen + (chunkLen % 2);
-    }
-    if (dataStart < 0) return parts[0];
-    if (!header) header = new Uint8Array(buf.slice(0, dataStart));
-    chunks.push(new Uint8Array(buf, dataStart, dataSize));
-    totalDataBytes += dataSize;
+  for (const part of parsed) {
+    if (!part || part.channels !== first.channels || part.sampleRate !== first.sampleRate ||
+        part.bitsPerSample !== first.bitsPerSample) return null;
+    chunks.push(...part.chunks);
   }
+  if (parts.length === 1) return parts[0];
 
-  if (!header) return null;
-  const out = new Uint8Array(header.byteLength + totalDataBytes);
-  out.set(header, 0);
-  const outView = new DataView(out.buffer);
-  outView.setUint32(4, out.byteLength - 8, true);
-  outView.setUint32(header.byteLength - 4, totalDataBytes, true);
-  let cursor = header.byteLength;
-  for (const c of chunks) {
-    out.set(c, cursor);
-    cursor += c.byteLength;
+  const dataSize = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+  const out = new ArrayBuffer(44 + dataSize + (dataSize % 2));
+  const view = new DataView(out);
+  view.setUint32(0, 0x52494646); // RIFF
+  view.setUint32(4, out.byteLength - 8, true);
+  view.setUint32(8, 0x57415645); // WAVE
+  view.setUint32(12, 0x666d7420); // fmt
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, first.channels, true);
+  view.setUint32(24, first.sampleRate, true);
+  view.setUint32(28, first.sampleRate * first.frameBytes, true);
+  view.setUint16(32, first.frameBytes, true);
+  view.setUint16(34, first.bitsPerSample, true);
+  view.setUint32(36, 0x64617461); // data
+  view.setUint32(40, dataSize, true);
+  const output = new Uint8Array(out);
+  let offset = 44;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
   }
-  return out.buffer;
+  return out;
 }
 
 export async function cloudSpeak(
   text: string,
   opts: { voice?: string; persona?: string; language?: string } = {},
-): Promise<ArrayBuffer | null> {
+): Promise<{ wav: ArrayBuffer | null; costMicroUsd: number }> {
+  let costMicroUsd = 0;
   // Groq Orpheus is English-only; avoid garbling Devanagari/Japanese text if non-Latin characters exist.
   if (/[\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) {
-    return null;
+    return { wav: null, costMicroUsd };
   }
   const requested = opts.voice?.trim() || "";
   const voice = GROQ_VOICE_BY_EDGE[requested] ?? (opts.persona === "savage" || opts.persona === "calm" ? "daniel" : "troy");
   const model = "canopylabs/orpheus-v1-english";
-  const segments = splitCloudSpeechChunks(text, 1200);
-  if (segments.length === 0) return null;
+  const segments = splitCloudSpeechChunks(text);
+  if (segments.length === 0) return { wav: null, costMicroUsd };
   const audioParts: ArrayBuffer[] = [];
+  const signal = AbortSignal.timeout(22_000);
 
   for (const segment of segments) {
     let part: ArrayBuffer | null = null;
@@ -730,19 +702,22 @@ export async function cloudSpeak(
             input: segment,
             response_format: "wav",
           }),
-          signal: AbortSignal.timeout(35_000),
+          signal,
         }));
         if (!res.ok) continue;
-        part = await res.arrayBuffer();
-        if (part.byteLength > 0) break;
+        // A successful upstream response can be billed even if its body is unusable.
+        costMicroUsd += speechCostMicroUsd(segment);
+        const wav = await res.arrayBuffer();
+        if (pcmWavInfo(new Uint8Array(wav)) !== null) part = wav;
+        break;
       } catch {
         // Try next key.
       }
     }
-    if (!part) return null;
+    if (!part) return { wav: null, costMicroUsd };
     audioParts.push(part);
   }
-  return concatWavBuffers(audioParts);
+  return { wav: concatWavBuffers(audioParts), costMicroUsd };
 }
 
 export async function cloudVision(
