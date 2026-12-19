@@ -64,10 +64,6 @@ jobs:
           python tools/build_sidecar.py
       - run: npm --prefix desktop ci
       - run: npm --prefix desktop run pack:win
-      - name: Smoke-test the packaged sidecar
-        run: |
-          $version = (Get-Content -LiteralPath desktop/package.json -Raw | ConvertFrom-Json).version
-          python tools/dev/sidecar_smoke.py --sidecar "desktop/dist/$version/win-unpacked/resources/sidecar/KALKI_Server.exe"
       - name: Assemble and validate unsigned MSIX
         run: ./microsoft_store/build_msix.ps1 -SkipBuild
       - name: Verify Sandbox test signing
@@ -97,6 +93,10 @@ jobs:
             throw 'The temporary test certificate was left in the runner certificate store.'
           }
           Remove-Item -LiteralPath $folder -Recurse -Force
+      - name: Smoke-test the packaged sidecar
+        run: |
+          $version = (Get-Content -LiteralPath desktop/package.json -Raw | ConvertFrom-Json).version
+          python tools/dev/sidecar_smoke.py --sidecar "desktop/dist/$version/win-unpacked/resources/sidecar/KALKI_Server.exe"
       - name: Stage installers and updater metadata
         run: |
           $version = (Get-Content -LiteralPath desktop/package.json -Raw | ConvertFrom-Json).version
