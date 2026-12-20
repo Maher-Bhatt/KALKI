@@ -959,7 +959,7 @@ def _handle_local_core(text):
         cpu = _ps.cpu_percent(interval=0.4)
         ram = _ps.virtual_memory().percent
         disk = _ps.disk_usage(os.path.abspath(os.sep)).percent
-        b = _ps.sensors_battery()
+        b = _srv("commands_chat").optional_battery_reading(_ps)
         batt = f" Battery {int(b.percent)} percent." if b else ""
         return True, f"CPU at {cpu} percent. Memory at {ram} percent. Disk at {disk} percent.{batt}"
 

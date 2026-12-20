@@ -4,6 +4,7 @@ Replies say only what's true: no claims about engines or percentages that nothin
 measured. Each function returns a reply, or None if the text isn't its command.
 """
 
+import logging
 import os
 import platform
 import random
@@ -376,6 +377,15 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
     return None
 
 
+def optional_battery_reading(psutil):
+    """Keep CPU, memory and disk readings available without a battery sensor."""
+    try:
+        return psutil.sensors_battery()
+    except (OSError, NotImplementedError) as exc:
+        logging.getLogger(__name__).debug("Battery sensor unavailable: %s", exc)
+        return None
+
+
 def pc_command(t: str, workspace: str) -> Optional[str]:
     """Stats, processes and files, measured now."""
     if t in _PC_STATS:
@@ -384,9 +394,9 @@ def pc_command(t: str, workspace: str) -> Optional[str]:
             cpu = psutil.cpu_percent(interval=0.2)
             mem = psutil.virtual_memory()
             disk = psutil.disk_usage(os.path.abspath(os.sep))
-            battery = psutil.sensors_battery()
         except Exception as exc:
             return f"I couldn't read this PC's stats: {exc}"
+        battery = optional_battery_reading(psutil)
         lines = [
             f"**This PC ({platform.node()})**",
             f"• CPU: {cpu}%",

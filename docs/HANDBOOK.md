@@ -159,6 +159,12 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **20 December, Python verification (P1-06):** Test profiles override XDG paths as well as Windows paths. The mocked Windows command checks explicitly select the Windows branch and verify shutdown approval, media keys, package config and workstation lock from the Linux runner. The existing profile guard verified a temporary data directory.
+
+- **20 December, system diagnostics:** The text and voice status commands retain measured CPU, memory and disk readings when the operating system cannot read its battery sensor. The targeted tests passed on Linux, including an explicit missing-sensor fixture.
+
+- **20 December, live site (W3-01/W3-06):** The public route and indexing checks passed. The hero and Store action fit all three reduced-motion viewports. Mobile Lighthouse returned 57 performance and 97 accessibility, with 2.4 seconds LCP and 5.24 seconds total blocking time. It flagged invalid definition-list markup in a deployed example section that is absent from this branch.
+
 - **20 December, sidecar authentication (P1-04/P2-06):** The live source-sidecar smoke verified that protected HTTP routes reject session cookies and query tokens. Both desktop WebSockets rejected missing and invalid tokens, then exchanged their startup message and a ping with the legitimate token. The Windows packaging workflow runs the same check against the frozen executable.
 
 - **20 December, artifact-only release preparation (P1-07/W4-03):** The branch workflow downloads the uploaded Windows bundle in a separate job and checks its SHA-256 manifest. Local verification accepted an intact fixture and rejected a changed installer. Hosted execution of the new job is pending.
@@ -690,6 +696,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **20 December production performance gate:** Confirm the deployed source revision before applying the definition-list finding. Repeat Lighthouse and validate field Core Web Vitals after the candidate is deployed. Authenticated Vercel and Clerk access remains unavailable.
 
 - **20 December hosted checks:** Verify the expanded frozen-sidecar smoke and downloaded-artifact checksum job on the working branch. The physical Windows Sandbox install, launch and staged update remain open.
 

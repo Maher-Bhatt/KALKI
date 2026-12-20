@@ -66,6 +66,14 @@ class PcAndMail(unittest.TestCase):
         self.assertIn("CPU:", reply)
         self.assertNotIn("Sovereign", reply)
 
+    def test_missing_battery_sensor_keeps_other_stats(self):
+        with mock.patch("psutil.sensors_battery", side_effect=FileNotFoundError("battery sensor")):
+            reply = cc.pc_command("system stats", tempfile.gettempdir())
+        self.assertIn("CPU:", reply)
+        self.assertIn("Memory:", reply)
+        self.assertIn("Disk:", reply)
+        self.assertNotIn("Battery:", reply)
+
     def test_mail_commands(self):
         mail = mock.Mock()
         mail.summary_for_speech.return_value = "2 new"

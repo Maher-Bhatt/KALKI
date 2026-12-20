@@ -28,6 +28,7 @@ def test_find_app_root_prefers_sidecar_over_outer_shell(tmp_path, monkeypatch):
     (sidecar / "store_build.txt").write_text("beta\n", encoding="utf-8")
 
     monkeypatch.setenv("APPDATA", str(appdata))
+    monkeypatch.setattr(runtime_paths.sys, "platform", "win32")
     monkeypatch.setattr(runtime_paths, "_entry_dir", lambda: str(sidecar))
 
     resolved_root = runtime_paths._find_app_root(str(sidecar))

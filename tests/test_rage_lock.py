@@ -61,7 +61,7 @@ def test_lock_pc_workflow_uses_native_user32_no_rundll32():
 
     mock_user32 = MagicMock()
     mock_user32.LockWorkStation.return_value = 1
-    with patch.dict(workflows.MODES, {"__test_lock": [("lock_pc",)]}), patch("subprocess.Popen") as popen, patch(
+    with patch("os.name", "nt"), patch.dict(workflows.MODES, {"__test_lock": [("lock_pc",)]}), patch("subprocess.Popen") as popen, patch(
         "subprocess.run"
     ) as run, patch("ctypes.windll", create=True, new=SimpleNamespace(user32=mock_user32)):
         assert workflows.requires_confirmation("__test_lock") is True
