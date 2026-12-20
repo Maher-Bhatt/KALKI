@@ -154,6 +154,18 @@ jobs:
           path: release-assets/
           if-no-files-found: error
 
+  verify-artifact:
+    name: Verify downloaded Windows artifacts
+    needs: package
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release-assets
+      - name: Verify build checksums
+        run: sha256sum --check --strict SHA256SUMS.txt
+
   draft:
     name: Create GitHub release draft
     needs: package
@@ -168,7 +180,7 @@ jobs:
           path: release-assets
       - name: Verify build checksums
         working-directory: release-assets
-        run: sha256sum --check SHA256SUMS.txt
+        run: sha256sum --check --strict SHA256SUMS.txt
       - name: Create an unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}

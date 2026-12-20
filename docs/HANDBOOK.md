@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **20 December, sidecar authentication (P1-04/P2-06):** The live source-sidecar smoke verified that protected HTTP routes reject session cookies and query tokens. Both desktop WebSockets rejected missing and invalid tokens, then exchanged their startup message and a ping with the legitimate token. The Windows packaging workflow runs the same check against the frozen executable.
+
+- **20 December, artifact-only release preparation (P1-07/W4-03):** The branch workflow downloads the uploaded Windows bundle in a separate job and checks its SHA-256 manifest. Local verification accepted an intact fixture and rejected a changed installer. Hosted execution of the new job is pending.
+
 - 14 Dec 2026 release review. All 15 built-in palettes are free. 71 live packs and 26 store companions use shared desktop and web artwork. Bolt is preserved. Run node tools/sync-workshop.mjs --check after design edits. Solid contrast tests cover 86 palettes. The web production build uses system font fallbacks. The [release checklist](KALKI-Release-Check.md) supersedes earlier counts and build notes. Piper remains the default with Windows fallback.
 
 
@@ -686,6 +690,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **20 December hosted checks:** Verify the expanded frozen-sidecar smoke and downloaded-artifact checksum job on the working branch. The physical Windows Sandbox install, launch and staged update remain open.
 
 - Before rollout, follow the [15 December checklist](KALKI-Release-Check.md). Verify GitHub, connected CI, admin access, payment and refund reconciliation, Windows installer behaviour, notch interaction and GPU performance.
 
