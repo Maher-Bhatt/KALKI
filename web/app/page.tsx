@@ -78,7 +78,7 @@ export default function Home() {
             <p className="font-mono text-xs tracking-widest text-amber-200">02 &nbsp; VOICE</p>
             <h2 className="mt-4 font-serif text-4xl italic sm:text-5xl">“Turn the volume down.”</h2>
             <p className="mt-5 max-w-md leading-7 text-neutral-300">Everyday PC commands work offline. For a longer question, you can choose to use KALKI Cloud.</p>
-            <Link className="mt-5 inline-block text-amber-200 underline underline-offset-4" href="/privacy">What gets shared</Link>
+            <Link className="mt-5 inline-block text-amber-200 underline underline-offset-4" href="/privacy" prefetch={false}>What gets shared</Link>
           </div>
           <VoiceDemo />
         </section>
@@ -99,7 +99,7 @@ export default function Home() {
           </div>
           <div className="mt-9 flex flex-wrap gap-6 font-medium underline underline-offset-4">
             <Link href="/marketplace?kind=theme" prefetch={false}>Browse {packs.length} live themes</Link>
-            <Link href="/themes">Get all 15 free palettes</Link>
+            <Link href="/themes" prefetch={false}>Get all 15 free palettes</Link>
             <Link href="/marketplace?kind=pet" prefetch={false}>Choose a companion</Link>
           </div>
         </div>

@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **20 December, hosted release (P1-07):** The initial hosted run passed the packaged sidecar WebSocket smoke, Windows installer assembly and checksum verification after downloading the bundle. The draft job was skipped. [Hosted run](https://github.com/Maher-Bhatt/KALKI/actions/runs/50582887050)
+
+- **20 December, homepage startup (W3-06):** The home route displays immediately, and the privacy and palette links skip automatic prefetching. Chromium verified the built mobile page before hydration, including the above-the-fold Store action and both link destinations. The production build records both prefetch settings and retains the download page transition.
+
 - **20 December, packaged speech (P1-08):** The release spec explicitly excludes the optional Piper engine from both frozen applications. A Linux build with Piper installed retained the local speech adapter and contained neither the engine nor any Piper voice models. The upstream engine and individual voice training chains have separate licensing terms. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md)
 
 - **20 December, frozen sidecar smoke (P1-07/P1-08):** The smoke now isolates both runtime settings and service data. A frozen Linux build ignored a deliberately broken external config, opened both WebSockets and returned valid local speech audio through an FFmpeg/Flite fixture. The Windows release workflow requires a valid local WAV from its frozen sidecar.
@@ -704,6 +708,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **20 December candidate homepage:** Repeat the Lighthouse performance audit on an authenticated staging deployment. The local build had no working Clerk instance, so the static preview verifies layout and initial visibility.
 
 - **20 December speech sign-off:** Verify audio generation on the hosted Windows package and listen-test Windows speech in Hindi/Hinglish on physical hardware. Piper engine and voice redistribution still require clearance.
 
