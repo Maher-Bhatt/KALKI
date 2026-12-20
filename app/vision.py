@@ -25,6 +25,7 @@ if BASE_DIR not in sys.path:
 
 import cloud_ai
 import config
+from model_defaults import GROQ_VISION
 import persona
 import screen_log
 
@@ -47,11 +48,7 @@ def vision_allowed() -> bool:
     return str(getattr(config, "ACCOUNT_PLAN", "free")).lower() in ("pro", "ultra")
 
 
-VISION_MODELS = [
-    # Groq active vision models — ordered by speed -> capability
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
-]
+VISION_MODELS = [GROQ_VISION]
 
 SYSTEM_VISION = (
     "You are KALKI, an intelligent desktop AI assistant. Analyze the provided screenshot "
@@ -232,7 +229,7 @@ def _call_openai_vision(
     )
     with urllib.request.urlopen(req, timeout=30) as r:
         data = json.loads(r.read())
-        return str(data["choices"][0]["message"]["content"]).strip()
+        return str(data["choices"][0]["message"].get("content") or "").strip()
 
 
 def ask_vision(
@@ -253,14 +250,13 @@ def ask_vision(
             ans = _call_openai_vision(
                 "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                 gem_key,
-                "gemini-2.5-flash",
+                "gemini-3.5-flash-lite",
                 question,
                 img_b64,
                 mime_type=mime_type,
                 system=system,
                 json_mode=json_mode,
                 max_tokens=max_tokens,
-                disable_thinking=True,
             )
             if ans:
                 return ans
@@ -281,6 +277,7 @@ def ask_vision(
                     system=system,
                     json_mode=json_mode,
                     max_tokens=max_tokens,
+                    disable_thinking=True,
                 )
                 if ans:
                     return ans

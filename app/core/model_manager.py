@@ -7,21 +7,23 @@ from typing import Dict, Any, List, Optional
 
 import config
 import safe_json
+from model_defaults import GROQ_FAST, GROQ_REASONING, GROQ_VISION
 
 _has_gemini = bool(getattr(config, "GEMINI_API_KEY", "") and not getattr(config, "GEMINI_API_KEY", "").startswith("PASTE_"))
 
 # Default routing roles
 ROLE_MODELS = {
-    "chat": "gemini-2.5-flash" if _has_gemini else "llama-3.3-70b-versatile",
-    "vision": "gemini-2.5-flash" if _has_gemini else "meta-llama/llama-4-scout-17b-16e-instruct",
-    "coding": "gemini-2.5-pro" if _has_gemini else "llama-3.3-70b-versatile",
-    "voice": "gemini-2.5-flash" if _has_gemini else "llama-3.1-8b-instant"
+    "chat": "gemini-2.5-flash" if _has_gemini else GROQ_REASONING,
+    "vision": "gemini-2.5-flash" if _has_gemini else GROQ_VISION,
+    "coding": "gemini-2.5-pro" if _has_gemini else GROQ_REASONING,
+    "voice": "gemini-2.5-flash" if _has_gemini else GROQ_FAST
 }
 
 # Cost estimate sheet per 1k tokens (input, output) in USD
 MODEL_PRICING = {
-    "llama-3.3-70b-versatile": (0.00059, 0.00079),
-    "llama-3.1-8b-instant": (0.00005, 0.00008),
+    GROQ_REASONING: (0.00015, 0.0006),
+    GROQ_FAST: (0.000075, 0.0003),
+    GROQ_VISION: (0.0002, 0.0006),
     "gpt-4o-mini": (0.00015, 0.0006),
     "gpt-4o": (0.0025, 0.010),
     "gemini-2.5-flash": (0.000075, 0.0003),
@@ -50,7 +52,7 @@ _metrics_lock = threading.Lock()
 
 def get_role_model(role: str) -> str:
     """Retrieve the model routed for a specific role (chat, vision, coding, voice)."""
-    return ROLE_MODELS.get(role, "llama-3.3-70b-versatile")
+    return ROLE_MODELS.get(role, GROQ_REASONING)
 
 
 def set_role_model(role: str, model_name: str) -> None:

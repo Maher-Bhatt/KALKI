@@ -532,13 +532,16 @@ class TestDesktopV2Endpoints(unittest.TestCase):
 
         server._take_tool_cards()  # Drain any prior cards
         with mock.patch.object(server.config, "GROQ_API_KEY", "gsk_test_dummy"), \
-                mock.patch.object(server.urllib.request, "urlopen", side_effect=[tool_call_resp, final_resp]), \
+                mock.patch.object(server.urllib.request, "urlopen", side_effect=[tool_call_resp, final_resp]) as request, \
                 mock.patch.object(orchestrator.events, "publish", side_effect=_capture_pet):
             reply = server.ask_groq(
                 [{"role": "user", "content": "play upbeat music and dance"}],
                 model="llama-3.3-70b-versatile",
                 use_tools=True,
             )
+
+        self.assertEqual([json.loads(call.args[0].data)["model"] for call in request.call_args_list],
+                         ["openai/gpt-oss-120b", "openai/gpt-oss-120b"])
 
         cards = server._take_tool_cards()
         self.assertIn("upbeat dance", reply.lower())

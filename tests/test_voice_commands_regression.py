@@ -16,6 +16,7 @@ import pytest  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app"))
 import app_launcher  # noqa: E402
+import approvals  # noqa: E402
 import command_normalize  # noqa: E402
 import focus  # noqa: E402
 import orchestrator  # noqa: E402
@@ -83,6 +84,8 @@ def pc(tmp_path):
     p = PC()
     focus.stop()
     timers.cancel()
+    with approvals.lock:
+        approvals.pending.clear()
     with mock.patch.object(server, "set_volume", p.set_volume), \
             mock.patch.object(server, "get_volume", lambda: p.volume), \
             mock.patch.object(server, "set_mute", p.set_mute), \
