@@ -164,6 +164,8 @@ EXCLUDES = [
     "scipy",
     "numpy",
     "webview",
+    # Piper stays available for source runs. Its optional engine is excluded from the release bundle.
+    "piper",
 ]
 
 SPEC_TEMPLATE = f"""# -*- mode: python ; coding: utf-8 -*-

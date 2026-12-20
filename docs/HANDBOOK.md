@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **20 December, packaged speech (P1-08):** The release spec explicitly excludes the optional Piper engine from both frozen applications. A Linux build with Piper installed retained the local speech adapter and contained neither the engine nor any Piper voice models. The upstream engine and individual voice training chains have separate licensing terms. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md)
+
+- **20 December, frozen sidecar smoke (P1-07/P1-08):** The smoke now isolates both runtime settings and service data. A frozen Linux build ignored a deliberately broken external config, opened both WebSockets and returned valid local speech audio through an FFmpeg/Flite fixture. The Windows release workflow requires a valid local WAV from its frozen sidecar.
+
 - **20 December, release evidence (P1-07/W4-03/W4-04):** The artifact gate checks the downloaded file inventory, SHA-256 manifest and both CycloneDX SBOMs before a tag can create a draft. A fixture passed, and the gate rejected a changed installer, missing blockmap, unlisted file and empty SBOM. The installed NSIS updater accepted the 2.4.1 → 2.4.2 fixture for the eligible profile at 20%, held back the last cohort and accepted it at 100%. It refused an update to the same version.
 
 - **20 December, full regression run:** Linux Python passed 1,199 tests with 23 Windows-only or opt-in skips. Desktop typechecking and 84 tests passed. Web passed 87 tests and the production build.
@@ -701,6 +705,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
 
+- **20 December speech sign-off:** Verify audio generation on the hosted Windows package and listen-test Windows speech in Hindi/Hinglish on physical hardware. Piper engine and voice redistribution still require clearance.
+
 - **20 December staged update:** Verify the new artifact gate on GitHub and run an installer-to-installer update in Windows Sandbox. Record app startup and preservation of the test profile. The metadata check exercises eligibility only.
 
 - **20 December production performance gate:** Confirm the deployed source revision before applying the definition-list finding. Repeat Lighthouse and validate field Core Web Vitals after the candidate is deployed. Authenticated Vercel and Clerk access remains unavailable.
@@ -757,10 +763,10 @@ Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance onl
 - `/api/desktop/me` returns the user plus the KALKI profile kept in Clerk **privateMetadata**
   (`kalki`: onboarded, name, persona, humor, replyLength, talkKey); `/api/desktop/profile`
   saves it (validated in `web/lib/profile.ts`).
-- **Gate:** signed out → only the 440×600 sign-in window (`?win=auth`, `pages/AuthWindow.tsx`).
-  Signed in → the app. A returning account (`profile.onboarded`) restores its name,
-  personality and talk key and skips setup; a new account gets the pet's first-run setup,
-  whose answers are saved to the account when it finishes. Settings changes sync too.
+- **Gate:** signed-out users can open the desktop app and run offline commands. Cloud
+  questions prompt browser sign-in. A returning account (`profile.onboarded`) restores
+  its name, personality and talk key. The three-step first run offers a key check,
+  an offline command and an optional cloud question. Account settings sync when signed in.
 - Offline with a saved sign-in: the app opens with the cached user ("Offline").
 - Development registers `kalki://` in HKCU pointing at the repo's Electron.
 

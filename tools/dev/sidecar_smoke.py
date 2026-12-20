@@ -1,8 +1,10 @@
 """Check an isolated sidecar without signing in or running a host-changing command."""
 
 import argparse
+import base64
 import hashlib
 import hmac
+import io
 import json
 import os
 from pathlib import Path
@@ -15,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 
 from websockets.exceptions import InvalidStatus, WebSocketException
 from websockets.sync.client import connect
@@ -137,23 +140,58 @@ def verify(port, token_path, nonce, process, deadline):
             raise RuntimeError(f"Unexpected signed-out chat result: HTTP {status}, {key}={reply.get(key)!r}.")
 
 
+def verify_local_speech(port, token):
+    status, _, payload = request(
+        port, "/api/voice/speak", token=token, body={"text": "Kalki voice check."}, timeout=30
+    )
+    if status != 200 or payload.get("ok") is not True:
+        raise RuntimeError(f"Local speech failed: HTTP {status}, {payload.get('error', 'no details')}.")
+    provider = payload.get("provider")
+    if provider not in {"windows-sapi", "piper", "linux-local"} or payload.get("mime") != "audio/wav":
+        raise RuntimeError(f"Expected local WAV audio, received provider {provider!r}.")
+    try:
+        audio = base64.b64decode(payload.get("audio", ""), validate=True)
+        with wave.open(io.BytesIO(audio), "rb") as stream:
+            frames = stream.readframes(stream.getnframes())
+            if not frames or len(frames) != stream.getnframes() * stream.getnchannels() * stream.getsampwidth():
+                raise ValueError("empty or truncated sample data")
+    except (EOFError, ValueError, wave.Error) as exc:
+        raise RuntimeError(f"Local speech returned an invalid WAV: {exc}.") from exc
+    print(f"Local speech returned a valid, nonempty WAV from {provider}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sidecar", type=Path, help="Optional path to a packaged KALKI_Server executable.")
+    parser.add_argument("--check-speech", action="store_true", help="Require valid audio from a local speech engine.")
     args = parser.parse_args()
     command = [str(args.sidecar.resolve(strict=True))] if args.sidecar else [sys.executable, "-u", str(ROOT / "app/server.py")]
     with tempfile.TemporaryDirectory(prefix="kalki-smoke-") as tmp:
         profile = Path(tmp)
         log = profile / "sidecar.log"
         nonce = secrets.token_hex(32)
-        env = {**os.environ, "KALKI_PORT": "0", "KALKI_LAUNCH_NONCE": nonce, "KALKI_TEST": "1",
-               "KALKI_SANDBOX_DATA_DIR": str(profile), "KALKI_ELECTRON_HOST": "1", "KALKI_LEGACY_HTTP": "0"}
+        env = {
+            **os.environ,
+            "KALKI_PORT": "0",
+            "KALKI_LAUNCH_NONCE": nonce,
+            "KALKI_TEST": "1",
+            "KALKI_SANDBOX_DATA_DIR": str(profile),
+            "KALKI_ELECTRON_HOST": "1",
+            "KALKI_LEGACY_HTTP": "0",
+            "GROQ_API_KEY": "",
+        }
+        # The frozen runtime loads its config separately from KALKI_SANDBOX_DATA_DIR.
+        for variable in ("HOME", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+            env[variable] = str(profile)
         with log.open("w", encoding="utf-8") as stream:
             process = subprocess.Popen(command, cwd=profile, env=env, stdout=stream, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 60
             try:
                 port = detect_port(log, process, deadline)
-                verify(port, profile / "api_token.txt", nonce, process, deadline)
+                token_path = profile / "api_token.txt"
+                verify(port, token_path, nonce, process, deadline)
+                if args.check_speech:
+                    verify_local_speech(port, token_path.read_text(encoding="ascii").strip())
             except (OSError, ValueError, RuntimeError) as exc:
                 parser.exit(1, f"Sidecar smoke failed: {exc}\n")
             finally:
