@@ -1438,7 +1438,9 @@ def _strip_think(text):
     return text.strip()
 
 
-FAST_MODEL = "llama-3.1-8b-instant"
+from model_defaults import GROQ_FAST
+
+FAST_MODEL = GROQ_FAST
 _HARD_HINTS = (
     "code", "script", "program", "function", "debug", "stack trace", "error",
     "vulnerab", "exploit", "cve", "payload", "reverse shell", "sql", "xss",

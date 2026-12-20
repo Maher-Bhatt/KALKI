@@ -57,7 +57,7 @@ BROWSER = "chrome"
 
 # ── AI ──────────────────────────────────────────────────────
 DEFAULT_MODEL = "auto"         # fast default
-GROQ_MODEL    = "llama-3.3-70b-versatile"  # fallback default
+GROQ_MODEL    = "openai/gpt-oss-120b"  # fallback default
 OLLAMA_URL  = "http://localhost:11434"     # used only if Groq fails
 MAX_HISTORY = 20
 REQUIRE_DANGEROUS_CONFIRMATION = True

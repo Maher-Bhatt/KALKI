@@ -42,7 +42,7 @@ class TestBeta5Upgrades(unittest.TestCase):
                 "openai/gpt-oss-20b",
             ]
             self.assertEqual(server._pick_groq_model(fast=True), "openai/gpt-oss-20b")
-            self.assertEqual(server._pick_groq_model(fast=False), "qwen/qwen3-32b")
+            self.assertEqual(server._pick_groq_model(fast=False), "openai/gpt-oss-120b")
         finally:
             server.AVAILABLE_GROQ_MODELS = orig_models
 

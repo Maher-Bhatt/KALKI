@@ -13,6 +13,7 @@ import urllib.request
 
 import config
 import persona
+from model_defaults import GROQ_FAST, GROQ_REASONING, GROQ_VISION, current_groq_model
 
 
 def _srv(name: str, fallback=None):
@@ -50,6 +51,9 @@ def ask_groq(messages, model=None, use_tools=True):
     state = _srv("STATE", {})
     plugins = _srv("PLUGINS", {})
     model = model or state.get("model")
+    if not model or model == "auto":
+        model = _pick_groq_model(fast=not use_tools)
+    model = current_groq_model(model)
     temp_fn = _srv("_persona_temperature")
     exec_fn = _srv("execute_tool_call")
     strip_fn = _srv("_strip_think", lambda s: s)
@@ -481,23 +485,16 @@ def ask_anthropic_stream(user_messages, model=None):
 
 def _chat_groq_models():
     avail = _srv("AVAILABLE_GROQ_MODELS", [])
-    return [m for m in avail if not any(h in m.lower() for h in _NON_CHAT_GROQ_HINTS)]
+    return [m for m in avail if current_groq_model(m) == m and not any(h in m.lower() for h in _NON_CHAT_GROQ_HINTS)]
 
 
 def _pick_groq_model(fast=True):
     """Select an available Groq chat model, avoiding broken IDs & TTS/whisper/guard entries."""
     models = _srv("_chat_groq_models", _chat_groq_models)()
+    preferred = (GROQ_FAST, GROQ_REASONING, GROQ_VISION) if fast else (GROQ_REASONING, GROQ_VISION, GROQ_FAST)
     if models:
-        prefs = (
-            ("llama-3.3-70b-versatile", "openai/gpt-oss-20b", "qwen/qwen3-32b", "llama-3.1-8b-instant", "openai/gpt-oss-120b")
-            if fast
-            else ("llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant")
-        )
-        for cand in prefs:
-            if cand in models:
-                return cand
-        return models[0]
-    return "llama-3.3-70b-versatile"
+        return next((candidate for candidate in preferred if candidate in models), models[0])
+    return preferred[0]
 
 
 def _provider_key_tag(provider_name):
@@ -715,16 +712,13 @@ def _ask_plain(msgs, hint=""):
 
 
 def _bench_models():
-    avail = _srv("AVAILABLE_GROQ_MODELS", [])
     cloud_m = _srv("cloud_ai")
     out = []
     if _has_key("GEMINI_API_KEY"):
         out.append({"model": "gemini-2.5-flash", "label": "Gemini 2.5 Flash"})
     if _has_key("GROQ_API_KEY"):
-        best = "qwen/qwen3.8-27b" if "qwen/qwen3.8-27b" in avail else (avail[0] if avail else "llama-3.3-70b-versatile")
-        out.append({"model": best, "label": f"Groq · {best.split('/')[-1]}"})
-        if best != "llama-3.1-8b-instant":
-            out.append({"model": "llama-3.1-8b-instant", "label": "Groq · Llama 3.1 8B"})
+        for model in dict.fromkeys((_pick_groq_model(fast=False), _pick_groq_model(fast=True))):
+            out.append({"model": model, "label": f"Groq · {model.split('/')[-1]}"})
     if _has_key("OPENAI_API_KEY"):
         out.append({"model": "gpt-4o-mini", "label": "OpenAI GPT-4o mini"})
     if _has_key("ANTHROPIC_API_KEY"):
