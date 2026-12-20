@@ -7,8 +7,11 @@ Never test against the owner's real `%APPDATA%\KALKI` profile.
   handshakes and signed-out routing.
   Pass `--sidecar <path-to-KALKI_Server.exe>` to check packaged builds. The Windows release workflow
   uses this mode before uploading checksummed artifacts. Manually running that workflow prepares
-  installers and updater metadata as artifacts and verifies the downloaded bundle against its SHA-256
-  manifest. Only a matching version tag can create a release draft.
+  installers and updater metadata as artifacts. The artifact job verifies the downloaded file list,
+  SHA-256 manifest and both SBOMs. Only a matching version tag can create a release draft.
+- `node desktop/scripts/check-updater-rollout.mjs <channel.yml> [installed-version]` checks
+  the staged metadata with the installed NSIS updater and a temporary profile. Use the
+  previously installed version for a release rehearsal. The default exercises an older fixture.
 
 - `run_ui_review.py` — serves KALKI's Python API on port 10022 from a throwaway profile
   (`tools/dev/kalki_sandbox_data`, git-ignored). No speech, no background loops.

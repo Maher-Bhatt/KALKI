@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **20 December, release evidence (P1-07/W4-03/W4-04):** The artifact gate checks the downloaded file inventory, SHA-256 manifest and both CycloneDX SBOMs before a tag can create a draft. A fixture passed, and the gate rejected a changed installer, missing blockmap, unlisted file and empty SBOM. The installed NSIS updater accepted the 2.4.1 → 2.4.2 fixture for the eligible profile at 20%, held back the last cohort and accepted it at 100%. It refused an update to the same version.
+
+- **20 December, full regression run:** Linux Python passed 1,199 tests with 23 Windows-only or opt-in skips. Desktop typechecking and 84 tests passed. Web passed 87 tests and the production build.
+
 - **20 December, Python verification (P1-06):** Test profiles override XDG paths as well as Windows paths. The mocked Windows command checks explicitly select the Windows branch and verify shutdown approval, media keys, package config and workstation lock from the Linux runner. The existing profile guard verified a temporary data directory.
 
 - **20 December, system diagnostics:** The text and voice status commands retain measured CPU, memory and disk readings when the operating system cannot read its battery sensor. The targeted tests passed on Linux, including an explicit missing-sensor fixture.
@@ -696,6 +700,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **20 December staged update:** Verify the new artifact gate on GitHub and run an installer-to-installer update in Windows Sandbox. Record app startup and preservation of the test profile. The metadata check exercises eligibility only.
 
 - **20 December production performance gate:** Confirm the deployed source revision before applying the definition-list finding. Repeat Lighthouse and validate field Core Web Vitals after the candidate is deployed. Authenticated Vercel and Clerk access remains unavailable.
 

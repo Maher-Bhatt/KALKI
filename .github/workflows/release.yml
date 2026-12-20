@@ -8,7 +8,9 @@ on:
       - .github/workflows/release.yml
       - desktop/package-lock.json
       - desktop/electron-builder.yml
+      - desktop/scripts/check-updater-rollout.mjs
       - tools/verify_updater_metadata.py
+      - tools/verify_release_bundle.py
       - tools/dev/sidecar_smoke.py
       - microsoft_store/build_msix.ps1
       - microsoft_store/scripts/package.ps1
@@ -129,6 +131,8 @@ jobs:
             }
           }
           python tools/verify_updater_metadata.py release-assets --version $version --channel $channel --staging-percentage $staging
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node desktop/scripts/check-updater-rollout.mjs "release-assets/$channel.yml"
       - name: Generate CycloneDX SBOMs
         run: |
           python -m pip install cyclonedx-bom==9.0.2
@@ -157,18 +161,28 @@ jobs:
   verify-artifact:
     name: Verify downloaded Windows artifacts
     needs: package
-    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
       - uses: actions/download-artifact@v4
         with:
           name: windows-release-assets
-      - name: Verify build checksums
-        run: sha256sum --check --strict SHA256SUMS.txt
+          path: release-assets/
+      - name: Verify bundle inventory, checksums and SBOMs
+        run: |
+          version=$(python -c 'import json; print(json.load(open("desktop/package.json"))["version"])')
+          channel=latest
+          if [[ "$version" =~ -([a-zA-Z]+) ]]; then channel="${BASH_REMATCH[1]}"; fi
+          python tools/verify_release_bundle.py release-assets --version "$version" --channel "$channel"
 
   draft:
     name: Create GitHub release draft
-    needs: package
+    needs: verify-artifact
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
