@@ -20,6 +20,7 @@ import wave
 from typing import Optional
 
 import config
+from model_defaults import GROQ_FAST, current_groq_model
 import locale_voices
 import persona
 
@@ -977,13 +978,15 @@ def is_urgent(text):
         return False
     try:
         picker = _srv("_pick_groq_model")
-        active_fast = picker(fast=True) if callable(picker) else "llama-3.1-8b-instant"
+        active_fast = picker(fast=True) if callable(picker) else GROQ_FAST
         payload = {
-            "model": active_fast or "llama-3.1-8b-instant",
+            "model": current_groq_model(active_fast or GROQ_FAST),
             "messages": [{"role": "user", "content": f"Is this notification urgent (e.g., meeting starting, server down) or low-priority (e.g., newsletter, casual message)? Reply with ONLY the word 'URGENT' or 'LOW'. Notification: {text}"}],
             "temperature": 0.0,
-            "max_tokens": 10,
+            "max_completion_tokens": 256,
         }
+        if payload["model"] == GROQ_FAST:
+            payload["reasoning_effort"] = "low"
         req = urllib.request.Request(
             "https://api.groq.com/openai/v1/chat/completions",
             data=json.dumps(payload).encode("utf-8"),

@@ -195,7 +195,7 @@ SCHEMA: Dict[str, Spec] = {
     "HISTORY_FILE": Spec(_text(500), "data/history.json"),
     # AI.
     "DEFAULT_MODEL": Spec(_text(100), "auto"),
-    "GROQ_MODEL": Spec(_text(100), "llama-3.3-70b-versatile"),
+    "GROQ_MODEL": Spec(_text(100), "openai/gpt-oss-120b"),
     "MODEL_CHAT": Spec(_text(100)),
     "MODEL_CODING": Spec(_text(100)),
     "MODEL_VISION": Spec(_text(100)),

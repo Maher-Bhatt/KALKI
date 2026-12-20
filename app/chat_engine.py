@@ -10,6 +10,8 @@ import time
 import traceback
 import urllib.error
 
+from model_defaults import GROQ_REASONING, current_groq_model
+
 
 def _srv(name: str):
     """Resolve attributes dynamically from server so test monkeypatches apply transparently."""
@@ -556,7 +558,7 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
             return
         except Exception as e:
             _srv("log")(f"Anthropic stream failed: {e}. Falling back to fast Groq...")
-            chosen = "llama-3.1-8b-instant"
+            chosen = _srv("_pick_groq_model")(fast=True)
 
     headers = {
         "Content-Type": "application/json",
@@ -636,8 +638,9 @@ def ask_ai_stream(user_messages, _depth=0, _forced_model=None, _tried=None):
     else:
         api_url = "https://api.groq.com/openai/v1/chat/completions"
         headers["Authorization"] = f"Bearer {_srv("config").GROQ_API_KEY}"
+        chosen = current_groq_model(chosen)
         chat_models = _srv("_chat_groq_models")()
-        if voice_mode and "70b" not in chosen and not getattr(_srv("_turn_ctx"), "prefer_heavy", False):
+        if voice_mode and chosen != GROQ_REASONING and not getattr(_srv("_turn_ctx"), "prefer_heavy", False):
             if chosen not in chat_models or "qwen" in chosen.lower():
                 chosen = _srv("_pick_groq_model")(fast=True)
         elif chat_models and chosen not in chat_models:

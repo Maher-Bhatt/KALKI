@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **20 December, direct desktop AI (P1-01):** Groq chat and voice selection now uses GPT-OSS 20B and 120B, filters retired catalog entries and maps saved legacy choices at request time. The notification and meeting defaults use the current IDs. Fixtures verified the outgoing Groq request and its tool continuation. [Groq deprecations](https://console.groq.com/docs/deprecations)
+
+- **20 December, direct desktop vision (P1-01):** Screen Guide uses Gemini 3.5 Flash-Lite and falls back to Qwen 3.8 27B. A fixture verified the image and JSON payload, including fallback when the first provider returns empty content. [Groq vision docs](https://console.groq.com/docs/vision)
+
 - **20 December, hosted release (P1-07):** The initial hosted run passed the packaged sidecar WebSocket smoke, Windows installer assembly and checksum verification after downloading the bundle. The draft job was skipped. [Hosted run](https://github.com/Maher-Bhatt/KALKI/actions/runs/50582887050)
 
 - **20 December, homepage startup (W3-06):** The home route displays immediately, and the privacy and palette links skip automatic prefetching. Chromium verified the built mobile page before hydration, including the above-the-fold Store action and both link destinations. The production build records both prefetch settings and retains the download page transition.
@@ -708,6 +712,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **20 December provider validation:** Check direct desktop chat and Screen Guide in an approved provider project with the intended key permissions. The local fixtures do not establish account access, inference reliability or provider spend.
 
 - **20 December candidate homepage:** Repeat the Lighthouse performance audit on an authenticated staging deployment. The local build had no working Clerk instance, so the static preview verifies layout and initial visibility.
 

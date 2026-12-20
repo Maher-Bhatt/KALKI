@@ -3,7 +3,7 @@ KALKI Vision Module
 ===================
 
 Handles multi-monitor screen capture, OCR, live screen analysis, and visual UI
-element localization across Gemini Flash, Groq Llama 4 Vision, and KALKI Cloud.
+element localization across Gemini Flash, Groq Qwen Vision, and KALKI Cloud.
 """
 
 import base64
@@ -24,6 +24,7 @@ if BASE_DIR not in sys.path:
 
 import cloud_ai
 import config
+from model_defaults import GROQ_VISION
 import persona
 import screen_log
 
@@ -39,11 +40,7 @@ try:
 except ImportError:
     HAS_OCR = False
 
-VISION_MODELS = [
-    # Groq active vision models — ordered by speed -> capability
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
-]
+VISION_MODELS = [GROQ_VISION]
 
 SYSTEM_VISION = (
     "You are KALKI, an intelligent desktop AI assistant. Analyze the provided screenshot "
@@ -203,7 +200,7 @@ def _call_openai_vision(
     )
     with urllib.request.urlopen(req, timeout=30) as r:
         data = json.loads(r.read())
-        return str(data["choices"][0]["message"]["content"]).strip()
+        return str(data["choices"][0]["message"].get("content") or "").strip()
 
 
 def ask_vision(
@@ -215,21 +212,20 @@ def ask_vision(
     system: str = "",
     max_tokens: int = 900,
 ) -> Optional[str]:
-    """Analyze an image across Gemini Vision, Groq Llama 4 Vision, and KALKI Cloud."""
+    """Analyze an image across Gemini Vision, Groq Qwen Vision, and KALKI Cloud."""
     gem_key = _valid_key("GEMINI_API_KEY")
     if gem_key:
         try:
             ans = _call_openai_vision(
                 "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                 gem_key,
-                "gemini-2.5-flash",
+                "gemini-3.5-flash-lite",
                 question,
                 img_b64,
                 mime_type=mime_type,
                 system=system,
                 json_mode=json_mode,
                 max_tokens=max_tokens,
-                disable_thinking=True,
             )
             if ans:
                 return ans
@@ -250,6 +246,7 @@ def ask_vision(
                     system=system,
                     json_mode=json_mode,
                     max_tokens=max_tokens,
+                    disable_thinking=True,
                 )
                 if ans:
                     return ans

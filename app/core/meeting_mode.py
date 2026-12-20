@@ -8,9 +8,10 @@ import speech_recognition as sr
 from datetime import datetime
 
 import config
+from model_defaults import GROQ_REASONING, current_groq_model
 import tasks as taskmod
 
-DEFAULT_SUMMARY_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_SUMMARY_MODEL = GROQ_REASONING
 
 _recording = False
 _thread = None
@@ -24,7 +25,7 @@ AUDIO_PATH = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "K
 def _summary_model() -> str:
     configured = str(getattr(config, "GROQ_MODEL", "") or "").strip()
     if configured and configured.lower() != "auto":
-        return configured
+        return current_groq_model(configured)
     return DEFAULT_SUMMARY_MODEL
 
 def _record_loop():

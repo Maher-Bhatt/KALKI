@@ -1438,7 +1438,6 @@ def _strip_think(text):
     return text.strip()
 
 
-FAST_MODEL = "llama-3.1-8b-instant"
 _HARD_HINTS = (
     "code", "script", "program", "function", "debug", "stack trace", "error",
     "vulnerab", "exploit", "cve", "payload", "reverse shell", "sql", "xss",
@@ -1449,7 +1448,7 @@ _HARD_HINTS = (
 
 
 def pick_model(text):
-    """Route simple/short turns to the fast 8B model and hard/technical turns
+    """Route simple/short turns to the fast model and hard/technical turns
     to the heavy model — snappy chat, full power when it matters."""
     fast_model = _pick_groq_model(fast=True)
 

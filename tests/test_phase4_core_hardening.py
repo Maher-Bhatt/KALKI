@@ -473,7 +473,7 @@ class TestVaultAndMeetingMode(unittest.TestCase):
         with mock.patch.object(config, "GROQ_MODEL", "llama-3.3-70b-versatile", create=True):
             st = meeting_mode.get_status()
         self.assertTrue(st["ok"])
-        self.assertEqual(st["model"], "llama-3.3-70b-versatile")
+        self.assertEqual(st["model"], "openai/gpt-oss-120b")
         self.assertFalse(st["recording"])
         self.assertIn("audioPath", st)
         self.assertIn("configured", st)
