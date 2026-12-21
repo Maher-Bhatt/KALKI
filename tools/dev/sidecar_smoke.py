@@ -142,7 +142,7 @@ def verify(port, token_path, nonce, process, deadline):
 
 def verify_local_speech(port, token):
     status, _, payload = request(
-        port, "/api/voice/speak", token=token, body={"text": "Kalki voice check."}, timeout=30
+        port, "/api/voice/speak", token=token, body={"text": "Kalki voice check.", "localOnly": True}, timeout=30
     )
     if status != 200 or payload.get("ok") is not True:
         raise RuntimeError(f"Local speech failed: HTTP {status}, {payload.get('error', 'no details')}.")

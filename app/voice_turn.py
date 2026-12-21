@@ -97,8 +97,8 @@ def whisper_stt_params(language: str = "", prompt: str = "KALKI") -> Tuple[str, 
     return (base_iso if len(base_iso) in (2, 3) and base_iso.isalpha() else ""), (custom_prompt or "KALKI")
 
 
-def _google_lang(language: str = "") -> str:
-    raw = str(language or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip()
+def _recognition_locale(language: str = "") -> str:
+    raw = str(language or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip().replace("_", "-")
     if raw.lower() in ("hi-latn", "hinglish", "hi-en", "hi-rom"):
         return "en-IN"
     return raw or "en-IN"
@@ -123,7 +123,7 @@ def _google(wav: bytes, language: str = "") -> str:
     with wave.open(io.BytesIO(wav)) as w:
         audio = sr.AudioData(w.readframes(w.getnframes()), w.getframerate(), w.getsampwidth())
     try:
-        return sr.Recognizer().recognize_google(audio, language=_google_lang(language))
+        return sr.Recognizer().recognize_google(audio, language=_recognition_locale(language))
     except sr.UnknownValueError:
         return ""
 
@@ -170,7 +170,7 @@ def transcribe(wav: bytes, prompt: str = "KALKI", language: str = "", *, local_o
     raw_lang = str(language or getattr(config, "STT_LANGUAGE", "en-IN") or "en-IN").strip()
     if local_only:
         try:
-            return {"ok": True, "text": _windows_transcribe(wav, raw_lang), "engine": "windows-local"}
+            return {"ok": True, "text": _windows_transcribe(wav, _recognition_locale(raw_lang)), "engine": "windows-local"}
         except (OSError, RuntimeError, subprocess.SubprocessError):
             return {"ok": False, "error": "Offline recognition is unavailable. Install Windows speech for your language or type the command."}
     w_lang, w_prompt = whisper_stt_params(raw_lang, prompt)
@@ -232,12 +232,12 @@ def speech_audio_bytes(text: str, *, local_only: bool = False) -> Tuple[Optional
                 os.unlink(path)
 
 
-def speech_audio(text: str) -> Dict[str, Any]:
+def speech_audio(text: str, *, local_only: bool = False) -> Dict[str, Any]:
     """Base64 MP3/WAV JSON payload for legacy callers."""
     clean = str(text or "").strip()[:12000]
     if not clean:
         return {"ok": False, "error": "text required"}
-    if _build_tts_file:
+    if _build_tts_file and not local_only:
         path = None
         try:
             path, provider = _build_tts_file(clean)
@@ -251,7 +251,7 @@ def speech_audio(text: str) -> Dict[str, Any]:
             if path:
                 with contextlib.suppress(OSError):
                     os.unlink(path)
-    data, mime, provider, err = speech_audio_bytes(clean)
+    data, mime, provider, err = speech_audio_bytes(clean, local_only=local_only)
     if data is None:
         return {"ok": False, "error": err or "Speech isn't set up."}
     return {"ok": True, "audio": base64.b64encode(data).decode("ascii"), "mime": mime, "provider": provider}
@@ -279,7 +279,7 @@ def speak_route(body: Dict[str, Any]) -> Result:
     text = str(body.get("text") or "").strip()
     if not text:
         return {"ok": False, "error": "text required"}, 400
-    return speech_audio(text[:12000]), 200
+    return speech_audio(text[:12000], local_only=body.get("localOnly") is True), 200
 
 
 POST_ROUTES = {"/api/voice/transcribe": transcribe_route, "/api/voice/speak": speak_route}

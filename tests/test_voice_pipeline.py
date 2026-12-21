@@ -89,6 +89,26 @@ class TestPhase1VoicePipeline(unittest.TestCase):
         self.assertEqual("".join(tokens), "Dancing for you now.")
         run_tool.assert_called_once_with("companion_perform", '{"pose": "dance", "message": "Let\'s go!"}')
 
+    def test_offline_recognition_uses_an_installed_language_family(self):
+        for configured, windows in (("hi-Latn", "en-IN"), ("hi_IN", "hi-IN"), ("en-GB", "en-GB")):
+            with self.subTest(configured=configured), \
+                    mock.patch.object(voice_turn, "_windows_transcribe", return_value="volume thirty") as recognize, \
+                    mock.patch.object(voice_turn, "_google") as cloud:
+                result = voice_turn.transcribe(b"recording", language=configured, local_only=True)
+            self.assertEqual(result, {"ok": True, "text": "volume thirty", "engine": "windows-local"})
+            recognize.assert_called_once_with(b"recording", windows)
+            cloud.assert_not_called()
+
+    def test_voice_speak_json_honors_local_only(self):
+        client = TestClient(api_app.create_app(), base_url=f"http://127.0.0.1:{server.config.PORT}")
+        with mock.patch.object(voice_turn, "_build_tts_file") as file, \
+                mock.patch.object(voice_turn, "_build_tts_bytes", return_value=(b"RIFF", "audio/wav", "windows-sapi")) as local:
+            resp = client.post("/api/voice/speak", headers=AUTH_HEADERS, json={"text": "Hello", "localOnly": True})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"ok": True, "audio": "UklGRg==", "mime": "audio/wav", "provider": "windows-sapi"})
+        local.assert_called_once_with("Hello", local_only=True)
+        file.assert_not_called()
+
     def test_voice_speak_raw_returns_binary_audio(self):
         client = TestClient(api_app.create_app(), base_url=f"http://127.0.0.1:{server.config.PORT}")
         with mock.patch.object(voice_turn, "_build_tts_bytes", return_value=(b"ID3binary", "audio/mpeg", "edge")):

@@ -113,7 +113,10 @@ export function registerIpc(ctx: MainIpcContext): void {
         if (isForeignThread(payload.id)) return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
       }
     }
-    const localTurn = method === 'POST' && (pathOnly === '/api/chat' || pathOnly === '/api/voice/transcribe')
+    const localTurn = method === 'POST' && (
+      pathOnly === '/api/chat' || pathOnly === '/api/voice/transcribe' ||
+      pathOnly === '/api/voice/speak' || pathOnly === '/api/voice/speak_raw'
+    )
     const turnBody = body && typeof body === 'object' ? body as Record<string, unknown> : {}
     const payload = localTurn ? { ...turnBody, localOnly: turnBody.localOnly === true || accountState().phase !== 'signedIn' } : body
     const res = await sidecar.request(method, requestPath, payload)
