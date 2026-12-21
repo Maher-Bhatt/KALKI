@@ -3,6 +3,7 @@ import json
 import pathlib
 import re
 import sys
+from xml.etree import ElementTree
 
 R = pathlib.Path(__file__).resolve().parent.parent
 vtxt = (R / "app/version.py").read_text(encoding="utf-8")
@@ -13,12 +14,14 @@ display_ver = f"{app_ver}-{pre}" if pre else app_ver
 pre_num = (re.search(r"(\d+)$", pre).group(1) if pre and re.search(r"(\d+)$", pre) else "0")
 
 pkg_ver = json.loads((R / "desktop/package.json").read_text(encoding="utf-8"))["version"]
+lock = json.loads((R / "desktop/package-lock.json").read_text(encoding="utf-8"))
+manifest = ElementTree.parse(R / "microsoft_store/AppxManifest.xml")
+identity = manifest.find("{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity")
 
 checks = {
     "desktop/package.json": (pkg_ver == display_ver),
-    "AppxManifest.xml": bool(
-        re.search(rf'Version="{re.escape(app_ver)}\.{re.escape(pre_num)}"', (R / "microsoft_store/AppxManifest.xml").read_text(encoding="utf-8"))
-    ),
+    "desktop/package-lock.json": lock.get("version") == display_ver and lock["packages"][""].get("version") == display_ver,
+    "AppxManifest.xml": identity is not None and identity.get("Version") == f"{app_ver}.{pre_num}",
     "file_version_info.txt": bool(
         re.search(rf"'FileVersion', '{re.escape(display_ver)}'", (R / "app/build_tools/file_version_info.txt").read_text(encoding="utf-8"))
     ),

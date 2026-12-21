@@ -13,6 +13,7 @@ on:
       - tools/verify_updater_metadata.py
       - tools/verify_release_bundle.py
       - tools/verify_release_version.py
+      - tests/version_check.py
       - tools/dev/sidecar_smoke.py
       - tools/build_sidecar.py
       - app/tts_service.py
@@ -86,13 +87,16 @@ jobs:
         run: |
           $source = 'microsoft_store/output/KALKI.msix'
           $before = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
-          $config = ./microsoft_store/scripts/sign_for_sandbox.ps1 -MsixPath $source
+          $config = ./microsoft_store/scripts/sign_for_sandbox.ps1 -MsixPath $source -Offline
           $folder = Split-Path -Parent $config
           $copy = Join-Path $folder 'KALKI.msix'
           $certificateFile = Join-Path $folder 'KalkiTestCert.cer'
           $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificateFile)
           [xml] $sandbox = Get-Content -LiteralPath $config -Raw
           $mapping = $sandbox.Configuration.MappedFolders.MappedFolder
+          if ($sandbox.Configuration.Networking -ne 'Disable') {
+            throw 'The offline Sandbox smoke must disable networking.'
+          }
           if ($mapping.HostFolder -ne $folder -or $mapping.ReadOnly -ne 'true') {
             throw 'The generated Sandbox folder must map the test package read-only.'
           }

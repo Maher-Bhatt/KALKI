@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string] $MsixPath,
-    [string] $SignToolPath
+    [string] $SignToolPath,
+    [switch] $Offline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +49,7 @@ try {
     Export-Certificate -Cert $cert -FilePath $publicCertificate | Out-Null
 
     $sandbox.Configuration.MappedFolders.MappedFolder.HostFolder = $sandboxDir
+    if ($Offline) { $sandbox.Configuration.Networking = 'Disable' }
     $sandbox.Save($sandboxConfig)
 } catch {
     Remove-Item -LiteralPath $sandboxDir -Recurse -Force

@@ -1,4 +1,5 @@
 <Configuration>
+  <Networking>Default</Networking>
   <MappedFolders>
     <MappedFolder>
       <HostFolder>GENERATED_BY_SIGN_FOR_SANDBOX</HostFolder>
