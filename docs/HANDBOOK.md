@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **21 December, Phase 3 reliability:** All 700 English and 300 Hindi/Hinglish fixtures passed stricter checks. Media and mute assertions require a dispatched action. Close-app checks require only the intended process to be marked closed. The timer and focus cases verify the resulting state, and an unknown command category fails the harness.
+
 - **21 December, Windows preflight (P1-07/P2-01):** The sandbox signing helper accepts `-Offline` and the branch packaging check requires networking to be disabled in that generated profile. The version check now reads the actual MSIX Identity and both desktop lockfile version fields. Local fixtures rejected a stale lock entry and an incorrect Identity even when the expected version appeared in a comment.
 
 - **21 December, release version and download label (P1-07/P1-10):** GitHub currently advertises stable v2.4.6 and the audit branch builds v2.4.2. The tag workflow checks the candidate version against the latest stable release before building. Local checks rejected v2.4.2 and matching versions, and accepted newer patch and prerelease candidates. The built download page labels the GitHub release page accurately and gives the EXE name in the install steps. [Published release](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6)
@@ -726,6 +728,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **21 December beta reliability evidence:** The 1,000-phrase routing gate passes with mocked hardware. Measure real microphone recognition and command execution during the Windows campus beta.
 
 - **21 December Windows Sandbox gate:** Run the signed `-Offline` profile for first launch and hold-to-talk. Use the default networking profile for the sign-in and playback checks. Linux verified the template and gate configuration. Windows signing and VM execution require the hosted runner and a Sandbox-capable Windows machine, respectively.
 

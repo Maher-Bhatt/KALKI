@@ -1,6 +1,6 @@
 """1,000-phrasing NLU command accuracy gate (700 EN + 300 HI/Hinglish).
 
-Verifies P2-04: real command routing accuracy >= 95% for both EN and HI while
+Verifies the Phase 3 command routing gate of >= 95% for both EN and HI while
 ensuring conversational prompts go to the AI via command_intent.is_conversation().
 """
 
@@ -292,6 +292,8 @@ def check_one(phrase, kind, arg, pc):
     pc.calls.clear()
     pc.media.reset_mock()
     pc.spotify.reset_mock()
+    for process in pc.procs:
+        process.killed = False
     approvals.pending.clear()
     server.STATE["joke_offer_pending"] = False
     server.STATE["pending_note_capture"] = False
@@ -304,10 +306,14 @@ def check_one(phrase, kind, arg, pc):
     if is_conv:
         return False, "falsely flagged as conversation"
 
+    if kind == "cancel_timer":
+        timers.start(60)
+    if kind == "stop_focus":
+        focus.start(25)
+
     ok, reply = server.handle_local(phrase)
     if not ok:
         return False, f"unhandled (reply={reply!r})"
-    rlow = (reply or "").lower()
     if kind == "vol_set":
         return ("set_volume", arg) in pc.calls, f"calls={pc.calls} reply={reply!r}"
     if kind == "vol_up":
@@ -317,9 +323,9 @@ def check_one(phrase, kind, arg, pc):
         sets = [c[1] for c in pc.calls if c[0] == "set_volume"]
         return bool(sets and sets[-1] < 30), f"calls={pc.calls} reply={reply!r}"
     if kind == "mute":
-        return ("set_mute", True) in pc.calls or "muted" in rlow, f"calls={pc.calls} reply={reply!r}"
+        return ("set_mute", True) in pc.calls, f"calls={pc.calls} reply={reply!r}"
     if kind == "unmute":
-        return ("set_mute", False) in pc.calls or "unmuted" in rlow, f"calls={pc.calls} reply={reply!r}"
+        return ("set_mute", False) in pc.calls, f"calls={pc.calls} reply={reply!r}"
     if kind == "bright_set":
         return ("set_brightness", arg) in pc.calls, f"calls={pc.calls} reply={reply!r}"
     if kind == "bright_up":
@@ -329,37 +335,37 @@ def check_one(phrase, kind, arg, pc):
         sets = [c[1] for c in pc.calls if c[0] == "set_brightness"]
         return bool(sets and sets[-1] < 50), f"calls={pc.calls} reply={reply!r}"
     if kind == "media_pause":
-        return pc.media.pause.called or "paused" in rlow or "pause" in rlow, f"reply={reply!r}"
+        return pc.media.pause.called, f"reply={reply!r}"
     if kind == "media_play":
-        return pc.media.play.called or pc.spotify.play.called or any(c[0] == "play_builtin" for c in pc.calls) or "playing" in rlow or "resum" in rlow, f"reply={reply!r}"
+        return pc.media.play.called or pc.spotify.play.called or any(c[0] == "play_builtin" for c in pc.calls), f"reply={reply!r}"
     if kind == "media_next":
-        return pc.media.next_track.called or "next" in rlow or "skipped" in rlow, f"reply={reply!r}"
+        return pc.media.next_track.called, f"reply={reply!r}"
     if kind == "media_prev":
-        return pc.media.prev_track.called or "previous" in rlow, f"reply={reply!r}"
+        return pc.media.prev_track.called, f"reply={reply!r}"
     if kind == "play_song":
         played = [c for c in pc.media.method_calls + pc.spotify.method_calls if c[0] == "play"] + [c for c in pc.calls if c[0] == "play_builtin"]
         return bool(played and arg in repr(played).lower()), f"played={played} reply={reply!r}"
     if kind == "play_any":
-        return pc.media.play.called or pc.spotify.play.called or any(c[0] == "play_builtin" for c in pc.calls) or "playing" in rlow, f"reply={reply!r}"
+        return pc.media.play.called or pc.spotify.play.called or any(c[0] == "play_builtin" for c in pc.calls), f"reply={reply!r}"
     if kind == "open_app":
         return any(c[0] == "launch" and arg in c[1].lower() for c in pc.calls), f"calls={pc.calls} reply={reply!r}"
     if kind == "close_app":
-        return "closed" in rlow or "not running" in rlow, f"reply={reply!r}"
+        killed = [process.info["name"] for process in pc.procs if process.killed]
+        return killed == [f"{arg}.exe"], f"killed={killed} reply={reply!r}"
     if kind == "set_timer":
-        return "timer" in rlow and str(arg) in rlow, f"reply={reply!r}"
+        durations = [timer["seconds"] for timer in timers.active()]
+        return durations == [arg * 60], f"seconds={durations} reply={reply!r}"
     if kind == "cancel_timer":
-        return "timer" in rlow or "no active timer" in rlow or "cancelled" in rlow, f"reply={reply!r}"
+        return not timers.active(), f"reply={reply!r}"
     if kind == "start_focus":
-        return "focus" in rlow and focus.is_active(), f"reply={reply!r}"
+        return focus.is_active(), f"reply={reply!r}"
     if kind == "stop_focus":
-        focus.start(25)
-        ok2, reply2 = server.handle_local(phrase)
-        return ok2 and "workflow" not in (reply2 or "").lower(), f"reply={reply2!r}"
+        return not focus.is_active(), f"reply={reply!r}"
     if kind == "stop_speaking":
         return ok and ("stop_speaking",) in pc.calls, f"calls={pc.calls}"
     if kind == "handled":
         return ok and bool(reply), f"reply={reply!r}"
-    return True, ""
+    return False, f"no check for command category {kind!r}"
 
 
 class TestCommandHarness1000(unittest.TestCase):
@@ -401,8 +407,6 @@ class TestCommandHarness1000(unittest.TestCase):
             for lang, group in (("EN", en), ("HI", hi)):
                 for phr, k, a in group:
                     p.volume, p.muted, p.brightness = 30, (k == "unmute"), 50
-                    if k == "stop_focus":
-                        focus.start(25)
                     ok, msg = check_one(phr, k, a, p)
                     if ok:
                         if lang == "EN":
