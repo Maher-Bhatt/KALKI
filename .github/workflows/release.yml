@@ -14,6 +14,7 @@ on:
       - tools/verify_release_bundle.py
       - tools/dev/sidecar_smoke.py
       - tools/build_sidecar.py
+      - app/tts_service.py
       - microsoft_store/build_msix.ps1
       - microsoft_store/scripts/package.ps1
       - microsoft_store/scripts/sign_for_sandbox.ps1

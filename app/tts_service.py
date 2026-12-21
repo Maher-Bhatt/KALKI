@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from concurrent.futures import Future
 import contextlib
 import html
 import io
 import json
 import logging
 import os
+from queue import Empty, Queue
 import re
 import shutil
 import subprocess
@@ -550,7 +552,8 @@ def _sapi_voice_token(voice, language: str, preference: str):
 
 _SAPI_REQ_Q = None
 _SAPI_Q_LOCK = threading.Lock()
-_SAPI_WORKER_STARTED = False
+_SAPI_WORKER = None
+_SAPI_STARTUP = None
 
 
 def _parse_tts_rate_to_sapi(rate_str: str) -> int:
@@ -562,11 +565,20 @@ def _parse_tts_rate_to_sapi(rate_str: str) -> int:
         return 1
 
 
-def _sapi_worker_loop(req_q) -> None:
-    import comtypes
-    import comtypes.client
+def _sapi_worker_loop(req_q, startup: Future | None = None) -> None:
+    try:
+        import comtypes
+        import comtypes.client
 
-    comtypes.CoInitialize()
+        comtypes.CoInitialize()
+    except Exception as exc:
+        if startup is not None:
+            startup.set_exception(RuntimeError(f"Windows SAPI could not initialize ({type(exc).__name__}): {exc}"))
+        else:
+            raise
+        return
+    if startup is not None:
+        startup.set_result(None)
     voice = None
     last_voice_choice = None
     try:
@@ -642,32 +654,37 @@ def _sapi_worker_loop(req_q) -> None:
 
 
 def _ensure_sapi_worker():
-    global _SAPI_REQ_Q, _SAPI_WORKER_STARTED
-    import queue as _q
+    global _SAPI_REQ_Q, _SAPI_WORKER, _SAPI_STARTUP
     with _SAPI_Q_LOCK:
-        if not _SAPI_WORKER_STARTED or _SAPI_REQ_Q is None:
-            _SAPI_REQ_Q = _q.Queue()
-            t = _srv("threading", threading).Thread(
+        if _SAPI_WORKER is None or not _SAPI_WORKER.is_alive():
+            _SAPI_REQ_Q = Queue()
+            _SAPI_STARTUP = Future()
+            _SAPI_WORKER = _srv("threading", threading).Thread(
                 target=_srv("_sapi_worker_loop", _sapi_worker_loop),
-                args=(_SAPI_REQ_Q,), daemon=True, name="kalki-sapi-tts",
+                args=(_SAPI_REQ_Q, _SAPI_STARTUP), daemon=True, name="kalki-sapi-tts",
             )
-            t.start()
-            _SAPI_WORKER_STARTED = True
-        return _SAPI_REQ_Q
+            _SAPI_WORKER.start()
+        return _SAPI_REQ_Q, _SAPI_STARTUP
 
 
 def _build_fast_sapi_bytes(text: str, language: str = "") -> bytes:
-    """In-memory Windows SAPI synthesis (~10-15ms warm, zero subprocess spawn)."""
+    """Synthesize a WAV in memory with a persistent Windows SAPI worker."""
     if os.name != "nt":
         raise RuntimeError("Windows SAPI is unavailable on this platform")
-    import queue as _q
     cfg = _srv("config", config)
-    req_q = _srv("_ensure_sapi_worker", _ensure_sapi_worker)()
-    reply_q = _q.Queue(maxsize=1)
+    req_q, startup = _srv("_ensure_sapi_worker", _ensure_sapi_worker)()
+    try:
+        startup.result(timeout=12.0)
+    except TimeoutError as exc:
+        raise RuntimeError("Windows SAPI did not initialize within 12 seconds") from exc
+    reply_q = Queue(maxsize=1)
     voice_pref = str(getattr(cfg, "TTS_SAPI_VOICE", "") or getattr(cfg, "TTS_VOICE", "") or "")
     sapi_rate = _parse_tts_rate_to_sapi(getattr(cfg, "TTS_RATE", "+0%"))
     req_q.put((text, voice_pref, language, sapi_rate, reply_q))
-    ok, payload = reply_q.get(timeout=8.0)
+    try:
+        ok, payload = reply_q.get(timeout=12.0)
+    except Empty as exc:
+        raise RuntimeError("Windows SAPI did not synthesize speech within 12 seconds") from exc
     if not ok:
         raise payload
     if not payload or len(payload) <= 44:

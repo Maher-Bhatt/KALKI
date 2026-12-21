@@ -3,8 +3,9 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolation  # noqa: F401,E402
+from concurrent.futures import Future
 from pathlib import Path
-from queue import Queue
+from queue import Empty, Queue
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
@@ -179,6 +180,42 @@ def test_non_english_groq_selection_uses_local_speech(text, locale):
     local.assert_called_once_with(text, locale, "piper")
     byok.assert_not_called()
     hosted.assert_not_called()
+
+
+def test_sapi_worker_initialization_failure_is_visible_and_next_request_retries():
+    client = mock.Mock()
+    com = mock.Mock(client=client)
+    com.CoInitialize.side_effect = [OSError("fixture initialization failed"), None]
+    with mock.patch.dict(sys.modules, {"comtypes": com, "comtypes.client": client}), \
+         mock.patch.object(tts_service, "_SAPI_WORKER", None), \
+         mock.patch.object(tts_service, "_SAPI_REQ_Q", None), \
+         mock.patch.object(tts_service, "_SAPI_STARTUP", None):
+        _, failed = tts_service._ensure_sapi_worker()
+        tts_service._SAPI_WORKER.join(timeout=2)
+        with pytest.raises(RuntimeError, match="fixture initialization failed"):
+            failed.result(timeout=2)
+        requests, ready = tts_service._ensure_sapi_worker()
+        try:
+            assert ready.result(timeout=2) is None
+        finally:
+            requests.put(None)
+            tts_service._SAPI_WORKER.join(timeout=2)
+    assert com.CoInitialize.call_count == 2
+    com.CoUninitialize.assert_called_once()
+
+
+def test_sapi_synthesis_timeout_reports_which_operation_stalled():
+    ready = Future()
+    ready.set_result(None)
+    requests = mock.Mock()
+    reply = mock.Mock()
+    reply.get.side_effect = Empty
+    with mock.patch.object(server.os, "name", "nt"), \
+         mock.patch.object(server, "_ensure_sapi_worker", return_value=(requests, ready)), \
+         mock.patch.object(tts_service, "Queue", return_value=reply):
+        with pytest.raises(RuntimeError, match="did not synthesize speech"):
+            tts_service._build_fast_sapi_bytes("Test speech")
+    requests.put.assert_called_once()
 
 
 def test_sapi_worker_reselects_voice_after_a_preference_change():
