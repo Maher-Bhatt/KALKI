@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **21 December, release version and download label (P1-07/P1-10):** GitHub currently advertises stable v2.4.6 and the audit branch builds v2.4.2. The tag workflow checks the candidate version against the latest stable release before building. Local checks rejected v2.4.2 and matching versions, and accepted newer patch and prerelease candidates. The built download page labels the GitHub release page accurately and gives the EXE name in the install steps. [Published release](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6)
+
 - **21 December, fallback accounting (P1-09):** When a chat provider reports token usage and returns an empty stream, the usage ledger receives that cost before fallback. The stream fixture verified billing for both the empty response and the provider that answered.
 
 - **21 December, Store-first deployment check (P1-10):** The public checker now includes the download action order, SmartScreen note and FAQ license wording. The built candidate passed. The public site showed the Store action before the GitHub option and had the source-available FAQ wording. Its download page lacked the SmartScreen note.
@@ -722,6 +724,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **21 December version gate:** Reconcile the newer published line with the audit branch before selecting a release version. The working branch remains eligible for artifact builds.
 
 - **21 December deploy and metering gates:** Rerun the public download checklist on the candidate deployment and reconcile fallback charges against real provider usage in the approved project.
 

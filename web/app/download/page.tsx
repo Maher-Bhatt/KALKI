@@ -16,7 +16,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 const STEPS: { title: string; text: ReactNode }[] = [
-  { title: "Install KALKI", text: <>Select Install in the Microsoft Store. For direct installs, open <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> and follow Windows setup.</> },
+  { title: "Install KALKI", text: <>Select Install in the Microsoft Store. For direct installs, get <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[13px]">KALKI-{SITE.version}-win-x64.exe</code> from the GitHub release assets and follow Windows setup.</> },
   { title: "Meet Bolt", text: "Bolt walks you through setup: your name, a personality, how KALKI looks, and your talk key, captured live." },
   { title: "Hold the key and talk", text: <>Try &ldquo;volume thirty&rdquo; without signing in. Sign in when you want to use cloud AI or sync.</> },
 ];
@@ -63,8 +63,8 @@ export default function DownloadPage() {
       >
         <StoreButton primary />
         {SITE.storeUrl
-          ? <SecondaryLink href={SITE.downloadUrl} track="download_click">Direct installer (.exe)</SecondaryLink>
-          : <PrimaryLink href={SITE.downloadUrl} track="download_click">Direct installer (.exe)</PrimaryLink>}
+          ? <SecondaryLink href={SITE.downloadUrl} track="download_click">GitHub releases (.exe)</SecondaryLink>
+          : <PrimaryLink href={SITE.downloadUrl} track="download_click">GitHub releases (.exe)</PrimaryLink>}
         <SecondaryLink href="/docs">Setup guide</SecondaryLink>
         {SITE.storeUrl && <span className="w-full text-[13px] text-neutral-400">The direct installer may show a Windows SmartScreen warning.</span>}
       </Hero>
