@@ -202,6 +202,22 @@ test("cloud chat records the billed input and output split from the upstream str
   assert.equal(tokenCostMicroUsd("gemini", "gemini-3.5-flash-lite", 100, 80), 74);
 });
 
+test("empty provider responses retain reported spend when chat falls back", async (t) => {
+  process.env.GROQ_API_KEY = "test-empty-cost-groq";
+  process.env.GEMINI_API_KEY = "test-empty-cost-gemini";
+  t.mock.method(globalThis, "fetch", async (url: string) => new Response(
+    (url.includes("groq.com")
+      ? 'data: {"choices":[],"x_groq":{"usage":{"total_tokens":140,"prompt_tokens":100}}}\n\n'
+      : 'data: {"choices":[{"delta":{"content":"4"}}],"usage":{"total_tokens":100,"prompt_tokens":80}}\n\n') +
+    'data: [DONE]\n\n',
+  ));
+  const charge = t.mock.fn();
+  const started = await startCloudChatStream([...shortTurn], { onDone: charge });
+  assert.ok(started);
+  assert.match(await new Response(started.stream).text(), /"token":"4"/);
+  assert.deepEqual(charge.mock.calls.map(({ arguments: args }) => args), [[140, 32], [100, 74]]);
+});
+
 function oneSecondWav() {
   const pcm = Buffer.alloc(44 + 2 * 16_000);
   pcm.write("RIFF", 0);

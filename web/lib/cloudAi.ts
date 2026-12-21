@@ -457,6 +457,11 @@ export async function startCloudChatStream(
         markFailure(cand.provider, cand.model, key, 502, null);
         clearTimeout(timeout);
         await reader.cancel().catch(() => {});
+        const tokens = reportedUsage?.totalTokens ?? 0;
+        if (tokens > 0) {
+          const cost = tokenCostMicroUsd(cand.provider, cand.model, tokens, reportedUsage?.inputTokens);
+          await opts.onDone?.(tokens, cost);
+        }
         continue;
       }
 

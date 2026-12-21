@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **21 December, fallback accounting (P1-09):** When a chat provider reports token usage and returns an empty stream, the usage ledger receives that cost before fallback. The stream fixture verified billing for both the empty response and the provider that answered.
+
+- **21 December, Store-first deployment check (P1-10):** The public checker now includes the download action order, SmartScreen note and FAQ license wording. The built candidate passed. The public site showed the Store action before the GitHub option and had the source-available FAQ wording. Its download page lacked the SmartScreen note.
+
 - **21 December, signed-out speech (P2-01):** The JSON fallback and raw audio route receive the same local-only policy from Electron. Local tests exercised the JSON endpoint and showed it uses the on-device path. Romanized Hinglish now selects the English Windows recognizer family, while Hindi and English retain their own locale preferences.
 
 - **21 December, Windows packaging and speech (P1-07/P1-08):** Run `50583804440` passed the packaged local WAV probe and downloaded-bundle checks. Run `50584659380` passed CI and failed the packaged speech request with an empty error. The SAPI worker now reports initialization and synthesis errors separately and restarts after a failed initialization. Local regressions exercised a retry and a synthesis timeout. [Successful package](https://github.com/Maher-Bhatt/KALKI/actions/runs/50583804440) · [Failed package](https://github.com/Maher-Bhatt/KALKI/actions/runs/50584659380)
@@ -718,6 +722,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **21 December deploy and metering gates:** Rerun the public download checklist on the candidate deployment and reconcile fallback charges against real provider usage in the approved project.
 
 - **21 December offline recognition gate:** Verify the installed recognizer and microphone with both English and Hinglish on a clean Windows profile. The fixture verifies locale dispatch and leaves acoustic accuracy open.
 

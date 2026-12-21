@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -9,7 +10,8 @@ from xml.etree import ElementTree
 
 LOCALES = {"en": "/", "hi": "/hi", "es": "/es", "de": "/de", "fr": "/fr", "ja": "/ja", "nl": "/nl"}
 LANDING_PAGES = (*LOCALES.values(), "/ai-voice-assistant", "/hindi-voice-assistant")
-HTML_PAGES = (*LANDING_PAGES, "/pricing", "/download", "/upgrade")
+HTML_PAGES = (*LANDING_PAGES, "/pricing", "/download", "/faq", "/upgrade")
+COPY_PAGES = ("/download", "/faq")
 ADMIN_PAGES = ("/admin/founders", "/admin/bugs")
 INDEX_FILES = ("/sitemap.xml", "/robots.txt", "/llms.txt")
 SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
@@ -20,12 +22,63 @@ def fetch(base, path):
     request = Request(base + path, headers={"User-Agent": "KalkiPublicCheck/1.0"})
     try:
         with urlopen(request, timeout=12) as response:
-            body = response.read(512_000).decode("utf-8", errors="replace") if path in (*INDEX_FILES, *ADMIN_PAGES) else ""
+            body = response.read(512_000).decode("utf-8", errors="replace") if path in (*INDEX_FILES, *ADMIN_PAGES, *COPY_PAGES) else ""
             return response.status, body, response.headers
     except HTTPError as error:
         return error.code, "", error.headers
     except (URLError, TimeoutError) as error:
         return None, str(error), {}
+
+
+class MainContent(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.in_main = False
+        self.skip_text = False
+        self.links = []
+        self.parts = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "main":
+            self.in_main = True
+        elif tag in ("script", "style"):
+            self.skip_text = True
+        elif tag == "a" and self.in_main:
+            self.links.append(urlsplit(dict(attrs).get("href") or ""))
+
+    def handle_endtag(self, tag):
+        if tag == "main":
+            self.in_main = False
+        elif tag in ("script", "style"):
+            self.skip_text = False
+
+    def handle_data(self, data):
+        if self.in_main and not self.skip_text:
+            self.parts.append(data)
+
+
+def check_download_copy(download, faq):
+    problems = []
+    if download is not None:
+        content = MainContent(download)
+        destinations = [
+            "store" if url.hostname == "apps.microsoft.com" else "github"
+            for url in content.links
+            if url.scheme == "https" and (
+                url.hostname == "apps.microsoft.com"
+                or (url.hostname == "github.com" and url.path.lower().startswith("/maher-bhatt/kalki/releases/"))
+            )
+        ]
+        if not destinations or destinations[0] != "store" or "github" not in destinations:
+            problems.append("/download: expected a Microsoft Store action before the GitHub installer option")
+        if "smartscreen" not in "".join(content.parts).lower():
+            problems.append("/download: expected a SmartScreen note")
+    if faq is not None:
+        copy = " ".join("".join(MainContent(faq).parts).lower().split())
+        if "source-available" not in copy or "proprietary eula" not in copy:
+            problems.append("/faq: expected source-available and proprietary EULA wording")
+    return problems
 
 
 def check(base, canonical):
@@ -45,6 +98,8 @@ def check(base, canonical):
                     problems.append(f"{path}: expected private, non-cacheable and non-indexable responses")
         elif status != 200:
             problems.append(f"{path}: expected HTTP 200")
+
+    problems.extend(check_download_copy(*(results[path][1] if results[path][0] == 200 else None for path in COPY_PAGES)))
 
     if results["/sitemap.xml"][0] == 200:
         try:
