@@ -19,7 +19,7 @@ yt-dlp>=2024.0.0
 pyTelegramBotAPI>=4.15.0
 
 # Document ingestion and secret storage
-pypdf>=3.17.0
+pypdf>=7.2.0
 docx2txt>=0.8
 openpyxl>=3.1.2
 python-pptx>=0.6.21
