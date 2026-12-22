@@ -41,6 +41,7 @@
     "zustand": "^5.1.0"
   },
   "overrides": {
+    "plist": "^5.0.1",
     "app-builder-lib": {
       "minimatch": "^11.0.10",
       "tar": "^8.0.5",
