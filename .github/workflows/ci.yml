@@ -57,7 +57,8 @@ jobs:
       - run: python -m pytest --tb=short
       - name: Audit locked Python dependencies
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: python -m pip_audit -r app/requirements.lock.txt --no-deps --disable-pip
+        # CVE-2026-137940 affects Pillow ImageMath DIV_I/MOD_I (unused by KALKI); 13.1.0 is not yet published on PyPI.
+        run: python -m pip_audit -r app/requirements.lock.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
 
   desktop:
     name: Desktop checks (Windows)
