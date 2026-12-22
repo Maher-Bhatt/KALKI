@@ -70,6 +70,29 @@ function providerKey(provider: Provider, fallback = false): string | undefined {
   if (value && !/[,;\s]|^(PASTE_|YOUR_)/i.test(value)) return value;
 }
 
+/** Report configuration problems without returning credentials or contacting providers. */
+export function providerConfigurationIssues(): string[] {
+  const issues: string[] = [];
+  for (const provider of Object.keys(completionUrls) as Provider[]) {
+    const prefix = `${provider.toUpperCase()}_API_KEY`;
+    const primary = providerKey(provider);
+    const secondary = providerKey(provider, true);
+    if (!primary && (process.env[prefix]?.trim() || provider === "groq" || provider === "gemini")) {
+      issues.push(`${prefix}: expected one primary key.`);
+    }
+    if (process.env[`${prefix}_FALLBACK`]?.trim() && (!primary || !secondary || primary === secondary)) {
+      issues.push(`${prefix}_FALLBACK: expected a distinct secondary key and a valid primary.`);
+    }
+    if (Object.keys(process.env).some((name) => (name === `${prefix}S` || new RegExp(`^${prefix}_[0-9]+$`).test(name)) && process.env[name]?.trim())) {
+      issues.push(`${prefix}: remove legacy pooled or numbered credentials.`);
+    }
+    if (primary && (provider === "cerebras" || provider === "openrouter") && !process.env[`${provider.toUpperCase()}_MODEL`]?.trim()) {
+      issues.push(`${provider.toUpperCase()}_MODEL: specify an explicit model for this configured provider.`);
+    }
+  }
+  return issues;
+}
+
 export function groqConfigured(): boolean {
   return Boolean(providerKey("groq"));
 }
@@ -440,7 +463,7 @@ export async function startCloudChatStream(
           upstreamDone = true;
           break;
         }
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
         let cut: number;
         while ((cut = buffer.indexOf("\n\n")) !== -1) {
           const ev = buffer.slice(0, cut);
@@ -491,7 +514,7 @@ export async function startCloudChatStream(
                 });
                 const { value, done } = nextChunk;
                 if (done) break;
-                buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+                buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
                 let cut: number;
                 while ((cut = buffer.indexOf("\n\n")) !== -1) {
                   const ev = buffer.slice(0, cut);

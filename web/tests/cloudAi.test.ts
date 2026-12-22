@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, test } from "node:test";
-import { cloudAiConfigured, cloudSpeak, cloudTranscribe, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
+import { cloudAiConfigured, providerConfigurationIssues, cloudSpeak, cloudTranscribe, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
 import { getModelConfig } from "../lib/modelConfig.ts";
 import { hostedSpeechRestriction } from "../lib/hostedSpeech.ts";
 import { speechCostMicroUsd, tokenCostMicroUsd, transcriptionCostMicroUsd, wavDurationSeconds } from "../lib/cloudCost.ts";
@@ -216,6 +216,42 @@ test("empty provider responses retain reported spend when chat falls back", asyn
   assert.ok(started);
   assert.match(await new Response(started.stream).text(), /"token":"4"/);
   assert.deepEqual(charge.mock.calls.map(({ arguments: args }) => args), [[140, 32], [100, 74]]);
+});
+
+test("provider preflight reports legacy or invalid settings without exposing values", () => {
+  process.env.GROQ_API_KEY = "fixture-primary";
+  process.env.GROQ_API_KEY_FALLBACK = "fixture-primary";
+  process.env.GROQ_API_KEY_2 = "fixture-numbered";
+  process.env.GEMINI_API_KEY = "fixture-one,fixture-two";
+  process.env.CEREBRAS_API_KEY = "fixture-optional";
+  const problems = providerConfigurationIssues();
+  assert.equal(problems.length, 4);
+  assert.doesNotMatch(problems.join("\n"), /fixture-/);
+  delete process.env.GROQ_API_KEY_2;
+  process.env.GROQ_API_KEY_FALLBACK = "fixture-secondary";
+  process.env.GEMINI_API_KEY = "fixture-gemini";
+  process.env.CEREBRAS_MODEL = "fixture-model";
+  assert.deepEqual(providerConfigurationIssues(), []);
+});
+
+test("SSE framing survives CRLF split across transport chunks", async (t) => {
+  process.env.GROQ_API_KEY = "test-split-event-key";
+  const bytes = new TextEncoder();
+  t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    start(controller) {
+      for (const chunk of [
+        'data: {"choices":[{"delta":{"content":"4"}}]}\r', '\n\r', '\n',
+        'data: {"choices":[],"usage":{"total_tokens":140,"prompt_tokens":100}}\r', '\n\r', '\n',
+        'data: [DONE]\r\n\r\n',
+      ]) controller.enqueue(bytes.encode(chunk));
+      controller.close();
+    },
+  })));
+  const charge = t.mock.fn();
+  const started = await startCloudChatStream([...shortTurn], { onDone: charge });
+  assert.ok(started);
+  assert.match(await new Response(started.stream).text(), /"token":"4"/);
+  assert.deepEqual(charge.mock.calls.map(({ arguments: args }) => args), [[140, 32]]);
 });
 
 function oneSecondWav() {
