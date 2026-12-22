@@ -41,6 +41,7 @@
     "zustand": "^5.1.0"
   },
   "overrides": {
+    "plist": "^5.0.1",
     "electron-updater": {
       "semver": "^7.8.6"
     },

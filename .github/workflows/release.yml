@@ -2,26 +2,7 @@ name: Draft Windows release
 
 on:
   push:
-    branches: ['audit/optimize-and-harden']
     tags: ['v*.*.*']
-    paths:
-      - .github/workflows/release.yml
-      - desktop/package-lock.json
-      - app/model_defaults.py
-      - desktop/electron-builder.yml
-      - desktop/scripts/check-updater-rollout.mjs
-      - tools/verify_updater_metadata.py
-      - tools/verify_release_bundle.py
-      - tools/verify_release_version.py
-      - tests/version_check.py
-      - tools/dev/sidecar_smoke.py
-      - tools/build_sidecar.py
-      - app/tts_service.py
-      - microsoft_store/build_msix.ps1
-      - microsoft_store/scripts/package.ps1
-      - microsoft_store/scripts/sign_for_sandbox.ps1
-      - microsoft_store/scripts/validate.ps1
-      - microsoft_store/test_kalki_sandbox.wsb
   workflow_dispatch:
 
 permissions:
