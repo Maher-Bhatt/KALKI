@@ -42,10 +42,10 @@ def request(port, path, *, token=None, cookie=None, body=None, timeout=10):
         with response:
             return response.code, response.headers, json.load(response)
     except TimeoutError as exc:
-        raise TimeoutError(f"{path} did not respond within {timeout} seconds.") from exc
+        raise TimeoutError(f"{path.split('?', 1)[0]} did not respond within {timeout} seconds.") from exc
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, TimeoutError):
-            raise TimeoutError(f"{path} did not respond within {timeout} seconds.") from exc
+            raise TimeoutError(f"{path.split('?', 1)[0]} did not respond within {timeout} seconds.") from exc
         raise
 
 
@@ -115,7 +115,7 @@ def verify(port, token_path, nonce, process, deadline):
     proof = health.get("launchProof")
     if status != 200 or health.get("ok") is not True or headers.get("Set-Cookie") or proof != expected:
         raise RuntimeError("Health response did not confirm the launched sidecar.")
-    protected = "/api/system/capabilities"
+    protected = "/api/tts/voices"
     query = urllib.parse.urlencode({"token": token})
     for label, status in [
         ("without credentials", request(port, protected)[0]),
@@ -124,8 +124,9 @@ def verify(port, token_path, nonce, process, deadline):
     ]:
         if status != 401:
             raise RuntimeError(f"Protected API returned HTTP {status} {label}, expected 401.")
-    if request(port, protected, token=token)[0] != 200:
-        raise RuntimeError("Protected API rejected its sidecar token.")
+    status, _, voices = request(port, protected, token=token)
+    if status != 200 or voices.get("ok") is not True or not voices.get("voices"):
+        raise RuntimeError("Protected voice catalog did not return its configured voices.")
 
     verify_websocket(port, "/ws/events", token, "status")
     verify_websocket(port, "/ws/voice", token, "ready")
@@ -164,6 +165,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sidecar", type=Path, help="Optional path to a packaged KALKI_Server executable.")
     parser.add_argument("--check-speech", action="store_true", help="Require valid audio from a local speech engine.")
+    parser.add_argument("--check-hardware", action="store_true", help="Also exercise the host hardware inventory.")
     args = parser.parse_args()
     command = [str(args.sidecar.resolve(strict=True))] if args.sidecar else [sys.executable, "-u", str(ROOT / "app/server.py")]
     with tempfile.TemporaryDirectory(prefix="kalki-smoke-") as tmp:
@@ -192,6 +194,11 @@ def main():
                 verify(port, token_path, nonce, process, deadline)
                 if args.check_speech:
                     verify_local_speech(port, token_path.read_text(encoding="ascii").strip())
+                if args.check_hardware:
+                    status, _, hardware = request(port, "/api/system/capabilities", token=token_path.read_text(encoding="ascii").strip(), timeout=45)
+                    if status != 200 or hardware.get("ok") is not True:
+                        raise RuntimeError(f"Hardware inventory failed: HTTP {status}.")
+                    print("Hardware inventory responded.")
             except (OSError, ValueError, RuntimeError) as exc:
                 parser.exit(1, f"Sidecar smoke failed: {exc}\n")
             finally:

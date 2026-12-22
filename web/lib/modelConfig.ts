@@ -35,6 +35,15 @@ const defaults: ModelConfig = {
   stt: "whisper-large-v3-turbo",
 };
 
+const retiredGroqModels = new Set([
+  "llama-3.1-8b-instant",
+  "llama-3.3-70b-versatile",
+  "qwen/qwen3-32b",
+  "qwen/qwen3.6-27b",
+  "meta-llama/llama-4-scout-17b-16e-instruct",
+  "meta-llama/llama-4-maverick-17b-128e-instruct",
+]);
+
 const refreshMs = 5 * 60_000;
 const retryMs = 60_000;
 const maxManifestBytes = 16_384;
@@ -52,6 +61,7 @@ function parseRoutes(value: unknown): ModelRoute[] | null {
     if (!item || typeof item !== "object") return null;
     const { provider, model, reasoningEffort } = item as Record<string, unknown>;
     if (typeof provider !== "string" || !providers.includes(provider as Provider) || !isModelId(model)) return null;
+    if (provider === "groq" && retiredGroqModels.has(model.toLowerCase())) return null;
     if (reasoningEffort !== undefined && reasoningEffort !== "low" && reasoningEffort !== "medium") return null;
     const id = `${provider}:${model}`;
     if (seen.has(id)) return null;
@@ -108,7 +118,7 @@ export async function readRemoteModelConfig(source: string): Promise<ModelConfig
     const reasoning = parseRoutes(manifest.reasoning);
     const vision = parseRoutes(manifest.vision);
     if (!fast?.length || !reasoning?.length || !vision) {
-      throw new Error("The manifest must define valid fast, reasoning, and vision routes.");
+      throw new Error("The manifest must define valid fast, reasoning, and vision routes using current model IDs.");
     }
     return { fast, reasoning, vision, stt: manifest.stt };
   } catch (error) {

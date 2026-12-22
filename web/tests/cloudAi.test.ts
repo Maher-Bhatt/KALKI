@@ -320,16 +320,21 @@ test("rejected or unavailable remote manifests leave the built-in routing usable
     ["invalid-json", new Response("invalid")],
     ["unavailable", new Response(null, { status: 503 })],
     ["oversized", new Response(" ".repeat(16_385))],
+    ["retired-chat", Response.json(manifest("llama-3.3-70b-versatile"))],
+    ["retired-vision", Response.json({ ...manifest(), vision: [
+      { provider: "groq", model: "meta-llama/llama-4-scout-17b-16e-instruct" },
+    ] })],
   ];
   const fetch = t.mock.method(globalThis, "fetch", async () => cases.shift()?.[1]);
   process.env.KALKI_MODEL_CONFIG_URL = "http://config.example/insecure.json";
   assert.equal((await getModelConfig()).stt, "whisper-large-v3-turbo");
   assert.equal(fetch.mock.calls.length, 0);
-  for (const name of cases.map(([name]) => name)) {
+  const names = cases.map(([name]) => name);
+  for (const name of names) {
     process.env.KALKI_MODEL_CONFIG_URL = `https://config.example/${name}.json`;
     assert.equal((await getModelConfig()).fast[0].model, "openai/gpt-oss-20b");
   }
-  assert.equal(fetch.mock.calls.length, 3);
+  assert.equal(fetch.mock.calls.length, names.length);
 });
 
 test("hosted routing ignores key pools and retries only server failures with a configured secondary key", async (t) => {

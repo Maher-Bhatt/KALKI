@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **22 December, package smoke (P1-07/P1-08):** The SAPI retry passed Windows packaging and downloaded-artifact verification. A later run timed out while collecting the host hardware inventory before reaching the WAV test. The smoke now checks HTTP authentication against the protected voice catalog, with hardware inventory available through `--check-hardware`. [Successful retry](https://github.com/Maher-Bhatt/KALKI/actions/runs/50730129663) · [Hardware timeout](https://github.com/Maher-Bhatt/KALKI/actions/runs/50731103323)
+
+- **22 December, hosted model manifest (P1-01/P1-02):** The validator rejects retired Groq chat and vision routes. Local fixtures confirmed that rejected manifests use the built-in routes. The deployed manifest still needs verification with the operator's staging endpoint.
+
 - **21 December, Phase 3 reliability:** All 700 English and 300 Hindi/Hinglish fixtures passed stricter checks. Media and mute assertions require a dispatched action. Close-app checks require only the intended process to be marked closed. The timer and focus cases verify the resulting state, and an unknown command category fails the harness.
 
 - **21 December, Windows preflight (P1-07/P2-01):** The sandbox signing helper accepts `-Offline` and the branch packaging check requires networking to be disabled in that generated profile. The version check now reads the actual MSIX Identity and both desktop lockfile version fields. Local fixtures rejected a stale lock entry and an incorrect Identity even when the expected version appeared in a comment.
@@ -728,6 +732,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **22 December Windows gates:** Confirm the revised frozen-sidecar smoke in Actions. Run the hardware inventory, microphone, and speech checks on a physical Windows profile. Windows Sandbox install and updater profile preservation remain open.
 
 - **21 December beta reliability evidence:** The 1,000-phrase routing gate passes with mocked hardware. Measure real microphone recognition and command execution during the Windows campus beta.
 
