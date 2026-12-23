@@ -166,6 +166,9 @@ EXCLUDES = [
     "webview",
     # Piper stays available for source runs. Its optional engine is excluded from the release bundle.
     "piper",
+    # ImageMath is unused by KALKI's image paths. Keep it out of both bundles.
+    "PIL.ImageMath",
+    "PIL._imagingmath",
 ]
 
 SPEC_TEMPLATE = f"""# -*- mode: python ; coding: utf-8 -*-

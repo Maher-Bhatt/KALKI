@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **23 December, desktop dependency audit (P1-06):** Windows CI flagged the transitive `plist` advisory. The lockfile now resolves `plist@5.0.1`. A clean npm install, audit, desktop typecheck and build passed locally. A CommonJS fixture verified plist encode/decode compatibility. [Advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp)
+
+- **23 December, frozen image dependencies (P1-06/P1-07):** Excluded the unused Pillow ImageMath wrapper and native extension from both frozen binaries. The rebuilt Linux bundle retained `PIL.Image`, omitted ImageMath, and passed the packaged sidecar smoke. The branch audits the full Python lock with the temporary Pillow exception in the upstream CI commit. [Advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+
 - **22 December, provider preflight (P1-03):** `npm --prefix web run check:providers` checks the intended Groq and Gemini primary credentials, optional failover credentials and explicit models with no network requests. Fixtures verified that the command accepts valid settings and reports legacy pools without exposing values.
 
 - **22 December, stream accounting (P1-09):** SSE framing now preserves provider replies and usage when the transport splits a CRLF delimiter across chunks. The mock Groq stream delivered both the answer and its usage charge in that case.
@@ -736,6 +740,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **23 December Python audit gate:** The Actions audit reported CVE-2026-137940 against `Pillow 13.0.0`, the newest stable version listed by PyPI on 23 December. Update the lockfile and remove the scoped CI exception once a fixed distribution is available. ImageMath is absent from the frozen candidate. Use workflow dispatch to rerun branch packaging, then verify installation in Windows Sandbox. [Blocked run](https://github.com/Maher-Bhatt/KALKI/actions/runs/50974128030)
 
 - **22 December provider gates:** Run the provider preflight in the deployment environment. Provider-console access is still required to verify organization keys, enforce spend caps, and reconcile actual charges.
 
