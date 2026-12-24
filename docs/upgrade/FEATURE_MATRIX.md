@@ -1,12 +1,17 @@
 # KALKI Feature & Risk Matrix
 
-**Updated:** 18 Dec 2026 (`v2.4.6` Released · `v2.5.0` Release Candidate on `main` @ `b6c8fe3`)
+**Updated:** 24 Dec 2026 (released 2.4.6, local 2.5.0 candidate based on dfcc6d7)
 **Active Execution Plan:** [`MASTER_ROADMAP.md`](../MASTER_ROADMAP.md) · [`ROADMAP.md`](../ROADMAP.md) · [`CHANGES.md`](../../CHANGES.md)
 
 > **Evidence Rule:** Automated unit/integration tests verify logic and contracts, while physical Windows 10/11 hardware and live production inbox/checkout smoke checks remain the final release certification gates for new `v2.5.0` features.
 
-| Area | Current Status | Code & Verification Reality (through 18 Dec 2026) | Key Gap / Next Gate | Roadmap Action |
+| Area | Current Status | Code & Verification Reality (through 24 Dec 2026) | Key Gap / Next Gate | Roadmap Action |
 |---|---|---|---|---|
+| **24 Dec account isolation** | Local tests passed | Fresh accounts receive default shortcuts. Disabled keys stay off for returning users. Delayed clipboard reads and writes cannot restore cleared KALKI history. | Switch accounts during clipboard activity and check hotkeys after restart. | P0 |
+| **24 Dec Live Copilot controls** | Local tests passed | Stop invalidates pending startup and state reads. Failed starts shut down capture. Changes to mic and screen choices during startup take effect. | Check real mic unplug, session lock, suspend and plan downgrade during use. | P0 |
+| **24 Dec notch and companion** | Local tests passed | Stationary hover completes, stale DPI callbacks cannot overwrite an expansion, and both drag paths use the visible notch window. | Check companion off and on, mixed DPI, loss of pointer capture and monitor removal in Windows. | P0 |
+| **24 Dec account and access fixes** | Local candidate | Back and stale response tests, trial cutoffs, paid grace, separate purchases, per-account setup and live Founders availability. | Check two real accounts, sleep across expiry, renewal and cancellation. | Verify before release |
+| **24 Dec desktop and website checks** | Local candidate | Same-frame OCR, companion voice priority, microphone disconnect handling, localized metadata, stereo showreel and native player controls. Both production builds passed. | Test packaged Windows hardware and deployed playback. Capture remaining P2-09 media. | Keep training examples local |
 | **Launch Sign-In Gate (`AuthWindow`)** | `SHIPPED (v2.4.6 & v2.5.0)` | Awaits `initAccount()` + `kalki://` before entering app; locks `main`/`notch`/`pet` while signed out (`6df9f12`, `5950c39`). Automated desktop/Python suites green; Store `2.4.6.0` MSIX validated (`16/16`). | Confirm fresh Microsoft Store auto-update UX on clean Windows 11 PC. | `KEEP_CORE` · Monitor Store feedback |
 | **Voice Synthesis (Edge Neural + Free Hosted TTS)** | `SHIPPED (v2.4.6 & v2.5.0)` | `localOnly = false` on `kalki:voice:speak`, frozen `certifi` CA paths for `edge_tts`, `cloud_ai.speak_bytes` neural fallback ahead of SAPI (`SVSFIsXML = 8`), and `getkalki.xyz` `/api/desktop/ai/tts` unlocked for **Free** accounts (`$0.05/day` budget, `b6c8fe3`). Frozen `KALKI_Server.exe` `speak_raw` smoke verified `200 edge audio/mpeg`. | Listen-test Bluetooth headset sleep/resume recovery & 8-language accents on hardware. | `KEEP_CORE` · Physical Win 11 QA |
 | **Vision & Grounded Screen Intelligence (`v2.5.0`)** | `CANDIDATE (main)` | In-process COM UIA (`uia_map.py`), WinRT OCR (`ocr_native.py`), `Show Numbers` (`1–48`), grounding snap + coordinate grid + overlay exclusion + `Auto-Run` (`a339bfe`), `ControlGuard` drift/takeover pause (`control_guard.py`), zero-LLM follow-ups (`quick_actions.py`). | Rebuilt `v2.5.0` installer test on live desktop apps (`Apple Music`, `Discord`, `Chrome`). | `KEEP_CORE (Pro/Ultra)` · `V25-01`/`V25-02` |

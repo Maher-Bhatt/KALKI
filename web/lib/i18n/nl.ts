@@ -171,10 +171,12 @@ export const NL_CONTENT: LocalizedPageContent = {
     outsideIndiaLabel: "buiten India / maand",
     inIndiaLabel: "in India / maand",
     comparePlans: "Vergelijk pakketten",
+    freeCta: "Aan de slag",
+    proCta: "Upgraden naar Pro",
     planLines: {
       free: ["30 AI-berichten · 15 spraakbeurten per dag", "Gehoste Engelse stem, Bolt, Campfire Night en 15 paletten"],
       pro: ["250 AI-berichten · 100 spraakbeurten per dag", "3 huisdieren, 5 scènes en Scherm-Vision"],
-      ultra: ["800 AI-berichten · 350 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 15 paletten"],
+      ultra: ["800 AI-berichten · 350 spraakbeurten per dag", "Alle 6 huisdieren, 12 scènes, 15 paletten en alle 71 Marketplace-thema’s gratis"],
     },
   },
 

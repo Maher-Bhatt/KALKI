@@ -3,7 +3,7 @@
  * sandboxed preload, permission allowlist), and overlay hit-testing primitives.
  */
 import {
-  app, BrowserWindow, ipcMain, screen, session, shell,
+  app, BrowserWindow, ipcMain, nativeTheme, screen, session, shell,
   type BrowserWindowConstructorOptions, type WebContents,
 } from 'electron'
 import { existsSync } from 'node:fs'
@@ -11,7 +11,14 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { recordCrash } from './crash'
 import type { OverlayHitKind, OverlayHitState, WinKind } from './ipcHandlers'
+import {
+  boundsMatchLogical,
+  computeNotchWindowBounds,
+  isCursorInNotchHoverZone,
+  type Rect,
+} from './notchBoundsLogic'
 import { overlayContains } from './overlayHitTest'
+import { bundledLook, resolveBuiltinTheme, resolveMode } from '../shared/theme'
 import { prefs } from './prefs'
 import type { RageState } from './rageLockLogic'
 import type { Sidecar } from './sidecar'
@@ -126,6 +133,7 @@ export function lockDown(win: BrowserWindow): void {
   win.webContents.on('will-navigate', (event, url) => {
     if (!isOwnPage(url)) event.preventDefault()
   })
+  win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined)
   win.webContents.on('render-process-gone', (_event, details) => {
     recordCrash('renderer_gone', `reason=${details.reason} exitCode=${details.exitCode}`)
   })
@@ -133,7 +141,21 @@ export function lockDown(win: BrowserWindow): void {
 
 /** The main window gets the page with the boot splash; the see-through overlays don't. */
 function rendererUrl(win: WinKind): { url?: string; file?: string; query: Record<string, string> } {
-  const query: Record<string, string> = { win, glass: win === 'main' && supportsAcrylic() && !prefs().lowEndMode ? '1' : '0' }
+  const p = prefs()
+  const glass = win === 'main' && supportsAcrylic() && !p.lowEndMode
+  const custom = p.customThemeId ? bundledLook(p.customThemeId) : undefined
+  const builtin = resolveBuiltinTheme(p.palette, 'ultra', p.theme, nativeTheme.shouldUseDarkColors)
+  const bootMode = p.scene ? 'dark' : custom ? custom.polarity : p.palette ? builtin.polarity : resolveMode(p.theme, nativeTheme.shouldUseDarkColors)
+  const tokens = custom ? custom.tokens : builtin.tokens
+  const query: Record<string, string> = {
+    win,
+    glass: glass ? '1' : '0',
+    mode: bootMode,
+    bg: glass ? '' : tokens.void,
+    accent: p.accent || tokens.fil,
+    lowEnd: p.lowEndMode ? '1' : '0',
+    ob: p.onboarded ? '1' : '0',
+  }
   const page = win === 'main' ? 'index.html' : 'overlay.html'
   if (process.env.ELECTRON_RENDERER_URL) return { url: `${process.env.ELECTRON_RENDERER_URL}/${page}?${new URLSearchParams(query)}`, query }
   return { file: join(__dirname, '../renderer', page), query }
@@ -270,19 +292,114 @@ export function createWindowManager(deps: WindowManagerDeps) {
     }
   }
 
-  function notchBounds(): Electron.Rectangle {
+  function notchBounds(width = NOTCH.width, height = NOTCH.height): Electron.Rectangle {
     const display = screen.getPrimaryDisplay()
-    if (prefs().notchPositionMode === 'desktop') {
-      const area = display.workArea
-      return {
-        x: Math.round(area.x + area.width - NOTCH.width - 24),
-        y: Math.round(area.y + 12),
-        width: NOTCH.width,
-        height: NOTCH.height,
+    const mode = prefs().notchPositionMode === 'desktop' ? 'desktop' : 'notch'
+    return computeNotchWindowBounds(width, height, mode, display)
+  }
+
+  let notchDesired = {
+    width: 100,
+    height: 24,
+    expanded: false,
+    closing: false,
+    hoverOnly: false,
+    dragSuppressed: false,
+    focusable: false,
+  }
+  let lastNotchBounds: Rect | null = null
+  let lastNotchScale = 1
+  let lastNotchIgnore: boolean | null = null
+  let notchDpiTimer: ReturnType<typeof setTimeout> | null = null
+  let hoverDwellStart = 0
+  let hoverTriggered = false
+
+  function applyNotchGeometry(forceBounds = false): void {
+    const win = windows.notch
+    if (!win || win.isDestroyed()) return
+    const display = screen.getPrimaryDisplay()
+    const scale = display.scaleFactor || 1
+    const target = notchBounds(notchDesired.width, notchDesired.height)
+    const scaleChanged = Math.abs(scale - lastNotchScale) > 0.01
+    if (forceBounds || scaleChanged || !boundsMatchLogical(lastNotchBounds, target, 0)) {
+      win.setBounds(target)
+      lastNotchBounds = target
+      lastNotchScale = scale
+      if (scaleChanged || forceBounds) {
+        if (notchDpiTimer) clearTimeout(notchDpiTimer)
+        notchDpiTimer = setTimeout(() => {
+          notchDpiTimer = null
+          if (windows.notch === win && !win.isDestroyed() && lastNotchBounds === target) win.setBounds(target)
+        }, 60)
       }
     }
-    const { bounds } = display
-    return { x: Math.round(bounds.x + (bounds.width - NOTCH.width) / 2), y: bounds.y, width: NOTCH.width, height: NOTCH.height }
+    const wantIgnore =
+      notchDesired.dragSuppressed ||
+      notchDesired.closing ||
+      (!notchDesired.expanded && notchDesired.hoverOnly)
+    if (forceBounds || wantIgnore !== lastNotchIgnore) {
+      win.setIgnoreMouseEvents(wantIgnore)
+      lastNotchIgnore = wantIgnore
+      hitState.notch.catching = !wantIgnore
+    }
+    if (forceBounds && win.isVisible()) {
+      win.setAlwaysOnTop(true, 'screen-saver')
+      if (!notchDesired.dragSuppressed) win.moveTop()
+    }
+  }
+
+  function setNotchShellState(patch: Partial<typeof notchDesired>, forceBounds = false): void {
+    const prevExpanded = notchDesired.expanded
+    notchDesired = { ...notchDesired, ...patch }
+    const win = windows.notch
+    if (win && !win.isDestroyed()) {
+      if (patch.focusable !== undefined) {
+        win.setFocusable(patch.focusable)
+      } else if (prevExpanded && !notchDesired.expanded && !notchDesired.closing && notchDesired.focusable) {
+        notchDesired.focusable = false
+        win.setFocusable(false)
+      }
+    }
+    applyNotchGeometry(forceBounds)
+  }
+
+  function updateNotchHoverOrExit(cursor = screen.getCursorScreenPoint()): void {
+    const win = windows.notch
+    if (!win || win.isDestroyed() || !win.isVisible() || notchDesired.dragSuppressed) {
+      hoverDwellStart = 0
+      hoverTriggered = false
+      return
+    }
+    const mode = prefs().notchPositionMode === 'desktop' ? 'desktop' : 'notch'
+    const display = screen.getPrimaryDisplay()
+    if (!notchDesired.expanded && notchDesired.hoverOnly) {
+      const insideHoverZone = isCursorInNotchHoverZone(cursor, mode, display)
+      if (insideHoverZone) {
+        const now = Date.now()
+        if (!hoverDwellStart) hoverDwellStart = now
+        if (!hoverTriggered && now - hoverDwellStart >= 100) {
+          hoverTriggered = true
+          send('notch', 'notch:cursorInside', true)
+        }
+      } else {
+        hoverDwellStart = 0
+        hoverTriggered = false
+      }
+      return
+    }
+    hoverDwellStart = 0
+    hoverTriggered = false
+    if (notchDesired.expanded && !notchDesired.closing && lastNotchBounds) {
+      const margin = 12
+      const inBox =
+        cursor.x >= lastNotchBounds.x - margin &&
+        cursor.x <= lastNotchBounds.x + lastNotchBounds.width + margin &&
+        cursor.y >= lastNotchBounds.y - margin &&
+        cursor.y <= lastNotchBounds.y + lastNotchBounds.height + margin
+      if (!inBox) {
+        send('notch', 'notch:cursorInside', false)
+      }
+    }
   }
 
   function dispatchPtt(down: boolean): void {
@@ -296,6 +413,10 @@ export function createWindowManager(deps: WindowManagerDeps) {
   }
 
   function updateOverlayHit(kind: OverlayHitKind, cursor = screen.getCursorScreenPoint(), blocked = false): boolean {
+    if (kind === 'notch') {
+      updateNotchHoverOrExit(cursor)
+      return !lastNotchIgnore
+    }
     const win = windows[kind]
     if (!win || win.isDestroyed()) return false
     const state = hitState[kind]
@@ -312,29 +433,55 @@ export function createWindowManager(deps: WindowManagerDeps) {
   }
 
   function updateNotchAndPetHits(cursor = screen.getCursorScreenPoint()): void {
-    // The pet can be above the notch in the Windows z-order after undocking or wandering.
-    // Give the notch its own clicks while preserving the pet's mouse-up during a drag.
     const pet = windows.pet
     const petDragging = hitState.pet.locked && !!pet && !pet.isDestroyed() && pet.isVisible()
-    const wasInside = hitState.notch.catching
-    const notchCatching = updateOverlayHit('notch', cursor, petDragging)
-    updateOverlayHit('pet', cursor, notchCatching)
-    // A fully transparent Windows window may never receive mouseenter, even when
-    // mouse events are enabled. Drive hover mode and closing from the same hit test.
-    if (notchCatching !== wasInside) send('notch', 'notch:cursorInside', notchCatching)
+    if (petDragging !== notchDesired.dragSuppressed) {
+      setNotchShellState({ dragSuppressed: petDragging })
+    }
+    updateNotchHoverOrExit(cursor)
+    const notch = windows.notch
+    const notchExpandedHover =
+      !petDragging &&
+      Boolean(notch && !notch.isDestroyed() && notch.isVisible() && notchDesired.expanded && lastNotchBounds) &&
+      cursor.x >= lastNotchBounds!.x &&
+      cursor.x <= lastNotchBounds!.x + lastNotchBounds!.width &&
+      cursor.y >= lastNotchBounds!.y &&
+      cursor.y <= lastNotchBounds!.y + lastNotchBounds!.height
+    updateOverlayHit('pet', cursor, notchExpandedHover)
+    if (petDragging && pet && !pet.isDestroyed()) {
+      pet.moveTop()
+    }
   }
 
   function createNotch(): BrowserWindow {
+    lastNotchBounds = null
+    lastNotchIgnore = null
+    hoverDwellStart = 0
+    hoverTriggered = false
+    notchDesired = {
+      width: 100,
+      height: 24,
+      expanded: false,
+      closing: false,
+      hoverOnly: prefs().notchMode === 'hover',
+      dragSuppressed: false,
+      focusable: false,
+    }
+    const initialBounds = notchBounds(notchDesired.width, notchDesired.height)
     const win = new BrowserWindow({
-      ...notchBounds(), frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
+      ...initialBounds, frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
       skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
       backgroundColor: '#00000000',
       webPreferences: { ...securePrefs, backgroundThrottling: false },
     })
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-    win.setIgnoreMouseEvents(true, { forward: true })
-    hitState.notch = { rects: [], locked: false, catching: false }
+    const startIgnore = notchDesired.hoverOnly
+    win.setIgnoreMouseEvents(startIgnore)
+    lastNotchIgnore = startIgnore
+    lastNotchBounds = initialBounds
+    lastNotchScale = screen.getPrimaryDisplay().scaleFactor || 1
+    hitState.notch = { rects: [], locked: false, catching: !startIgnore }
     lockDown(win)
     win.webContents.on('did-finish-load', () => {
       if (pendingPttDown) {
@@ -344,14 +491,22 @@ export function createWindowManager(deps: WindowManagerDeps) {
         }, 150)
       }
     })
-    win.once('ready-to-show', () => { if (prefs().notchMode !== 'off') win.showInactive() })
-    win.on('blur', () => { win.setFocusable(false) })
-    win.on('show', () => updateNotchAndPetHits())
+    win.once('ready-to-show', () => {
+      if (prefs().notchMode !== 'off') {
+        win.showInactive()
+        applyNotchGeometry(true)
+      }
+    })
+    win.on('blur', () => { send('notch', 'notch:blur') })
+    win.on('show', () => { applyNotchGeometry(true); updateNotchAndPetHits() })
     win.on('hide', () => {
       win.webContents.send('notch:cursorInside', false)
       updateNotchAndPetHits()
     })
-    win.on('closed', () => { if (windows.notch === win) delete windows.notch })
+    win.on('closed', () => {
+      if (notchDpiTimer) { clearTimeout(notchDpiTimer); notchDpiTimer = null }
+      if (windows.notch === win) delete windows.notch
+    })
     loadRenderer(win, 'notch')
     return win
   }
@@ -527,9 +682,12 @@ export function createWindowManager(deps: WindowManagerDeps) {
     createMain,
     showMain,
     notchBounds,
+    applyNotchGeometry,
+    setNotchShellState,
     dispatchPtt,
     updateOverlayHit,
     updateNotchAndPetHits,
+    notchDwellPending: () => hoverDwellStart !== 0 && !hoverTriggered,
     createNotch,
     clampToDisplay,
     placePet,

@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  initialNotchFsmState,
+  isNotchExpanded,
+  nextNotchCloseDurationMs,
+  reduceNotchFsm,
+} from '../src/renderer/src/notch/notchFsm.ts'
+
+test('Notch FSM opens on enter, closes cleanly when not pinned, and pins on input/drag', () => {
+  let s = initialNotchFsmState()
+  assert.equal(isNotchExpanded(s.phase), false)
+
+  s = reduceNotchFsm(s, { type: 'pointerEnter' })
+  assert.equal(s.phase, 'opening')
+  assert.equal(s.hovering, true)
+
+  s = reduceNotchFsm(s, { type: 'openDone' })
+  assert.equal(s.phase, 'open')
+
+  // Pin while file dragging even after pointerLeave
+  s = reduceNotchFsm(s, { type: 'setPin', key: 'fileDrag', value: true })
+  assert.equal(s.phase, 'pinned')
+
+  s = reduceNotchFsm(s, { type: 'pointerLeave' })
+  assert.equal(s.phase, 'pinned')
+  s = reduceNotchFsm(s, { type: 'closeRequest' })
+  assert.equal(s.phase, 'pinned')
+
+  // Release pin -> starts closing, finishes to closed
+  s = reduceNotchFsm(s, { type: 'setPin', key: 'fileDrag', value: false })
+  assert.equal(s.phase, 'closing')
+  s = reduceNotchFsm(s, { type: 'closeDone' })
+  assert.equal(s.phase, 'closed')
+})
+
+test('Notch FSM clears hover & input pin cleanly on Escape or petDragSuppressed', () => {
+  let s = initialNotchFsmState()
+  s = reduceNotchFsm(s, { type: 'setPin', key: 'inputFocused', value: true })
+  assert.equal(s.phase, 'pinned')
+
+  s = reduceNotchFsm(s, { type: 'escape' })
+  assert.equal(s.phase, 'closing')
+  assert.equal(s.pins.inputFocused, false)
+
+  s = reduceNotchFsm(s, { type: 'pointerEnter' })
+  assert.equal(s.phase, 'opening')
+  s = reduceNotchFsm(s, { type: 'setPin', key: 'petDragSuppressed', value: true })
+  assert.equal(s.phase, 'closing')
+  assert.equal(s.hovering, false)
+})
+
+test('nextNotchCloseDurationMs respects reducedMotion and lowEndMode', () => {
+  assert.equal(nextNotchCloseDurationMs(true, false), 1)
+  assert.equal(nextNotchCloseDurationMs(false, true), 180)
+  assert.equal(nextNotchCloseDurationMs(false, false), 240)
+})

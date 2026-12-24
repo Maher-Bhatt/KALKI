@@ -85,6 +85,7 @@ export function PetWindow() {
   const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastRagePhase = useRef<RageState['phase']>('idle')
   const [osLocked, setOsLocked] = useState(false)
+  const speakingOrListening = useRef(false)
   const pausedRef = useRef(false)
   const status = useStore((s) => s.status)
   const voiceActive = voice.phase !== 'idle' && voice.phase !== 'error'
@@ -160,7 +161,7 @@ export function PetWindow() {
     await sleep(ms)
     if (generation !== actGeneration.current) return
     busy.current = false
-    if (!dragging.current) setPose('idle')
+    if (!dragging.current && !speakingOrListening.current) setPose(asleep.current ? 'sleep' : 'idle')
   }, [])
 
   /** Smoothly sprint the companion to a target window or screen coordinate. */
@@ -250,7 +251,7 @@ export function PetWindow() {
       }
     })
     const offEvents = k.events.on((ev) => {
-      if (dragging.current || onboarding || pausedRef.current) return
+      if (dragging.current || onboarding || pausedRef.current || speakingOrListening.current) return
       if (ev.type === 'greeting' && ev.data && typeof ev.data === 'object') {
         const g = ev.data as { mood?: string }
         void act(g.mood === 'savage' ? 'smirk' : 'wave', 3400)
@@ -295,14 +296,18 @@ export function PetWindow() {
         void act('drop', 560)
       }
     })
-    play('whooshIn')
-    const settle = setTimeout(() => setPose('idle'), 900)
+    const settle = setTimeout(() => setPose(current => current === 'enter' ? 'idle' : current), 900)
     return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); offTour(); clearTimeout(settle) }
   }, [act, dashToTarget, onboarding, prefs?.screenGuidePointer])
 
   // ── Voice reactions (pure animation, zero speech cloud bubble!) ────────────
   useEffect(() => {
+    speakingOrListening.current = voice.phase !== 'idle' && voice.phase !== 'error'
     if (dragging.current) return
+    if (speakingOrListening.current) {
+      ++actGeneration.current
+      busy.current = false
+    }
     if (voice.phase === 'listening') {
       asleep.current = false
       setPose('listen')
@@ -775,7 +780,13 @@ export function PetWindow() {
       )}
       {visibleNow && (
         <div data-hit onPointerDown={onPointerDown} onDoubleClick={() => { if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null } if (!onboarding) kalki().voice.toggle() }} onContextMenu={(e) => e.preventDefault()}
-          className="cursor-grab touch-none p-1 active:cursor-grabbing" aria-label={`${pet.name}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={-1}>
+          onKeyDown={e => {
+            if (onboarding || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return
+            e.preventDefault()
+            kalki().voice.toggle()
+          }}
+          className="relative cursor-grab touch-none rounded-full p-1 focus-visible:outline-2 focus-visible:outline-fil active:cursor-grabbing" aria-label={`${pet.name}, your KALKI companion. Click to poke, double-click to talk, drag to move or dock in notch, right-click for menu.`} role="button" tabIndex={0}>
+          {voiceActive && <span aria-hidden="true" className="pointer-events-none absolute inset-x-[20%] bottom-1 h-3 rounded-[100%] bg-fil/35 blur-md motion-safe:animate-pulse" />}
           {compStyle === 'orb'
             ? <div className="pb-2"><Orb phase={orbPhase} level={voice.level} tilt={tilt} facing={facing} size={116} /></div>
             : compStyle === 'futuristic'

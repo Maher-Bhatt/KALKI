@@ -1,9 +1,13 @@
 # KALKI Terms and Conditions
 
 **Version:** 2.4.6 / 2.5.0  
-**Last updated:** December 18, 2026
+**Last updated:** December 24, 2026
 
-These Terms and Conditions govern the installation and use of **KALKI**, a source-available voice-first AI assistant for Windows built on Electron and Python/FastAPI, together with its web account, cloud AI, Marketplace, email receipts, and billing portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
+These Terms and Conditions govern the installation and use of **KALKI**, a proprietary voice-first AI assistant for Windows built on Electron and Python/FastAPI, together with its web account, cloud AI, Marketplace, email receipts, and billing portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
+
+## Trial and theme access
+
+Eligible accounts get one 3-day Ultra trial. It ends automatically without a charge. Ultra includes all marketplace themes while access lasts. When Ultra ends, free themes and themes purchased separately remain available. The first 100 verified paid subscribers qualify for a Founders Circle meeting. Trials do not reserve a place.
 
 ## 1. Responsible and Authorized Use
 
@@ -42,7 +46,7 @@ Generative AI outputs, translations, summaries, code snippets, routine plans, Vi
 
 ## 7. Distribution & Updates
 
-KALKI **`v2.4.6`** (live) and **`v2.5.0`** (release candidate on `main`) are distributed via the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (recommended, Store-signed) and [GitHub Releases](https://github.com/Maher-Bhatt/KALKI/releases) (Windows `.exe`/`.msi` with `electron-updater` plus reference Partner Center `.msix`). Direct GitHub builds are currently unsigned artifacts and require user confirmation on SmartScreen prompts.
+KALKI **`v2.4.6`** (live) and **`v2.5.0`** (release candidate on `main`) are distributed via the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (recommended, Store-signed), [getkalki.xyz/download](https://www.getkalki.xyz/download), and [kalki-releases](https://github.com/Maher-Bhatt/kalki-releases/releases) (Windows `.exe`/`.msi` with automatic updates via `getkalki.xyz/updates`, plus reference Partner Center `.msix`). Direct builds are currently unsigned artifacts and require user confirmation on SmartScreen prompts.
 
 ## 8. License, No Warranty & Limitation of Liability
 

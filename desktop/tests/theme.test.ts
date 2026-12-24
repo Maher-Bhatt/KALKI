@@ -147,14 +147,29 @@ test('every studio surface keeps small text and button labels readable', async (
   }
 })
 
-test('store art is pinned to bundled records and paid ownership is required even on free-tier manifests', async()=>{
+test('store art is pinned to bundled records and paid themes require ownership or active Ultra', async()=>{
   const { DESKTOP_MARKETPLACE_THEMES,buildLocalMarketplaceThemeManifest,resolvePack }=await import('../src/shared/marketplaceCatalog.ts')
   for(const t of DESKTOP_MARKETPLACE_THEMES){
     const input=buildLocalMarketplaceThemeManifest(t.id)!
     assert.equal(Boolean(resolvePack(input,[])),t.priceInr===0)
+    assert.deepEqual(resolvePack(input, [], 'ultra'), input)
+    assert.equal(Boolean(resolvePack(input, [], 'pro')), t.priceInr === 0)
+    assert.equal(resolvePack({...input,marketplaceId:'other'}, [], 'ultra'), null)
     assert.deepEqual(resolvePack({...input,name:'substitute',tokens:THEMES[0].tokens},[t.id]),input)
-    assert.equal(resolvePack({...input,marketplaceId:'other'},[t.id]),null)
+    assert.equal(resolvePack({...input,marketplaceId:'other'},[t.id],'ultra'),null)
   }
+  const customWallpaper = {
+    schemaVersion: 1,
+    appMinVersion: '2.4.2',
+    id: 'wp-my-sunset-1a2b',
+    name: 'My Sunset',
+    blurb: 'User wallpaper',
+    author: 'User',
+    tier: 'free',
+    polarity: 'dark',
+    tokens: THEMES[0].tokens,
+  } as const
+  assert.ok(resolvePack(customWallpaper, [], 'free'))
 })
 
 test('unlocked system mode follows Windows and local wallpaper imports do not fetch remote images',async()=>{

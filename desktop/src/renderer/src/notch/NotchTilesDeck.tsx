@@ -286,7 +286,11 @@ export function NotchTilesDeck(p: NotchTilesDeckProps) {
                   {shelf.slice(0, 3).map((f) => (
                     <li key={f.path} className="group flex items-center gap-1 rounded px-1 py-px hover:bg-[var(--n-pill)]">
                       <span draggable title={f.path}
-                        onDragStart={(e) => { e.preventDefault(); kalki().shelf?.drag(f.path) }}
+                        onDragStart={(e) => {
+                          e.preventDefault()
+                          window.dispatchEvent(new CustomEvent('kalki:shelf-drag', { detail: true }))
+                          kalki().shelf?.drag(f.path)
+                        }}
                         onDoubleClick={() => void kalki().shelf?.reveal(f.path)}
                         className="n-t2 flex min-w-0 flex-1 cursor-grab items-center gap-1 text-[10px]">
                         {f.isDir ? <Folder size={10} className="n-accent-text shrink-0" /> : <FileIcon size={10} className="n-mut shrink-0" />}

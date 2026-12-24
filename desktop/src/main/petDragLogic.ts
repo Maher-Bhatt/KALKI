@@ -14,18 +14,32 @@ export interface DragPoll {
   seenDown: boolean
   /** Milliseconds since the drag started. */
   elapsedMs: number
+  unreadableMs?: number
 }
 
 /** A tap released before the drag loop saw the button down still ends promptly. */
 export const DRAG_TAP_GRACE_MS = 250
 /** Even with no button state at all, a drag never outlives this. */
 export const DRAG_MAX_MS = 60_000
+/** Maximum unconfirmed lock lease from a renderer drag gesture before auto-release. */
+export const PET_LOCK_LEASE_MS = 5_000
 
-export function dragShouldEnd({ buttonDown, seenDown, elapsedMs }: DragPoll): boolean {
+export function dragShouldEnd({ buttonDown, seenDown, elapsedMs, unreadableMs = elapsedMs }: DragPoll): boolean {
   if (elapsedMs >= DRAG_MAX_MS) return true
-  if (buttonDown === null) return false // only the hook (or the cap) can end it
+  if (buttonDown === null) return unreadableMs >= PET_LOCK_LEASE_MS
   if (buttonDown) return false
   return seenDown || elapsedMs >= DRAG_TAP_GRACE_MS
+}
+
+interface DockWindow {
+  isDestroyed(): boolean
+  isVisible(): boolean
+  getBounds(): { x: number; y: number; width: number; height: number }
+}
+
+/** Both native dragging and the renderer fallback use the same visible window in DIP. */
+export function visibleDockBounds(notch: DockWindow | undefined, mode: string) {
+  return mode !== 'off' && notch && !notch.isDestroyed() && notch.isVisible() ? notch.getBounds() : null
 }
 
 export interface DropInfo {

@@ -113,10 +113,7 @@ def take_screenshot(display_bounds: Optional[Dict[str, Any]] = None) -> Optional
         if img is None:
             img = ImageGrab.grab(all_screens=False)
         screen_log.note_capture()
-        max_w = 1440
-        if img.width > max_w:
-            ratio = max_w / img.width
-            img = img.resize((max_w, int(img.height * ratio)), Image.Resampling.LANCZOS)
+        img.thumbnail((1440, 1920), Image.Resampling.LANCZOS)
         return img
     except Exception as e:
         print(f"[screenshot] error: {e}")
@@ -125,7 +122,10 @@ def take_screenshot(display_bounds: Optional[Dict[str, Any]] = None) -> Optional
 
 def screenshot_b64(display_bounds: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """Capture the target screen and encode it as a base64 JPEG string."""
-    img = take_screenshot(display_bounds=display_bounds)
+    return _encode_capture(take_screenshot(display_bounds=display_bounds))
+
+
+def _encode_capture(img: Optional["Image.Image"]) -> Optional[str]:
     if img is None:
         return None
     if img.mode not in ("RGB", "L"):
@@ -453,6 +453,19 @@ def _annotate_vlm_screenshot(img: "Image.Image", indexed_controls: List[Any]) ->
         return img
 
 
+def _same_box(a: Any, b: Any) -> bool:
+    if not isinstance(a, (list, tuple)) or not isinstance(b, (list, tuple)) or len(a) != 4 or len(b) != 4:
+        return False
+    return all(abs(int(x) - int(y)) <= 12 for x, y in zip(a, b))
+
+
+def _already_tried_step(step_history: Optional[List[Dict[str, Any]]], box: Any, label: str) -> bool:
+    if not step_history:
+        return False
+    last = step_history[-1]
+    return _same_box(last.get("box"), box) and str(last.get("target_label") or "").strip().lower() == str(label or "").strip().lower()
+
+
 def find_ui_element_on_screen(
     goal: str,
     step_history: Optional[List[Dict[str, Any]]] = None,
@@ -473,9 +486,9 @@ def find_ui_element_on_screen(
         if controls:
             hints = uia_map.build_hints(controls)
             indexed_controls = _prioritize_controls(controls, limit=40)
-            if target_phrase and not step_history:
+            if target_phrase:
                 hit = uia_map.find_label_match(controls, target_phrase)
-                if hit:
+                if hit and not _already_tried_step(step_history, hit.box, hit.name or hit.role):
                     return {
                         "ok": True,
                         "status": "found",
@@ -507,17 +520,17 @@ def find_ui_element_on_screen(
         from calculator_vision import keypad_box
 
         _, ocr_words = ocr_native.recognize_image(img)
-        # Tier 2: zero-install local Windows OCR fuzzy match for explicit single-step labels.
-        if target_phrase and not step_history:
+        # Tier 2: zero-install local Windows OCR fuzzy match for explicit UI labels on any step.
+        if target_phrase:
             key_box = keypad_box(img, ocr_words, target_phrase)
-            if key_box:
+            if key_box and not _already_tried_step(step_history, key_box, target_phrase):
                 return {
                     "ok": True, "status": "found", "source": "calculator",
                     "instruction": f"Press {target_phrase} in Calculator.",
                     "target_label": target_phrase, "box": key_box,
                 }
             ocr_hit = ocr_native.match_ocr_words(ocr_words, target_phrase, *img.size)
-            if ocr_hit and ocr_hit.get("box"):
+            if ocr_hit and ocr_hit.get("box") and not _already_tried_step(step_history, ocr_hit["box"], ocr_hit["text"]):
                 return {
                     "ok": True,
                     "status": "found",
@@ -632,7 +645,10 @@ def analyze_screen(question: str = "") -> Dict[str, str]:
     """High-level entry point to capture the screen and analyze it (vision -> OCR fallback)."""
     if not vision_allowed():
         return {"reply": PLAN_NOTICE, "mode": "plan_required"}
-    img_b64 = screenshot_b64()
+    if not getattr(config, "ALLOW_SCREEN_AWARENESS", True):
+        return {"reply": "Screen awareness is off. Enable it in Privacy to inspect the screen.", "mode": "error"}
+    frame = take_screenshot()
+    img_b64 = _encode_capture(frame)
     if not img_b64:
         return {"reply": "Screen capture isn't available right now.", "mode": "error"}
 
@@ -640,7 +656,8 @@ def analyze_screen(question: str = "") -> Dict[str, str]:
     if answer:
         return {"reply": answer, "mode": "vision"}
 
-    text = ocr_screen() or ""
+    # Analyze exactly the same frame even if the user switches apps while waiting.
+    text = ocr_screen(img=frame) or ""
     if not text:
         return {
             "reply": "I captured the screen but couldn't read it via vision or OCR.",

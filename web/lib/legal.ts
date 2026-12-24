@@ -19,7 +19,7 @@ export const LEGAL = {
   /** Courts for disputes in the Terms. */
   jurisdiction: "Gujarat, India",
   /** Date the policies last changed (shown on every page). */
-  updated: "5 December 2026",
+  updated: "24 December 2026",
   /** Hours after the first payment for a plan in which a full refund can be asked for. No other refunds. */
   refundHours: 24,
 } as const;

@@ -112,11 +112,23 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
             return _unauth()
         kind = str(request.query_params.get("kind") or "")
         include_dismissed = str(request.query_params.get("all") or "").lower() == "true"
-        limit = int(request.query_params.get("limit") or 150)
-        items = await anyio.to_thread.run_sync(
-            lambda: oversight.recent_alerts(limit=limit, include_dismissed=include_dismissed, kind=kind)
+        try:
+            raw_limit = int(request.query_params.get("limit") or 150)
+        except (TypeError, ValueError):
+            raw_limit = 150
+        limit = max(1, min(500, raw_limit))
+        items, counts = await anyio.to_thread.run_sync(
+            lambda: (
+                oversight.recent_alerts(limit=limit, include_dismissed=include_dismissed, kind=kind),
+                oversight.alert_counts(),
+            )
         )
-        return JSONResponse({"ok": True, "alerts": items})
+        return JSONResponse({
+            "ok": True,
+            "alerts": items,
+            "unreadCount": counts["unread"],
+            "totalCount": counts["total"],
+        })
 
     @app.post("/api/alerts/ack")
     async def api_alerts_ack(request: Request) -> JSONResponse:
@@ -125,6 +137,15 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
         body = await _json_body(request)
         ok = await anyio.to_thread.run_sync(lambda: oversight.acknowledge_alert(str(body.get("id") or "")))
         return JSONResponse({"ok": ok})
+
+    @app.post("/api/alerts/ack_all")
+    async def api_alerts_ack_all(request: Request) -> JSONResponse:
+        if not _auth(request):
+            return _unauth()
+        body = await _json_body(request)
+        kind = str(body.get("kind") or "").strip() if isinstance(body, dict) else ""
+        cnt = await anyio.to_thread.run_sync(lambda: oversight.ack_all_alerts(kind=kind))
+        return JSONResponse({"ok": True, "acknowledged": cnt})
 
     @app.post("/api/alerts/dismiss")
     async def api_alerts_dismiss(request: Request) -> JSONResponse:
@@ -138,7 +159,18 @@ def register_routes(app: FastAPI, legacy_server: Any) -> None:
     async def api_alerts_clear(request: Request) -> JSONResponse:
         if not _auth(request):
             return _unauth()
-        cnt = await anyio.to_thread.run_sync(oversight.clear_alerts)
+        body = await _json_body(request)
+        kind = str(body.get("kind") or "").strip() if isinstance(body, dict) else ""
+        ids = body.get("ids") if isinstance(body, dict) and isinstance(body.get("ids"), list) else None
+        raw_before = body.get("before") if isinstance(body, dict) else None
+        try:
+            before = float(raw_before) if raw_before is not None else None
+        except (TypeError, ValueError):
+            before = None
+        purge = bool(body.get("purge")) if isinstance(body, dict) else False
+        cnt = await anyio.to_thread.run_sync(
+            lambda: oversight.clear_alerts(kind=kind, ids=ids, before=before, purge=purge)
+        )
         return JSONResponse({"ok": True, "cleared": cnt})
 
     # ── Integrations Hub ─────────────────────────────────────────────────────

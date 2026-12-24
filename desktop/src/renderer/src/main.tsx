@@ -1,4 +1,5 @@
 /** One bundle, multiple windows: ?win=main (default), ?win=notch, ?win=pet, ?win=pointer. */
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react'
 import { startLiveAudioAndScreen, stopLiveAudioAndScreen } from '@/audio/liveEngine'
 import { applyTheme } from '@/lib/theme'
 import { usePlan } from '@/lib/plan'
@@ -37,6 +38,14 @@ const AuthWindow = lazy(() => import('@/pages/AuthWindow').then((m) => ({ defaul
 const params = new URLSearchParams(location.search)
 const win = params.get('win') ?? 'main'
 if (win === 'main' && params.get('glass') === '1') document.documentElement.classList.add('glass')
+if (win === 'main' && params.get('ob') === '0') void import('@/pages/OnboardingPage')
+
+function dismissBootSplash(): void {
+  const boot = document.getElementById('boot')
+  if (!boot || boot.classList.contains('gone')) return
+  boot.classList.add('gone')
+  setTimeout(() => boot.remove(), 320)
+}
 
 const ROUTE_MAP: Record<string, { page: Page; sub?: string }> = {
   home: { page: 'home' },
@@ -69,6 +78,8 @@ function MainApp() {
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('today')
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const [themeReady, setThemeReady] = useState(false)
+  const [onboardingReady, setOnboardingReady] = useState(params.get('ob') === '1')
   const [installedThemes, setInstalledThemes] = useState<import('@/lib/theme').CustomThemeManifest[]>([])
   const { plan, ownedMarketplaceIds } = usePlan()
   // The main window owns the stream even when the optional notch is disabled.
@@ -98,7 +109,11 @@ function MainApp() {
     return ()=>{current=false}
   },[ownershipKey])
   // Mode, palette, custom packs and accent: re-applied when prefs, plan, or installed packs change.
-  useEffect(() => { if (prefs) applyTheme(prefs, plan, installedThemes, ownedMarketplaceIds) }, [prefs, plan, installedThemes, ownedMarketplaceIds])
+  useEffect(() => {
+    if (!prefs) return
+    applyTheme(prefs, plan, installedThemes, ownedMarketplaceIds)
+    setThemeReady(true)
+  }, [prefs, plan, installedThemes, ownedMarketplaceIds])
   const [searchOpen, setSearchOpen] = useState(false)
   const newConversation = useStore((s) => s.newConversation)
   const loadThread = useStore((s) => s.loadThread)
@@ -128,11 +143,18 @@ function MainApp() {
   const forward = useCallback(() => { setIdx((i) => Math.min(history.length - 1, i + 1)) }, [history.length])
 
   useEffect(() => {
-    requestAnimationFrame(() => {
-      const boot = document.getElementById('boot')
-      boot?.classList.add('gone')
-      setTimeout(() => boot?.remove(), 300)
-    })
+    const failSafe = window.setTimeout(dismissBootSplash, 900)
+    return () => clearTimeout(failSafe)
+  }, [])
+
+  useEffect(() => {
+    if (!prefs || !themeReady) return
+    if (prefs.onboarded || onboardingReady) {
+      requestAnimationFrame(() => dismissBootSplash())
+    }
+  }, [prefs, themeReady, onboardingReady])
+
+  useEffect(() => {
     const k = kalki()
     const syncPrefs = (p: Prefs) => {
       setPrefs(p)
@@ -166,16 +188,25 @@ function MainApp() {
     }
   }, [navigate, back, forward])
 
-  if (prefs && !prefs.onboarded) {
+  if (!prefs) {
+    return <div className="h-full bg-void" />
+  }
+
+  if (!prefs.onboarded) {
     return (
-      <Suspense fallback={<div className="h-full bg-void" />}>
-        <OnboardingPage prefs={prefs} />
-      </Suspense>
+      <MotionConfig reducedMotion="user">
+        <LazyMotion features={domAnimation}>
+          <Suspense fallback={<div className="h-full bg-void" />}>
+            <OnboardingPage prefs={prefs} onReady={() => setOnboardingReady(true)} />
+          </Suspense>
+        </LazyMotion>
+      </MotionConfig>
     )
   }
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domAnimation}>
       {live?.active && page !== 'home' && page !== 'chat' && (
         <button type="button" className="fixed bottom-5 right-5 z-50 rounded-full bg-fil px-5 py-3 font-semibold text-black"
           onClick={() => { stopLiveAudioAndScreen(); void kalki().live?.stop() }}>
@@ -226,7 +257,8 @@ function MainApp() {
         onLoadThread={(tid) => void loadThread(tid)}
       />
       <PersistentMusicPlayer onOpenMusicPage={() => navigate('music')} />
-    </>
+      </LazyMotion>
+    </MotionConfig>
   )
 }
 
@@ -246,10 +278,27 @@ class RootErrorBoundary extends Component<
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[kalki] UI boundary caught error:', error, info.componentStack)
+    if (win === 'notch') {
+      kalki().notch?.resize?.({ width: 260, height: 56, expanded: true, closing: false })
+    }
   }
 
   render() {
     if (!this.state.hasError) return this.props.children
+    if (win === 'notch') {
+      return (
+        <div data-hit className="flex items-center justify-between gap-2 rounded-full border border-white/15 bg-[#12100d] px-3 py-2 text-[#f8efe2]">
+          <span className="truncate font-mono text-[10.5px] text-[#f0a24f]">Notch recovered · {this.state.diagId}</span>
+          <button
+            type="button"
+            onClick={() => location.reload()}
+            className="shrink-0 rounded-full bg-[#f0a24f] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#1a1008]"
+          >
+            Reload
+          </button>
+        </div>
+      )
+    }
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0c0a09] p-6 text-[#f8efe2]">
         <div className="w-full max-w-[440px] space-y-4 rounded-2xl border border-white/10 bg-[#12100d] p-6">
@@ -282,6 +331,7 @@ class RootErrorBoundary extends Component<
 
 const root = createRoot(document.getElementById('root')!)
 if (win === 'auth') {
+  dismissBootSplash()
   root.render(<StrictMode><RootErrorBoundary><Suspense fallback={null}><AuthWindow /></Suspense></RootErrorBoundary></StrictMode>)
 } else if (win === 'notch') {
   root.render(<StrictMode><RootErrorBoundary><Suspense fallback={null}><NotchWindow /></Suspense></RootErrorBoundary></StrictMode>)

@@ -54,6 +54,11 @@ export function sectionAlternates(section: string) {
 }
 export const MARKET_ALTERNATES = sectionAlternates("marketplace");
 
+const BRAND_SUFFIX: Record<string,string> = {
+  hi_IN: "Windows के लिए KALKI", de_DE: "KALKI für Windows", es_ES: "KALKI para Windows",
+  fr_FR: "KALKI pour Windows", ja_JP: "KALKI Windows 版", nl_NL: "KALKI voor Windows",
+};
+
 const ALL_OG_LOCALES = ["en_US", "hi_IN", "es_ES", "de_DE", "fr_FR", "ja_JP", "nl_NL"] as const;
 
 export function pageMetadata({
@@ -71,15 +76,17 @@ export function pageMetadata({
   locale?: string;
   languages?: Record<string, string>;
 }): Metadata {
-  const fullTitle = /kalki/i.test(title) ? title : `${title} · KALKI for Windows`;
+  const fullTitle = /kalki/i.test(title) ? title : `${title} · ${BRAND_SUFFIX[locale] ?? "KALKI for Windows"}`;
   const url = path === "/" ? SITE.url : `${SITE.url}${path}`;
   return {
     title: { absolute: fullTitle },
     description,
-    keywords: locale === "en_US" ? [...CORE_KEYWORDS, ...keywords] : [...keywords, ...CORE_KEYWORDS],
+    keywords: [...new Set(locale === "en_US" ? [...CORE_KEYWORDS, ...keywords] : ["KALKI", ...keywords])],
     alternates: {
       canonical: path,
-      ...(languages ? { languages } : {}),
+      ...(languages ? { languages: Object.fromEntries(Object.entries(languages).map(([lang, href]) =>
+        [lang, new URL(href, SITE.url).href],
+      )) } : {}),
     },
     openGraph: {
       type: "website",

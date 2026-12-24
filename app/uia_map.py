@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import os
+import queue
 import re
 import threading
 import time
@@ -98,6 +99,7 @@ class UIAControl:
             "role": self.role,
             "name": self.name,
             "box": list(self.box),
+            "rect_px": list(self.rect_px),
         }
 
 
@@ -298,11 +300,39 @@ class _Win32UIAWorker:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._sta_queue: "queue.Queue[Tuple[Callable[[], Any], threading.Event, List[Any]]]" = queue.Queue()
+        self._sta_thread: Optional[threading.Thread] = None
         self._uia: Any = None
         self._client_mod: Any = None
         self._control_type_map: Dict[int, str] = {}
         self._container_ids: set[int] = set()
         self._cache_req: Any = None
+
+    def _sta_loop(self) -> None:
+        while True:
+            fn, done_ev, box = self._sta_queue.get()
+            try:
+                box.append((True, fn()))
+            except Exception as exc:
+                box.append((False, exc))
+            finally:
+                done_ev.set()
+
+    def _run_on_sta(self, fn: Callable[[], Any], *, timeout: float = 2.0, default: Any = None) -> Any:
+        if os.name != "nt":
+            return fn()
+        with self._lock:
+            if self._sta_thread is None or not self._sta_thread.is_alive():
+                self._sta_thread = threading.Thread(target=self._sta_loop, daemon=True, name="kalki-uia-sta")
+                self._sta_thread.start()
+        done_ev = threading.Event()
+        box: List[Any] = []
+        self._sta_queue.put((fn, done_ev, box))
+        if not done_ev.wait(timeout=max(0.1, timeout)):
+            return default
+        if not box or not box[0][0]:
+            return default
+        return box[0][1]
 
     def _ensure_com(self) -> bool:
         if os.name != "nt":
@@ -369,118 +399,126 @@ class _Win32UIAWorker:
     def snapshot(self, display_bounds: Dict[str, Any], budget_ms: float = DEFAULT_WALK_BUDGET_MS) -> List[UIAControl]:
         if os.name != "nt":
             return []
-        with self._lock:
-            if not self._ensure_com():
+        return self._run_on_sta(
+            lambda: self._snapshot_sta(display_bounds, budget_ms),
+            timeout=max(0.8, (budget_ms / 1000.0) + 0.6),
+            default=[],
+        )
+
+    def _snapshot_sta(self, display_bounds: Dict[str, Any], budget_ms: float = DEFAULT_WALK_BUDGET_MS) -> List[UIAControl]:
+        if not self._ensure_com():
+            return []
+        try:
+            import ctypes
+            fg_hwnd = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+            if not fg_hwnd:
                 return []
-            try:
-                import ctypes
-                fg_hwnd = int(ctypes.windll.user32.GetForegroundWindow() or 0)
-                if not fg_hwnd:
-                    return []
-                root = self._uia.ElementFromHandleBuildCache(fg_hwnd, self._cache_req)
-                if not root:
-                    return []
-                results: List[UIAControl] = []
-                deadline = time.perf_counter() + max(0.05, budget_ms / 1000.0)
-                visited = 0
+            root = self._uia.ElementFromHandleBuildCache(fg_hwnd, self._cache_req)
+            if not root:
+                return []
+            results: List[UIAControl] = []
+            deadline = time.perf_counter() + max(0.05, budget_ms / 1000.0)
+            visited = 0
 
-                stack: List[Tuple[Any, int]] = [(root, 0)]
-                while stack and len(results) < MAX_CONTROLS and visited < MAX_WALK_NODES and time.perf_counter() < deadline:
-                    el, depth = stack.pop(0)
-                    visited += 1
-                    try:
-                        offscreen = bool(getattr(el, "CachedIsOffscreen", False))
-                        if offscreen:
-                            continue
-                        ctype = int(getattr(el, "CachedControlType", 0) or 0)
-                        role = self._control_type_map.get(ctype)
-                        is_toggle = bool(getattr(el, "CachedIsTogglePatternAvailable", False))
-                        if role == "button" and is_toggle:
-                            role = "switch"
-
-                        if role:
-                            enabled = bool(getattr(el, "CachedIsEnabled", True))
-                            is_pwd = bool(getattr(el, "CachedIsPassword", False))
-                            rect = el.CachedBoundingRectangle
-                            norm = normalize_control_rect(
-                                (rect.left, rect.top, rect.right, rect.bottom),
-                                display_bounds,
-                            )
-                            if norm:
-                                box, cx, cy = norm
-                                label = scrub_label(getattr(el, "CachedName", ""), is_password=is_pwd)
-                                pid = int(getattr(el, "CachedProcessId", 0) or 0)
-                                try:
-                                    rid = tuple(int(x) for x in (el.CachedRuntimeId or ()))
-                                except Exception:
-                                    rid = ()
-                                results.append(
-                                    UIAControl(
-                                        id=control_hash(pid, rid, (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))),
-                                        role=role,
-                                        name=label,
-                                        box=box,
-                                        x=cx,
-                                        y=cy,
-                                        rect_px=(int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)),
-                                        hwnd=fg_hwnd,
-                                        pid=pid,
-                                        runtime_id=rid,
-                                        enabled=enabled,
-                                    )
-                                )
-
-                        # Unlike brittle single-branch walks, recurse through container panes/groups/combos too.
-                        if depth < MAX_WALK_DEPTH and (ctype in self._container_ids or depth <= 2 or role in ("tab", "menuitem", "listitem")):
-                            children = el.GetCachedChildren()
-                            if children:
-                                for i in range(min(children.Length, 128)):
-                                    stack.append((children.GetElement(i), depth + 1))
-                            elif ctype in self._container_ids and visited < MAX_WALK_NODES - 32:
-                                raw_kids = el.FindAllBuildCache(
-                                    self._client_mod.TreeScope_Children,
-                                    self._uia.CreateTrueCondition(),
-                                    self._cache_req,
-                                )
-                                if raw_kids:
-                                    for i in range(min(raw_kids.Length, 128)):
-                                        stack.append((raw_kids.GetElement(i), depth + 1))
-                    except Exception:
+            stack: List[Tuple[Any, int]] = [(root, 0)]
+            while stack and len(results) < MAX_CONTROLS and visited < MAX_WALK_NODES and time.perf_counter() < deadline:
+                el, depth = stack.pop(0)
+                visited += 1
+                try:
+                    offscreen = bool(getattr(el, "CachedIsOffscreen", False))
+                    if offscreen:
                         continue
-                return results
-            except Exception:
-                return []
+                    ctype = int(getattr(el, "CachedControlType", 0) or 0)
+                    role = self._control_type_map.get(ctype)
+                    is_toggle = bool(getattr(el, "CachedIsTogglePatternAvailable", False))
+                    if role == "button" and is_toggle:
+                        role = "switch"
+
+                    if role:
+                        enabled = bool(getattr(el, "CachedIsEnabled", True))
+                        is_pwd = bool(getattr(el, "CachedIsPassword", False))
+                        rect = el.CachedBoundingRectangle
+                        norm = normalize_control_rect(
+                            (rect.left, rect.top, rect.right, rect.bottom),
+                            display_bounds,
+                        )
+                        if norm:
+                            box, cx, cy = norm
+                            label = scrub_label(getattr(el, "CachedName", ""), is_password=is_pwd)
+                            pid = int(getattr(el, "CachedProcessId", 0) or 0)
+                            try:
+                                rid = tuple(int(x) for x in (el.CachedRuntimeId or ()))
+                            except Exception:
+                                rid = ()
+                            results.append(
+                                UIAControl(
+                                    id=control_hash(pid, rid, (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))),
+                                    role=role,
+                                    name=label,
+                                    box=box,
+                                    x=cx,
+                                    y=cy,
+                                    rect_px=(int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)),
+                                    hwnd=fg_hwnd,
+                                    pid=pid,
+                                    runtime_id=rid,
+                                    enabled=enabled,
+                                )
+                            )
+
+                    # Unlike brittle single-branch walks, recurse through container panes/groups/combos too.
+                    if depth < MAX_WALK_DEPTH and (ctype in self._container_ids or depth <= 2 or role in ("tab", "menuitem", "listitem")):
+                        children = el.GetCachedChildren()
+                        if children:
+                            for i in range(min(children.Length, 128)):
+                                stack.append((children.GetElement(i), depth + 1))
+                        elif ctype in self._container_ids and visited < MAX_WALK_NODES - 32:
+                            raw_kids = el.FindAllBuildCache(
+                                self._client_mod.TreeScope_Children,
+                                self._uia.CreateTrueCondition(),
+                                self._cache_req,
+                            )
+                            if raw_kids:
+                                for i in range(min(raw_kids.Length, 128)):
+                                    stack.append((raw_kids.GetElement(i), depth + 1))
+                except Exception:
+                    continue
+            return results
+        except Exception:
+            return []
 
     def matches_target(self, target: Dict[str, Any]) -> bool:
         if os.name != "nt" or not target:
             return False
-        with self._lock:
-            if not self._ensure_com():
+        return bool(self._run_on_sta(lambda: self._matches_target_sta(target), timeout=1.0, default=False))
+
+    def _matches_target_sta(self, target: Dict[str, Any]) -> bool:
+        if not self._ensure_com():
+            return False
+        try:
+            import ctypes
+            fg_hwnd = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+            if target.get("hwnd") and fg_hwnd != int(target["hwnd"]):
                 return False
-            try:
-                import ctypes
-                fg_hwnd = int(ctypes.windll.user32.GetForegroundWindow() or 0)
-                if target.get("hwnd") and fg_hwnd != int(target["hwnd"]):
-                    return False
-                box = target.get("box")
-                if not isinstance(box, (list, tuple)) or len(box) != 4:
-                    return False
-                rid = tuple(int(x) for x in (target.get("runtimeId") or []))
-                if not rid:
-                    return True
-                pt = ctypes.wintypes.POINT()
-                rect_px = target.get("rect_px")
-                if isinstance(rect_px, (list, tuple)) and len(rect_px) == 4:
-                    pt.x = (int(rect_px[0]) + int(rect_px[2])) // 2
-                    pt.y = (int(rect_px[1]) + int(rect_px[3])) // 2
-                    el = self._uia.ElementFromPoint(pt)
-                    if el:
-                        cur_rid = tuple(int(x) for x in (el.GetRuntimeId() or ()))
-                        if cur_rid == rid:
-                            return True
-                return True if not rect_px else False
-            except Exception:
+            box = target.get("box")
+            if not isinstance(box, (list, tuple)) or len(box) != 4:
                 return False
+            rid = tuple(int(x) for x in (target.get("runtimeId") or []))
+            if not rid:
+                return True
+            pt = ctypes.wintypes.POINT()
+            rect_px = target.get("rect_px")
+            if isinstance(rect_px, (list, tuple)) and len(rect_px) == 4:
+                pt.x = (int(rect_px[0]) + int(rect_px[2])) // 2
+                pt.y = (int(rect_px[1]) + int(rect_px[3])) // 2
+                el = self._uia.ElementFromPoint(pt)
+                if el:
+                    cur_rid = tuple(int(x) for x in (el.GetRuntimeId() or ()))
+                    if cur_rid == rid:
+                        return True
+            return True if not rect_px else False
+        except Exception:
+            return False
 
 
 @dataclass

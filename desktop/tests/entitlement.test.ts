@@ -1,3 +1,4 @@
+import { accessWindow } from '../src/shared/accessWindow.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { featuresOf, hasPlan, nextPlan, normalizePlan, PLAN_LABEL, resolvePlan } from '../src/shared/entitlement.ts'
@@ -34,4 +35,10 @@ test('resolvePlan takes the fresher server answer', () => {
   assert.equal(resolvePlan({ account: 'pro' }), 'pro')
   assert.equal(resolvePlan({ quota: 'ultra' }), 'ultra')
   assert.equal(resolvePlan({}), 'free')
+})
+
+test('a cached Ultra account loses temporary access exactly at expiry', () => {
+  assert.equal(accessWindow('ultra', 20, 19), 'ultra')
+  for (const end of [undefined, NaN, Infinity, 19, 20]) assert.equal(accessWindow('ultra', end, 20), 'free')
+  assert.equal(accessWindow('free', 30, 20), 'free')
 })

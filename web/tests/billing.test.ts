@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 import {
-  applySubscription, buildSubscriptionSummary, cleanBilling, currencyFor, currencyForRequest, effectivePlan,
+  accessEndsAt, applySubscription, buildSubscriptionSummary, cleanBilling, currencyFor, currencyForRequest, effectivePlan,
   FOUNDERS_CLUB_LIMIT, GRACE_MS, isEligibleForAutoTrial, isTrial, PRICES, resolveCountryCode,
   sanitizeMeetUrl, subscriptionOwner, trialBilling, verifyRazorpayCheckout, verifyRazorpayWebhook,
   type Billing, type PlanIdMap,
@@ -169,4 +169,18 @@ test("auto-trial eligibility and Founders Circle meet URL validation", () => {
   assert.equal(sanitizeMeetUrl("   "), "");
   assert.equal(sanitizeMeetUrl("http://meet.google.com/abc"), null);
   assert.equal(sanitizeMeetUrl("javascript:alert(1)"), null);
+});
+
+test("desktop and web use the same expiry boundary including the paid retry window", () => {
+  const trial = { ...trialBilling(NOW), status: "active" as const };
+  const paid = { ...trial, provider: "razorpay" as const };
+  assert.equal(accessEndsAt(trial), trial.until);
+  assert.equal(accessEndsAt(paid), paid.until + GRACE_MS);
+  assert.equal(accessEndsAt({ ...paid, status: "cancelled" }), paid.until);
+  assert.equal(accessEndsAt({ ...paid, status: "halted" }), 0);
+  for (const billing of [paid, trial]) {
+    const end = accessEndsAt(billing);
+    assert.equal(effectivePlan(billing, end - 1), "ultra");
+    assert.equal(effectivePlan(billing, end), "free");
+  }
 });

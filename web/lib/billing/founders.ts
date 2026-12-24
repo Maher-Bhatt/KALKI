@@ -1,9 +1,16 @@
 import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { getNeonDb } from "@/lib/db";
-import { FOUNDERS_CLUB_LIMIT, sanitizeMeetUrl, type PaidPlan, type Period } from "@/lib/billing/core";
+import {
+  FOUNDERS_CLUB_LIMIT,
+  computeFoundersClubStats,
+  sanitizeMeetUrl,
+  type FoundersClubStats,
+  type PaidPlan,
+  type Period,
+} from "@/lib/billing/core";
 
-export { FOUNDERS_CLUB_LIMIT, sanitizeMeetUrl };
+export { FOUNDERS_CLUB_LIMIT, sanitizeMeetUrl, type FoundersClubStats };
 
 /**
  * First 100 paid subscribers unlock KALKI Founders Circle membership (#1..#100) and a
@@ -14,12 +21,6 @@ export { FOUNDERS_CLUB_LIMIT, sanitizeMeetUrl };
 export const MAX_MEET_URL_LEN = 300;
 export type FounderMeetStatus = "pending" | "requested" | "scheduled" | "completed";
 const MEET_STATUSES = new Set<FounderMeetStatus>(["pending", "requested", "scheduled", "completed"]);
-
-export interface FoundersClubStats {
-  total: number;
-  claimed: number;
-  remaining: number;
-}
 
 export interface FounderMember {
   memberNumber: number;
@@ -40,7 +41,7 @@ export interface FounderMember {
 
 let ready: Promise<void> | null = null;
 let statsCache: { at: number; data: FoundersClubStats } | null = null;
-const STATS_TTL_MS = 30_000;
+const STATS_TTL_MS = 15_000;
 
 export function invalidateFoundersStatsCache(): void {
   statsCache = null;
@@ -101,16 +102,15 @@ function mapRow(r: Record<string, unknown>): FounderMember {
 export async function getFoundersClubStats(): Promise<FoundersClubStats> {
   if (statsCache && Date.now() - statsCache.at < STATS_TTL_MS) return statsCache.data;
   const sql = getNeonDb();
-  if (!sql) return { total: FOUNDERS_CLUB_LIMIT, claimed: 0, remaining: FOUNDERS_CLUB_LIMIT };
+  if (!sql) return computeFoundersClubStats(null);
   try {
     await ensureFoundersSchema();
     const rows = (await sql`SELECT COUNT(*)::int AS c FROM kalki_founders_club`) as Array<{ c: number | string }>;
-    const claimed = Math.max(0, Math.min(FOUNDERS_CLUB_LIMIT, Number(rows[0]?.c ?? 0)));
-    const data = { total: FOUNDERS_CLUB_LIMIT, claimed, remaining: FOUNDERS_CLUB_LIMIT - claimed };
+    const data = computeFoundersClubStats(rows[0]?.c ?? 0);
     statsCache = { at: Date.now(), data };
     return data;
   } catch {
-    return { total: FOUNDERS_CLUB_LIMIT, claimed: 0, remaining: FOUNDERS_CLUB_LIMIT };
+    return computeFoundersClubStats(null);
   }
 }
 

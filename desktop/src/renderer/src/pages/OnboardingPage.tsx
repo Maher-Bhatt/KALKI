@@ -3,8 +3,8 @@
  * floating Pet and top Notch windows.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Mic, Volume2, VolumeX } from 'lucide-react'
-import { kalki, IDLE_VOICE, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
+import { Mic, Sparkles, Users, Volume2, VolumeX } from 'lucide-react'
+import { kalki, IDLE_VOICE, type AccountState, type FoundersStats, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
 import { BrandMark } from '@/components/BrandMark'
 import { speak, type Playback } from '@/audio/speech'
 import { startMicCapture, stopMicCaptureAndTranscribe, setVoiceLanguageHint } from '@/audio/voiceEngine'
@@ -17,7 +17,7 @@ import {
   matchSpokenLanguage, MEET_STAGES, PERSONAS, saveSettings, SOURCES, type Stage, WORK_MODES,
 } from '@/components/onboarding/onboardingData'
 
-export function OnboardingPage({ prefs }: { prefs: Prefs }) {
+export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () => void }) {
   const sidecar = useStore((s) => s.sidecar)
   const ready = sidecar.phase === 'ready'
 
@@ -29,7 +29,12 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const [persona, setPersona] = useState<'buddy' | 'savage' | 'calm'>('buddy')
   const [welcomeBack, setWelcomeBack] = useState(false)
   const [talkKey, setTalkKey] = useState<TalkKey | null>(prefs.talkKey)
-  const [capturing, setCapturing] = useState(false)
+  const [copilotKey, setCopilotKey] = useState<TalkKey | null>(prefs.copilotKey ?? null)
+  const [capturingTarget, setCapturingTarget] = useState<'talk' | 'copilot' | null>(null)
+  const capturing = capturingTarget === 'talk'
+  const capturingCopilot = capturingTarget === 'copilot'
+  const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
+  const [liveFounders, setLiveFounders] = useState<FoundersStats | null>(null)
   const [notchFeature, setNotchFeature] = useState<'glance' | 'controls' | 'chat' | 'pull'>('glance')
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [muted, setMuted] = useState(false)
@@ -51,16 +56,30 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const sawVoiceTurn = useRef(false)
 
   useEffect(() => {
+    onReady?.()
+  }, [onReady])
+
+  useEffect(() => {
     setTalkKey(prefs.talkKey)
   }, [prefs.talkKey])
 
   useEffect(() => {
-    kalki().account.get().then((a) => {
+    setCopilotKey(prefs.copilotKey ?? null)
+  }, [prefs.copilotKey])
+
+  useEffect(() => {
+    let initial = true
+    const applyAccount = (a: AccountState) => {
+      setAccount(a)
       if (a.phase === 'signedIn' && a.user.firstName) {
         setName((prev) => prev || a.user.firstName)
       }
-    })
-    return kalki().voice.onState(setVoice)
+    }
+    const offAcct = kalki().account.onChange(a => { initial = false; applyAccount(a) })
+    void kalki().account.get().then(a => { if (initial) applyAccount(a) })
+    void kalki().founders?.stats?.().then((s) => { if (s) setLiveFounders(s) }).catch(() => undefined)
+    const offVoice = kalki().voice.onState(setVoice)
+    return () => { initial = false; offAcct(); offVoice() }
   }, [])
 
   // Request and monitor live microphone waveform during Talk step only (avoid holding mic open during Try step)
@@ -137,8 +156,8 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   const copy = useMemo(() => getObCopy(lang), [lang])
 
   const lineForStage = useMemo<Record<Stage, string>>(
-    () => copy.lines(firstName, talkKey?.label ?? 'your talk button'),
-    [copy, firstName, talkKey],
+    () => copy.lines(firstName, talkKey?.label ?? 'your talk button', copilotKey?.label ?? 'F8'),
+    [copy, firstName, talkKey, copilotKey],
   )
 
   // Cue Pet pose and speak step prompt cleanly when stage or selected language changes
@@ -151,6 +170,7 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
       look: 'look-right',
       personality: 'happy',
       talk: 'listen',
+      copilot: 'speak',
       notch: 'look-right',
       try: 'speak',
     }
@@ -227,14 +247,36 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
   }
 
   const captureTalkKey = async () => {
-    setCapturing(true)
+    setCapturingTarget('talk')
     setError('')
     const captured = await kalki().prefs.captureKey()
-    setCapturing(false)
+    setCapturingTarget(null)
     if (captured) {
+      if (copilotKey && copilotKey.kind === captured.kind && copilotKey.code === captured.code) {
+        setError(`"${captured.label}" is already your Live Copilot shortcut. Pick another button.`)
+        return
+      }
       play('pop')
       setTalkKey(captured)
       await kalki().prefs.set({ talkKey: captured })
+    } else {
+      setError('No key or side mouse button pressed.')
+    }
+  }
+
+  const captureCopilotKey = async () => {
+    setCapturingTarget('copilot')
+    setError('')
+    const captured = await kalki().prefs.captureKey()
+    setCapturingTarget(null)
+    if (captured) {
+      if (talkKey && talkKey.kind === captured.kind && talkKey.code === captured.code) {
+        setError(`"${captured.label}" is already your Talk button. Pick another shortcut.`)
+        return
+      }
+      play('pop')
+      setCopilotKey(captured)
+      await kalki().prefs.set({ copilotKey: captured })
     } else {
       setError('No key or side mouse button pressed.')
     }
@@ -334,6 +376,16 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
     }
   }
 
+  const acctUser = account.phase === 'signedIn' ? account.user : null
+  const billing = acctUser?.billing ?? null
+  const onTrial = Boolean(billing && billing.provider === 'trial' && acctUser?.profile.plan === 'ultra' && billing.until > Date.now())
+  const trialDaysText = onTrial && billing
+    ? `${Math.max(1, Math.ceil((billing.until - Date.now()) / 86_400_000))}d`
+    : '3d'
+  const founderMember = acctUser?.founderMember ?? null
+  const founders = liveFounders ?? acctUser?.foundersStats ?? null
+  const showWelcomeOffer = MEET_STAGES.includes(stage) || stage === 'try'
+
   const phaseIndex = ABOUT_STAGES.includes(stage) ? 0 : MEET_STAGES.includes(stage) ? 1 : 2
   const stageMeta = ABOUT_STAGES.includes(stage)
     ? `About you · ${ABOUT_STAGES.indexOf(stage) + 1} of ${ABOUT_STAGES.length}`
@@ -393,6 +445,41 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         )}
 
 
+        {showWelcomeOffer && (
+          <div className="mb-5 w-full max-w-[780px] rounded-2xl border border-fil/30 bg-fil/[0.06] px-4 py-3 text-left">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-1.5 text-[12px] font-medium text-fil">
+                  <Sparkles size={13} className="shrink-0" aria-hidden="true" />
+                  <span>{onTrial ? copy.welcomeTrialActive(trialDaysText) : billing?.provider === 'trial' ? copy.welcomeTrialEnded : copy.welcomeTrialFree}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[12px] text-t2">
+                  <Users size={13} className="shrink-0 text-fil" aria-hidden="true" />
+                  <span>
+                    {founderMember
+                      ? copy.welcomeFoundersMine(founderMember.memberNumber)
+                      : founders?.available
+                        ? copy.welcomeFoundersLive(founders.remaining, founders.total)
+                        : copy.welcomeFoundersFallback}
+                  </span>
+                </div>
+              </div>
+              {!founderMember && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    play('tick')
+                    void kalki().openExternal?.('https://www.getkalki.xyz/upgrade')
+                  }}
+                  className="kl-btn-press shrink-0 rounded-lg border border-fil/45 bg-fil/15 px-3 py-1.5 text-[12px] font-medium text-fil hover:bg-fil/25"
+                >
+                  {copy.welcomeClaimBtn} ↗
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <OnboardingAboutSteps
           stage={stage} setStage={setStage} name={name} setName={setName} saving={saving}
           error={error} saveAboutSettings={saveAboutSettings} lang={lang} setLang={setLang}
@@ -403,13 +490,14 @@ export function OnboardingPage({ prefs }: { prefs: Prefs }) {
         <OnboardingSetupSteps
           stage={stage} setStage={setStage} copy={copy} persona={persona} choosePersona={choosePersona}
           welcomeBack={welcomeBack} setWelcomeBack={setWelcomeBack} micLevel={micLevel} micReady={micReady}
-          prefs={prefs} talkKey={talkKey} capturing={capturing} captureTalkKey={captureTalkKey} error={error}
+          prefs={prefs} talkKey={talkKey} copilotKey={copilotKey} capturing={capturing} capturingCopilot={capturingCopilot}
+          captureTalkKey={captureTalkKey} captureCopilotKey={captureCopilotKey} error={error}
           setNotchMode={setNotchMode} notchFeature={notchFeature} setNotchFeature={setNotchFeature}
           voice={voice} finish={finish}
         />
 
         {/* Conversational voice answer bar for setup questions */}
-        {stage !== 'talk' && stage !== 'try' && ready && (
+        {stage !== 'talk' && stage !== 'copilot' && stage !== 'try' && ready && (
           <div className="mt-8 flex flex-col items-center gap-2">
             <button
               type="button"

@@ -58,6 +58,7 @@ export const studio = {
     discount: "off",
     billing: "Billing",
     choose: "Explore the collection",
+    ultraIncluded: "Included in Ultra",
   },
   hi: {
     title: "Windows का कंट्रोल",
@@ -116,6 +117,7 @@ export const studio = {
     discount: "छूट",
     billing: "बिलिंग",
     choose: "संग्रह देखें",
+    ultraIncluded: "Ultra में शामिल",
   },
   es: {
     title: "Tu Windows",
@@ -174,6 +176,7 @@ export const studio = {
     discount: "de descuento",
     billing: "Facturación",
     choose: "Explorar la colección",
+    ultraIncluded: "Incluido en Ultra",
   },
   de: {
     title: "Dein Windows",
@@ -232,6 +235,7 @@ export const studio = {
     discount: "Rabatt",
     billing: "Abrechnung",
     choose: "Sammlung entdecken",
+    ultraIncluded: "In Ultra enthalten",
   },
   fr: {
     title: "Votre Windows",
@@ -290,6 +294,7 @@ export const studio = {
     discount: "de réduction",
     billing: "Facturation",
     choose: "Explorer la collection",
+    ultraIncluded: "Inclus dans Ultra",
   },
   ja: {
     title: "Windows を、",
@@ -348,6 +353,7 @@ export const studio = {
     discount: "割引",
     billing: "請求情報",
     choose: "コレクションを見る",
+    ultraIncluded: "Ultra に含まれます",
   },
   nl: {
     title: "Jouw Windows",
@@ -406,6 +412,7 @@ export const studio = {
     discount: "korting",
     billing: "Facturering",
     choose: "Collectie bekijken",
+    ultraIncluded: "Inbegrepen bij Ultra",
   },
 } satisfies Record<SiteLocale, Record<string, string>>;
 

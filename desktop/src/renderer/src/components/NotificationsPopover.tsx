@@ -43,7 +43,9 @@ export function NotificationsPopover() {
   const [open, setOpen] = useState(false)
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [alerts, setAlerts] = useState<PopoverAlert[]>([])
+  const [totalActiveAlerts, setTotalActiveAlerts] = useState(0)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [clearing, setClearing] = useState(false)
   const [error, setError] = useState('')
   const wrapRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -53,7 +55,7 @@ export function NotificationsPopover() {
     setError('')
     const [appRes, alRes] = await Promise.all([
       kalki().post<{ ok?: boolean; pending?: ApprovalItem[]; approvals?: ApprovalItem[]; error?: string }>('/api/approvals/list', {}),
-      kalki().get<{ ok?: boolean; alerts?: PopoverAlert[]; error?: string }>('/api/alerts/list?limit=20'),
+      kalki().get<{ ok?: boolean; alerts?: PopoverAlert[]; unreadCount?: number; totalCount?: number; error?: string }>('/api/alerts/list?limit=30'),
     ])
     const list = appRes.data?.pending ?? appRes.data?.approvals
     if (appRes.ok && Array.isArray(list)) {
@@ -62,7 +64,11 @@ export function NotificationsPopover() {
     if (alRes.ok && Array.isArray(alRes.data?.alerts)) {
       const active = alRes.data.alerts.filter((a) => !a.dismissed)
       setAlerts(active)
-      setUnreadAlertsCount(active.filter((a) => !a.acknowledged).length)
+      setTotalActiveAlerts(typeof alRes.data.totalCount === 'number' ? alRes.data.totalCount : active.length)
+      const nextUnread = typeof alRes.data.unreadCount === 'number'
+        ? alRes.data.unreadCount
+        : active.filter((a) => !a.acknowledged).length
+      setUnreadAlertsCount(nextUnread)
     } else if (!appRes.ok || !alRes.ok) {
       setError(alRes.data?.error || appRes.data?.error || 'Could not load notifications.')
     }
@@ -72,7 +78,7 @@ export function NotificationsPopover() {
     if (!open) return
     void refresh()
     const offEvents = kalki().events.on((ev) => {
-      if (ev.type === 'alert') void refresh()
+      if (ev.type === 'alert' || ev.type === 'alerts_changed') void refresh()
     })
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node
@@ -110,11 +116,31 @@ export function NotificationsPopover() {
     await refresh()
   }
 
+  const ackAllAlerts = async () => {
+    play('tick')
+    setClearing(true)
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/alerts/ack_all', {})
+    setClearing(false)
+    if (!r.ok || r.data?.ok === false) {
+      setError(r.data?.error || 'Could not mark alerts read.')
+      return
+    }
+    setUnreadAlertsCount(0)
+    await refresh()
+  }
+
   const dismissAllAlerts = async () => {
     play('tick')
+    setClearing(true)
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/alerts/clear', {})
+    setClearing(false)
+    if (!r.ok || r.data?.ok === false) {
+      setError(r.data?.error || 'Could not clear alerts.')
+      return
+    }
     setAlerts([])
+    setTotalActiveAlerts(0)
     setUnreadAlertsCount(0)
-    await kalki().post('/api/alerts/clear', {}).catch(() => undefined)
     await refresh()
   }
 
@@ -165,16 +191,27 @@ export function NotificationsPopover() {
         >
           <div className="rule-b flex items-center justify-between gap-2 px-4 py-2.5">
             <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-t2">
-              Approvals ({approvals.length}) · Alerts ({unackedCount})
+              Approvals ({approvals.length}) · Alerts ({totalActiveAlerts || alerts.length})
             </span>
-            <div className="flex items-center gap-2.5">
-              {alerts.length > 0 && (
+            <div className="flex items-center gap-2">
+              {unackedCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => void dismissAllAlerts()}
-                  className="text-[11px] text-mut hover:text-text"
+                  disabled={clearing}
+                  onClick={() => void ackAllAlerts()}
+                  className="text-[11px] text-t2 hover:text-text disabled:opacity-50"
                 >
-                  Clear
+                  Read all
+                </button>
+              )}
+              {(alerts.length > 0 || totalActiveAlerts > 0) && (
+                <button
+                  type="button"
+                  disabled={clearing}
+                  onClick={() => void dismissAllAlerts()}
+                  className="text-[11px] font-medium text-dng hover:underline disabled:opacity-50"
+                >
+                  Clear all
                 </button>
               )}
               <button
@@ -182,7 +219,7 @@ export function NotificationsPopover() {
                 onClick={openAllAlerts}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-fil hover:underline"
               >
-                All alerts <ArrowRight size={11} />
+                All <ArrowRight size={11} />
               </button>
             </div>
           </div>

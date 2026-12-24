@@ -107,6 +107,7 @@ export const PLAN_COPY: Record<Plan, { name: string; tagline: string; features: 
       "2 million AI tokens a day",
       "All 6 pets: adds Fox, Bunny and Panda",
       "All 15 palettes and all 12 live scenes",
+      "All 71 Marketplace live themes unlocked free (plus 35% off pets & bundles)",
       "Everything in Pro",
     ],
   },
@@ -179,6 +180,32 @@ export const isTrial = (b: Billing | null | undefined): boolean => b?.provider =
  */
 export const FOUNDERS_CLUB_LIMIT = 100;
 
+export interface FoundersClubStats {
+  total: number;
+  claimed: number;
+  remaining: number;
+  available: boolean;
+}
+
+export function computeFoundersClubStats(
+  claimedRaw: number | string | null | undefined,
+  total = FOUNDERS_CLUB_LIMIT,
+): FoundersClubStats {
+  if (claimedRaw === null || claimedRaw === undefined) {
+    return { total, claimed: 0, remaining: total, available: false };
+  }
+  const n = Number(claimedRaw);
+  if (!Number.isFinite(n)) {
+    return { total, claimed: 0, remaining: total, available: false };
+  }
+  const claimed = Math.max(0, Math.min(total, Math.trunc(n)));
+  return { total, claimed, remaining: total - claimed, available: true };
+}
+
+export function foundersStatsCacheControl(signedIn: boolean): string {
+  return signedIn ? "no-store" : "public, s-maxage=15, stale-while-revalidate=30";
+}
+
 export function sanitizeMeetUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
@@ -244,12 +271,15 @@ export function cleanBilling(value: unknown): Billing | null {
   return out;
 }
 
+export function accessEndsAt(billing: Billing | null): number {
+  if (!billing || billing.status === "halted") return 0;
+  return billing.provider === "trial" || billing.status === "cancelled"
+    ? billing.until : billing.until + GRACE_MS;
+}
+
 /** The plan the account gets right now. */
 export function effectivePlan(billing: Billing | null, now = Date.now()): Plan {
-  if (!billing) return "free";
-  if (billing.status === "halted") return "free";
-  const end = billing.status === "cancelled" ? billing.until : billing.until + GRACE_MS;
-  return now < end ? billing.plan : "free";
+  return billing && now < accessEndsAt(billing) ? billing.plan : "free";
 }
 
 function safeEqualHex(expected: string, given: string): boolean {

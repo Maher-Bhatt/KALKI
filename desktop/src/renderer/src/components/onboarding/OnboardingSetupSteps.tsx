@@ -1,7 +1,7 @@
 /**
  * Onboarding Phase 2 (personality, talk button, notch) & Phase 3 (live voice try-out).
  */
-import { ArrowUp, Check, Keyboard, LayoutGrid, MessageSquare, Mic, MicOff, Mouse, Sparkles } from 'lucide-react'
+import { ArrowUp, Check, Keyboard, LayoutGrid, MessageSquare, Mic, MicOff, Monitor, Mouse, Radio, Sparkles } from 'lucide-react'
 import { play } from '@/audio/sfx'
 import { kalki, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
 import { DotMatrix, MEET_STAGES, type ObCopy, PERSONAS, saveSettings, type Stage } from './onboardingData'
@@ -18,8 +18,11 @@ export function OnboardingSetupSteps(p: {
   micReady: 'idle' | 'ok' | 'denied' | 'missing'
   prefs: Prefs
   talkKey: TalkKey | null
+  copilotKey: TalkKey | null
   capturing: boolean
+  capturingCopilot: boolean
   captureTalkKey: () => Promise<void>
+  captureCopilotKey: () => Promise<void>
   error: string
   setNotchMode: (mode: 'always' | 'hover' | 'off') => Promise<void>
   notchFeature: 'glance' | 'controls' | 'chat' | 'pull'
@@ -29,7 +32,7 @@ export function OnboardingSetupSteps(p: {
 }) {
   const {
     stage, setStage, copy, persona, choosePersona, welcomeBack, setWelcomeBack,
-    micLevel, micReady, prefs, talkKey, capturing, captureTalkKey, error,
+    micLevel, micReady, prefs, talkKey, copilotKey, capturing, capturingCopilot, captureTalkKey, captureCopilotKey, error,
     setNotchMode, notchFeature, setNotchFeature, voice, finish,
   } = p
 
@@ -37,11 +40,12 @@ export function OnboardingSetupSteps(p: {
     <>
       {MEET_STAGES.includes(stage) && (
         <div className="w-full max-w-[780px]">
-          <div className="mb-6 flex items-center gap-2">
+          <div className="mb-6 flex flex-wrap items-center gap-2">
             {[
-              { key: 'personality' as Stage, n: 1, label: 'Personality' },
-              { key: 'talk' as Stage, n: 2, label: 'Talk button' },
-              { key: 'notch' as Stage, n: 3, label: 'Notch' },
+              { key: 'personality' as Stage, n: 1, label: copy.stepLabels.personality },
+              { key: 'talk' as Stage, n: 2, label: copy.stepLabels.talk },
+              { key: 'copilot' as Stage, n: 3, label: copy.stepLabels.copilot },
+              { key: 'notch' as Stage, n: 4, label: copy.stepLabels.notch },
             ].map((t) => {
               const active = stage === t.key
               const done = MEET_STAGES.indexOf(stage) > MEET_STAGES.indexOf(t.key)
@@ -180,10 +184,60 @@ export function OnboardingSetupSteps(p: {
               </div>
 
               <div className="mt-7 flex items-center justify-between">
-                <button type="button" onClick={() => setStage('personality')} className="text-[12.5px] text-mut hover:text-text">Back</button>
+                <button type="button" onClick={() => setStage('personality')} className="text-[12.5px] text-mut hover:text-text">{copy.back}</button>
+                <button type="button" onClick={() => { play('pop'); setStage('copilot') }}
+                  className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90">
+                  {copy.cont}
+                </button>
+              </div>
+            </>
+          )}
+
+          {stage === 'copilot' && (
+            <>
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-fil/35 bg-fil/12 px-3 py-1 text-[11px] font-medium text-fil">
+                <Monitor size={12} aria-hidden="true" />
+                <span>{copy.copilotBadge}</span>
+              </div>
+              <h1 className="mb-1.5 text-[26px] font-semibold tracking-tight text-text">{copy.copilotTitle}</h1>
+              <p className="mb-5 text-[13.5px] text-mut">{copy.copilotSub}</p>
+              <div className="space-y-3.5">
+                <div className="surface-soft flex items-center justify-between gap-4 rounded-2xl px-5 py-4">
+                  <div className="flex items-center gap-3.5">
+                    <span className="surface-soft grid size-11 shrink-0 place-items-center rounded-xl text-fil">
+                      <Radio size={20} />
+                    </span>
+                    <div>
+                      <div className="text-[14px] font-medium text-text">
+                        {prefs.hotkeyAvailable === false
+                          ? 'Global shortcuts unavailable on this PC'
+                          : `${copy.copilotShortcutLabel}: ${copilotKey ? copilotKey.label : 'Not set'}`}
+                      </div>
+                      <div className="text-[12px] text-mut">
+                        {capturingCopilot
+                          ? 'Press any key or Mouse 4 / Mouse 5 now…'
+                          : error || copy.copilotHint}
+                      </div>
+                    </div>
+                  </div>
+                  {prefs.hotkeyAvailable !== false && (
+                    <button
+                      type="button"
+                      disabled={capturingCopilot || capturing}
+                      onClick={() => void captureCopilotKey()}
+                      className="surface-pill shrink-0 rounded-lg px-3.5 py-2 text-[12.5px] font-medium text-text disabled:opacity-50"
+                    >
+                      {capturingCopilot ? 'Listening…' : copilotKey ? copy.copilotChangeBtn : copy.copilotCaptureBtn}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-7 flex items-center justify-between">
+                <button type="button" onClick={() => setStage('talk')} className="text-[12.5px] text-mut hover:text-text">{copy.back}</button>
                 <button type="button" onClick={() => { play('pop'); setStage('notch') }}
                   className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90">
-                  Continue
+                  {copy.cont}
                 </button>
               </div>
             </>
@@ -249,10 +303,10 @@ export function OnboardingSetupSteps(p: {
               </div>
 
               <div className="mt-7 flex items-center justify-between">
-                <button type="button" onClick={() => setStage('talk')} className="text-[12.5px] text-mut hover:text-text">Back</button>
+                <button type="button" onClick={() => setStage('copilot')} className="text-[12.5px] text-mut hover:text-text">{copy.back}</button>
                 <button type="button" onClick={() => { play('pop'); kalki().notch.preview({ open: false }); setStage('try') }}
                   className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90">
-                  Continue
+                  {copy.cont}
                 </button>
               </div>
             </>

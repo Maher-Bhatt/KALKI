@@ -54,7 +54,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       storeRatingTemplate: "{score} ★ ({count} ratings)",
       githubLabel: "GitHub",
       githubStarsTemplate: "★ {count} on GitHub",
-      githubFallback: "Source-available · Maher-Bhatt/KALKI",
+      githubFallback: "Releases · Maher-Bhatt/kalki-releases",
       usersFallback: "Windows 10 & 11 · Free plan available",
     },
     testimonials: {
@@ -150,7 +150,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       storeRatingTemplate: "{score} ★ ({count} रेटिंग)",
       githubLabel: "GitHub",
       githubStarsTemplate: "GitHub पर ★ {count}",
-      githubFallback: "सोर्स उपलब्ध · Maher-Bhatt/KALKI",
+      githubFallback: "रिलीज़ · Maher-Bhatt/kalki-releases",
       usersFallback: "Windows 10 और 11 · निःशुल्क प्लान उपलब्ध",
     },
     testimonials: {
@@ -246,7 +246,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       storeRatingTemplate: "{score} ★ ({count} valoraciones)",
       githubLabel: "GitHub",
       githubStarsTemplate: "★ {count} en GitHub",
-      githubFallback: "Código visible · Maher-Bhatt/KALKI",
+      githubFallback: "Lanzamientos · Maher-Bhatt/kalki-releases",
       usersFallback: "Windows 10 y 11 · Plan gratuito disponible",
     },
     testimonials: {
@@ -342,7 +342,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       storeRatingTemplate: "{score} ★ ({count} Bewertungen)",
       githubLabel: "GitHub",
       githubStarsTemplate: "★ {count} auf GitHub",
-      githubFallback: "Quelloffen einsehbar · Maher-Bhatt/KALKI",
+      githubFallback: "Releases · Maher-Bhatt/kalki-releases",
       usersFallback: "Windows 10 & 11 · Gratis-Tarif verfügbar",
     },
     testimonials: {
@@ -438,7 +438,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       storeRatingTemplate: "{score} ★ ({count} avis)",
       githubLabel: "GitHub",
       githubStarsTemplate: "★ {count} sur GitHub",
-      githubFallback: "Code consultable · Maher-Bhatt/KALKI",
+      githubFallback: "Versions · Maher-Bhatt/kalki-releases",
       usersFallback: "Windows 10 & 11 · Offre gratuite disponible",
     },
     testimonials: {
@@ -534,7 +534,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       storeRatingTemplate: "{score} ★ ({count} 件の評価)",
       githubLabel: "GitHub",
       githubStarsTemplate: "GitHub で ★ {count}",
-      githubFallback: "ソース公開 · Maher-Bhatt/KALKI",
+      githubFallback: "リリース · Maher-Bhatt/kalki-releases",
       usersFallback: "Windows 10 / 11 · 無料プランあり",
     },
     testimonials: {
@@ -630,7 +630,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
       storeRatingTemplate: "{score} ★ ({count} beoordelingen)",
       githubLabel: "GitHub",
       githubStarsTemplate: "★ {count} op GitHub",
-      githubFallback: "Broncode inzichtelijk · Maher-Bhatt/KALKI",
+      githubFallback: "Releases · Maher-Bhatt/kalki-releases",
       usersFallback: "Windows 10 & 11 · Gratis pakket beschikbaar",
     },
     testimonials: {

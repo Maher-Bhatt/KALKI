@@ -9,7 +9,7 @@ import { currentPlan } from './accountUtils'
 import { clipHistory, startClipHistory, stopClipHistory } from './clipHistory'
 import { clearShelf } from './fileShelf'
 import type { LockController } from './lockController'
-import { prefs, updatePrefs, type Prefs } from './prefs'
+import { defaultAccountShortcuts, prefs, updatePrefs, type Prefs } from './prefs'
 import type { Sidecar } from './sidecar'
 import { startSync, stopSync } from './sync'
 import { normalizePlan } from '../shared/entitlement'
@@ -23,6 +23,7 @@ export interface AccountLifecycleDeps {
   lockController: LockController
   setActiveThreadId: (id: string) => void
   clearGuideAndPetTimers: () => void
+  stopLive: () => void
   createAuth: () => BrowserWindow
   createMain: () => BrowserWindow
   createNotch: () => BrowserWindow
@@ -95,26 +96,28 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
     if (!(await serviceReady()) || activeAccountId !== user.id) return
     const p = user.profile
     const patch: Record<string, unknown> = { OWNER_NAME: p.name || user.firstName || user.name }
-    if (p.persona) Object.assign(patch, { PERSONA: p.persona, ROAST_MODE: p.persona === 'savage' })
+    Object.assign(patch, { PERSONA: p.persona || 'buddy', ROAST_MODE: p.persona === 'savage' })
     Object.assign(patch, {
       HUMOR_LEVEL: p.humor,
       REPLY_LENGTH: p.replyLength,
-      ACCOUNT_PLAN: normalizePlan(p.plan),
+      ACCOUNT_PLAN: currentPlan(),
     })
-    if (p.language) patch.STT_LANGUAGE = p.language
-    if (p.foundVia) patch.ONBOARDING_SOURCE = p.foundVia
-    if (p.workMode) patch.ONBOARDING_FOCUS = p.workMode
-    if (p.ttsVoice) patch.TTS_VOICE = p.ttsVoice
-    if (typeof p.stylePreset === 'string') patch.STYLE_PRESET = p.stylePreset
-    if (typeof p.behaviorNotes === 'string') patch.BEHAVIOR_NOTES = p.behaviorNotes
-    if (typeof p.proactive === 'boolean') patch.PROACTIVE_INTERACTIONS = p.proactive
+    patch.STT_LANGUAGE = p.language || 'en-IN'
+    patch.ONBOARDING_SOURCE = p.foundVia || ''
+    patch.ONBOARDING_FOCUS = p.workMode || ''
+    patch.BEHAVIOR_NOTES = p.behaviorNotes || ''
+    patch.STYLE_PRESET = p.stylePreset || ''
+    patch.TTS_VOICE = p.ttsVoice || 'en-US-AndrewNeural'
+    patch.PROACTIVE_INTERACTIONS = p.proactive === true
     await sidecar.request('POST', '/api/settings/save', patch)
   }
 
   /** Save what's set on this PC (onboarding answers, name, personality, voice, talk key) with the account. */
   async function syncProfileFromLocal(onboarded: boolean): Promise<Profile | null> {
-    if (accountState().phase !== 'signedIn' || !(await serviceReady(5000))) return null
+    const owner = activeAccountId
+    if (!owner || accountState().phase !== 'signedIn' || !(await serviceReady(5000)) || owner !== activeAccountId) return null
     const r = await sidecar.request('GET', '/api/settings/get')
+    if (!r.ok || owner !== activeAccountId) return null
     const v = ((r.data as { settings?: Record<string, unknown> })?.settings ?? {}) as Record<string, unknown>
     const persona = ['buddy', 'savage', 'calm'].includes(String(v.PERSONA)) ? String(v.PERSONA) : 'buddy'
     const patch: Record<string, unknown> = {
@@ -123,6 +126,7 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
       humor: Number(v.HUMOR_LEVEL ?? 1),
       replyLength: String(v.REPLY_LENGTH ?? 'normal'),
       talkKey: prefs().talkKey,
+      copilotKey: prefs().copilotKey,
       language: String(v.STT_LANGUAGE ?? 'en-IN'),
       foundVia: String(v.ONBOARDING_SOURCE ?? ''),
       workMode: String(v.ONBOARDING_FOCUS ?? ''),
@@ -146,7 +150,7 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
     for (const controller of voiceTurns.values()) controller.abort()
     voiceTurns.clear()
     deps.setActiveThreadId('')
-    void sidecar.request('POST', '/api/live/stop', {}).catch(() => undefined)
+    deps.stopLive()
     stopSync()
     stopClipHistory() // the next account must not see this one's copies
     clearShelf()
@@ -161,12 +165,19 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
     }
   }
 
-  function enterApp(user?: User, keepSetupOpen = false): void {
+  function enterApp(user?: User): void {
     inApp = true
     const p = user?.profile
-    if (user && p?.onboarded) {
-      // Returning account: no setup again, and its choices come back on this PC.
-      if (!keepSetupOpen) deps.applyPrefs(updatePrefs({ onboarded: true, ...(p.talkKey ? { talkKey: p.talkKey } : {}) }))
+    if (user && p) {
+      // Resolve setup before creating any window. A prior PC session cannot skip this account's tour.
+      const completed = p.onboarded === true
+      const defaults = defaultAccountShortcuts()
+      updatePrefs({
+        onboarded: completed,
+        ...(!completed ? { tourDone: false, appTourDone: false } : {}),
+        copilotKey: p.copilotKey === undefined ? defaults.copilotKey : p.copilotKey,
+        talkKey: completed && p.talkKey === null ? null : p.talkKey ?? defaults.talkKey,
+      })
       void restoreLocalSettings(user)
     }
     if (deps.shouldCreateNotchWindow(prefs()) && (!windows.notch || windows.notch.isDestroyed())) windows.notch = deps.createNotch()
@@ -179,23 +190,27 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
   }
 
   function onAccount(state: AccountState): void {
+    // Destroy the previous account's windows before announcing the next profile.
+    if (state.phase === 'signedIn' && activeAccountId && activeAccountId !== state.user.id) {
+      leaveApp()
+      activeAccountId = ''
+      lastPlan = ''
+    }
     deps.broadcast('kalki:account', state)
     deps.refreshTray()
     void pushCloudSession()
     if (state.phase === 'signedIn') {
-      const keepSetupOpen = Boolean(windows.auth && !prefs().onboarded)
       windows.auth?.close()
       const plan = normalizePlan(state.user.profile.plan)
       if (activeAccountId !== state.user.id) {
-        if (activeAccountId) leaveApp()
         activeAccountId = state.user.id
-        enterApp(state.user, keepSetupOpen)
+        enterApp(state.user)
       }
       if (plan !== lastPlan) {
+        if (plan === 'free') deps.stopLive()
         // A plan bought or cancelled on the website: the local service gates features on it too.
         void serviceReady().then(async (ok) => {
           if (ok && activeAccountId === state.user.id && currentPlan() === plan) {
-            if (plan === 'free') void sidecar.request('POST', '/api/live/stop', {}).catch(() => undefined)
             await sidecar.request('POST', '/api/settings/save', { ACCOUNT_PLAN: plan })
           }
         })

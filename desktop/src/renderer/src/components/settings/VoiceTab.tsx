@@ -31,7 +31,9 @@ export function VoiceTab({
   flash: (text: string) => void
 }) {
   const [testingVoice, setTestingVoice] = useState(false)
-  const [capturing, setCapturing] = useState(false)
+  const [capturingTarget, setCapturingTarget] = useState<'talk' | 'copilot' | null>(null)
+  const capturing = capturingTarget === 'talk'
+  const capturingCopilot = capturingTarget === 'copilot'
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([])
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([])
   const [micDiag, setMicDiag] = useState<{ status: 'idle' | 'testing' | 'ok' | 'error'; detail: string }>({
@@ -57,12 +59,16 @@ export function VoiceTab({
     await kalki().post(on ? '/api/listener/resume' : '/api/listener/pause', {})
   }
 
-  const captureKey = async () => {
-    setCapturing(true)
+  const captureKey = async (target: 'talk' | 'copilot' = 'talk') => {
+    setCapturingTarget(target)
     const key = await kalki().prefs.captureKey()
-    setCapturing(false)
+    setCapturingTarget(null)
     if (key) {
-      await setPref({ talkKey: key }, `Talk button is ${key.label}`)
+      if (target === 'copilot') {
+        await setPref({ copilotKey: key }, `Live Copilot shortcut is ${key.label}`)
+      } else {
+        await setPref({ talkKey: key }, `Talk button is ${key.label}`)
+      }
       void kalki().account.sync()
     }
   }
@@ -94,8 +100,21 @@ export function VoiceTab({
             <span className="rounded-md border border-line px-2.5 py-1 font-mono text-[12px] text-t2">
               {capturing ? 'Press a key…' : prefs.talkKey?.label ?? 'Not set'}
             </span>
-            <button type="button" disabled={capturing || prefs.hotkeyAvailable === false} onClick={() => void captureKey()}
+            <button type="button" disabled={capturingTarget !== null || prefs.hotkeyAvailable === false} onClick={() => void captureKey('talk')}
               className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">Change</button>
+          </div>
+        </Row>
+        <Row title="Live Copilot shortcut" hint={prefs.hotkeyAvailable === false ? "Global shortcuts aren't available on this PC. Use the Live Copilot button on Home." : 'Press from any app to start or stop screen-seeing Live Copilot.'}>
+          <div className="flex items-center gap-2">
+            <span className="rounded-md border border-line px-2.5 py-1 font-mono text-[12px] text-t2">
+              {capturingCopilot ? 'Press a key…' : prefs.copilotKey?.label ?? 'Not set'}
+            </span>
+            <button type="button" disabled={capturingTarget !== null || prefs.hotkeyAvailable === false} onClick={() => void captureKey('copilot')}
+              className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">Change</button>
+            {prefs.copilotKey && (
+              <button type="button" disabled={capturingTarget !== null} onClick={() => { void setPref({ copilotKey: null }, 'Live Copilot shortcut cleared'); void kalki().account.sync() }}
+                className="rounded-lg px-2.5 py-1.5 text-[12px] text-mut hover:text-text disabled:opacity-40">Clear</button>
+            )}
           </div>
         </Row>
         <Row title="Listen mode" hint="Push-to-talk keeps the mic idle until pressed; Wake word listens continuously.">

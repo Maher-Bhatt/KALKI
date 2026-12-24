@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildMarketplacePackage,
-  computeMarketplacePrice,
+  computeMarketplacePrice, includedWithUltra,
   expandOwnedSkus,
   MARKETPLACE_CATALOG,
   marketplaceFilename,
@@ -40,6 +40,19 @@ test("member discounts apply 0% on Free, 20% on Pro, 35% on Ultra and preserve I
   const freeItem = marketplaceItemById("paper-ink-minimal")!;
   assert.equal(computeMarketplacePrice(freeItem, "INR", "ultra").isFree, true);
   assert.equal(computeMarketplacePrice(freeItem, "INR", "ultra").finalAmount, 0);
+
+  const paidTheme = marketplaceItemById("cyberpunk-gold-pack")!;
+  const themePro = computeMarketplacePrice(paidTheme, "INR", "pro");
+  const themeUltra = computeMarketplacePrice(paidTheme, "INR", "ultra");
+  assert.equal(themePro.discountPercent, 20);
+  assert.equal(themePro.isFree, false);
+  assert.equal(themeUltra.discountPercent, 100);
+  assert.equal(themeUltra.finalAmount, 0);
+  assert.equal(themeUltra.isFree, true);
+
+  const bundle = marketplaceItemById("bundle-neon-starter")!;
+  assert.equal(computeMarketplacePrice(bundle, "INR", "ultra").discountPercent, 35);
+  assert.equal(computeMarketplacePrice(bundle, "INR", "ultra").isFree, false);
 });
 
 test("bundle SKU expansion unlocks included themes, pets, and outfits automatically", () => {
@@ -110,4 +123,14 @@ test("catalog ships at least 50 live animated themes and 20 collectible pets in 
     pets.map((p) => p.id),
     desktopPets.MARKETPLACE_PET_SPECIES.map((p) => p.skuId),
   );
+});
+
+test("Ultra includes paid themes temporarily and never grants other packs", () => {
+  const purchased = expandOwnedSkus(["pet-astronaut-nova"]);
+  for (const item of MARKETPLACE_CATALOG) {
+    assert.equal(includedWithUltra(item, "free"), false);
+    assert.equal(includedWithUltra(item, "pro"), false);
+    assert.equal(includedWithUltra(item, "ultra"), item.kind === "theme" && Math.max(item.priceUsd, item.priceInr) > 0);
+  }
+  assert.deepEqual(purchased, ["pet-astronaut-nova"]);
 });

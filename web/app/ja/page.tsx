@@ -6,7 +6,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/ja",
   title: "Windows 11 / 10 向け日本語 AI 音声アシスタント",
   description:
-    "Windows 10/11対応の日本語AI音声アシスタント。Spotify・YouTube・タイマー・アプリ操作、画面上部ノッチ、ペット、Shieldセキュリティを無料で利用可能。",
+    "Windows 10・11 用音声アシスタント KALKI。日本語でアプリの起動や音量調整、タイマーの設定ができます。基本の PC 操作はオフラインで利用でき、クラウド AI は任意です。",
   locale: "ja_JP",
   languages: REGIONAL_ALTERNATES,
   keywords: [

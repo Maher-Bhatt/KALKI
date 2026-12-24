@@ -18,7 +18,7 @@ export default function TermsPage() {
     >
       <Section title="The service">
         <p>
-          KALKI is a desktop assistant for Windows. Its features on your PC are free. KALKI Cloud (AI answers,
+          KALKI is a desktop assistant for Windows. Basic offline PC commands are included on Free. KALKI Cloud (AI answers,
           cloud voice and sync) comes with daily limits that depend on your plan: Free, Pro or Ultra. Current
           plans, prices and limits are on the <Link href="/upgrade" className="text-sun-soft underline-offset-4 hover:underline">plans page</Link>.
         </p>
@@ -42,6 +42,7 @@ export default function TermsPage() {
         ]} />
       </Section>
 
+      <Section title="Trial and theme access"><p>Eligible accounts get one 3-day Ultra trial. It ends automatically without a charge. Ultra includes all marketplace themes while access lasts. When Ultra ends, free themes and themes purchased separately remain available. The first 100 verified paid subscribers qualify for a Founders Circle meeting. Trials do not reserve a place.</p></Section>
       <Section title="Fair use">
         <p>Daily limits are part of each plan. You agree not to:</p>
         <List items={[

@@ -1,10 +1,12 @@
 import { accountState } from './account'
-import { normalizePlan, type Plan } from '../shared/entitlement'
+import type { Plan } from '../shared/entitlement'
+import { accessWindow } from '../shared/accessWindow'
 
 /** The signed-in account's plan as the server reported it; Free when signed out or unknown. */
 export function currentPlan(): Plan {
   const s = accountState()
-  return s.phase === 'signedIn' ? normalizePlan(s.user.profile.plan) : 'free'
+  if (s.phase !== 'signedIn') return 'free'
+  return accessWindow(s.user.profile.plan, s.user.billing?.accessEndsAt ?? s.user.billing?.until, Date.now())
 }
 
 /** Permanently purchased / claimed Marketplace SKUs reported by /api/desktop/me. */

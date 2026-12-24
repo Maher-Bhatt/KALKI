@@ -12,9 +12,12 @@ Replaces Opensky's white-text-only WASM binarizer & English-exact matcher with:
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from dataclasses import dataclass
+import hashlib
 import json
 import os
+import queue
 import re
 import subprocess
 import tempfile
@@ -262,7 +265,7 @@ class _PersistentWinRTOcrHost:
             self._proc = None
             return None
 
-    def recognize_file(self, path: str, lang_tag: Optional[str] = None) -> Tuple[str, List[OcrWord]]:
+    def recognize_file(self, path: str, lang_tag: Optional[str] = None, timeout_sec: float = 4.5) -> Tuple[str, List[OcrWord]]:
         with self._lock:
             proc = self._ensure_proc()
             if not proc or not proc.stdin or not proc.stdout:
@@ -270,7 +273,21 @@ class _PersistentWinRTOcrHost:
             try:
                 proc.stdin.write(json.dumps({"path": path, "langTag": lang_tag or ""}) + "\n")
                 proc.stdin.flush()
-                raw_line = proc.stdout.readline()
+                q_line: "queue.Queue[str]" = queue.Queue(maxsize=1)
+
+                def _read_one() -> None:
+                    try:
+                        q_line.put(proc.stdout.readline() if proc.stdout else "")
+                    except Exception:
+                        q_line.put("")
+
+                reader = threading.Thread(target=_read_one, daemon=True)
+                reader.start()
+                try:
+                    raw_line = q_line.get(timeout=max(0.5, timeout_sec))
+                except queue.Empty:
+                    raise TimeoutError("WinRT OCR PowerShell host timed out")
+
                 data = json.loads(raw_line or "{}")
                 if not data.get("ok"):
                     return "", []
@@ -333,15 +350,47 @@ def _recognize_via_winrt_py(img: Any, lang_tag: Optional[str] = None) -> Tuple[s
         return "", []
 
 
+_OCR_CACHE_LOCK = threading.Lock()
+_OCR_CACHE: "OrderedDict[str, Tuple[str, List[OcrWord]]]" = OrderedDict()
+_OCR_CACHE_MAX = 4
+
+
+def _image_cache_key(img: Any, lang_tag: Optional[str]) -> Optional[str]:
+    try:
+        # Sample resized thumbnail bytes so cache keys compute in sub-millisecond even on 4K images.
+        thumb = img.convert("L").resize((96, 54))
+        digest = hashlib.blake2b(thumb.tobytes(), digest_size=12).hexdigest()
+        return f"{img.size[0]}x{img.size[1]}:{lang_tag or ''}:{digest}"
+    except Exception:
+        return None
+
+
 def recognize_image(img: Any, lang_tag: Optional[str] = None) -> Tuple[str, List[OcrWord]]:
     """Run local Windows OCR on a PIL Image with zero external binaries."""
     if img is None:
         return "", []
 
+    ck = _image_cache_key(img, lang_tag)
+    if ck:
+        with _OCR_CACHE_LOCK:
+            cached = _OCR_CACHE.get(ck)
+            if cached is not None:
+                _OCR_CACHE.move_to_end(ck)
+                return cached[0], list(cached[1])
+
+    def _store(txt: str, words: List[OcrWord]) -> Tuple[str, List[OcrWord]]:
+        if ck and (txt or words):
+            with _OCR_CACHE_LOCK:
+                _OCR_CACHE[ck] = (txt, list(words))
+                _OCR_CACHE.move_to_end(ck)
+                while len(_OCR_CACHE) > _OCR_CACHE_MAX:
+                    _OCR_CACHE.popitem(last=False)
+        return txt, words
+
     if HAS_WINRT_OCR_PY:
         txt, words = _recognize_via_winrt_py(img, lang_tag=lang_tag)
         if txt or words:
-            return txt, words
+            return _store(txt, words)
 
     if os.name == "nt":
         tmp_path = ""
@@ -351,7 +400,7 @@ def recognize_image(img: Any, lang_tag: Optional[str] = None) -> Tuple[str, List
             img.save(tmp_path, format="PNG")
             txt, words = _ps_host.recognize_file(tmp_path, lang_tag=lang_tag)
             if txt or words:
-                return txt, words
+                return _store(txt, words)
         except Exception:
             pass
         finally:
@@ -364,7 +413,7 @@ def recognize_image(img: Any, lang_tag: Optional[str] = None) -> Tuple[str, List
     if HAS_PYTESSERACT:
         try:
             txt = pytesseract.image_to_string(img).strip()
-            return txt, []
+            return _store(txt, [])
         except Exception:
             pass
 

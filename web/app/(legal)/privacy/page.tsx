@@ -71,7 +71,7 @@ export default function PrivacyPage() {
         <List items={[
           <>Turn sync off in Settings at any time. To also delete what was already synced, write to <Mail />.</>,
           <>Manage or unsubscribe from optional product &amp; review emails with one click from any email footer or in Account Email Preferences.</>,
-          "Use KALKI without an account for everything that runs on your PC.",
+          "Use offline PC commands without enabling cloud AI.",
           <>Ask for a copy of your data, a correction, or deletion of your account by writing to <Mail />. We reply within 30 days.</>,
         ]} />
       </Section>

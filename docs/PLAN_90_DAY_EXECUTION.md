@@ -16,6 +16,35 @@
 4. **Weekly Release Discipline:** Once CI is live in Week 2, every release comes from GitHub Actions (`windows-latest`), tested in Windows Sandbox before publishing.
 5. **GitHub Checkpoints:** After every two locally verified implementation tasks, sync the plan, handbook, and feature matrix, commit the scoped changes, and push the working branch. Keep live gates open until verified. If a dependency is unavailable, record the blocker and continue independent work.
 
+## 24 December 2026 - 2.5.0 glitch repair and release checklist
+
+Work in E:\KALKI-main. Check items in order. A passing development test does not close an installed Windows check. Record the build date and version for each run. The December 22 installer predated these changes; rebuilt `v2.5.0` installers and validated MSIX (`2.5.0.0`) were packaged on 24 December 2026 with the updated Python sidecar.
+
+| Priority | Work | Local evidence | Remaining acceptance test |
+|---|---|---|---|
+| P0 | Account switching, Back and first setup | Tests cover stale callbacks, account-specific shortcut defaults, explicitly disabled shortcuts and delayed clipboard results after switch or Clear. | Switch A to fresh B, then back to A. Check setup, user name, talk and Copilot keys, chats and preferences. Cancel an in-flight callback. |
+| P0 | Live Copilot, microphone and screen | Tests cover delayed starts, missing responses, hotkey Stop, downgrade, restart and disabling mic or screen while devices load. Lock and suspend now request Stop. | Start by key and button. Stop while connecting. Lock and resume. Unplug the microphone. No capture, stale speech or reconnect until a fresh start. |
+| P0 | Notch and companion input | Tests cover stationary hover, delayed resizing, click recovery after drag, shared visible dock bounds and timeout on lost button state. | Use companion off and on, hover and right alignment, mixed DPI, monitor removal and fullscreen. Drag again immediately. Test all buttons and click-through outside the notch. |
+| P0 | Trial expiry and purchases | Web billing and desktop expiry tests pass. | End a trial offline, resume, then renew. Free and purchased themes survive. Verify the First 100 count and checkout on test accounts. |
+| P1 | Alerts, voice, chat and Vision | Automated coverage includes alert clearing, stale chat loads and same-frame OCR. | Verify clear and unread counts on each surface. Check Bluetooth idle audio, voice commands, Chrome and YouTube handoff with permission, and Stop during a multi-step request. |
+| P1 | Site, onboarding, accessibility and media | Local reel audio and 42 built routes checked. | Test real sign-in navigation, all seven languages, narrow screens, reduced motion and production playback. Finish P2-09 captures. |
+| P1 | Receipts, release email and privacy | Local example review and deliberate export only. | Verify PDF and unsubscribe in a test inbox, opt-out before dispatch, retries and duplicate prevention. Keep training uploads off. |
+| Release | Build and deliver | Rebuilt Python sidecar (`tools/build_sidecar.py`), desktop app, `desktop/dist/2.5.0/KALKI-2.5.0-win-x64.exe` & `.msi`, and validated `microsoft_store/output/KALKI.msix` (`16/16` checks, `0` warnings) on 24 Dec 2026. Kept source private. | Test install and upgrade on a clean Windows profile. Verify connected CI, encrypted delivery, release and deployment separately. |
+
+### How to verify a fix
+
+1. Reproduce the glitch on a known build and record the steps, expected outcome and actual result. Use test accounts and omit personal data.
+2. Add a failing test, fix the cause and rerun the affected suite. Keep the installed Windows checks open until they pass on a fresh package.
+3. Check the P0 rows before the P1 rows. Run both a clean install and an upgrade with existing preferences. Record the package hash, Windows version, display scale, device and pass or fail for each check.
+4. Reopen a failed row with the shortest reproduction. Only mark release ready after all P0 checks pass, CI completes and the published package matches the tested build.
+
+## 24 December 2026 - Windows integration checkpoint
+
+- [x] Integrate the account, setup, plan expiry, Live Copilot, companion and Vision fixes with existing Windows changes. Separate temporary Ultra access from purchases. Keep example review and export on the PC.
+- [x] Replace the old website clip with the supplied 26-second stereo reel. Verify the production output for six routes in seven languages. Chrome component checks cover user-initiated playback, audio decoding and stopping on dismissal or scroll.
+- [x] Desktop and website builds, type checking, lint and automated suites passed. One Python test was skipped. See the handbook section 6 for counts.
+- [ ] Verify two real accounts, checkout, plan transitions, physical audio devices, OS lock and installed upgrade. P2-09 remains partial. The edited reel does not fulfill the unedited command clips, 30-second recording or five Store screenshots. Keep publication and automatic training collection off.
+
 ---
 
 ## 16 December 2026 · Vision and release announcement candidate

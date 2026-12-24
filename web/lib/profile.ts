@@ -12,6 +12,7 @@ export interface DesktopProfile {
   humor: 0 | 1 | 2
   replyLength: "short" | "normal" | "detailed"
   talkKey: { kind: "mouse" | "key"; code: number; label: string } | null
+  copilotKey?: { kind: "mouse" | "key"; code: number; label: string } | null
   language: string
   foundVia: string
   workMode: string
@@ -56,6 +57,11 @@ export function cleanProfile(value: unknown, base: DesktopProfile = EMPTY_PROFIL
   if (k === null) out.talkKey = null
   else if (k && (k.kind === "mouse" || k.kind === "key") && Number.isInteger(k.code) && typeof k.label === "string") {
     out.talkKey = { kind: k.kind, code: k.code as number, label: k.label.slice(0, 40) }
+  }
+  const ck = v.copilotKey as Record<string, unknown> | null | undefined
+  if (ck === null) out.copilotKey = null
+  else if (ck && (ck.kind === "mouse" || ck.kind === "key") && Number.isInteger(ck.code) && typeof ck.label === "string") {
+    out.copilotKey = { kind: ck.kind, code: ck.code as number, label: ck.label.slice(0, 40) }
   }
   if (typeof v.language === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(v.language.trim())) {
     out.language = v.language.trim().slice(0, 20)

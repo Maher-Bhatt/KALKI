@@ -1,4 +1,5 @@
 import { finish } from './finish.ts'
+import { normalizePlan } from './entitlement.ts'
 /**
  * Shared Desktop Marketplace Live Theme & Pet catalog used by the in-app Wallpaper-Engine
  * Theme Workshop (`Settings > Appearance`) and offline/pre-deploy manifest installer.
@@ -224,9 +225,14 @@ export function buildLocalMarketplaceThemeManifest(id: string): CustomThemeManif
 
 // Store artwork ships with the client. Remote manifests select a known local pack,
 // never the rendered colours, wallpaper, tier or executable content.
-export function resolvePack(input: CustomThemeManifest, owned: readonly string[]): CustomThemeManifest | null {
-  const pack = DESKTOP_MARKETPLACE_THEMES.find(item=>item.id===input.id)
-  if(!pack) return input.marketplaceId ? null : input
-  if(input.marketplaceId !== pack.id || (pack.priceInr>0 && !owned.includes(pack.id))) return null
+export function resolvePack(
+  input: CustomThemeManifest,
+  owned: readonly string[],
+  plan: unknown = 'free',
+): CustomThemeManifest | null {
+  const pack = DESKTOP_MARKETPLACE_THEMES.find((item) => item.id === input.id)
+  if (!pack) return input.marketplaceId ? null : input
+  const hasAccess = pack.priceInr <= 0 || owned.includes(pack.id) || normalizePlan(plan) === 'ultra'
+  if (input.marketplaceId !== pack.id || !hasAccess) return null
   return buildLocalMarketplaceThemeManifest(pack.id)
 }

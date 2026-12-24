@@ -18,7 +18,8 @@ html[data-scrolled] .dk-header {background:#090e1df5;border-color:var(--line)}
 .dk-wide a:after {content:"";position:absolute;inset:auto 0 0;background:var(--warm);height:2px;transform:scaleX(0);transform-origin:left;transition:transform .24s}
 .dk-wide a:hover:after,.dk-wide a[aria-current]:after {transform:scaleX(1)}
 .dk-user details nav {background:#10172a;border:1px solid var(--line)}
-.dk-header .dk-download {border-radius:8px;padding:12px 21px;color:#101425;background:var(--paper)}
+.dk-header .dk-download {border-radius:8px;padding:11px 20px;color:#fff;background:transparent;border:1px solid #ffffff4d;transition:background .2s,border-color .2s,color .2s}
+.dk-header .dk-download:hover {background:#ffffff14;border-color:var(--warm);color:#fff}
 .dk-primary,.mk .mk-action,.outline-link {border-radius:9px}
 .dk-primary {color:#1b1010;transition:transform .2s,background .2s,box-shadow .2s}
 .dk-primary:hover {transform:translateY(-2px);box-shadow:0 10px 35px #ff843628}
@@ -79,7 +80,10 @@ html[data-scrolled] .dk-header {background:#090e1df5;border-color:var(--line)}
 body:has(.px-film[open]) {overflow:hidden}
 .px-film>div {display:flex;align-items:center;justify-content:space-between;padding:8px 16px 8px 23px;font-size:17px}
 .px-film button {width:44px;height:44px;font-size:30px;line-height:1}
-.px-film video {width:100%;aspect-ratio:16/9}
+.px-film video {display:block;width:100%;max-height:calc(94dvh - 76px);object-fit:contain;background:#000}
+.px-film.px-portrait {width:min(94vw, max(310px, calc((94dvh - 76px) * .5625)))}
+.px-film.px-portrait>div {padding:4px 10px 4px 16px;font-size:14px}
+.px-film.px-portrait button {flex-shrink:0}
 .px-lab {padding:clamp(64px,6.2vw,115px) 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:7%}
 .px-lab h2 {margin:18px 0 24px}
 .px-lab dl {margin-bottom:16px}
@@ -100,6 +104,8 @@ body:has(.px-film[open]) {overflow:hidden}
 .px-friends:hover img {transform:translateY(-6px)}
 .px-friends:hover img:nth-child(even) {transform:translateY(-11px)}
 .dk-gallery .dk-actions {gap:12px 26px}
+.dk-gallery .dk-gallery-link {text-decoration:none;font-size:clamp(16px,1.15vw,20px);font-weight:600;color:#e6eaf7;gap:8px;transition:color .2s}
+.dk-gallery .dk-gallery-link:hover {color:var(--warm)}
 .mk .mk-status {background:#19223b}
 .mk {background:radial-gradient(ellipse 70% 330px at 78% 0,#20294c80,transparent),var(--canvas)}
 .dk-home .dk-gallery .dk-row {align-items:center}

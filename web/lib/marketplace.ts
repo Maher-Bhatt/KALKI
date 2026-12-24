@@ -935,6 +935,11 @@ export const MARKETPLACE_CATALOG: readonly MarketplaceItem[] = [...listings,...a
     previewGradient:'linear-gradient(135deg,'+pack.live.bgTop+','+pack.live.bgBottom+')'}
 })
 
+/** Temporary access is never stored as a purchase or expanded into a bundle. */
+export function includedWithUltra(item: Pick<MarketplaceItem, "kind" | "priceInr" | "priceUsd">, plan: Plan) {
+  return plan === "ultra" && item.kind === "theme" && (item.priceInr > 0 || item.priceUsd > 0);
+}
+
 export function marketplaceItemById(id: string): MarketplaceItem | undefined {
   const clean = id.trim().toLowerCase();
   return MARKETPLACE_CATALOG.find((item) => item.id === clean);
@@ -967,10 +972,19 @@ export interface ComputedPrice {
   isFree: boolean;
 }
 
+export function hasMarketplaceThemeAccess(item: Pick<MarketplaceItem, "id" | "kind" | "priceInr" | "priceUsd">, plan: Plan, ownedSet: ReadonlySet<string>): boolean {
+  if (ownedSet.has(item.id)) return true;
+  if (item.priceInr <= 0 && item.priceUsd <= 0) return true;
+  return includedWithUltra(item, plan);
+}
+
 export function computeMarketplacePrice(item: MarketplaceItem, currency: Currency, plan: Plan): ComputedPrice {
   const baseAmount = currency === "INR" ? item.priceInr : item.priceUsd;
   if (baseAmount <= 0) {
     return { currency, baseAmount: 0, finalAmount: 0, discountPercent: 0, smallestUnitAmount: 0, isFree: true };
+  }
+  if (includedWithUltra(item, plan)) {
+    return { currency, baseAmount, finalAmount: 0, discountPercent: 100, smallestUnitAmount: 0, isFree: true };
   }
   const discountRate = MEMBER_DISCOUNT[plan] ?? 0;
   const discountPercent = Math.round(discountRate * 100);

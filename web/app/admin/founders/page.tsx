@@ -19,7 +19,7 @@ export default function AdminFoundersPage() {
                   </p>
                 </div>
                 <div className="rounded-2xl border border-sun/35 bg-sun/10 px-4 py-2.5 font-mono text-xs text-sun-soft">
-                  {stats.claimed} / {stats.total} claimed · {stats.remaining} spots left
+                  {stats.available ? `${stats.claimed} / ${stats.total} claimed · ${stats.remaining} spots left` : "Founders DB unavailable"}
                 </div>
               </div>
               <FoundersTable initial={members} />

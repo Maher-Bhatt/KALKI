@@ -109,7 +109,7 @@ class ScreenGuideManager:
         self._cancel_event = threading.Event()
         self._auto_click_tls = threading.local()
         self._last_programmatic_click: Tuple[str, int, float] = ("", 0, 0.0)
-        self._auto_delay_sec = 0.75
+        self._auto_delay_sec = 0.45
 
     def state(self) -> Dict[str, Any]:
         with self._lock:

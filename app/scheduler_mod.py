@@ -37,7 +37,7 @@ def _record_persistence_error(op: str, exc: Exception) -> None:
     _log.error("Routine store failure in %s: %s", op, exc)
     try:
         import oversight
-        oversight.record_alert("routine_db_error", "Routine history persistence error", msg, severity="warning")
+        oversight.record_alert("routine_db_error", msg, "warning", title="Routine history persistence error")
     except Exception as alert_exc:
         _log.debug("oversight alert emit skipped: %s", alert_exc)
 

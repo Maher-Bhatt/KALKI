@@ -6,7 +6,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/es",
   title: "Asistente de voz IA para Windows 11 y 10 en español",
   description:
-    "Asistente de voz IA para Windows 10 y 11 en español. Controla música en Spotify, temporizadores, apps, notch superior, mascotas y seguridad Shield. Gratis.",
+    "Abre aplicaciones, ajusta el volumen y pon temporizadores por voz en Windows 10 y 11. KALKI ejecuta comandos sin conexión y ofrece IA en la nube opcional.",
   locale: "es_ES",
   languages: REGIONAL_ALTERNATES,
   keywords: [

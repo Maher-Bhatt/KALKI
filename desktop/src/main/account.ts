@@ -11,6 +11,7 @@ import { app, safeStorage, shell } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { accessWindow } from '../shared/accessWindow'
 
 export const PROTOCOL = 'kalki'
 
@@ -28,6 +29,7 @@ export interface Profile {
   humor: 0 | 1 | 2
   replyLength: 'short' | 'normal' | 'detailed'
   talkKey: TalkKeyProfile | null
+  copilotKey?: TalkKeyProfile | null
   language?: string
   foundVia?: string
   workMode?: string
@@ -46,11 +48,19 @@ export interface FounderMemberInfo {
   meetUrl: string
   bookingUrl: string
 }
+export interface FoundersStats {
+  total: number
+  claimed: number
+  remaining: number
+  available: boolean
+  mySpot?: FounderMemberInfo | null
+}
 export interface UserBilling {
   plan: 'pro' | 'ultra'
   period: 'monthly' | 'yearly'
   status: string
   until: number
+  accessEndsAt?: number
   startedAt?: number | null
   cyclesPaid?: number | null
   currency?: string | null
@@ -65,6 +75,7 @@ export interface User {
   profile: Profile
   billing?: UserBilling | null
   founderMember?: FounderMemberInfo | null
+  foundersStats?: FoundersStats | null
   ownedMarketplaceIds?: string[]
 }
 
@@ -108,7 +119,25 @@ function loadPending(): PendingSignIn | null {
   }
 }
 
+let expiry: ReturnType<typeof setTimeout> | undefined
+
 function set(next: AccountState): void {
+  clearTimeout(expiry)
+  if (next.phase === 'signedIn') {
+    const user = next.user
+    const until = user.billing?.accessEndsAt ?? user.billing?.until
+    const plan = accessWindow(user.profile.plan, until, Date.now())
+    if (plan !== user.profile.plan) {
+      next = { ...next, user: { ...user, profile: { ...user.profile, plan } } }
+    } else if (plan !== 'free' && until) {
+      expiry = setTimeout(() => {
+        if (state !== next) return
+        set(next)
+        if (Date.now() >= until) void refreshAccount(0)
+      }, Math.max(1, Math.min(until - Date.now(), 2_000_000_000)))
+      if (typeof expiry === 'object') expiry.unref()
+    }
+  }
   state = next
   for (const fn of listeners) fn(state)
 }
@@ -165,19 +194,28 @@ export async function accountFetch<T = unknown>(path: string, init: RequestInit 
   return { status: res.status, data }
 }
 
+let attempt = 0
+let reload = 0
 let pendingProfilePatch: Partial<Profile> | null = null
 
 /** Ask the account site who we are. Offline? Keep the last known user. */
 async function refreshUser(): Promise<void> {
+  const request = ++reload
+  const token = stored?.token
+  const stale = () => request !== reload || !token || token !== stored?.token
+  if (!token) return
   try {
     if (pendingProfilePatch && stored) {
+      const sent = pendingProfilePatch
       const pr = await accountFetch<{ profile?: Profile }>('/api/desktop/profile', {
         method: 'POST',
         body: JSON.stringify(pendingProfilePatch),
       }).catch(() => null)
-      if (pr && pr.status === 200) pendingProfilePatch = null
+      if (stale()) return
+      if (pr?.status === 200 && sent === pendingProfilePatch) pendingProfilePatch = null
     }
     const r = await accountFetch<User>('/api/desktop/me')
+    if (stale()) return
     if (r.status === 200 && r.data) {
       save({ ...stored!, user: r.data })
       set({ phase: 'signedIn', user: r.data })
@@ -191,12 +229,27 @@ async function refreshUser(): Promise<void> {
       set({ phase: 'signedOut', error: "KALKI's account service isn't responding. Try again in a moment." })
     }
   } catch {
+    if (stale()) return
     if (stored?.user) set({ phase: 'signedIn', user: stored.user, offline: true })
     else set({ phase: 'signedOut', error: "Can't reach KALKI's account service. Check your internet and try again." })
   }
 }
 
 let lastRefresh = 0
+let foundersCache: { at: number; data: FoundersStats } | null = null
+
+/** Live Founders Circle count (cached for 15s, works both signed-out and signed-in). */
+export async function getFoundersStats(): Promise<FoundersStats | null> {
+  if (foundersCache && Date.now() - foundersCache.at < 15_000) return foundersCache.data
+  try {
+    const r = await accountFetch<FoundersStats>('/api/founders/stats')
+    if (r.status === 200 && r.data && typeof r.data.total === 'number') {
+      foundersCache = { at: Date.now(), data: r.data }
+      return r.data
+    }
+  } catch { /* offline */ }
+  return stored?.user?.foundersStats ?? null
+}
 
 /**
  * Ask the account site again (plan, profile) when the app comes back to the front, so a plan
@@ -211,11 +264,16 @@ export async function refreshAccount(minGapMs = 30_000): Promise<AccountState> {
   return state
 }
 
-/** On start: restore a saved sign-in, if any. */
+/** On start: restore a saved sign-in immediately, then refresh billing/profile in the background. */
 export async function initAccount(): Promise<void> {
   stored = load()
   if (!stored) {
     set({ phase: 'signedOut' })
+    return
+  }
+  if (stored.user) {
+    set({ phase: 'signedIn', user: stored.user })
+    void refreshUser()
     return
   }
   await refreshUser()
@@ -225,6 +283,8 @@ const b64url = (buf: Buffer): string => buf.toString('base64url')
 
 /** Open the account site in the user's browser, straight to a provider if one was picked. */
 export async function startSignIn(provider?: unknown): Promise<void> {
+  const id = ++attempt
+  ++reload
   const verifier = b64url(randomBytes(32))
   const challenge = b64url(createHash('sha256').update(verifier).digest())
   const nonce = b64url(randomBytes(24))
@@ -233,12 +293,22 @@ export async function startSignIn(provider?: unknown): Promise<void> {
   const chosen = PROVIDERS.has(provider as Provider) ? (provider as Provider) : undefined
   if (chosen) query.set('provider', chosen)
   set({ phase: 'waiting', provider: chosen })
-  await shell.openExternal(`${ACCOUNT_URL}/desktop/sign-in?${query}`)
+  try {
+    await shell.openExternal(`${ACCOUNT_URL}/desktop/sign-in?${query}`)
+  } catch {
+    if (attempt !== id) return
+    savePending(null)
+    set(stored?.user ? { phase: 'signedIn', user: stored.user } : { phase: 'signedOut', error: 'Could not open your browser. Check the default browser and retry.' })
+  }
 }
 
 export function cancelSignIn(): void {
+  if (state.phase !== 'waiting') return
+  ++attempt
+  ++reload
   savePending(null)
-  set({ phase: 'signedOut' })
+  if (stored && !stored.user) save(null)
+  set(stored?.user ? { phase: 'signedIn', user: stored.user } : { phase: 'signedOut' })
 }
 
 /** A kalki:// link arrived (from the browser, via Windows). Returns true if it was ours. */
@@ -249,9 +319,13 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
   const code = url.searchParams.get('code') ?? ''
   const returned = url.searchParams.get('state') ?? ''
   const mine = loadPending()
+  // An old tab or a repeated callback must never consume the current sign-in.
+  if (!mine || mine.state !== returned) return true
+  const id = ++attempt
+  ++reload
   savePending(null)
-  if (!mine || mine.state !== returned || Date.now() - mine.at > PENDING_MS) {
-    set({ phase: 'signedOut', error: 'That sign-in link is out of date. Please sign in again.' })
+  if (!code || Date.now() - mine.at > PENDING_MS) {
+    set(stored?.user ? { phase: 'signedIn', user: stored.user } : { phase: 'signedOut', error: 'That sign-in link is out of date. Please sign in again.' })
     return true
   }
   try {
@@ -261,9 +335,11 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, verifier: mine.verifier }),
+      signal: AbortSignal.timeout(15_000),
     })
     let data: { token?: string; expiresAt?: number; error?: string } | null = null
     try { data = (await raw.json()) as { token?: string; expiresAt?: number; error?: string } } catch { /* empty */ }
+    if (attempt !== id) return true
     if (raw.status !== 200 || !data?.token || !data.expiresAt) {
       if (prevStored?.user) {
         set({ phase: 'signedIn', user: prevStored.user, offline: state.phase === 'signedIn' ? state.offline : undefined })
@@ -272,9 +348,11 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
       }
       return true
     }
+    pendingProfilePatch = null
     save({ token: data.token, expiresAt: data.expiresAt })
     await refreshUser()
   } catch {
+    if (attempt !== id) return true
     if (stored?.user) set({ phase: 'signedIn', user: stored.user, offline: true })
     else set({ phase: 'signedOut', error: "Can't reach KALKI's account service. Check your internet and try again." })
   }
@@ -284,13 +362,16 @@ export async function handleDeepLink(raw: string): Promise<boolean> {
 /** Save profile fields with the account; queues locally on transient offline failure. */
 export async function saveProfile(patch: Partial<Profile>): Promise<Profile | null> {
   if (!stored || state.phase !== 'signedIn') return null
-  pendingProfilePatch = { ...(pendingProfilePatch ?? {}), ...patch }
+  const token = stored.token
+  const sent = pendingProfilePatch = { ...(pendingProfilePatch ?? {}), ...patch }
   try {
     const r = await accountFetch<{ profile?: Profile }>('/api/desktop/profile', {
       method: 'POST',
       body: JSON.stringify(pendingProfilePatch),
     })
+    if (token !== stored?.token || sent !== pendingProfilePatch || state.phase !== 'signedIn') return null
     if (r.status === 200 && r.data?.profile) {
+      ++reload
       pendingProfilePatch = null
       const user = { ...state.user, profile: r.data.profile }
       save({ ...stored, user })
@@ -302,6 +383,9 @@ export async function saveProfile(patch: Partial<Profile>): Promise<Profile | nu
 }
 
 export function signOut(): void {
+  ++attempt
+  ++reload
+  pendingProfilePatch = null
   savePending(null)
   save(null)
   set({ phase: 'signedOut' })

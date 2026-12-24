@@ -8,11 +8,11 @@
 <br />
 
 [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.6%20MSIX%20Submitted-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
-[![GitHub Release](https://img.shields.io/badge/GitHub%20Release-v2.4.6%20Latest-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6)
+[![GitHub Release](https://img.shields.io/badge/Releases-v2.4.6%20Latest-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6)
 [![Next Release](https://img.shields.io/badge/main-v2.5.0%20Release%20Candidate-fb923c?style=for-the-badge&labelColor=090a0d)](CHANGES.md#250-upcoming-release--main)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](https://www.getkalki.xyz/download)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/dev/ARCHITECTURE.md)
-[![License](https://img.shields.io/badge/License-Source--Available%20EULA-64748b?style=for-the-badge&labelColor=090a0d)](LICENSE)
+[![License](https://img.shields.io/badge/License-Proprietary%20EULA-64748b?style=for-the-badge&labelColor=090a0d)](LICENSE)
 
 <h3>Voice-first PC control &amp; live screen copilot for Windows — built for English, Hindi, and Hinglish speakers.</h3>
 <p>
@@ -41,7 +41,7 @@
 ---
 
 > [!IMPORTANT]
-> **Project Status (18 Dec 2026):** Latest published release is **`v2.4.6`** ([GitHub Release](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6) · Microsoft Store `2.4.6.0` MSIX update submitted). The `main` branch is staged at **`v2.5.0`** (Live Copilot, native COM UIA + WinRT OCR screen grounding, `ControlGuard` safe execution, Resend email receipts & campaigns, Themes Studio, and Free-tier Hosted English Voice live on [`getkalki.xyz`](https://www.getkalki.xyz)). KALKI is **source-available** under a proprietary EULA ([`LICENSE`](LICENSE)).
+> **Project Status (24 Dec 2026):** Latest published release is **`v2.4.6`** ([Releases](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6) · direct download via [`getkalki.xyz/download`](https://www.getkalki.xyz/download) · Microsoft Store `2.4.6.0` MSIX update submitted). The private `main` branch holds the **`v2.5.0`** release candidate (rebuilt `.exe`/`.msi`/`KALKI.msix` pending hardware QA, switching auto-updates to `getkalki.xyz/updates`). KALKI is **proprietary** under its EULA ([`LICENSE`](LICENSE)).
 
 ---
 
@@ -61,8 +61,8 @@
 | Channel | Package | Signing & Install Notes | Where to Get It |
 |---|---|---|---|
 | **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.6.0` submitted) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
-| **GitHub Releases (Direct PC Install)** | `KALKI-2.4.6-win-x64.exe` / `.msi` | **Currently unsigned** — use `.exe` or `.msi` to install directly on a PC (`SHA256SUMS.txt` included) | [GitHub Releases (`v2.4.6`)](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6) |
-| **Store Reference MSIX** | `KALKI-2.4.6-win-x64.msix` (`2.4.6.0`) | Intentionally **unsigned** for Partner Center upload (Windows blocks unsigned `.msix` double-click installs unless sideload-signed with `microsoft_store/scripts/sign.ps1`) | [GitHub Releases (`v2.4.6`)](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6) |
+| **Website & Releases (Direct PC Install)** | `KALKI-2.4.6-win-x64.exe` / `.msi` | **Currently unsigned** — install `.exe`/`.msi` directly from [`getkalki.xyz/download/windows`](https://www.getkalki.xyz/download/windows) with in-app updates via `getkalki.xyz/updates` (`SHA256SUMS.txt` included) | [Direct `.exe`](https://www.getkalki.xyz/download/windows) · [`kalki-releases` (`v2.4.6`)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6) |
+| **Store Reference MSIX** | `KALKI-2.4.6-win-x64.msix` (`2.4.6.0`) | Intentionally **unsigned** for Partner Center upload (Windows blocks unsigned `.msix` double-click installs unless sideload-signed with `microsoft_store/scripts/sign.ps1`) | [`kalki-releases` (`v2.4.6`)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6) |
 
 > [!NOTE]
 > Use the **Microsoft Store** or `KALKI-2.4.6-win-x64.exe` when installing on a Windows 10/11 PC. Do not double-click the raw unsigned `.msix` file directly outside Partner Center or a dev-signed sideload.

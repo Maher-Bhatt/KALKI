@@ -2,10 +2,12 @@ import { auth } from "@clerk/nextjs/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import {
   buildMarketplacePackage,
+  hasMarketplaceThemeAccess,
   marketplaceFilename,
   marketplaceItemById,
 } from "@/lib/marketplace";
 import { readUserMarketplaceOwnership } from "@/lib/marketplaceDb";
+import { planOf, type Plan } from "@/lib/plans";
 
 async function resolveUser(request: Request): Promise<string | null> {
   const desktop = desktopUser(request.headers.get("authorization"));
@@ -38,11 +40,14 @@ export async function GET(
         { status: 401, headers: { "Cache-Control": "no-store" } },
       );
     }
-    const ownership = await readUserMarketplaceOwnership(userId);
-    if (!ownership.expandedIds.includes(item.id)) {
+    const [plan, ownership] = await Promise.all([
+      planOf(userId).catch(() => "free" as Plan),
+      readUserMarketplaceOwnership(userId),
+    ]);
+    if (!hasMarketplaceThemeAccess(item, plan, new Set(ownership.expandedIds))) {
       return Response.json(
         {
-          error: `Purchase ${item.name} on getkalki.xyz/marketplace to unlock download.`,
+          error: `Purchase ${item.name} on getkalki.xyz/marketplace or upgrade to Ultra to unlock download.`,
           code: "PURCHASE_REQUIRED",
           itemId: item.id,
         },

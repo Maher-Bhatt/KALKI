@@ -2,7 +2,8 @@ import { auth } from "@clerk/nextjs/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { planOf, type Plan } from "@/lib/plans";
 import {
-  buildMarketplacePackage,
+  buildMarketplacePackage, includedWithUltra,
+  MARKETPLACE_CATALOG,
   marketplaceInstallUri,
   marketplaceItemById,
 } from "@/lib/marketplace";
@@ -49,12 +50,18 @@ export async function GET(request: Request) {
       manifest: buildMarketplacePackage(item, userId),
     }));
 
+  const planUnlockedThemeIds =
+    plan === "ultra"
+      ? MARKETPLACE_CATALOG.filter((item) => includedWithUltra(item, plan) && !ownership.expandedIds.includes(item.id)).map((item) => item.id)
+      : [];
+
   return Response.json(
     {
       userId,
       plan,
       ownedIds: ownership.activeIds,
       expandedOwnedIds: ownership.expandedIds,
+      planUnlockedThemeIds,
       revokedIds: ownership.revokedIds,
       packages,
     },

@@ -6,7 +6,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/nl",
   title: "Nederlandse AI-spraakassistent voor Windows 11 & 10",
   description:
-    "AI-spraakassistent voor Windows 10 en 11 in het Nederlands. Bedien Spotify, timers, apps, desktop-notch, huisdieren en Shield-beveiliging lokaal. Gratis.",
+    "Open apps, pas het volume aan en zet timers met je stem in Windows 10 en 11. KALKI voert pc-opdrachten offline uit. AI in de cloud is optioneel.",
   locale: "nl_NL",
   languages: REGIONAL_ALTERNATES,
   keywords: [

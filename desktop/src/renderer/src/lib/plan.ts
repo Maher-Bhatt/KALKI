@@ -78,7 +78,9 @@ export async function refreshPlanStatus(force = false): Promise<void> {
   const now = Date.now()
   if (!force && now - lastStatusFetch < 20_000) return
   lastStatusFetch = now
+  const snapshot = usePlanStore.getState().account
   const r = await kalki().get<PlanStatus & { error?: string }>('/api/plan/status').catch(() => null)
+  if (snapshot !== usePlanStore.getState().account) return
   if (r?.ok && r.data) usePlanStore.setState({ status: r.data, statusAt: Date.now(), error: '' })
   else usePlanStore.setState({ error: r?.data?.error || "Couldn't load your plan." })
 }
@@ -88,9 +90,11 @@ export function usePlanSync(sidecarReady: boolean): void {
   useEffect(() => {
     if (started) return
     started = true
-    const onAccount = (a: AccountState) => usePlanStore.setState({ account: a, accountAt: Date.now() })
-    void kalki().account.get().then(onAccount)
+    let initial = true
+    const onAccount = (a: AccountState) => usePlanStore.setState({ account: a, accountAt: Date.now(), status: null, statusAt: 0, error: '' })
+    void kalki().account.get().then(a => { if (initial) { onAccount(a); void refreshPlanStatus(true) } })
     const off = kalki().account.onChange((a) => {
+      initial = false
       onAccount(a as AccountState)
       void refreshPlanStatus(true)
     })
@@ -102,7 +106,7 @@ export function usePlanSync(sidecarReady: boolean): void {
       void refreshPlanStatus()
     }
     window.addEventListener('focus', onFocus)
-    return () => { started = false; off?.(); window.removeEventListener('focus', onFocus) }
+    return () => { initial = false; started = false; off?.(); window.removeEventListener('focus', onFocus) }
   }, [])
 
   useEffect(() => {
@@ -134,8 +138,9 @@ export function usePlan(): PlanView {
     ? resolvePlan({
         account: user.profile?.plan,
         accountAt: s.accountAt,
-        // Only a plan the cloud reported counts here; the local fallback is just the account plan again.
-        quota: s.status?.planSource === 'cloud' ? s.status.plan : undefined,
+        // Quota may reduce access. A stale quota response cannot grant a higher tier.
+        quota: s.status?.planSource === 'cloud' && s.status.plan !== 'ultra' && user.profile.plan !== 'free'
+          ? s.status.plan : undefined,
         quotaAt: s.statusAt,
       })
     : 'free'

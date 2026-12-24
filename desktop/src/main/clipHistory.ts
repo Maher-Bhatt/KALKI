@@ -50,6 +50,8 @@ async function readClipText(): Promise<string> {
   try { return String((await clipboard.readText()) ?? '') } catch { return '' }
 }
 
+// Invalidate in-flight clipboard work on sign-out, disable and explicit Clear.
+let revision = 0
 let checking = false
 
 async function check(onChange: () => void): Promise<void> {
@@ -59,16 +61,17 @@ async function check(onChange: () => void): Promise<void> {
     if (seq === lastSeq) return
     lastSeq = seq
   }
+  const id = revision
   checking = true
   try {
     const text = await readClipText()
-    if (text === lastText) return
+    if (id !== revision || text === lastText) return
     lastText = text
-    if (!text.trim() || (await isPrivateCopy()) || !timer) return
+    if (!text.trim() || (await isPrivateCopy()) || id !== revision || !timer) return
     entries = pushClip(entries, text)
     onChange()
   } finally {
-    checking = false
+    if (id === revision) checking = false
   }
 }
 
@@ -76,7 +79,8 @@ export function startClipHistory(onChange: () => void): void {
   if (timer) return
   lastSeq = sequenceNumber() ?? -1
   // Whatever was already copied before KALKI started isn't recorded.
-  void readClipText().then((t) => { lastText = t })
+  const id = revision
+  void readClipText().then((t) => { if (id === revision) lastText = t })
   // Without the sequence number every tick reads the text, so check less often.
   timer = setInterval(() => void check(onChange), sequenceNumber() === null ? 2000 : 1000)
 }
@@ -84,7 +88,8 @@ export function startClipHistory(onChange: () => void): void {
 export function stopClipHistory(): void {
   if (timer) clearInterval(timer)
   timer = null
-  entries = []
+  lastText = ''
+  clearClipHistory()
 }
 
 export function clipHistory(): ClipEntry[] {
@@ -94,12 +99,16 @@ export function clipHistory(): ClipEntry[] {
 export async function copyClip(id: unknown): Promise<boolean> {
   const hit = entries.find((e) => e.id === id)
   if (!hit) return false
+  const beforeCopy = revision
   await clipboard.writeText(hit.text)
+  if (beforeCopy !== revision) return false
   lastText = hit.text // don't record our own write as a new copy
   entries = pushClip(entries, hit.text)
   return true
 }
 
 export function clearClipHistory(): void {
+  ++revision
+  checking = false
   entries = []
 }

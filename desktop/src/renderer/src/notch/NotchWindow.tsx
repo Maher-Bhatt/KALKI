@@ -4,10 +4,10 @@
  * - Expanded Bento command panel supporting 12 customizable tiles + Focus & Next Up
  * - Add/remove/reorder tiles, edit custom shortcuts, switch Notch vs Desktop mode & restore defaults
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { SCENE_MS, type AppSceneData } from './AppScenes'
 import { deckHeight, packDeck } from './deckLayout'
-import { IDLE_VOICE, kalki, trackOverlayHits, type GuideState, type LiveCopilotState, type Prefs, type VoiceState } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, type GuideState, type LiveCopilotState, type Prefs, type VoiceState } from '@/lib/bridge'
 import {LiveShaderArt} from '../components/scenes/LiveShaderScenes'
 import { applyTheme, getActiveLiveSpec, subscribeActiveLive } from '@/lib/theme'
 import { isVideoMediaKind, shouldShowNotchMediaPill } from '../../../shared/theme'
@@ -24,20 +24,29 @@ import {
 } from './NotchPrimitives'
 import { NotchTilesDeck } from './NotchTilesDeck'
 import { NotchApprovalsView, NotchChatView, NotchCustomizeView, NotchGuideBanner, NotchRestFace, NotchTopToolbar } from './NotchViews'
+import {
+  initialNotchFsmState,
+  isNotchExpanded,
+  nextNotchCloseDurationMs,
+  reduceNotchFsm,
+} from './notchFsm'
 import { useNotchClipsAndShelf, useNotchQuickSystem } from './useNotchUtilities'
 import './notch.css'
 
 export { NOTCH_TILE_CATALOG }
 
 const MEDIA_PEEK_MS = 2000
-const CLOSE_DELAY_MS = 320
+const CLOSE_GRACE_MS = 280
 const POST_REPLY_HOLD_MS = 3400
 const PANEL = { width: 556, height: 424 }
 
 export function NotchWindow() {
-  const [open, setOpen] = useState(false)
-  const [closing, setClosing] = useState(false)
-  const wasOpen = useRef(false)
+  const [fsm, dispatch] = useReducer(reduceNotchFsm, undefined, initialNotchFsmState)
+  const open = isNotchExpanded(fsm.phase)
+  const closing = fsm.phase === 'closing'
+  const fsmRef = useRef(fsm)
+  fsmRef.current = fsm
+  const shellRef = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<'grid' | 'chat' | 'approvals'>('grid')
   const [customizing, setCustomizing] = useState(false)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
@@ -67,7 +76,11 @@ export function NotchWindow() {
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [alerts, setAlerts] = useState<AlertItem[]>([])
   const [tasks, setTasks] = useState<TaskItem[]>([])
-  const { clipText, clips, copiedId, copyClip, shelf, setShelf, fileDrag, dropOnShelf } = useNotchClipsAndShelf(open, setOpen)
+  const setOpenCompat = useCallback((want: boolean) => {
+    if (want) dispatch({ type: 'pointerEnter' })
+    else dispatch({ type: 'closeRequest', force: true })
+  }, [])
+  const { clipText, clips, copiedId, copyClip, shelf, setShelf, fileDrag, dropOnShelf } = useNotchClipsAndShelf(open, setOpenCompat)
   const isMusicPlaying = media?.status === 'Playing' && !!media.title && media.title !== 'Nothing playing'
   const { sys, sysBusy, loadSys, sysAction, appVol, onMusicWheel } = useNotchQuickSystem(isMusicPlaying, media)
 
@@ -86,23 +99,27 @@ export function NotchWindow() {
   }
 
   const touringRef = useRef(false)
-  const tourOpenRef = useRef(false)
   useEffect(() => {
     return kalki().tour?.onStep(({ step, text }) => {
       touringRef.current = step !== 'done'
       if (normalizeTimer.current) { clearTimeout(normalizeTimer.current); normalizeTimer.current = null }
       if (step === 'notch-open') {
         setTab('grid')
-        tourOpenRef.current = true
-        setOpen(true)
+        dispatch({ type: 'setPin', key: 'tourOpen', value: true })
         window.setTimeout(() => {
-          tourOpenRef.current = false
-          if (!hoveringRef.current) setOpen(false)
+          dispatch({ type: 'setPin', key: 'tourOpen', value: false })
         }, 3600)
         return
       }
-      if (step === 'done') { setReplyRibbon(''); return }
-      if (text) { setOpen(false); setReplyRibbon(text) }
+      if (step === 'done') {
+        dispatch({ type: 'setPin', key: 'tourOpen', value: false })
+        setReplyRibbon('')
+        return
+      }
+      if (text) {
+        dispatch({ type: 'closeRequest', force: true })
+        setReplyRibbon(text)
+      }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -138,8 +155,6 @@ export function NotchWindow() {
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const normalizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceWasActive = useRef(false)
-  const hoveringRef = useRef(false)
-  const cursorInsideRef = useRef(false)
   const cinemaQuietRef = useRef(false)
   const prefsRef = useRef<Prefs | null>(null)
   const status = useStore((s) => s.status)
@@ -159,7 +174,7 @@ export function NotchWindow() {
     normalizeTimer.current = setTimeout(() => {
       normalizeTimer.current = null
       setReplyRibbon('')
-      if (!hoveringRef.current && document.activeElement?.tagName !== 'INPUT') setOpen(false)
+      dispatch({ type: 'closeRequest' })
     }, POST_REPLY_HOLD_MS)
   }
 
@@ -202,9 +217,45 @@ export function NotchWindow() {
     const applyLowEnd = (p: Prefs) => { document.documentElement.dataset.lowEnd = p.lowEndMode ? 'true' : 'false' }
     k.prefs.get().then((p) => { prefsRef.current = p; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
     const offPrefs = k.prefs.onChange((p) => { prefsRef.current = p; setPrefs(p); setSoundsEnabled(p.sounds); applyLowEnd(p) })
-    const offVoice = k.voice.onState(setVoice)
-    const offCursor = k.notch.onCursorInside((inside) => { cursorInsideRef.current = inside; if (inside) enter(); else leave() })
-    const offHits = trackOverlayHits(true)
+    const offVoice = k.voice.onState((next) => {
+      // Update --voice-level directly on the DOM node at 20Hz without re-rendering NotchWindow.
+      const isLive = next.phase !== 'idle' && next.phase !== 'error'
+      shellRef.current?.style.setProperty('--voice-level', isLive ? Math.min(1, Math.max(0, next.level)).toFixed(2) : '0')
+      setVoice((prev) => (
+        prev.phase === next.phase &&
+        prev.heard === next.heard &&
+        prev.reply === next.reply &&
+        prev.error === next.error
+          ? prev
+          : next
+      ))
+    })
+    const offCursor = k.notch.onCursorInside((inside) => {
+      if (inside) enter()
+      else leave()
+    })
+    const offBlur = k.notch.onBlur?.(() => {
+      dispatch({ type: 'setPin', key: 'inputFocused', value: false })
+      dispatch({ type: 'closeRequest' })
+    }) ?? (() => {})
+    const onInputFocus = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail
+      dispatch({ type: 'setPin', key: 'inputFocused', value: Boolean(detail) })
+    }
+    let shelfTimer: ReturnType<typeof setTimeout> | null = null
+    const onShelfDrag = () => {
+      dispatch({ type: 'setPin', key: 'shelfDragging', value: true })
+      if (shelfTimer) clearTimeout(shelfTimer)
+      shelfTimer = setTimeout(() => dispatch({ type: 'setPin', key: 'shelfDragging', value: false }), 1500)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isNotchExpanded(fsmRef.current.phase)) {
+        dispatch({ type: 'escape' })
+      }
+    }
+    window.addEventListener('kalki:notch-input-focus', onInputFocus)
+    window.addEventListener('kalki:shelf-drag', onShelfDrag)
+    window.addEventListener('keydown', onKeyDown)
     const offGuide = k.guide?.onState(setGuide) ?? (() => {})
     void k.guide?.getState().then((g) => { if (g) setGuide(g) })
     let acceptInitialLive = true
@@ -219,7 +270,8 @@ export function NotchWindow() {
     }).catch(() => undefined)
     const offPreview = k.notch.onPreview(({ open: wantOpen, tab: wantTab }) => {
       if (wantTab) setTab(wantTab)
-      setOpen(wantOpen)
+      if (wantOpen) dispatch({ type: 'pointerEnter' })
+      else dispatch({ type: 'closeRequest', force: true })
     })
     const offEvents = k.events.on((ev) => {
       if (ev.type === 'greeting' && ev.data && typeof ev.data === 'object') {
@@ -280,6 +332,19 @@ export function NotchWindow() {
       } else if (ev.type === 'focus_nudge' && ev.data && typeof ev.data === 'object') {
         const d = ev.data as { app?: unknown; message?: unknown; text?: unknown; title?: unknown }
         msg = String(d.message || d.text || d.title || (d.app ? `Focus nudge · ${d.app}` : 'Stay locked in'))
+      } else if (ev.type === 'alerts_changed') {
+        void kalki().get<{ alerts?: AlertItem[]; unreadCount?: number }>('/api/alerts/list?limit=50').then((r) => {
+          if (r.ok && r.data) {
+            const list = Array.isArray(r.data.alerts) ? r.data.alerts.filter((a) => !a.dismissed) : []
+            setAlerts(list)
+            useStore.getState().setUnreadAlertsCount(
+              typeof r.data.unreadCount === 'number'
+                ? r.data.unreadCount
+                : list.filter((a) => !a.acknowledged).length,
+            )
+          }
+        }).catch(() => undefined)
+        return
       } else if ((ev.type === 'alert' || ev.type === 'reminder') && ev.data && typeof ev.data === 'object') {
         const d = ev.data as { title?: unknown; text?: unknown; message?: unknown }
         msg = String(d.title || d.text || d.message || 'New notice')
@@ -295,21 +360,43 @@ export function NotchWindow() {
       if (burstTimer.current) clearTimeout(burstTimer.current)
       burstTimer.current = setTimeout(() => setBurst(null), 4500)
     })
-    return () => { offPrefs(); offVoice(); offCursor(); offHits(); offGuide(); acceptInitialLive = false; offLive(); offPreview(); offEvents() }
+    return () => {
+      offPrefs(); offVoice(); offCursor(); offBlur(); offGuide()
+      window.removeEventListener('kalki:notch-input-focus', onInputFocus)
+      window.removeEventListener('kalki:shelf-drag', onShelfDrag)
+      window.removeEventListener('keydown', onKeyDown)
+      if (shelfTimer) clearTimeout(shelfTimer)
+      acceptInitialLive = false; offLive(); offPreview(); offEvents()
+    }
   }, [])
 
+  // Keep FSM pins synced with fileDrag & customizing.
   useEffect(() => {
-    if (open) { wasOpen.current = true; setClosing(false); return }
-    if (!wasOpen.current) return
-    wasOpen.current = false
-    setClosing(true)
-    const t = setTimeout(() => setClosing(false), 420)
-    return () => clearTimeout(t)
-  }, [open])
+    dispatch({ type: 'setPin', key: 'fileDrag', value: fileDrag })
+  }, [fileDrag])
 
   useEffect(() => {
-    if (!open) setCustomizing(false)
-  }, [open])
+    dispatch({ type: 'setPin', key: 'customizing', value: customizing })
+  }, [customizing])
+
+  // Deterministic opening/closing phase completion timers.
+  useEffect(() => {
+    if (fsm.phase === 'opening') {
+      const t = setTimeout(() => dispatch({ type: 'openDone' }), 260)
+      return () => clearTimeout(t)
+    }
+    if (fsm.phase === 'closing') {
+      const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      const delay = nextNotchCloseDurationMs(Boolean(reduced), Boolean(prefs?.lowEndMode))
+      const t = setTimeout(() => dispatch({ type: 'closeDone' }), delay)
+      return () => clearTimeout(t)
+    }
+    return undefined
+  }, [fsm.phase, prefs?.lowEndMode])
+
+  useEffect(() => {
+    if (!open && !closing) setCustomizing(false)
+  }, [open, closing])
 
   useEffect(() => {
     if (sidecar.phase !== 'ready') return
@@ -335,19 +422,16 @@ export function NotchWindow() {
   }, [open, sidecar.phase, status?.pendingApprovals])
 
   const enter = () => {
-    hoveringRef.current = true
-    if (closeTimer.current) clearTimeout(closeTimer.current)
-    closeTimer.current = null
-    setOpen(true)
+    if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null }
+    dispatch({ type: 'pointerEnter' })
   }
   const leave = () => {
-    hoveringRef.current = false
-    if (closeTimer.current) return
+    dispatch({ type: 'pointerLeave' })
+    if (closeTimer.current) clearTimeout(closeTimer.current)
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null
-      if (hoveringRef.current || cursorInsideRef.current || tourOpenRef.current || document.activeElement?.tagName === 'INPUT') return
-      setOpen(false)
-    }, CLOSE_DELAY_MS)
+      dispatch({ type: 'closeRequest' })
+    }, CLOSE_GRACE_MS)
   }
 
   const live = voice.phase !== 'idle' && voice.phase !== 'error'
@@ -355,7 +439,7 @@ export function NotchWindow() {
     if (!replyRibbon || live) return
     const failsafe = setTimeout(() => {
       setReplyRibbon('')
-      if (!hoveringRef.current && document.activeElement?.tagName !== 'INPUT') setOpen(false)
+      dispatch({ type: 'closeRequest' })
     }, 4500)
     return () => clearTimeout(failsafe)
   }, [replyRibbon, live])
@@ -384,7 +468,9 @@ export function NotchWindow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, togglesShown, sidecar.phase])
   const pendingCount = approvals.length || status?.pendingApprovals || 0
-  const unackedAlerts = open && alerts.length > 0 ? alerts.filter((a) => !a.acknowledged).length : unreadAlertsCount
+  const unackedAlerts = open
+    ? alerts.filter((a) => !a.acknowledged && !a.dismissed).length
+    : unreadAlertsCount
   const customShortcuts = prefs?.notchCustomShortcuts ?? []
 
   const toggleDeckTile = (id: string) => {
@@ -423,6 +509,18 @@ export function NotchWindow() {
     await kalki().post('/api/alerts/dismiss', { id })
     setAlerts((cur) => cur.filter((a) => a.id !== id))
     void refreshUnreadAlerts()
+  }
+  const ackAllAlerts = async () => {
+    if (prefsRef.current?.sounds !== false && !cinemaQuietRef.current) play('tick')
+    await kalki().post('/api/alerts/ack_all', {})
+    setAlerts((cur) => cur.map((a) => ({ ...a, acknowledged: true })))
+    useStore.getState().setUnreadAlertsCount(0)
+  }
+  const clearAllAlerts = async () => {
+    if (prefsRef.current?.sounds !== false && !cinemaQuietRef.current) play('tick')
+    await kalki().post('/api/alerts/clear', {})
+    setAlerts([])
+    useStore.getState().setUnreadAlertsCount(0)
   }
 
   const modeBusy = useRef(false)
@@ -486,14 +584,25 @@ export function NotchWindow() {
   const openHeight = tab === 'chat' || tab === 'approvals' || customizing
     ? (guide.active ? 326 : 272)
     : guide.active ? Math.min(PANEL.height, deckHeight(visibleTiles, PANEL.height) + 52) : deckHeight(visibleTiles, PANEL.height)
-  const size = open ? { width: PANEL.width, height: openHeight } : rest
+  const size = (open || closing) ? { width: PANEL.width, height: openHeight } : rest
+
+  useEffect(() => {
+    if (prefs?.notchMode === 'off') return
+    kalki().notch.resize?.({
+      width: size.width,
+      height: size.height,
+      expanded: open || closing,
+      closing,
+      focusable: open && (tab === 'chat' || customizing),
+    })
+  }, [size.width, size.height, open, closing, tab, customizing, prefs?.notchMode])
 
   const nextTimer = status?.timers?.[0]
   useEffect(() => {
-    if (!isMusicPlaying && !nextTimer) return
-    const id = setInterval(() => setClock(Date.now()), isMusicPlaying ? (open ? 250 : 500) : 1000)
+    if (!nextTimer && !(open && tab === 'grid' && !customizing && isMusicPlaying)) return
+    const id = setInterval(() => setClock(Date.now()), (open && tab === 'grid' && !customizing && isMusicPlaying) ? 250 : 1000)
     return () => clearInterval(id)
-  }, [isMusicPlaying, open, nextTimer])
+  }, [isMusicPlaying, open, tab, customizing, nextTimer])
   const timerLeft = nextTimer ? Math.max(0, Math.ceil((nextTimer.endsAt - clock) / 1000)) : 0
   const timerText = nextTimer ? `${formatSeconds(timerLeft)}${nextTimer.label ? ` · ${nextTimer.label}` : ''}` : ''
 
@@ -526,10 +635,14 @@ export function NotchWindow() {
   const focusPillClass = focusActive && !open && !showRibbon && !guide.active && !burst ? `is-focus ${focus?.paused ? 'is-paused' : ''}` : ''
 
   return (
-    <div className={`notch-stage fixed inset-x-0 top-0 flex select-none ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end justify-end pr-2' : 'justify-center'}`}>
-      <div data-hit data-hit-anchor={prefs?.notchPositionMode === 'desktop' ? 'end' : 'center'} onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
+    <div
+      onDragOver={(e) => { if (fileDrag) e.preventDefault() }}
+      onDrop={(e) => { if (fileDrag) dropOnShelf(e) }}
+      className={`notch-stage fixed inset-x-0 top-0 flex select-none justify-center ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end' : ''}`}
+    >
+      <div ref={shellRef} data-hit data-hit-anchor={prefs?.notchPositionMode === 'desktop' ? 'end' : 'center'} onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
-        style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', '--voice-level': live ? Math.min(1, Math.max(0, voice.level)).toFixed(2) : '0', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
+        style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
           {(themeScene || wall) && (
             <div className={`notch-scene ${open ? 'is-open' : ''}`}
@@ -560,7 +673,8 @@ export function NotchWindow() {
 
             {tab === 'approvals' ? (
               <NotchApprovalsView approvals={approvals} alerts={alerts} unackedAlerts={unackedAlerts} onBack={() => setTab('grid')}
-                onDecideApproval={decideApproval} onAckAlert={ackAlert} onDismissAlert={dismissAlert} />
+                onDecideApproval={decideApproval} onAckAlert={ackAlert} onDismissAlert={dismissAlert}
+                onAckAllAlerts={ackAllAlerts} onClearAllAlerts={clearAllAlerts} />
             ) : tab === 'grid' ? (
               customizing ? (
                 <NotchCustomizeView prefs={prefs} setPrefs={setPrefs} visibleTiles={visibleTiles} restoreDefaultLayout={restoreDefaultLayout}
@@ -578,7 +692,7 @@ export function NotchWindow() {
                   customShortcuts={customShortcuts} triggerShortcut={triggerShortcut} status={status} />
               )
             ) : (
-              <NotchChatView voice={voice} replyRibbon={replyRibbon} live={live} talkLabel={talkLabel} ready={ready} />
+              <NotchChatView voice={voice} liveCopilot={liveCopilot} replyRibbon={replyRibbon} live={live} talkLabel={talkLabel} ready={ready} />
             )}
           </div>
         </div>

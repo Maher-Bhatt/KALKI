@@ -7,6 +7,7 @@ import type { Profile } from './account'
 import {
   accountState,
   cancelSignIn,
+  getFoundersStats,
   refreshAccount,
   signOut,
   startSignIn,
@@ -21,15 +22,18 @@ import { sceneFor } from './appScene'
 import { resolveTargetDisplay } from './guideOverlay'
 import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable } from './hotkey'
 import type { LockController } from './lockController'
+import { PET_LOCK_LEASE_MS, visibleDockBounds } from './petDragLogic'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, type Sidecar } from './sidecar'
 import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, dismissWhatsNew, installDownloadedUpdate, updateState } from './updater'
 import { fetchMarketplaceCatalog, importThemeFile, importWallpaperImage, installMarketplacePackFromSite, installThemeFromSite, isThemeEntitled, listInstalledThemes, reconcileMarketplaceEntitlements, removeInstalledTheme } from './themes'
+import { buildLocalMarketplaceThemeManifest } from '../shared/marketplaceCatalog'
 import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
 import { reviewTargetForBuild, shouldPromptReview } from './reviewPromptLogic'
 import { isStoreBuild } from './updater'
 import { currentOwnedMarketplaceIds, currentPlan } from './accountUtils'
+import { createLiveCopilotController, type LiveCopilotController } from './liveCopilotController'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { hasPlan } from '../shared/entitlement'
 import { bundledLook, paletteAllowed, sceneAllowed } from '../shared/theme'
@@ -54,6 +58,7 @@ export interface MainIpcContext {
   getFullscreenAside: () => boolean
   getLatestGuideState: () => Record<string, unknown>
   getLatestNumbersState?: () => Record<string, unknown>
+  liveCopilot?: LiveCopilotController
   setDragLockUntil: (ts: number) => void
   isMainHidden: () => boolean
   broadcast: (channel: string, payload: unknown) => void
@@ -74,6 +79,10 @@ export interface MainIpcContext {
   runTour: () => void
   updateOverlayHit: (kind: OverlayHitKind, cursor?: Electron.Point, blocked?: boolean) => boolean
   updateNotchAndPetHits: (cursor?: Electron.Point) => void
+  setNotchShellState?: (
+    patch: { width?: number; height?: number; expanded?: boolean; closing?: boolean; hoverOnly?: boolean; dragSuppressed?: boolean; focusable?: boolean },
+    forceBounds?: boolean,
+  ) => void
 }
 
 /** Only KALKI's own API, and only GET and POST. The page can't reach anything else. */
@@ -128,7 +137,12 @@ export function registerIpc(ctx: MainIpcContext): void {
       }
     }
     if (method === 'POST' && res.ok) {
-      if (pathOnly === '/api/alerts/ack' || pathOnly === '/api/alerts/dismiss' || pathOnly === '/api/alerts/clear') {
+      if (
+        pathOnly === '/api/alerts/ack' ||
+        pathOnly === '/api/alerts/ack_all' ||
+        pathOnly === '/api/alerts/dismiss' ||
+        pathOnly === '/api/alerts/clear'
+      ) {
         broadcast('kalki:event', { type: 'alerts_changed', ts: Date.now() })
       } else if (pathOnly.startsWith('/api/focus/') && pathOnly !== '/api/focus/history' && res.data && typeof res.data === 'object') {
         syncFocusState(res.data)
@@ -298,7 +312,7 @@ export function registerIpc(ctx: MainIpcContext): void {
     if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
     if ('customThemeId' in rawPatch && rawPatch.customThemeId !== '') {
       const targetId = typeof rawPatch.customThemeId === 'string' ? rawPatch.customThemeId : ''
-      const match = bundledLook(targetId) ?? listInstalledThemes().find((t) => t.id === targetId)
+      const match = bundledLook(targetId) ?? listInstalledThemes().find((t) => t.id === targetId) ?? buildLocalMarketplaceThemeManifest(targetId)
       if (!match || !isThemeEntitled(match)) delete rawPatch.customThemeId
     }
     if ('scene' in rawPatch && !sceneAllowed(rawPatch.scene, currentPlan())) delete rawPatch.scene
@@ -382,16 +396,36 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.on('overlay:lock', (event, on: unknown) => {
     const kind = windowOf(event.sender)
     if (kind === 'notch' || kind === 'pet' || kind === 'glitch') {
-      if (kind === 'pet') ctx.setDragLockUntil(on ? Date.now() + 1600 : 0)
+      if (kind === 'pet') ctx.setDragLockUntil(on ? Date.now() + PET_LOCK_LEASE_MS : 0)
       hitState[kind].locked = !!on
       if (kind === 'glitch') updateOverlayHit(kind)
       else updateNotchAndPetHits()
     }
   })
+  ipcMain.on('notch:resize', (event, payload: unknown) => {
+    if (windowOf(event.sender) !== 'notch' || !payload || typeof payload !== 'object') return
+    const p = payload as { width?: unknown; height?: unknown; expanded?: unknown; closing?: unknown; focusable?: unknown }
+    const width = Number.isFinite(p.width) ? Math.max(48, Math.min(800, Math.round(Number(p.width)))) : undefined
+    const height = Number.isFinite(p.height) ? Math.max(12, Math.min(600, Math.round(Number(p.height)))) : undefined
+    ctx.setNotchShellState?.({
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(typeof p.expanded === 'boolean' ? { expanded: p.expanded } : {}),
+      ...(typeof p.closing === 'boolean' ? { closing: p.closing } : {}),
+      ...(typeof p.focusable === 'boolean' ? { focusable: p.focusable } : {}),
+    })
+  })
   ipcMain.on('overlay:focus', (event, want: unknown) => {
     const kind = windowOf(event.sender)
     const win = kind && windows[kind]
     if (!win || kind === 'main') return
+    if (kind === 'notch') {
+      if (want) {
+        ctx.setNotchShellState?.({ focusable: true })
+        win.focus()
+      }
+      return
+    }
     if (want) {
       win.setFocusable(true)
       win.focus()
@@ -412,8 +446,7 @@ export function registerIpc(ctx: MainIpcContext): void {
     const [x, y] = pet.getPosition()
     const area = screen.getDisplayNearestPoint({ x, y }).workArea
     const notch = windows.notch
-    const dock = notch && !notch.isDestroyed() && notch.isVisible() && prefs().notchMode !== 'off'
-      ? notch.getBounds() : null
+    const dock = visibleDockBounds(notch, prefs().notchMode)
     return { x, y, area, dock, right: prefs().notchPositionMode === 'desktop' }
   })
   ipcMain.handle('pet:foregroundRect', async () => {
@@ -499,6 +532,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:account:signOut', () => { signOut(); return true })
   ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
   ipcMain.handle('kalki:account:refresh', () => refreshAccount())
+  ipcMain.handle('kalki:founders:stats', () => getFoundersStats())
   ipcMain.handle('kalki:sync:get', () => syncState())
   ipcMain.handle('kalki:sync:now', () => syncNow())
   ipcMain.handle('kalki:updates:get', () => updateState())
@@ -551,29 +585,17 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:guide:clickNumber', (_e, n: unknown) => {
     return sidecar.request('POST', '/api/guide/numbers/click', { number: Number(n) || 0 })
   })
-  ipcMain.handle('kalki:live:getState', () => sidecar.request('GET', '/api/live/state'))
+  const live = ctx.liveCopilot ?? createLiveCopilotController({ sidecar, broadcast })
+  ipcMain.handle('kalki:live:getState', () => live.getState())
   ipcMain.handle('kalki:live:start', async (_e, opts: unknown) => {
-    if (!['pro', 'ultra'].includes(currentPlan())) {
-      return { ok: false, status: 403, error: 'Live Copilot requires Pro or Ultra.' }
-    }
     const o = opts && typeof opts === 'object' ? (opts as { modality?: string; screen?: boolean; mic?: boolean }) : {}
-    const res = await sidecar.request('POST', '/api/live/start', {
+    return live.start({
       modality: o.modality === 'TEXT' ? 'TEXT' : 'AUDIO',
-      screen: Boolean(o.screen),
+      screen: o.screen !== false,
       mic: o.mic !== false,
     })
-    if (res.ok) {
-      sidecar.connectLiveStream((ev) => {
-        if (ev.type === 'audio') broadcast('live:audio', ev)
-        else if (ev.type === 'clear') broadcast('live:clear', ev)
-      })
-    }
-    return res
   })
-  ipcMain.handle('kalki:live:stop', async () => {
-    sidecar.disconnectLiveStream()
-    return sidecar.request('POST', '/api/live/stop')
-  })
+  ipcMain.handle('kalki:live:stop', async () => live.stop())
   ipcMain.handle('kalki:live:bargeIn', () => sidecar.request('POST', '/api/live/barge-in'))
   ipcMain.handle('kalki:live:text', (_e, text: unknown) => {
     return sidecar.request('POST', '/api/live/text', { text: String(text ?? '') })

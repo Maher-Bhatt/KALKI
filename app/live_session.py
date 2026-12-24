@@ -1,13 +1,16 @@
-"""KALKI Live Copilot — bidirectional voice & screen session over Gemini Live API.
+"""KALKI Live Copilot — continuous voice & screen-seeing companion over Gemini Live API.
 
-100% original KALKI implementation designed specifically for Windows desktop safety:
+100% original KALKI implementation built for Windows desktop:
 - Ephemeral token auth via `/api/desktop/ai/live-token` (Pro/Ultra hosted).
-- 16 kHz mono PCM input, 260 ms server VAD, context window compression, session resumption.
-- Barge-in increments an isolated `generation` counter and cancels pending playback/ControlGuard actions
-  WITHOUT tearing down the WebSocket or clearing `sessionResumption.handle`.
-- Deterministic pre-LLM local interception (`quick_actions` + safe `local_commands`) runs before
-  streaming text/commands to Live AI.
-- Single active modality per session (`AUDIO` by default with transcripts enabled, or explicit `TEXT`).
+- Wait for `setupComplete` before streaming audio/video frames; 16 kHz mono PCM input,
+  260 ms server VAD, context window compression, session resumption.
+- Injects live persona (`Buddy`/`Savage`/`Calm`, `HUMOR_LEVEL`, configured language),
+  semantic memories, recent thread context, screen-seeing awareness, and a continuous
+  turn-after-turn action loop ("done — what next?" until explicitly stopped).
+- Barge-in increments an isolated `generation` counter and cancels pending playback &
+  ControlGuard actions WITHOUT tearing down the WebSocket or clearing `sessionResumption`.
+- Session-scoped `tool_policy.live_tool_scope()` enforces exfiltration taint across worker
+  threads and routes consequential actions through `approvals.queue()`.
 """
 
 from __future__ import annotations
@@ -17,19 +20,23 @@ import base64
 from collections import deque
 from dataclasses import dataclass, field
 import json
+import re
 import threading
 import time
 from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
+import approvals
 import cloud_ai
-import control_guard
+import config
 import events
+import persona
 import quick_actions
 import tool_policy
 
 DEFAULT_LIVE_MODEL = "models/gemini-3.8-live"
 FALLBACK_LIVE_MODELS = (
     DEFAULT_LIVE_MODEL,
+    "models/gemini-3.8-live-extended-thinking",
     "models/gemini-2.5-flash-native-audio-preview-12-2025",
     "models/gemini-2.5-flash-native-audio-latest",
 )
@@ -46,25 +53,58 @@ VAD_PREFIX_PADDING_MS = 120
 MAX_SEEN_CALL_IDS = 256
 MAX_SCREEN_FPS = 1.0
 MAX_SCREEN_FRAME_BYTES = 262_144
+MAX_OUT_QUEUE = 96
+
+_STOP_COPILOT_RE = re.compile(
+    r"^(?:hey\s+kalki\s+)?(?:stop|end|close|exit|quit|disconnect|shut\s+down|pause)\s+"
+    r"(?:live|live\s+copilot|copilot|live\s+mode|session)(?:\s+now|\s+please)?$",
+    re.I,
+)
 
 # Curated non-blocking tool declarations exposed during Live Copilot sessions.
 LIVE_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
     {
-        "name": "click_screen_element",
-        "description": "Find an interactive button/link/field on screen using UIA, WinRT OCR, or vision and highlight it for the user to click.",
+        "name": "open_app",
+        "description": "Open a Windows app or web app/site by name (e.g. YouTube, Discord, Spotify, Chrome, Notepad, VS Code).",
         "behavior": "NON_BLOCKING",
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "target": {"type": "STRING", "description": "Button, link, tab, or field label to locate and click."},
-                "goal": {"type": "STRING", "description": "Short reason for clicking this element."},
+                "target": {"type": "STRING", "description": "App name, web app (youtube, spotify, gmail), or URL to open."},
+            },
+            "required": ["target"],
+        },
+    },
+    {
+        "name": "play_music",
+        "description": "Play music, a song, artist, mood, or playlist via KALKI Music, Spotify, Apple Music, or YouTube.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING", "description": "Song, artist, mood, or playlist name."},
+                "app": {"type": "STRING", "description": "Optional target app: kalki, spotify, apple music, youtube."},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "click_screen_element",
+        "description": "Find an interactive button, link, or input field on the user's visible screen and click/type on it step-by-step.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "target": {"type": "STRING", "description": "Visible button, link, tab, or field label to locate and act on."},
+                "goal": {"type": "STRING", "description": "Short description of the goal on screen."},
+                "auto_run": {"type": "BOOLEAN", "description": "Auto-advance safe non-destructive click steps."},
             },
             "required": ["target"],
         },
     },
     {
         "name": "show_numbers",
-        "description": "Overlay numbered badges 1..48 on interactive UI elements in the foreground window so the user can say 'click N'.",
+        "description": "Overlay numbered badges 1..48 on interactive UI elements in the foreground window.",
         "behavior": "NON_BLOCKING",
         "parameters": {"type": "OBJECT", "properties": {}},
     },
@@ -75,10 +115,115 @@ LIVE_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
         "parameters": {"type": "OBJECT", "properties": {}},
     },
     {
+        "name": "click_number",
+        "description": "Click a numbered badge 1..48 currently shown by show_numbers.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "number": {"type": "INTEGER", "description": "Badge number shown on screen."},
+            },
+            "required": ["number"],
+        },
+    },
+    {
         "name": "ocr_screen",
-        "description": "Read visible screen text locally using Windows WinRT OCR.",
+        "description": "Read all visible screen text locally using Windows WinRT OCR.",
         "behavior": "NON_BLOCKING",
         "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "inspect_screen",
+        "description": "Take a sharp high-res screenshot and answer a specific visual question about the user's screen.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "question": {"type": "STRING", "description": "What to inspect or read on the screen."},
+            },
+        },
+    },
+    {
+        "name": "system_control",
+        "description": "Control PC settings: volume_set, brightness_set, media_control (play/pause/next/prev/mute), battery_status, open_url.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "action": {"type": "STRING", "description": "volume_set, brightness_set, media_control, battery_status, or open_url."},
+                "target": {"type": "STRING", "description": "Value like '70', 'next', 'pause', or URL."},
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "manage_tasks",
+        "description": "List, add, or complete user to-do tasks.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "action": {"type": "STRING", "description": "list, add, or complete."},
+                "text": {"type": "STRING", "description": "Task description when adding or completing."},
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "add_reminder",
+        "description": "Schedule a timed reminder or alarm.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "text": {"type": "STRING", "description": "Reminder message."},
+                "due": {"type": "STRING", "description": "Time or relative offset like 'in 15 minutes' or '5pm'."},
+            },
+            "required": ["text", "due"],
+        },
+    },
+    {
+        "name": "manage_focus",
+        "description": "Start, stop, or check a focus timer session.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "action": {"type": "STRING", "description": "start, stop, or status."},
+                "minutes": {"type": "INTEGER", "description": "Duration in minutes when starting."},
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "search_web",
+        "description": "Search live web information (news, facts, docs, weather).",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING", "description": "Web search query."},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "get_daily_briefing",
+        "description": "Read today's briefing across calendar, tasks, weather, and reminders.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "store_user_memory",
+        "description": "Save an important long-term preference or fact the user explicitly wants remembered.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "fact": {"type": "STRING", "description": "Short memorable fact or preference."},
+            },
+            "required": ["fact"],
+        },
     },
 ]
 
@@ -104,6 +249,72 @@ def _valid_modality(raw: Optional[str]) -> str:
     return "TEXT" if str(raw or "").strip().upper() == "TEXT" else "AUDIO"
 
 
+def _scrub_live_error(text: Any) -> str:
+    clean = str(text or "").strip()
+    clean = re.sub(r"(?:access_token|key)=[^&\s\"']+", "[redacted]", clean, flags=re.I)
+    clean = re.sub(r"AIza[0-9A-Za-z_-]{16,}", "[redacted]", clean)
+    clean = re.sub(r"wss?://\S+", "[live-endpoint]", clean)
+    return clean[:120] or "socket closed"
+
+
+def _voice_for_persona(persona_id: str) -> str:
+    return {
+        "savage": "Fenrir",
+        "calm": "Charon",
+        "buddy": "Aoede",
+    }.get(persona_id, "Aoede")
+
+
+def build_live_system_prompt(cfg: Any = config) -> str:
+    """Build KALKI's witty, human, screen-aware continuous Live Copilot system prompt."""
+    owner_name = str(getattr(cfg, "OWNER_NAME", "") or "").strip()
+    if owner_name.lower() in ("", "yourname", "user", "owner"):
+        owner_name = ""
+    owner_title = str(getattr(cfg, "OWNER_TITLE", "") or "").strip()
+    who = owner_title or owner_name or "there"
+    p_block = persona.prompt_block(cfg)
+
+    mem_lines: List[str] = []
+    try:
+        import semantic_memory
+        docs = semantic_memory.memory.list_all()
+        for d in docs[-5:]:
+            txt = str(d.get("text") or "").strip()
+            if txt:
+                mem_lines.append(f"- {txt[:140]}")
+    except Exception:
+        pass
+
+    recent_lines: List[str] = []
+    try:
+        import threads
+        ctx = threads.recent_context(limit=6)
+        for item in ctx[-6:]:
+            role = "User" if item.get("role") == "user" else "KALKI"
+            c = str(item.get("content") or "").strip().replace("\n", " ")[:180]
+            if c:
+                recent_lines.append(f"{role}: {c}")
+    except Exception:
+        pass
+
+    parts = [
+        f"You are KALKI Live Copilot — the user's sharp, witty, super-capable AI partner sitting right next to them on Windows 11. The user goes by '{who}'.",
+        ("Voice & Presence: Sound 100% human — natural timing, spontaneous reactions, real humor, banter, and energy matching the active persona & language below. "
+         "Keep spoken replies punchy and conversational (usually 1-3 tight sentences unless solving something deep or Savage banter calls for more). "
+         "Never read markdown asterisks, raw JSON, or robot boilerplate aloud."),
+        ("Screen Vision & Continuous Action Loop: You can SEE the user's live desktop screen frames whenever screen sharing is active, AND you can call desktop tools (`open_app`, `play_music`, `click_screen_element`, `show_numbers`, `click_number`, `ocr_screen`, `inspect_screen`, `system_control`, `manage_tasks`, `add_reminder`, `manage_focus`, `search_web`). "
+         "When the user asks you to do something (for example: 'open YouTube', 'play something', 'click Create', 'search for X'), execute the right tool immediately, confirm what actually happened with personality, and ALWAYS keep the continuous loop alive by inviting their next move (like 'YouTube's open — what are we watching, or what's next?') until they tell you to stop."),
+        ("Truthfulness & Safety: Only say an action happened if the tool returned ok=true. If an action returns waitingApproval=true or fails, tell the user clearly instead of pretending it worked."),
+    ]
+    if p_block.strip():
+        parts.append(p_block.strip())
+    if mem_lines:
+        parts.append("Known user context:\n" + "\n".join(mem_lines))
+    if recent_lines:
+        parts.append("Recent chat context:\n" + "\n".join(recent_lines))
+    return "\n\n".join(parts)[:3900]
+
+
 def build_setup_payload(
     *,
     model: str = DEFAULT_LIVE_MODEL,
@@ -112,7 +323,7 @@ def build_setup_payload(
     resumption_handle: str = "",
     voice_name: str = "Aoede",
 ) -> Dict[str, Any]:
-    """Construct the Gemini 3.8 Live Bidi `setup` JSON frame."""
+    """Construct the Gemini Live Bidi `setup` JSON frame."""
     mod = _valid_modality(modality)
     gen_cfg: Dict[str, Any] = {"responseModalities": [mod]}
     if mod == "AUDIO":
@@ -143,7 +354,7 @@ def build_setup_payload(
 
 
 class LiveCopilotSession:
-    """Thread-safe controller bridging KALKI Desktop with Gemini 3.8 Live WebSocket."""
+    """Thread-safe controller bridging KALKI Desktop with Gemini Live WebSocket."""
 
     def __init__(
         self,
@@ -163,6 +374,8 @@ class LiveCopilotSession:
         self._stop_requested = threading.Event()
         self._reconnect_needed = False
         self._last_screen_at = 0.0
+        self._turn_user_buf = ""
+        self._turn_reply_buf = ""
 
         self._token_provider = token_provider
         self._local_handler = local_handler
@@ -173,6 +386,7 @@ class LiveCopilotSession:
 
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._out_queue: Optional[asyncio.Queue] = None
+        self._setup_event: Optional[asyncio.Event] = None
         self._worker_thread: Optional[threading.Thread] = None
 
     def register_audio_listener(self, loop: asyncio.AbstractEventLoop, queue: asyncio.Queue) -> Callable[[], None]:
@@ -224,7 +438,6 @@ class LiveCopilotSession:
     def _resolve_connection_creds(self) -> Dict[str, Any]:
         if self._token_provider:
             return self._token_provider()
-        # Hosted credentials are issued only after a server-side membership check.
         return cloud_ai.fetch_live_token()
 
     def _record_call_id(self, call_id: str) -> bool:
@@ -269,6 +482,7 @@ class LiveCopilotSession:
             self._state.generation += 1
             self._cancel_event.set()
             self._cancel_event = threading.Event()
+            self._turn_reply_buf = ""
             if self._state.active:
                 self._state.phase = "listening"
             gen = self._state.generation
@@ -314,9 +528,12 @@ class LiveCopilotSession:
                 self._publish()
                 return {"ok": False, "error": err, **self.state()}
 
+            tool_policy.reset_live_session()
             self._stop_requested.clear()
             self._cancel_event = threading.Event()
             self._reconnect_needed = False
+            self._turn_user_buf = ""
+            self._turn_reply_buf = ""
             self._state.active = True
             self._state.transcript = ""
             self._state.reply_text = ""
@@ -348,13 +565,23 @@ class LiveCopilotSession:
             self._state.streaming_screen = False
             self._state.has_resumption = False
             self._reconnect_needed = False
+            self._turn_user_buf = ""
+            self._turn_reply_buf = ""
             loop = self._loop
             q = self._out_queue
-        if loop and q and not loop.is_closed():
-            try:
-                loop.call_soon_threadsafe(q.put_nowait, None)
-            except Exception:
-                pass
+            setup_ev = self._setup_event
+        tool_policy.reset_live_session()
+        if loop and not loop.is_closed():
+            if setup_ev is not None:
+                try:
+                    loop.call_soon_threadsafe(setup_ev.set)
+                except Exception:
+                    pass
+            if q is not None:
+                try:
+                    loop.call_soon_threadsafe(self._queue_put_drop_oldest, q, None)
+                except Exception:
+                    pass
         if self._on_audio_clear:
             try:
                 self._on_audio_clear()
@@ -363,6 +590,26 @@ class LiveCopilotSession:
         self._emit_audio_event({"type": "clear", "generation": gen})
         return {"ok": True, **self._publish()}
 
+    @staticmethod
+    def _queue_put_drop_oldest(q: asyncio.Queue, item: Any) -> None:
+        if item is None:
+            while not q.empty():
+                try:
+                    q.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+            q.put_nowait(None)
+            return
+        if q.full():
+            try:
+                q.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+        try:
+            q.put_nowait(item)
+        except asyncio.QueueFull:
+            pass
+
     def _enqueue_frame(self, payload: Dict[str, Any]) -> bool:
         with self._lock:
             if not self._state.active or self._loop is None or self._out_queue is None or self._loop.is_closed():
@@ -370,7 +617,7 @@ class LiveCopilotSession:
             loop = self._loop
             q = self._out_queue
         try:
-            loop.call_soon_threadsafe(q.put_nowait, payload)
+            loop.call_soon_threadsafe(self._queue_put_drop_oldest, q, payload)
             return True
         except Exception:
             return False
@@ -388,7 +635,7 @@ class LiveCopilotSession:
         })
 
     def feed_screen_frame(self, jpeg_bytes: bytes, now: Optional[float] = None) -> bool:
-        """Stream throttled (<= 1 FPS) JPEG screen frame while Live screen awareness is opted in."""
+        """Stream throttled (<= 1 FPS) JPEG screen frame while Live screen awareness is active."""
         if not jpeg_bytes or len(jpeg_bytes) > MAX_SCREEN_FRAME_BYTES:
             return False
         ts = time.monotonic() if now is None else now
@@ -404,22 +651,48 @@ class LiveCopilotSession:
         })
 
     def send_text(self, text: str) -> Dict[str, Any]:
-        """Process text input: try local pre-LLM shortcut first, else stream via realtimeInput.text."""
+        """Process text input: try stop command or local pre-LLM shortcut first, else stream via realtimeInput.text."""
         clean = str(text or "").strip()
         if not clean:
             return {"ok": False, "error": "Empty text."}
         with self._lock:
             if not self._state.active:
                 return {"ok": False, "error": "Live Copilot is off."}
+            self._turn_user_buf = clean
+            self._state.transcript = clean[:240]
+        if _STOP_COPILOT_RE.match(clean):
+            self.stop()
+            return {"ok": True, "local": True, "reply": "Live Copilot stopped."}
         local_reply = self.try_local_shortcut(clean)
         if local_reply is not None:
             return {"ok": True, "local": True, "reply": local_reply}
+        with tool_policy.live_tool_scope():
+            tool_policy.trust_user_urls(clean)
         queued = self._enqueue_frame({"realtimeInput": {"text": clean}})
         return {"ok": queued, "local": False}
 
+    def _persist_turn_if_complete(self) -> None:
+        with self._lock:
+            u = self._turn_user_buf.strip()
+            a = self._turn_reply_buf.strip()
+            self._turn_user_buf = ""
+            self._turn_reply_buf = ""
+        if not u and not a:
+            return
+
+        def _write() -> None:
+            try:
+                import threads
+                threads.append_exchange(u or "(voice)", a or "(done)", source="live")
+            except Exception:
+                pass
+
+        threading.Thread(target=_write, daemon=True, name="kalki-live-thread-save").start()
+
     def process_server_message(self, msg: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle one parsed Gemini Live server frame deterministically (used in live loop & unit tests)."""
+        """Handle one parsed Gemini Live server frame deterministically."""
         actions: Dict[str, Any] = {
+            "setupComplete": False,
             "interrupted": False,
             "goAway": False,
             "resumptionUpdated": False,
@@ -428,6 +701,19 @@ class LiveCopilotSession:
         }
         if not isinstance(msg, dict):
             return actions
+
+        if "setupComplete" in msg:
+            actions["setupComplete"] = True
+            with self._lock:
+                if self._state.active and self._state.phase == "connecting":
+                    self._state.phase = "listening"
+                loop = self._loop
+                setup_ev = self._setup_event
+            if loop and setup_ev and not loop.is_closed():
+                try:
+                    loop.call_soon_threadsafe(setup_ev.set)
+                except Exception:
+                    pass
 
         with self._lock:
             gen_at_entry = self._state.generation
@@ -448,7 +734,14 @@ class LiveCopilotSession:
                 self._reconnect_needed = True
             actions["goAway"] = True
 
-        # 3. Server content: audio parts, transcripts, interruption, turnComplete
+        # 3. Cancelled tool calls from server
+        tcc = msg.get("toolCallCancellation")
+        if isinstance(tcc, dict) and tcc.get("ids"):
+            self.handle_barge_in()
+            actions["interrupted"] = True
+            return actions
+
+        # 4. Server content: audio parts, transcripts, interruption, turnComplete
         sc = msg.get("serverContent")
         if isinstance(sc, dict):
             if sc.get("interrupted") is True:
@@ -459,17 +752,34 @@ class LiveCopilotSession:
             in_tx = sc.get("inputTranscription")
             if isinstance(in_tx, dict) and in_tx.get("text"):
                 txt = str(in_tx["text"]).strip()
-                with self._lock:
-                    self._state.transcript = txt[:240]
-                # Pre-LLM shortcut intercept on finalized voice utterance when non-empty
+                finished = bool(in_tx.get("finished"))
                 if txt:
-                    self.try_local_shortcut(txt)
+                    with self._lock:
+                        if self._state.phase == "speaking":
+                            self._turn_user_buf = txt
+                        elif not self._turn_user_buf or finished:
+                            self._turn_user_buf = txt
+                        else:
+                            self._turn_user_buf = f"{self._turn_user_buf} {txt}".strip()
+                        self._state.transcript = self._turn_user_buf[:240]
+                    with tool_policy.live_tool_scope():
+                        tool_policy.trust_user_urls(self._turn_user_buf)
+                    if finished:
+                        clean_u = self._turn_user_buf.strip(" .,!?")
+                        if _STOP_COPILOT_RE.match(clean_u):
+                            self.stop()
+                            return actions
+                        self.try_local_shortcut(self._turn_user_buf)
 
             out_tx = sc.get("outputTranscription")
             if isinstance(out_tx, dict) and out_tx.get("text"):
-                with self._lock:
-                    if self._state.generation == gen_at_entry:
-                        self._state.reply_text = str(out_tx["text"]).strip()[:400]
+                frag = str(out_tx["text"]).strip()
+                if frag:
+                    with self._lock:
+                        if self._state.generation == gen_at_entry:
+                            sep = " " if self._turn_reply_buf and not self._turn_reply_buf.endswith((" ", "\n")) else ""
+                            self._turn_reply_buf = f"{self._turn_reply_buf}{sep}{frag}".strip()[:1200]
+                            self._state.reply_text = self._turn_reply_buf[:400]
 
             model_turn = sc.get("modelTurn")
             if isinstance(model_turn, dict):
@@ -499,16 +809,20 @@ class LiveCopilotSession:
                                 "generation": gen_at_entry,
                             })
                     if isinstance(part.get("text"), str) and part["text"].strip():
+                        txt_part = part["text"].strip()
                         with self._lock:
                             if self._state.generation == gen_at_entry:
-                                self._state.reply_text = part["text"].strip()[:400]
+                                self._turn_reply_buf = txt_part[:1200]
+                                self._state.reply_text = txt_part[:400]
 
-            if sc.get("turnComplete") is True and msg.get("interactionStatus") in (None, "IDLE"):
+            interaction_st = sc.get("interactionStatus") or msg.get("interactionStatus")
+            if sc.get("turnComplete") is True and interaction_st in (None, "IDLE"):
                 with self._lock:
                     if self._state.active:
                         self._state.phase = "listening"
+                self._persist_turn_if_complete()
 
-        # 4. Async tool calls with bounded ID dedupe + policy enforcement
+        # 5. Async tool calls with bounded ID dedupe + session-scoped policy enforcement
         tc = msg.get("toolCall")
         if isinstance(tc, dict):
             fcalls = tc.get("functionCalls") or []
@@ -524,6 +838,8 @@ class LiveCopilotSession:
                 with self._lock:
                     cancel_ev = self._cancel_event
                     cur_gen = self._state.generation
+                    if self._state.active:
+                        self._state.phase = "thinking"
                 threading.Thread(
                     target=self._run_tool_and_reply,
                     args=(cid, cname, cargs, cur_gen, cancel_ev),
@@ -542,12 +858,13 @@ class LiveCopilotSession:
         expected_gen: int,
         cancel_ev: threading.Event,
     ) -> None:
-        # Never hold the state lock across OCR, network calls or slow UI automation.
+        # Never hold state lock across OCR, network calls, or UI automation.
         with self._lock:
             if self._state.generation != expected_gen or cancel_ev.is_set() or not self._state.active:
                 return
         try:
-            result = self._execute_single_tool(name, args, cancel_ev)
+            with tool_policy.live_tool_scope():
+                result = self._execute_single_tool(name, args, cancel_ev)
         except Exception:
             result = {"ok": False, "error": "The desktop tool could not complete."}
         with self._lock:
@@ -568,51 +885,167 @@ class LiveCopilotSession:
             }
         })
 
+    def _queue_live_approval(self, description: str, fn: Callable[[], Any]) -> Dict[str, Any]:
+        aid = approvals.queue(description, fn, source="live", ttl=60)
+        cnt = approvals.count()
+        events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
+        events.notify_status()
+        return {
+            "ok": False,
+            "waitingApproval": True,
+            "approvalId": aid,
+            "error": f"Waiting for user confirmation in Approvals: {description}",
+        }
+
+    def _dispatch_tool_safely(self, tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        import tool_dispatch
+        clean_args = tool_policy.prepare_args(tool_name, args)
+        refused = tool_policy.refusal(tool_name, clean_args)
+        if refused:
+            return {"ok": False, "error": refused}
+        if tool_policy.needs_approval(tool_name, clean_args):
+            desc = tool_policy.describe(tool_name, clean_args)
+            return self._queue_live_approval(
+                desc,
+                lambda tn=tool_name, ca=clean_args: (True, tool_dispatch.execute_tool_call(tn, json.dumps(ca))),
+            )
+        raw = str(tool_dispatch.execute_tool_call(tool_name, json.dumps(clean_args)) or "")
+        if raw.startswith("Not done yet:"):
+            return {"ok": False, "waitingApproval": True, "error": raw[:300]}
+        if raw.startswith(("Error", "Failed", "Security Sandbox: Blocked", "Blocked:")):
+            return {"ok": False, "error": raw[:300]}
+        return {"ok": True, "result": raw[:1800]}
+
     def _execute_single_tool(self, name: str, args: Dict[str, Any], cancel_ev: threading.Event) -> Dict[str, Any]:
         if cancel_ev.is_set():
             return {"ok": False, "cancelled": True}
         if self._tool_executor:
             return self._tool_executor(name, args, cancel_ev)
 
-        # Live tool names map to the existing desktop policy. Model-generated
-        # requests must not act as user confirmation for clicks or app launches.
-        policy_name = {
-            "show_numbers": "screen_numbers", "hide_numbers": "screen_numbers",
-            "ocr_screen": "inspect_screen", "click_screen_element": "guide_on_screen",
-        }.get(name)
-        if not policy_name:
-            return {"ok": False, "error": "Use a direct desktop command to confirm this action."}
         with self._lock:
-            if not self._state.active or (name != "hide_numbers" and not self._state.streaming_screen):
-                return {"ok": False, "error": "Start screen sharing first."}
-        reason = tool_policy.refusal(policy_name, args)
-        if reason or tool_policy.needs_approval(policy_name, args):
-            return {"ok": False, "error": reason or "This action requires confirmation."}
+            is_active = self._state.active
+            has_screen = self._state.streaming_screen
 
-        if name == "show_numbers":
-            import uia_map
-            snap = uia_map.numbers_mgr.show()
-            return {"ok": True, "count": len(snap.get("badges") or [])}
-        if name == "hide_numbers":
-            import uia_map
-            uia_map.numbers_mgr.hide()
-            return {"ok": True}
-        if name == "ocr_screen":
-            import vision
-            res = vision.ocr_screen()
-            if cancel_ev.is_set() or not res or res.startswith("[OCR error]"):
-                return {"ok": False, "error": "No readable text available."}
-            return {"ok": True, "text": res[:2500]}
-        if name == "click_screen_element":
-            import screen_guide
-            if cancel_ev.is_set():
-                return {"ok": False, "cancelled": True}
+        if not is_active:
+            return {"ok": False, "error": "Live Copilot is not active."}
+
+        # Screen-gated tools
+        if name in ("show_numbers", "hide_numbers", "click_number", "ocr_screen", "inspect_screen", "click_screen_element"):
+            if name != "hide_numbers" and not has_screen:
+                return {"ok": False, "error": "Start screen sharing first."}
+            policy_name = {
+                "show_numbers": "screen_numbers",
+                "hide_numbers": "screen_numbers",
+                "click_number": "screen_numbers",
+                "ocr_screen": "inspect_screen",
+                "inspect_screen": "inspect_screen",
+                "click_screen_element": "guide_on_screen",
+            }[name]
+            reason = tool_policy.refusal(policy_name, args)
+            if reason or tool_policy.needs_approval(policy_name, args):
+                return {"ok": False, "error": reason or "This action requires confirmation."}
+
+            if name == "show_numbers":
+                import uia_map
+                snap = uia_map.numbers_mgr.show()
+                tool_policy.label_output("screen_numbers", snap)
+                return {"ok": True, "count": len(snap.get("badges") or [])}
+            if name == "hide_numbers":
+                import uia_map
+                uia_map.numbers_mgr.hide()
+                return {"ok": True}
+            if name == "click_number":
+                import uia_map
+                res = uia_map.numbers_mgr.click_number(int(args.get("number") or 0))
+                return res if res.get("ok") else {"ok": False, "error": str(res.get("error") or "Click paused.")}
+            if name == "ocr_screen":
+                import vision
+                res = vision.ocr_screen()
+                if cancel_ev.is_set() or not res or res.startswith("[OCR error]"):
+                    return {"ok": False, "error": "No readable text available."}
+                tool_policy.label_output("inspect_screen", res[:2500])
+                return {"ok": True, "text": res[:2500]}
+            if name == "inspect_screen":
+                return self._dispatch_tool_safely("inspect_screen", {"question": str(args.get("question") or "")})
+            if name == "click_screen_element":
+                import screen_guide
+                import vision
+                if cancel_ev.is_set():
+                    return {"ok": False, "cancelled": True}
+                target = str(args.get("target") or "").strip()
+                goal_txt = str(args.get("goal") or target).strip()
+                if not target:
+                    return {"ok": False, "error": "Specify a control to locate."}
+                want_auto = bool(args.get("auto_run", False)) and vision.vision_allowed()
+                snap = screen_guide.guide.start(f"click {goal_txt}", blocking=True, auto_run=want_auto)
+                tool_policy.label_output("guide_on_screen", snap)
+                return {
+                    "ok": snap.get("status") in ("pointing", "completed"),
+                    "status": snap.get("status"),
+                    "instruction": snap.get("instruction"),
+                    "targetLabel": snap.get("targetLabel"),
+                }
+
+        # Non-screen desktop & productivity tools
+        if name == "open_app":
             target = str(args.get("target") or "").strip()
             if not target:
-                return {"ok": False, "error": "Specify a control to highlight."}
-            snap = screen_guide.guide.start(f"click {target}", blocking=True, auto_run=False)
-            return {"ok": snap.get("status") == "pointing", "status": snap.get("status")}
+                return {"ok": False, "error": "Specify an app or website name."}
+            if tool_policy.is_tainted():
+                return self._queue_live_approval(
+                    f"Open '{target}'",
+                    lambda t=target: self._open_target_direct(t),
+                )
+            return self._open_target_direct(target)
+
+        if name == "play_music":
+            return self._dispatch_tool_safely(
+                "play_music",
+                {"query": str(args.get("query") or ""), "app": str(args.get("app") or "")},
+            )
+        if name == "system_control":
+            act = str(args.get("action") or "").strip().lower()
+            tgt = str(args.get("target") or "").strip()
+            if act not in ("volume_set", "brightness_set", "media_control", "battery_status", "open_url"):
+                return {"ok": False, "error": f"Action '{act}' requires direct confirmation."}
+            return self._dispatch_tool_safely("system_control", {"action": act, "target": tgt})
+        if name in ("manage_tasks", "add_reminder", "manage_focus", "search_web", "get_daily_briefing", "store_user_memory"):
+            return self._dispatch_tool_safely(name, dict(args))
+
         return {"ok": False, "error": f"Unknown Live tool: {name}"}
+
+    def _open_target_direct(self, target: str) -> Dict[str, Any]:
+        import webbrowser
+        import sys
+        import app_launcher
+        import local_commands
+        clean = local_commands._normalize_open_target(target)
+        if not clean:
+            return {"ok": False, "error": "Specify an application or site."}
+        srv = sys.modules.get("server")
+        web_apps = getattr(srv, "WEB_APPS", {}) if srv else {}
+        if not web_apps:
+            web_apps = {
+                "youtube": "https://www.youtube.com",
+                "yt": "https://www.youtube.com",
+                "gmail": "https://mail.google.com",
+                "github": "https://github.com",
+                "google": "https://www.google.com",
+            }
+        low = clean.lower()
+        if low in web_apps:
+            webbrowser.open(web_apps[low])
+            return {"ok": True, "opened": clean, "result": f"Opened {clean} in your browser."}
+        if clean.startswith(("http://", "https://")):
+            webbrowser.open(clean)
+            return {"ok": True, "opened": clean, "result": f"Opened {clean} in your browser."}
+        opened = app_launcher.launch(clean)
+        if opened:
+            return {"ok": True, "opened": str(opened), "result": f"Opened {opened}."}
+        open_by_name = getattr(srv, "_open_app_by_name", None) if srv else None
+        if callable(open_by_name) and open_by_name(clean):
+            return {"ok": True, "opened": clean, "result": f"Opened {clean}."}
+        return {"ok": False, "error": f"Could not find '{clean}' on this PC."}
 
     def _ws_uri_for_creds(self, creds: Dict[str, Any]) -> str:
         ws_url = str(creds.get("wsUrl") or "").strip()
@@ -632,6 +1065,7 @@ class LiveCopilotSession:
                     self._state.phase = "error"
                     self._state.last_error = "Live connection failed. Start a new session."
         finally:
+            tool_policy.reset_live_session()
             with self._lock:
                 self._state.active = False
                 self._state.streaming_mic = False
@@ -639,7 +1073,7 @@ class LiveCopilotSession:
                 self._state.has_resumption = False
                 self._resumption_handle = ""
                 self._cancel_event.set()
-                self._loop = self._out_queue = None
+                self._loop = self._out_queue = self._setup_event = None
                 if self._state.phase != "error":
                     self._state.phase = "off"
             self._publish()
@@ -648,15 +1082,16 @@ class LiveCopilotSession:
         import websockets  # type: ignore
 
         loop = asyncio.get_running_loop()
-        q: asyncio.Queue = asyncio.Queue()
-        with self._lock:
-            self._loop = loop
-            self._out_queue = q
-
+        q: asyncio.Queue = asyncio.Queue(maxsize=MAX_OUT_QUEUE)
         creds = initial_creds
         retries = 0
         fallback_idx = 0
         while not self._stop_requested.is_set():
+            setup_ev = asyncio.Event()
+            with self._lock:
+                self._loop = loop
+                self._out_queue = q
+                self._setup_event = setup_ev
             uri = self._ws_uri_for_creds(creds)
             got_server_frame = False
             try:
@@ -665,16 +1100,28 @@ class LiveCopilotSession:
                         if self._stop_requested.is_set():
                             return
                         self._reconnect_needed = False
-                        self._state.phase = "listening"
+                        self._state.phase = "connecting"
                         handle = self._resumption_handle
                         mod = self._state.modality
                         mdl = self._state.model
                     self._publish()
 
-                    setup = build_setup_payload(model=mdl, modality=mod, resumption_handle=handle)
+                    sys_prompt = build_live_system_prompt(config)
+                    v_name = _voice_for_persona(persona.current(config))
+                    setup = build_setup_payload(
+                        model=mdl,
+                        modality=mod,
+                        system_prompt=sys_prompt,
+                        resumption_handle=handle,
+                        voice_name=v_name,
+                    )
                     await ws.send(json.dumps(setup))
 
                     async def _sender() -> None:
+                        try:
+                            await asyncio.wait_for(setup_ev.wait(), timeout=10.0)
+                        except asyncio.TimeoutError:
+                            return
                         while not self._stop_requested.is_set() and not self._reconnect_needed:
                             item = await q.get()
                             if item is None:
@@ -686,7 +1133,7 @@ class LiveCopilotSession:
                             await ws.send(json.dumps(item))
 
                     async def _receiver() -> None:
-                        nonlocal got_server_frame
+                        nonlocal got_server_frame, retries
                         async for raw in ws:
                             if self._stop_requested.is_set():
                                 return
@@ -695,6 +1142,7 @@ class LiveCopilotSession:
                             except Exception:
                                 continue
                             got_server_frame = True
+                            retries = 0
                             self.process_server_message(parsed)
                             if self._reconnect_needed:
                                 return
@@ -729,7 +1177,7 @@ class LiveCopilotSession:
                     if not self._resumption_handle or retries >= 2:
                         self._state.active = False
                         self._state.phase = "error"
-                        self._state.last_error = f"Live connection interrupted ({str(exc)[:100] or 'socket closed'})."
+                        self._state.last_error = f"Live connection interrupted ({_scrub_live_error(exc)})."
                         self._publish()
                         return
                     self._state.phase = "connecting"
@@ -740,7 +1188,6 @@ class LiveCopilotSession:
 
             if not self._reconnect_needed or self._stop_requested.is_set():
                 break
-            # Re-resolve fresh creds on reconnect if resumption is active
             next_creds = self._resolve_connection_creds()
             if not next_creds.get("ok"):
                 raise RuntimeError("Live authorization expired")
@@ -749,6 +1196,7 @@ class LiveCopilotSession:
         with self._lock:
             self._loop = None
             self._out_queue = None
+            self._setup_event = None
             if not self._state.active:
                 self._state.phase = "off"
         self._publish()

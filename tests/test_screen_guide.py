@@ -75,6 +75,30 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
                 capture.assert_not_called()
                 key.assert_not_called()
 
+    def test_ocr_fallback_uses_the_single_frame_sent_for_vision(self):
+        frame = object()
+        with (
+            mock.patch.object(vision, "vision_allowed", return_value=True),
+            mock.patch.object(vision.config, "ALLOW_SCREEN_AWARENESS", True, create=True),
+            mock.patch.object(vision, "take_screenshot", return_value=frame) as capture,
+            mock.patch.object(vision, "_encode_capture", return_value="encoded") as encode,
+            mock.patch.object(vision, "ask_vision", return_value=None),
+            mock.patch.object(vision, "ocr_screen", return_value="sample") as ocr,
+        ):
+            self.assertEqual(vision.analyze_screen("Read it")["ocr"], "sample")
+            capture.assert_called_once_with()
+            encode.assert_called_once_with(frame)
+            ocr.assert_called_once_with(img=frame)
+
+    def test_disabled_screen_awareness_stops_before_capture(self):
+        with (
+            mock.patch.object(vision, "vision_allowed", return_value=True),
+            mock.patch.object(vision.config, "ALLOW_SCREEN_AWARENESS", False, create=True),
+            mock.patch.object(vision, "take_screenshot") as capture,
+        ):
+            self.assertEqual(vision.analyze_screen()["mode"], "error")
+            capture.assert_not_called()
+
     def test_paid_image_keeps_original_format(self):
         for plan in ("pro", "ultra"):
             with mock.patch.object(vision.config, "ACCOUNT_PLAN", plan, create=True), \
@@ -192,7 +216,10 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
     def test_type_step_runs_automatically_only_when_explicit_in_goal(self):
         mgr = screen_guide.ScreenGuideManager()
         allow = screen_guide.control_guard.GuardOutcome(ok=True, code="allowed")
+        # This test drives both auto clicks synchronously. A delayed worker from the
+        # first guide would otherwise type into the second guide's mock.
         with mock.patch.object(screen_guide.events, "publish"), \
+                mock.patch.object(screen_guide.threading, "Thread"), \
                 mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ, \
                 mock.patch.object(mgr._guard, "execute_click", return_value=allow), \
                 mock.patch.object(screen_guide.time, "sleep"):
