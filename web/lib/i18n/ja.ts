@@ -171,6 +171,8 @@ export const JA_CONTENT: LocalizedPageContent = {
     outsideIndiaLabel: "インド国外 / 月",
     inIndiaLabel: "インド国内 / 月",
     comparePlans: "プランを比較する",
+    freeCta: "はじめる",
+    proCta: "Pro にアップグレード",
     planLines: {
       free: ["1日30 AIメッセージ · 15音声ターン", "クラウド英語音声、Bolt、Campfire Night、15パレット"],
       pro: ["1日250 AIメッセージ · 100音声ターン", "ペット3体、5シーン、画面 Vision"],

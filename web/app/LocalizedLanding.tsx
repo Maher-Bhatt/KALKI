@@ -6,16 +6,16 @@ import { marketPath, sitePath } from "@/lib/studioRoutes";
 import { featured } from "./FeaturedScenes";
 import { install } from "@/lib/i18n/install";
 import { faqJsonLd } from "@/lib/seo";
-import { PETS, SITE } from "@/lib/site";
+import { SITE } from "@/lib/site";
 import { LiveShaderArt } from "@/components/marketplace/LiveShaderScenes";
 import { FunnelView, TrackedLink } from "./FunnelBeacon";
 import { GeoHomePricingGrid, HomePricingGrid, type HomePricingCopy } from "./HomePricingCards";
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
-import { Icon, PetImg } from "./SiteArt";
+import { Icon } from "./SiteArt";
 import { Camp, Crossing, RelicArt } from "./PixelJourney";
 import { PixelVista, PixelSigil } from "./PixelVista";
-import { Faq } from "./SiteUI";
+import { Arrow, Faq } from "./SiteUI";
 import { PixelSky, FilmButton } from "./PixelSky";
 import { PixelType } from "./PixelType";
 import { ComparisonSection, MakerStorySection, ProofStrip, ProofStripMarkup, TestimonialsSection, VoiceAndSystemBand } from "./TrustSections";
@@ -73,8 +73,6 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           </div>
           <div className="px-byline">
             <Link href={sitePath(locale,"/download")}>Windows 10 / 11 · x64</Link>
-            <Link href={sitePath(locale,"/pricing")}>{nav.pricing}</Link>
-            <Link href={sitePath(locale,"/features")}>{nav.features}</Link>
             <Link href="/changelog">v{SITE.version} ↗</Link>
           </div>
           <Suspense fallback={<ProofStripMarkup locale={locale} stars={null} />}>
@@ -121,11 +119,10 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
             <span>{name} <span>↗</span></span>
           </Link>)}
         </div>
-        <div className="dk-actions"><Link className="dk-primary" href={market}>{t.choose} →</Link>
-          <Link className="dk-try px-friends" href={market + "?kind=pet"}>
-            <span aria-hidden>{PETS.map(pet=><PetImg key={pet.id} id={pet.id} size={96}/>)}</span>{t.pets} →
-          </Link>
-          <Link className="dk-try" href="/themes">{t.palette}</Link>
+        <div className="dk-actions">
+          <Link className="dk-primary" href={market}>{t.choose} →</Link>
+          <Link className="dk-try dk-gallery-link group" href={market + "?kind=pet"}>{t.pets}<Arrow /></Link>
+          <Link className="dk-try dk-gallery-link group" href="/themes">{t.palette}<Arrow /></Link>
         </div>
       </section>
       <VoiceAndSystemBand locale={locale} />
@@ -135,8 +132,8 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
       <section className="dk-rail" id="pricing">
         <div className="dk-width">
           <div className="dk-row"><h2>{nav.pricing}</h2><Link className="dk-try" href={sitePath(locale,"/pricing")}>{c?.pricingCardCopy.comparePlans || "Compare all plans"} →</Link></div>
-          <Suspense fallback={<HomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy} currency={locale === "hi" ? "INR" : "USD"}/>}>
-            <GeoHomePricingGrid href={sitePath(locale,"/pricing")} copy={pricingCopy}/>
+          <Suspense fallback={<HomePricingGrid href={sitePath(locale,"/pricing")} freeHref={sitePath(locale,"/download")} copy={pricingCopy} currency={locale === "hi" ? "INR" : "USD"}/>}>
+            <GeoHomePricingGrid href={sitePath(locale,"/pricing")} freeHref={sitePath(locale,"/download")} copy={pricingCopy}/>
           </Suspense>
           <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link><Camp/></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
         </div>
@@ -148,7 +145,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <p>{install[locale].trust}</p>
           <div className="dk-actions">
             <TrackedLink href={sitePath(locale,"/download")} className="dk-primary" event="download_click"><Icon name="download"/>{nav.download}</TrackedLink>
-            <Link className="dk-try" href="/support">{nav.support} ↗</Link>
+            <Link className="outline-link" href="/support">{nav.support} ↗</Link>
           </div>
         </div>
       </section>

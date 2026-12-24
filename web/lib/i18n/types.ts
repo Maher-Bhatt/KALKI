@@ -166,6 +166,8 @@ export interface LocalizedPageContent {
     outsideIndiaLabel: string;
     inIndiaLabel: string;
     comparePlans: string;
+    freeCta: string;
+    proCta: string;
     planLines: Record<SitePlan, readonly string[]>;
   };
 

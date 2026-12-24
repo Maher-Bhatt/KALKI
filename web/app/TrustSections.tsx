@@ -28,7 +28,7 @@ export function ProofStripMarkup({
 
   return (
     <div
-      className="kl-rise mt-3.5 flex flex-wrap items-center gap-2 text-[12px] text-neutral-300"
+      className="kl-rise mt-3 flex flex-wrap items-center gap-2.5 text-[12px] text-neutral-300"
       style={stagger(4)}
       aria-label="Verified links and release proof"
     >
@@ -66,10 +66,6 @@ export function ProofStripMarkup({
           </>
         )}
       </a>
-
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.03] px-3 py-1 text-neutral-300">
-        {t.usersFallback}
-      </span>
     </div>
   );
 }
@@ -147,9 +143,9 @@ export function VoiceAndSystemBand({ locale = "en" }: { locale?: ChromeLocale })
     { href: "/windows-notch", label: g.links.windowsNotch },
     { href: "/desktop-pets", label: g.links.desktopPets },
     { href: "/themes", label: g.links.themes },
-    { href: sitePath(locale, "/pricing"), label: g.links.pricing },
-    { href: sitePath(locale, "/download"), label: g.links.download },
-    { href: "/about", label: g.links.about },
+    { href: sitePath(locale, "/pricing"), label: g.links.pricing, isDownload: false },
+    { href: sitePath(locale, "/download"), label: g.links.download, isDownload: true },
+    { href: "/about", label: g.links.about, isDownload: false },
   ];
 
   return (
@@ -189,7 +185,11 @@ export function VoiceAndSystemBand({ locale = "en" }: { locale?: ChromeLocale })
                 <Link
                   key={lnk.href}
                   href={lnk.href}
-                  className="rounded-full border border-white/15 bg-white/[0.03] px-3 py-1 text-[12.5px] text-neutral-200 transition-colors hover:border-sun/45 hover:text-white"
+                  className={
+                    lnk.isDownload
+                      ? "rounded-full border border-[#D97736] bg-[#D97736] px-3.5 py-1 text-[12.5px] font-semibold text-[#1b1010] transition-colors hover:border-[#e68646] hover:bg-[#e68646]"
+                      : "rounded-full border border-white/15 bg-white/[0.03] px-3 py-1 text-[12.5px] text-neutral-200 transition-colors hover:border-sun/45 hover:text-white"
+                  }
                 >
                   {lnk.label}
                 </Link>
@@ -228,12 +228,10 @@ export function MakerStorySection({
       intro={t.intro}
     >
       <div data-reveal className="kl-card kl-spot relative overflow-hidden rounded-3xl p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center rounded-full border border-sun/35 bg-sun/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-sun-soft">
-              {t.badge}
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-white/[0.08] pb-5">
+          <span className="inline-flex items-center rounded-full border border-sun/35 bg-sun/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-sun-soft">
+            {t.badge}
+          </span>
           <TextLink href="/about">{t.cta}</TextLink>
         </div>
 

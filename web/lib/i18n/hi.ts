@@ -171,6 +171,8 @@ export const HI_CONTENT: LocalizedPageContent = {
     outsideIndiaLabel: "भारत के बाहर / माह",
     inIndiaLabel: "भारत में / माह",
     comparePlans: "प्लान की तुलना करें",
+    freeCta: "शुरू करें",
+    proCta: "Pro में अपग्रेड करें",
     planLines: {
       free: ["रोज़ 30 AI संदेश · 15 वॉइस टर्न", "होस्टेड अंग्रेज़ी आवाज़, Bolt, Campfire Night और 15 पैलेट"],
       pro: ["रोज़ 250 AI संदेश · 100 वॉइस टर्न", "3 पेट्स, 5 सीन और स्क्रीन Vision"],
