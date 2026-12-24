@@ -37,6 +37,7 @@ let chunks: Float32Array[] = []
 let startedAt = 0
 let maxTimer: ReturnType<typeof setTimeout> | null = null
 let activeRmsCb: ((level: number) => void) | undefined
+let liveCopilotActive = false
 let turn = 0
 let player: Playback | null = null
 let activeQueue: SpeechQueue | null = null
@@ -178,6 +179,9 @@ export async function startMicCapture(onRms?: (level: number) => void): Promise<
   wantListening = true
   const run = (async (): Promise<boolean> => {
     try {
+      if (liveCopilotActive) {
+        await kalki().live?.stop().catch(() => undefined)
+      }
       await interrupt(false)
       const p = await kalki().prefs.get().catch(() => null)
       const wantDevice = p?.inputDeviceId || ''
@@ -611,6 +615,16 @@ export function startVoiceEngine(): void {
   if (engineStarted) return
   engineStarted = true
   const k = kalki()
+  let acceptInitialLive = true
+  k.live?.onState((st) => {
+    acceptInitialLive = false
+    const next = Boolean((st as { active?: boolean } | null)?.active)
+    liveCopilotActive = next
+    if (next) void interrupt(true)
+  })
+  void k.live?.getState().then((r) => {
+    if (acceptInitialLive && r?.ok) liveCopilotActive = Boolean(r.data?.active)
+  }).catch(() => undefined)
   k.prefs.onChange((p) => {
     if (p.speechMuted) stopPlayback()
   })

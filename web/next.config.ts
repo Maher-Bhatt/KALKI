@@ -30,6 +30,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
+      ...["hi", "es", "de", "fr", "ja", "nl"].map(locale => ({
+        source: "/" + locale + "/:path*",
+        headers: [{ key: "Content-Language", value: locale }],
+      })),
+      ...["/desktop/:path*", "/account/:path*", "/sign-in/:path*", "/sign-up/:path*", "/upgrade", "/unsubscribe"].map(source => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
       ...["/admin/:path*", "/api/admin/:path*"].map(source => ({
         source,
         headers: [

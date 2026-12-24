@@ -27,6 +27,7 @@ export interface NotchShortcut {
 export interface Prefs {
   onboarded: boolean
   talkKey: TalkKey | null
+  copilotKey: TalkKey | null
   usageTelemetry: boolean
   usageTelemetryMarks: Record<string, string>
   labsEnabled: boolean
@@ -105,6 +106,7 @@ export interface Prefs {
 const DEFAULTS: Prefs = {
   onboarded: false,
   talkKey: { kind: 'key', code: UiohookKey.AltRight, label: 'Right Alt' },
+  copilotKey: { kind: 'key', code: UiohookKey.F8, label: 'F8' },
   usageTelemetry: false,
   usageTelemetryMarks: {},
   labsEnabled: true,
@@ -280,15 +282,26 @@ function valid(value: unknown): Partial<Prefs> {
     out.reviewPromptStatus = v.reviewPromptStatus
   }
 
-  const k = v.talkKey as Record<string, unknown> | null | undefined
-  if (k === null) out.talkKey = null
-  else if (k && (k.kind === 'mouse' || k.kind === 'key') && Number.isInteger(k.code) && typeof k.label === 'string') {
-    out.talkKey = { kind: k.kind, code: k.code as number, label: k.label.slice(0, 40) }
+function cleanTalkKey(raw: unknown): TalkKey | null | undefined {
+  if (raw === null) return null
+  const k = raw as Record<string, unknown> | undefined
+  if (k && (k.kind === 'mouse' || k.kind === 'key') && Number.isInteger(k.code) && typeof k.label === 'string') {
+    return { kind: k.kind, code: k.code as number, label: k.label.slice(0, 40) }
   }
+  return undefined
+}
+  const tk = cleanTalkKey(v.talkKey)
+  if (tk !== undefined) out.talkKey = tk
+  const ck = cleanTalkKey(v.copilotKey)
+  if (ck !== undefined) out.copilotKey = ck
   const p = v.petPosition as Record<string, unknown> | null | undefined
   if (p === null) out.petPosition = null
   else if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) out.petPosition = { x: Math.round(p.x as number), y: Math.round(p.y as number) }
   return out
+}
+
+export function defaultAccountShortcuts(): Pick<Prefs, 'talkKey' | 'copilotKey'> {
+  return { talkKey: DEFAULTS.talkKey, copilotKey: DEFAULTS.copilotKey }
 }
 
 export function prefs(): Prefs {

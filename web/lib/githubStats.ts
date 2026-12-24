@@ -1,7 +1,7 @@
 import { cacheLife } from "next/cache";
 
 /**
- * Fetch live GitHub star count for Maher-Bhatt/KALKI at build time and revalidate daily (ISR).
+ * Fetch live GitHub star count for the public release repository at build time and revalidate daily (ISR).
  * Never throws or slows down per-request SSR; returns null if the fetch fails.
  */
 export async function getGitHubStars(): Promise<number | null> {
@@ -9,7 +9,7 @@ export async function getGitHubStars(): Promise<number | null> {
   cacheLife("days");
 
   try {
-    const res = await fetch("https://api.github.com/repos/Maher-Bhatt/KALKI", {
+    const res = await fetch("https://api.github.com/repos/Maher-Bhatt/kalki-releases", {
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "getkalki-website",

@@ -1,14 +1,14 @@
 import { SignIn } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
+
 import { Suspense } from "react";
 import { CHALLENGE_RE, STATE_RE } from "@/lib/desktopAuth";
 import { DESKTOP_PROVIDERS, type DesktopProvider } from "@/lib/providers";
-import { ProviderRedirect } from "./ProviderRedirect";
+import { ProviderRedirect, ConfirmAccount } from "./ProviderRedirect";
 
 /**
  * Where the KALKI desktop app sends people to sign in. Already signed in in this browser?
- * Go straight back to the app. If the app's button picked a provider, go straight to it.
+ * Confirm the current account before sending a code to the PC.
  * Otherwise show Clerk's sign-in, then continue to /desktop/complete.
  */
 export default function DesktopSignInPage(props: PageProps<"/desktop/sign-in/[[...sign-in]]">) {
@@ -36,7 +36,7 @@ async function Gate({ searchParams }: { searchParams: Promise<Record<string, str
   const query = new URLSearchParams({ state, challenge }).toString();
   const next = `/desktop/complete?${query}`;
   const { userId } = await auth();
-  if (userId) redirect(next);
+  if (userId) return <ConfirmAccount query={query} next={next} />;
   const provider = DESKTOP_PROVIDERS.find((p) => p === params.provider) as DesktopProvider | undefined;
   return (
     <div className="flex flex-col items-center gap-5">

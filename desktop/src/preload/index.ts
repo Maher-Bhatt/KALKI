@@ -58,6 +58,9 @@ const kalki = {
     sync: () => ipcRenderer.invoke('kalki:account:sync'),
     refresh: () => ipcRenderer.invoke('kalki:account:refresh'),
   },
+  founders: {
+    stats: () => ipcRenderer.invoke('kalki:founders:stats'),
+  },
   sync: {
     get: () => ipcRenderer.invoke('kalki:sync:get'),
     now: () => ipcRenderer.invoke('kalki:sync:now'),
@@ -70,8 +73,11 @@ const kalki = {
 
   notch: {
     preview: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => ipcRenderer.send('notch:preview', payload),
+    resize: (payload: { width: number; height: number; expanded: boolean; closing?: boolean; focusable?: boolean }) =>
+      ipcRenderer.send('notch:resize', payload),
     onCursorInside: (fn: Listener<boolean>) => subscribe('notch:cursorInside', fn),
     onPreview: (fn: Listener<{ open: boolean; tab?: 'grid' | 'chat' }>) => subscribe('notch:preview', fn),
+    onBlur: (fn: Listener<void>) => subscribe('notch:blur', fn),
   },
   overlay: {
     rects: (rects: unknown) => ipcRenderer.send('overlay:rects', rects),

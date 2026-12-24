@@ -87,8 +87,8 @@ test("multilingual landing pages declare bidirectional hreflang alternates and n
     languages: LANGUAGE_ALTERNATES,
   });
   assert.equal(es.openGraph?.locale, "es_ES");
-  assert.equal((es.alternates?.languages as Record<string, string>)?.["x-default"], "/");
-  assert.equal((es.alternates?.languages as Record<string, string>)?.ja, "/ja");
+  assert.equal((es.alternates?.languages as Record<string, string>)?.["x-default"], new URL("/", SITE.url).href);
+  assert.equal((es.alternates?.languages as Record<string, string>)?.ja, new URL("/ja", SITE.url).href);
 });
 
 import { sectionAlternates } from "../lib/seo.ts";
@@ -126,5 +126,18 @@ test("SEO & copy guardrails: exact shipped version, no 'free forever', 50-star t
   for (const rel of ["lib/site.ts", "lib/billing/core.ts", "app/LocalizedLanding.tsx", "app/InternationalPages.tsx", "app/pricing/page.tsx", "app/HomePricingCards.tsx"]) {
     const content = readFileSync(webPath(rel), "utf8");
     assert.ok(!/free forever/i.test(content), `${rel} must never contain 'free forever'`);
+  }
+});
+
+test("each localized page links to itself, the other six languages and the English fallback", () => {
+  for (const suffix of ["", "/features", "/pricing", "/download", "/faq", "/marketplace"]) {
+    const variants = Object.fromEntries(Object.entries(LANGUAGE_ALTERNATES).map(([lang, path]) =>
+      [lang, ((path === "/" ? "" : path) + suffix) || "/"]));
+    for (const [lang, path] of Object.entries(variants)) {
+      assert.ok(PUBLIC_PAGES.some(p => p === path));
+      const meta = pageMetadata({ path, title: "Test", description: "Test", languages: variants });
+      assert.equal((meta.alternates?.languages as Record<string, string>)?.[lang], new URL(path, SITE.url).href);
+      assert.equal((meta.alternates?.languages as Record<string, string>)?.["x-default"], new URL(suffix || "/", SITE.url).href);
+    }
   }
 });

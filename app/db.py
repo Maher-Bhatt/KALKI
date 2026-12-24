@@ -323,6 +323,10 @@ MIGRATIONS: List[Tuple[int, str]] = [
     );
     CREATE INDEX IF NOT EXISTS music_taste_category ON music_taste_profile (category, weight DESC);
     """),
+    (10, """
+    CREATE INDEX IF NOT EXISTS alerts_active_unread ON alerts (dismissed, acknowledged, created_at DESC);
+    CREATE INDEX IF NOT EXISTS alerts_active_kind ON alerts (dismissed, kind, created_at DESC);
+    """),
 ]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 

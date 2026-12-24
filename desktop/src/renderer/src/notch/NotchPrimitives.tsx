@@ -43,6 +43,7 @@ export interface AlertItem {
   title?: string
   message?: string
   acknowledged?: boolean
+  dismissed?: boolean
 }
 
 export interface QuickSys {

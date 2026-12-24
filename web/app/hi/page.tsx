@@ -6,7 +6,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/hi",
   title: "Windows 10 & 11 के लिए हिन्दी AI वॉइस असिस्टेंट",
   description:
-    "Windows 10 और 11 के लिए AI वॉइस असिस्टेंट। हिन्दी, हिंग्लिश और अंग्रेज़ी में बोलकर वॉल्यूम, Spotify, टाइमर, नॉच और सुरक्षा नियंत्रित करें। मुफ़्त।",
+    "Windows 10 और 11 पर KALKI से हिन्दी या हिंग्लिश में ऐप खोलें, आवाज़ बदलें और टाइमर लगाएँ। आम पीसी कमांड ऑफ़लाइन चलती हैं। क्लाउड AI वैकल्पिक है।",
   locale: "hi_IN",
   languages: REGIONAL_ALTERNATES,
   keywords: [

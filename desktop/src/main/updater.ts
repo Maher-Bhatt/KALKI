@@ -1,7 +1,7 @@
 /**
- * Auto-updates for packaged builds via GitHub Releases (electron-updater). Downloads in the
- * background, tells the user once when a version is ready (a Windows notification), installs on
- * restart or quit, and after the restart shows that version's release notes once ("what's new").
+ * Auto-updates for packaged builds via getkalki.xyz/updates (`electron-updater` generic provider).
+ * Downloads in the background, tells the user once when a version is ready (a Windows notification),
+ * installs on restart or quit, and after the restart shows that version's release notes once ("what's new").
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

@@ -5,8 +5,8 @@
  */
 import { applyTheme } from '@/lib/theme'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Mail, Minus, X } from 'lucide-react'
-import { kalki, type AccountState, type Provider } from '@/lib/bridge'
+import { Mail, Minus, Sparkles, Users, X } from 'lucide-react'
+import { kalki, type AccountState, type FoundersStats, type Provider } from '@/lib/bridge'
 import { BrandMark } from '@/components/BrandMark'
 import { Bolt } from '@/pet/Bolt'
 import { play } from '@/audio/sfx'
@@ -38,15 +38,24 @@ const OPTIONS: Array<[Provider, string, () => ReactNode]> = [
 
 export function AuthWindow() {
   const [state, setState] = useState<AccountState>({ phase: 'checking' })
+  const [founders, setFounders] = useState<FoundersStats | null>(null)
 
   useEffect(() => {
     // The sign-in window is shown signed out, so it always uses the default (Free) surfaces.
     const onPrefs = (p: { theme?: string; accent?: string }) => applyTheme(p)
     void kalki().prefs.get().then(onPrefs)
     const offPrefs = kalki().prefs.onChange(onPrefs)
-    kalki().account.get().then(setState)
-    const offAcct = kalki().account.onChange(setState)
+    let initial = true
+    const offAcct = kalki().account.onChange(next => { initial = false; setState(next) })
+    void kalki().account.get().then(next => { if (initial) setState(next) })
+    const back = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') void kalki().account.cancel()
+    }
+    window.addEventListener('keydown', back)
+    void kalki().founders?.stats?.().then((s) => { if (s) setFounders(s) }).catch(() => undefined)
     return () => {
+      initial = false
+      window.removeEventListener('keydown', back)
       offPrefs()
       offAcct()
     }
@@ -75,17 +84,32 @@ export function AuthWindow() {
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col px-8 pb-8">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 pb-8">
         <div className="flex flex-col items-center text-center">
-          <Bolt pose={waiting ? 'think' : 'wave'} size={96} />
-          <h1 className="m-0 mt-3 font-display text-[22px] font-semibold text-text">
+          <Bolt pose={waiting ? 'think' : 'wave'} size={84} />
+          <h1 className="m-0 mt-2.5 font-display text-[22px] font-semibold text-text">
             {waiting ? 'Finish in your browser' : 'Sign in to KALKI'}
           </h1>
-          <p className="m-0 mt-1.5 text-[13px] leading-5 text-mut">
+          <p className="m-0 mt-1 text-[12.5px] leading-5 text-mut">
             {waiting
               ? `We opened ${label ?? 'the KALKI sign-in page'} in your browser. Come back here when you're done.`
-              : 'Sign in with Google, GitHub, or email to unlock KALKI Cloud AI, Neural HD voices, and your 3-day Ultra trial.'}
+              : 'Sign in with Google, GitHub, or email. Ultra includes Live Copilot and all marketplace themes while active.'}
           </p>
+          {!waiting && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full border border-fil/35 bg-fil/12 px-2.5 py-0.5 text-[11px] font-medium text-fil">
+                <Sparkles size={11} aria-hidden="true" /> 3-day Ultra trial for eligible accounts
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-raised/80 px-2.5 py-0.5 text-[11px] text-t2">
+                <Users size={11} className="text-fil" aria-hidden="true" />
+                {founders?.available
+                  ? founders.remaining > 0
+                    ? `Founders 1-on-1 · ${founders.remaining}/${founders.total} left`
+                    : 'Founders Circle · Full'
+                  : 'First 100 paid · Founder meet'}
+              </span>
+            </div>
+          )}
         </div>
 
         {state.phase === 'signedOut' && state.error && (
@@ -95,7 +119,7 @@ export function AuthWindow() {
         {waiting ? (
           <div className="mt-6 flex flex-col gap-2.5">
             <button type="button" onClick={() => signIn(state.provider)} className="auth-option justify-center">Open it again</button>
-            <button type="button" onClick={() => void kalki().account.cancel()} className="rounded-xl py-2.5 text-[13px] text-mut hover:text-text">Cancel</button>
+            <button type="button" onClick={() => void kalki().account.cancel()} className="rounded-xl py-2.5 text-[13px] text-mut hover:text-text">Back to sign-in options</button>
           </div>
         ) : state.phase === 'checking' ? (
           <p className="mt-8 text-center text-[13px] text-mut">Checking your account…</p>

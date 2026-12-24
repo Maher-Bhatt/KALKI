@@ -1,8 +1,8 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cleanProfile } from "@/lib/profile";
-import { cleanBilling, effectivePlan } from "@/lib/billing/core";
-import { getFounderMember } from "@/lib/billing/founders";
+import { cleanBilling, effectivePlan, accessEndsAt } from "@/lib/billing/core";
+import { getFounderMember, getFoundersClubStats } from "@/lib/billing/founders";
 import { ensureUserTrial } from "@/lib/billing/trial";
 import { extractOwnedSkusFromMeta } from "@/lib/marketplaceDb";
 import { rateLimit } from "@/lib/rateLimit";
@@ -27,7 +27,10 @@ export async function GET(request: Request) {
     if (!billing) {
       billing = await ensureUserTrial(userId, "desktop", null);
     }
-    const founderMember = await getFounderMember(userId);
+    const [founderMember, foundersStats] = await Promise.all([
+      getFounderMember(userId),
+      getFoundersClubStats(),
+    ]);
     // The plan comes from billing (written only after a verified payment or DB-guarded trial), never from the profile.
     const plan = effectivePlan(billing);
     const profile = { ...cleanProfile(meta?.kalki), plan };
@@ -52,6 +55,7 @@ export async function GET(request: Request) {
           period: billing.period,
           status: billing.status,
           until: billing.until,
+          accessEndsAt: accessEndsAt(billing),
           startedAt: billing.startedAt ?? null,
           cyclesPaid: billing.cyclesPaid ?? null,
           currency: billing.currency ?? null,
@@ -64,6 +68,7 @@ export async function GET(request: Request) {
           meetUrl: founderMember.meetUrl,
           bookingUrl: founderMember.bookingUrl,
         },
+        foundersStats,
         ownedMarketplaceIds: marketplaceOwnership.expandedIds,
       },
       { headers: { "Cache-Control": "no-store" } },

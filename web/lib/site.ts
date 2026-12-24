@@ -12,10 +12,10 @@ export const SITE = {
   description:
     "Download KALKI for Windows 10 and 11. Control music, start focus timers and open apps by voice. Try the notch, live themes and desktop companions for free.",
   version: "2.4.6",
-  downloadUrl: "https://github.com/Maher-Bhatt/KALKI/releases/latest",
+  downloadUrl: "/download/windows",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
   storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "https://apps.microsoft.com/detail/9P6HJPQZBGFQ").trim(),
-  repoUrl: "https://github.com/Maher-Bhatt/KALKI",
+  repoUrl: "https://github.com/Maher-Bhatt/kalki-releases",
   os: "Windows 10, Windows 11",
 } as const;
 

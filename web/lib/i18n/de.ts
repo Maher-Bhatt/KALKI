@@ -171,10 +171,12 @@ export const DE_CONTENT: LocalizedPageContent = {
     outsideIndiaLabel: "außerhalb Indiens / Monat",
     inIndiaLabel: "in Indien / Monat",
     comparePlans: "Tarife vergleichen",
+    freeCta: "Jetzt starten",
+    proCta: "Auf Pro upgraden",
     planLines: {
       free: ["30 KI-Nachrichten · 15 Sprachzüge/Tag", "Gehostete englische Stimme, Bolt, Campfire Night & 15 Paletten"],
       pro: ["250 KI-Nachrichten · 100 Sprachzüge/Tag", "3 Pets, 5 Szenen & Bildschirm-Vision"],
-      ultra: ["800 KI-Nachrichten · 350 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen & 15 Paletten"],
+      ultra: ["800 KI-Nachrichten · 350 Sprachzüge/Tag", "Alle 6 Pets, 12 Szenen, 15 Paletten & alle 71 Marketplace-Themes gratis"],
     },
   },
 

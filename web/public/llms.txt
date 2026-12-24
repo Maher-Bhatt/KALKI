@@ -1,13 +1,14 @@
 # KALKI — Voice Assistant for Windows 10 & 11
 
-> KALKI (https://www.getkalki.xyz) is an independent, source-available voice-first AI assistant for Windows 10 and Windows 11 (64-bit), made by Maher Hardik Bhatt in Gujarat, India (not affiliated with any social network or film). GitHub v2.4.6 is the latest published release with unsigned direct installers, the Microsoft Store listing (9P6HJPQZBGFQ) is live with a 2.4.6.0 MSIX update submitted, and v2.5.0 is staged on main. Simple PC commands (volume, brightness, apps, music, timers, focus mode, cancellable power, undo) run offline on your PC in English, Hindi, and Hinglish; deeper questions and hosted English neural voice route through getkalki.xyz, paired with a compact top-screen Windows notch and desktop companions.
+> KALKI (https://www.getkalki.xyz) is an independent voice-first AI assistant for Windows 10 and Windows 11 (64-bit), made by Maher Hardik Bhatt in Gujarat, India (not affiliated with any social network or film). Release v2.4.6 is the latest published build with direct installers on getkalki.xyz, the Microsoft Store listing (9P6HJPQZBGFQ) is live with a 2.4.6.0 MSIX update submitted, and v2.5.0 is staged. Simple PC commands (volume, brightness, apps, music, timers, focus mode, cancellable power, undo) run offline on your PC in English, Hindi, and Hinglish; deeper questions and hosted English neural voice route through getkalki.xyz, paired with a compact top-screen Windows notch and desktop companions.
 
 ## Key Links
 
 - Website: https://www.getkalki.xyz
 - Microsoft Store (recommended, Store-signed): https://apps.microsoft.com/detail/9P6HJPQZBGFQ
-- Download & Installers (Store / GitHub v2.4.6 .exe / .msi): https://www.getkalki.xyz/download
-- GitHub Repository: https://github.com/Maher-Bhatt/KALKI
+- Download & Installers (Store / Direct v2.4.6 .exe / .msi): https://www.getkalki.xyz/download
+- Direct Windows Installer (.exe): https://www.getkalki.xyz/download/windows
+- Releases Repository (Installers & Checksums): https://github.com/Maher-Bhatt/kalki-releases
 - All Features: https://www.getkalki.xyz/features
 - Windows Notch (Dynamic Island for Windows): https://www.getkalki.xyz/windows-notch
 - AI Voice Assistant (English, Spanish, French, German, Japanese, Dutch, Hindi & Hinglish): https://www.getkalki.xyz/ai-voice-assistant

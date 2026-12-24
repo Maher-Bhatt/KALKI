@@ -1,6 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { createRazorpayOrder, razorpayConfig, requestGeo } from "@/lib/billing/razorpay";
-import { computeMarketplacePrice, expandOwnedSkus, marketplaceItemById } from "@/lib/marketplace";
+import { computeMarketplacePrice, includedWithUltra, expandOwnedSkus, marketplaceItemById } from "@/lib/marketplace";
 import {
   createPendingMarketplaceOrder,
   grantMarketplaceEntitlement,
@@ -30,6 +30,14 @@ export async function POST(request: Request) {
     return Response.json({
       ok: true,
       alreadyOwned: true,
+      itemId: item.id,
+      ownedIds: ownership.expandedIds,
+    });
+  }
+  if (includedWithUltra(item, plan)) {
+    return Response.json({
+      ok: true,
+      unlockedByPlan: true,
       itemId: item.id,
       ownedIds: ownership.expandedIds,
     });

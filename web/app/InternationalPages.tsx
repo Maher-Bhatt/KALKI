@@ -84,13 +84,15 @@ export function Download({ locale }: { locale: ChromeLocale }) {
     <Crumbs locale={locale} section="download"/>
     <Hero world="launch" locale={locale} eyebrow={"Windows 10 + 11  /  x64"} title={copy.title} intro={copy.intro}>
       {SITE.storeUrl && <PrimaryLink href={SITE.storeUrl} track="store_click">Microsoft Store</PrimaryLink>}
-      <SecondaryLink href={SITE.downloadUrl} track="download_click">{copy.alternate} ↗</SecondaryLink>
+      <SecondaryLink href={SITE.downloadUrl} track="download_click">{copy.alternate} ↓</SecondaryLink>
       <p className="install-caution">{copy.warning}</p>
     </Hero>
     <div className="package dk-width">
         <PetImg id="bolt" size={104} className="w-20"/>
         <div><p>KALKI {SITE.version}</p><span>Windows 10 + 11 · 64-bit</span></div>
         <div className="package-links">
+          <Link href="/download/windows?format=msi">MSI ↗</Link>
+          <Link href="/download/windows?file=checksums">SHA-256 ↗</Link>
           <Link href="/changelog">{copy.release} ↗</Link>
           <Link href="/privacy">{footer.links["/privacy"] || "Privacy"} ↗</Link>
           <Link href="/support">{nav.support} ↗</Link>
@@ -113,7 +115,7 @@ export function Download({ locale }: { locale: ChromeLocale }) {
       <div className="steps">
         <p>Allow about 1 GB of free space on a 64-bit Windows 10 (22H2+) or Windows 11 PC. Voice commands use any microphone.</p>
         <p>Open apps, control music, and adjust volume or brightness offline. Sign-in, hosted English voice, marketplace purchases, and optional cloud AI use an internet connection.</p>
-        <p>Recommended: install from Microsoft Store (listing live, signed MSIX with Store updates). Direct GitHub v2.4.6 installers (.exe / .msi) are published with SHA256SUMS.txt and are currently unsigned.</p>
+        <p>Recommended: install from Microsoft Store (listing live, signed MSIX with Store updates). Direct v2.4.6 Windows installers (.exe / .msi) and SHA256SUMS.txt are served via getkalki.xyz and kalki-releases with built-in app auto-updates (currently unsigned).</p>
       </div>
       <div className="mt-8"><PricingPerksStrip locale="en" /></div>
     </Band>}

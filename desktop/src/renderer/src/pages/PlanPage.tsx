@@ -22,7 +22,7 @@ const PLANS: Array<{ id: Plan; name: string; price: string; note: string; featur
   },
   {
     id: 'ultra', name: 'Ultra', price: '₹799', note: 'a month · $24.99 outside India',
-    features: ['800 AI messages and 350 voice turns a day', '2 million AI tokens a day', 'All 12 illustrated scenes', 'Everything in Pro'],
+    features: ['800 AI messages and 350 voice turns a day', '2 million AI tokens a day', 'All 12 illustrated scenes', 'All 71 Marketplace live themes unlocked free (plus 35% off pets & bundles)', 'Everything in Pro'],
   },
 ]
 
@@ -90,7 +90,8 @@ export function PlanPage() {
   const monthsInfo = billing ? formatMonthsPaid(billing) : null
   const payments = billing?.payments ?? []
   const currency = billing?.currency || 'INR'
-  const isTrial = billing?.provider === 'trial'
+  const trialEnded = billing?.provider === 'trial' && plan !== 'ultra'
+  const isTrial = billing?.provider === 'trial' && !trialEnded
   const isGift = billing?.provider === 'manual'
 
   return (
@@ -98,7 +99,7 @@ export function PlanPage() {
       <div className="mx-auto w-full max-w-[880px] space-y-5">
         <header>
           <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Plan & Subscription</h1>
-          <p className="m-0 mt-1 text-[13px] text-mut">Everything on your PC is free. Your plan sets daily cloud capacity, scenes, and billing cycle details.</p>
+          <p className="m-0 mt-1 text-[13px] text-mut">Ultra includes all marketplace themes while active. Free and separately purchased themes stay available when Ultra ends.</p>
         </header>
 
         {error && <p role="alert" className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-2.5 text-[12.5px] text-t2">{error}</p>}
@@ -109,16 +110,18 @@ export function PlanPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[17px] font-semibold text-text">KALKI {current.name}</span>
                 {isTrial && <span className="rounded-full bg-fil/20 px-2.5 py-0.5 text-[11px] font-medium text-fil">3-day trial · ends {date(billing.until)}</span>}
-                {!isTrial && billing?.status === 'active' && <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-[11px] font-medium text-ok">Active</span>}
-                {!isTrial && billing?.status === 'cancelled' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Ends {date(billing.until)}</span>}
+                {plan !== 'free' && !isTrial && billing?.status === 'active' && <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-[11px] font-medium text-ok">Active</span>}
+                {plan !== 'free' && !isTrial && billing?.status === 'cancelled' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Ends {date(billing.until)}</span>}
                 {billing?.status === 'pending' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Payment retrying</span>}
                 {billing?.status === 'halted' && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[11px] text-warn">Paused</span>}
               </div>
               <p className="m-0 mt-0.5 text-[12.5px] text-mut">
                 {!user ? 'Sign in to claim your 3-day Ultra trial and sync your plan on every PC.'
+                  : trialEnded ? 'Your trial has ended. You can continue on Free.'
                   : billing && isTrial ? `Free 3-day Ultra trial · active until ${date(billing.until)}. Choose Pro or Ultra anytime.`
-                  : billing && billing.status !== 'cancelled' ? `Renews ${date(billing.until)} · ${billing.period === 'yearly' ? 'yearly' : 'monthly'}${billing.planAmount ? ` · ${formatMoney(billing.planAmount, billing?.currency || 'INR')}` : ''}`
+                  : billing && plan === 'free' ? 'Paid access has ended. You can continue on Free.'
                   : billing && isGift ? `Gift from KALKI · active until ${date(billing.until)}`
+                  : billing?.status === 'active' ? `Renews ${date(billing.until)} · ${billing.period === 'yearly' ? 'yearly' : 'monthly'}${billing.planAmount ? ` · ${formatMoney(billing.planAmount, billing?.currency || 'INR')}` : ''}`
                   : billing && billing.status === 'cancelled' ? `Cancelled · stays active until ${date(billing.until)}`
                   : `Signed in as ${user.email || user.name}`}
               </p>
@@ -137,7 +140,7 @@ export function PlanPage() {
             </div>
           </div>
 
-          {user && billing && !isTrial && (
+          {user && billing && billing.provider !== 'trial' && (
             <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-6">
               <DetailCell
                 label="Time paid"

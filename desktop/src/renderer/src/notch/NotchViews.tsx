@@ -208,20 +208,34 @@ export function NotchApprovalsView(p: {
   onDecideApproval: (id: string, decision: 'approve' | 'deny') => Promise<void>
   onAckAlert: (id: string) => Promise<void>
   onDismissAlert: (id: string) => Promise<void>
+  onAckAllAlerts: () => Promise<void>
+  onClearAllAlerts: () => Promise<void>
 }) {
-  const { approvals, alerts, unackedAlerts, onBack, onDecideApproval, onAckAlert, onDismissAlert } = p
+  const { approvals, alerts, unackedAlerts, onBack, onDecideApproval, onAckAlert, onDismissAlert, onAckAllAlerts, onClearAllAlerts } = p
   return (
     <div className="notch-tile notch-tab-in flex min-h-0 flex-1 flex-col rounded-[12px] p-2.5">
-      <div className="mb-1.5 flex items-center justify-between">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <button type="button" onClick={onBack} className="n-t2 hover:n-text inline-flex items-center gap-1 text-[11px]">
           <ArrowLeft size={12} /> Back
         </button>
-        <span className="n-mut font-mono text-[10px] uppercase tracking-wider">
-          Approvals ({approvals.length}) · Alerts ({unackedAlerts})
+        <span className="n-mut truncate font-mono text-[10px] uppercase tracking-wider">
+          Approvals ({approvals.length}) · Alerts ({alerts.length})
         </span>
-        <button type="button" onClick={() => void kalki().showMain('alerts')} className="n-accent-text text-[10px] hover:underline">
-          All alerts →
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {unackedAlerts > 0 && (
+            <button type="button" onClick={() => void onAckAllAlerts()} className="n-pill hover:n-text rounded px-1.5 py-0.5 text-[9.5px] font-medium">
+              Read all
+            </button>
+          )}
+          {alerts.length > 0 && (
+            <button type="button" onClick={() => void onClearAllAlerts()} className="n-chip-dng rounded px-1.5 py-0.5 text-[9.5px] font-semibold">
+              Clear all
+            </button>
+          )}
+          <button type="button" onClick={() => void kalki().showMain('alerts')} className="n-accent-text text-[10px] hover:underline">
+            All →
+          </button>
+        </div>
       </div>
       <div className="scroll-quiet flex-1 space-y-1.5 overflow-y-auto">
         {approvals.length === 0 && alerts.length === 0 ? (
@@ -348,10 +362,14 @@ export function NotchCustomizeView(p: {
           </div>
           <div className="flex gap-1">
             <input value={newShortLabel} onChange={(e) => setNewShortLabel(e.target.value)}
-              onMouseDown={() => kalki().overlay.focus(true)} onFocus={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+              onMouseDown={() => kalki().overlay.focus(true)}
+              onFocus={() => { kalki().overlay.focus(true); window.dispatchEvent(new CustomEvent('kalki:notch-input-focus', { detail: true })) }}
+              onBlur={() => window.dispatchEvent(new CustomEvent('kalki:notch-input-focus', { detail: false }))}
               placeholder="Label" className="n-input w-24 rounded px-1.5 py-0.5 text-[10px] outline-none" />
             <input value={newShortTarget} onChange={(e) => setNewShortTarget(e.target.value)}
-              onMouseDown={() => kalki().overlay.focus(true)} onFocus={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+              onMouseDown={() => kalki().overlay.focus(true)}
+              onFocus={() => { kalki().overlay.focus(true); window.dispatchEvent(new CustomEvent('kalki:notch-input-focus', { detail: true })) }}
+              onBlur={() => window.dispatchEvent(new CustomEvent('kalki:notch-input-focus', { detail: false }))}
               placeholder="route:planner or https://..." className="n-input min-w-0 flex-1 rounded px-1.5 py-0.5 text-[10px] outline-none" />
             <button type="button" onClick={addShortcut} className="n-pill inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-[10px]">
               <Plus size={9} /> Add
@@ -487,23 +505,54 @@ export function NotchGuideBanner({ guide }: { guide: GuideState }) {
 
 export function NotchChatView(p: {
   voice: VoiceState
+  liveCopilot?: LiveCopilotState | null
   replyRibbon: string
   live: boolean
   talkLabel: string
   ready: boolean
 }) {
-  const { voice, replyRibbon, live, talkLabel, ready } = p
+  const { voice, liveCopilot, replyRibbon, live, talkLabel, ready } = p
   const [question, setQuestion] = useState('')
+  const copilotLive = Boolean(liveCopilot?.active)
   const send = () => {
     const q = question.trim()
     if (!q) return
     setQuestion('')
+    if (copilotLive && kalki().live) {
+      void kalki().live!.sendText(q)
+      return
+    }
     void ask(q)
   }
   return (
     <div className="notch-tile notch-tab-in flex min-h-0 flex-1 flex-col rounded-[12px] p-2.5">
+      {copilotLive && (
+        <div className="mb-1.5 flex items-center justify-between gap-1.5 rounded-lg bg-emerald-500/12 px-2 py-1 text-[10px]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-emerald-300">
+            <span className="n-dot-ok size-1.5 shrink-0 rounded-full animate-pulse" aria-hidden="true" />
+            <span className="truncate">
+              Live{liveCopilot?.streamingScreen ? ' + Screen' : ''} · {liveCopilot?.phase}
+            </span>
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            {liveCopilot?.phase === 'speaking' && (
+              <button type="button" onClick={() => void kalki().live?.bargeIn()} className="n-pill rounded px-1.5 py-0.5 text-[9.5px] font-medium">
+                Interrupt
+              </button>
+            )}
+            <button type="button" onClick={() => void kalki().live?.stop()} className="n-chip-dng rounded px-1.5 py-0.5 text-[9.5px] font-semibold">
+              Stop
+            </button>
+          </div>
+        </div>
+      )}
       <div className="scroll-quiet flex-1 space-y-2 overflow-y-auto text-[11.5px] leading-4.5">
-        {voice.heard || voice.reply || replyRibbon ? (
+        {copilotLive && (liveCopilot?.transcript || liveCopilot?.replyText) ? (
+          <>
+            {liveCopilot?.transcript && <p className="n-pill n-text m-0 ml-auto w-fit max-w-[82%] rounded-xl px-2.5 py-1">{liveCopilot.transcript}</p>}
+            {liveCopilot?.replyText && <p className="n-t2 m-0 max-w-[92%]">{liveCopilot.replyText}</p>}
+          </>
+        ) : voice.heard || voice.reply || replyRibbon ? (
           <>
             {voice.heard && <p className="n-pill n-text m-0 ml-auto w-fit max-w-[82%] rounded-xl px-2.5 py-1">{voice.heard}</p>}
             {(voice.reply || replyRibbon) && <p className="n-t2 m-0 max-w-[92%]">{voice.reply || replyRibbon}</p>}
@@ -518,7 +567,9 @@ export function NotchChatView(p: {
       <form className="mt-1.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); send() }}>
         <label htmlFor="notch-ask" className="sr-only">Ask KALKI</label>
         <input id="notch-ask" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask KALKI anything…"
-          onMouseDown={() => kalki().overlay.focus(true)} onFocus={() => kalki().overlay.focus(true)} onBlur={() => kalki().overlay.focus(false)}
+          onMouseDown={() => kalki().overlay.focus(true)}
+          onFocus={() => { kalki().overlay.focus(true); window.dispatchEvent(new CustomEvent('kalki:notch-input-focus', { detail: true })) }}
+          onBlur={() => window.dispatchEvent(new CustomEvent('kalki:notch-input-focus', { detail: false }))}
           className="n-input min-w-0 flex-1 rounded-lg px-2.5 py-1 text-[11.5px] outline-none" />
         <button type="submit" disabled={!question.trim() || !ready} className="n-btn-accent rounded-lg px-3 text-[11px] font-semibold disabled:opacity-40">Ask</button>
       </form>

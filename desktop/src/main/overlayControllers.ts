@@ -8,11 +8,12 @@ import { enableFocusDnd, isFocusActive, restoreFocusDnd } from './dndRegistry'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
-import { hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setTalkKey, suppressGuideTargetClick, watchScreenGuideTarget } from './hotkey'
+import { hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setCopilotKey, setTalkKey, suppressGuideTargetClick, watchScreenGuideTarget } from './hotkey'
 import type { OverlayHitState, WinKind } from './ipcHandlers'
 import type { LockController } from './lockController'
+import { computeUndockedPetPoint } from './notchBoundsLogic'
 import { computeHitPollMs, shouldCreateNotchWindow, shouldKeepPetWindow, shouldPollFullscreen } from './overlayLifecycle'
-import { dragShouldEnd, dropAction, leaseExpired, overDock, DRAG_MAX_MS } from './petDragLogic'
+import { dragShouldEnd, dropAction, leaseExpired, overDock, visibleDockBounds, DRAG_MAX_MS } from './petDragLogic'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 import type { Sidecar } from './sidecar'
 import { PET, PET_FIGURE, type WindowManager } from './windowFactory'
@@ -31,6 +32,7 @@ export interface OverlayControllerDeps {
 export function createOverlayControllers(deps: OverlayControllerDeps) {
   const { sidecar, windows, hitState, lockController, winMgr } = deps
 
+  let liveSharing = false
   let draggingPet = false
   let dragLockUntil = 0
   let endPetDrag: (() => void) | null = null
@@ -273,8 +275,10 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
     const pet = windows.pet
     if (!pet || pet.isDestroyed()) return
-    const n = winMgr.notchBounds()
-    winMgr.placePet(pet, Math.round(n.x + (n.width - PET.width) / 2), n.y + 42 - (PET.height - PET_FIGURE))
+    const n = windows.notch && !windows.notch.isDestroyed() ? windows.notch.getBounds() : winMgr.notchBounds(156, 24)
+    const area = screen.getDisplayNearestPoint({ x: n.x + n.width / 2, y: n.y }).workArea
+    const pt = computeUndockedPetPoint(n, { width: PET.width, height: PET.height, figure: PET_FIGURE }, area)
+    winMgr.placePet(pet, pt.x, pt.y)
     pet.showInactive()
     pet.moveTop()
     if (pet.webContents.isLoadingMainFrame()) {
@@ -302,9 +306,8 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   }
 
   function inDockZone(c: { x: number; y: number }): boolean {
-    const n = windows.notch
-    return overDock(c, n && !n.isDestroyed() && n.isVisible() && prefs().notchMode !== 'off'
-      ? n.getBounds() : null, prefs().notchPositionMode === 'desktop')
+    const hoverDockRect = visibleDockBounds(windows.notch, prefs().notchMode)
+    return overDock(c, hoverDockRect, prefs().notchPositionMode === 'desktop')
   }
 
   function trackCursorPetDrag(offX: number, offY: number, fromNotch = false): void {
@@ -333,6 +336,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     pet.moveTop()
     pet.webContents.send('pet:carry', { carrying: true, vx: 0 })
     const startedAt = Date.now()
+    let lastReadableAt = startedAt
     let seenDown = false
     let ended = false
     const timer = setInterval(() => {
@@ -342,8 +346,11 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
       }
       const buttonDown = isPrimaryButtonDown()
       if (buttonDown) seenDown = true
-      if (dragShouldEnd({ buttonDown, seenDown, elapsedMs: Date.now() - startedAt })) {
-        finish()
+      const now = Date.now()
+      if (buttonDown !== null) lastReadableAt = now
+      if (dragShouldEnd({ buttonDown, seenDown, elapsedMs: now - startedAt, unreadableMs: now - lastReadableAt })) {
+        if (buttonDown === false) finish()
+        else supersede()
         return
       }
       const x = move()
@@ -422,6 +429,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
       lockController.cancel('Companion hidden')
     }
     setTalkKey(p.talkKey)
+    setCopilotKey(p.copilotKey ?? null)
     sidecar.setWakeListener(Boolean(p.wakeWordEnabled))
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.launchAtLogin, args: ['--hidden'] })
     const inApp = deps.isInApp()
@@ -433,14 +441,14 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     }
     const notch = windows.notch
     if (notch && !notch.isDestroyed()) {
-      const bounds = notch.getBounds()
-      const target = winMgr.notchBounds()
-      if (bounds.x !== target.x || bounds.y !== target.y || bounds.width !== target.width || bounds.height !== target.height) {
-        notch.setBounds(target)
-      }
-      notch.setContentProtection(Boolean(p.notchContentProtected))
+      winMgr.setNotchShellState({ hoverOnly: p.notchMode === 'hover', dragSuppressed: draggingPet }, true)
+      notch.setContentProtection(liveSharing || Boolean(p.notchContentProtected))
       if (asideForFullscreen) notch.hide()
-      else if (!notch.isVisible()) notch.showInactive()
+      else if (!notch.isVisible()) {
+        notch.showInactive()
+        notch.setAlwaysOnTop(true, 'screen-saver')
+        notch.moveTop()
+      }
     }
     const wantPet = shouldKeepPetWindow(p, inApp)
     if (wantPet) {
@@ -454,7 +462,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     }
     const pet = windows.pet
     if (pet && !pet.isDestroyed()) {
-      pet.setContentProtection(Boolean(p.notchContentProtected))
+      pet.setContentProtection(liveSharing || Boolean(p.notchContentProtected))
       if (asideForFullscreen && !draggingPet) {
         pet.hide()
       } else if (wantPet) {
@@ -531,6 +539,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   function watchOverlayHits(): void {
     const kinds = ['notch', 'pet', 'glitch'] as const
     const watched = new WeakSet<BrowserWindow>()
+    const restartCounts = { notch: 0, pet: 0 }
     const lastRestart = { notch: 0, pet: 0 }
     let geometry = 0
     const bump = (): void => { geometry++ }
@@ -540,8 +549,13 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
         const win = windows[kind]
         if (win && !win.isDestroyed() && win.isVisible()) {
           anyVisible = true
-          if (hitState[kind].catching) win.setIgnoreMouseEvents(false)
-          else win.setIgnoreMouseEvents(true, { forward: true })
+          if (kind === 'notch') {
+            winMgr.applyNotchGeometry(true)
+          } else {
+            if (hitState[kind].catching) win.setIgnoreMouseEvents(false)
+            else win.setIgnoreMouseEvents(true, { forward: true })
+            win.setAlwaysOnTop(true, kind === 'glitch' ? 'screen-saver' : 'floating')
+          }
         }
       }
       if (anyVisible) {
@@ -554,21 +568,28 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     watcherIntervals.push(reassertTimer)
     powerMonitor.on('resume', reassert)
     powerMonitor.on('unlock-screen', reassert)
+    screen.on('display-added', reassert)
     screen.on('display-metrics-changed', reassert)
+    screen.on('display-removed', reassert)
     const interruptCarry = (): void => {
       endPetDrag?.()
       hitState.pet.locked = false
       dragLockUntil = 0
+      winMgr.setNotchShellState({ dragSuppressed: false })
       winMgr.updateNotchAndPetHits()
     }
+    screen.on('display-removed', interruptCarry)
     powerMonitor.on('suspend', interruptCarry)
     powerMonitor.on('lock-screen', interruptCarry)
     stopWatching = () => {
+      screen.off('display-removed', interruptCarry)
       powerMonitor.off('suspend', interruptCarry)
       powerMonitor.off('lock-screen', interruptCarry)
       powerMonitor.off('resume', reassert)
       powerMonitor.off('unlock-screen', reassert)
+      screen.off('display-added', reassert)
       screen.off('display-metrics-changed', reassert)
+      screen.off('display-removed', reassert)
     }
     let lastSig = ''
     let lastPoll = 0
@@ -587,6 +608,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
           leaseExpired(dragLockUntil, now, isPrimaryButtonDown())) {
         hitState.pet.locked = false
         dragLockUntil = 0
+        winMgr.setNotchShellState({ dragSuppressed: false })
       }
       if (!hasVisibleOverlay) return
       let sig = ''
@@ -599,11 +621,13 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
             if (windows[kind] !== win || win.isDestroyed()) return
             if (kind === 'pet') interruptCarry()
             winMgr.destroyOverlay(kind)
-            // Avoid an automatic restart loop if a broken renderer crashes on startup.
-            const now = Date.now()
-            if (now - lastRestart[kind] < 30_000) return
-            lastRestart[kind] = now
-            applyPrefs(prefs())
+            const nowCrash = Date.now()
+            if (nowCrash - lastRestart[kind] > 60_000) restartCounts[kind] = 0
+            restartCounts[kind]++
+            lastRestart[kind] = nowCrash
+            if (restartCounts[kind] > 4) return
+            const backoffMs = Math.min(15_000, 1000 * Math.pow(2, restartCounts[kind] - 1))
+            setTimeout(() => applyPrefs(prefs()), backoffMs)
           })
           for (const ev of ['move', 'resize', 'show', 'hide'] as const) win.on(ev as 'move', bump)
           bump()
@@ -613,7 +637,8 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
       }
       const cursor = screen.getCursorScreenPoint()
       sig += `${cursor.x},${cursor.y}|${geometry}`
-      if (sig === lastSig && rects.every((r, i) => r === lastRects[i])) return
+      // A stationary pointer must finish its 100 ms dwell before polling goes idle.
+      if (!winMgr.notchDwellPending() && sig === lastSig && rects.every((r, i) => r === lastRects[i])) return
       lastSig = sig
       lastRects = rects
       winMgr.updateNotchAndPetHits(cursor)
@@ -644,6 +669,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   }
 
   return {
+    setLiveSharing: (enabled: boolean) => { liveSharing = enabled },
     isDraggingPet: () => draggingPet,
     getShortcutWarning: () => shortcutWarning,
     getFullscreenAside: () => fullscreenAside,

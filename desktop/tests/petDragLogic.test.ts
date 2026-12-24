@@ -15,8 +15,9 @@ test('a quick tap released before the loop saw it ends after a short grace', () 
   assert.equal(dragShouldEnd({ buttonDown: false, seenDown: false, elapsedMs: DRAG_TAP_GRACE_MS }), true)
 })
 
-test('with no readable button state only the safety cap ends it', () => {
-  assert.equal(dragShouldEnd({ buttonDown: null, seenDown: false, elapsedMs: 10_000 }), false)
+test('lost button state releases a stuck drag but a transient read failure does not', () => {
+  assert.equal(dragShouldEnd({ buttonDown: null, seenDown: true, elapsedMs: 10_000, unreadableMs: 16 }), false)
+  assert.equal(dragShouldEnd({ buttonDown: null, seenDown: false, elapsedMs: PET_LOCK_LEASE_MS }), true)
   assert.equal(dragShouldEnd({ buttonDown: null, seenDown: false, elapsedMs: DRAG_MAX_MS }), true)
   assert.equal(dragShouldEnd({ buttonDown: true, seenDown: true, elapsedMs: DRAG_MAX_MS }), true)
 })
@@ -35,7 +36,7 @@ test('an ordinary drag docks only when dropped on the notch', () => {
   assert.equal(dropAction({ inDock: false, fromNotch: false, leftDock: true }), 'stay')
 })
 
-import { leaseExpired, overDock } from '../src/main/petDragLogic.ts'
+import { leaseExpired, overDock, visibleDockBounds, PET_LOCK_LEASE_MS } from '../src/main/petDragLogic.ts'
 
 test('stale pointer capture releases the notch without interrupting a real hold', () => {
   assert.equal(leaseExpired(1600,1700,false), true)
@@ -51,4 +52,14 @@ test('dock belongs to the actual notch display and follows right alignment', () 
   assert.ok(!overDock({x:-910,y:-290},b,true))
   assert.ok(!overDock({x:-910,y:-290},null,false))
   assert.ok(!overDock({x:-910,y:0},b,false))
+})
+
+test('drag paths only target visible notch windows on their real display', () => {
+  const bounds = { x: -1200, y: -300, width: 580, height: 42 }
+  const win = { isVisible: () => true, isDestroyed: () => false, getBounds: () => bounds }
+  assert.equal(visibleDockBounds(win, 'hover'), bounds)
+  assert.equal(visibleDockBounds(win, 'off'), null)
+  assert.equal(visibleDockBounds(undefined, 'always'), null)
+  assert.equal(visibleDockBounds({ ...win, isDestroyed: () => true }, 'always'), null)
+  assert.equal(visibleDockBounds({ ...win, isVisible: () => false }, 'hover'), null)
 })

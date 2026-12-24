@@ -3,7 +3,7 @@ import { desktopUser } from "@/lib/desktopAuth";
 import { razorpayConfig, requestGeo } from "@/lib/billing/razorpay";
 import { planOf, type Plan } from "@/lib/plans";
 import {
-  computeMarketplacePrice,
+  computeMarketplacePrice, includedWithUltra,
   MARKETPLACE_CATALOG,
   marketplaceInstallUri,
 } from "@/lib/marketplace";
@@ -42,10 +42,14 @@ export async function GET(request: Request) {
 
   const items = MARKETPLACE_CATALOG.map((item) => {
     const pricing = computeMarketplacePrice(item, currency, plan);
+    const owned = ownedSet.has(item.id);
+    const includedWithPlan = !owned && includedWithUltra(item, plan);
     return {
       ...item,
       pricing,
-      owned: ownedSet.has(item.id),
+      owned,
+      includedWithPlan,
+      entitled: owned || includedWithPlan,
       installUri: marketplaceInstallUri(item),
       downloadUrl: `/api/marketplace/items/${encodeURIComponent(item.id)}/download`,
     };

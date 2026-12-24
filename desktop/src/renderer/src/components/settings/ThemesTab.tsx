@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { Check, ExternalLink, FolderUp, ImagePlus, Palette, RefreshCw, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import type { Plan } from '../../../../shared/entitlement'
+import { DESKTOP_MARKETPLACE_THEMES } from '../../../../shared/marketplaceCatalog'
+import { usePlan } from '@/lib/plan'
 import { SceneArt } from '../SceneBackdrop'
 import { ACCENTS, PIXEL_THEMES, SCENES, THEMES, paletteAllowed, sceneAllowed, type CustomThemeManifest } from '@/lib/theme'
 import { kalki, type Prefs } from '@/lib/bridge'
@@ -8,7 +10,7 @@ import { LiveShaderArt } from '@/components/scenes/LiveShaderScenes'
 import { play } from '@/audio/sfx'
 import { Group, Row, Searchable, Segmented } from './SettingsControls'
 
-type CategoryKey = 'palettes' | 'landscapes' | 'scenes' | 'library'
+type CategoryKey = 'palettes' | 'workshop' | 'landscapes' | 'scenes' | 'library'
 
 export function ThemesTab({
   prefs,
@@ -23,11 +25,14 @@ export function ThemesTab({
   setPrefs: Dispatch<SetStateAction<Prefs | null>>
   flash: (text: string) => void
 }) {
+  const { ownedMarketplaceIds } = usePlan()
   const [installedThemes, setInstalledThemes] = useState<CustomThemeManifest[]>([])
   const [category, setCategory] = useState<CategoryKey>(() => {
     if (prefs.scene) return 'scenes'
     if (prefs.customThemeId) {
-      return PIXEL_THEMES.some((t) => t.id === prefs.customThemeId) ? 'landscapes' : 'library'
+      if (PIXEL_THEMES.some((t) => t.id === prefs.customThemeId)) return 'landscapes'
+      if (DESKTOP_MARKETPLACE_THEMES.some((t) => t.id === prefs.customThemeId)) return 'workshop'
+      return 'library'
     }
     return 'palettes'
   })
@@ -49,6 +54,7 @@ export function ThemesTab({
     if (prefs.customThemeId) {
       return (
         PIXEL_THEMES.find((p) => p.id === prefs.customThemeId)?.name
+        ?? DESKTOP_MARKETPLACE_THEMES.find((t) => t.id === prefs.customThemeId)?.name
         ?? installedThemes.find((t) => t.id === prefs.customThemeId)?.name
         ?? 'Custom theme'
       )
@@ -74,6 +80,10 @@ export function ThemesTab({
     () => (needle ? installedThemes.filter((t) => t.name.toLowerCase().includes(needle)) : installedThemes),
     [needle, installedThemes],
   )
+  const filteredWorkshop = useMemo(
+    () => (needle ? DESKTOP_MARKETPLACE_THEMES.filter((t) => `${t.name} ${t.subtitle} ${t.tags.join(' ')}`.toLowerCase().includes(needle)) : DESKTOP_MARKETPLACE_THEMES),
+    [needle],
+  )
 
   return (
     <div className="kl-content-in space-y-5">
@@ -89,7 +99,7 @@ export function ThemesTab({
                 </span>
                 {plan !== 'free' && (
                   <span className="rounded-full bg-sage/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-sage">
-                    {plan === 'ultra' ? 'Ultra · 35% off packs' : 'Pro · 20% off packs'}
+                    {plan === 'ultra' ? 'All themes included while Ultra is active' : 'Pro · 20% off packs'}
                   </span>
                 )}
               </div>
@@ -197,6 +207,7 @@ export function ThemesTab({
             <div className="flex flex-wrap items-center gap-1.5">
               {([
                 ['palettes', `Palettes (${THEMES.length})`],
+                ['workshop', `Workshop (${DESKTOP_MARKETPLACE_THEMES.length})`],
                 ['landscapes', `Landscapes (${PIXEL_THEMES.length})`],
                 ['scenes', `Scenes (${SCENES.filter((s) => s.id).length})`],
                 ['library', `My Library (${installedThemes.length})`],
@@ -273,6 +284,61 @@ export function ThemesTab({
                     </div>
                     <div className="mt-0.5 text-xs text-mut">{t.blurb}</div>
                   </button>
+                )
+              })}
+            </div>
+          )}
+
+          {category === 'workshop' && (
+            <div className="kl-studio-grid pt-1">
+              {filteredWorkshop.map((wt) => {
+                const isFreeOrOwned = wt.priceInr <= 0 || ownedMarketplaceIds.includes(wt.id) || plan === 'ultra'
+                const active = prefs.customThemeId === wt.id && !prefs.scene
+                const badgeText = wt.priceInr <= 0
+                  ? 'Free'
+                  : ownedMarketplaceIds.includes(wt.id)
+                    ? 'Owned'
+                    : plan === 'ultra'
+                      ? 'Ultra Free'
+                      : `₹${plan === 'pro' ? Math.round(wt.priceInr * 0.8) : wt.priceInr}`
+                return (
+                  <div key={wt.id} className={`overflow-hidden rounded-xl border ${active ? 'border-fil bg-fil/8' : 'border-line bg-raised/70'}`}>
+                    <div className="relative aspect-video w-full overflow-hidden bg-inset">
+                      <LiveShaderArt spec={wt.live} mini className="size-full" />
+                      <span className="absolute left-2 top-2 rounded-full bg-black/80 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
+                        {badgeText}
+                      </span>
+                      {active && (
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-fil px-2 py-0.5 font-mono text-[9px] font-semibold text-on-fil">
+                          <Check size={9} /> Active
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-2.5">
+                      <div className="truncate text-[14px] font-semibold text-text">{wt.name}</div>
+                      <div className="truncate text-[11px] text-mut">{wt.subtitle}</div>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        {isFreeOrOwned ? (
+                          <button
+                            type="button"
+                            disabled={active}
+                            onClick={() => void setPref({ customThemeId: wt.id, scene: '', theme: wt.polarity, accent: '' }, `Applied ${wt.name}`)}
+                            className="kl-btn-press rounded-lg bg-fil px-2.5 py-1 text-[11.5px] font-semibold text-on-fil disabled:opacity-45"
+                          >
+                            {active ? 'Active' : 'Apply'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void kalki().openExternal?.(`https://www.getkalki.xyz/marketplace?item=${encodeURIComponent(wt.id)}`)}
+                            className="kl-btn-press inline-flex items-center gap-1 rounded-lg border border-fil/45 bg-fil/12 px-2.5 py-1 text-[11.5px] font-medium text-fil hover:bg-fil/20"
+                          >
+                            <ExternalLink size={11} /> Unlock on Site
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 )
               })}
             </div>

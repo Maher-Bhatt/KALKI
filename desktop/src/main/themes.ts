@@ -16,13 +16,13 @@ import {
   type CustomThemeManifest,
   type PaletteId,
 } from '../shared/theme'
-import { ACCOUNT_URL, accountFetch } from './account'
+import { ACCOUNT_URL, accountFetch, accountState } from './account'
 import { currentOwnedMarketplaceIds, currentPlan } from './accountUtils'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 
 const themesDir = (): string => join(app.getPath('userData'), 'themes')
 
-function broadcastThemes(items: CustomThemeManifest[]): void {
+export function broadcastThemes(items: CustomThemeManifest[]): void {
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send('kalki:themes:changed', items)
   }
@@ -42,15 +42,14 @@ function verifiedTheme(raw:unknown) {
     if(!hasPlan(currentPlan(),builtIn.plan)) return null
     return {...parsed,name:builtIn.name,tokens:builtIn.tokens,tier:builtIn.plan,polarity:builtIn.polarity,live:undefined,marketplaceId:undefined}
   }
-  return resolvePack(parsed,currentOwnedMarketplaceIds())
+  return resolvePack(parsed,currentOwnedMarketplaceIds(),currentPlan())
 }
 
 export function listInstalledThemes(): CustomThemeManifest[] {
   const dir = themesDir()
-  if (!existsSync(dir)) return []
   const items: CustomThemeManifest[] = []
   try {
-    for (const file of readdirSync(dir)) {
+    for (const file of (existsSync(dir) ? readdirSync(dir) : [])) {
       if (!file.endsWith('.kalkitheme.json') && !file.endsWith('.json')) continue
       try {
         if(statSync(join(dir,file)).size>8*1024*1024) continue
@@ -62,14 +61,22 @@ export function listInstalledThemes(): CustomThemeManifest[] {
       }
     }
   } catch {
-    return []
+    // Local files may be unavailable. Bundled packs still work offline.
+  }
+  const present = new Set(items.map(item => item.id))
+  const owned = new Set(currentOwnedMarketplaceIds())
+  const isUltra = currentPlan() === 'ultra'
+  for (const pack of DESKTOP_MARKETPLACE_THEMES) {
+    if (present.has(pack.id) || (!owned.has(pack.id) && !(isUltra && pack.priceInr > 0))) continue
+    const item = buildLocalMarketplaceThemeManifest(pack.id)
+    if (item) items.push(item)
   }
   return items.sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export function isThemeEntitled(manifest: CustomThemeManifest): boolean {
   const owned = currentOwnedMarketplaceIds()
-  if (manifest.marketplaceId) return !!resolvePack(manifest,owned)
+  if (manifest.marketplaceId) return !!resolvePack(manifest, owned, currentPlan())
   return hasPlan(currentPlan(), manifest.tier)
 }
 
@@ -204,7 +211,7 @@ export async function installThemeFromSite(themeId: string): Promise<{ ok: boole
     const catalogMatch = DESKTOP_MARKETPLACE_THEMES.find((t) => t.id === cleanId)
     const owned = currentOwnedMarketplaceIds()
     if (!catalogMatch) return null
-    if (catalogMatch.priceInr > 0 && !owned.includes(cleanId)) return null
+    if (catalogMatch.priceInr > 0 && !owned.includes(cleanId) && currentPlan() !== 'ultra') return null
     const localManifest = buildLocalMarketplaceThemeManifest(cleanId)
     if (!localManifest) return null
     const saved = saveThemeManifest(localManifest, true)
@@ -261,7 +268,7 @@ export async function installMarketplacePackFromSite(
     }
     const localTheme = buildLocalMarketplaceThemeManifest(cleanId)
     const meta = DESKTOP_MARKETPLACE_THEMES.find((t) => t.id === cleanId)
-    if (localTheme && meta && (meta.priceInr <= 0 || owned.includes(cleanId))) {
+    if (localTheme && meta && (meta.priceInr <= 0 || owned.includes(cleanId) || currentPlan() === 'ultra')) {
       const saved = saveThemeManifest(localTheme, true)
       return saved.ok ? { ok: true, theme: saved.theme, message: `Downloaded & applied: ${saved.theme.name}` } : { ok: false, error: saved.error }
     }
@@ -319,15 +326,17 @@ export async function fetchMarketplaceCatalog(): Promise<{
   } catch {
     /* fall through to bundled live catalog */
   }
+  const isUltra = currentPlan() === 'ultra'
   const items = DESKTOP_MARKETPLACE_THEMES.map((t) => ({
     ...t,
     owned: t.priceInr <= 0 || owned.has(t.id),
+    includedWithPlan: isUltra && t.priceInr > 0 && !owned.has(t.id),
     pricing: {
       currency: 'INR' as const,
       baseAmount: t.priceInr,
-      finalAmount: t.priceInr,
-      discountPercent: 0,
-      isFree: t.priceInr <= 0,
+      finalAmount: isUltra ? 0 : t.priceInr,
+      discountPercent: isUltra && t.priceInr > 0 ? 100 : 0,
+      isFree: t.priceInr <= 0 || isUltra,
     },
   }))
   return {
@@ -396,20 +405,32 @@ export async function importWallpaperImage(): Promise<{ ok: boolean; cancelled?:
   }
 }
 
+/** Revoke applied artwork even while offline. Keep files for renewal or later purchases. */
+export function refreshThemeAccess(): void {
+  const items = listInstalledThemes()
+  const active = prefs().customThemeId
+  const pack = active && buildLocalMarketplaceThemeManifest(active)
+  if (pack && !isThemeEntitled(pack)) {
+    broadcastPrefs(updatePrefs({ customThemeId: '' }))
+  }
+  broadcastThemes(items)
+}
+
 export async function reconcileMarketplaceEntitlements(): Promise<{ synced: number; revoked: number }> {
   try {
+    const session = accountState()
     const r = await accountFetch<{
       plan?: string
       expandedOwnedIds?: string[]
       revokedIds?: string[]
       packages?: Array<{ id: string; kind: string; manifest: Record<string, unknown> }>
     }>('/api/marketplace/entitlements')
-    if (r.status !== 200 || !r.data) return { synced: 0, revoked: 0 }
+    if (session !== accountState() || r.status !== 200 || !r.data) return { synced: 0, revoked: 0 }
 
     let synced = 0
     let revoked = 0
     for (const badId of r.data.revokedIds ?? []) {
-      if(r.data.expandedOwnedIds?.includes(badId) || !DESKTOP_MARKETPLACE_THEMES.some(t=>t.id===badId)) continue
+      if(currentPlan() === 'ultra' || r.data.expandedOwnedIds?.includes(badId) || !DESKTOP_MARKETPLACE_THEMES.some(t=>t.id===badId)) continue
       const target = join(themesDir(), `${String(badId).toLowerCase()}.kalkitheme.json`)
       if (existsSync(target)) {
         try {
@@ -437,7 +458,15 @@ export async function reconcileMarketplaceEntitlements(): Promise<{ synced: numb
       }
     }
 
-    // Re-clamp active pet & hoodie entitlements cleanly if any item was refunded
+    // Re-clamp active pet & hoodie entitlements and stale unowned Ultra-trial themes cleanly on downgrade
+    const activeCustomId = prefs().customThemeId
+    if (activeCustomId && DESKTOP_MARKETPLACE_THEMES.some((t) => t.id === activeCustomId)) {
+      const manifest = buildLocalMarketplaceThemeManifest(activeCustomId)
+      if (!manifest || !isThemeEntitled(manifest)) {
+        const nextPrefs = updatePrefs({ customThemeId: '' })
+        broadcastPrefs(nextPrefs)
+      }
+    }
     if (Array.isArray(r.data.revokedIds) && r.data.revokedIds.length > 0) {
       const cur = prefs()
       const owned = r.data.expandedOwnedIds ?? currentOwnedMarketplaceIds()
@@ -447,6 +476,7 @@ export async function reconcileMarketplaceEntitlements(): Promise<{ synced: numb
       broadcastThemes(listInstalledThemes())
     }
 
+    if (synced || revoked) refreshThemeAccess()
     return { synced, revoked }
   } catch {
     return { synced: 0, revoked: 0 }

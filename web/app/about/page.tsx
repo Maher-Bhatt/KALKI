@@ -38,16 +38,16 @@ export default function AboutPage() {
 
         <h2>Who builds KALKI</h2>
         <p>
-          KALKI is independently developed and operated by <strong>{LEGAL.operator}</strong> in Gujarat, India. The
-          source-available desktop and web codebase is published at{" "}
+          KALKI is independently developed and operated by <strong>{LEGAL.operator}</strong> in Gujarat, India. Official
+          installers, release checksums, and updater metadata are published at{" "}
           <a href={SITE.repoUrl} target="_blank" rel="noopener noreferrer">
-            github.com/Maher-Bhatt/KALKI
+            github.com/Maher-Bhatt/kalki-releases
           </a>{" "}
           and distributed on the{" "}
           <a href={SITE.storeUrl} target="_blank" rel="noopener noreferrer">
             Microsoft Store (9P6HJPQZBGFQ)
           </a>{" "}
-          and <Link href="/download">getkalki.xyz/download</Link> (latest GitHub release v{SITE.version}).
+          and <Link href="/download">getkalki.xyz/download</Link> (latest release v{SITE.version}).
         </p>
         <p>
           <strong>Brand clarification:</strong> KALKI at <code>www.getkalki.xyz</code> is Windows desktop productivity

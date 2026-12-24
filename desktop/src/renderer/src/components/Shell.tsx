@@ -58,6 +58,7 @@ const PRIMARY_NAV: NavItem[] = [
   { page: 'music', label: 'Music', icon: Music2 },
   { page: 'planner', label: 'Planner', icon: CalendarDays },
   { page: 'memory', label: 'Memory', icon: Brain },
+  { page: 'alerts', label: 'Alerts', icon: Bell },
 ]
 
 const LAB_NAV: NavItem[] = [
@@ -65,7 +66,6 @@ const LAB_NAV: NavItem[] = [
   { page: 'routines', label: 'Routines', icon: Workflow },
   { page: 'designs', label: 'Designs', icon: Palette },
   { page: 'activities', label: 'Activities', icon: Activity },
-  { page: 'alerts', label: 'Alerts', icon: Bell },
   { page: 'system', label: 'System & Security', icon: Shield },
   { page: 'analytics', label: 'Analytics', icon: BarChart3 },
 ]
@@ -184,9 +184,13 @@ export function Shell({
 
   useEffect(() => {
     if (!ready) return
-    void kalki().get<{ alerts?: Array<{ acknowledged?: boolean }> }>('/api/alerts/list').then((r) => {
-      if (r.ok && Array.isArray(r.data?.alerts)) {
-        setUnreadAlertsCount(r.data.alerts.filter((a) => !a.acknowledged).length)
+    void kalki().get<{ unreadCount?: number; alerts?: Array<{ acknowledged?: boolean; dismissed?: boolean }> }>('/api/alerts/list?limit=150').then((r) => {
+      if (r.ok && r.data) {
+        if (typeof r.data.unreadCount === 'number') {
+          setUnreadAlertsCount(r.data.unreadCount)
+        } else if (Array.isArray(r.data.alerts)) {
+          setUnreadAlertsCount(r.data.alerts.filter((a) => !a.acknowledged && !a.dismissed).length)
+        }
       }
     }).catch(() => undefined)
   }, [ready, setUnreadAlertsCount])
@@ -317,7 +321,7 @@ export function Shell({
             {!collapsed && (
               <span className="flex items-baseline gap-1.5">
                 <span className="font-mono text-[13px] font-bold tracking-[0.2em] text-text">KALKI</span>
-                <span className="surface-pill rounded px-1.5 py-0.5 font-mono text-[9.5px] text-mut">v2.4.5</span>
+                <span className="surface-pill rounded px-1.5 py-0.5 font-mono text-[9.5px] text-mut">v2.5.0</span>
               </span>
             )}
           </button>

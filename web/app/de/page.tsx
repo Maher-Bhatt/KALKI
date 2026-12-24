@@ -6,7 +6,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/de",
   title: "KI-Sprachassistent für Windows 11 & 10 auf Deutsch",
   description:
-    "KI-Sprachassistent für Windows 10 & 11 auf Deutsch. Steuere Spotify, Timer, Apps, Desktop-Notch, animierte Pets und Shield-Sicherheit lokal. Kostenlos.",
+    "Mit KALKI öffnest du Apps, stellst die Lautstärke ein und setzt Timer per Sprache. PC-Befehle laufen unter Windows 10 und 11 offline. Cloud-KI ist optional.",
   locale: "de_DE",
   languages: REGIONAL_ALTERNATES,
   keywords: [

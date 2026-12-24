@@ -46,6 +46,7 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
       { label: "Desktop pets you can keep", free: `${PLAN_LOOKS.free.pets} (Bolt)`, pro: `${PLAN_LOOKS.pro.pets} (+ Cat, Dog)`, ultra: `${PLAN_LOOKS.ultra.pets} (+ Fox, Bunny, Panda)` },
       { label: "Colour palettes", free: String(PLAN_LOOKS.free.palettes), pro: String(PLAN_LOOKS.pro.palettes), ultra: String(PLAN_LOOKS.ultra.palettes) },
       { label: <>Live scenes <span className="block text-[12.5px] text-neutral-400">Free: {sceneNames("free")}. Pro adds {sceneNames("pro")}.</span></>, free: String(PLAN_LOOKS.free.scenes), pro: String(PLAN_LOOKS.pro.scenes), ultra: `All ${PLAN_LOOKS.ultra.scenes}` },
+      { label: "Marketplace live themes", free: "14 free", pro: "14 free · 20% off", ultra: "All 71 free" },
       { label: "A notch in your palette and scene", free: YES, pro: YES, ultra: YES },
     ],
   },

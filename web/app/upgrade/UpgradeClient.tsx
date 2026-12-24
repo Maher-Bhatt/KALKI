@@ -35,7 +35,7 @@ interface Status {
   copy: Record<Plan, { name: string; tagline: string; features: string[] }>;
   limits: Record<Plan, Limits>;
   billing?: { plan: Plan; period: Period; status: string; until: number; provider?: "razorpay" | "manual" | "trial" } | null;
-  founders?: { total: number; claimed: number; remaining: number };
+  founders?: { total: number; claimed: number; remaining: number; available?: boolean };
   founderMember?: FounderMemberView | null;
 }
 
@@ -267,7 +267,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly", transla
 
   if (done) {
     const unlockedPerks = done.plan === "ultra"
-      ? ["800 AI messages & 350 voice turns every day", "2 million daily AI tokens", "All 6 desktop pets & all 12 live scenes", "Screen Vision & all 15 palettes"]
+      ? ["800 AI messages & 350 voice turns every day", "2 million daily AI tokens", "All 6 desktop pets & all 12 live scenes", "All 71 Marketplace live themes unlocked free"]
       : ["250 AI messages & 100 voice turns every day", "600,000 daily AI tokens", "3 desktop pets (Bolt, Cat, Dog) & 5 live scenes", "Screen Vision & all 15 palettes"];
     const founder = done.founderMember;
     const meetLink = founder?.meetUrl || founder?.bookingUrl || "/account";
@@ -372,7 +372,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly", transla
           <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun-soft">
             {status.founderMember
               ? `Founders Circle · Your spot: #${status.founderMember.memberNumber} / 100`
-              : status.founders
+              : status.founders && status.founders.available !== false
                 ? `Founders Circle · ${status.founders.remaining} of ${status.founders.total} spots left`
                 : "Founders Circle · First 100 Paid Users"}
           </p>

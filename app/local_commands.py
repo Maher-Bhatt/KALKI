@@ -549,6 +549,16 @@ def _handle_local_core(text):
     # GitHub account notifications.
     if t in ("check my github", "check github", "any github notifications", "github notifications", "read my github"):
         return True, _srv("github_mod").check_notifications(limit=5)
+
+    # Alerts management ("clear all alerts", "mark all alerts read").
+    if t in ("clear all alerts", "clear alerts", "clear my alerts", "dismiss all alerts", "dismiss alerts"):
+        import oversight
+        cnt = oversight.clear_alerts()
+        return True, f"Cleared {cnt} alert{'s' if cnt != 1 else ''}." if cnt else "No active alerts to clear."
+    if t in ("mark all alerts read", "mark alerts read", "acknowledge all alerts", "ack all alerts", "read all alerts"):
+        import oversight
+        cnt = oversight.ack_all_alerts()
+        return True, f"Marked {cnt} alert{'s' if cnt != 1 else ''} as read." if cnt else "All alerts are already read."
     
     # Calendar, microphone and "who am I" live in commands_assistant.py.
     reply = (_srv("commands_assistant").calendar_command(t) or _srv("commands_assistant").listener_command(t, _srv("STATE"))

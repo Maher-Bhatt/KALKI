@@ -9,9 +9,9 @@ import { usePlan } from '@/lib/plan'
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  AudioLines, Bug, CalendarDays, ChevronRight, Code2, Cpu, FileText,
+  AudioLines, Bug, CalendarDays, ChevronRight, Code2, Cpu, FileText, Hand,
   Maximize2, MessageSquare, Mic, MicOff, Monitor, MoreVertical, Music2, Palette, Pause, Play,
-  Radio, RotateCw, Search, Settings, SkipBack, SkipForward, Square, SquarePen,
+  Radio, RotateCw, Search, Send, Settings, SkipBack, SkipForward, Square, SquarePen,
   Target, Trash2, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import { IDLE_VOICE, kalki, type BugDashboardData, type LiveCopilotState, type Prefs, type VoiceState } from '@/lib/bridge'
@@ -437,6 +437,7 @@ export function Home({
   const { paid: liveAllowed } = usePlan()
   const [liveBusy, setLiveBusy] = useState(false)
   const [liveErr, setLiveErr] = useState('')
+  const [liveDraft, setLiveDraft] = useState('')
   const [voiceDrawer, setVoiceDrawer] = useState(false)
   const [outputs, setOutputs] = useState<Array<{ deviceId: string; label: string }>>([])
   const [threadSearch, setThreadSearch] = useState('')
@@ -515,8 +516,8 @@ export function Home({
         if (!res.ok) setLiveErr('Could not confirm Live stopped. Check your connection and try again.')
       } else {
         const res = await kalki().live!.start({
-          modality: prefs?.speechMuted ? 'TEXT' : 'AUDIO',
-          screen: wantScreen ?? false,
+          modality: 'AUDIO',
+          screen: wantScreen ?? true,
           mic: true,
         })
         if (res.data) setLiveCopilot(res.data)
@@ -527,6 +528,14 @@ export function Home({
     } finally {
       setLiveBusy(false)
     }
+  }
+
+  const sendLiveFollowup = async () => {
+    const q = liveDraft.trim()
+    if (!q || !liveCopilot?.active || !kalki().live) return
+    setLiveDraft('')
+    play('tick')
+    await kalki().live!.sendText(q).catch(() => undefined)
   }
 
   const lastAssistantReply = useMemo(() => {
@@ -637,9 +646,10 @@ export function Home({
           </div>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div role="group" aria-label="Assistant controls" className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 rounded-2xl border border-line bg-panel/90 p-1.5 shadow-sm [&_button]:min-h-9 [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-fil">
           <button
             type="button"
+            aria-pressed={!!prefs?.speechMuted}
             onClick={toggleMute}
             aria-label={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'}
             title={prefs?.speechMuted ? 'Unmute KALKI voice' : 'Mute KALKI voice'}
@@ -650,10 +660,12 @@ export function Home({
             {prefs?.speechMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
           </button>
 
-          {!inChat && (
+          {(!inChat || liveCopilot?.active) && (
             <>
               <button
                 type="button"
+                aria-pressed={!!liveCopilot?.active}
+                aria-busy={liveBusy}
                 disabled={(!ready && !liveCopilot?.active) || liveBusy}
                 onClick={() => void toggleLiveCopilot()}
                 title={liveCopilot?.active ? 'Stop Live Copilot (voice/screen)' : 'Start opt-in Live Copilot (Pro/Ultra)'}
@@ -664,12 +676,13 @@ export function Home({
                 }`}
               >
                 <Radio size={13} className={liveCopilot?.active ? 'animate-pulse' : ''} aria-hidden="true" />
-                {liveCopilot?.active ? 'Stop Live' : liveAllowed ? 'Live Copilot' : 'Live · Pro / Ultra'}
+                {liveBusy ? 'Connecting…' : liveCopilot?.active ? 'Stop Live' : liveAllowed ? 'Live Copilot' : 'Live · Pro / Ultra'}
               </button>
               {liveCopilot?.active && (
                 <button
                   type="button"
                   disabled={liveBusy}
+                  aria-pressed={!!liveCopilot.streamingScreen}
                   onClick={() => void toggleLiveCopilot(!liveCopilot.streamingScreen)}
                   title={liveCopilot.streamingScreen ? 'Stop screen sharing with Live Copilot' : 'Share screen with Live Copilot'}
                   className={`kl-btn-press inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11.5px] ${
@@ -680,6 +693,7 @@ export function Home({
                   {liveCopilot.streamingScreen ? 'Stop sharing' : 'Share primary screen'}
                 </button>
               )}
+              {!inChat && <>
               <button
                 type="button"
                 onClick={() => { play('tick'); onNavigate('settings', 'themes') }}
@@ -690,6 +704,7 @@ export function Home({
               </button>
               <button
                 type="button"
+                aria-expanded={showVoiceStage}
                 onClick={() => { play('tick'); setVoiceDrawer((v) => !v) }}
                 className={`kl-btn-press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] ${
                   showVoiceStage ? 'border border-fil/45 bg-fil/15 text-fil' : 'surface-pill text-t2 hover:text-text'
@@ -697,6 +712,7 @@ export function Home({
               >
                 <AudioLines size={13} aria-hidden="true" /> Voice console
               </button>
+              </>}
             </>
           )}
 
@@ -721,6 +737,99 @@ export function Home({
       </div>
 
       <ServiceProblem />
+      {liveCopilot?.active && (
+        <section
+          aria-label="Live Copilot controls"
+          className="glass-card kl-popover-in mx-6 mt-2 border border-sage/35 bg-sage/[0.06] px-4 py-3 sm:mx-8"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="size-2 shrink-0 rounded-full bg-sage animate-pulse" aria-hidden="true" />
+              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-sage">
+                <span className="sr-only" role="status">{liveCopilot.streamingMic ? 'Microphone on' : 'Microphone off'} · {liveCopilot.streamingScreen ? 'Sharing primary screen' : 'Screen off'}</span>
+                Live Copilot · {liveCopilot.phase === 'connecting'
+                  ? 'Connecting…'
+                  : liveCopilot.phase === 'speaking'
+                    ? 'Speaking'
+                    : liveCopilot.phase === 'thinking'
+                      ? 'Acting…'
+                      : 'Listening'}
+              </span>
+              {liveCopilot.streamingScreen && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-fil/15 px-2 py-0.5 font-mono text-[10px] text-fil">
+                  <Monitor size={10} aria-hidden="true" /> Seeing screen
+                </span>
+              )}
+              {prefs?.copilotKey?.label && (
+                <kbd className="surface-pill rounded px-1.5 py-0.5 font-mono text-[10px] text-mut">
+                  {prefs.copilotKey.label}
+                </kbd>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {liveCopilot.phase === 'speaking' && (
+                <button
+                  type="button"
+                  onClick={() => { play('tick'); void kalki().live?.bargeIn() }}
+                  className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-text"
+                >
+                  <Hand size={11} aria-hidden="true" /> Interrupt
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={liveBusy}
+                onClick={() => void toggleLiveCopilot(!liveCopilot.streamingScreen)}
+                className={`kl-btn-press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
+                  liveCopilot.streamingScreen ? 'bg-fil/15 text-fil' : 'surface-pill text-t2 hover:text-text'
+                }`}
+              >
+                <Monitor size={11} aria-hidden="true" />
+                {liveCopilot.streamingScreen ? 'Screen ON' : 'Share screen'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleLiveCopilot()}
+                className="kl-btn-press inline-flex items-center gap-1 rounded-full bg-dng/15 px-2.5 py-1 text-[11px] font-medium text-dng hover:bg-dng/25"
+              >
+                <Square size={10} fill="currentColor" aria-hidden="true" /> Stop
+              </button>
+            </div>
+          </div>
+          {(liveCopilot.transcript || liveCopilot.replyText) && (
+            <div className="mt-2 space-y-0.5 text-[12px]">
+              {liveCopilot.transcript && (
+                <p className="m-0 text-mut"><span className="font-mono text-[10px] uppercase text-faint">You: </span>{liveCopilot.transcript}</p>
+              )}
+              {liveCopilot.replyText && (
+                <p className="m-0 text-text"><span className="font-mono text-[10px] uppercase text-sage">KALKI: </span>{liveCopilot.replyText}</p>
+              )}
+            </div>
+          )}
+          <form
+            className="mt-2 flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void sendLiveFollowup()
+            }}
+          >
+            <input
+              value={liveDraft}
+              onChange={(e) => setLiveDraft(e.target.value)}
+              placeholder="Talk naturally or type next instruction (say 'stop copilot' anytime)…"
+              className="surface-pill min-w-0 flex-1 rounded-lg bg-inset px-3 py-1.5 text-[12px] text-text outline-none placeholder:text-faint"
+            />
+            <button
+              type="submit"
+              disabled={!liveDraft.trim()}
+              aria-label="Send to Live Copilot"
+              className="kl-btn-press grid size-7 shrink-0 place-items-center rounded-lg bg-fil text-on-fil disabled:opacity-40"
+            >
+              <Send size={12} />
+            </button>
+          </form>
+        </section>
+      )}
       {liveErr && (
         <div className="mx-6 mt-2 flex items-center justify-between gap-2 rounded-xl border border-warn/35 bg-warn/10 px-3.5 py-2 text-[12px] text-warn sm:mx-8">
           <span>{liveErr}</span>

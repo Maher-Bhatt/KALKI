@@ -61,6 +61,9 @@ export class Sidecar {
   private ws: WebSocket | null = null
   private wsTimer: ReturnType<typeof setTimeout> | null = null
   private liveWs: WebSocket | null = null
+  private liveWsTimer: ReturnType<typeof setTimeout> | null = null
+  private liveWsFrame: ((ev: SidecarEvent) => void) | null = null
+  private liveWanted = false
   private wsStopped = false
   private wakeListenerWanted = false
   private autoRetried = false
@@ -551,28 +554,44 @@ export class Sidecar {
     }
   }
 
-  connectLiveStream(onFrame: (ev: SidecarEvent) => void): void {
+  connectLiveStream(onFrame: (ev: SidecarEvent) => void, attempt = 0): void {
+    this.liveWanted = true
+    this.liveWsFrame = onFrame
     if (this.liveWs && this.liveWs.readyState <= WebSocket.OPEN) return
-    this.disconnectLiveStream()
+    if (this.liveWsTimer) {
+      clearTimeout(this.liveWsTimer)
+      this.liveWsTimer = null
+    }
     if (this.state.phase !== 'ready' || !this.token) return
     const url = `ws://127.0.0.1:${this.port}/ws/live?token=${encodeURIComponent(this.token)}`
     try {
       const sock = new WebSocket(url)
       this.liveWs = sock
+      let nextAttempt = attempt
+      sock.addEventListener('open', () => {
+        nextAttempt = 0
+      })
       sock.addEventListener('message', (msg) => {
+        if (this.liveWs !== sock || !this.liveWanted) return
         try {
           const parsed = JSON.parse(String(msg.data)) as SidecarEvent
-          if (parsed && typeof parsed.type === 'string') onFrame(parsed)
+          if (parsed && typeof parsed.type === 'string') this.liveWsFrame?.(parsed)
         } catch {
           // ignore malformed frames
         }
       })
-      sock.addEventListener('close', () => {
-        if (this.liveWs === sock) this.liveWs = null
-      })
-      sock.addEventListener('error', () => {
-        if (this.liveWs === sock) this.liveWs = null
-      })
+      const scheduleReconnect = (): void => {
+        if (this.liveWs !== sock) return
+        this.liveWs = null
+        if (!this.liveWanted || this.wsStopped || this.state.phase !== 'ready' || this.liveWsTimer) return
+        const delay = Math.min(3000, 350 * Math.pow(2, Math.min(nextAttempt, 3)))
+        this.liveWsTimer = setTimeout(() => {
+          this.liveWsTimer = null
+          if (this.liveWanted && this.liveWsFrame) this.connectLiveStream(this.liveWsFrame, nextAttempt + 1)
+        }, delay)
+      }
+      sock.addEventListener('close', scheduleReconnect)
+      sock.addEventListener('error', scheduleReconnect)
     } catch {
       this.liveWs = null
     }
@@ -589,6 +608,12 @@ export class Sidecar {
   }
 
   disconnectLiveStream(): void {
+    this.liveWanted = false
+    this.liveWsFrame = null
+    if (this.liveWsTimer) {
+      clearTimeout(this.liveWsTimer)
+      this.liveWsTimer = null
+    }
     const s = this.liveWs
     this.liveWs = null
     if (s) {

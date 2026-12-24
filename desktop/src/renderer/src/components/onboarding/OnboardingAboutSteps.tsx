@@ -102,7 +102,7 @@ export function OnboardingAboutSteps(p: {
             onClick={() => setStage('name')}
             className="mt-6 inline-flex items-center gap-1.5 text-[12.5px] text-mut hover:text-text"
           >
-            <ArrowLeft size={13} /> Back
+            <ArrowLeft size={13} /> {copy.back}
           </button>
         </div>
       )}
@@ -191,8 +191,8 @@ export function OnboardingAboutSteps(p: {
 
       {stage === 'look' && (
         <div className="w-full max-w-[620px] text-center">
-          <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-text">How should KALKI look?</h1>
-          <p className="mb-6 text-[14.5px] text-mut">You can change this, the accent colour and more any time in Settings → Theme &amp; Motion.</p>
+          <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-text">{copy.lookTitle}</h1>
+          <p className="mb-6 text-[14.5px] text-mut">{copy.lookSub}</p>
           <div className="grid grid-cols-3 gap-3">
             {LOOKS.map((l) => {
               const selected = (prefs.theme ?? 'dark') === l.id

@@ -86,14 +86,20 @@ export function AlertsPage({ onOpenAlertSettings }: { onOpenAlertSettings: () =>
   const setUnreadAlertsCount = useStore((s) => s.setUnreadAlertsCount)
   const [alerts, setAlerts] = useState<AlertItem[]>([])
   const [filterKind, setFilterKind] = useState('')
+  const [showDismissed, setShowDismissed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
 
   const syncGlobalUnread = useCallback(async () => {
-    const allRes = await kalki().get<{ alerts?: AlertItem[] }>('/api/alerts/list?limit=150')
-    if (allRes.ok && Array.isArray(allRes.data?.alerts)) {
-      setUnreadAlertsCount(allRes.data.alerts.filter((a) => !a.acknowledged && !a.dismissed).length)
+    const allRes = await kalki().get<{ unreadCount?: number; alerts?: AlertItem[] }>('/api/alerts/list?limit=150')
+    if (allRes.ok && allRes.data) {
+      if (typeof allRes.data.unreadCount === 'number') {
+        setUnreadAlertsCount(allRes.data.unreadCount)
+      } else if (Array.isArray(allRes.data.alerts)) {
+        setUnreadAlertsCount(allRes.data.alerts.filter((a) => !a.acknowledged && !a.dismissed).length)
+      }
     }
   }, [setUnreadAlertsCount])
 
@@ -101,13 +107,19 @@ export function AlertsPage({ onOpenAlertSettings }: { onOpenAlertSettings: () =>
     if (!ready) return
     setLoading(true)
     setError('')
-    const r = await kalki().get<{ ok?: boolean; alerts?: AlertItem[]; error?: string }>(
-      `/api/alerts/list${filterKind ? `?kind=${encodeURIComponent(filterKind)}` : ''}`,
+    const qs = new URLSearchParams()
+    if (filterKind) qs.set('kind', filterKind)
+    if (showDismissed) qs.set('all', 'true')
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    const r = await kalki().get<{ ok?: boolean; alerts?: AlertItem[]; unreadCount?: number; error?: string }>(
+      `/api/alerts/list${suffix}`,
     )
     if (r.ok && r.data && Array.isArray(r.data.alerts)) {
       const list = r.data.alerts
       setAlerts(list)
-      if (!filterKind) {
+      if (typeof r.data.unreadCount === 'number') {
+        setUnreadAlertsCount(r.data.unreadCount)
+      } else if (!filterKind && !showDismissed) {
         setUnreadAlertsCount(list.filter((a) => !a.acknowledged && !a.dismissed).length)
       } else {
         void syncGlobalUnread()
@@ -116,12 +128,12 @@ export function AlertsPage({ onOpenAlertSettings }: { onOpenAlertSettings: () =>
       setError(r.data?.error || `Could not load alerts (${r.status || 'network error'}).`)
     }
     setLoading(false)
-  }, [ready, filterKind, setUnreadAlertsCount, syncGlobalUnread])
+  }, [ready, filterKind, showDismissed, setUnreadAlertsCount, syncGlobalUnread])
 
   useEffect(() => {
     void refresh()
     return kalki().events.on((ev) => {
-      if (ev.type === 'alert') void refresh()
+      if (ev.type === 'alert' || ev.type === 'alerts_changed') void refresh()
     })
   }, [refresh])
 
@@ -149,9 +161,26 @@ export function AlertsPage({ onOpenAlertSettings }: { onOpenAlertSettings: () =>
     void refresh()
   }
 
-  const clearAll = async () => {
+  const ackAll = async () => {
     play('tick')
-    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/alerts/clear', {})
+    setBulkBusy(true)
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/alerts/ack_all', filterKind ? { kind: filterKind } : {})
+    setBulkBusy(false)
+    if (!r.ok || r.data?.ok === false) {
+      setError(r.data?.error || 'Could not mark alerts read.')
+      return
+    }
+    void refresh()
+  }
+
+  const clearScoped = async (allCategories: boolean) => {
+    play('tick')
+    setBulkBusy(true)
+    const payload = allCategories
+      ? (showDismissed ? { purge: true } : {})
+      : (filterKind ? { kind: filterKind, ...(showDismissed ? { purge: true } : {}) } : (showDismissed ? { purge: true } : {}))
+    const r = await kalki().post<{ ok?: boolean; error?: string }>('/api/alerts/clear', payload)
+    setBulkBusy(false)
     if (!r.ok || r.data?.ok === false) {
       setError(r.data?.error || 'Could not clear alerts.')
       return
@@ -173,19 +202,38 @@ export function AlertsPage({ onOpenAlertSettings }: { onOpenAlertSettings: () =>
             <h1 className="m-0 font-display text-[24px] font-semibold tracking-tight text-text">Alerts &amp; Security Notices</h1>
             <p className="m-0 mt-1 text-[13px] text-mut">Review local protection warnings, VIP &amp; urgent email alerts, resource spikes, calendar heads-ups, and triggered reminders.</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={onOpenAlertSettings}
               className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] text-t2 hover:text-text">
               <Settings size={13} /> Notification Rules
+            </button>
+            <button
+              type="button"
+              onClick={() => { play('tick'); setShowDismissed((v) => !v) }}
+              className={`kl-btn-press rounded-full px-3 py-1.5 text-[12px] ${showDismissed ? 'bg-fil font-semibold text-on-fil' : 'surface-pill text-t2 hover:text-text'}`}
+            >
+              {showDismissed ? 'Hide dismissed' : 'History'}
             </button>
             <button type="button" onClick={() => void refresh()}
               className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-t2 hover:text-text">
               <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
             </button>
-            {alerts.length > 0 && (
-              <button type="button" onClick={() => void clearAll()}
-                className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-dng hover:bg-dng/15">
-                <Trash2 size={12} /> Clear All
+            {alerts.some((a) => !a.acknowledged && !a.dismissed) && (
+              <button type="button" disabled={bulkBusy} onClick={() => void ackAll()}
+                className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-text hover:bg-ok/15 hover:text-ok disabled:opacity-50">
+                <Check size={12} /> Mark all read
+              </button>
+            )}
+            {filterKind && alerts.length > 0 && (
+              <button type="button" disabled={bulkBusy} onClick={() => void clearScoped(false)}
+                className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-warn hover:bg-warn/15 disabled:opacity-50">
+                <Trash2 size={12} /> Clear {FILTER_TABS.find(([k]) => k === filterKind)?.[1] || filterKind}
+              </button>
+            )}
+            {(alerts.length > 0 || showDismissed) && (
+              <button type="button" disabled={bulkBusy} onClick={() => void clearScoped(true)}
+                className="kl-btn-press surface-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] text-dng hover:bg-dng/15 disabled:opacity-50">
+                <Trash2 size={12} /> {showDismissed ? 'Purge history' : 'Clear all'}
               </button>
             )}
           </div>

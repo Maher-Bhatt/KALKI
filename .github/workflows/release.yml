@@ -120,12 +120,12 @@ jobs:
       - name: Verify build checksums
         working-directory: release-assets
         run: sha256sum --check SHA256SUMS.txt
-      - name: Create an unpublished draft
+      - name: Create an unpublished release draft
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.KALKI_RELEASES_TOKEN || github.token }}
+          GH_REPO: ${{ secrets.KALKI_RELEASES_TOKEN != '' && 'Maher-Bhatt/kalki-releases' || github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           gh release create "$RELEASE_TAG" release-assets/* \
-            --draft --verify-tag --title "KALKI $RELEASE_TAG" \
+            --draft --title "KALKI $RELEASE_TAG" \
             --notes 'Complete the clean Windows Sandbox smoke checks before publishing.'

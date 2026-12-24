@@ -149,9 +149,12 @@ type Handler = () => void
 let started = false
 let key: TalkKey | null = null
 let down = false
+let copilotKey: TalkKey | null = null
+let copilotDown = false
 let stuckTimer: ReturnType<typeof setTimeout> | null = null
 let onDown: Handler = () => {}
 let onUp: Handler = () => {}
+let onCopilotToggle: Handler = () => {}
 let capture: ((k: TalkKey | null) => void) | null = null
 let leftUp: (() => void) | null = null
 let guideTarget: { rect: { x: number; y: number; width: number; height: number }; onHit: () => void } | null = null
@@ -249,6 +252,10 @@ function press(k: TalkKey, allowPrintable = true): void {
     }, MAX_PTT_HOLD_MS)
     onDown()
   }
+  if (copilotKey && copilotKey.kind === k.kind && copilotKey.code === k.code && !copilotDown) {
+    copilotDown = true
+    onCopilotToggle()
+  }
 }
 
 function release(k: TalkKey): void {
@@ -258,6 +265,30 @@ function release(k: TalkKey): void {
     clearStuckTimer()
     onUp()
   }
+  if (copilotKey && copilotKey.kind === k.kind && copilotKey.code === k.code && copilotDown) {
+    copilotDown = false
+  }
+}
+
+function pollSingleKey(api: Win32AsyncApi, target: TalkKey | null, isDown: boolean): boolean {
+  if (!target) return isDown
+  const vk = talkKeyToVk(target)
+  if (vk === null) return isDown
+  let isPressed = false
+  try {
+    isPressed = (api.GetAsyncKeyState(vk) & 0x8000) !== 0
+  } catch {
+    isPressed = false
+  }
+  if (isPressed && !isDown) {
+    press(target, true)
+    return true
+  }
+  if (!isPressed && isDown && Date.now() - lastEventAt >= 40) {
+    release(target)
+    return false
+  }
+  return isDown
 }
 
 function ensureWin32Poll(): void {
@@ -266,30 +297,16 @@ function ensureWin32Poll(): void {
   if (!api) return
   pollTimer = setInterval(() => {
     lastPollAt = Date.now()
-    const cur = key
-    if (!cur || capture) return
-    const vk = talkKeyToVk(cur)
-    if (vk === null) return
-    let isPressed = false
-    try {
-      isPressed = (api.GetAsyncKeyState(vk) & 0x8000) !== 0
-    } catch {
-      isPressed = false
-    }
-    if (isPressed && !down) {
-      press(cur, true)
-    } else if (!isPressed && down) {
-      // Only release if UIhook didn't just press within the last 40ms (avoids transient bounce)
-      if (Date.now() - lastEventAt >= 40) {
-        release(cur)
-      }
-    }
+    if (capture) return
+    down = pollSingleKey(api, key, down)
+    copilotDown = pollSingleKey(api, copilotKey, copilotDown)
   }, 25)
 }
 
-export function startHotkey(handlers: { down: Handler; up: Handler }): void {
+export function startHotkey(handlers: { down: Handler; up: Handler; copilotToggle?: Handler }): void {
   onDown = handlers.down
   onUp = handlers.up
+  onCopilotToggle = handlers.copilotToggle ?? (() => {})
   const uIOhook = loadHook()
   if (!uIOhook) {
     // Hook blocked (e.g. Smart App Control): fall back to the Win32 key poll if it loads.
@@ -373,6 +390,12 @@ export function setTalkKey(next: TalkKey | null): void {
   if (started) ensureWin32Poll()
 }
 
+export function setCopilotKey(next: TalkKey | null): void {
+  copilotDown = false
+  copilotKey = next
+  if (started) ensureWin32Poll()
+}
+
 /** Resolve with the next key or side button pressed, or null after `ms`. */
 export function captureNextKey(ms = 15_000): Promise<TalkKey | null> {
   return new Promise((resolve) => {
@@ -391,6 +414,7 @@ export function cancelCapture(): void {
 
 export function stopHotkey(): void {
   clearStuckTimer()
+  copilotDown = false
   if (pollTimer) {
     clearInterval(pollTimer)
     pollTimer = null
@@ -412,6 +436,7 @@ export interface HookDiagnostics {
   uiohookBlocked: string
   win32FallbackActive: boolean
   boundKey: TalkKey | null
+  copilotKey: TalkKey | null
   uipiBlocked: boolean
   lastEventAt: number
   lastPollAt: number
@@ -423,8 +448,9 @@ export function getHookDiagnostics(): HookDiagnostics {
   return {
     uiohookStarted: started,
     uiohookBlocked: hookLoadError,
-    win32FallbackActive: Boolean(getWinApi() && talkKeyToVk(key) !== null),
+    win32FallbackActive: Boolean(getWinApi() && (talkKeyToVk(key) !== null || talkKeyToVk(copilotKey) !== null)),
     boundKey: key,
+    copilotKey,
     uipiBlocked,
     lastEventAt,
     lastPollAt,

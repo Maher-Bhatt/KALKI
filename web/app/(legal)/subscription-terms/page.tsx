@@ -18,7 +18,7 @@ export default function SubscriptionTermsPage() {
       <Section title="What you buy">
         <List items={[
           "A paid plan raises your daily limits for KALKI Cloud: AI messages, voice turns and AI tokens. Pro also unlocks every premium neural voice. Ultra includes everything in Pro with higher limits.",
-          "Everything KALKI does on your PC is included in every plan, including Free.",
+          "Eligible accounts get one 3-day Ultra trial. It ends automatically without a charge. Ultra includes all marketplace themes while access lasts. When Ultra ends, free themes and themes purchased separately remain available. The first 100 verified paid subscribers qualify for a Founders Circle meeting. Trials do not reserve a place.",
           "The current limits are listed on the pricing page. If we lower a paid plan's limits, we tell you first and the change applies from your next billing period.",
         ]} />
       </Section>

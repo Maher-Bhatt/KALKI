@@ -171,10 +171,12 @@ export const ES_CONTENT: LocalizedPageContent = {
     outsideIndiaLabel: "fuera de la India / mes",
     inIndiaLabel: "en la India / mes",
     comparePlans: "Comparar planes",
+    freeCta: "Empezar",
+    proCta: "Mejorar a Pro",
     planLines: {
       free: ["30 mensajes IA · 15 turnos de voz al día", "Voz en inglés alojada, Bolt, Campfire Night y 15 paletas"],
       pro: ["250 mensajes IA · 100 turnos de voz al día", "3 mascotas, 5 escenas y Visión de pantalla"],
-      ultra: ["800 mensajes IA · 350 turnos de voz al día", "Las 6 mascotas, 12 escenas y 15 paletas"],
+      ultra: ["800 mensajes IA · 350 turnos de voz al día", "Las 6 mascotas, 12 escenas, 15 paletas y los 71 temas de Marketplace gratis"],
     },
   },
 

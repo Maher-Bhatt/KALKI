@@ -5,13 +5,14 @@
 import { app, type BrowserWindow, globalShortcut, Menu, nativeImage, powerMonitor, protocol, screen, session, Tray } from 'electron'
 import { join } from 'node:path'
 import { accountState, deepLinkIn, handleDeepLink, initAccount, onAccountChange, PROTOCOL, refreshAccount, registerProtocol, signOut } from './account'
-import { installMarketplacePackFromSite, installThemeFromSite, reconcileMarketplaceEntitlements } from './themes'
+import { installMarketplacePackFromSite, installThemeFromSite, refreshThemeAccess, reconcileMarketplaceEntitlements } from './themes'
 import { createAccountLifecycle } from './accountLifecycle'
 import { initCrashReporting, recordCrash } from './crash'
 import { restoreFocusDndSync, syncFocusState } from './dndRegistry'
 import { resolveTargetDisplay } from './guideOverlay'
 import { setRageCancelEscape, startHotkey, stopHotkey } from './hotkey'
 import { type OverlayHitState, registerIpc, type WinKind } from './ipcHandlers'
+import { createLiveCopilotController } from './liveCopilotController'
 import { LockController } from './lockController'
 import { shouldCreateNotchWindow } from './overlayLifecycle'
 import { createOverlayControllers } from './overlayControllers'
@@ -134,7 +135,33 @@ const overlay = createOverlayControllers({
   refreshTray,
 })
 
+const liveCopilot = createLiveCopilotController({
+  sidecar,
+  broadcast: winMgr.broadcast,
+  onUpgradeRequired: () => {
+    if (windows.main && !windows.main.isDestroyed() && windows.main.isVisible()) winMgr.showMain('plan')
+    else if (windows.notch && !windows.notch.isDestroyed() && prefs().notchMode !== 'off') {
+      winMgr.send('notch', 'notch:preview', { open: true, tab: 'chat' })
+    }
+  },
+  onScreenSharingChanged: (sharing) => {
+    overlay.setLiveSharing(sharing)
+    const protect = sharing || Boolean(prefs().notchContentProtected)
+    for (const kind of ['notch', 'pet'] as const) {
+      const w = windows[kind]
+      if (w && !w.isDestroyed()) {
+        try { w.setContentProtection(protect) } catch { /* ignore */ }
+      }
+    }
+  },
+})
+
+function stopLive(): void {
+  void liveCopilot.stop().catch(() => undefined)
+}
+
 const acct = createAccountLifecycle({
+  stopLive,
   sidecar,
   windows,
   chats,
@@ -260,6 +287,7 @@ async function boot(): Promise<void> {
     getFullscreenAside: overlay.getFullscreenAside,
     getLatestGuideState: overlay.getLatestGuideState,
     getLatestNumbersState: overlay.getLatestNumbersState,
+    liveCopilot,
     setDragLockUntil: overlay.setDragLockUntil,
     isMainHidden: winMgr.isMainHidden,
     broadcast: winMgr.broadcast,
@@ -280,6 +308,7 @@ async function boot(): Promise<void> {
     runTour: overlay.runTour,
     updateOverlayHit: winMgr.updateOverlayHit,
     updateNotchAndPetHits: winMgr.updateNotchAndPetHits,
+    setNotchShellState: winMgr.setNotchShellState,
   })
   sidecar.onChange((state: SidecarState) => {
     console.info(`[kalki] service ${state.phase} on port ${state.port}${state.owned ? ' (started by this app)' : ''}${state.detail ? `: ${state.detail}` : ''}`)
@@ -292,9 +321,14 @@ async function boot(): Promise<void> {
       sidecar.setWakeListener(wake)
       if (acct.isInApp()) winMgr.syncMainHiddenState()
     }
+    if (state.phase !== 'ready') liveCopilot.reset()
     if (state.phase === 'failed') recordCrash('sidecar_failed', state.detail || 'sidecar failed')
   })
   sidecar.onEvent((ev) => {
+    if (ev.type === 'live') {
+      if (!ev.data || typeof ev.data !== 'object' || !liveCopilot.acceptState(ev.data)) return
+      winMgr.broadcast('live:state', ev.data)
+    }
     winMgr.broadcast('kalki:event', ev)
     if (ev.type === 'focus') {
       syncFocusState(ev.data)
@@ -315,9 +349,6 @@ async function boot(): Promise<void> {
       }
     } else if (ev.type === 'guide' && ev.data && typeof ev.data === 'object') {
       overlay.handleGuideEvent(ev.data as Record<string, unknown>)
-    } else if (ev.type === 'live' && ev.data && typeof ev.data === 'object') {
-      winMgr.broadcast('live:state', ev.data)
-      if ((ev.data as { active?: boolean }).active === false) sidecar.disconnectLiveStream()
     } else if (ev.type === 'numbers' && ev.data && typeof ev.data === 'object') {
       overlay.handleNumbersEvent(ev.data as Record<string, unknown>)
     } else if (ev.type === 'guide_clicking' && ev.data && typeof ev.data === 'object') {
@@ -331,6 +362,7 @@ async function boot(): Promise<void> {
   onAccountChange(acct.onAccount)
   onAccountChange(planReminderOnAccount)
   onAccountChange((s) => {
+    if (s.phase === 'signedIn') refreshThemeAccess()
     if (s.phase === 'signedIn' && !s.offline) {
       void reconcileMarketplaceEntitlements()
     }
@@ -348,13 +380,17 @@ async function boot(): Promise<void> {
   startHotkey({
     down: () => { if (acct.isInApp()) winMgr.dispatchPtt(true); else acct.showSignIn() },
     up: () => { if (acct.isInApp()) winMgr.dispatchPtt(false) },
+    copilotToggle: () => {
+      if (!acct.isInApp()) { acct.showSignIn(); return }
+      void liveCopilot.toggle()
+    },
   })
   overlay.applyPrefs(prefs())
   overlay.watchIdle()
   overlay.watchOverlayHits()
   overlay.watchFullscreen()
   const clampOverlaysToDisplays = (): void => {
-    windows.notch?.setBounds(winMgr.notchBounds())
+    winMgr.applyNotchGeometry(true)
     const pet = windows.pet
     if (pet && !pet.isDestroyed()) {
       const [x, y] = pet.getPosition()
@@ -365,9 +401,15 @@ async function boot(): Promise<void> {
       windows.glitch.setBounds(winMgr.glitchDisplayBounds())
     }
   }
+  screen.on('display-added', clampOverlaysToDisplays)
   screen.on('display-metrics-changed', clampOverlaysToDisplays)
   screen.on('display-removed', clampOverlaysToDisplays)
-  powerMonitor.on('lock-screen', () => lockController.notifyOsLocked())
+  powerMonitor.on('resume', () => { void refreshAccount(0) })
+  powerMonitor.on('lock-screen', () => {
+    lockController.notifyOsLocked()
+    stopLive()
+  })
+  powerMonitor.on('suspend', stopLive)
   powerMonitor.on('unlock-screen', () => lockController.notifyOsUnlocked())
   initUpdater(
     (next) => winMgr.broadcast('kalki:updates', next),

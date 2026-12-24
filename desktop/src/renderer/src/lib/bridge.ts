@@ -56,6 +56,7 @@ export interface Prefs {
   tourDone?: boolean
   appTourDone?: boolean
   talkKey: TalkKey | null
+  copilotKey?: TalkKey | null
   petVisible: boolean
   petDocked: boolean
   petPosition: { x: number; y: number } | null
@@ -210,6 +211,7 @@ export interface AccountProfile {
   humor: 0 | 1 | 2
   replyLength: 'short' | 'normal' | 'detailed'
   talkKey: TalkKey | null
+  copilotKey?: TalkKey | null
   language?: string
   foundVia?: string
   workMode?: string
@@ -226,6 +228,14 @@ export interface AccountFounderMember {
   userNote: string
   meetUrl: string
   bookingUrl: string
+}
+
+export interface FoundersStats {
+  total: number
+  claimed: number
+  remaining: number
+  available: boolean
+  mySpot?: AccountFounderMember | null
 }
 
 export interface AccountBillingSummary {
@@ -245,6 +255,7 @@ export interface AccountUser {
   profile: AccountProfile
   billing?: AccountBillingSummary | null
   founderMember?: AccountFounderMember | null
+  foundersStats?: FoundersStats | null
   ownedMarketplaceIds?: string[]
 }
 
@@ -375,6 +386,9 @@ interface KalkiBridge {
     /** Ask the account site again (throttled); a new plan arrives through onChange. */
     refresh?(): Promise<AccountState>
   }
+  founders?: {
+    stats(): Promise<FoundersStats | null>
+  }
   sync: {
     get(): Promise<SyncState>
     now(): Promise<SyncState>
@@ -384,8 +398,10 @@ interface KalkiBridge {
   overlay: { rects(rects: Array<[number, number, number, number]>): void; lock(on: boolean): void; focus(want: boolean): void }
   notch: {
     preview(payload: { open: boolean; tab?: 'grid' | 'chat' }): void
+    resize?(payload: { width: number; height: number; expanded: boolean; closing?: boolean; focusable?: boolean }): void
     onCursorInside(fn: (inside: boolean) => void): () => void
     onPreview(fn: (payload: { open: boolean; tab?: 'grid' | 'chat' }) => void): () => void
+    onBlur?(fn: () => void): () => void
   }
   pet: {
     moveTo(x: number, y: number): void

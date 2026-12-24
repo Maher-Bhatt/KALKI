@@ -53,8 +53,6 @@ msi:
   perMachine: false
   runAfterFinish: true
 publish:
-  provider: github
-  owner: Maher-Bhatt
-  repo: KALKI
-  # The tag workflow adds optional staging metadata and creates a draft after CI passes.
-  releaseType: draft
+  provider: generic
+  url: https://www.getkalki.xyz/updates
+  channel: latest

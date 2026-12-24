@@ -22,6 +22,8 @@ interface CatalogItem extends MarketplaceItem {
     isFree: boolean;
   };
   owned: boolean;
+  includedWithPlan?: boolean;
+  entitled?: boolean;
   installUri: string;
   downloadUrl: string;
 }
@@ -241,10 +243,10 @@ function Collection({ backdrop, previews, locale, nav, t, ready, signedIn }: Pro
       );
   }, [filter, freeOnly, style, query, t.genres, locale]);
 
-  const items = useMemo(() => data?.items.filter(it => (!library || it.owned) && matches(it, it.pricing.isFree)) ?? [], [data, matches, library]);
+  const items = useMemo(() => data?.items.filter(it => (!library || it.owned || it.includedWithPlan) && matches(it, it.pricing.isFree)) ?? [], [data, matches, library]);
   const samples = data || library ? [] : previews.filter(it => matches(it, it.priceInr === 0));
   const visible = data ? items : samples;
-  const owned = data?.items.filter(it => it.owned).length ?? 0;
+  const owned = data?.items.filter(it => it.owned || it.includedWithPlan).length ?? 0;
   const reset = () => {
     setFilter("all"); setQuery(""); setFreeOnly(false); setStyle(""); setLimit(PAGE_SIZE);
   };
@@ -414,18 +416,18 @@ function Collection({ backdrop, previews, locale, nav, t, ready, signedIn }: Pro
         const free = offer?.pricing.isFree;
         const busy = busyId === item.id;
         const waiting = pending.includes(item.id);
-        const direct = offer?.owned || (free && item.kind === "theme");
+        const direct = offer?.owned || offer?.includedWithPlan || (free && item.kind === "theme");
         const price = offer ? moneyLabel(offer.pricing.finalAmount,offer.pricing.currency) : "";
         return <article key={item.id} className="kl-market-card">
           <PackVisualPreview item={item} t={t}/>
           <div className="mk-details">
             <div className="mk-kind">{labels[item.kind]}
-              {offer?.owned && <span>✓ {t.owned}</span>}
+              {offer?.owned ? <span>✓ {t.owned}</span> : offer?.includedWithPlan ? <span>★ {t.ultraIncluded}</span> : null}
             </div>
             <h2>{item.name}</h2>
             <p>{marketplaceDescription(item, locale, t.genres)}</p>
             {offer && <div className="mk-purchase">
-              {!offer.owned && <div className="mk-price">
+              {!offer.owned && !offer.includedWithPlan && <div className="mk-price">
                 <b>{free ? t.free : price}</b>
                 {!free && <small>{t.once}</small>}
                 {!free && offer.pricing.discountPercent > 0 && <small>{offer.pricing.discountPercent}% {t.discount}</small>}
@@ -435,7 +437,7 @@ function Collection({ backdrop, previews, locale, nav, t, ready, signedIn }: Pro
                   <a className="mk-action" href={offer.installUri}>{t.install}</a>
                   <a download href={offer.downloadUrl} aria-label={item.name + " JSON"}>JSON ↓</a>
                 </>}
-                {!offer.owned && (waiting ?
+                {!offer.owned && !offer.includedWithPlan && (waiting ?
                   <button disabled={!!busyId} onClick={async () => {
                     const up = await loadCatalog();
                     if (up?.ownedIds.includes(item.id)) {

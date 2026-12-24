@@ -159,6 +159,11 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **24 Dec 2026, desktop glitch repairs & rebuilt Windows packages.** Fixed shortcut and clipboard isolation during account changes, delayed Live starts after Stop, mic and screen changes during startup, stationary notch hover, delayed display resizing and pet drag recovery. Tests simulate the desktop events and devices. After all automated checks passed, rebuilt the Python sidecar (`tools/build_sidecar.py`), `desktop/dist/2.5.0/KALKI-2.5.0-win-x64.exe` (`246.98 MB`, SHA-256 `6DCD51A12B242A0E40F9439556D4E2A6D3847AB35DA423C8F19E81D2D1F930C1`), `.msi` (`251.88 MB`, SHA-256 `CA8153728FBF97215501762F59319DA4897F5458D3F37723368E272E374A6588`), and Store `microsoft_store/output/KALKI.msix` (`319.71 MB`, `16/16` validation checks passed, SHA-256 `0C0A946D23529CD678E303CF7717AE1617192EFA241970B75F12C4A2A7982ADC`) to supersede the December 22 installers.
+
+- **24 Dec 2026, Windows integration candidate.** Sign-in ignores stale callbacks and profile replies. Existing browser sessions require confirmation before desktop handoff. Onboarding follows the incoming profile. The desktop uses the server's access end time for cached plans and checks purchased themes separately. Copilot stops streaming on lock and microphone loss. If Vision fails, OCR reads the original capture. The homepage and feature players now use the supplied 26-second film with user-initiated sound. This replaces the silent clip described in the 15 December entry.
+- Automated checks passed for 1,267 Python tests (one live Defender test skipped), 129 desktop tests, 123 web tests, Ruff, desktop type checking, web lint and both production builds. Verified built canonical and alternate links on 42 pages and playback in isolated Chrome component tests. No deployment, training ingestion or release is part of these checks.
+
 - **19 Dec 2026 - Website payment receipts:** The existing account and admin views use Afterglow artwork and aligned, print-safe margins. Downloads and transactional mail use the same ledger issue date and serial; new issues use an April-March series and require a configured seller address and buyer name. The browser print view supports names outside the downloadable PDF's built-in font.
 
 - **18 Dec 2026 · Docs & Next-Version Alignment (`v2.4.6` Released · `v2.5.0` Release Candidate on `main`):**
@@ -722,6 +727,10 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Follow the [glitch repair and release checklist](PLAN_90_DAY_EXECUTION.md#24-december-2026---250-glitch-repair-and-release-checklist). On the rebuilt Windows package, switch accounts during a clipboard update, turn off screen and mic while connecting, hold the pointer stationary over the notch, drag and release the companion, and repeat after display scaling changes. Record failures with the package hash.
+
+- **24 Dec candidate.** Check two live Clerk accounts and an expired callback, a trial ending offline, separate purchases after downgrade and paid retry grace. Test real keyboard and microphone input, lock and resume, slow or disconnected devices and mixed-scale displays in the packaged client. Confirm audio, focus return and navigation on a deployed preview in all seven languages. P2-09 still needs unedited proof and Store captures.
 
 - For receipt rollout, set the confirmed merchant address in `KALKI_RECEIPT_ADDRESS` (or the existing `KALKI_LEGAL_ADDRESS`), reconcile any receipts historically generated without Neon, then verify an authorized paid invoice end to end. See [Razorpay live activation](upgrade/RAZORPAY_LIVE_ACTIVATION_GUIDE.md).
 

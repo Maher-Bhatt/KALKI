@@ -1,4 +1,4 @@
-import {resolvePack} from '../../../shared/marketplaceCatalog'
+import { buildLocalMarketplaceThemeManifest, resolvePack } from '../../../shared/marketplaceCatalog'
 import {buttonInk, readable} from '../../../shared/finish'
 /** Accent colour presets, curated 15 themes, custom synced packs, and window styling applier. */
 import { hasPlan } from '../../../shared/entitlement'
@@ -168,11 +168,16 @@ export function applyTheme(
   const scene = sceneAppliesToWindow(win) ? effectiveScene(p.scene, plan) : ''
 
   const customMatch = p.customThemeId
-    ? bundledLook(p.customThemeId) ?? installedThemes.find(
+    ? bundledLook(p.customThemeId)
+      ?? installedThemes.find(
         (t) =>
           t.id === p.customThemeId &&
-          (t.marketplaceId ? Boolean(resolvePack(t,ownedMarketplaceIds)) : hasPlan(plan,t.tier)),
+          (t.marketplaceId ? Boolean(resolvePack(t, ownedMarketplaceIds, plan)) : hasPlan(plan, t.tier)),
       )
+      ?? (() => {
+        const built = buildLocalMarketplaceThemeManifest(p.customThemeId)
+        return built && resolvePack(built, ownedMarketplaceIds, plan) ? built : undefined
+      })()
     : undefined
 
   const builtin = resolveBuiltinTheme(p.palette, plan, p.theme, systemDark())

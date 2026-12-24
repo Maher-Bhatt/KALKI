@@ -228,9 +228,13 @@ export const useStore = create<State>((set, get) => ({
   setUnreadAlertsCount: (count) => set({ unreadAlertsCount: Math.max(0, count) }),
   refreshUnreadAlerts: async () => {
     if (get().sidecar.phase !== 'ready') return
-    const r = await kalki().get<{ alerts?: Array<{ acknowledged?: boolean }> }>('/api/alerts/list?limit=50')
-    if (r.ok && Array.isArray(r.data?.alerts)) {
-      set({ unreadAlertsCount: r.data.alerts.filter((a) => !a.acknowledged).length })
+    const r = await kalki().get<{ unreadCount?: number; alerts?: Array<{ acknowledged?: boolean; dismissed?: boolean }> }>('/api/alerts/list?limit=150')
+    if (r.ok && r.data) {
+      if (typeof r.data.unreadCount === 'number') {
+        set({ unreadAlertsCount: Math.max(0, r.data.unreadCount) })
+      } else if (Array.isArray(r.data.alerts)) {
+        set({ unreadAlertsCount: r.data.alerts.filter((a) => !a.acknowledged && !a.dismissed).length })
+      }
     }
   },
   dismissFocusNudge: () => set({ focusNudge: null }),
