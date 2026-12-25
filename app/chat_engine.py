@@ -243,8 +243,10 @@ def _voice_tools_schema(query: str, all_tools: list) -> list:
         want.add("telegram_action")
     if any(k in q for k in ("image", "draw", "picture", "generate image", "art")):
         want.add("generate_image")
-    if any(k in q for k in ("file", "document", "pdf", "folder", "read")):
-        want.add("read_local_document")
+    if any(k in q for k in ("file", "document", "pdf", "folder", "read", "download", "downloads",
+                            "desktop", "documents", "videos", "pictures", "music", "video", "reel",
+                            "clip", "latest", "recent", "recording")):
+        want.update(("open_local_file", "find_local_files", "list_folder", "read_local_document"))
     selected = []
     for t in all_tools:
         name = (t.get("function") or {}).get("name") if isinstance(t, dict) else ""

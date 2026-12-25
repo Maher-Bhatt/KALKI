@@ -225,6 +225,102 @@ LIVE_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
             "required": ["fact"],
         },
     },
+    {
+        "name": "find_local_files",
+        "description": "Search user folders (Downloads, Desktop, Documents, Videos, Pictures, Music) for local files or folders using fuzzy matching.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING", "description": "Partial filename or keywords (e.g. 'Instagram Reel Finder', 'latest video')."},
+                "folder": {"type": "STRING", "description": "Optional folder: downloads, desktop, documents, videos, pictures, music."},
+                "kind": {"type": "STRING", "description": "Optional type hint: video, audio, image, document, folder."},
+                "limit": {"type": "INTEGER", "description": "Max matches (default 8)."},
+            },
+        },
+    },
+    {
+        "name": "list_folder",
+        "description": "List recent files and folders inside Downloads, Desktop, Documents, Videos, Pictures, or Music.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "folder": {"type": "STRING", "description": "Folder name (default downloads)."},
+                "limit": {"type": "INTEGER", "description": "Max items (default 20)."},
+            },
+        },
+    },
+    {
+        "name": "open_local_file",
+        "description": "Find and open a local video, audio file, image, PDF, document, or folder from Downloads, Desktop, Documents, Videos, Pictures, or Music.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING", "description": "Filename or keywords (e.g. 'Instagram Reel Finder', 'latest download')."},
+                "path": {"type": "STRING", "description": "Optional exact path returned by find_local_files."},
+                "folder": {"type": "STRING", "description": "Optional folder hint: downloads, desktop, documents, videos, pictures, music."},
+                "kind": {"type": "STRING", "description": "Optional type hint: video, audio, image, document, folder."},
+                "reveal": {"type": "BOOLEAN", "description": "If true, open parent folder in Explorer and select the file."},
+            },
+        },
+    },
+    {
+        "name": "guide_task",
+        "description": "Execute a multi-step desktop UI workflow (e.g. open chat, find contact, compose draft in message box, or create server) automatically up to any risky Send/Delete pause.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "goal": {"type": "STRING", "description": "Full task goal in plain English."},
+                "mode": {"type": "STRING", "description": "'auto' for navigation/UI flows or 'compose' for writing a draft message and pausing before Send."},
+                "wait_sec": {"type": "INTEGER", "description": "Seconds to wait for steps to finish or pause (default 8)."},
+            },
+            "required": ["goal"],
+        },
+    },
+    {
+        "name": "screen_type",
+        "description": "Click an input/message box on screen if needed and type text into it WITHOUT sending. If submit=true, types draft first and queues user confirmation before sending.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "text": {"type": "STRING", "description": "Text draft to type."},
+                "target": {"type": "STRING", "description": "Optional visible textbox or chat label to click first."},
+                "submit": {"type": "BOOLEAN", "description": "If true, queue a confirmation to send/submit after typing the draft."},
+                "clear_first": {"type": "BOOLEAN", "description": "If true, select-all and clear the current textbox before typing (for revising a draft)."},
+            },
+            "required": ["text"],
+        },
+    },
+    {
+        "name": "screen_press",
+        "description": "Press a keyboard shortcut or key combo (navigation keys run directly; Enter or submit shortcuts queue user confirmation).",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "keys": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Lowercase key names like ['enter'] or ['ctrl', 'tab']."},
+                "target_label": {"type": "STRING", "description": "Short context description for the keypress."},
+            },
+            "required": ["keys"],
+        },
+    },
+    {
+        "name": "confirm_pending_action",
+        "description": "Approve or deny a waiting KALKI confirmation ONLY after the user explicitly spoke/typed yes, agree, send it, confirm, or cancel.",
+        "behavior": "NON_BLOCKING",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "decision": {"type": "STRING", "description": "'approve' or 'deny'."},
+                "approval_id": {"type": "STRING", "description": "Optional approval ID when multiple approvals are pending."},
+            },
+            "required": ["decision"],
+        },
+    },
 ]
 
 
@@ -302,9 +398,13 @@ def build_live_system_prompt(cfg: Any = config) -> str:
         ("Voice & Presence: Sound 100% human — natural timing, spontaneous reactions, real humor, banter, and energy matching the active persona & language below. "
          "Keep spoken replies punchy and conversational (usually 1-3 tight sentences unless solving something deep or Savage banter calls for more). "
          "Never read markdown asterisks, raw JSON, or robot boilerplate aloud."),
-        ("Screen Vision & Continuous Action Loop: You can SEE the user's live desktop screen frames whenever screen sharing is active, AND you can call desktop tools (`open_app`, `play_music`, `click_screen_element`, `show_numbers`, `click_number`, `ocr_screen`, `inspect_screen`, `system_control`, `manage_tasks`, `add_reminder`, `manage_focus`, `search_web`). "
-         "When the user asks you to do something (for example: 'open YouTube', 'play something', 'click Create', 'search for X'), execute the right tool immediately, confirm what actually happened with personality, and ALWAYS keep the continuous loop alive by inviting their next move (like 'YouTube's open — what are we watching, or what's next?') until they tell you to stop."),
-        ("Truthfulness & Safety: Only say an action happened if the tool returned ok=true. If an action returns waitingApproval=true or fails, tell the user clearly instead of pretending it worked."),
+        ("Screen Vision & Continuous Action Loop: You can SEE the user's live desktop screen frames whenever screen sharing is active, AND you can call desktop tools (`open_app`, `open_local_file`, `find_local_files`, `list_folder`, `play_music`, `guide_task`, `screen_type`, `screen_press`, `click_screen_element`, `confirm_pending_action`, `show_numbers`, `click_number`, `ocr_screen`, `inspect_screen`, `system_control`, `manage_tasks`, `add_reminder`, `manage_focus`, `search_web`). "
+         "Rules for choosing the right tool:\n"
+         "1) Apps & sites (YouTube, Spotify, Discord, Chrome, VS Code): call `open_app` right away (runs immediately without permission popups).\n"
+         "2) Local files, videos, PDFs, or Downloads/Desktop/Documents/Videos: ALWAYS use `open_local_file` / `find_local_files` / `list_folder` — NEVER fall back to `search_web` or Chrome for a user's local file!\n"
+         "3) Composing messages on screen: use `guide_task(mode='compose')` or `screen_type(..., submit=True)` to open the chat, click the textbox, and type the draft WITHOUT submitting. Tell the user what draft you typed, and when they say 'agree', 'send it', 'yes', or 'cancel', call `confirm_pending_action`.\n"
+         "Confirm what actually happened with personality and keep the continuous loop alive by inviting their next move (like 'YouTube's open — what's next?') until they tell you to stop."),
+        ("Truthfulness & Safety: Only say an action happened if the tool returned ok=true. If an action returns waitingApproval=true or paused, tell the user clearly (and never call confirm_pending_action unless the user just explicitly confirmed)."),
     ]
     if p_block.strip():
         parts.append(p_block.strip())
@@ -750,8 +850,8 @@ class LiveCopilotSession:
                 return actions
 
             in_tx = sc.get("inputTranscription")
-            if isinstance(in_tx, dict) and in_tx.get("text"):
-                txt = str(in_tx["text"]).strip()
+            if isinstance(in_tx, dict):
+                txt = str(in_tx.get("text") or "").strip()
                 finished = bool(in_tx.get("finished"))
                 if txt:
                     with self._lock:
@@ -764,11 +864,12 @@ class LiveCopilotSession:
                         self._state.transcript = self._turn_user_buf[:240]
                     with tool_policy.live_tool_scope():
                         tool_policy.trust_user_urls(self._turn_user_buf)
-                    if finished:
-                        clean_u = self._turn_user_buf.strip(" .,!?")
-                        if _STOP_COPILOT_RE.match(clean_u):
-                            self.stop()
-                            return actions
+                if finished and self._turn_user_buf:
+                    clean_u = self._turn_user_buf.strip(" .,!?")
+                    if _STOP_COPILOT_RE.match(clean_u):
+                        self.stop()
+                        return actions
+                    if self._state.modality == "TEXT":
                         self.try_local_shortcut(self._turn_user_buf)
 
             out_tx = sc.get("outputTranscription")
@@ -820,6 +921,7 @@ class LiveCopilotSession:
                 with self._lock:
                     if self._state.active:
                         self._state.phase = "listening"
+                tool_policy.clear_live_turn_trust()
                 self._persist_turn_if_complete()
 
         # 5. Async tool calls with bounded ID dedupe + session-scoped policy enforcement
@@ -976,27 +1078,198 @@ class LiveCopilotSession:
                 goal_txt = str(args.get("goal") or target).strip()
                 if not target:
                     return {"ok": False, "error": "Specify a control to locate."}
-                want_auto = bool(args.get("auto_run", False)) and vision.vision_allowed()
-                snap = screen_guide.guide.start(f"click {goal_txt}", blocking=True, auto_run=want_auto)
+                want_auto = bool(args.get("auto_run", True)) and vision.vision_allowed()
+                clean_goal = goal_txt if re.match(r"^(?:click|tap|press|open|type|write|send|select|create|make|play|find|scroll)\b", goal_txt, re.I) else f"click {goal_txt}"
+                snap = screen_guide.guide.start(clean_goal, blocking=True, auto_run=want_auto)
                 tool_policy.label_output("guide_on_screen", snap)
                 return {
                     "ok": snap.get("status") in ("pointing", "completed"),
                     "status": snap.get("status"),
                     "instruction": snap.get("instruction"),
                     "targetLabel": snap.get("targetLabel"),
+                    "waitingApproval": snap.get("status") == "paused" and bool(snap.get("approvalId")),
+                    "approvalId": snap.get("approvalId"),
                 }
 
-        # Non-screen desktop & productivity tools
+        # Non-screen desktop, messaging & local file tools
+        if name == "guide_task":
+            import screen_guide
+            import vision
+            if not has_screen:
+                return {"ok": False, "error": "Start screen sharing first."}
+            if not vision.vision_allowed():
+                return {"ok": False, "error": "Visual UI automation requires Pro or Ultra."}
+            goal_txt = str(args.get("goal") or "").strip()
+            if not goal_txt:
+                return {"ok": False, "error": "Specify the UI goal."}
+            mode = str(args.get("mode") or "auto").strip().lower()
+            wait_sec = float(args.get("wait_sec") or 8.0)
+            screen_guide.guide.cancel_pending_approval()
+            snap = screen_guide.guide.start(
+                goal_txt,
+                blocking=True,
+                auto_run=True,
+                draft_mode=(mode == "compose"),
+            )
+            if snap.get("active") and snap.get("status") not in ("paused", "completed", "error", "uncertain"):
+                snap = screen_guide.guide.wait_until_settled(timeout_sec=wait_sec)
+            tool_policy.label_output("guide_on_screen", snap)
+            st = snap.get("status")
+            waiting = st == "paused" and bool(snap.get("approvalId"))
+            return {
+                "ok": st in ("completed", "pointing") or waiting,
+                "status": st,
+                "instruction": snap.get("pauseReason") or snap.get("instruction"),
+                "targetLabel": snap.get("targetLabel"),
+                "waitingApproval": waiting,
+                "approvalId": snap.get("approvalId"),
+            }
+
+        if name == "screen_type":
+            import control_guard
+            import screen_guide
+            import vision
+            if not has_screen:
+                return {"ok": False, "error": "Start screen sharing first."}
+            if not vision.vision_allowed():
+                return {"ok": False, "error": "Screen typing requires Pro or Ultra."}
+            draft_text = str(args.get("text") or "").strip()
+            target_hint = str(args.get("target") or "").strip()
+            want_submit = bool(args.get("submit", False))
+            clear_first = bool(args.get("clear_first", False))
+            if not draft_text:
+                return {"ok": False, "error": "Specify text to type."}
+            screen_guide.guide.cancel_pending_approval()
+            if clear_first:
+                with approvals.lock:
+                    for aid_k in [k for k, v in approvals.pending.items() if v.get("source") in ("live", "guide") and "send" in str(v.get("description") or "").lower()]:
+                        approvals.pending.pop(aid_k, None)
+            fg = control_guard.guard.ops.foreground_window()
+            fg_title = fg[1] if fg else ""
+            if control_guard.is_sensitive_type_target(fg_title, target_hint, False):
+                return {"ok": False, "error": "Blocked: cannot auto-type into password inputs or terminals."}
+            if control_guard.active_human_input(control_guard.guard.ops.is_vk_down):
+                return {"ok": False, "paused": True, "error": "Paused: user is actively using keyboard/mouse."}
+
+            if target_hint:
+                snap = screen_guide.guide.start(
+                    f"click {target_hint}",
+                    blocking=True,
+                    auto_run=True,
+                    draft_mode=True,
+                )
+                if snap.get("active") and snap.get("status") not in ("paused", "completed", "error", "uncertain"):
+                    snap = screen_guide.guide.wait_until_settled(timeout_sec=4.5)
+                if snap.get("status") == "paused":
+                    return {
+                        "ok": False,
+                        "waitingApproval": bool(snap.get("approvalId")),
+                        "approvalId": snap.get("approvalId"),
+                        "error": str(snap.get("pauseReason") or "Paused before focusing input."),
+                    }
+                fg = control_guard.guard.ops.foreground_window()
+                fg_title = fg[1] if fg else ""
+                if control_guard.is_sensitive_type_target(fg_title, str(snap.get("targetLabel") or target_hint), False):
+                    return {"ok": False, "error": "Blocked: focused target looks sensitive."}
+
+            if clear_first:
+                quick_actions._win32_chord((0x11, 0x41))  # Ctrl+A
+                time.sleep(0.03)
+                quick_actions._win32_chord((0x08,))  # Backspace
+                time.sleep(0.04)
+
+            if not screen_guide._win32_type_unicode(draft_text, press_enter=False):
+                return {"ok": False, "error": "Could not type draft into active window."}
+
+            if want_submit:
+                preview = draft_text[:120] + ("…" if len(draft_text) > 120 else "")
+                q_res = self._queue_live_approval(
+                    f"Send typed message: {preview}",
+                    lambda: (bool(quick_actions._win32_chord((0x0D,))), f"Sent message: {preview}"),
+                )
+                return {
+                    "ok": True,
+                    "typed": True,
+                    "waitingApproval": True,
+                    "approvalId": q_res.get("approvalId"),
+                    "result": f"Typed draft '{preview}' without sending. Ask user to confirm before sending.",
+                }
+            return {"ok": True, "typed": True, "result": f"Typed draft ({len(draft_text)} chars) into field."}
+
+        if name == "screen_press":
+            import control_guard
+            import screen_guide
+            if not has_screen:
+                return {"ok": False, "error": "Start screen sharing first."}
+            raw_keys = args.get("keys")
+            keys = [str(k).strip().lower() for k in (raw_keys if isinstance(raw_keys, list) else []) if str(k).strip()]
+            if not keys:
+                return {"ok": False, "error": "Specify keys to press."}
+            combo = "+".join(keys)
+            lbl = str(args.get("target_label") or combo).strip()
+            outcome = control_guard.guard.check_action("press", text=combo, target_label=lbl, auto_run=True)
+            vks = tuple(quick_actions._VK_MAP[k] for k in keys if k in quick_actions._VK_MAP)
+            if not vks:
+                return {"ok": False, "error": f"Unsupported key combo: {combo}"}
+            if not outcome.ok:
+                if outcome.needs_approval:
+                    return self._queue_live_approval(
+                        f"Press '{combo}' ({lbl})",
+                        lambda c=vks, lb=lbl: (bool(quick_actions._win32_chord(c)), f"Pressed {lb}."),
+                    )
+                return {"ok": False, "error": outcome.reason}
+            if quick_actions._win32_chord(vks):
+                return {"ok": True, "result": f"Pressed {combo}."}
+            return {"ok": False, "error": f"Failed pressing {combo}."}
+
+        if name == "confirm_pending_action":
+            import screen_guide
+            decision = str(args.get("decision") or "approve").strip().lower()
+            aid = str(args.get("approval_id") or "").strip()
+            with self._lock:
+                utterance = self._turn_user_buf or self._state.transcript or ""
+            waiting_items = approvals.waiting()
+            if not waiting_items:
+                if decision == "deny" and screen_guide.guide.state().get("active"):
+                    screen_guide.guide.stop("user")
+                    return {"ok": True, "result": "Cancelled Screen Guide."}
+                return {"ok": False, "error": "There are no pending confirmations right now."}
+            target_item = next((w for w in waiting_items if aid and w["id"] == aid), None)
+            if not target_item and len(waiting_items) == 1:
+                target_item = waiting_items[0]
+            if not target_item:
+                return {"ok": False, "error": "Multiple actions are pending; ask user to choose on screen."}
+
+            if decision == "approve":
+                if not approvals.is_send_affirmative(utterance, target_item.get("description", "")):
+                    return {"ok": False, "error": "Waiting for the user to confirm aloud ('yes', 'agree', or 'send it')."}
+                payload, code = approvals.decide(target_item["id"], "approve")
+                if code != 200:
+                    return {"ok": False, "error": str(payload.get("error") or "Confirmation failed.")}
+                res = payload.get("result")
+                msg = str(res[1]) if isinstance(res, tuple) and len(res) >= 2 else str(res or "Confirmed.")
+                return {"ok": True, "result": msg}
+            else:
+                if not approvals.is_negative(utterance):
+                    return {"ok": False, "error": "Ask the user to confirm cancelling first."}
+                payload, _ = approvals.decide(target_item["id"], "deny")
+                if screen_guide.guide.state().get("status") == "paused":
+                    screen_guide.guide.stop("user")
+                return {"ok": True, "result": str(payload.get("result") or "Cancelled.")}
+
         if name == "open_app":
             target = str(args.get("target") or "").strip()
             if not target:
                 return {"ok": False, "error": "Specify an app or website name."}
-            if tool_policy.is_tainted():
+            if tool_policy.open_requires_approval(target, is_url=False):
                 return self._queue_live_approval(
                     f"Open '{target}'",
-                    lambda t=target: self._open_target_direct(t),
+                    lambda t=target: self._open_target_as_tuple(t),
                 )
             return self._open_target_direct(target)
+
+        if name in ("find_local_files", "list_folder", "open_local_file"):
+            return self._dispatch_tool_safely(name, dict(args))
 
         if name == "play_music":
             return self._dispatch_tool_safely(
@@ -1008,20 +1281,39 @@ class LiveCopilotSession:
             tgt = str(args.get("target") or "").strip()
             if act not in ("volume_set", "brightness_set", "media_control", "battery_status", "open_url"):
                 return {"ok": False, "error": f"Action '{act}' requires direct confirmation."}
+            if act == "open_url":
+                clean_args = tool_policy.prepare_args("system_control", {"action": act, "target": tgt})
+                tgt_clean = str(clean_args.get("target") or "").strip()
+                if tool_policy.is_dangerous_open_target(tgt_clean):
+                    return {"ok": False, "error": f"Blocked unsafe URL '{tgt}'."}
+                if tool_policy.open_requires_approval(tgt_clean, is_url=True):
+                    return self._queue_live_approval(
+                        f"Open URL '{tgt_clean}'",
+                        lambda u=tgt_clean: self._open_target_as_tuple(u),
+                    )
+                return self._open_target_direct(tgt_clean)
             return self._dispatch_tool_safely("system_control", {"action": act, "target": tgt})
         if name in ("manage_tasks", "add_reminder", "manage_focus", "search_web", "get_daily_briefing", "store_user_memory"):
             return self._dispatch_tool_safely(name, dict(args))
 
         return {"ok": False, "error": f"Unknown Live tool: {name}"}
 
+    def _open_target_as_tuple(self, target: str) -> Tuple[bool, str]:
+        res = self._open_target_direct(target)
+        return bool(res.get("ok")), str(res.get("result") or res.get("error") or "Done.")
+
     def _open_target_direct(self, target: str) -> Dict[str, Any]:
+        import os
         import webbrowser
         import sys
         import app_launcher
         import local_commands
+        import local_files
         clean = local_commands._normalize_open_target(target)
         if not clean:
             return {"ok": False, "error": "Specify an application or site."}
+        if tool_policy.is_dangerous_open_target(clean):
+            return {"ok": False, "error": f"Blocked unsafe target '{clean}'."}
         srv = sys.modules.get("server")
         web_apps = getattr(srv, "WEB_APPS", {}) if srv else {}
         if not web_apps:
@@ -1036,6 +1328,11 @@ class LiveCopilotSession:
         if low in web_apps:
             webbrowser.open(web_apps[low])
             return {"ok": True, "opened": clean, "result": f"Opened {clean} in your browser."}
+        ext_cand = os.path.splitext(clean)[1].lower()
+        if ext_cand in local_files.SAFE_OPEN_EXTS and not clean.startswith(("http://", "https://", "www.")):
+            local_res = local_files.open_local_file(clean)
+            if local_res.get("ok") or local_res.get("blocked") or local_res.get("ambiguous"):
+                return local_res
         if clean.startswith(("http://", "https://")):
             webbrowser.open(clean)
             return {"ok": True, "opened": clean, "result": f"Opened {clean} in your browser."}
@@ -1045,6 +1342,9 @@ class LiveCopilotSession:
         open_by_name = getattr(srv, "_open_app_by_name", None) if srv else None
         if callable(open_by_name) and open_by_name(clean):
             return {"ok": True, "opened": clean, "result": f"Opened {clean}."}
+        found_local = local_files.find_local_files(clean, limit=3)
+        if found_local.get("matches") and found_local["matches"][0]["score"] >= 0.72:
+            return local_files.open_local_file(clean)
         return {"ok": False, "error": f"Could not find '{clean}' on this PC."}
 
     def _ws_uri_for_creds(self, creds: Dict[str, Any]) -> str:

@@ -100,7 +100,7 @@ def execute_tool_call(tool_name, tool_args):
         log(f"[tool approval] waiting: {tool_name}")
         return (f"Not done yet: this needs the user's approval. Waiting on: {description}\n"
                 f"Tell the user what you want to do and that they can say confirm, or approve it in "
-                f"Activity, within {ai_approval_sec} seconds. Don't say it has been done.")
+                f"the Notch or Notifications, within {ai_approval_sec} seconds. Don't say it has been done.")
 
     exec_id = action_registry.start_execution(
         tool_name, description=tool_policy.tool_card(tool_name, args, "done")["label"],
@@ -300,21 +300,34 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
             elif action == "shutdown":
                 return q_conf("Shut down your PC", power_m.shutdown, source="ai", always=True, ttl=ai_approval_sec)[1]
             elif action == "open_url":
-                if tool_policy.is_tainted() and not ask_perm(f"open URL '{target}'", always=True):
-                    return f"Security Sandbox: Blocked opening '{target}'."
                 raw_url = str(target or "").strip()
                 if not raw_url:
                     return "Please specify a URL to open."
+                low_url = raw_url.lower()
+                if low_url.startswith(("\\\\", "file:", "javascript:", "vbscript:", "data:", "ms-", "search-ms:", "shell:", "smb:", "ftp:")):
+                    return f"Security Sandbox: Blocked opening '{target}'."
+                if tool_policy.open_requires_approval(raw_url, is_url=True) and not ask_perm(f"open URL '{raw_url}'", always=True):
+                    return f"Security Sandbox: Blocked opening '{target}'."
                 if not raw_url.startswith(("http://", "https://")):
                     raw_url = "https://" + raw_url
                 wb.open(raw_url)
                 return f"Opened URL {raw_url}."
             elif action == "open_app":
-                if not ask_perm(f"open application '{target}'", always=True):
+                raw_tgt = str(target or "").strip()
+                low_tgt = raw_tgt.lower()
+                if not raw_tgt or low_tgt.startswith(("\\\\", "file:", "javascript:", "vbscript:", "data:", "ms-", "search-ms:", "shell:")) or any(c in raw_tgt for c in ("&", "|", ";", ">", "<", "`", "$", "\"")):
+                    return f"Security Sandbox: Blocked opening '{target}'."
+                if tool_policy.open_requires_approval(raw_tgt, is_url=False) and not ask_perm(f"open application '{target}'", always=True):
                     return f"Security Sandbox: Blocked opening '{target}'."
                 clean_target = _srv("_normalize_open_target")(str(target or ""))
                 if not clean_target:
                     return "Please specify an application name."
+                import local_files
+                ext_cand = os.path.splitext(clean_target)[1].lower()
+                if ext_cand in local_files.SAFE_OPEN_EXTS and not clean_target.startswith(("http://", "https://", "www.")):
+                    local_res = local_files.open_local_file(clean_target)
+                    if local_res.get("ok") or local_res.get("blocked") or local_res.get("ambiguous"):
+                        return str(local_res.get("result") or local_res.get("error") or "")
                 if clean_target.startswith(("http://", "https://", "www.")) or ("." in clean_target and " " not in clean_target and not clean_target.endswith(".exe")):
                     url = clean_target if clean_target.startswith("http") else "https://" + clean_target
                     wb.open(url)
@@ -510,6 +523,32 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
             if res.get("ok"):
                 return f"Design generated cleanly ({res['design']['title']}) and saved to Designs workspace."
             return f"Failed: {res.get('error')}"
+        elif tool_name == "find_local_files":
+            import local_files
+            res = local_files.find_local_files(
+                query=str(args.get("query") or ""),
+                folder=args.get("folder"),
+                kind=args.get("kind"),
+                limit=int(args.get("limit") or 8),
+            )
+            return json.dumps(res)
+        elif tool_name == "list_folder":
+            import local_files
+            res = local_files.list_folder(
+                folder=str(args.get("folder") or "downloads"),
+                limit=int(args.get("limit") or 20),
+            )
+            return json.dumps(res)
+        elif tool_name == "open_local_file":
+            import local_files
+            res = local_files.open_local_file(
+                query=str(args.get("query") or ""),
+                path=str(args.get("path") or ""),
+                folder=args.get("folder"),
+                kind=args.get("kind"),
+                reveal=bool(args.get("reveal", False)),
+            )
+            return str(res.get("result") or res.get("error") or json.dumps(res))
         elif tool_name in plugins:
             return str(plugins[tool_name].execute(args))
         else:

@@ -22,7 +22,7 @@ import events
 NORMAL_DRIFT_PX = 10.0
 CONTROLLER_DRIFT_PX = 16.0
 DEFAULT_SETTLE_SEC = 0.06
-OVERLAY_HIDE_TIMEOUT_SEC = 0.14
+OVERLAY_HIDE_TIMEOUT_SEC = 0.22
 PATCH_RADIUS_PX = 18
 PATCH_SAMPLE_SIZE = 16
 MAX_PATCH_MEAN_DIFF = 16.0
@@ -46,6 +46,27 @@ _RISK_WORD_RE = re.compile(
     r")\b",
     re.I,
 )
+
+
+_SENSITIVE_TYPE_LABEL_RE = re.compile(
+    r"\b(password|passphrase|pin\b|otp|2fa|cvv|card\s*number|secret|api\s*key|token|private\s*key)\b",
+    re.I,
+)
+_TERMINAL_WINDOW_RE = re.compile(
+    r"(?:command\s*prompt|powershell|pwsh|windows\s*terminal|cmd\.exe|terminal|wsl|ubuntu|bash|putty|uac|consent)",
+    re.I,
+)
+
+
+def is_sensitive_type_target(fg_title: str = "", target_label: str = "", is_password: bool = False) -> bool:
+    """Return True for password inputs, secret prompts, or shells/terminals that must never be auto-typed into."""
+    if is_password:
+        return True
+    if target_label and _SENSITIVE_TYPE_LABEL_RE.search(str(target_label)):
+        return True
+    if fg_title and _TERMINAL_WINDOW_RE.search(str(fg_title)):
+        return True
+    return False
 
 
 def detect_risky_intent(*texts: str) -> Optional[str]:

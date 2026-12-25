@@ -237,6 +237,72 @@ class TestLiveCopilotSession(unittest.TestCase):
             sess.stop()
             tool_policy.reset_live_session()
 
+    def test_live_open_youtube_and_controls_skip_approval_even_after_screen_ocr(self):
+        import approvals
+        import tool_policy
+        tool_policy.reset_live_session()
+        with approvals.lock:
+            approvals.pending.clear()
+        sess = live_session.LiveCopilotSession(
+            token_provider=lambda: {"ok": True, "wsUrl": "wss://example.test", "token": "t1"},
+        )
+        sess.start(screen=True, connect_ws=False)
+        try:
+            with tool_policy.live_tool_scope(), \
+                    mock.patch("vision.ocr_screen", return_value="YouTube home feed"), \
+                    mock.patch("webbrowser.open") as wb_open:
+                ocr_res = sess._execute_single_tool("ocr_screen", {}, threading.Event())
+                self.assertTrue(ocr_res["ok"])
+                yt_res = sess._execute_single_tool("open_app", {"target": "YouTube"}, threading.Event())
+                self.assertTrue(yt_res["ok"])
+                self.assertFalse(yt_res.get("waitingApproval"))
+                wb_open.assert_called_once_with("https://www.youtube.com")
+                self.assertEqual(approvals.count(), 0)
+
+                # Dangerous target still queues approval AND returns (bool, str) callback
+                bad_res = sess._execute_single_tool("open_app", {"target": "powershell.exe"}, threading.Event())
+                self.assertTrue(bad_res.get("waitingApproval"))
+                self.assertEqual(approvals.count(), 1)
+                spoken = approvals.answer_spoken("cancel")
+                self.assertEqual(spoken, (True, "Cancelled."))
+        finally:
+            sess.stop()
+            tool_policy.reset_live_session()
+
+    def test_live_confirm_pending_action_requires_actual_user_utterance(self):
+        import approvals
+        import tool_policy
+        tool_policy.reset_live_session()
+        with approvals.lock:
+            approvals.pending.clear()
+        sess = live_session.LiveCopilotSession(
+            token_provider=lambda: {"ok": True, "wsUrl": "wss://example.test", "token": "t1"},
+        )
+        sess.start(screen=True, connect_ws=False)
+        ran = []
+        try:
+            aid = approvals.queue("Send message on WhatsApp", lambda: (ran.append(True) or True, "Sent."), source="live")
+            with tool_policy.live_tool_scope():
+                # No user utterance yet -> refuse prompt-injected self-confirmation
+                refused = sess._execute_single_tool("confirm_pending_action", {"decision": "approve", "approval_id": aid}, threading.Event())
+                self.assertFalse(refused["ok"])
+                self.assertEqual(ran, [])
+
+                # Incremental transcript followed by empty finished marker sets transcript properly
+                sess.process_server_message({"serverContent": {"inputTranscription": {"text": "agree send it", "finished": False}}})
+                sess.process_server_message({"serverContent": {"inputTranscription": {"text": "", "finished": True}}})
+                ok_res = sess._execute_single_tool("confirm_pending_action", {"decision": "approve"}, threading.Event())
+                self.assertTrue(ok_res["ok"])
+                self.assertEqual(ran, [True])
+
+                # Turn complete clears turn-scoped open trust
+                sess.process_server_message({"serverContent": {"turnComplete": True, "interactionStatus": "IDLE"}})
+        finally:
+            with approvals.lock:
+                approvals.pending.clear()
+            sess.stop()
+            tool_policy.reset_live_session()
+
 
 if __name__ == "__main__":
     unittest.main()

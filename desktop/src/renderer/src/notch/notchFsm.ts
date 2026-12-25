@@ -12,6 +12,7 @@ export interface NotchPins {
   petDragSuppressed: boolean
   tourOpen: boolean
   customizing: boolean
+  approvalPending: boolean
 }
 
 export interface NotchFsmState {
@@ -31,12 +32,20 @@ export function initialNotchFsmState(): NotchFsmState {
       petDragSuppressed: false,
       tourOpen: false,
       customizing: false,
+      approvalPending: false,
     },
   }
 }
 
 export function hasActiveNotchPin(pins: NotchPins): boolean {
-  return Boolean(pins.inputFocused || pins.fileDrag || pins.shelfDragging || pins.tourOpen || pins.customizing)
+  return Boolean(
+    pins.inputFocused ||
+    pins.fileDrag ||
+    pins.shelfDragging ||
+    pins.tourOpen ||
+    pins.customizing ||
+    pins.approvalPending
+  )
 }
 
 export function isNotchExpanded(phase: NotchPhase): boolean {
@@ -122,6 +131,7 @@ export function reduceNotchFsm(
         inputFocused: false,
         customizing: false,
         tourOpen: false,
+        approvalPending: false,
       }
       return {
         phase: state.phase === 'closed' ? 'closed' : 'closing',

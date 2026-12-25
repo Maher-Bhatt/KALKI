@@ -471,6 +471,53 @@ TOOLS_SCHEMA = [
                 "required": ["prompt"]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "find_local_files",
+            "description": "Search for local files or folders across Windows Known Folders (Downloads, Desktop, Documents, Videos, Pictures, Music) with fuzzy matching.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Partial filename or keywords (e.g. 'Instagram Reel Finder', 'latest video')."},
+                    "folder": {"type": "string", "description": "Optional folder filter: 'downloads', 'desktop', 'documents', 'videos', 'pictures', 'music'."},
+                    "kind": {"type": "string", "description": "Optional type hint: 'video', 'audio', 'image', 'document', 'folder'."},
+                    "limit": {"type": "integer", "description": "Max results (default 8)."}
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_folder",
+            "description": "List recent safe files and subfolders inside a Windows Known Folder (Downloads, Desktop, Documents, Videos, Pictures, Music).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "folder": {"type": "string", "description": "Folder name (default 'downloads')."},
+                    "limit": {"type": "integer", "description": "Max items (default 20)."}
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "open_local_file",
+            "description": "Find and open a local video, audio file, image, document, or folder from Downloads, Desktop, Documents, Videos, Pictures, or Music.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Filename or description (e.g. 'Instagram Reel Finder', 'latest download')."},
+                    "path": {"type": "string", "description": "Optional exact safe path returned by find_local_files."},
+                    "folder": {"type": "string", "description": "Optional folder hint: 'downloads', 'desktop', 'documents', 'videos', 'pictures', 'music'."},
+                    "kind": {"type": "string", "description": "Optional type hint: 'video', 'audio', 'image', 'document', 'folder'."},
+                    "reveal": {"type": "boolean", "description": "If true, reveal in Explorer instead of launching."}
+                }
+            }
+        }
     }
 ]
 

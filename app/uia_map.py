@@ -370,6 +370,8 @@ class _Win32UIAWorker:
                 C.UIA_NamePropertyId,
                 C.UIA_RuntimeIdPropertyId,
                 C.UIA_IsTogglePatternAvailablePropertyId,
+                C.UIA_IsKeyboardFocusablePropertyId,
+                C.UIA_IsValuePatternAvailablePropertyId,
             ):
                 req.AddProperty(prop_id)
             req.TreeScope = C.TreeScope_Element | C.TreeScope_Children
@@ -433,6 +435,13 @@ class _Win32UIAWorker:
                     is_toggle = bool(getattr(el, "CachedIsTogglePatternAvailable", False))
                     if role == "button" and is_toggle:
                         role = "switch"
+                    elif role is None and ctype == int(getattr(self._client_mod, "UIA_DocumentControlTypeId", -1)):
+                        # Chat composers (Discord Slate, WhatsApp Web) expose Document instead of Edit.
+                        # Promote only bounded, focusable/value-bearing Document inputs, never full browser viewports.
+                        val_avail = bool(getattr(el, "CachedIsValuePatternAvailable", False))
+                        kb_focus = bool(getattr(el, "CachedIsKeyboardFocusable", False))
+                        if val_avail or kb_focus:
+                            role = "textbox"
 
                     if role:
                         enabled = bool(getattr(el, "CachedIsEnabled", True))
@@ -442,6 +451,10 @@ class _Win32UIAWorker:
                             (rect.left, rect.top, rect.right, rect.bottom),
                             display_bounds,
                         )
+                        if norm:
+                            box, cx, cy = norm
+                            if ctype == int(getattr(self._client_mod, "UIA_DocumentControlTypeId", -1)) and (box[2] - box[0]) > 350:
+                                norm = None
                         if norm:
                             box, cx, cy = norm
                             label = scrub_label(getattr(el, "CachedName", ""), is_password=is_pwd)
@@ -513,9 +526,25 @@ class _Win32UIAWorker:
                 pt.y = (int(rect_px[1]) + int(rect_px[3])) // 2
                 el = self._uia.ElementFromPoint(pt)
                 if el:
-                    cur_rid = tuple(int(x) for x in (el.GetRuntimeId() or ()))
-                    if cur_rid == rid:
-                        return True
+                    cur = el
+                    walker = None
+                    for depth_up in range(4):
+                        cur_rid = tuple(int(x) for x in (cur.GetRuntimeId() or ()))
+                        if cur_rid == rid:
+                            return True
+                        if depth_up == 0:
+                            try:
+                                er = cur.CurrentBoundingRectangle
+                                rl, rt, rr, rb = [int(v) for v in rect_px]
+                                if rl - 12 <= int(er.left) and int(er.right) <= rr + 12 and rt - 12 <= int(er.top) and int(er.bottom) <= rb + 12:
+                                    return True
+                            except Exception:
+                                pass
+                        if walker is None:
+                            walker = self._uia.RawViewWalker
+                        cur = walker.GetParentElement(cur)
+                        if not cur:
+                            break
             return True if not rect_px else False
         except Exception:
             return False

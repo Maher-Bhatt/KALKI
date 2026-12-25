@@ -50,6 +50,20 @@ test('Notch FSM clears hover & input pin cleanly on Escape or petDragSuppressed'
   assert.equal(s.hovering, false)
 })
 
+test('Notch FSM opens and stays pinned on approvalPending even with cursor outside', () => {
+  let s = initialNotchFsmState()
+  s = reduceNotchFsm(s, { type: 'setPin', key: 'approvalPending', value: true })
+  assert.equal(s.phase, 'pinned')
+
+  s = reduceNotchFsm(s, { type: 'pointerLeave' })
+  assert.equal(s.phase, 'pinned')
+  s = reduceNotchFsm(s, { type: 'closeRequest' })
+  assert.equal(s.phase, 'pinned')
+
+  s = reduceNotchFsm(s, { type: 'setPin', key: 'approvalPending', value: false })
+  assert.equal(s.phase, 'closing')
+})
+
 test('nextNotchCloseDurationMs respects reducedMotion and lowEndMode', () => {
   assert.equal(nextNotchCloseDurationMs(true, false), 1)
   assert.equal(nextNotchCloseDurationMs(false, true), 180)

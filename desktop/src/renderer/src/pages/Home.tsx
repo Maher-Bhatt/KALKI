@@ -9,7 +9,7 @@ import { usePlan } from '@/lib/plan'
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  AudioLines, Bug, CalendarDays, ChevronRight, Code2, Cpu, FileText, Hand,
+  AudioLines, Bug, CalendarDays, Check, ChevronRight, Code2, Cpu, FileText, Hand,
   Maximize2, MessageSquare, Mic, MicOff, Monitor, MoreVertical, Music2, Palette, Pause, Play,
   Radio, RotateCw, Search, Send, Settings, SkipBack, SkipForward, Square, SquarePen,
   Target, Trash2, Volume2, VolumeX, X, Zap,
@@ -438,6 +438,8 @@ export function Home({
   const [liveBusy, setLiveBusy] = useState(false)
   const [liveErr, setLiveErr] = useState('')
   const [liveDraft, setLiveDraft] = useState('')
+  const [liveApprovals, setLiveApprovals] = useState<Array<{ id: string; description: string }>>([])
+  const [liveApprovalBusyId, setLiveApprovalBusyId] = useState<string | null>(null)
   const [voiceDrawer, setVoiceDrawer] = useState(false)
   const [outputs, setOutputs] = useState<Array<{ deviceId: string; label: string }>>([])
   const [threadSearch, setThreadSearch] = useState('')
@@ -449,6 +451,36 @@ export function Home({
   const firstName = status?.owner?.trim().split(/\s+/)[0] ?? ''
   const name = !firstName || /^(yourname|user|owner)$/i.test(firstName) || firstName.includes('@') ? '' : firstName.slice(0,32)
   const today = status?.todayEvents?.[0]
+
+  const liveIsActive = Boolean(liveCopilot?.active)
+  const pendingCountHint = status?.pendingApprovals ?? 0
+  useEffect(() => {
+    if (!ready || (!liveIsActive && pendingCountHint === 0)) {
+      setLiveApprovals([])
+      return
+    }
+    let alive = true
+    const loadLiveApprovals = () => {
+      void kalki().post<{ pending?: Array<{ id: string; description: string }> }>('/api/approvals/list', {}).then((r) => {
+        if (alive && r.ok && Array.isArray(r.data?.pending)) {
+          setLiveApprovals(r.data.pending)
+        }
+      })
+    }
+    loadLiveApprovals()
+    const offEv = kalki().events.on((ev) => {
+      if (ev.type === 'approvals') loadLiveApprovals()
+    })
+    return () => { alive = false; offEv() }
+  }, [ready, liveIsActive, pendingCountHint])
+
+  const decideLiveApproval = async (id: string, decision: 'approve' | 'deny') => {
+    setLiveApprovalBusyId(id)
+    play('tick')
+    await kalki().post('/api/approvals/decide', { id, decision })
+    setLiveApprovals((cur) => cur.filter((a) => a.id !== id))
+    setLiveApprovalBusyId(null)
+  }
 
   useEffect(() => {
     kalki().prefs.get().then(setPrefs)
@@ -804,6 +836,33 @@ export function Home({
               {liveCopilot.replyText && (
                 <p className="m-0 text-text"><span className="font-mono text-[10px] uppercase text-sage">KALKI: </span>{liveCopilot.replyText}</p>
               )}
+            </div>
+          )}
+          {liveApprovals.length > 0 && (
+            <div className="mt-2 space-y-1.5 rounded-lg border border-warn/35 bg-warn/10 p-2.5" role="region" aria-label="Pending live approvals">
+              {liveApprovals.map((a) => (
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                  <span className="min-w-0 flex-1 text-text">{a.description}</span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={liveApprovalBusyId === a.id}
+                      onClick={() => void decideLiveApproval(a.id, 'approve')}
+                      className="kl-btn-press inline-flex items-center gap-1 rounded-md bg-fil px-2.5 py-1 text-[11px] font-semibold text-on-fil disabled:opacity-50"
+                    >
+                      <Check size={11} aria-hidden="true" /> Allow
+                    </button>
+                    <button
+                      type="button"
+                      disabled={liveApprovalBusyId === a.id}
+                      onClick={() => void decideLiveApproval(a.id, 'deny')}
+                      className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] text-t2 hover:text-text disabled:opacity-50"
+                    >
+                      <X size={11} aria-hidden="true" /> Deny
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
           <form

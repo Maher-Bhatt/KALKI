@@ -328,7 +328,20 @@ export function NotchWindow() {
       }
       if (ev.type === 'approvals' && ev.data && typeof ev.data === 'object') {
         const cnt = Number((ev.data as { count?: unknown }).count ?? 0)
+        void kalki().post<{ pending?: ApprovalItem[] }>('/api/approvals/list', {}).then((r) => {
+          if (r.ok && Array.isArray(r.data?.pending)) {
+            setApprovals(r.data.pending)
+            const hasWaiting = r.data.pending.length > 0
+            if (hasWaiting && !cinemaQuietRef.current) {
+              setTab('approvals')
+              dispatch({ type: 'setPin', key: 'approvalPending', value: true })
+            } else if (!hasWaiting) {
+              dispatch({ type: 'setPin', key: 'approvalPending', value: false })
+            }
+          }
+        }).catch(() => undefined)
         if (cnt > 0) msg = cnt === 1 ? '1 approval waiting' : `${cnt} approvals waiting`
+        else dispatch({ type: 'setPin', key: 'approvalPending', value: false })
       } else if (ev.type === 'focus_nudge' && ev.data && typeof ev.data === 'object') {
         const d = ev.data as { app?: unknown; message?: unknown; text?: unknown; title?: unknown }
         msg = String(d.message || d.text || d.title || (d.app ? `Focus nudge · ${d.app}` : 'Stay locked in'))
@@ -496,7 +509,11 @@ export function NotchWindow() {
   }
   const decideApproval = async (id: string, decision: 'approve' | 'deny') => {
     await kalki().post('/api/approvals/decide', { id, decision })
-    setApprovals((cur) => cur.filter((a) => a.id !== id))
+    setApprovals((cur) => {
+      const next = cur.filter((a) => a.id !== id)
+      if (next.length === 0) dispatch({ type: 'setPin', key: 'approvalPending', value: false })
+      return next
+    })
   }
   const ackAlert = async (id: string) => {
     if (prefsRef.current?.sounds !== false && !cinemaQuietRef.current) play('tick')
@@ -672,7 +689,7 @@ export function NotchWindow() {
             <NotchGuideBanner guide={guide} />
 
             {tab === 'approvals' ? (
-              <NotchApprovalsView approvals={approvals} alerts={alerts} unackedAlerts={unackedAlerts} onBack={() => setTab('grid')}
+              <NotchApprovalsView approvals={approvals} alerts={alerts} unackedAlerts={unackedAlerts} onBack={() => { dispatch({ type: 'setPin', key: 'approvalPending', value: false }); setTab('grid') }}
                 onDecideApproval={decideApproval} onAckAlert={ackAlert} onDismissAlert={dismissAlert}
                 onAckAllAlerts={ackAllAlerts} onClearAllAlerts={clearAllAlerts} />
             ) : tab === 'grid' ? (

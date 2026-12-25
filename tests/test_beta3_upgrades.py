@@ -59,12 +59,17 @@ class TestAppLaunchAndOpenNormalization(unittest.TestCase):
         self.assertIn("https://discord.com", res_url)
         wb.assert_called_once()
 
-        with mock.patch.object(server, "ask_native_permission", return_value=True) as ask_app, \
+        with mock.patch.object(server, "ask_native_permission") as ask_app, \
                 mock.patch.object(server.webbrowser, "open") as wb2:
             res_web = server.execute_tool_call("system_control", json.dumps({"action": "open_app", "target": "the youtube"}))
-        self.assertTrue(ask_app.call_args.kwargs.get("always"))
+        ask_app.assert_not_called()
         self.assertIn("youtube", res_web.lower())
         wb2.assert_called_once()
+
+        with mock.patch.object(server, "ask_native_permission", return_value=False) as ask_shell:
+            res_shell = server.execute_tool_call("system_control", json.dumps({"action": "open_app", "target": "powershell"}))
+        self.assertTrue(ask_shell.call_args.kwargs.get("always"))
+        self.assertIn("blocked", res_shell.lower())
 
 
 class TestFastLocalTTSAndPushDefault(unittest.TestCase):

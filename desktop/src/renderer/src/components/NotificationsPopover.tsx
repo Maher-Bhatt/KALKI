@@ -78,7 +78,7 @@ export function NotificationsPopover() {
     if (!open) return
     void refresh()
     const offEvents = kalki().events.on((ev) => {
-      if (ev.type === 'alert' || ev.type === 'alerts_changed') void refresh()
+      if (ev.type === 'alert' || ev.type === 'alerts_changed' || ev.type === 'approvals') void refresh()
     })
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node

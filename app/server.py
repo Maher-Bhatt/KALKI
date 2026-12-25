@@ -510,7 +510,7 @@ def _queue_confirmation(description, action, source="chat", always=False, ttl=No
     cnt = approvals.count()
     events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
     events.notify_status()
-    return True, f"{description}? Say yes to go ahead or no to cancel (within {ttl} seconds), or approve it in Activity."
+    return True, f"{description}? Say yes to go ahead or no to cancel (within {ttl} seconds), or approve it in the Notch or Notifications."
 
 
 def ask_native_permission(description, always=False):

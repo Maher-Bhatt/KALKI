@@ -286,6 +286,83 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
         self.assertTrue(d_start.call_args.kwargs.get("auto_run"))
         self.assertIn("Discord", msg)
 
+    def test_compose_draft_types_automatically_then_pauses_before_send_with_spoken_confirm(self):
+        mgr = screen_guide.ScreenGuideManager()
+        allow = screen_guide.control_guard.GuardOutcome(ok=True, code="allowed")
+        steps = [
+            {
+                "ok": True, "status": "found", "action": "type", "text": "Hey Rahul, 9pm tonight?",
+                "press_enter": False, "instruction": "Type message", "target_label": "Message input",
+                "box": [800, 300, 860, 700],
+            },
+            {
+                "ok": True, "status": "found", "action": "click",
+                "instruction": "Click Send", "target_label": "Send",
+                "box": [800, 720, 860, 780],
+            },
+            {"ok": True, "status": "done", "instruction": "Sent!", "target_label": "", "box": None},
+        ]
+        sent_clicks = []
+
+        def fake_execute_click(**kwargs):
+            if kwargs.get("approved_by_user") and kwargs.get("target_label") == "Send":
+                sent_clicks.append("Send")
+                return allow
+            paused, reason = screen_guide.control_guard.requires_pause(
+                "click",
+                target_label=kwargs.get("target_label", ""),
+                instruction=kwargs.get("instruction", ""),
+                goal=kwargs.get("goal", ""),
+                auto_run=bool(kwargs.get("auto_run")),
+                approved_by_user=bool(kwargs.get("approved_by_user")),
+            )
+            if paused:
+                return screen_guide.control_guard.GuardOutcome(
+                    ok=False, paused=True, reason=reason, code="risky_action", needs_approval=True
+                )
+            return allow
+
+        with mock.patch.object(screen_guide.events, "publish"), \
+                mock.patch.object(screen_guide.threading, "Thread"), \
+                mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ, \
+                mock.patch.object(mgr._guard, "execute_click", side_effect=fake_execute_click), \
+                mock.patch.object(mgr._guard.ops, "foreground_window", return_value=(101, "WhatsApp")), \
+                mock.patch.object(screen_guide.time, "sleep"):
+            mgr.start(
+                "Write a message to Rahul asking about 9pm",
+                locate_fn=lambda *a, **k: steps.pop(0),
+                blocking=True,
+                auto_run=True,
+                draft_mode=True,
+            )
+            # Step 1: types composed draft automatically without pressing Enter
+            mgr._auto_click_tls.from_auto = True
+            try:
+                mgr.click_current_step(blocking_advance=True)
+            finally:
+                mgr._auto_click_tls.from_auto = False
+            typ.assert_called_once_with("Hey Rahul, 9pm tonight?", press_enter=False)
+
+            # Step 2: pauses at Send and queues tuple-safe approval
+            mgr._auto_click_tls.from_auto = True
+            try:
+                paused_res = mgr.click_current_step(blocking_advance=True)
+            finally:
+                mgr._auto_click_tls.from_auto = False
+            self.assertEqual(paused_res.get("status"), "paused")
+            self.assertEqual(sent_clicks, [])
+
+            # Spoken "agree" or "send it" approves cleanly without tuple unpacking error
+            spoken_res = screen_guide.approvals.answer_spoken("send it")
+            self.assertIsNotNone(spoken_res)
+            self.assertTrue(spoken_res[0])
+            self.assertEqual(sent_clicks, ["Send"])
+
+    def test_sensitive_type_target_blocks_passwords_and_terminals(self):
+        self.assertTrue(screen_guide.control_guard.is_sensitive_type_target("Windows PowerShell", "Input"))
+        self.assertTrue(screen_guide.control_guard.is_sensitive_type_target("Chrome", "Enter Password"))
+        self.assertFalse(screen_guide.control_guard.is_sensitive_type_target("WhatsApp", "Message Rahul"))
+
     def test_vlm_off_target_box_snaps_to_matching_uia_control_and_ocr(self):
         from PIL import Image
         import uia_map

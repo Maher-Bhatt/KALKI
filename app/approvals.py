@@ -26,7 +26,7 @@ _CONFIRM_WORDS = ("confirm", "yes confirm", "confirm it", "do it")
 # negative word anywhere means it is never treated as a yes.
 _YES_WORDS = {
     "yes", "yeah", "yea", "yep", "yup", "ya", "yah", "sure", "ok", "okay", "okey", "k", "confirm",
-    "confirmed", "approve", "approved", "proceed", "go", "ahead", "do", "it", "please", "pls", "now",
+    "confirmed", "approve", "approved", "agree", "agreed", "proceed", "go", "ahead", "do", "it", "please", "pls", "now",
     "right", "absolutely", "definitely", "correct", "affirmative", "fine",
     # Hindi / Hinglish
     "haan", "han", "haa", "ha", "haanji", "ji", "jee", "kar", "karo", "kardo", "do", "de", "dedo",
@@ -60,12 +60,27 @@ def is_affirmative(text: str) -> bool:
     if any(w in _NO_WORDS for w in words):
         return False
     if not any(w in {"yes", "yeah", "yea", "yep", "yup", "ya", "yah", "sure", "ok", "okay", "okey", "k",
-                     "confirm", "confirmed", "approve", "approved", "proceed", "go", "absolutely",
+                     "confirm", "confirmed", "approve", "approved", "agree", "agreed", "proceed", "go", "absolutely",
                      "definitely", "correct", "affirmative", "fine", "haan", "han", "haa", "ha",
                      "haanji", "ji", "theek", "thik", "bilkul", "chalo", "accha", "acha", "sahi",
                      "हाँ", "हां", "जी", "ठीक", "बिल्कुल", "do", "kar", "karo", "kardo", "dedo"} for w in words):
         return False
     return all(w in _YES_WORDS for w in words)
+
+
+def is_send_affirmative(text: str, pending_description: str = "") -> bool:
+    """Allow explicit send phrasing ('send it', 'post it') when a send/guide step is waiting."""
+    if is_affirmative(text):
+        return True
+    desc = str(pending_description or "").lower()
+    if not any(k in desc for k in ("send", "post", "reply", "submit", "message", "screen guide", "press")):
+        return False
+    words = _words(text)
+    if not words or len(words) > _MAX_SHORT_REPLY_WORDS or any(w in _NO_WORDS for w in words):
+        return False
+    if "send" not in words and "post" not in words and "bhejo" not in words and "bhej" not in words:
+        return False
+    return all(w in _YES_WORDS or w in ("message", "msg", "post", "bhejo", "bhej") for w in words)
 
 
 # Words that can sit around a "no" without changing what it's about ("no, don't do it").
@@ -127,9 +142,17 @@ def waiting() -> List[Dict[str, Any]]:
         return [{"id": p["id"], "description": p["description"], "expires": p["expires"]} for p in pending.values()]
 
 
+def _publish_count(description: str = "") -> None:
+    import events
+    cnt = count()
+    events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
+    events.notify_status()
+
+
 def decide(approval_id: Any, decision: Any) -> Result:
     with lock:
         item = pending.pop(str(approval_id), None) if approval_id is not None else None
+    _publish_count(str(item.get("description") or "") if item else "")
     if not item or item["expires"] < time.time():
         return {"ok": False, "error": "This approval has expired or was already decided."}, 400
     if decision != "approve":
@@ -146,12 +169,18 @@ def answer_spoken(command: str) -> Optional[Tuple[bool, str]]:
     with lock:
         _drop_expired(time.time())
         waiting_now = len(pending)
+        sole_desc = next(iter(pending.values()))["description"] if waiting_now == 1 else ""
     if clean in _CANCEL_WORDS or (waiting_now and is_negative(clean)):
         with lock:
             had_any = bool(pending)
             pending.clear()
+        if had_any:
+            _publish_count()
         return (True, "Cancelled.") if had_any else None
-    if clean not in _CONFIRM_WORDS and not (waiting_now and is_affirmative(clean)):
+    affirm = clean in _CONFIRM_WORDS or (waiting_now and (
+        is_affirmative(clean) or (waiting_now == 1 and is_send_affirmative(clean, sole_desc))
+    ))
+    if not affirm:
         return None
     with lock:
         _drop_expired(time.time())
@@ -162,7 +191,11 @@ def answer_spoken(command: str) -> Optional[Tuple[bool, str]]:
             return True, (f"{len(pending)} actions are waiting, so I won't guess which you mean. "
                           "Approve or deny each one on screen.")
         item = pending.pop(next(iter(pending)))
-    return item["action"]()
+    _publish_count()
+    res = item["action"]()
+    if isinstance(res, dict):
+        return bool(res.get("ok", True)), str(res.get("result") or res.get("instruction") or res.get("error") or "Done.")
+    return res
 
 
 def list_route(body: Dict[str, Any]) -> Result:

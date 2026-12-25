@@ -97,6 +97,7 @@ class ScreenGuideManager:
         self._history: List[Dict[str, Any]] = []
         self._locate_fn: Optional[Callable[..., Dict[str, Any]]] = None
         self._auto_run = False
+        self._draft_mode = False
         self._max_auto_steps = 12
         self._action_kind = "click"
         self._action_text = ""
@@ -299,12 +300,13 @@ class ScreenGuideManager:
         return snap
 
     def _focus_target_app_for_goal(self, clean_goal: str) -> None:
-        """If the user's goal mentions a desktop app (e.g. Discord), open/focus it and dash the companion there."""
+        """If the user's goal mentions a desktop app (e.g. Discord, WhatsApp), open/focus it and dash the companion there."""
         low = clean_goal.lower()
         import re as _re
         known_apps = (
-            "apple music", "discord", "spotify", "chrome", "vscode", "code",
-            "obs", "steam", "terminal", "notion", "slack", "figma", "calculator",
+            "apple music", "whatsapp", "discord", "telegram", "instagram", "spotify",
+            "chrome", "edge", "brave", "vscode", "code", "obs", "steam",
+            "terminal", "notion", "slack", "figma", "teams", "outlook", "gmail", "calculator",
         )
         mentioned = next((app_name for app_name in known_apps if _re.search(rf"\b{_re.escape(app_name)}\b", low)), None)
         if not mentioned:
@@ -312,6 +314,8 @@ class ScreenGuideManager:
         try:
             import app_launcher
             import media_mod
+            import sys
+            import webbrowser
             search_title = "Apple Music" if mentioned == "apple music" else mentioned
             win = media_mod.find_app_window(search_title)
             if not win:
@@ -319,7 +323,14 @@ class ScreenGuideManager:
                     import media_apple
                     media_apple._open_apple_music()
                 else:
-                    app_launcher.launch(mentioned)
+                    launched = app_launcher.launch(mentioned)
+                    if not launched:
+                        srv = sys.modules.get("server")
+                        web_apps = getattr(srv, "WEB_APPS", {}) if srv else {}
+                        if mentioned in web_apps:
+                            webbrowser.open(web_apps[mentioned])
+                        elif mentioned == "telegram" and "telegram web" in web_apps:
+                            webbrowser.open(web_apps["telegram web"])
                 for _ in range(18):
                     time.sleep(0.45)
                     win = media_mod.find_app_window(search_title)
@@ -357,6 +368,7 @@ class ScreenGuideManager:
         locate_fn: Optional[Callable[..., Dict[str, Any]]] = None,
         blocking: bool = False,
         auto_run: bool = False,
+        draft_mode: bool = False,
     ) -> Dict[str, Any]:
         clean_goal = str(goal or "").strip()
         if not clean_goal:
@@ -391,6 +403,7 @@ class ScreenGuideManager:
             self._history = []
             self._locate_fn = locate_fn
             self._auto_run = bool(auto_run)
+            self._draft_mode = bool(draft_mode)
 
         snap = self._publish()
         if blocking:
@@ -472,6 +485,36 @@ class ScreenGuideManager:
         ).start()
         return snap
 
+    def _resume_as_approval(self, expected_sid: str, expected_step: int) -> Tuple[bool, str]:
+        res = self.resume_paused(expected_sid=expected_sid, expected_step=expected_step)
+        msg = str(res.get("instruction") or res.get("error") or ("Continued." if res.get("ok") else "Paused."))
+        return bool(res.get("ok")), msg
+
+    def cancel_pending_approval(self) -> None:
+        """Clear any pending Screen Guide approval cleanly (e.g. before revising a typed draft)."""
+        with self._lock:
+            aid = self._approval_id
+            self._approval_id = None
+        if aid is not None:
+            with approvals.lock:
+                had = approvals.pending.pop(str(aid), None)
+            if had is not None:
+                cnt = approvals.count()
+                events.publish("approvals", {"pending": cnt, "count": cnt})
+                events.notify_status()
+
+    def wait_until_settled(self, timeout_sec: float = 8.0) -> Dict[str, Any]:
+        """Wait boundedly until multi-step Auto-Run finishes, pauses for approval, or errors."""
+        deadline = time.monotonic() + max(0.2, min(20.0, float(timeout_sec)))
+        while time.monotonic() < deadline:
+            with self._lock:
+                if (not self._active) or self._status in ("paused", "completed", "error", "uncertain"):
+                    return self.state()
+                cancel_ev = self._cancel_event
+            if cancel_ev.wait(timeout=0.08):
+                break
+        return self.state()
+
     def _pause_current_step(self, expected_sid: str, expected_step: int, outcome: control_guard.GuardOutcome) -> Dict[str, Any]:
         with self._lock:
             if not self._active or self._session_id != expected_sid or self._step_index != expected_step:
@@ -486,7 +529,7 @@ class ScreenGuideManager:
             if outcome.needs_approval:
                 aid = approvals.queue(
                     f"Screen Guide click '{target_desc}' ({goal_desc})",
-                    lambda s=expected_sid, st=expected_step: self.resume_paused(expected_sid=s, expected_step=st),
+                    lambda s=expected_sid, st=expected_step: self._resume_as_approval(s, st),
                     source="guide",
                 )
             self._approval_id = aid
@@ -530,6 +573,7 @@ class ScreenGuideManager:
             located_hwnd = self._located_hwnd
             located_patch = self._located_patch
             uia_target = dict(self._uia_target) if isinstance(self._uia_target, dict) else None
+            draft_mode = self._draft_mode
             cancel_ev = self._cancel_event
             self._last_programmatic_click = (sid, step_num, time.monotonic())
 
@@ -555,11 +599,21 @@ class ScreenGuideManager:
 
             if outcome.ok and action_kind == "type":
                 # Only allow automatic typing when the user explicitly supplied this string in their goal
-                # and no risky action keywords match; otherwise require explicit user approval.
+                # OR trusted draft_mode is typing non-submitting draft text into a non-sensitive composer.
+                fg = self._guard.ops.foreground_window()
+                fg_title = fg[1] if fg else ""
+                is_pwd = bool(uia_target and uia_target.get("isPassword"))
+                sensitive_box = control_guard.is_sensitive_type_target(fg_title, label, is_pwd)
                 goal_explicit_text = bool(
                     action_text
                     and action_text.strip().lower() in goal.lower()
                     and not control_guard.detect_risky_intent(action_text, label, instruction)
+                )
+                draft_safe_text = bool(
+                    draft_mode
+                    and not press_enter
+                    and action_text.strip()
+                    and not sensitive_box
                 )
                 type_outcome = self._guard.check_action(
                     "type",
@@ -568,7 +622,7 @@ class ScreenGuideManager:
                     instruction=instruction,
                     goal=goal,
                     auto_run=is_auto,
-                    approved_by_user=bool(approved_by_user or not is_auto or goal_explicit_text),
+                    approved_by_user=bool((approved_by_user or not is_auto or goal_explicit_text or draft_safe_text) and not sensitive_box),
                     confirmed=confirmed,
                     located_hwnd=located_hwnd,
                 )

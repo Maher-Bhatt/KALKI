@@ -271,6 +271,48 @@ def _handle_local_core(text):
     if t in ("what needs my attention", "attention brief", "what needs attention", "anything urgent"):
         return True, _srv("_attention_reply")()
 
+    # ── Known-Folder local files/videos/folders (before Open/Close so prose like "in downloads there is..." works) ──
+    _local_folder_hint_m = _re_local.match(
+        r"^(?:in|from|inside)\s+(?:the\s+)?(downloads?|desktop|documents?|videos?|pictures?|music)\s+"
+        r"(?:section|folder|directory)?\s*,?\s*(?:there\s+is\s+(?:a\s+|an\s+)?"
+        r"(?:(?:video|audio|image|photo|pdf|doc|document|media)\s+)?file\s+(?:called|named)\s+)?"
+        r"(.+?)(?:,?\s*(?:open|play|launch|show)\s+(?:it|this|that))?$",
+        t,
+    )
+    _local_in_folder_m = _re_local.match(
+        r"^(?:open|play|launch|show|find)\s+(?:the\s+)?(.+?)\s+(?:from|in)\s+(?:the\s+)?"
+        r"(downloads?|desktop|documents?|videos?|pictures?|music)(?:\s+(?:section|folder|directory))?$",
+        t,
+    )
+    _local_latest_m = _re_local.match(
+        r"^(?:open|play|show)\s+(?:the\s+|my\s+)?(latest|newest|most\s+recent|recent)\s+"
+        r"(?:(download|downloads|video|file|photo|image|document|pdf)\s*)?"
+        r"(?:(?:from|in)\s+(?:the\s+)?(downloads?|desktop|documents?|videos?|pictures?|music))?$",
+        t,
+    )
+    _local_reveal_m = _re_local.match(
+        r"^(?:open|show|reveal)\s+(?:the\s+)?folder\s+(?:containing|for|with)\s+(.+)$",
+        t,
+    )
+    if _local_folder_hint_m or _local_in_folder_m or _local_latest_m or _local_reveal_m:
+        import local_files
+        if _local_folder_hint_m:
+            fld = _local_folder_hint_m.group(1)
+            q = _local_folder_hint_m.group(2).strip(" ,.!?")
+            res = local_files.open_local_file(q, folder=fld, kind=local_files.infer_kind_hint(t))
+        elif _local_in_folder_m:
+            q = _local_in_folder_m.group(1).strip(" ,.!?")
+            fld = _local_in_folder_m.group(2)
+            res = local_files.open_local_file(q, folder=fld, kind=local_files.infer_kind_hint(t))
+        elif _local_reveal_m:
+            q = _local_reveal_m.group(1).strip(" ,.!?")
+            res = local_files.open_local_file(q, reveal=True)
+        else:
+            fld = (_local_latest_m.group(3) or "downloads")
+            item_hint = (_local_latest_m.group(2) or "")
+            res = local_files.open_local_file(f"latest {item_hint}".strip(), folder=fld, kind=local_files.infer_kind_hint(item_hint))
+        return True, str(res.get("result") or res.get("error") or "Done.")
+
     # Timers come before Focus and music: "how much time is left" means the timer when one is running,
     # and "stop the timer" isn't a music command.
     # "Undo that" puts back the most recent change KALKI made (volume, brightness, closed app...).
@@ -828,25 +870,13 @@ def _handle_local_core(text):
         )
     )
     if _open_cmd and not _open_non_cmd:
-        # Special folders
-        if "open downloads" in t or t.endswith("downloads") and "open" in t:
-            os.startfile(os.path.join(os.path.expanduser("~"), "Downloads"))
-            return True, "Opening Downloads."
-        if "open documents" in t:
-            os.startfile(os.path.join(os.path.expanduser("~"), "Documents"))
-            return True, "Opening Documents."
-        if "open desktop" in t:
-            os.startfile(os.path.join(os.path.expanduser("~"), "Desktop"))
-            return True, "Opening Desktop."
-        if "open pictures" in t:
-            os.startfile(os.path.join(os.path.expanduser("~"), "Pictures"))
-            return True, "Opening Pictures."
-        if "open music" in t:
-            os.startfile(os.path.join(os.path.expanduser("~"), "Music"))
-            return True, "Opening Music."
-        if "open videos" in t:
-            os.startfile(os.path.join(os.path.expanduser("~"), "Videos"))
-            return True, "Opening Videos."
+        # Special folders (supports OneDrive redirection & moved Windows Known Folders)
+        import local_files
+        for fname in ("downloads", "documents", "desktop", "pictures", "music", "videos"):
+            if f"open {fname}" in t or (t.endswith(fname) and "open" in t):
+                target_dir = local_files.resolve_known_folder(fname) or os.path.join(os.path.expanduser("~"), fname.capitalize())
+                os.startfile(target_dir)
+                return True, f"Opening {fname.capitalize()}."
 
         # What comes after "open"
         after = _normalize_open_target(_open_cmd.group(1))
@@ -862,11 +892,10 @@ def _handle_local_core(text):
             _srv("webbrowser").open("https://" + after)
             return True, f"Opening {after}."
 
-        # 1) Known web apps (before launcher so "open the youtube" never stalls on desktop search)
-        for name in sorted(_srv("WEB_APPS").keys(), key=len, reverse=True):
-            if after == name or after.startswith(name + " "):
-                _srv("webbrowser").open(_srv("WEB_APPS")[name])
-                return True, f"Opening {name}{_srv("_owner_addr")()}."
+        # 1) Known web apps (exact match before local search so "open the youtube" opens immediately)
+        if after in _srv("WEB_APPS"):
+            _srv("webbrowser").open(_srv("WEB_APPS")[after])
+            return True, f"Opening {after}{_srv('_owner_addr')()}."
 
         # 2) Any installed app, found the way the Start menu finds it (Store apps included)
         opened = _srv("app_launcher").launch(after)
@@ -889,7 +918,7 @@ def _handle_local_core(text):
                         os.startfile(target)
                     else:
                         _srv("subprocess").Popen([target])
-                    return True, f"Opening {name}{_srv("_owner_addr")()}."
+                    return True, f"Opening {name}{_srv('_owner_addr')()}."
                 except Exception as e:
                     return True, f"I couldn't open {name}. {e}"
 
@@ -897,7 +926,22 @@ def _handle_local_core(text):
         clean_app = _re_local.sub(r"\b(app|application|program|software)\b", "", after).strip()
         if clean_app:
             if _srv("_open_app_by_name")(clean_app):
-                return True, f"Opening {clean_app}{_srv("_owner_addr")()}."
+                return True, f"Opening {clean_app}{_srv('_owner_addr')()}."
+
+        # 4b) Local Known Folders file/folder match (Downloads, Desktop, Documents, Videos, etc.)
+        found_local = local_files.find_local_files(after, limit=3)
+        if found_local.get("matches"):
+            top_score = found_local["matches"][0]["score"]
+            if top_score >= 0.72:
+                opened_res = local_files.open_local_file(after)
+                if opened_res.get("ok") or opened_res.get("blocked") or opened_res.get("ambiguous"):
+                    return True, str(opened_res.get("result") or opened_res.get("error") or "")
+
+        # 4c) Multi-word web app fallback (e.g. "open youtube home") if no local file matched
+        for name in sorted(_srv("WEB_APPS").keys(), key=len, reverse=True):
+            if after.startswith(name + " "):
+                _srv("webbrowser").open(_srv("WEB_APPS")[name])
+                return True, f"Opening {name}{_srv('_owner_addr')()}."
 
         # 5) Fallback: Google search for what they said
         _srv("webbrowser").open(f"https://www.google.com/search?q={urllib.parse.quote(after)}")
@@ -1129,20 +1173,16 @@ def _handle_local_core(text):
 
     # ── Find file ──────────────────────────────────────
     if t.startswith("find file") or t.startswith("find a file") or t.startswith("find files"):
-        name = t.split("file", 1)[1].strip(" .-:") if "file" in t else ""
+        name = t.split("file", 1)[1].lstrip("s").strip(" .-:") if "file" in t else ""
         if not name:
             return True, "What file should I look for?"
-        home = os.path.expanduser("~")
-        matches = []
-        for pat in (f"**/*{name}*", f"**/*{name}*.*"):
-            matches.extend(glob.glob(os.path.join(home, pat), recursive=True))
-            if len(matches) > 5:
-                break
-        matches = matches[:5]
+        import local_files
+        res = local_files.find_local_files(name, limit=5)
+        matches = res.get("matches") or []
         if not matches:
             return True, f"No files found matching {name}."
-        first = os.path.basename(matches[0])
-        return True, f"Found {len(matches)} file{'s' if len(matches)!=1 else ''}, starting with {first}."
+        first = matches[0]["name"]
+        return True, f"Found {len(matches)} file{'s' if len(matches)!=1 else ''}, starting with {first} in {matches[0]['folder']}."
 
     # ── Memory ─────────────────────────────────────────
     for trig in _srv("MEMORY_TRIGGERS"):

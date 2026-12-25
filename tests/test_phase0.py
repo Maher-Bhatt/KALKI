@@ -861,9 +861,17 @@ class ApprovalHoles(unittest.TestCase):
 
     def test_ai_open_app_always_prompts(self):
         with mock.patch.object(config, "REQUIRE_DANGEROUS_CONFIRMATION", False), \
-                mock.patch.object(server, "ask_native_permission", return_value=False) as ask:
-            self.call("system_control", {"action": "open_app", "target": "notes"})
-        self.assertTrue(ask.call_args.kwargs.get("always"))
+                mock.patch.object(server, "ask_native_permission", return_value=False) as ask, \
+                mock.patch.object(server.app_launcher, "launch", return_value="Notes"):
+            res = self.call("system_control", {"action": "open_app", "target": "notes"})
+            self.assertNotIn("Blocked", res)
+            ask.assert_not_called()
+
+        with mock.patch.object(config, "REQUIRE_DANGEROUS_CONFIRMATION", False), \
+                mock.patch.object(server, "ask_native_permission", return_value=False) as ask_danger:
+            res_danger = self.call("system_control", {"action": "open_app", "target": "powershell.exe"})
+        self.assertTrue(ask_danger.call_args.kwargs.get("always"))
+        self.assertIn("Blocked", res_danger)
 
     def test_confirm_never_guesses_between_actions(self):
         """Regression: "confirm" ran the newest action, which might be one you never saw."""
