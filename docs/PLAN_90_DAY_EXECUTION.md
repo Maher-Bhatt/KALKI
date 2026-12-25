@@ -16,6 +16,14 @@
 4. **Weekly Release Discipline:** Once CI is live in Week 2, every release comes from GitHub Actions (`windows-latest`), tested in Windows Sandbox before publishing.
 5. **GitHub Checkpoints:** After every two locally verified implementation tasks, sync the plan, handbook, and feature matrix, commit the scoped changes, and push the working branch. Keep live gates open until verified. If a dependency is unavailable, record the blocker and continue independent work.
 
+## 25 December 2026 - Private source and public Windows downloads
+
+- [x] Confirm that Maher-Bhatt/KALKI is private. The six public v2.4.6 installer and updater files in Maher-Bhatt/kalki-releases have the same published SHA-256 values as the originals. The website checksum link returned the matching file.
+- [x] Align the packaging test with the generic HTTPS update feed. Require pypdf 7.2.0 or newer and pin 7.2.0 on Windows. Use direct download anchors and reject mismatched version and filename metadata.
+- [x] Point release links and the Python updater at the installer repository. Require the release credential for drafts. Only retrieve customer-facing notes from a published public tag.
+- [ ] Confirm a clean Windows installation and a real update after the new build reaches a test channel. Standalone clients built against the former GitHub provider may need a manual installer from https://www.getkalki.xyz/download. Store installations use Store updates.
+- [ ] Check KALKI_RELEASES_TOKEN on the source repository before drafting. A release in another repository does not trigger the source repository's publication event. Use the release mail workflow with a reviewed public tag only when approved. Do not enable automatic delivery during testing.
+
 ## 24 December 2026 - 2.5.0 glitch repair and release checklist
 
 Work in E:\KALKI-main. Check items in order. A passing development test does not close an installed Windows check. Record the build date and version for each run. The December 22 installer predated these changes; rebuilt `v2.5.0` installers and validated MSIX (`2.5.0.0`) were packaged on 24 December 2026 with the updated Python sidecar.

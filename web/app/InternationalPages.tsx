@@ -91,8 +91,8 @@ export function Download({ locale }: { locale: ChromeLocale }) {
         <PetImg id="bolt" size={104} className="w-20"/>
         <div><p>KALKI {SITE.version}</p><span>Windows 10 + 11 · 64-bit</span></div>
         <div className="package-links">
-          <Link href="/download/windows?format=msi">MSI ↗</Link>
-          <Link href="/download/windows?file=checksums">SHA-256 ↗</Link>
+          <a href="/download/windows?format=msi">MSI ↗</a>
+          <a href="/download/windows?file=checksums">SHA-256 ↗</a>
           <Link href="/changelog">{copy.release} ↗</Link>
           <Link href="/privacy">{footer.links["/privacy"] || "Privacy"} ↗</Link>
           <Link href="/support">{nav.support} ↗</Link>

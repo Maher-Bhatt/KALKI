@@ -8,7 +8,7 @@ import subprocess
 import hashlib
 from urllib.parse import urlparse
 
-REPO = "Maher-Bhatt/KALKI"
+REPO = "Maher-Bhatt/kalki-releases"
 try:
     from version import VERSION as CURRENT_VERSION
 except ImportError:

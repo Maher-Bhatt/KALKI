@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAllowedReleaseAsset, isMetadataReleaseAsset, releaseAssetUrl } from "@/lib/releases";
+import { isAllowedReleaseAsset, isMetadataReleaseAsset, parseLatestYmlFilename, releaseAssetUrl } from "@/lib/releases";
 
 /**
  * Electron generic auto-updater endpoint (`https://www.getkalki.xyz/updates`).
@@ -33,6 +33,9 @@ export async function GET(
       return new NextResponse("Update metadata unavailable", { status: 502 });
     }
     const body = await res.text();
+    if (file.endsWith(".yml") && !parseLatestYmlFilename(body)) {
+      return new NextResponse("Invalid update metadata", { status: 502 });
+    }
     const contentType = file.endsWith(".yml")
       ? "text/yaml; charset=utf-8"
       : "text/plain; charset=utf-8";

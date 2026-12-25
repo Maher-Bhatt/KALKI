@@ -111,7 +111,7 @@ jobs:
     needs: package
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -122,10 +122,14 @@ jobs:
         run: sha256sum --check SHA256SUMS.txt
       - name: Create an unpublished release draft
         env:
-          GH_TOKEN: ${{ secrets.KALKI_RELEASES_TOKEN || github.token }}
-          GH_REPO: ${{ secrets.KALKI_RELEASES_TOKEN != '' && 'Maher-Bhatt/kalki-releases' || github.repository }}
+          GH_TOKEN: ${{ secrets.KALKI_RELEASES_TOKEN }}
+          GH_REPO: Maher-Bhatt/kalki-releases
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set KALKI_RELEASES_TOKEN for the installer repository. No release was created."
+            exit 1
+          fi
           gh release create "$RELEASE_TAG" release-assets/* \
             --draft --title "KALKI $RELEASE_TAG" \
             --notes 'Complete the clean Windows Sandbox smoke checks before publishing.'

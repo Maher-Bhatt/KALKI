@@ -50,5 +50,22 @@ test("parseLatestYmlFilename extracts safe installer path from electron-updater 
     "sha512: abc==",
   ].join("\n");
   assert.equal(parseLatestYmlFilename(yml), "KALKI-2.5.0-win-x64.exe");
+  assert.equal(parseLatestYmlFilename(yml.replace("version: 2.5.0", "version: 2.5.1")), null);
+  assert.equal(parseLatestYmlFilename(yml.replaceAll("2.5.0", "2.5.0-beta..1")), null);
+  assert.equal(parseLatestYmlFilename(yml.replaceAll("\n", "\r\n")), "KALKI-2.5.0-win-x64.exe");
   assert.equal(parseLatestYmlFilename("path: ../evil.exe\n"), null);
+});
+
+test("direct downloads use the version from metadata and safely fall back on a mismatch", async (t) => {
+  const { resolveLatestInstaller } = await import("../lib/releases.ts");
+  let version = "2.5.0";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, releaseAssetUrl("latest.yml"));
+    return new Response(`version: ${version}\npath: KALKI-2.5.0-win-x64.exe\n`);
+  });
+  const msi = await resolveLatestInstaller("msi", "2.4.6");
+  assert.equal(msi.url, releaseAssetUrl("KALKI-2.5.0-win-x64.msi"));
+  version = "2.5.1";
+  const exe = await resolveLatestInstaller("exe", "2.4.6");
+  assert.equal(exe.url, releaseAssetUrl("KALKI-2.4.6-win-x64.exe"));
 });

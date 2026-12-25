@@ -37,7 +37,11 @@ export function releaseAssetUrl(file: string): string {
 
 export function parseLatestYmlFilename(yamlText: string): string | null {
   const match = yamlText.match(LATEST_YML_PATH_RE);
-  return match?.[1] ?? null;
+  const filename = match?.[1];
+  const version = yamlText.match(/^version:[ \t]*(\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)[ \t]*\r?$/m)?.[1];
+  return filename && isAllowedReleaseAsset(filename) && filename === `KALKI-${version}-win-x64.exe`
+    ? filename
+    : null;
 }
 
 export async function resolveLatestInstaller(

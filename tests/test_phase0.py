@@ -274,7 +274,9 @@ class Location(unittest.TestCase):
 class Updater(unittest.TestCase):
     def test_url_check_is_exact(self):
         good = f"https://github.com/{updater.REPO}/releases/download/v9.0.0/KALKI_Setup_v9.0.0.exe"
+        self.assertEqual(updater.REPO, "Maher-Bhatt/kalki-releases")
         self.assertTrue(updater.is_trusted_download_url(good))
+        self.assertFalse(updater.is_trusted_download_url(good.replace(updater.REPO, "Maher-Bhatt/KALKI")))
         for bad in ("https://evil.example/github.com/x.exe",
                     "https://github.com.evil.example/x.exe",
                     "http://github.com/" + updater.REPO + "/releases/download/v9/x.exe",

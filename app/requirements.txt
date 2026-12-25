@@ -45,7 +45,7 @@ posthog>=3.0.2
 firebase-admin>=6.3.0
 
 # Document Ingestion & Secure Keyring
-pypdf>=3.17.0
+pypdf>=7.2.0
 docx2txt>=0.8
 openpyxl>=3.1.2
 python-pptx>=0.6.21

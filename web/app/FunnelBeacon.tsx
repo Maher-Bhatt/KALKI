@@ -46,6 +46,10 @@ export function TrackedLink({
   external?: boolean;
   children: React.ReactNode;
 }) {
+  // A file response must navigate directly. A Next route prefetch can fetch an installer.
+  if (href === "/download/windows" || href.startsWith("/download/windows?")) {
+    return <a href={href} onClick={() => sendFunnelEvent(event)} className={className}>{children}</a>;
+  }
   if (external || href.startsWith("http")) {
     return (
       <a href={href} target="_blank" rel="noopener noreferrer" onClick={() => sendFunnelEvent(event)} className={className}>

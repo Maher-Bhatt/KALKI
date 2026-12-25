@@ -23,7 +23,7 @@ export async function POST(req: Request) {
       const campaign = await createCampaignSnapshot({
         ...draft, templateKey: "release_news", segmentKey: "all_opted_in",
         ctaLabel: "Read the release notes",
-        ctaUrl: "https://github.com/Maher-Bhatt/KALKI/releases/tag/" + payload.tag,
+        ctaUrl: "https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v" + release.version,
         releaseId: release.id, createdBy: "release-publisher",
       });
       if (!campaign) return new Response(null, { status: 503 });

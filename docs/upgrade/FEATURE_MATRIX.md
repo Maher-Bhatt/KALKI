@@ -7,6 +7,7 @@
 
 | Area | Current Status | Code & Verification Reality (through 24 Dec 2026) | Key Gap / Next Gate | Roadmap Action |
 |---|---|---|---|---|
+| **25 Dec Windows distribution** | Public v2.4.6 verified | Six published asset digests match the former release. Installer links, Python update checks and release notes use the public distribution repository. Desktop packages use the website feed. The PDF library pin is 7.2.0. | Verify signed install and upgrade paths. Test public release mail with approved test addresses. | Keep source private |
 | **24 Dec account isolation** | Local tests passed | Fresh accounts receive default shortcuts. Disabled keys stay off for returning users. Delayed clipboard reads and writes cannot restore cleared KALKI history. | Switch accounts during clipboard activity and check hotkeys after restart. | P0 |
 | **24 Dec Live Copilot controls** | Local tests passed | Stop invalidates pending startup and state reads. Failed starts shut down capture. Changes to mic and screen choices during startup take effect. | Check real mic unplug, session lock, suspend and plan downgrade during use. | P0 |
 | **24 Dec notch and companion** | Local tests passed | Stationary hover completes, stale DPI callbacks cannot overwrite an expansion, and both drag paths use the visible notch window. | Check companion off and on, mixed DPI, loss of pointer capture and monitor removal in Windows. | P0 |

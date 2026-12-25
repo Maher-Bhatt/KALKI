@@ -23,6 +23,7 @@ test("publish, replay, busy worker and queue drain with simulated storage and de
     createCampaignSnapshot: async data => {
       assert.equal(data.segmentKey, "all_opted_in");
       assert.equal(data.releaseId, "rel_2_5_0");
+      assert.equal(data.ctaUrl, "https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0");
       drafts++;
       return data;
     },

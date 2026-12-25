@@ -23,17 +23,18 @@ jobs:
       - name: Queue published changes and deliver one consent-checked batch
         env:
           MAIL_SECRET: ${{ secrets.RELEASE_MAIL_SECRET }}
-          GH_TOKEN: ${{ github.token }}
           RETRY_TAG: ${{ inputs.tag }}
         run: |
           node --input-type=module <<'JS'
           import { readFileSync } from "node:fs";
           const env = process.env;
           let release = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")).release;
-          if (env.RETRY_TAG) {
-            const res = await fetch("https://api.github.com/repos/" + env.GITHUB_REPOSITORY +
-              "/releases/tags/" + encodeURIComponent(env.RETRY_TAG), {
-              headers: { Authorization: "Bearer " + env.GH_TOKEN }, redirect: "error"
+          const tag = env.RETRY_TAG || release?.tag_name;
+          if (tag) {
+            if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error("Use a stable public release tag");
+            const res = await fetch("https://api.github.com/repos/Maher-Bhatt/kalki-releases/releases/tags/" +
+              encodeURIComponent(tag), {
+              headers: { Accept: "application/vnd.github+json" }, redirect: "error"
             });
             if (!res.ok) throw Error("Cannot load published release");
             release = await res.json();

@@ -55,7 +55,12 @@ def test_electron_builder_and_fuses_security_invariants():
     assert "afterPack.mjs" in builder_yml
     assert "nsis" in builder_yml
     assert "msi" in builder_yml
-    assert "provider: github" in builder_yml
+    # The versioned installers are public, but clients must use the stable website feed.
+    assert "provider: github" not in builder_yml
+    feed = builder_yml.split("\npublish:\n", 1)[1].splitlines()
+    assert [line.strip() for line in feed if line.strip() and not line.strip().startswith("#")] == [
+        "provider: generic", "url: https://www.getkalki.xyz/updates", "channel: latest",
+    ]
 
     fuses_js = (ROOT / "desktop" / "scripts" / "afterPack.mjs").read_text(encoding="utf-8")
     for flag in (
