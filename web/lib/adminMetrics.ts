@@ -1,4 +1,5 @@
 import "server-only";
+import { invoiceCurrency, usageReport, type CloudSummary, type UsageRow } from "./adminInsights";
 import { clerkClient } from "@clerk/nextjs/server";
 import { neon } from "@neondatabase/serverless";
 import { classifyAdminUserState, isCapturedOneTimePayment, type UserState } from "@/lib/adminPolicy";
@@ -21,8 +22,7 @@ import {
 } from "@/lib/marketplaceDb";
 
 /**
- * Business numbers for the admin console. Every figure comes from a real source and nothing
- * is estimated or padded:
+ * Admin report sources. Recurring revenue and AI cost are estimates.
  *   users and sign-ins  Clerk (the account system)
  *   plans               each account's billing record (Clerk private metadata, written only by
  *                       verified Razorpay events)
@@ -63,6 +63,8 @@ export interface DayPoint { day: string; value: number }
 
 export interface AdminMetrics {
   generatedAt: number;
+  usage: CloudSummary;
+  unknownCurrency: number;
   totals: {
     users: number;
     newUsers7: number;
@@ -131,13 +133,11 @@ async function allClerkUsers(max = 5000) {
   return out;
 }
 
-interface UsageRow { user_id: string; day: string; messages: number; voice_turns: number }
-
 async function usageSince(day: string): Promise<UsageRow[]> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("Usage unavailable");
   const sql = neon(url);
-  return (await sql`SELECT user_id, day, messages, voice_turns FROM kalki_daily_usage WHERE day >= ${day}`) as UsageRow[];
+  return (await sql`SELECT user_id, day, messages, voice_turns, tokens, cost_micro_usd FROM kalki_daily_usage WHERE day >= ${day}`) as UsageRow[];
 }
 
 export function stateFor(billing: Billing | null, now: number): { plan: Plan; state: UserState } {
@@ -164,7 +164,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   }
   const [clerkUsers, usage, invoices, accountPayments, rawMarketplaceOrders, funnel] = await Promise.all([
     allClerkUsers().catch(() => unavailable("users", [])),
-    usageSince(days30[0]).catch(() => unavailable("activity", [])),
+    usageSince(days30[0]).then(rows => usageReport(days30, rows)).catch(() => unavailable("activity", usageReport(days30, []))),
     cfg
       ? listAccountInvoices(cfg).catch(() => unavailable("payments", []))
       : unavailable("payments", []),
@@ -178,22 +178,10 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     loadFunnelSummary(days30).catch(() => unavailable("funnel", emptyFunnelSummary(days30))),
   ]);
 
-  // Usage per user and per day.
-  const perUser = new Map<string, { messages: number; voice: number; last: string }>();
-  const activeSets = new Map<string, Set<string>>();
-  const messagesPerDay = new Map<string, number>();
-  const voicePerDay = new Map<string, number>();
-  for (const row of usage) {
-    const u = perUser.get(row.user_id) ?? { messages: 0, voice: 0, last: "" };
-    u.messages += Number(row.messages) || 0;
-    u.voice += Number(row.voice_turns) || 0;
-    if (row.day > u.last) u.last = row.day;
-    perUser.set(row.user_id, u);
-    if ((Number(row.messages) || 0) + (Number(row.voice_turns) || 0) > 0) {
-      (activeSets.get(row.day) ?? activeSets.set(row.day, new Set()).get(row.day)!).add(row.user_id);
-    }
-    messagesPerDay.set(row.day, (messagesPerDay.get(row.day) ?? 0) + (Number(row.messages) || 0));
-    voicePerDay.set(row.day, (voicePerDay.get(row.day) ?? 0) + (Number(row.voice_turns) || 0));
+  const { daily, perUser, audience } = usage;
+  if (clerkUsers.length >= 5000) problems.push("Account report reached 5,000 records. Totals and plan mix may be partial.");
+  if (invoices.length >= 500 || accountPayments.length >= 200 || rawMarketplaceOrders.length >= 400) {
+    problems.push("Payment history reached a loading limit. Revenue covers loaded records only.");
   }
 
   const users: AdminUser[] = clerkUsers.map((u) => {
@@ -224,6 +212,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     const owner = bySub.get(inv.subscription_id ?? "");
     return {
       ...toPaymentRow(inv),
+      currency: invoiceCurrency(inv.currency),
       subscriptionId: inv.subscription_id ?? "",
       userId: owner?.id ?? "",
       email: owner?.email || inv.customer_details?.email || "",
@@ -284,15 +273,22 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     marketplaceOrders.sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt));
   }
   const subCurrency = new Map<string, Currency>();
-  for (const p of payments) if (!subCurrency.has(p.subscriptionId)) subCurrency.set(p.subscriptionId, p.currency === "USD" ? "USD" : "INR");
+  for (const p of payments) {
+    if (p.subscriptionId && !subCurrency.has(p.subscriptionId) && (p.currency === "USD" || p.currency === "INR")) {
+      subCurrency.set(p.subscriptionId, p.currency);
+    }
+  }
+  let unknownCurrency = 0;
 
   const mrr: Record<Currency, number> = { INR: 0, USD: 0 };
   for (const u of users) {
     if (u.state === "paid" && u.billing) {
-      const cur = subCurrency.get(u.billing.subscriptionId) ?? "INR";
+      const cur = subCurrency.get(u.billing.subscriptionId);
+      if (!cur) { unknownCurrency++; continue; }
       mrr[cur] += monthlyValue(u.billing, cur);
     }
   }
+  if (unknownCurrency && available.payments) problems.push(`Recurring revenue excludes ${unknownCurrency} renewing plans without a matched currency.`);
   const revenue: AdminMetrics["revenue"] = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
   const marketplaceRevenue: Record<Currency, { allTime: number; last30: number }> = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
   const revenueMonth = new Map<string, number>();
@@ -300,7 +296,11 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   for (const p of payments) {
     if (p.status !== "paid") continue;
     if (p.paidAt) paidMonth.set(isoDay(p.paidAt).slice(0, 7), (paidMonth.get(isoDay(p.paidAt).slice(0, 7)) ?? 0) + 1);
-    const cur: Currency = p.currency === "USD" ? "USD" : "INR";
+    if (p.currency !== "USD" && p.currency !== "INR") {
+      if (!problems.includes("Other currencies excluded from revenue.")) problems.push("Other currencies excluded from revenue.");
+      continue;
+    }
+    const cur = p.currency;
     revenue[cur].allTime += p.amount;
     if (p.paidAt && p.paidAt >= now - 30 * DAY_MS) revenue[cur].last30 += p.amount;
     if (cur === "INR" && p.paidAt) {
@@ -321,7 +321,11 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     const paidAt = o.paidAt ?? o.createdAt;
     const ym = isoDay(paidAt).slice(0, 7);
     paidMonth.set(ym, (paidMonth.get(ym) ?? 0) + 1);
-    const cur: Currency = o.currency === "USD" ? "USD" : "INR";
+    if (o.currency !== "USD" && o.currency !== "INR") {
+      if (!problems.includes("Other currencies excluded from revenue.")) problems.push("Other currencies excluded from revenue.");
+      continue;
+    }
+    const cur = o.currency;
     marketplaceRevenue[cur].allTime += o.amount;
     revenue[cur].allTime += o.amount;
     if (paidAt >= now - 30 * DAY_MS) {
@@ -342,11 +346,6 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     const d = isoDay(u.createdAt);
     signups.set(d, (signups.get(d) ?? 0) + 1);
   }
-  const activeIn = (n: number) => {
-    const set = new Set<string>();
-    for (const d of days30.slice(-n)) for (const id of activeSets.get(d) ?? []) set.add(id);
-    return set.size;
-  };
   const paid = users.filter((u) => u.state === "paid" || u.state === "cancelling");
   const usersTotalByDay = days30.map((day) => {
     const end = Date.parse(`${day}T23:59:59.999Z`);
@@ -360,14 +359,16 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
 
   return {
     generatedAt: now,
+    usage: { daily, audience },
+    unknownCurrency,
     available,
     totals: {
       users: users.length,
-      newUsers7: users.filter((u) => u.createdAt >= now - 7 * DAY_MS).length,
-      newUsers30: users.filter((u) => u.createdAt >= now - 30 * DAY_MS).length,
-      active1: activeIn(1),
-      active7: activeIn(7),
-      active30: activeIn(30),
+      newUsers7: days30.slice(-7).reduce((sum, day) => sum + (signups.get(day) ?? 0), 0),
+      newUsers30: days30.reduce((sum, day) => sum + (signups.get(day) ?? 0), 0),
+      active1: daily.at(-1)?.active ?? 0,
+      active7: audience[7].active,
+      active30: audience[30].active,
       paid: paid.length,
       pro: paid.filter((u) => u.plan === "pro").length,
       ultra: paid.filter((u) => u.plan === "ultra").length,
@@ -380,10 +381,10 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     mrr,
     revenue,
     signupsByDay: days30.map((day) => ({ day, value: signups.get(day) ?? 0 })),
-    activeByDay: days30.map((day) => ({ day, value: activeSets.get(day)?.size ?? 0 })),
-    messagesByDay: days30.map((day) => ({ day, value: messagesPerDay.get(day) ?? 0 })),
+    activeByDay: daily.map(({ day, active }) => ({ day, value: active })),
+    messagesByDay: daily.map(({ day, messages }) => ({ day, value: messages })),
     revenueByMonthINR: months.map((day) => ({ day, value: Math.round(revenueMonth.get(day) ?? 0) })),
-    voiceByDay: days30.map((day) => ({ day, value: voicePerDay.get(day) ?? 0 })),
+    voiceByDay: daily.map(({ day, voice }) => ({ day, value: voice })),
     usersTotalByDay,
     paymentsByMonth: months.map((day) => ({ day, value: paidMonth.get(day) ?? 0 })),
     planMix: {

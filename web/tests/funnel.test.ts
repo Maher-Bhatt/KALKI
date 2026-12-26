@@ -50,7 +50,25 @@ test("desktop telemetry accepts only fixed event fields and aggregates without i
     { day, event: "download_click", count: 3 },
   ], [day]);
   assert.deepEqual(summary.desktopTotals, { command_failed: 11 });
+  assert.deepEqual(summary.daily, [{ day, counts: {
+    "command_failed:voice:stt_failed": 7, "command_failed:chat:turn_failed": 4, download_click: 3,
+  } }]);
   assert.deepEqual(summary.byDay, [{ day, value: 3 }]);
+});
+
+test("dashboard counts exclude out-of-window, malformed and unapproved labels", () => {
+  const day = "2026-12-10";
+  const summary = aggregateFunnelRows([
+    { day, event: "crash", count: 1 },
+    { day, event: "first_command_success:chat", count: 3 },
+    { day, event: "first_command_success:voice", count: "2" },
+    { day, event: "command_failed:voice:turn_failed:private", count: 4 },
+    { day, event: "landing_view", count: "Infinity" },
+    { day: "2026-12-11", event: "store_click", count: 1 },
+  ], [day]);
+  assert.deepEqual(summary.desktopTotals, { crash: 1, first_command_success: 5 });
+  assert.deepEqual(summary.byDay, [{ day, value: 0 }]);
+  assert.equal(JSON.stringify(summary).includes("private"), false);
 });
 
 test("indexNow helpers validate key format and submit canonical URLs", async () => {

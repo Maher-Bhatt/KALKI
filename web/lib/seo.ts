@@ -107,6 +107,21 @@ export function pageMetadata({
   };
 }
 
+/** Connect localized landing and download pages to the shared software entity. */
+export function productPageJsonLd(path: string, language: string, name: string) {
+  const url = new URL(path, SITE.url).href;
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": url + "#page",
+    url,
+    name,
+    inLanguage: language,
+    isPartOf: { "@id": SITE.url + "/#website" },
+    mainEntity: { "@id": SITE.url + "/#app" },
+  };
+}
+
 export function breadcrumbJsonLd(items: ReadonlyArray<{ name: string; path: string }>) {
   return {
     "@context": "https://schema.org",

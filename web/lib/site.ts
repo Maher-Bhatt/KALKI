@@ -10,7 +10,7 @@ export const SITE = {
   url: "https://www.getkalki.xyz",
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
-    "Download KALKI for Windows 10 and 11. Control music, start focus timers and open apps by voice. Try the notch, live themes and desktop companions for free.",
+    "Download KALKI, a free voice assistant for Windows 10 and 11. Open apps offline, control music from the notch and ask questions with optional cloud AI.",
   version: "2.4.6",
   downloadUrl: "/download/windows",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */

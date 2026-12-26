@@ -28,20 +28,31 @@ export default function PrivacyPage() {
         <List items={[
           <><strong className="text-neutral-100">Your account:</strong> name, email address and profile picture from the sign-in you choose (Google, Microsoft, GitHub or email), handled by our sign-in provider Clerk.</>,
           <><strong className="text-neutral-100">Your KALKI profile:</strong> the preferences you set during setup (name to call you, personality, language, voice), so a new PC picks them up.</>,
-          <><strong className="text-neutral-100">Usage counters:</strong> how many AI messages and voice turns you used each day, to apply your plan&apos;s limits. Not the content.</>,
+          <><strong className="text-neutral-100">Cloud usage counters.</strong> Daily account totals for messages, voice turns, tokens and estimated cost help us apply plan limits and understand service use. These counters exclude conversation content.</>,
+          <><strong className="text-neutral-100">Optional desktop counts.</strong> If you enable Share anonymous usage counts, the desktop app sends setup, activity, first success, error and crash events. We total these by day. The event fields exclude account IDs, conversations, audio and file paths. You can turn this off in desktop privacy settings.</>,
           <><strong className="text-neutral-100">Synced chats and memories</strong>, so they follow you to another PC. Sync is on while you&apos;re signed in, and you can turn it off. They are encrypted with a key unique to your account (AES-256-GCM) before they are stored.</>,
           <><strong className="text-neutral-100">Your plan:</strong> which plan you have and until when.</>,
           <><strong className="text-neutral-100">Receipts &amp; email preferences:</strong> numbered payment receipt records, transactional delivery status, bounce/complaint suppression flags, and whether you opted in to optional product updates or review invitations.</>,
         ]} />
       </Section>
 
+      <Section title="Training examples">
+        <p>Sharing usage counts or syncing chats does not enroll you in model training. Reviewing an example lets you edit a single question and answer and save them to a readable file on your PC. Saving it does not send it to KALKI. Delete the file to discard your copy.</p>
+      </Section>
+
       <Section title="AI requests">
         <p>
           When you ask KALKI something it can&apos;t answer on your PC, the message (and, if you asked about your
           screen, that screenshot) is sent through KALKI&apos;s servers to an AI provider to get the answer: Groq,
-          Google (Gemini), Cerebras or OpenRouter. Speech is turned into text, and replies into speech, the same
-          way. We don&apos;t keep the content of these requests after the answer is sent, and we don&apos;t use it to
-          train models. The providers handle it under their own terms.
+          Google (Gemini), Cerebras or OpenRouter. We don&apos;t use these requests to train models.
+          If you turn on chat sync, copies of conversations are stored separately as described above.
+          Providers handle requests under their own terms.
+        </p>
+        <p>
+          Online speech recognition sends audio to a transcription provider. Online voices send text to a
+          speech provider, even for replies to offline commands. Neural HD uses Microsoft Edge voices.
+          Other voice options can use Groq, OpenAI or ElevenLabs. For speech output on your PC, select
+          a local voice such as Windows SAPI or an installed Piper voice.
         </p>
       </Section>
 
@@ -52,17 +63,23 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
-      <Section title="Crash reports">
+      <Section title="Crash reports and diagnostics">
         <p>
-          If KALKI crashes, it can send a crash report so we can fix it. Before a report leaves your PC, keys,
-          passwords, tokens, email addresses and your Windows user name are removed from it.
+          KALKI keeps up to ten recent desktop crash logs on your PC. If you enable crash reporting and
+          Sentry is configured, the desktop app can send a redacted crash report to Sentry.
+        </p>
+        <p>
+          Engine diagnostics is a separate setting. If enabled and configured, Sentry can receive error
+          and performance reports and PostHog can receive usage events. Reports can include a stable
+          device identifier. Restart KALKI after changing this setting. These options are separate from
+          sharing daily counts and do not enable model training.
         </p>
       </Section>
 
       <Section title="Who we share data with">
         <p>
           Only the services that run KALKI: Clerk (sign-in), Vercel (hosting), Neon (database), Razorpay
-          (payments), Resend (transactional &amp; opted-in emails) and the AI providers above. We don&apos;t sell your data or share it for advertising.
+          (payments), Resend (transactional &amp; opted-in emails) and the AI, voice and diagnostic providers above. We don&apos;t sell your data or share it for advertising.
           Some of these services store data outside India.
         </p>
       </Section>

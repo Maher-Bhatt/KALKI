@@ -7,11 +7,44 @@ import {
   maskContact,
 } from "../lib/adminPolicy.ts";
 import { trialBilling, type Billing } from "../lib/billing/core.ts";
+import { invoiceCurrency, usageReport, weekChange } from "../lib/adminInsights.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const readWeb = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+test("admin invoices preserve supplied currencies and leave missing ones unknown", () => {
+  for (const absent of [undefined, null, "", "  ", "12"]) assert.equal(invoiceCurrency(absent), "XXX");
+  assert.equal(invoiceCurrency(" usd "), "USD");
+  assert.equal(invoiceCurrency("inr"), "INR");
+  assert.equal(invoiceCurrency("EUR"), "EUR");
+});
+
+test("admin activity separates unique accounts, account-days and metered cost", () => {
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 4, i + 1)).toISOString().slice(0, 10));
+  const first = { day: days[0], user_id: "account-A", messages: 1, voice_turns: 0, tokens: 67, cost_micro_usd: 120 };
+  const { perUser, daily, audience } = usageReport(days, [
+    first, { ...first, day: days[23] }, { ...first, day: days[28], messages: 0, voice_turns: 1 },
+    { ...first, day: days[28], user_id: "account-B" },
+    { ...first, day: days[29], messages: 0, tokens: 0, cost_micro_usd: 0 },
+    { ...first, day: "2030-01-01" },
+  ]);
+  assert.deepEqual(audience[7], { active: 2, repeat: 1 });
+  assert.equal(daily[28].cost, 240);
+  assert.equal(daily[28].tokens, 134);
+  assert.equal(daily[29].active, 0);
+  assert.equal(perUser.get("account-A")?.last, days[28]);
+  assert.equal(JSON.stringify({ daily, audience }).includes("account-A"), false);
+  assert.throws(() => usageReport(days, [{ ...first, tokens: NaN }]));
+});
+
+test("admin comparison excludes today and avoids fabricated percentages", () => {
+  const points = Array.from({ length: 15 }, (_, i) => ({ value: i === 14 ? 999 : i < 7 ? 2 : 3 }));
+  assert.deepEqual(weekChange(points), { recent: 21, previous: 14, percent: 50 });
+  assert.equal(weekChange(points.slice(1)), null);
+  assert.equal(weekChange(points.map(() => ({ value: 0 })))?.percent, null);
+});
 
 test("admin Sparkline and LineChart avoid pathLength + stroke-dasharray cutoff", () => {
   const css = readWeb("app/globals.css");

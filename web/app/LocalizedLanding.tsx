@@ -2,10 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CHROME_COPY, LOCALIZED_PAGES, type ChromeLocale } from "@/lib/i18n-landing";
 import { studio } from "@/lib/i18n/studio";
-import { marketPath, sitePath } from "@/lib/studioRoutes";
+import { homePath, marketPath, sitePath } from "@/lib/studioRoutes";
 import { featured } from "./FeaturedScenes";
 import { install } from "@/lib/i18n/install";
-import { faqJsonLd } from "@/lib/seo";
+import { faqJsonLd, productPageJsonLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 import { LiveShaderArt } from "@/components/marketplace/LiveShaderScenes";
 import { FunnelView, TrackedLink } from "./FunnelBeacon";
@@ -53,6 +53,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
   return (
     <main lang={locale} className="dk-home">
       <FunnelView event="landing_view"/>
+      <JsonLd data={productPageJsonLd(homePath(locale), locale, `KALKI · ${hero.first} ${hero.second} ${hero.accent}`)} />
       <JsonLd data={faqJsonLd(faq)} />
       <section className="px-hero">
         <PixelSky play={hero.play} pause={hero.pause}/>

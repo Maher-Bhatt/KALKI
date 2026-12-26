@@ -42,6 +42,8 @@ export interface FunnelSummary {
   totals: Record<FunnelEvent, number>;
   byDay: Array<{ day: string; value: number }>;
   desktopTotals: Partial<Record<DesktopEvent, number>>;
+  /** Only validated event keys, including channel and error code where allowed. */
+  daily: Array<{ day: string; counts: Record<string, number> }>;
 }
 
 export function emptyFunnelSummary(days30: readonly string[]): FunnelSummary {
@@ -55,6 +57,7 @@ export function emptyFunnelSummary(days30: readonly string[]): FunnelSummary {
     },
     byDay: days30.map((day) => ({ day, value: 0 })),
     desktopTotals: {},
+    daily: days30.map(day => ({ day, counts: {} })),
   };
 }
 
@@ -64,18 +67,22 @@ export function aggregateFunnelRows(
 ): FunnelSummary {
   const out = emptyFunnelSummary(days30);
   const perDay = new Map<string, number>();
+  const daily = new Map(out.daily.map(item => [item.day, item.counts]));
   for (const row of rows) {
-    const n = Number(row.count) || 0;
-    if (n <= 0) continue;
+    const n = Number(row.count);
+    const counts = daily.get(row.day);
+    if (!counts || !Number.isSafeInteger(n) || n <= 0) continue;
     if (!isFunnelEvent(row.event)) {
       const [event, category, errorCode] = row.event.split(":");
       const key = desktopTelemetryKey({ event, ...(category && { category }), ...(errorCode && { errorCode }) });
       if (key === row.event) {
+        counts[key] = (counts[key] ?? 0) + n;
         const desktop = event as DesktopEvent;
         out.desktopTotals[desktop] = (out.desktopTotals[desktop] ?? 0) + n;
       }
       continue;
     }
+    counts[row.event] = (counts[row.event] ?? 0) + n;
     out.totals[row.event] += n;
     perDay.set(row.day, (perDay.get(row.day) ?? 0) + n);
   }

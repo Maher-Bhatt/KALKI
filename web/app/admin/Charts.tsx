@@ -82,9 +82,12 @@ export function LineChart({ title, points, height = 160, color = SERIES.gold }: 
         tabIndex={0}
         role="img"
         aria-label={`${title}. ${last ? `Latest ${fmt(last.value)}.` : ""} Use the arrow keys to read each day.`}
-        onMouseMove={(e) => pick(e.clientX)}
-        onMouseLeave={() => setHover(null)}
+        onPointerDown={(e) => pick(e.clientX)}
+        onPointerMove={(e) => pick(e.clientX)}
+        onPointerCancel={() => setHover(null)}
+        onPointerLeave={(e) => { if (e.pointerType !== "touch") setHover(null); }}
         onKeyDown={(e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.preventDefault();
           if (e.key === "ArrowRight") setHover((h) => Math.min(n - 1, (h ?? -1) + 1));
           if (e.key === "ArrowLeft") setHover((h) => Math.max(0, (h ?? n) - 1));
           if (e.key === "Escape") setHover(null);

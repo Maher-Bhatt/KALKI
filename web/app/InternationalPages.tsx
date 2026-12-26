@@ -6,7 +6,7 @@ import { install } from "@/lib/i18n/install";
 import { studio } from "@/lib/i18n/studio";
 import { PETS, PLAN_LOOKS, SCENES, SITE } from "@/lib/site";
 import { homePath, sitePath } from "@/lib/studioRoutes";
-import { breadcrumbJsonLd, faqJsonLd, sectionAlternates } from "@/lib/seo";
+import { breadcrumbJsonLd, faqJsonLd, productPageJsonLd, sectionAlternates } from "@/lib/seo";
 import { Band, Faq, Hero, PrimaryLink, SecondaryLink } from "./SiteUI";
 import { FunnelView } from "./FunnelBeacon";
 import { RelicArt } from "./PixelJourney";
@@ -81,6 +81,7 @@ export function Download({ locale }: { locale: ChromeLocale }) {
   const info = locale === "en" ? null : sections[locale];
   const {nav, footer} = CHROME_COPY[locale];
   return <main lang={locale} className="install">
+    <JsonLd data={productPageJsonLd(sitePath(locale, "/download"), locale, copy.title)} />
     <Crumbs locale={locale} section="download"/>
     <Hero world="launch" locale={locale} eyebrow={"Windows 10 + 11  /  x64"} title={copy.title} intro={copy.intro}>
       {SITE.storeUrl && <PrimaryLink href={SITE.storeUrl} track="store_click">Microsoft Store</PrimaryLink>}

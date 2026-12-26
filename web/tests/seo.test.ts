@@ -91,9 +91,23 @@ test("multilingual landing pages declare bidirectional hreflang alternates and n
   assert.equal((es.alternates?.languages as Record<string, string>)?.ja, new URL("/ja", SITE.url).href);
 });
 
-import { sectionAlternates } from "../lib/seo.ts";
+import { productPageJsonLd, sectionAlternates } from "../lib/seo.ts";
 import { languagePath, sitePath, translatedSections } from "../lib/studioRoutes.ts";
 import { install } from "../lib/i18n/install.ts";
+
+test("localized product pages use canonical URLs and public installer links", () => {
+  for (const locale of Object.keys(install) as (keyof typeof install)[]) {
+    for (const path of [LANGUAGE_ALTERNATES[locale], sitePath(locale, "/download")]) {
+      const page = productPageJsonLd(path, locale, install[locale].title);
+      assert.equal(page.url, new URL(path, SITE.url).href);
+      assert.equal(page.inLanguage, locale);
+      assert.equal(page.mainEntity["@id"], SITE.url + "/#app");
+      assert.ok(PUBLIC_PAGES.some(entry => entry === path));
+    }
+  }
+  assert.equal(SITE.downloadUrl, "/download/windows");
+  assert.equal(SITE.repoUrl, "https://github.com/Maher-Bhatt/kalki-releases");
+});
 
 test("every translated section has a reciprocal URL for all seven languages", () => {
   const pages = new Set<string>(PUBLIC_PAGES);

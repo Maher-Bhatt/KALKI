@@ -8,6 +8,8 @@ import { BarChart } from "./BarChart";
 import { LineChart, ShareBar } from "./Charts";
 import { SERIES } from "./series";
 import { CountUp, Ring, Sparkline } from "./fx";
+import { Activity } from "./Activity";
+import "./overview.css";
 import { IndexNowButton } from "./IndexNowButton";
 
 /** The admin overview: four hero numbers, the conversion ring, then the charts and latest rows. */
@@ -15,11 +17,13 @@ export function Overview({ m }: { m: AdminMetrics }) {
   const t = m.totals;
   const show = m.available;
   const complete = show.payments && show.captures && show.ledger && show.ownership;
+  const store = m.marketplaceTotals.revenue;
+  const plansUSD = m.revenue.USD.last30 - store.USD.last30;
   const vals = (p: { value: number }[]) => p.map((x) => x.value);
   return (
-    <div className="space-y-6">
+    <div className="ko-report">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-3xl font-medium tracking-tight text-white">Overview</h1>
+        <h1>Overview</h1>
         <div className="flex flex-wrap items-center gap-3">
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
             Updated {new Date(m.generatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
@@ -34,31 +38,37 @@ export function Overview({ m }: { m: AdminMetrics }) {
         </div>
       )}
 
-      <section aria-label="Report sources" className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-4">
-        {([["users","Accounts"],["activity","Usage"],["payments","Invoices"],["ledger","Orders"],["ownership","Ownership"],["captures","Captures"],["funnel","Website"]] as const).map(([key,label]) =>
-          <span key={key} className={"text-sm " + (show[key] ? "text-neutral-300" : "text-amber-200")}>
-            <span aria-hidden="true">{show[key] ? "✓ " : "⚠ "}</span>{label}{!show[key] && " unavailable"}
-          </span>
-        )}
-        <Link className="ml-auto text-sm text-amber-200 hover:underline" href="/admin/payments#orders">Review store orders →</Link>
-      </section>
+      <details className="ko-sources">
+        <summary>{Object.values(show).filter(Boolean).length} of 7 sources available · View coverage</summary>
+        <div>
+          {([["users","Accounts"],["activity","Cloud usage"],["payments","Invoices"],["ledger","Orders"],["ownership","Ownership"],["captures","Captures"],["funnel","Website and desktop"]] as const).map(([key,label]) =>
+            <span key={key}>{label} · {show[key] ? "Available" : "Unavailable"}</span>
+          )}
+        </div>
+        <p>Up to 5,000 accounts, 500 invoices, 200 captures and 400 store orders before reconciliation. Daily charts use UTC. The update time uses IST.</p>
+      </details>
 
       <section aria-label="Key numbers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {show.users && <Hero i={0} label="Users" value={t.users} note={`${t.newUsers7} new this week · ${t.newUsers30} in 30 days`} spark={vals(m.usersTotalByDay)} accent={SERIES.gold} />}
-        {show.activity && <Hero i={1} label="Active this week" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} spark={vals(m.activeByDay)} accent={SERIES.sage} />}
-        {show.users && <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra · ${t.trial} trial`} spark={show.payments ? vals(m.paymentsByMonth) : undefined} accent={SERIES.violet} />}
-        {show.users && show.payments && <Hero i={3} label="Monthly recurring revenue" value={m.mrr.INR} kind="inr" note={m.mrr.USD ? `plus ${money(m.mrr.USD, "USD")}` : "Renewing plans with annual prices divided by 12"} spark={complete ? vals(m.revenueByMonthINR) : undefined} accent={SERIES.coral} glow />}
+        {show.users && <Hero i={0} label="Accounts" value={t.users} note={`${t.newUsers7} new in 7 days · ${t.newUsers30} in 30 days`} spark={vals(m.usersTotalByDay)} accent={SERIES.gold} />}
+        {show.activity && <Hero i={1} label="Cloud active · 7 days" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} spark={vals(m.activeByDay)} accent={SERIES.sage} />}
+        {show.users && <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra · ${t.trial} trial`} accent={SERIES.violet} />}
+        {show.users && show.payments && <Hero i={3} label="Est. monthly recurring" value={m.unknownCurrency && !m.mrr.INR && !m.mrr.USD ? null : m.mrr.INR} kind="inr" note={`${m.mrr.USD ? money(m.mrr.USD, "USD") + " also · " : ""}${m.unknownCurrency ? m.unknownCurrency + " unmatched" : "Renewing plans at list prices"}`} accent={SERIES.coral} glow />}
       </section>
 
+      <Activity cloud={show.activity ? m.usage : null} events={show.funnel ? m.funnel.daily : null} signups={show.users ? m.signupsByDay : null} />
+      <div className="ko-sectionTitle">
+        <h2>Plans and revenue</h2>
+        <Link href="/admin/payments#orders">Review store orders →</Link>
+      </div>
       <section aria-label="More numbers" className="grid gap-3 lg:grid-cols-[1.2fr_2fr]">
         {show.users && <div className="kl-panel rounded-2xl p-5">
-          <Ring pct={t.conversionPct} label="Free to paid" note={`${t.paid.toLocaleString("en-IN")} of ${t.users.toLocaleString("en-IN")} accounts pay for Pro or Ultra. Free trials and gifts are not counted.`} />
+          <Ring pct={t.conversionPct} label="Paying share" note={`${t.paid.toLocaleString("en-IN")} of ${t.users.toLocaleString("en-IN")} accounts pay for Pro or Ultra. Free trials and gifts are not counted.`} />
         </div>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {complete && <Mini label="Loaded revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : `Plans + ${m.marketplaceTotals.paidOrders} store packs`} />}
+          {complete && <Mini label="Loaded revenue, 30 days" value={m.revenue.INR.last30} kind="inr" note={m.revenue.USD.last30 ? `plus ${money(m.revenue.USD.last30, "USD")}` : "Plans and store orders"} />}
           {complete && <Mini label="Revenue in loaded records" value={m.revenue.INR.allTime} kind="inr" note={m.revenue.USD.allTime ? `plus ${money(m.revenue.USD.allTime, "USD")}` : `${m.marketplaceTotals.paidOrders} Marketplace paid`} />}
-          {show.users && <Mini label="Cancelling" value={t.cancelling} note="Plan on until the period ends" />}
-          {show.users && <Mini label="Lapsed" value={t.lapsed} note="Paid before, now on Free" />}
+          {complete && <Mini label="Plans, 30 days" value={m.revenue.INR.last30 - store.INR.last30} kind="inr" note={plansUSD ? `plus ${money(plansUSD, "USD")}` : "Paid subscription invoices"} />}
+          {complete && <Mini label="Store, 30 days" value={store.INR.last30} kind="inr" note={store.USD.last30 ? `plus ${money(store.USD.last30, "USD")}` : "Paid marketplace orders"} />}
         </div>
       </section>
 
@@ -71,28 +81,34 @@ export function Overview({ m }: { m: AdminMetrics }) {
         ]} />
       </section>}
 
+      <div className="ko-breakdowns">
+        {show.users && <article className="ko-card"><h3>Account access</h3>
+          <Stats rows={[["Renewing", t.paid - t.cancelling], ["Cancelling", t.cancelling], ["On trial", t.trial], ["Gifted", t.gifted], ["Lapsed", t.lapsed]]} />
+        </article>}
+        {show.payments && <article className="ko-card"><h3>Subscription invoices</h3>
+          <Stats rows={m.paymentOutcomes.map(o => [o.label, o.value])} />
+          <p>Outcomes in loaded invoices</p>
+        </article>}
+        {show.ledger && show.ownership && <article className="ko-card"><h3>Store orders</h3>
+          <Stats rows={[["Paid", m.marketplaceTotals.paidOrders], ["Free claims", m.marketplaceTotals.freeClaims],
+            ["Pending", m.marketplaceTotals.pending], ["Refunded", m.marketplaceTotals.refunded]]} />
+          <p>{complete ? "Loaded orders after reconciliation" : "Partial payment coverage"}</p>
+        </article>}
+      </div>
+      <details className="ko-archive">
+      <summary>Daily charts and 12-month revenue history</summary>
       <section aria-label="Charts" className="grid gap-4 lg:grid-cols-2">
         {show.users && <BarChart title="Sign-ups per day (30 days)" points={m.signupsByDay} />}
         {show.activity && <BarChart title="Active users per day (30 days)" points={m.activeByDay} color={SERIES.sage} />}
         {show.activity && <BarChart title="Cloud messages per day (30 days)" points={m.messagesByDay} color={SERIES.violet} />}
         {show.activity && <BarChart title="Voice turns per day (30 days)" points={m.voiceByDay} color={SERIES.coral} />}
+        {complete && <BarChart title="Payments per month (12 months)" points={m.paymentsByMonth} color={SERIES.sage} labelKind="month" />}
         {complete && <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />}
         {show.funnel && <BarChart title="Site funnel actions per day (30 days)" points={m.funnel.byDay} color={SERIES.gold} />}
       </section>
 
-      {show.funnel && <section aria-label="Site conversion funnel" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Mini label="Landing views (30d)" value={m.funnel.totals.landing_view} note="Feature & search landing pages" />
-        <Mini label="Download clicks (30d)" value={m.funnel.totals.download_click} note="Direct installer clicks on /download" />
-        <Mini label="Store clicks (30d)" value={m.funnel.totals.store_click} note="Microsoft Store CTA clicks" />
-        <Mini label="Checkout starts (30d)" value={m.funnel.totals.upgrade_start} note={`${m.funnel.totals.pricing_view.toLocaleString("en-IN")} pricing page views`} />
-      </section>}
-      {show.funnel && <section aria-label="Opt-in desktop activation" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Mini label="Desktop installs (30d)" value={m.funnel.desktopTotals.app_installed ?? 0} note="Packaged app observed after opt-in" />
-        <Mini label="First launches (30d)" value={m.funnel.desktopTotals.first_launch ?? 0} note="Opt-in desktop launches" />
-        <Mini label="First commands (30d)" value={m.funnel.desktopTotals.first_command_success ?? 0} note="Opt-in successful local commands" />
-        <Mini label="Active desktop days (30d)" value={m.funnel.desktopTotals.daily_active ?? 0} note="Sum of anonymous daily counts" />
-      </section>}
-
+      </details>
+      <h2>Recent activity</h2>
       <div className="grid gap-4 lg:grid-cols-2">
         {show.users && <Panel title="Newest users" href="/admin/users" link="All users">
           <ul className="divide-y divide-white/[0.05]">
@@ -152,9 +168,9 @@ export function Overview({ m }: { m: AdminMetrics }) {
                     </span>
                   </span>
                   {row.status === "paid" ? (
-                    <Link href={row.href} className="shrink-0 font-medium tabular-nums text-sun-soft hover:underline">{money(row.amount, row.currency)}</Link>
+                    <Link href={row.href} className="shrink-0 font-medium tabular-nums text-sun-soft hover:underline">{row.currency === "XXX" ? "Unknown currency" : money(row.amount, row.currency)}</Link>
                   ) : (
-                    <span className="shrink-0 font-medium tabular-nums text-neutral-400">{money(row.amount, row.currency)}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-neutral-400">{row.currency === "XXX" ? "Unknown currency" : money(row.amount, row.currency)}</span>
                   )}
                 </li>
               ))}
@@ -166,14 +182,20 @@ export function Overview({ m }: { m: AdminMetrics }) {
   );
 }
 
-function Hero({ i, label, value, note, kind = "number", spark, accent, glow = false }: { i: number; label: string; value: number; note: string; kind?: "number" | "inr"; spark?: number[]; accent: string; glow?: boolean }) {
+function Stats({ rows }: { rows: [string, number][] }) {
+  return <dl className="ko-values">{rows.map(([label, value]) =>
+    <div key={label}><dt>{label}</dt><dd>{value.toLocaleString("en-IN")}</dd></div>
+  )}</dl>;
+}
+
+function Hero({ i, label, value, note, kind = "number", spark, accent, glow = false }: { i: number; label: string; value: number | null; note: string; kind?: "number" | "inr"; spark?: number[]; accent: string; glow?: boolean }) {
   return (
-    <div className={`kl-panel kl-admin-in group relative overflow-hidden rounded-2xl p-5 ${glow ? "kl-glow-border" : ""}`} style={{ animationDelay: `${i * 90}ms`, ["--accent" as string]: accent }}>
+    <div className={`ko-hero group relative overflow-hidden ${glow ? "ko-highlight" : ""}`} style={{ animationDelay: `${i * 90}ms`, ["--accent" as string]: accent }}>
       <span className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-[var(--accent)] opacity-[0.12] blur-3xl transition-opacity duration-500 group-hover:opacity-25" aria-hidden="true" />
       <span className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)] to-transparent opacity-70" aria-hidden="true" />
       <p className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.18em] text-neutral-400"><span className="size-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />{label}</p>
-      <p className="kl-display mt-3 text-[44px] leading-none text-white"><CountUp value={value} kind={kind} /></p>
-      <p className="mt-2 text-xs text-neutral-500">{note}</p>
+      <p className="ko-big">{value === null ? "—" : <CountUp value={value} kind={kind} />}</p>
+      <p className="ko-note">{note}</p>
       {spark && <div className="mt-3"><Sparkline points={spark} color={accent} /></div>}
     </div>
   );

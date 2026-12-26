@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import type { AdminMetrics, DayPoint } from "@/lib/adminMetrics";
+import { aggregateFunnelRows } from "@/lib/funnelCore";
+import { usageReport } from "@/lib/adminInsights";
 import { Overview } from "../Overview";
 
 /**
@@ -33,29 +35,42 @@ function sample(): AdminMetrics {
   const signups = series(30, (i) => 6 + i * 0.4 + wave(i, 3));
   let total = 180;
   const usersTotal = signups.map((p) => ({ day: p.day, value: (total += p.value) }));
+  const days = signups.map(p => p.day);
+  const { daily, audience } = usageReport(days, days.flatMap((day, i) =>
+    Array.from({ length: Math.round(35 + i * 1.5 + wave(i, 11)) }, (_, j) => ({
+      user_id: "sample_" + (j < 24 ? j : 24 + ((j + i * 15) % 235)), day,
+      messages: Math.round(8 + wave(i, 3) + j % 7), voice_turns: (j + i) % 6,
+      tokens: (j % 11 + 1) * 191, cost_micro_usd: 1950 + (j % 11) * 300,
+    }))));
+  const events = { landing_view: 29, download_click: 11, store_click: 7, pricing_view: 16, upgrade_start: 3,
+    app_installed: 5, first_launch: 5, talk_key_set: 4, first_cloud_answer: 2,
+    "first_command_success:voice": 3, "first_command_success:chat": 1, daily_active: 14,
+    "command_failed:voice:stt_failed": 1, "command_failed:chat:turn_failed": 1, crash: 0 };
+  const funnel = aggregateFunnelRows(days.flatMap((day, i) =>
+    Object.entries(events).map(([event, mean]) => ({ day, event,
+      count: event === "crash" ? Number(i % 11 === 0) : Math.round(mean * (1 + wave(i, .34))),
+    }))), days);
   const names = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Isha", "Vihaan", "Anaya"];
   return {
     generatedAt: NOW,
+    unknownCurrency: 0,
+    usage: { daily, audience },
     available: { users: true, activity: true, payments: true, funnel: true, captures: true, ledger: true, ownership: true },
-    totals: { users: total, newUsers7: 64, newUsers30: total - 180, active1: 41, active7: 156, active30: 288, paid: 37, pro: 29, ultra: 8, cancelling: 3, trial: 5, gifted: 2, lapsed: 4, conversionPct: Math.round((37 / total) * 1000) / 10 },
+    totals: { users: total, newUsers7: signups.slice(-7).reduce((sum, p) => sum + p.value, 0), newUsers30: total - 180, active1: daily[29].active, active7: audience[7].active, active30: audience[30].active, paid: 37, pro: 29, ultra: 8, cancelling: 3, trial: 5, gifted: 2, lapsed: 4, conversionPct: Math.round((37 / total) * 1000) / 10 },
     mrr: { INR: 9_650, USD: 0 },
     revenue: { INR: { allTime: 61_240, last30: 10_420 }, USD: { allTime: 0, last30: 0 } },
     signupsByDay: signups,
-    activeByDay: series(30, (i) => 30 + i * 0.8 + wave(i, 8)),
-    messagesByDay: series(30, (i) => 400 + i * 14 + wave(i, 90)),
-    voiceByDay: series(30, (i) => 120 + i * 5 + wave(i, 30)),
+    activeByDay: daily.map(p => ({ day: p.day, value: p.active })),
+    messagesByDay: daily.map(p => ({ day: p.day, value: p.messages })),
+    voiceByDay: daily.map(p => ({ day: p.day, value: p.voice })),
     revenueByMonthINR: series(12, (i) => (i < 4 ? 0 : 1_200 + (i - 4) * 1_150 + wave(i, 300)), true),
     usersTotalByDay: usersTotal,
     paymentsByMonth: series(12, (i) => (i < 4 ? 0 : 4 + (i - 4) * 4), true),
     planMix: { free: total - 37, pro: 29, ultra: 8 },
     activityBuckets: [],
-    paymentOutcomes: [],
-    funnel: {
-      desktopTotals: { app_installed: 91, first_launch: 83, first_command_success: 41, daily_active: 246 },
-      totals: { landing_view: 312, download_click: 148, store_click: 64, pricing_view: 194, upgrade_start: 43 },
-      byDay: series(30, (i) => 12 + i * 0.6 + wave(i, 4)),
-    },
-    indexNowConfigured: true,
+    paymentOutcomes: [{ label: "Paid", value: 5 }, { label: "Failed", value: 1 }],
+    funnel,
+    indexNowConfigured: false,
     users: names.map((name, i) => ({
       id: `user_sample_${i}`, email: `${name.toLowerCase()}@example.com`, name, createdAt: NOW - i * 7 * 3_600_000, lastSignInAt: NOW, lastActiveDay: "2026-12-06",
       plan: i % 5 === 1 ? "pro" : i % 7 === 3 ? "ultra" : "free", state: "free", billing: null, messages30: 40 - i, voice30: 12,

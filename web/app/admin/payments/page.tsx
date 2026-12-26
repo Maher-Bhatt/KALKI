@@ -33,9 +33,10 @@ export default function AdminPaymentsPage() {
               {m.problems.length > 0 && <p className="text-sm text-amber-200">{m.problems.join(" ")}</p>}
               <section aria-label="Payment charts" className="grid gap-4 lg:grid-cols-2">
                 {complete && <BarChart title="Revenue per month, rupees (12 months)" points={m.revenueByMonthINR} valueKind="inr" labelKind="month" />}
-                {show.payments && <BarChart title="Paid invoices per month (12 months)" points={m.paymentsByMonth} labelKind="month" />}
+                {complete && <BarChart title="Paid invoices and store orders per month (12 months)" points={m.paymentsByMonth} labelKind="month" />}
                 {show.payments && <RankBars title="Invoices by outcome" items={m.paymentOutcomes} color={SERIES.sage} empty="No invoices yet." />}
-                {m.available.users && <RankBars title="Paying accounts by plan" items={[{ label: "Pro", value: m.totals.pro }, { label: "Ultra", value: m.totals.ultra }, { label: "Cancelling", value: m.totals.cancelling }, { label: "Lapsed", value: m.totals.lapsed }]} color={SERIES.violet} />}
+                {m.available.users && <RankBars title="Cancellations and expired access" items={[{ label: "Cancelling", value: m.totals.cancelling }, { label: "Lapsed", value: m.totals.lapsed }]} color={SERIES.coral} />}
+                {m.available.users && <RankBars title="Paying accounts by plan" items={[{ label: "Pro", value: m.totals.pro }, { label: "Ultra", value: m.totals.ultra }]} color={SERIES.violet} />}
               </section>
               <section id="orders" className="scroll-mt-24 space-y-4 border-t border-white/15 pt-6" aria-label="Marketplace purchases">
                 <h2 className="text-xl font-medium text-white">Marketplace orders</h2>
@@ -70,7 +71,7 @@ export default function AdminPaymentsPage() {
                         </td>
                         <td className="px-4 py-3 text-neutral-400">{p.periodStart && p.periodEnd ? `${longDate(p.periodStart)} – ${longDate(p.periodEnd)}` : "—"}</td>
                         <td className="px-4 py-3 text-neutral-300">{STATUS[p.status]}</td>
-                        <td className="px-4 py-3 text-right tabular-nums text-neutral-200">{money(p.amount, p.currency)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-neutral-200">{p.currency === "XXX" ? "Unknown currency" : money(p.amount, p.currency)}</td>
                         <td className="px-4 py-3 text-right">
                           {p.status === "paid"
                             ? <span className="inline-flex items-center gap-3"><Link href={`/admin/payments/${p.id}`} className="text-sun-soft hover:underline">View</Link><a href={`/api/admin/receipts/${p.id}/pdf`} className="text-neutral-300 hover:text-white hover:underline">PDF</a><EmailReceiptButton receiptId={p.id} compact /></span>
