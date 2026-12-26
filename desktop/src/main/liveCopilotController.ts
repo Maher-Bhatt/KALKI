@@ -107,6 +107,8 @@ export function createLiveCopilotController(deps: LiveCopilotControllerDeps) {
       return res
     } catch (err) {
       reset()
+      // The engine may have started capture before the local stream failed to open.
+      await requestStop().catch(() => undefined)
       throw err
     } finally {
       opening = false
@@ -119,8 +121,8 @@ export function createLiveCopilotController(deps: LiveCopilotControllerDeps) {
   }
 
   async function toggle() {
-    // Capture must stop locally even when a status request would hang.
-    if (opening || !stopped) return stop()
+    // Capture & streaming must stop immediately when turning off, never blocked on status checks.
+    if (opening || !stopped || closing) return stop()
     if (sidecar.state.phase !== 'ready') {
       return { ok: false, status: 503, error: 'KALKI engine is still starting.' }
     }

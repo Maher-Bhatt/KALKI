@@ -152,6 +152,7 @@ npm --prefix web run build
 .\.venv\Scripts\python.exe tests\version_check.py
 node tools/sync-workshop.mjs --check
 .\.venv\Scripts\python.exe tools\build_sidecar.py
+.\.venv\Scripts\python.exe tools\build_sidecar.py --check
 npm --prefix desktop run typecheck
 npm --prefix desktop run pack:win
 powershell -ExecutionPolicy Bypass -File microsoft_store\build_msix.ps1 -SkipBuild

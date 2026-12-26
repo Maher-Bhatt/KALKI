@@ -93,10 +93,25 @@ def _valid_key(name: str) -> str:
 
 
 def take_screenshot(display_bounds: Optional[Dict[str, Any]] = None) -> Optional["Image.Image"]:
-    """Capture the target display (or primary display) and downscale to a reasonable payload width."""
+    """Capture the target display (or reuse fresh streamer frame when live streaming) and downscale."""
     if not HAS_PIL:
         return None
     try:
+        if isinstance(display_bounds, dict):
+            w_chk = int(display_bounds.get("width") or 0)
+            h_chk = int(display_bounds.get("height") or 0)
+            if w_chk <= 0 or h_chk <= 0:
+                return None
+        try:
+            import screen_stream
+            if screen_stream.screen_streamer.is_running():
+                cached = screen_stream.screen_streamer.get_recent_image(display_bounds)
+                if cached is not None:
+                    screen_log.note_capture()
+                    cached.thumbnail((1440, 1920), Image.Resampling.BILINEAR)
+                    return cached
+        except Exception:
+            pass
         img = None
         if isinstance(display_bounds, dict):
             try:
@@ -114,7 +129,15 @@ def take_screenshot(display_bounds: Optional[Dict[str, Any]] = None) -> Optional
         if img is None:
             img = ImageGrab.grab(all_screens=False)
         screen_log.note_capture()
-        img.thumbnail((1440, 1920), Image.Resampling.LANCZOS)
+        try:
+            import screen_stream
+            if isinstance(display_bounds, dict):
+                screen_stream.screen_streamer.cache_external_image(
+                    img, (int(display_bounds["x"]), int(display_bounds["y"]), int(display_bounds["width"]), int(display_bounds["height"]))
+                )
+        except Exception:
+            pass
+        img.thumbnail((1440, 1920), Image.Resampling.BILINEAR)
         return img
     except Exception as e:
         print(f"[screenshot] error: {e}")
@@ -463,8 +486,12 @@ def _same_box(a: Any, b: Any) -> bool:
 def _already_tried_step(step_history: Optional[List[Dict[str, Any]]], box: Any, label: str) -> bool:
     if not step_history:
         return False
-    last = step_history[-1]
-    return _same_box(last.get("box"), box) and str(last.get("target_label") or "").strip().lower() == str(label or "").strip().lower()
+    low_lbl = str(label or "").strip().lower()
+    # Guard against 2-step A -> B -> A oscillation, checking last 3 recent steps.
+    for prev in step_history[-3:]:
+        if _same_box(prev.get("box"), box) and str(prev.get("target_label") or "").strip().lower() == low_lbl:
+            return True
+    return False
 
 
 def find_ui_element_on_screen(
@@ -553,8 +580,9 @@ def find_ui_element_on_screen(
     history_lines = []
     for idx, step in enumerate(step_history or [], 1):
         lbl = step.get("target_label") or step.get("instruction") or ""
+        outcome = step.get("outcome") or ""
         if lbl:
-            history_lines.append(f"{idx}. {lbl}")
+            history_lines.append(f"{idx}. {lbl}" + (f" [{outcome}]" if outcome else ""))
     history_block = "\nCompleted steps so far:\n" + "\n".join(history_lines[-6:]) if history_lines else ""
     if indexed_controls:
         som_lines = [[i, c.role, c.name, list(c.box)] for i, c in enumerate(indexed_controls)]

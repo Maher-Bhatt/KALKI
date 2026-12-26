@@ -4,6 +4,10 @@
  * and polling throttle behavior directly.
  */
 
+export function preferLightGraphics(bytes: number): boolean {
+  return Number.isFinite(bytes) && bytes > 0 && bytes <= 8 * 1024 ** 3
+}
+
 export interface OverlayPrefsSlice {
   onboarded: boolean
   petVisible: boolean

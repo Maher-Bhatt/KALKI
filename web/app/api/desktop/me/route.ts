@@ -1,4 +1,5 @@
 import { clerkClient } from "@clerk/nextjs/server";
+import { scheduleWelcome } from "@/lib/welcomeDelivery";
 import { desktopUser } from "@/lib/desktopAuth";
 import { cleanProfile } from "@/lib/profile";
 import { cleanBilling, effectivePlan, accessEndsAt } from "@/lib/billing/core";
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
   try {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
+    scheduleWelcome(user.id, user.createdAt);
     const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0];
     const meta = user.privateMetadata as Record<string, unknown>;

@@ -1,3 +1,4 @@
+import { trayLabels } from './trayLabels'
 /**
  * KALKI desktop entry point: orchestrates single-instance lock, window factory,
  * overlay controllers, account lifecycle, tray, IPC handlers, sidecar & updater.
@@ -183,18 +184,19 @@ function refreshTray(): void {
   if (!tray) return
   const p = prefs()
   const signedIn = accountState().phase === 'signedIn'
-  const restore = { label: 'Restart notch and companion', click: () => overlay.restoreOverlays() }
-  const quit = { label: 'Quit KALKI', click: () => { quitting = true; app.quit() } }
+  const label = (key: string) => trayLabels[p.uiLanguage]?.[key] ?? key
+  const restore = { label: label('Restart notch and companion'), click: () => overlay.restoreOverlays() }
+  const quit = { label: label('Quit KALKI'), click: () => { quitting = true; app.quit() } }
   tray.setContextMenu(Menu.buildFromTemplate(signedIn ? [
-    { label: 'Open KALKI', click: () => winMgr.showMain() },
+    { label: label('Open KALKI'), click: () => winMgr.showMain() },
     restore,
-    { label: p.petVisible ? 'Hide the companion' : 'Show the companion', click: () => { overlay.setPetVisible(!prefs().petVisible); refreshTray() } },
+    { label: p.petVisible ? label('Hide the companion') : label('Show the companion'), click: () => { overlay.setPetVisible(!prefs().petVisible); refreshTray() } },
     { type: 'separator' },
-    { label: 'Sign out', click: () => signOut() },
+    { label: label('Sign out'), click: () => signOut() },
     quit,
   ] : [
     restore,
-    { label: 'Sign in to KALKI', click: () => acct.showSignIn() },
+    { label: label('Sign in to KALKI'), click: () => acct.showSignIn() },
     { type: 'separator' },
     quit,
   ]))
@@ -296,6 +298,8 @@ async function boot(): Promise<void> {
     showMain: winMgr.showMain,
     applyPrefs: overlay.applyPrefs,
     waitForCloudSignIn: acct.waitForCloudSignIn,
+    serviceState: acct.serviceState,
+    saveSettings: acct.saveSettings,
     syncProfileFromLocal: acct.syncProfileFromLocal,
     clipChanged: acct.clipChanged,
     cornerPosition: winMgr.cornerPosition,
@@ -312,7 +316,8 @@ async function boot(): Promise<void> {
   })
   sidecar.onChange((state: SidecarState) => {
     console.info(`[kalki] service ${state.phase} on port ${state.port}${state.owned ? ' (started by this app)' : ''}${state.detail ? `: ${state.detail}` : ''}`)
-    winMgr.broadcast('kalki:sidecar', state)
+    acct.engineChanged()
+    winMgr.broadcast('kalki:sidecar', acct.serviceState())
     if (state.phase === 'ready') {
       void acct.pushCloudSession()
       const wake = Boolean(prefs().wakeWordEnabled)
@@ -325,6 +330,7 @@ async function boot(): Promise<void> {
     if (state.phase === 'failed') recordCrash('sidecar_failed', state.detail || 'sidecar failed')
   })
   sidecar.onEvent((ev) => {
+    if (acct.serviceState().phase !== 'ready' || !acct.isInApp()) return
     if (ev.type === 'live') {
       if (!ev.data || typeof ev.data !== 'object' || !liveCopilot.acceptState(ev.data)) return
       winMgr.broadcast('live:state', ev.data)

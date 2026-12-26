@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/ai-voice-assistant",
   title: "AI Voice Assistant for Windows 11 & 10",
   description:
-    "Hold-to-talk AI voice assistant for Windows 10 & 11. Offline PC control plus neural voices in English, Spanish, French, German, Japanese, Dutch & Hindi.",
+    "Try voice control on Windows 10 and 11 in English, Hindi, Spanish, French, German, Japanese and Dutch, plus Hinglish. Try offline controls and online voices.",
   keywords: [
     "AI voice assistant for Windows 11",
     "Jarvis alternative for Windows",
@@ -30,8 +30,8 @@ const ITEMS = [
   },
   {
     icon: <Icon name="chat" />,
-    title: "Native voices in 9 languages",
-    text: "Speaks with native Microsoft neural voices for US/UK/Indian English, Spanish (Spain & Mexico), French, German, Japanese, Dutch/Flemish, Hindi, and Hinglish.",
+    title: "Seven languages plus Hinglish",
+    text: "Pick your language in Settings. Available voices depend on the engine and installed Windows voices. Online speech needs a connection.",
   },
   {
     icon: <Icon name="bolt" />,
@@ -96,7 +96,7 @@ export default function AiVoiceAssistantPage() {
       <Hero world="summit" aside={<VoiceDemo/>}
         eyebrow="Global Voice Assistant · Windows 10 & 11"
         title={<>Voice control for <span className="kl-gradient-text">Windows.</span></>}
-        intro="Hold a key, speak naturally, and let go. Instant offline PC commands meet fast cloud answers across English, Spanish, French, German, Japanese, Dutch, and Hindi."
+        intro="Hold a key, speak naturally, and let go. Choose English, Hindi, Spanish, French, German, Japanese, Dutch or Hinglish. Offline command coverage varies by language."
       >
         <StoreButton />
         <PrimaryLink href="/download">Download options</PrimaryLink>

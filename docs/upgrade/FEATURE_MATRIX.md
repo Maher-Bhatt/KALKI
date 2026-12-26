@@ -1,6 +1,29 @@
 # KALKI Feature & Risk Matrix
 
-**Updated:** 24 Dec 2026 (released 2.4.6, local 2.5.0 candidate based on dfcc6d7)
+### 2.5.0 candidate stabilization
+
+| Existing feature | Verified locally | Release check |
+| --- | --- | --- |
+| Appearance and Bolt | Glacier Glass default, optional Last Light, three classic modes, 440 × 600 sign-in, account-specific preferences | High-DPI display, touch laptop and reduced motion on device |
+| First 50 welcome gift | 50 reservations across 55 synthetic users. Repeated requests, deferred claim and interrupted delivery tested. | Staging sign-in, grant both items once, verify on another PC after trial and set campaign start |
+| Language discovery | Verified ten built pages including seven localized homepages, setup locale metadata and English FAQ | Check deployed search metadata and translations |
+| Account switch | A → B → A with saved looks, new setup, a blocked save and failed engine restoration | Connected browser login, cloud profile and legacy upgrade |
+| Trial and onboarding | Compiled UI, simulated active trial, paid, manual, Free and expired states. Eight language selections and narrow window checked. | Confirm entitlement and date against production-like billing, microphone and screen reader |
+| Language | Local UI packs, accessible labels, settings, navigation, tray, companion menu and localized dates | Native review, dynamic labels, service messages and untranslated fallbacks |
+| Welcome | Admin pause and enable, single claim per account, verified address checks, suppression and uncertain provider outcome | Default off. Verify against staging DB and inbox before enabling |
+| Lapsed feedback | Google Forms respondent URL validation, lapsed-only recipient list, opt-in filters and send-time checks | Confirm respondent access and test renewal during queue delay |
+| Engine and packaging | Rebuilt server and listener match the checked source and template. Workshop sync passes. | Generate and validate new 2.5.0 installers before publishing |
+| Admin overview | Daily activity, repeat cloud use, metered cost, opt-in activation and failures, split revenue, missing sources and signed-out view. Five viewport widths checked. | Verify signed-in roles and reconcile staging records against invoices and orders. |
+| Diagnostics and example review | Missing, false and malformed engine opt-ins stay off. Counts and reviewed examples remain separate. | Test clean install and upgrade preferences. Keep model ingestion outside this release. [Decision plan](../ADMIN_AI_PLAN.md) |
+| Copilot, personalities and greetings | Prompt budget, explicit Savage voice guidance, quiet and disabled startup paths | Live responses and voice quality by language |
+| Video and power controls | Contextual fullscreen shortcuts, mandatory shutdown and restart approval, cancellation | Real player focus and timeout UX |
+| Speech | Neural HD default, optional Hybrid and offline paths, three-language packaged diagnostic | Clean EXE and upgrade playback |
+| Companion and touch | Drag recovery, scaled hit areas, notch tap and low-memory defaults | Physical 4/8 GB and mixed-DPI devices |
+| Site | Public installer metadata and localized application links | Validate after deployment |
+
+See the [candidate audit](../STABILIZATION_AUDIT.md) for evidence and limits.
+
+**Updated** 26 Dec 2026 · released 2.4.6, local 2.5.0 candidate
 **Active Execution Plan:** [`MASTER_ROADMAP.md`](../MASTER_ROADMAP.md) · [`ROADMAP.md`](../ROADMAP.md) · [`CHANGES.md`](../../CHANGES.md)
 
 > **Evidence Rule:** Automated unit/integration tests verify logic and contracts, while physical Windows 10/11 hardware and live production inbox/checkout smoke checks remain the final release certification gates for new `v2.5.0` features.

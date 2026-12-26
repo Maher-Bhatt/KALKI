@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 /**
  * NotchWindow subviews: closed pill rest face, approvals/alerts queue,
  * deck customization view, and inline quick chat view.
@@ -337,7 +338,7 @@ export function NotchCustomizeView(p: {
               <div key={t.id} className={`flex items-center justify-between rounded-lg px-2 py-1 text-[10px] transition-colors ${
                 active ? 'n-pill-active shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb,243_185_104)/0.45)]' : 'n-pill opacity-65'
               }`}>
-                <button type="button" onClick={() => toggleDeckTile(t.id)} className="flex-1 truncate text-left">{t.label}</button>
+                <button type="button" onClick={() => toggleDeckTile(t.id)} className="flex-1 truncate text-left">{uiText(t.label)}</button>
                 {active && (
                   <div className="ml-1 flex items-center gap-0.5">
                     <button type="button" aria-label={`Move ${t.label} earlier`} onClick={() => moveTile(t.id, -1)} className="n-pill rounded p-0.5"><MoveLeft size={9} /></button>

@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 import { attempt, confirmed, requestSequence } from '../../../shared/deskRequests'
 /**
  * Unified Planner: Today (Smart Digest, Meeting Recorder, Calendar, Focus & Pomodoro),
@@ -613,9 +614,9 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
 
   const TABS: Array<[PlannerTab, string, typeof CalendarDays]> = [
     ['today', 'Today', CalendarDays],
-    ['notes', `Notes (${notes.length})`, FileText],
-    ['tasks', `Tasks (${tasks.filter((t) => !t.done).length})`, ListTodo],
-    ['reminders', `Reminders (${reminders.length})`, BellRing],
+    ['notes', `${uiText('Notes')} (${notes.length})`, FileText],
+    ['tasks', `${uiText('Tasks')} (${tasks.filter((t) => !t.done).length})`, ListTodo],
+    ['reminders', `${uiText('Reminders')} (${reminders.length})`, BellRing],
   ]
 
   return (
@@ -650,7 +651,7 @@ export function PlannerPage({ initialTab = 'today' }: { initialTab?: PlannerTab 
               }`}
             >
               <Icon size={14} aria-hidden="true" />
-              {label}
+              {uiText(label)}
               {tab === id && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-fil" />}
             </button>
           ))}

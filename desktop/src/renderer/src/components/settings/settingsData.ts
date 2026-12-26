@@ -66,17 +66,17 @@ export type LanguageVoice = { id: string; label: string; gender: 'm' | 'f'; note
 export const LANGUAGES = [
   ['en-IN', 'English'],
   ['hi-Latn', 'Hinglish'],
-  ['hi-IN', 'Hindi (हिन्दी)'],
-  ['es-ES', 'Spanish (Español)'],
-  ['fr-FR', 'French (Français)'],
-  ['de-DE', 'German (Deutsch)'],
-  ['ja-JP', 'Japanese (日本語)'],
-  ['nl-NL', 'Dutch (Nederlands)'],
+  ['hi-IN', 'हिन्दी'],
+  ['es-ES', 'Español'],
+  ['fr-FR', 'Français'],
+  ['de-DE', 'Deutsch'],
+  ['ja-JP', '日本語'],
+  ['nl-NL', 'Nederlands'],
 ]
 
 export const TEST_VOICE_LINES: Record<string, Record<string, string>> = {
   'hi-Latn': {
-    savage: 'Mic aur speaker dono tight hain bhai — ab seedha kaam bata, scene set kar dete hain.',
+    savage: 'Awaaz ekdum clear hai, bhai. Bakchodi band, ab kaam bata.',
     buddy: 'Awaz bilkul clear aa rahi hai — bolo, aaj kya todna hai?',
     calm: 'Audio check clear hai. Jab bolo tab shuru karte hain.',
   },
@@ -111,7 +111,7 @@ export const TEST_VOICE_LINES: Record<string, Record<string, string>> = {
     calm: 'Spraaktest compleet. Rustig, helder en klaar om te beginnen.',
   },
   default: {
-    savage: 'Audio check locked and loaded — quit stalling and hand me something worth my CPU.',
+    savage: 'Mic check. Loud as hell. Let’s get shit done.',
     buddy: 'KALKI audio check — loud, warm, and ready whenever you are.',
     calm: 'KALKI voice check complete. Clear and steady.',
   },

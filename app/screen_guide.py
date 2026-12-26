@@ -578,6 +578,7 @@ class ScreenGuideManager:
             self._last_programmatic_click = (sid, step_num, time.monotonic())
 
         events.publish("guide_clicking", {"sessionId": sid, "stepIndex": step_num, "active": True})
+        before_fg = self._guard.ops.foreground_window()
         try:
             if box and len(box) == 4:
                 outcome = self._guard.execute_click(
@@ -650,8 +651,8 @@ class ScreenGuideManager:
                     outcome = key_outcome
                 else:
                     import quick_actions
-                    vks = tuple(quick_actions._VK_MAP[k] for k in action_keys if k in quick_actions._VK_MAP)
-                    if not vks or not quick_actions._win32_chord(vks):
+                    vks = tuple(quick_actions._VK_MAP.get(k) for k in action_keys)
+                    if not vks or None in vks or not quick_actions._win32_chord(vks):
                         outcome = control_guard.GuardOutcome(ok=False, paused=True, reason=f"Paused · Unsupported key combo '{combo}'.", code="key_failed")
 
             elif outcome.ok and action_kind == "scroll":
@@ -663,9 +664,33 @@ class ScreenGuideManager:
         if not outcome.ok:
             return self._pause_current_step(sid, step_num, outcome)
 
+        # Observe post-action transition (window switch or visual change) for self-correcting loops
+        after_fg = self._guard.ops.foreground_window()
+        obs = "ok"
+        if after_fg and before_fg and after_fg[0] != before_fg[0]:
+            obs = f"switched window to {after_fg[1][:40]}"
+        elif located_patch is not None and box and len(box) == 4:
+            pt, _ = control_guard.point_for_box(box, bounds, fallback_size=self._guard.ops.primary_screen_size())
+            if pt:
+                after_patch = self._guard.ops.capture_patch(pt[0], pt[1])
+                if after_patch and control_guard.patches_match(located_patch, after_patch, max_mean_diff=3.0):
+                    obs = "clicked but visual target unchanged; try scroll or alternative button"
+        try:
+            import screen_stream
+            screen_stream.screen_streamer.trigger_now()
+        except Exception:
+            pass
+        try:
+            with uia_map.uia_worker._cache_lock:
+                uia_map.uia_worker._cache_key = None
+        except Exception:
+            pass
+
         with self._lock:
             if not self._active or self._session_id != sid or self._step_index != step_num or self._cancel_event.is_set():
                 return {"ok": False, "paused": True, "error": "Guide stopped before advancing."}
+            if self._history:
+                self._history[-1]["outcome"] = obs
             # Keep the monotonic timestamp fresh so late uiohook mouseup still dedupes.
             self._last_programmatic_click = (sid, step_num, time.monotonic())
 

@@ -1,4 +1,4 @@
-"""Offline and local-first Desktop/Voice command router for KALKI."""
+"""Offline desktop and voice command router for KALKI."""
 from __future__ import annotations
 
 import ctypes
@@ -119,6 +119,31 @@ def _youtube_research(raw):
     return True, reply
 
 
+def _decline_power_request(text):
+    command = text.casefold().replace("’", "'").strip(" ,.!?")
+    if not _re_local.search(r"\b(?:do not|don't|dont|never|mat|nahi|nahin)\b|मत|नहीं", command):
+        return None
+    if _re_local.search(r"\b(?:note|task|remind|send|message|write|type|search|explain|translate)\b", command):
+        return None
+    power = _srv("power")
+    for pattern, action in (
+        (r"\b(?:shut\s*down|power off|turn off|band)\b|शटडाउन|बंद", power.shutdown),
+        (r"\b(?:restart|reboot)\b|रीस्टार्ट", power.restart),
+        (r"\b(?:sleep|hibernate|sula)\b|सुला|स्लीप", power.sleep),
+        (r"\block\b|लॉक", power.lock),
+    ):
+        if not _re_local.search(pattern, command):
+            continue
+        if _re_local.search(r"\b(?:turn off|power off|band)\b|बंद", command) and not _re_local.search(
+            r"\b(?:pc|computer|laptop|system|machine)\b|पीसी|कंप्यूटर|लैपटॉप|सिस्टम", command
+        ):
+            continue
+        if _srv("approvals").cancel_actions(action):
+            return True, "Cancelled the pending power request."
+        return True, "No new power action requested."
+    return None
+
+
 def handle_local(text):
     """
     Returns (handled: bool, reply_text: str)
@@ -130,6 +155,12 @@ def handle_local(text):
     """
     if not text:
         return False, ""
+    # Recognize a refusal before language normalization or any desktop shortcuts.
+    # Quoted note/task contents still belong to the note or task.
+    if not _srv("STATE").get("pending_note_capture"):
+        declined = _decline_power_request(text)
+        if declined:
+            return declined
     import command_normalize
     rewritten = command_normalize.normalize(text)
     result = _handle_local_core(rewritten or text)
@@ -1065,11 +1096,15 @@ def _handle_local_core(text):
     def _power_cmd(t, verbs):
         if t in verbs:
             return True
-        return any(v in t for v in verbs) and any(n in t for n in _PC_NOUNS)
+        return (any(_re_local.search(rf"\b{v}\b", t) for v in verbs)
+                and any(_re_local.search(rf"\b{n}\b", t) for n in _PC_NOUNS))
 
     # "Cancel shutdown" must be checked first: it contains "shutdown" too.
     if _re_local.search(r"\b(cancel|abort|stop|undo)\b.*\b(shut ?down|restart|reboot|turn(?:ing)? off|power(?:ing)? off)\b", t):
-        return True, _srv("power").cancel()[1]
+        power = _srv("power")
+        if _srv("approvals").cancel_actions(power.shutdown, power.restart):
+            return True, "Cancelled the pending power request."
+        return True, power.cancel()[1]
 
     if _power_cmd(t, ("lock", "lock screen")):
         return _srv("_queue_confirmation")("Lock your PC", _srv("power").lock)

@@ -31,6 +31,7 @@ const tasks = [
 ] as const;
 
 const FAQ = [
+  { q: "Which languages does KALKI support?", a: "Choose English, Hindi, Spanish, French, German, Japanese or Dutch during setup or in Settings. Hinglish mixes Hindi and English. Voice availability and offline commands vary by language." },
   { q: "What can I do for free?", a: "Use the notch, keep Bolt on your desktop, switch between all 15 palettes and run offline PC commands. Some marketplace packs cost extra." },
   { q: "Which computers can run KALKI?", a: "KALKI runs on 64-bit Windows 10 and Windows 11." },
   { q: "What works without internet?", a: "Open apps and change the volume offline. Account services, purchases and optional cloud AI need a connection." },

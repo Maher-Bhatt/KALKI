@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 /**
  * The main window frame: obsidian workstation shell inspired by KALKI's pixel-squircle K +
  * brand mark, unified header with search & online/companion indicators, uncluttered sidebar,
@@ -333,7 +334,7 @@ export function Shell({
             {(prefs?.labsEnabled ? [...PRIMARY_NAV, ...LAB_NAV] : PRIMARY_NAV).map((it) => (
               <RailButton
                 key={it.page}
-                label={it.label}
+                label={uiText(it.label)}
                 icon={it.icon}
                 badge={it.page === 'alerts' ? unreadAlertsCount + (status?.pendingApprovals ?? 0) : undefined}
                 active={page === it.page}
@@ -349,7 +350,7 @@ export function Shell({
             {SYSTEM_NAV.map((it) => (
               <RailButton
                 key={it.page}
-                label={it.label}
+                label={uiText(it.label)}
                 icon={it.icon}
                 active={page === it.page}
                 collapsed={collapsed}

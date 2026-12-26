@@ -115,7 +115,7 @@ export function Download({ locale }: { locale: ChromeLocale }) {
     </Band> : <Band eyebrow="Before you install" title="What you’ll need">
       <div className="steps">
         <p>Allow about 1 GB of free space on a 64-bit Windows 10 (22H2+) or Windows 11 PC. Voice commands use any microphone.</p>
-        <p>Open apps, control music, and adjust volume or brightness offline. Sign-in, hosted English voice, marketplace purchases, and optional cloud AI use an internet connection.</p>
+        <p>Open apps, control music, and adjust volume or brightness offline. Sign-in, online voices, purchases and cloud AI need internet. Choose English, Hindi, Spanish, French, German, Japanese, Dutch or Hinglish in Settings.</p>
         <p>Recommended: install from Microsoft Store (listing live, signed MSIX with Store updates). Direct v2.4.6 Windows installers (.exe / .msi) and SHA256SUMS.txt are served via getkalki.xyz and kalki-releases with built-in app auto-updates (currently unsigned).</p>
       </div>
       <div className="mt-8"><PricingPerksStrip locale="en" /></div>

@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 import { stopLiveAudioAndScreen } from '@/audio/liveEngine'
 import { usePlan } from '@/lib/plan'
 /**
@@ -376,7 +377,7 @@ function Cards({
           {([['CPU', status?.cpu], ['RAM', status?.ram]] as Array<[string, number | undefined]>).map(([label, val]) => (
             <div key={label}>
               <div className="flex justify-between font-mono text-[10.5px] text-t2">
-                <span className="text-mut">{label}</span>
+                <span className="text-mut">{uiText(label)}</span>
                 <span className="tabular-nums">{val != null ? `${Math.round(val)}%` : '–'}</span>
               </div>
               <div className="mt-1 h-1.5 rounded-full bg-overlay">
@@ -492,6 +493,7 @@ export function Home({
     const offLive = kalki().live?.onState((st) => {
       acceptInitialLive = false
       setLiveCopilot(st)
+      if (!st?.active) setLiveBusy(false)
       if (st?.lastError) setLiveErr(st.lastError)
     }) ?? (() => {})
     void kalki().live?.getState().then((r) => {
@@ -808,6 +810,15 @@ export function Home({
                   <Hand size={11} aria-hidden="true" /> Interrupt
                 </button>
               )}
+              {!inChat && (
+                <button
+                  type="button"
+                  onClick={() => { play('tick'); onNavigate('chat') }}
+                  className="kl-btn-press surface-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-t2 hover:text-text"
+                >
+                  <MessageSquare size={11} aria-hidden="true" /> Open Chat
+                </button>
+              )}
               <button
                 type="button"
                 disabled={liveBusy}
@@ -985,7 +996,7 @@ export function Home({
               </div>
               <div>
                 <h1 className="m-0 font-display text-[28px] font-semibold tracking-tight text-text leading-tight">
-                  {greeting(status?.sttLanguage, status?.persona || (status?.roastMode ? 'savage' : 'buddy'))}{name ? `, ${name}.` : '.'}
+                  {greeting(prefs?.uiLanguage ?? status?.sttLanguage, status?.persona || (status?.roastMode ? 'savage' : 'buddy'))}{name ? `, ${name}.` : '.'}
                 </h1>
                 <p className="m-0 mt-0.5 text-[14px] text-mut">
                   {status?.focus?.active
@@ -1031,7 +1042,7 @@ export function Home({
                   className="kl-btn-press inline-flex items-center gap-2 rounded-xl border border-line bg-raised px-3.5 py-2 text-[12.5px] font-medium text-t2 transition-colors hover:border-fil/45 hover:bg-overlay hover:text-text disabled:opacity-40"
                 >
                   <Icon size={14} className={color} aria-hidden="true" />
-                  <span>{label}</span>
+                  <span>{uiText(label)}</span>
                 </button>
               ))}
             </div>

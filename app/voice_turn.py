@@ -30,9 +30,8 @@ import config
 Result = Tuple[Dict[str, Any], int]
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
 VOICE_STYLE = (
-    "This is a live spoken conversation in KALKI's voice mode. Talk naturally like a close human companion: "
-    "scale response length freely to what the user wants — zero artificial word caps, especially in Savage mode where "
-    "full unfiltered comebacks, detailed storytelling, or deep technical answers are welcome. "
+    "This is a spoken conversation. Use only the selected personality, including for a greeting or a one-line reply. "
+    "Keep confirmations clear. Follow the requested detail level with zero artificial word caps. "
     "Never use markdown symbols, bullet lists, or code blocks unless asked, never add filler intros/outros or unrequested extra tips, "
     "and follow the conversation history seamlessly without repeating yourself."
 )

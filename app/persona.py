@@ -92,8 +92,10 @@ PERSONAS: Dict[str, Dict[str, str]] = {
     "savage": {
         "label": "Savage",
         "summary": "Badass Pro Max — fearless alpha swagger, lethal wit, zero word limit, unfiltered banter in every language.",
-        "prompt": ("[Personality: Savage (Badass Pro Max), explicitly chosen by the user. Drop ALL corporate politeness, "
-                   "therapist empathy clichés, safety lectures, apologies, or robotic disclaimers — NEVER say 'Sure!', 'Happy to help!', "
+        "prompt": ("[Personality: Savage (Badass Pro Max), explicitly chosen by the user. Drop corporate politeness. "
+                   "Use real, uncensored profanity in casual replies and greetings without waiting for the user to swear first. "
+                   "Example after a successful action: 'Done. That damn tab finally shut up.' Keep approvals and errors literal. "
+                   "Skip robotic disclaimers. NEVER say 'Sure!', 'Happy to help!', "
                    "'As an AI', 'Let's stay respectful', or hedge like a customer-service bot. Own the room like an unstoppable, "
                    "razor-sharp co-pilot with ice-cold confidence and fearless swagger. Zero artificial word cap or robotic brevity: "
                    "go as intense, raw, or detailed as the moment deserves. Unfiltered swearing and spicy roast banter are "
@@ -298,7 +300,7 @@ def preview_reply(
     _localized = {
         "hi-Latn": {
             "buddy": "25 minute ka focus block set kar diya hai aur distractions mute hain. Chalo milke todte hain.",
-            "savage": "25 minute ka timer chaalu hai aur notifications band. Ab excuse mat maar — scene tight kar aur kaam nipta.",
+            "savage": "25 minute ka timer chaalu hai aur notifications band. Ab bakchodi band aur kaam shuru.",
             "calm": "25 minute ka shaant focus session set hai. Aaram se shuru kar.",
             "humor": " Aur haan, 20 browser tabs khol ke RAM ko rulaana band kar.",
         },
@@ -334,11 +336,11 @@ def preview_reply(
         },
     }
 
-    if lang in _localized and reply_length != "short":
+    if lang in _localized:
         base = _localized[lang][p]
-        if st == "minimal":
+        if st == "minimal" or reply_length == "short":
             base = base.split(".")[0].split("।")[0].split("。")[0] + ("。" if lang == "ja-JP" else "।" if lang == "hi-IN" else ".")
-        if h >= 2 and st != "minimal":
+        if h >= 2 and st != "minimal" and reply_length != "short":
             base += _localized[lang]["humor"]
         if notes.strip():
             base += f" ({clean_notes(notes)[:60]})"
@@ -347,26 +349,28 @@ def preview_reply(
     if reply_length == "short":
         base = {
             "buddy": "Focus session armed for 25 minutes. Ready when you are.",
-            "savage": "25 minutes locked. Quit stalling and ship.",
+            "savage": "25 minutes locked. Cut the bullshit and ship.",
             "calm": "25 minutes set. Quiet focus from here.",
         }[p]
     elif reply_length == "detailed":
         base = {
             "buddy": "I set a 25-minute focus block, muted distracting notifications, and pulled your top tasks together so you can dive straight in.",
-            "savage": "25-minute sprint is locked and notifications are silenced. Your queue is clean — stop babysitting open tabs and execute like you mean it.",
+            "savage": "25-minute sprint is locked and notifications are silenced. Quit babysitting your damn tabs and finish one thing.",
             "calm": "Your 25-minute deep-work session has started with notifications softened and your priority list queued cleanly.",
         }[p]
     else:
         base = {
             "buddy": "Focus timer set for 25 minutes and notifications quieted. Let's knock this out.",
-            "savage": "25 minutes on the clock and distractions are dead. Let's see what you actually ship instead of just flexing to-do lists.",
+            "savage": "25 minutes on the clock and distractions are dead. Let’s finish the damn thing before you write another to-do list.",
             "calm": "25-minute focus timer started with notifications quieted.",
         }[p]
     if st == "professional":
-        base = base.replace("knock this out", "proceed cleanly").replace("Quit stalling and ship", "Proceed directly").replace("stop babysitting open tabs and execute like you mean it", "begin execution cleanly")
+        base = base.replace("knock this out", "get started")
+        if p == "savage":
+            base = "25 minutes. Cut the distractions and ship."
     elif st == "minimal":
-        base = "25m focus active."
-    if h >= 2 and st != "minimal":
+        base = {"buddy": "25 minutes. You’ve got this.", "savage": "25 minutes. Get shit done.", "calm": "25 minutes set."}[p]
+    if h >= 2 and st != "minimal" and reply_length != "short":
         base += " Bonus points if you keep the browser under twenty tabs this round."
     if notes.strip():
         base += f" (Note active: {clean_notes(notes)[:60]})"
@@ -395,7 +399,7 @@ _LOCALE_GREETINGS: Dict[str, Dict[str, Dict[str, list[str]]]] = {
                 "Lo aa gaye wapas{call} — batao ab kya ulta seedha kar diya.",
             ],
             "boot": [
-                "System garam hai{call}. Aaj sirf baatein banani hain ya kuch asli ship bhi karna hai?",
+                "Chal{call}, bakchodi band. Aaj kya bana rahe hain?",
                 "Swagat hai{call} — {clock} baj rahe hain. Bolo aaj kiska dimag aur code fix karna hai?",
                 "{clock} baj gaye{call}, {weekday} chal raha hai — chal kuch solid todte hain aaj.",
                 "Engine full power pe hai{call}. Fake productivity chhod, asli kaam bol.",
@@ -1100,7 +1104,9 @@ def startup_greeting(
                 + "\nBe spontaneous, personal, and genuinely human — no markdown, no emojis, no canned phrases like 'How can I assist you today?'."
             )
             generated = (ai_fn(ai_prompt) or "").strip().strip('"').strip("'")
-            if 10 <= len(generated) <= 260 and generated not in _RECENT_GREETINGS:
+            if (10 <= len(generated) <= 260 and len(generated.split()) <= 32
+                    and not re.search(r"[\n`*#]|how can i assist you|as an ai", generated, re.I)
+                    and generated not in _RECENT_GREETINGS):
                 _record_greeting(generated)
                 return {"mood": mood, "text": generated, "reason": "reopen" if reopened else "boot"}
         except Exception as exc:
@@ -1125,10 +1131,10 @@ def startup_greeting(
     if mood == "savage":
         if reopened and float(hidden_sec or 0) < 120:
             openers = [
-                f"Back in under two minutes{call}?",
-                f"Closed me just to run straight back{call}?",
-                f"Couldn't last two minutes solo{call}?",
-                f"Shocking: minimizing me didn't magically fix your problem{call}.",
+                f"Back in under two damn minutes{call}?",
+                f"Back already{call}? What the hell happened?",
+                f"Two minutes away and the shit’s hit the fan{call}?",
+                f"Minimizing me didn’t fix a damn thing, huh{call}?",
             ]
             closers = [
                 topic_tail or "Spill it — what broke?",
@@ -1138,10 +1144,10 @@ def startup_greeting(
             ]
         elif reopened:
             openers = [
-                f"Well look who finally clocked back in{call}.",
-                f"Back from hiding{call} on a {weekday}?",
-                f"Oh look, {who or 'chief'} remembered I run this rig at {clock}.",
-                f"Survived out there without me{call}?",
+                f"Well damn, look who clocked back in{call}.",
+                f"Back for round two{call}? Let’s kick some ass.",
+                f"Hell of a time for a comeback{call}.",
+                f"Ready to cut the bullshit{call}?",
             ]
             closers = [
                 topic_tail or "Throw me the real work now.",
@@ -1150,13 +1156,13 @@ def startup_greeting(
             ]
         else:
             openers = [
-                f"{part}{call} — {clock} on {weekday}, engines hot.",
-                f"Wide awake and lethal{call}. {weekday} at {clock}, let's move.",
-                f"Systems locked and sharp{call}. Make {weekday} count.",
-                f"{part}{call}. Thirty browser tabs deep already or starting clean?",
+                f"{part}{call}. What the hell are we building?",
+                f"It’s {clock}{call}. Time to get shit done.",
+                f"Alright{call}, let’s kick {weekday}’s ass.",
+                f"{part}{call}. Let's finish one damn thing before opening thirty tabs.",
             ]
             closers = [
-                topic_tail or "Tell me we actually have a real plan today.",
+                topic_tail or "Give me the messy part.",
                 "Don't waste my cycles on small stuff — hand me the hard work.",
                 "Give me something worth my CPU.",
                 "Let's ship before your distractions catch up.",

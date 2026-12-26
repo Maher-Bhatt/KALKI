@@ -3,8 +3,12 @@
  * floating Pet and top Notch windows.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Mic, Sparkles, Users, Volume2, VolumeX } from 'lucide-react'
+import { ArrowRightLeft, Mic, Sparkles, Users, Volume2, VolumeX } from 'lucide-react'
 import { kalki, IDLE_VOICE, type AccountState, type FoundersStats, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
+import { LAST_LIGHT_ID, setupAppearance, type SetupLook } from '../../../shared/theme'
+import { uiText } from '@/lib/uiText'
+import { Bolt } from '@/pet/Bolt'
+import { TrialWelcome } from '@/components/onboarding/TrialWelcome'
 import { BrandMark } from '@/components/BrandMark'
 import { speak, type Playback } from '@/audio/speech'
 import { startMicCapture, stopMicCaptureAndTranscribe, setVoiceLanguageHint } from '@/audio/voiceEngine'
@@ -23,11 +27,20 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
 
   const [stage, setStage] = useState<Stage>('name')
   const [name, setName] = useState('')
-  const [lang, setLang] = useState('en-IN')
+  const [lang, setLang] = useState(prefs.uiLanguage || 'en-IN')
+  const [celebrate, setCelebrate] = useState(false)
+  const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const paused = prefs.lowEndMode || reduce
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setReduce(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
   const [foundVia, setFoundVia] = useState('')
   const [workMode, setWorkMode] = useState('')
   const [persona, setPersona] = useState<'buddy' | 'savage' | 'calm'>('buddy')
-  const [welcomeBack, setWelcomeBack] = useState(false)
+  const [welcomeBack, setWelcomeBack] = useState(prefs.welcomeBack === true)
   const [talkKey, setTalkKey] = useState<TalkKey | null>(prefs.talkKey)
   const [copilotKey, setCopilotKey] = useState<TalkKey | null>(prefs.copilotKey ?? null)
   const [capturingTarget, setCapturingTarget] = useState<'talk' | 'copilot' | null>(null)
@@ -37,7 +50,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
   const [liveFounders, setLiveFounders] = useState<FoundersStats | null>(null)
   const [notchFeature, setNotchFeature] = useState<'glance' | 'controls' | 'chat' | 'pull'>('glance')
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
-  const [muted, setMuted] = useState(false)
+  const [muted, setMuted] = useState(prefs.speechMuted === true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -53,6 +66,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
   const [micLevel, setMicLevel] = useState(0)
 
   const playback = useRef<Playback | null>(null)
+  const accountLoaded = useRef(false)
   const sawVoiceTurn = useRef(false)
 
   useEffect(() => {
@@ -71,8 +85,13 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
     let initial = true
     const applyAccount = (a: AccountState) => {
       setAccount(a)
-      if (a.phase === 'signedIn' && a.user.firstName) {
-        setName((prev) => prev || a.user.firstName)
+      if (a.phase === 'signedIn' && !accountLoaded.current) {
+        accountLoaded.current = true
+        const profile = a.user.profile
+        setName((prev) => prev || profile.name || a.user.firstName || '')
+        setPersona(profile.persona || 'buddy')
+        setFoundVia(profile.foundVia || '')
+        setWorkMode(profile.workMode || '')
       }
     }
     const offAcct = kalki().account.onChange(a => { initial = false; applyAccount(a) })
@@ -138,7 +157,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
 
   // Auto-advance Try stage after a real voice turn completes
   useEffect(() => {
-    if (stage !== 'try') {
+    if (stage !== 'try' || celebrate) {
       sawVoiceTurn.current = false
       return
     }
@@ -150,7 +169,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
       return () => clearTimeout(id)
     }
     return undefined
-  }, [stage, voice.phase, voice.reply])
+  }, [stage, voice.phase, voice.reply, celebrate, ready, account])
 
   const firstName = name.trim().split(/\s+/)[0] || 'there'
   const copy = useMemo(() => getObCopy(lang), [lang])
@@ -162,6 +181,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
 
   // Cue Pet pose and speak step prompt cleanly when stage or selected language changes
   useEffect(() => {
+    if (celebrate) return
     const poseMap: Record<Stage, string> = {
       name: 'wave',
       lang: 'look-left',
@@ -203,7 +223,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
       playback.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, ready, muted, lang])
+  }, [stage, ready, muted, lang, celebrate])
 
   const saveAboutSettings = async (extra?: { name?: string; lang?: string; source?: string; work?: string }) => {
     const cleanName = (extra?.name ?? name).trim().slice(0, 60)
@@ -292,16 +312,21 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
     }
   }
 
-  const chooseLook = async (mode: 'dark' | 'light' | 'system') => {
+  const chooseLook = async (mode: SetupLook) => {
     play('tick')
-    await kalki().prefs.set({ theme: mode })
+    await kalki().prefs.set(setupAppearance(mode))
   }
 
-  const finish = () => {
+  const finish = async () => {
+    if (!ready || account.phase !== 'signedIn' || !(await flushQueuedSettings())) {
+      setError('Waiting for your settings to save. Try again shortly.')
+      return
+    }
     playback.current?.stop()
     kalki().notch.preview({ open: false })
     play('done')
-    kalki().pet.onboarded()
+    if (onTrial && !celebrate) setCelebrate(true)
+    else kalki().pet.onboarded()
   }
 
   const toggleVoiceAnswer = async () => {
@@ -353,7 +378,13 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
       const ok = await saveAboutSettings({ work: hit.id })
       if (ok) { play('tick'); setStage('look') }
     } else if (stage === 'look') {
-      const mode = low.includes('system') || low.includes('windows') ? 'system' : low.includes('light') || low.includes('bright') ? 'light' : 'dark'
+      if (document.querySelector('dialog[open]')) return
+      const mode = /last\s*light|लास्ट लाइट|ラストライト/.test(low) ? 'last-light'
+        : /glacier|glass|ग्लेशियर|ग्लास|グレイシャー/.test(low) ? 'glacier-glass'
+        : /system|windows|sistema|système|सिस्टम|システム/.test(low) ? 'system'
+        : /light|bright|claro|clair|hell|licht|लाइट|ライト/.test(low) ? 'light'
+        : /dark|oscuro|sombre|dunkel|donker|डार्क|ダーク/.test(low) ? 'dark' : null
+      if (!mode) return
       await chooseLook(mode)
       setStage('personality')
     } else if (stage === 'personality') {
@@ -378,29 +409,32 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
 
   const acctUser = account.phase === 'signedIn' ? account.user : null
   const billing = acctUser?.billing ?? null
-  const onTrial = Boolean(billing && billing.provider === 'trial' && acctUser?.profile.plan === 'ultra' && billing.until > Date.now())
+  const onTrial = Boolean(billing && billing.provider === 'trial' && billing.plan === 'ultra' && acctUser?.profile.plan === 'ultra' && billing.until > Date.now())
   const trialDaysText = onTrial && billing
     ? `${Math.max(1, Math.ceil((billing.until - Date.now()) / 86_400_000))}d`
     : '3d'
   const founderMember = acctUser?.founderMember ?? null
   const founders = liveFounders ?? acctUser?.foundersStats ?? null
-  const showWelcomeOffer = MEET_STAGES.includes(stage) || stage === 'try'
+  const showWelcomeOffer = stage === 'try'
+  if (celebrate && onTrial && billing) {
+    return <TrialWelcome until={billing.until} paused={paused} finish={() => kalki().pet.onboarded()} />
+  }
 
   const phaseIndex = ABOUT_STAGES.includes(stage) ? 0 : MEET_STAGES.includes(stage) ? 1 : 2
   const stageMeta = ABOUT_STAGES.includes(stage)
-    ? `About you · ${ABOUT_STAGES.indexOf(stage) + 1} of ${ABOUT_STAGES.length}`
+    ? uiText('About you') + ' · ' + (ABOUT_STAGES.indexOf(stage) + 1) + ' / ' + ABOUT_STAGES.length
     : MEET_STAGES.includes(stage)
-      ? `Meet KALKI · ${MEET_STAGES.indexOf(stage) + 1} of ${MEET_STAGES.length}`
-      : 'All set · Try voice'
+      ? uiText('Meet KALKI') + ' · ' + (MEET_STAGES.indexOf(stage) + 1) + ' / ' + MEET_STAGES.length
+      : uiText('All set') + ' · ' + uiText('Try voice')
 
   const breadcrumbs = [
     name.trim() && stage !== 'name' ? name.trim() : '',
     stage !== 'name' && stage !== 'lang' ? (LANGUAGES.find((l) => l.code === lang)?.label ?? lang) : '',
-    stage === 'focus' && foundVia ? foundVia : '',
+    stage === 'focus' && foundVia ? (SOURCES.includes(foundVia) ? uiText(foundVia) : foundVia) : '',
   ].filter(Boolean)
 
   return (
-    <div className="flex h-full flex-col bg-void text-text select-none">
+    <div data-calm={paused} data-afterglow={prefs.customThemeId === LAST_LIGHT_ID || undefined} className="flex h-full flex-col bg-void text-text select-none">
       {/* Top frameless titlebar + setup progress */}
       <header className="drag flex h-12 shrink-0 items-center justify-between px-6 pr-[154px]">
         <div className="no-drag flex items-center gap-3">
@@ -432,9 +466,21 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
       </header>
 
       {/* Main centered stage */}
-      <main className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-8 pb-8">
+      <main key={stage} className="ob-stage flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 pb-8">
+        {stage === 'name' && (
+          <div className="ob-halo mb-5" aria-hidden="true">
+            <i/><i/><i/><i/>
+            <Bolt pose="wave" paused={paused} size={146}/>
+          </div>
+        )}
+        {stage !== 'name' && error && <p role="alert" className="mb-3 text-sm text-dng">{uiText(error)}</p>}
+        {sidecar.phase === 'failed' && (
+          <button type="button" className="mb-3 rounded-xl border border-fil px-4 text-sm text-fil" onClick={() => void kalki().sidecarRestart?.()}>
+            Retry loading settings
+          </button>
+        )}
         {breadcrumbs.length > 0 && (
-          <div className="mb-6 flex items-center gap-2 text-[12px] text-mut">
+          <div className="mb-6 flex flex-wrap justify-center gap-2 text-[12px] text-mut">
             {breadcrumbs.map((crumb, i) => (
               <span key={crumb} className="inline-flex items-center gap-2">
                 {i > 0 && <span className="text-faint">·</span>}
@@ -449,10 +495,10 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
           <div className="mb-5 w-full max-w-[780px] rounded-2xl border border-fil/30 bg-fil/[0.06] px-4 py-3 text-left">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-1.5 text-[12px] font-medium text-fil">
+                {billing?.provider === 'trial' && <div className="flex items-center gap-1.5 text-[12px] font-medium text-fil">
                   <Sparkles size={13} className="shrink-0" aria-hidden="true" />
-                  <span>{onTrial ? copy.welcomeTrialActive(trialDaysText) : billing?.provider === 'trial' ? copy.welcomeTrialEnded : copy.welcomeTrialFree}</span>
-                </div>
+                  <span>{onTrial ? copy.welcomeTrialActive(trialDaysText) : copy.welcomeTrialEnded}</span>
+                </div>}
                 <div className="flex items-center gap-1.5 text-[12px] text-t2">
                   <Users size={13} className="shrink-0 text-fil" aria-hidden="true" />
                   <span>
@@ -480,7 +526,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
           </div>
         )}
 
-        <OnboardingAboutSteps
+        <OnboardingAboutSteps paused={paused} accountId={account.phase === 'signedIn' ? account.user.id : ''}
           stage={stage} setStage={setStage} name={name} setName={setName} saving={saving}
           error={error} saveAboutSettings={saveAboutSettings} lang={lang} setLang={setLang}
           foundVia={foundVia} setFoundVia={setFoundVia} workMode={workMode} setWorkMode={setWorkMode}
@@ -525,6 +571,15 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
           </div>
         )}
       </main>
+      {stage === 'name' && acctUser?.email && (
+        <footer className="no-drag flex shrink-0 flex-wrap items-center justify-center gap-x-3 border-t border-line py-2 text-[13px]">
+          <span className="max-w-[52vw] truncate text-t2" dir="auto">{acctUser.email}</span>
+          <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 font-medium text-fil hover:bg-raised"
+            onClick={() => { playback.current?.stop(); void kalki().account.signOut() }}>
+            <ArrowRightLeft size={15}/>Switch account
+          </button>
+        </footer>
+      )}
     </div>
   )
 }

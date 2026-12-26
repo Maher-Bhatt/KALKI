@@ -139,7 +139,8 @@ class TestWave5ScreenIntelligence(unittest.TestCase):
         ]
         self.assertIsNone(ocr_native.match_ocr_words(dup_words, "delete", 1920, 1080))
 
-    def test_15s_followup_scroll_shortcuts_and_intent_guard(self):
+    @mock.patch.object(control_guard.guard, "ops", new_callable=_MockWinOps)
+    def test_15s_followup_scroll_shortcuts_and_intent_guard(self, _ops):
         quick_actions.followups.clear()
         scrolls = []
         chords = []

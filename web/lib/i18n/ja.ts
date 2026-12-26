@@ -65,11 +65,11 @@ export const JA_CONTENT: LocalizedPageContent = {
   voiceTitleAccent: "話して。",
   voiceTitleEnd: " 離すだけ。",
   voiceIntro:
-    "任意のキーやマウスボタンをトークキーに設定できます。「音量を40にして」「Spotify を開いて」「10分タイマー」などはオフラインで動作。質問は KALKI Cloud が日本語や英語など9言語の自然な音声で答えます。",
+    "オフライン操作と音声は言語によって異なります。クラウドの回答にはインターネット接続が必要です。",
   voiceBullets: [
     "「Spotify・YouTube・Apple Music で流して」で該当アプリを直接起動",
     "音量・明るさ・メディア・アプリ・タイマー・電源をオフラインで即制御",
-    "APIキー不要で9言語のネイティブニューラル音声に対応",
+    "英語、ヒンディー語、スペイン語、フランス語、ドイツ語、日本語、オランダ語、ヒングリッシュ",
   ],
   voiceLinkGlobal: "対応言語と音声の一覧",
   voiceLinkHindi: "ヒンディー語・ヒングリッシュコマンド",

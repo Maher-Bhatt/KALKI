@@ -49,6 +49,8 @@ export interface NotchShortcut {
 }
 
 export interface Prefs {
+  uiLanguage?: string
+  welcomeBack?: boolean
   usageTelemetry: boolean
   labsEnabled: boolean
   onboarded: boolean
@@ -176,6 +178,8 @@ export interface LiveCopilotState {
   modality: 'AUDIO' | 'TEXT'
   streamingMic: boolean
   streamingScreen: boolean
+  nativeScreen?: boolean
+  threadId?: string
   generation: number
   model?: string
   transcript?: string
@@ -529,6 +533,7 @@ interface KalkiBridge {
     onChanged(fn: (items: import('../../../shared/theme').CustomThemeManifest[]) => void): () => void
   }
   marketplace?: {
+    welcomeGift(id: string, action: 'enroll' | 'claim' | 'status'): Promise<'none' | 'available' | 'claimed' | 'unavailable'>
     catalog(): Promise<{ ok: boolean; source: 'remote' | 'offline'; currency: 'INR' | 'USD'; ownedIds: string[]; items: unknown[] }>
     owned(): Promise<string[]>
     sync(): Promise<{ synced: number; revoked: number }>

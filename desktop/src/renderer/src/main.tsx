@@ -1,3 +1,4 @@
+import { changeUiLanguage, useUiLanguage } from '@/lib/uiText'
 /** One bundle, multiple windows: ?win=main (default), ?win=notch, ?win=pet, ?win=pointer. */
 import { LazyMotion, MotionConfig, domAnimation } from 'motion/react'
 import { startLiveAudioAndScreen, stopLiveAudioAndScreen } from '@/audio/liveEngine'
@@ -73,6 +74,7 @@ const ROUTE_MAP: Record<string, { page: Page; sub?: string }> = {
 }
 
 function MainApp() {
+  useUiLanguage()
   const [history, setHistory] = useState<Page[]>(['home'])
   const [idx, setIdx] = useState(0)
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('today')
@@ -92,7 +94,11 @@ function MainApp() {
       initial = false
       setLive(value)
       if (value.active) {
-        void startLiveAudioAndScreen({ mic: value.streamingMic !== false, screen: Boolean(value.streamingScreen) })
+        void startLiveAudioAndScreen({
+          mic: value.streamingMic !== false,
+          screen: Boolean(value.streamingScreen),
+          nativeScreen: Boolean(value.nativeScreen),
+        })
       } else stopLiveAudioAndScreen()
     }
     const off = bridge.onState(update)
@@ -327,6 +333,13 @@ class RootErrorBoundary extends Component<
       </div>
     )
   }
+}
+
+if (win !== 'auth') {
+  const bridge = kalki()
+  let received = false
+  bridge.prefs.onChange(next => { received = true; void changeUiLanguage(next.uiLanguage) })
+  void bridge.prefs.get().then(initial => { if (!received) void changeUiLanguage(initial.uiLanguage) })
 }
 
 const root = createRoot(document.getElementById('root')!)

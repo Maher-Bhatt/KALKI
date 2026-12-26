@@ -1,3 +1,4 @@
+import { WelcomeVisit } from "@/components/WelcomeVisit";
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
@@ -132,7 +133,7 @@ const structuredData = {
       operatingSystem: SITE.os,
       softwareRequirements: "Windows 10 or Windows 11 (64-bit)",
       softwareVersion: SITE.version,
-      inLanguage: ["en", "en-US", "en-GB", "es", "fr", "de", "ja", "nl", "hi"],
+      inLanguage: ["en-IN", "hi-IN", "hi-Latn", "es-ES", "fr-FR", "de-DE", "ja-JP", "nl-NL"],
       isAccessibleForFree: true,
       description: SITE.description,
       url: SITE.url,
@@ -216,6 +217,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback="Skip to content"><ChromeNavLabel k="skipToContent" fallback="Skip to content"/></Suspense>
         </a>
         <ClerkProvider appearance={appearance} signInFallbackRedirectUrl="/marketplace" signUpFallbackRedirectUrl="/marketplace">
+          <WelcomeVisit />
           <Suspense fallback={<StaticHeaderFallback />}><SiteHeader /></Suspense>
           <div id="main" className="flex flex-1 flex-col">
             {children}

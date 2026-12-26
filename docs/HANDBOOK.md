@@ -159,6 +159,15 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **2.5.0 appearance and membership.** Fresh profiles default to Glacier Glass. Last Light, Dark, Light and System remain available. Existing profiles retain their choices. Sign-in, Bolt and the Ultra celebration use the refreshed visuals. The optional first-50 popup grants a theme and pet together through the existing Marketplace. Public copy describes seven languages plus Hinglish and distinguishes offline coverage.
+
+- **26 Dec 2026 · 2.5.0 local candidate.** The current [verification report](STABILIZATION_AUDIT.md) covers account switching, the conditional Ultra welcome, desktop languages, mail controls and packaging. The desktop stores personal preferences per signed-in account and restores identity before exposing the engine to the UI. Setup shows the selected login and supports switching accounts. Admin → Email has a welcome toggle, delivery totals and a lapsed feedback starter. Welcome is initially off. Feedback needs an actual Google Forms responder URL, an admin test and deliberate dispatch. No live mail went out.
+- Current checks passed for 1,315 Python, 142 desktop and 142 website tests, both production builds and the rebuilt engine check. One opt-in live test was skipped. Older 2.5.0 installer hashes below predate this work. Public downloads still point to 2.4.6.
+
+- **2.5.0 admin and data review.** [Report and decision plan](ADMIN_AI_PLAN.md). The existing overview now separates cloud account usage, website counts, opt-in desktop activation and failures, and plan and store revenue. Daily charts use UTC. Recurring revenue excludes unmatched invoice currencies. Engine diagnostics require an explicit boolean opt-in and remain separate from usage counts and local example review. The earlier admin pass recorded 1,299 Python, 136 desktop and 132 web tests plus Ruff, web lint, type checks and both production builds. One live Defender test was skipped.
+
+- **2.5.0 candidate stabilization.** [Audit and model comparison](STABILIZATION_AUDIT.md) records the Copilot, greetings, pet, touch, power, graphics and SEO changes. Neural HD is the online default. Hybrid allows automatic offline fallback and explicit offline selections remain available. Fresh desktop profiles at or below 8 GiB use low-end graphics. Local verification passed 1,296 Python, 136 desktop and 128 web tests. One live Defender test was skipped.
+
 - **25 Dec 2026, release distribution.** The private source repository and public installer repository are separate. Windows builds use the generic https://www.getkalki.xyz/updates feed. The Python fallback and email links use Maher-Bhatt/kalki-releases. Packaging checks now enforce the HTTPS feed and the locked PDF library is at 7.2.0. Public v2.4.6 assets match the previous checksums. Local desktop and web builds passed with 129 desktop tests and 127 web tests.
 
 - **24 Dec 2026, desktop glitch repairs & rebuilt Windows packages.** Fixed shortcut and clipboard isolation during account changes, delayed Live starts after Stop, mic and screen changes during startup, stationary notch hover, delayed display resizing and pet drag recovery. Tests simulate the desktop events and devices. After all automated checks passed, rebuilt the Python sidecar (`tools/build_sidecar.py`), `desktop/dist/2.5.0/KALKI-2.5.0-win-x64.exe` (`246.98 MB`, SHA-256 `6DCD51A12B242A0E40F9439556D4E2A6D3847AB35DA423C8F19E81D2D1F930C1`), `.msi` (`251.88 MB`, SHA-256 `CA8153728FBF97215501762F59319DA4897F5458D3F37723368E272E374A6588`), and Store `microsoft_store/output/KALKI.msix` (`319.71 MB`, `16/16` validation checks passed, SHA-256 `0C0A946D23529CD678E303CF7717AE1617192EFA241970B75F12C4A2A7982ADC`) to supersede the December 22 installers.
@@ -729,6 +738,14 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **Welcome gift rollout.** Follow the [staging and launch checks](STABILIZATION_AUDIT.md#first-50-rollout) for KALKI_WELCOME_GIFT_START. The campaign requires the matching account service, a UTC start and the existing database. It is off by default. Check the permanent pair after Ultra expires.
+
+- **2.5.0 release gate.** Verify a real account A → B → A switch on a clean Windows profile and an upgrade. Check a real trial end time and an expired trial. Review translations with native speakers, including Hinglish. Exercise the welcome switch on staging with verified test addresses and check feedback suppression after renewal. Keep live sends off until approved. The previous installer must be rebuilt and tested before distribution.
+
+- **Admin release checks.** Verify a signed-in admin and a regular member on staging, compare all seven sources with known records, and test the installed diagnostic switches on a clean profile and an upgrade. Follow [the model decision gates](ADMIN_AI_PLAN.md) before considering any data submission or new integration. The current release permits local review and deliberate file export only.
+
+- Follow the [next build acceptance plan](STABILIZATION_AUDIT.md#next-build-acceptance-plan) for clean install and upgrade, physical touch and memory measurements, player controls, live speech quality and public search validation. No release or new model integration was performed in this pass.
 
 - **25 Dec distribution checks.** Confirm publication credentials and test a real v2.4.6 upgrade before promoting the new packages. Legacy standalone clients may require a manual installer. Verify public tag lookup before running release mail. See the [distribution checklist](PLAN_90_DAY_EXECUTION.md#25-december-2026---private-source-and-public-windows-downloads).
 

@@ -1219,7 +1219,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/telemetry/checkin":
-            if not getattr(_srv("config"), "TELEMETRY_ENABLED", True):
+            if getattr(_srv("config"), "TELEMETRY_ENABLED", False) is not True:
                 self._json({"ok": False, "error": "telemetry disabled"}); return
             try:
                 from core import telemetry

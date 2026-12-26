@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 /**
  * 8-Tab Categorized Settings shell delegating each domain panel to components/settings/*Tab.tsx.
  */
@@ -263,8 +264,8 @@ export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage, ini
                   className={`kl-btn-press flex items-start gap-2.5 rounded-xl px-3 py-2 text-left transition-colors ${on ? 'bg-fil/12 text-text' : 'text-t2 hover:bg-white/[0.04] hover:text-text'}`}>
                   <Icon size={15} aria-hidden="true" className={`mt-0.5 shrink-0 ${on ? 'text-accent' : 'text-mut'}`} />
                   <span className="min-w-0">
-                    <span className={`block text-[13px] ${on ? 'font-medium' : ''}`}>{label}</span>
-                    <span className="block truncate text-[11px] text-mut">{blurb}</span>
+                    <span className={`block text-[13px] ${on ? 'font-medium' : ''}`}>{uiText(label)}</span>
+                    <span className="block truncate text-[11px] text-mut">{uiText(blurb)}</span>
                   </span>
                 </button>
               )
@@ -275,9 +276,9 @@ export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage, ini
         <div className="min-w-0 flex-1" ref={resultsRef}>
           <div className="mb-5 flex items-end justify-between">
             <h2 className="m-0 font-display text-[20px] font-semibold text-text">
-              {words.length ? `Results for “${query.trim()}”` : TABS.find(([id]) => id === tab)?.[1]}
+              {words.length ? `Results for “${query.trim()}”` : uiText(TABS.find(([id]) => id === tab)?.[1] ?? '')}
             </h2>
-            <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{saved}</span>
+            <span role="status" className="font-mono text-[11px] uppercase tracking-wider text-ok">{uiText(saved)}</span>
           </div>
           {/* Narrow windows: the rail is hidden, so keep a compact picker. */}
           <div className="mb-5 flex flex-wrap gap-2 md:hidden">
@@ -285,7 +286,7 @@ export function SettingsPage({ onOpenIntegrations, openLabPage, fromLabPage, ini
               className="min-w-0 flex-1 rounded-lg border border-line bg-inset px-3 py-1.5 text-[13px] text-text outline-none" />
             <select aria-label="Settings category" value={tab} onChange={(e) => { setQuery(''); setTab(e.target.value as SettingsTab) }}
               className="rounded-lg border border-line bg-inset px-2 py-1.5 text-[13px] text-text">
-              {TABS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {TABS.map(([id, label]) => <option key={id} value={id}>{uiText(label)}</option>)}
             </select>
           </div>
           {hits === 0 && <p className="mb-6 rounded-xl border border-line px-4 py-6 text-center text-[13px] text-mut">No settings match “{query.trim()}”. Try a shorter word, like “voice” or “theme”.</p>}

@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { validCampaignAudience, renderCampaignMail } from "@/lib/emailCampaignCore";
+import { feedbackFormValid, validCampaignAudience, renderCampaignMail } from "@/lib/emailCampaignCore";
 import type { CampaignTemplate, SegmentKey, SegmentMeta, TemplateKey } from "@/lib/emailCampaignCore";
 import type { EmailCampaignSummary } from "@/lib/emailCampaigns";
 
 export function EmailConsoleClient(props: {
+  welcome: { configured: boolean; enabled: boolean; sent: number; delivered: number; attention: number } | null;
+  welcomeExample: string;
   segments: readonly SegmentMeta[];
   templates: readonly CampaignTemplate[];
   initialCampaigns: EmailCampaignSummary[];
@@ -32,7 +34,8 @@ export function EmailConsoleClient(props: {
   const draft = JSON.stringify({ templateKey, segmentKey, subjectTpl, bodyTpl, ctaLabel, ctaUrl });
   const [testedDraft, setTestedDraft] = useState("");
   const [previewDraft, setPreviewDraft] = useState("");
-  const testSent = testedDraft === draft;
+  const formReady = feedbackFormValid(templateKey, ctaUrl, ctaLabel);
+  const testSent = testedDraft === draft && formReady;
   const current = previewDraft === draft ? previewData : null;
   const sample = current?.preview ?? renderCampaignMail({
     templateKey, subjectTpl, bodyTpl, ctaLabel, ctaUrl,
@@ -43,6 +46,24 @@ export function EmailConsoleClient(props: {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
+  const [welcome, setWelcome] = useState(props.welcome);
+  async function toggleWelcome() {
+    if (!welcome) return;
+    setBusy("welcome");
+    setErr("");
+    setMsg("");
+    try {
+      const result = await fetch("/api/admin/email/campaigns", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ welcomeEnabled: !welcome.enabled }),
+      });
+      const data = await result.json();
+      if (!result.ok || !data.welcome) setErr(data.error || "Could not update welcome email.");
+      else setWelcome(data.welcome);
+    } catch { setErr("Could not verify the new setting. Reload to check."); }
+    finally { setBusy(null); }
+  }
+
   function selectTemplate(t: CampaignTemplate) {
     setTemplateKey(t.key);
     setTitle(t.label);
@@ -50,7 +71,7 @@ export function EmailConsoleClient(props: {
     setBodyTpl(t.bodyTpl);
     setCtaLabel(t.ctaLabel);
     setCtaUrl(t.ctaUrl);
-    if (!validCampaignAudience(t.key, segmentKey)) setSegmentKey(t.key === "store_review" ? "review_cohort" : "all_opted_in");
+    if (!validCampaignAudience(t.key, segmentKey)) setSegmentKey(t.key === "lapsed_feedback" ? "lapsed" : t.key === "store_review" ? "review_cohort" : "all_opted_in");
     setTestedDraft("");
     setPreviewData(null);
   }
@@ -168,6 +189,26 @@ export function EmailConsoleClient(props: {
         </div>
       </div>
 
+      <section className="kl-card rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-xl">
+            <h2 className="font-semibold text-white">Automatic welcome · {welcome ? welcome.enabled ? "On" : "Off" : "Unavailable"}</h2>
+            <p className="mt-1 text-sm text-neutral-300">One setup email per new verified account on its first signed-in visit within 24 hours. Enabling this skips existing members.</p>
+            <details className="mt-2 text-sm text-neutral-400">
+              <summary className="cursor-pointer text-sun-soft">Read the welcome email</summary>
+              <p className="mt-2 whitespace-pre-wrap break-words">{props.welcomeExample}</p>
+            </details>
+          </div>
+          <button type="button" disabled={!!busy || !welcome || (!welcome.enabled && !welcome.configured)}
+            onClick={() => void toggleWelcome()} className="rounded-xl border border-sun/50 px-4 py-3 text-sm text-sun-soft disabled:opacity-50">
+            {busy === "welcome" ? "Saving…" : welcome?.enabled ? "Pause welcome email" : "Enable welcome email"}
+          </button>
+        </div>
+        {welcome && <p className="mt-4 border-t border-white/10 pt-3 text-sm text-neutral-300">
+          {!welcome.configured && "Sender unavailable · "}{welcome.sent} sent · {welcome.delivered} confirmed delivered · {welcome.attention} need review
+        </p>}
+      </section>
+
       {msg && <p role="status" className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-200">{msg}</p>}
       {err && <p role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-200">{err}</p>}
 
@@ -247,7 +288,7 @@ export function EmailConsoleClient(props: {
               />
             </div>
             <div>
-              <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">Button URL</label>
+              <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">{templateKey === "lapsed_feedback" ? "Google Forms responder link" : "Button URL"}</label>
               <input
                 value={ctaUrl} maxLength={300}
                 onChange={(e) => setCtaUrl(e.target.value)}
@@ -256,10 +297,11 @@ export function EmailConsoleClient(props: {
             </div>
           </div>
 
+          {!formReady && <p role="status" className="text-sm text-sun-soft">Add a Google Forms responder link and a button label to continue. Only opted-in lapsed members will be included.</p>}
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="button"
-              disabled={busy !== null}
+              disabled={busy !== null || !formReady}
               onClick={() => void runPreview()}
               className="cursor-pointer rounded-xl border border-white/20 px-4 py-2 text-xs font-medium text-neutral-200 hover:text-white disabled:opacity-50"
             >
@@ -267,7 +309,7 @@ export function EmailConsoleClient(props: {
             </button>
             <button
               type="button"
-              disabled={busy !== null}
+              disabled={busy !== null || !formReady}
               onClick={() => void sendSelfTest()}
               className="cursor-pointer rounded-xl border border-sun/45 bg-sun/15 px-4 py-2 text-xs font-medium text-sun-soft hover:bg-sun/25 disabled:opacity-50"
             >

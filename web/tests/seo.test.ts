@@ -155,3 +155,18 @@ test("each localized page links to itself, the other six languages and the Engli
     }
   }
 });
+
+test("public language descriptions agree with setup and distinguish Hinglish", () => {
+  const description = readFileSync(webPath("lib/site.ts"), "utf8");
+  for (const name of ["English", "Hindi", "Spanish", "French", "German", "Japanese", "Dutch", "Hinglish"]) {
+    assert.ok(description.includes(name), name);
+  }
+  const layout = readFileSync(webPath("app/layout.tsx"), "utf8");
+  for (const code of ["en-IN", "hi-IN", "hi-Latn", "es-ES", "fr-FR", "de-DE", "ja-JP", "nl-NL"]) {
+    assert.ok(layout.includes('"' + code + '"'), code);
+  }
+  for (const file of ["app/features/page.tsx", "app/ai-voice-assistant/page.tsx",
+    ...["hi", "de", "es", "fr", "ja", "nl"].map(l => "lib/i18n/" + l + ".ts")]) {
+    assert.doesNotMatch(readFileSync(webPath(file), "utf8"), /9\s*(languages|भाष|Sprachen|idiomas|langues|言語|talen)/i);
+  }
+});

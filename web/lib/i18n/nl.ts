@@ -65,11 +65,11 @@ export const NL_CONTENT: LocalizedPageContent = {
   voiceTitleAccent: "Zeg het.",
   voiceTitleEnd: " Laat los.",
   voiceIntro:
-    "Elke toets of muisknop kan je spraaktoets zijn. Opdrachten zoals “volume 40”, “open Spotify” of “timer voor 10 minuten” werken offline op je pc. Vragen gaan naar KALKI Cloud met natuurlijke stemmen in het Nederlands, Engels en 7 andere talen.",
+    "Offline opdrachten en stemmen verschillen per taal. Voor antwoorden uit de cloud is internet nodig.",
   voiceBullets: [
     "“Speel het op Spotify, YouTube of Apple Music” opent meteen die speler",
     "Offline opdrachten voor volume, helderheid, media, apps, timers en energie",
-    "Natuurlijke neurale stemmen voor 9 talen zonder API-sleutels",
+    "Engels, Hindi, Spaans, Frans, Duits, Japans en Nederlands, plus Hinglish",
   ],
   voiceLinkGlobal: "Wereldwijde stemmen & talen",
   voiceLinkHindi: "Hindi & Hinglish-opdrachten",

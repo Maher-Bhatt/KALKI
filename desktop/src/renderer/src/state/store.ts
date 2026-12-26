@@ -78,7 +78,7 @@ export interface Status {
   todayEvents?: Array<{ summary: string; when: string; id: string }>
   focus?: FocusStatus | null
   conversationSeq?: number
-  recentExchange?: { seq?: number; threadId?: string | null; user?: string; reply?: string; ts?: number } | null
+  recentExchange?: { seq?: number; threadId?: string | null; user?: string; reply?: string; ts?: number; source?: string } | null
   quietActive?: boolean
 }
 
@@ -542,12 +542,15 @@ export function startStore(): void {
       const seqNum = typeof ex?.seq === 'number' ? ex.seq : -1
       const userLine = String(ex?.user || '').trim()
       const botLine = String(ex?.reply || '').trim()
+      const isLiveExchange = ex?.source === 'live'
       if ((seqNum < 0 || seqNum !== lastExchangeSeq) && (userLine || botLine) && !state.streamingId) {
         if (seqNum >= 0) lastExchangeSeq = seqNum
         const curMsgs = useStore.getState().messages
+        const switchingLiveThread = Boolean(isLiveExchange && ex?.threadId && state.threadId !== ex.threadId)
         const lastBot = curMsgs[curMsgs.length - 1]
         const lastUser = curMsgs[curMsgs.length - 2]
         const alreadyTrailing =
+          !switchingLiveThread &&
           Boolean(userLine && botLine && lastUser?.role === 'user' && lastBot?.role === 'assistant'
             && lastUser.content.trim() === userLine && lastBot.content.trim() === botLine)
         if (!alreadyTrailing) {
@@ -557,14 +560,23 @@ export function startStore(): void {
           if (botLine) appended.push({ id: uid('m_'), role: 'assistant', content: botLine, ts: nowTs, done: true })
           if (appended.length > 0) {
             useStore.setState((s) => ({
-              messages: dedupeMessages([...s.messages, ...appended]),
-              ...(ex?.threadId && s.messages.length === 0 ? { threadId: ex.threadId } : {}),
+              messages: switchingLiveThread ? appended : dedupeMessages([...s.messages, ...appended]),
+              ...(ex?.threadId && (s.messages.length === 0 || switchingLiveThread) ? { threadId: ex.threadId } : {}),
             }))
+            if (switchingLiveThread && ex?.threadId && windowKind === 'main') {
+              kalki().activeThread?.set(ex.threadId)
+            }
           }
         }
-        // Backend _share_exchange already wrote this exchange to SQLite: only refresh sidebar & sync once from main.
+        // Backend _share_exchange already wrote this exchange to SQLite: refresh sidebar & sync from main.
         if (windowKind === 'main') {
-          void useStore.getState().refreshThreads()
+          void useStore.getState().refreshThreads().then(() => {
+            if (!switchingLiveThread || !ex?.threadId) return
+            const hit = useStore.getState().recentThreads.find((t) => t.id === ex.threadId)
+            if (hit && Array.isArray(hit.messages) && hit.messages.length > useStore.getState().messages.length && !useStore.getState().streamingId) {
+              useStore.setState({ threadId: hit.id, messages: dedupeMessages(hit.messages) })
+            }
+          })
           void kalki().sync.now()
         }
       }

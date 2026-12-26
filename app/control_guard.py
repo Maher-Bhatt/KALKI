@@ -91,6 +91,7 @@ def requires_pause(
     auto_run: bool = False,
     approved_by_user: bool = False,
     confirmed: bool = False,
+    foreground_title: str = "",
 ) -> Tuple[bool, str]:
     """Decide whether an automated step must pause for explicit user approval.
 
@@ -106,7 +107,16 @@ def requires_pause(
         return True, "Paused · Typing text requires your confirmation."
     if kind == "press":
         combo = str(text or "").strip()
-        if not _SAFE_NAV_KEYS_RE.match(combo):
+        # Only an explicit request in the active player qualifies. A tool label
+        # alone must never turn a letter into an unrestricted navigation key.
+        fullscreen = (
+            auto_run and combo.lower() in ("f", "f11")
+            and re.search(r"\bfull[\s-]?screen\b|फुल स्क्रीन", goal, re.I)
+            and not detect_risky_intent(goal, instruction, target_label)
+            and not is_sensitive_type_target(foreground_title, target_label)
+            and re.search(r"\b(?:YouTube|VLC media player)\b", foreground_title, re.I)
+        )
+        if not fullscreen and not _SAFE_NAV_KEYS_RE.fullmatch(combo):
             return True, f"Paused · Pressing '{combo or 'key'}' requires your confirmation."
 
     if auto_run:
@@ -224,6 +234,15 @@ def patches_match(
 class WinOps:
     """Thin OS adapter so ControlGuard runs cleanly on Windows and in mocked unit tests."""
 
+    _u32 = None
+
+    @classmethod
+    def _user32(cls):
+        if cls._u32 is None and os.name == "nt":
+            import ctypes
+            cls._u32 = ctypes.windll.user32
+        return cls._u32
+
     def is_supported(self) -> bool:
         return os.name == "nt"
 
@@ -231,18 +250,24 @@ class WinOps:
         if os.name != "nt":
             return (0, 0)
         try:
-            import ctypes
-            u32 = ctypes.windll.user32
+            u32 = self._user32()
             return (int(u32.GetSystemMetrics(0)), int(u32.GetSystemMetrics(1)))
         except Exception:
             return (0, 0)
+
+    def focused_text_field(self) -> Optional[bool]:
+        try:
+            from uia_map import uia_worker
+            return uia_worker.focused_text_field()
+        except Exception:
+            return None
 
     def foreground_window(self) -> Optional[Tuple[int, str]]:
         if os.name != "nt":
             return None
         try:
             import ctypes
-            u32 = ctypes.windll.user32
+            u32 = self._user32()
             hwnd = int(u32.GetForegroundWindow() or 0)
             if not hwnd:
                 return None
@@ -263,7 +288,7 @@ class WinOps:
             import ctypes
             from ctypes import wintypes
             pt = wintypes.POINT()
-            if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
+            if self._user32().GetCursorPos(ctypes.byref(pt)):
                 return (int(pt.x), int(pt.y))
         except Exception:
             pass
@@ -273,22 +298,19 @@ class WinOps:
         if os.name != "nt":
             return False
         try:
-            import ctypes
-            return (ctypes.windll.user32.GetAsyncKeyState(int(vk)) & 0x8000) != 0
+            return (self._user32().GetAsyncKeyState(int(vk)) & 0x8000) != 0
         except Exception:
             return False
 
     def move_cursor(self, x: int, y: int) -> None:
         if os.name != "nt":
             return
-        import ctypes
-        ctypes.windll.user32.SetCursorPos(int(x), int(y))
+        self._user32().SetCursorPos(int(x), int(y))
 
     def left_click(self) -> None:
         if os.name != "nt":
             return
-        import ctypes
-        u32 = ctypes.windll.user32
+        u32 = self._user32()
         u32.mouse_event(0x0002, 0, 0, 0, 0)
         u32.mouse_event(0x0004, 0, 0, 0, 0)
 
@@ -296,9 +318,16 @@ class WinOps:
         if os.name != "nt":
             return None
         try:
+            import screen_stream
+            patch = screen_stream.grab_patch_bytes(cx, cy, radius, PATCH_SAMPLE_SIZE)
+            if patch is not None:
+                return patch
+        except Exception:
+            pass
+        try:
             from PIL import Image, ImageGrab
             bbox = (int(cx - radius), int(cy - radius), int(cx + radius), int(cy + radius))
-            img = ImageGrab.grab(bbox=bbox, all_screens=True)
+            img = ImageGrab.grab(bbox=bbox, all_screens=False)
             if img is None:
                 return None
             sample = img.convert("L").resize((PATCH_SAMPLE_SIZE, PATCH_SAMPLE_SIZE), Image.Resampling.BILINEAR)
@@ -589,8 +618,16 @@ class ControlGuard:
         located_hwnd: Optional[int] = None,
     ) -> GuardOutcome:
         """Validate non-click keyboard/type actions before execution."""
+        title = ""
+        if action_kind == "press" and text.lower() in ("f", "f11") and auto_run:
+            fg = self.ops.foreground_window()
+            if fg:
+                title = fg[1]
+                if located_hwnd is None:
+                    located_hwnd = fg[0]
         paused, reason = requires_pause(
             action_kind,
+            foreground_title=title,
             text=text,
             target_label=target_label,
             instruction=instruction,
@@ -601,9 +638,16 @@ class ControlGuard:
         )
         if paused:
             return GuardOutcome(ok=False, paused=True, reason=reason, code="risky_action", needs_approval=True)
+        if title and text.lower() == "f" and not approved_by_user:
+            # Search fields can be focused while the window title still says YouTube.
+            if self.ops.focused_text_field() is not False:
+                return GuardOutcome(
+                    ok=False, paused=True, code="text_focus",
+                    reason="Use the player's Full screen button. Keyboard focus may be in a text field.",
+                )
         if located_hwnd is not None:
             fg = self.ops.foreground_window()
-            if not fg or fg[0] != located_hwnd:
+            if not fg or fg[0] != located_hwnd or (title and fg[1] != title):
                 return GuardOutcome(
                     ok=False,
                     paused=True,

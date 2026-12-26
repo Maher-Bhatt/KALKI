@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  effectivePalette,
+  DEFAULT_APPEARANCE, setupAppearance, effectivePalette,
   isPalette,
   isThemeMode,
   normalizeThemeId,
@@ -190,4 +190,15 @@ test('the four bundled landscapes have distinct live scenes and work without mar
     assert.ok(validateThemeManifest(theme))
   }
   assert.equal(bundledLook('untrusted-look'),undefined)
+})
+
+test('setup defaults to free Glacier Glass and switching does not leave a hidden override', () => {
+  assert.deepEqual(setupAppearance('glacier-glass'), DEFAULT_APPEARANCE)
+  assert.equal(effectivePalette(DEFAULT_APPEARANCE.palette, 'free'), 'glacier-glass')
+  const last = bundledLook(setupAppearance('last-light').customThemeId)
+  assert.equal(last?.name, 'Last Light')
+  assert.equal(last?.tier, 'free')
+  for (const id of ['dark', 'light', 'system'] as const) {
+    assert.deepEqual(setupAppearance(id), { theme: id, palette: '', customThemeId: '', scene: '', accent: '' })
+  }
 })

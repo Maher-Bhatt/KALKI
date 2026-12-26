@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 /**
  * Onboarding Phase 2 (personality, talk button, notch) & Phase 3 (live voice try-out).
  */
@@ -96,7 +97,7 @@ export function OnboardingSetupSteps(p: {
                         <Icon size={20} />
                       </span>
                       <span className="text-[15px] font-semibold text-text">{item.label}</span>
-                      <span className="mt-1.5 text-[12.5px] leading-relaxed text-mut">{item.desc}</span>
+                      <span className="mt-1.5 text-[12.5px] leading-relaxed text-mut">{uiText(item.desc)}</span>
                     </button>
                   )
                 })}
@@ -119,12 +120,12 @@ export function OnboardingSetupSteps(p: {
               </label>
               <div className="mt-8 flex items-center justify-between">
                 <div className="flex items-center gap-4 text-[12.5px] text-mut">
-                  <button type="button" onClick={() => setStage('look')} className="hover:text-text">Back</button>
+                  <button type="button" onClick={() => setStage('look')} className="hover:text-text">{copy.back}</button>
                   <span>You can change these later in Settings.</span>
                 </div>
                 <button type="button" onClick={() => { play('pop'); setStage('talk') }}
                   className="rounded-lg bg-fil px-4 py-2 text-[13px] font-medium text-on-fil hover:opacity-90">
-                  Continue
+                  {copy.cont}
                 </button>
               </div>
             </>
@@ -263,8 +264,8 @@ export function OnboardingSetupSteps(p: {
                       }`}>
                         {selected && <Check size={10} />}
                       </span>
-                      <span className="text-[14px] font-medium text-text">{m.label}</span>
-                      <span className="mt-1 text-[11.5px] text-mut">{m.hint}</span>
+                      <span className="text-[14px] font-medium text-text">{uiText(m.label)}</span>
+                      <span className="mt-1 text-[11.5px] text-mut">{uiText(m.hint)}</span>
                     </button>
                   )
                 })}
@@ -295,7 +296,7 @@ export function OnboardingSetupSteps(p: {
                           active ? 'border-fil/65 bg-fil/10 text-text' : 'border-subtle bg-raised/40 text-t2 hover:border-lst hover:text-text'
                         }`}>
                         <Icon size={16} className="text-fil" />
-                        <span className="leading-snug">{item.title}</span>
+                        <span className="leading-snug">{uiText(item.title)}</span>
                       </button>
                     )
                   })}
@@ -354,7 +355,7 @@ export function OnboardingSetupSteps(p: {
           {voice.phase === 'error' && voice.error && <p className="mt-3 text-[12.5px] text-dng">{voice.error}</p>}
 
           <div className="mx-auto mt-6 max-w-[460px] rounded-xl border border-line bg-inset/80 px-4 py-3 text-left text-[12px] leading-5 text-mut">
-            <strong className="text-text">Defaults:</strong> KALKI Cloud handles chat &amp; voice out of the box within your plan&apos;s daily limit. Screen awareness only reads pixels when you explicitly ask, and all memories stay encrypted locally.
+            <strong className="text-text">KALKI Cloud</strong> · <span>Chat and voice share your plan’s daily limits. You choose when to share your screen.</span>
           </div>
 
           <div className="mt-10 flex items-center justify-between">

@@ -307,6 +307,10 @@ class _Win32UIAWorker:
         self._control_type_map: Dict[int, str] = {}
         self._container_ids: set[int] = set()
         self._cache_req: Any = None
+        self._cache_lock = threading.Lock()
+        self._cache_key: Optional[Tuple[int, Tuple[int, int, int, int]]] = None
+        self._cache_at: float = 0.0
+        self._cache_controls: List[UIAControl] = []
 
     def _sta_loop(self) -> None:
         while True:
@@ -398,14 +402,103 @@ class _Win32UIAWorker:
         except Exception:
             return False
 
-    def snapshot(self, display_bounds: Dict[str, Any], budget_ms: float = DEFAULT_WALK_BUDGET_MS) -> List[UIAControl]:
+    def focused_text_field(self) -> Optional[bool]:
+        """Check keyboard focus without reading a field name or value."""
+        def inspect() -> Optional[bool]:
+            if not self._ensure_com():
+                return None
+            el = self._uia.GetFocusedElement()
+            if not el:
+                return None
+            client = self._client_mod
+            role = int(el.CurrentControlType)
+            if bool(el.CurrentIsPassword) or role in (client.UIA_EditControlTypeId, client.UIA_ComboBoxControlTypeId):
+                return True
+            if role == client.UIA_DocumentControlTypeId:
+                return bool(el.GetCurrentPropertyValue(client.UIA_IsValuePatternAvailablePropertyId))
+            return False
+
+        return self._run_on_sta(inspect, timeout=0.4, default=None)
+
+    def snapshot(
+        self,
+        display_bounds: Dict[str, Any],
+        budget_ms: float = DEFAULT_WALK_BUDGET_MS,
+        *,
+        force_refresh: bool = False,
+        cache_ttl_sec: float = 0.9,
+    ) -> List[UIAControl]:
         if os.name != "nt":
             return []
-        return self._run_on_sta(
+        try:
+            import ctypes
+            fg_hwnd = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+        except Exception:
+            fg_hwnd = 0
+        bkey = (
+            int(display_bounds.get("x") or 0),
+            int(display_bounds.get("y") or 0),
+            int(display_bounds.get("width") or 0),
+            int(display_bounds.get("height") or 0),
+        )
+        if not force_refresh and fg_hwnd and cache_ttl_sec > 0:
+            with self._cache_lock:
+                if (
+                    self._cache_key == (fg_hwnd, bkey)
+                    and (time.monotonic() - self._cache_at) <= cache_ttl_sec
+                ):
+                    return list(self._cache_controls)
+        res = self._run_on_sta(
             lambda: self._snapshot_sta(display_bounds, budget_ms),
             timeout=max(0.8, (budget_ms / 1000.0) + 0.6),
             default=[],
         )
+        if fg_hwnd:
+            with self._cache_lock:
+                self._cache_key = (fg_hwnd, bkey)
+                self._cache_at = time.monotonic()
+                self._cache_controls = list(res)
+        return res
+
+    def get_foreground_summary(self, display_bounds: Dict[str, Any], *, max_controls: int = 24) -> Dict[str, Any]:
+        """Fast foreground window + top interactive UIA controls summary (<180ms) for Live Copilot."""
+        fg_hwnd = 0
+        fg_title = ""
+        exe_name = ""
+        if os.name == "nt":
+            try:
+                import ctypes
+                from ctypes import wintypes
+                u32 = ctypes.windll.user32
+                fg_hwnd = int(u32.GetForegroundWindow() or 0)
+                if fg_hwnd:
+                    ln = int(u32.GetWindowTextLengthW(fg_hwnd) or 0)
+                    if ln > 0:
+                        buf = ctypes.create_unicode_buffer(ln + 1)
+                        u32.GetWindowTextW(fg_hwnd, buf, ln + 1)
+                        fg_title = scrub_label(buf.value.strip(), max_len=120)
+                    pid_out = wintypes.DWORD()
+                    u32.GetWindowThreadProcessId(fg_hwnd, ctypes.byref(pid_out))
+                    if pid_out.value:
+                        try:
+                            import psutil
+                            exe_name = str(psutil.Process(int(pid_out.value)).name() or "")
+                        except Exception:
+                            exe_name = ""
+            except Exception:
+                pass
+        controls = self.snapshot(display_bounds, budget_ms=180.0)
+        compact = [
+            {"role": c.role, "label": c.name, "box": c.box}
+            for c in controls if c.enabled and c.name
+        ][:max_controls]
+        return {
+            "hwnd": fg_hwnd,
+            "app": exe_name,
+            "title": fg_title,
+            "controlCount": len(controls),
+            "controls": compact,
+        }
 
     def _snapshot_sta(self, display_bounds: Dict[str, Any], budget_ms: float = DEFAULT_WALK_BUDGET_MS) -> List[UIAControl]:
         if not self._ensure_com():

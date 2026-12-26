@@ -176,9 +176,9 @@ def smalltalk_command(t: str, tools: Iterable[str] = (), modes: Iterable[str] = 
             return spice(random.choice(pools.get(_mood, pools["buddy"])))
         if _mood == "savage":
             tails = [
-                f"Engine's running hot{title_suffix} — drop the hard work.",
-                f"Took you long enough{title_suffix}. What are we shipping or un-breaking right now?",
-                "Talk to me. Let's make this quick and sharp.",
+                f"What the hell are we fixing first{title_suffix}?",
+                f"Enough bullshit{title_suffix}. What are we shipping?",
+                "Give me the mess. I’ll sort the damn thing.",
             ]
         elif _mood == "calm":
             tails = [

@@ -65,11 +65,11 @@ export const ES_CONTENT: LocalizedPageContent = {
   voiceTitleAccent: "Dilo.",
   voiceTitleEnd: " Suelta.",
   voiceIntro:
-    "Cualquier tecla o botón del ratón puede ser tu botón para hablar. Órdenes como “sube el volumen a 40”, “abre Spotify” o “temporizador de 10 minutos” funcionan sin conexión. Las preguntas van a KALKI Cloud con voces neurales en español, inglés y 7 idiomas más.",
+    "Los comandos sin conexión y las voces varían según el idioma. Las respuestas en la nube requieren internet.",
   voiceBullets: [
     "“Ponlo en Spotify, YouTube o Apple Music” abre ese reproductor directamente",
     "Comandos sin conexión para volumen, brillo, multimedia, apps, temporizadores y energía",
-    "Voces regionales naturales en 9 idiomas sin necesidad de claves API",
+    "Inglés, hindi, español, francés, alemán, japonés y neerlandés, además de hinglish",
   ],
   voiceLinkGlobal: "Voz global e idiomas",
   voiceLinkHindi: "Comandos en hindi y hinglish",

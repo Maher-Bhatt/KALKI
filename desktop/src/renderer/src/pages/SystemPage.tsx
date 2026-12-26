@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 /**
  * Hardware Command Center & Security Center: live telemetry with SVG sparklines,
  * real Windows Master Volume + Display Brightness controls, top processes, real-time
@@ -526,7 +527,7 @@ export function SystemPage() {
                         : 'surface-pill text-t2 hover:text-text'
                     }`}
                   >
-                    <span>{item.label}</span>
+                    <span>{uiText(item.label)}</span>
                     {item.badge > 0 && (
                       <span className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
                         secTab === item.id ? 'bg-black/25 text-on-fil' : 'bg-warn/20 text-warn'

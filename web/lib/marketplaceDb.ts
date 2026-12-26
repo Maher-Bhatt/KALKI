@@ -212,7 +212,9 @@ export async function grantMarketplaceEntitlement(params: {
   });
 
   if (sql) {
-    const localId = `ord_${item.id}_${effectivePaidAtMs}`;
+    const localId = params.provider === "free" && params.orderId.startsWith("welcome250_")
+      ? params.orderId
+      : `ord_${item.id}_${effectivePaidAtMs}`;
     await sql`
       INSERT INTO marketplace_orders (id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at)
       VALUES (${localId}, ${params.userId}, ${item.id}, ${item.kind}, ${params.provider}, ${params.orderId}, ${params.paymentId}, ${params.amount}, ${params.currency}, 'paid', ${paidAtIso}::timestamptz, ${paidAtIso}::timestamptz)

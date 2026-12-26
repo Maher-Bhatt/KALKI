@@ -213,7 +213,9 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
         self.assertEqual(scrolled["action"], "scroll")
         self.assertEqual(scrolled["direction"], "down")
 
-    def test_type_step_runs_automatically_only_when_explicit_in_goal(self):
+    @mock.patch.object(screen_guide.control_guard.WinOps, "is_vk_down", return_value=False)
+    @mock.patch.object(screen_guide.control_guard.WinOps, "foreground_window", return_value=(101, "Discord"))
+    def test_type_step_runs_automatically_only_when_explicit_in_goal(self, _foreground, _keys):
         mgr = screen_guide.ScreenGuideManager()
         allow = screen_guide.control_guard.GuardOutcome(ok=True, code="allowed")
         # This test drives both auto clicks synchronously. A delayed worker from the

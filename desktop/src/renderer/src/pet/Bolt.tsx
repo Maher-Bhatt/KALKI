@@ -817,7 +817,9 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       // Idle CPU: a sleeping robot only breathes and a resting one only sways, so they redraw
       // less often; moves with real motion get the full rate. Every redraw repaints the window.
       const pose = live.current.pose
-      const fps = pose === 'sleep' ? 8 : CALM_POSES.has(pose) && now - poseStart > 700 ? 20 : 32
+      const resting = CALM_POSES.has(pose) && now - poseStart > 700
+      const light = document.documentElement.dataset.lowEnd === 'true'
+      const fps = pose === 'sleep' ? 8 : resting ? (light ? 12 : 20) : (light && pose !== 'drag' ? 24 : 32)
       const frameMs = 1000 / fps
       if (now - last < frameMs - 4) { next(frameMs - (now - last) - 4); return }
       next(frameMs - 6)
@@ -964,6 +966,10 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
                 </>
               )}
               {!style && wear.hoodie && <Hoodie H={wear.hoodie} robot={robot} led={ledColor} />}
+              {C.id === 'bolt' && wear.hoodie && <g strokeLinejoin="round">
+                <path d="M80 117 Q100 126 120 117 L117 123 Q100 132 83 123Z" fill="#316be6" stroke={INK} strokeWidth="2"/>
+                <path d="M101 122L91 138H99L96 149L110 132H102L107 122Z" fill="#76f6ff" stroke={INK} strokeWidth="2"/>
+              </g>}
               {has('guitar') && (
                 <g transform="translate(100 140) rotate(-28)">
                   <path d="M-8 -8 L44 -8" stroke={INK} strokeWidth={6} strokeLinecap="round" />
@@ -987,6 +993,10 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
             {style ? <Portrait look={style} goggles={wear.goggles}/> : robot ? (
               <>
             <Ears C={C} />
+            {C.id === 'bolt' && <g stroke={INK} strokeWidth={SW} strokeLinejoin="round">
+              <path d="M60 79 Q52 77 52 50 L75 64 M140 79 Q148 77 148 50 L125 64" fill="#304f8c"/>
+              <path d="M55 57 L60 64 M145 57 L140 64" stroke="#62f3ff" strokeWidth={3} strokeLinecap="round"/>
+            </g>}
             <g ref={n.ant}>
               <path d="M100 54 Q99 46 100 38" stroke={INK} strokeWidth={3.2} fill="none" strokeLinecap="round" />
               <circle cx={100} cy={35} r={6} fill={look.led === 'hot' ? '#ff5a4e' : C.inner} stroke={INK} strokeWidth={SW} />
@@ -994,9 +1004,19 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
             </g>
             <circle cx={57} cy={84} r={9} fill={C.inner} stroke={INK} strokeWidth={SW} />
             <circle cx={143} cy={84} r={9} fill={C.inner} stroke={INK} strokeWidth={SW} />
+            {C.id === 'bolt' && <g fill="#224478" stroke={INK} strokeWidth={3}>
+              <rect x={47} y={71} width={16} height={27} rx={7}/>
+              <rect x={137} y={71} width={16} height={27} rx={7}/>
+              <path d="M53 79V89 M147 79V89" stroke="#68f7ff" strokeLinecap="round"/>
+            </g>}
             <rect x={60} y={53} width={80} height={62} rx={24} fill={C.fur} stroke={INK} strokeWidth={SW} />
             <path d="M120 56 Q138 60 138 84 Q138 108 118 113 Q132 96 128 72 Q126 62 120 56 Z" fill={C.shade} />
             <rect x={68} y={62} width={64} height={44} rx={15} fill={`url(#${gradientId}-bolt-screen)`} stroke={INK} strokeWidth={2.8} />
+            {C.id === 'bolt' && <g>
+              <path d="M72 81Q72 66 83 66H118L111 73Q92 69 72 81" fill="#608ad4" opacity=".32"/>
+              <path d="M74 93l2-3m2 3 2-3m40 3 2-3m2 3 2-3" stroke="#ff9b64" strokeWidth="2" strokeLinecap="round"/>
+              <path d="M90 110H110" stroke="#4773de" strokeWidth={2.5} strokeLinecap="round"/>
+            </g>}
             <path d="M74 70 Q76 66 82 66" stroke="#fff" strokeOpacity={0.35} strokeWidth={2.6} fill="none" strokeLinecap="round" />
             <path d="M68 60 Q70 56 76 56" stroke="#fff" strokeWidth={2.4} fill="none" strokeLinecap="round" />
               </>

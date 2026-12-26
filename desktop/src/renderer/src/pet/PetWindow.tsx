@@ -1,3 +1,4 @@
+import { useUiLanguage } from '@/lib/uiText'
 /**
  * The pet on the desktop. It lives in its own transparent, always-on-top window that is
  * click-through everywhere except the companion itself.
@@ -60,6 +61,7 @@ function mediaMoodOf(status: unknown, source: unknown): 'music' | 'movie' | null
 }
 
 export function PetWindow() {
+  useUiLanguage()
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const pet = useActivePet(prefs)
   const [pose, setPose] = useState<Pose>('enter')
@@ -76,6 +78,19 @@ export function PetWindow() {
   const asleep = useRef(false)
   const dragging = useRef(false)
   const nativeCarry = useRef(false)
+  // A completed drag must also retire moves still sleeping between animation frames.
+  const movementId = useRef(0)
+  const carryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const armCarryTimeout = useCallback(() => {
+    if (carryTimer.current) clearTimeout(carryTimer.current)
+    carryTimer.current = setTimeout(() => {
+      carryTimer.current = null
+      dragging.current = false
+      lockOverlayHit(false)
+      setTilt(0)
+      setPose('idle')
+    }, 2500)
+  }, [])
   const releaseGesture = useRef<(() => void) | null>(null)
   const hidingRef = useRef(false)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -104,6 +119,7 @@ export function PetWindow() {
 
   useEffect(() => () => {
     releaseGesture.current?.()
+    if (carryTimer.current) clearTimeout(carryTimer.current)
     if (hideTimer.current) clearTimeout(hideTimer.current)
     if (tapTimer.current) clearTimeout(tapTimer.current)
     if (tipTimer.current) clearTimeout(tipTimer.current)
@@ -166,8 +182,10 @@ export function PetWindow() {
 
   /** Smoothly sprint the companion to a target window or screen coordinate. */
   const dashToTarget = useCallback(async (rect: Rect) => {
+    const movement = movementId.current
     const where = await kalki().pet.position()
-    if (!where || dragging.current) return
+    if (movement !== movementId.current || dragging.current) return
+    if (!where) return
     const { area } = where
     const desiredX = rect.x + rect.width + 12 < area.x + area.width - PET_W + 40
       ? rect.x + rect.width - 54
@@ -191,7 +209,7 @@ export function PetWindow() {
     const t0 = performance.now()
     await new Promise<void>((resolve) => {
       const step = (now: number) => {
-        if (dragging.current) return resolve()
+        if (movement !== movementId.current || dragging.current) return resolve()
         const raw = Math.min(1, (now - t0) / dur)
         const eased = 1 - Math.pow(1 - raw, 2.4)
         kalki().pet.moveTo(startX + (desiredX - startX) * eased, startY + (desiredY - startY) * eased)
@@ -200,12 +218,13 @@ export function PetWindow() {
       }
       requestAnimationFrame(step)
     })
-    if (!dragging.current) {
+    if (movement === movementId.current && !dragging.current) {
       setPose('point')
       await sleep(2100)
     }
+    if (movement !== movementId.current) return
     busy.current = false
-    if (!dragging.current) {
+    if (movement === movementId.current && !dragging.current) {
       setPose('idle')
       kalki().pet.savePosition()
     }
@@ -283,12 +302,19 @@ export function PetWindow() {
     }) ?? (() => {})
     const offCarry = k.pet.onCarry(({ carrying, vx }) => {
       if (carrying) {
+        if (!dragging.current) {
+          movementId.current++
+          busy.current = false
+        }
+        armCarryTimeout()
         dragging.current = true
         asleep.current = false
         lean = lean * 0.75 + Math.max(-40, Math.min(40, -vx * 3)) * 0.25
         setTilt(lean)
         setPose('drag')
       } else {
+        if (carryTimer.current) clearTimeout(carryTimer.current)
+        carryTimer.current = null
         dragging.current = false
         lean = 0
         setTilt(0)
@@ -298,7 +324,7 @@ export function PetWindow() {
     })
     const settle = setTimeout(() => setPose(current => current === 'enter' ? 'idle' : current), 900)
     return () => { offPrefs(); offVoice(); offHits(); offGuide(); offUndock(); offCue(); offEvents(); offCarry(); offTour(); clearTimeout(settle) }
-  }, [act, dashToTarget, onboarding, prefs?.screenGuidePointer])
+  }, [act, armCarryTimeout, dashToTarget, onboarding, prefs?.screenGuidePointer])
 
   // ── Voice reactions (pure animation, zero speech cloud bubble!) ────────────
   useEffect(() => {
@@ -332,6 +358,7 @@ export function PetWindow() {
 
   /** Walk somewhere close, or portal there if it's far. */
   const travelTo = useCallback(async (destX: number, destY: number) => {
+    const movement = movementId.current
     const sx = window.screenX
     const sy = window.screenY
     const dist = Math.hypot(destX - sx, destY - sy)
@@ -341,7 +368,7 @@ export function PetWindow() {
       setPose('teleport-out')
       play('whooshOut')
       await sleep(380)
-      if (!dragging.current) {
+      if (movement === movementId.current && !dragging.current) {
         kalki().pet.moveTo(destX, destY)
         setFacing(destX > sx ? 1 : -1)
         setPose('teleport-in')
@@ -356,7 +383,7 @@ export function PetWindow() {
       let stepAt = t0
       await new Promise<void>((resolve) => {
         const frame = (now: number) => {
-          if (dragging.current) return resolve()
+          if (movement !== movementId.current || dragging.current) return resolve()
           const k = Math.min(1, (now - t0) / dur)
           kalki().pet.moveTo(Math.round(sx + (destX - sx) * k), Math.round(sy + (destY - sy) * k))
           if (now - stepAt > 500) { stepAt = now; play('step') }
@@ -366,8 +393,9 @@ export function PetWindow() {
         requestAnimationFrame(frame)
       })
     }
+    if (movement !== movementId.current) return
     busy.current = false
-    if (!dragging.current) kalki().pet.savePosition()
+    if (movement === movementId.current && !dragging.current) kalki().pet.savePosition()
   }, [])
 
   /** You've been away: yawn, wander to the nearest bottom corner and power down there. */
@@ -431,7 +459,9 @@ export function PetWindow() {
 
   // ── Spontaneous Habits: Teleport, Chair, Window Perch, Walk ───────────────
   const walk = useCallback(async () => {
+    const movement = movementId.current
     const where = await kalki().pet.position()
+    if (movement !== movementId.current || dragging.current) return
     if (!where) return
     const { area } = where
     const dir: 1 | -1 = Math.random() < 0.5 ? -1 : 1
@@ -449,7 +479,7 @@ export function PetWindow() {
     let stepAt = 0
     await new Promise<void>((resolve) => {
       const frame = (now: number) => {
-        if (dragging.current) return resolve()
+        if (movement !== movementId.current || dragging.current) return resolve()
         const dt = (now - last) / 1000
         last = now
         x += Math.sign(target - x) * speed * dt
@@ -462,13 +492,16 @@ export function PetWindow() {
       }
       requestAnimationFrame(frame)
     })
+    if (movement !== movementId.current) return
     busy.current = false
-    if (!dragging.current) { setPose('idle'); kalki().pet.savePosition() }
+    if (movement === movementId.current && !dragging.current) { setPose('idle'); kalki().pet.savePosition() }
   }, [])
 
   const teleportOpposite = useCallback(async () => {
+    const movement = movementId.current
     const where = await kalki().pet.position()
-    if (!where || dragging.current) return
+    if (movement !== movementId.current || dragging.current) return
+    if (!where) return
     const { area } = where
     const mid = area.x + area.width / 2
     const goLeft = window.screenX + PET_W / 2 > mid
@@ -478,19 +511,22 @@ export function PetWindow() {
     setPose('teleport-out')
     play('whooshOut')
     await sleep(380)
-    if (dragging.current) { busy.current = false; return }
+    if (movement !== movementId.current || dragging.current) return
     kalki().pet.moveTo(destX, destY)
     setFacing(goLeft ? 1 : -1)
     setPose('teleport-in')
     play('whooshIn')
     await sleep(520)
+    if (movement !== movementId.current) return
     busy.current = false
-    if (!dragging.current) { setPose('idle'); kalki().pet.savePosition() }
+    if (movement === movementId.current && !dragging.current) { setPose('idle'); kalki().pet.savePosition() }
   }, [])
 
   const perchOnActiveWindow = useCallback(async (ms: number) => {
+    const movement = movementId.current
     const fg = await kalki().pet.foregroundRect?.()
-    if (!fg || !fg.ok || fg.width < 360 || fg.height < 220 || dragging.current) {
+    if (movement !== movementId.current || dragging.current) return
+    if (!fg || !fg.ok || fg.width < 360 || fg.height < 220) {
       await act('sit-chair', 5500)
       return
     }
@@ -509,21 +545,21 @@ export function PetWindow() {
     busy.current = true
     setPose('teleport-out')
     await sleep(340)
-    if (dragging.current) { busy.current = false; return }
+    if (movement !== movementId.current || dragging.current) return
     kalki().pet.moveTo(perchX, perchY)
     setFacing(perchX > area.x + area.width / 2 ? -1 : 1)
     setPose('perch')
     play('whooshIn')
     await sleep(ms)
-    if (dragging.current) { busy.current = false; return }
+    if (movement !== movementId.current || dragging.current) return
     // Drop back neatly if still perching
     setPose('teleport-out')
     await sleep(300)
-    if (!dragging.current) {
+    if (movement === movementId.current && !dragging.current) {
       kalki().pet.moveTo(oldX, oldY)
       setPose('teleport-in')
       await sleep(420)
-      setPose('idle')
+      if (movement === movementId.current && !dragging.current) setPose('idle')
     }
     busy.current = false
   }, [act])
@@ -573,8 +609,14 @@ export function PetWindow() {
   // ── Click, poke, drag ─────────────────────────────────────────────────────
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button === 2) { kalki().pet.menu(); return }
-    if (e.button !== 0 || !e.isPrimary || dragging.current) return
+    if (e.button !== 0 || !e.isPrimary) return
+    // A fresh primary down supersedes a missed pointerup or stale native carry.
     releaseGesture.current?.()
+    if (carryTimer.current) clearTimeout(carryTimer.current)
+    carryTimer.current = null
+    dragging.current = false
+    const gesture = ++movementId.current
+    busy.current = false
     const pointer = e.pointerId
     const el = e.currentTarget
     try { el.setPointerCapture(e.pointerId) } catch { /* capture is optional */ }
@@ -591,9 +633,9 @@ export function PetWindow() {
       releaseGesture.current = null
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', cancelDrag)
+      window.removeEventListener('pointercancel', cancelPointer)
       window.removeEventListener('blur', cancelDrag)
-      el.removeEventListener('lostpointercapture', cancelDrag)
+      el.removeEventListener('lostpointercapture', cancelPointer)
       try {
         if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
       } catch { /* ignore */ }
@@ -601,7 +643,7 @@ export function PetWindow() {
 
     const move = (ev: PointerEvent) => {
       if (finished || ev.pointerId !== pointer) return
-      if (!(ev.buttons & 1)) { cancelDrag(); return }
+      if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) { cancelDrag(); return }
       if (!moved && Math.hypot(ev.screenX - start.x, ev.screenY - start.y) < DRAG_PX) return
       if (!moved) {
         moved = true
@@ -616,6 +658,7 @@ export function PetWindow() {
         if (nativeCarry.current && e.pointerType === 'mouse' && kalki().pet.startDrag) {
           finished = true
           cleanup()
+          armCarryTimeout()
           kalki().pet.startDrag?.(offX, offY)
           return
         }
@@ -631,6 +674,9 @@ export function PetWindow() {
       kalki().pet.moveTo(Math.round(ev.screenX - offX), Math.round(ev.screenY - offY))
     }
 
+    const cancelPointer = (ev: PointerEvent) => {
+      if (ev.pointerId === pointer) cancelDrag()
+    }
     const cancelDrag = () => {
       if (finished) return
       finished = true
@@ -658,7 +704,8 @@ export function PetWindow() {
       dragging.current = false
       lockOverlayHit(false)
       setTilt(0)
-      const where = await kalki().pet.position()
+      const where = await kalki().pet.position().catch(() => null)
+      if (gesture !== movementId.current) return
       if (where && overDock({ x: ev.screenX, y: ev.screenY }, where.dock, where.right)) {
         play('whooshIn')
         kalki().pet.dock()
@@ -675,9 +722,9 @@ export function PetWindow() {
     lockOverlayHit(true)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', cancelDrag)
+    window.addEventListener('pointercancel', cancelPointer)
     window.addEventListener('blur', cancelDrag)
-    el.addEventListener('lostpointercapture', cancelDrag)
+    el.addEventListener('lostpointercapture', cancelPointer)
   }
 
   useEffect(() => {

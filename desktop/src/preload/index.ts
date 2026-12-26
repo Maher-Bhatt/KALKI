@@ -195,6 +195,7 @@ const kalki = {
     onChanged: (fn: Listener<unknown[]>) => subscribe('kalki:themes:changed', fn),
   },
   marketplace: {
+    welcomeGift: (id: string, action: string) => ipcRenderer.invoke('kalki:marketplace:welcomeGift', id, action),
     catalog: () => ipcRenderer.invoke('kalki:marketplace:catalog'),
     owned: () => ipcRenderer.invoke('kalki:marketplace:owned'),
     sync: () => ipcRenderer.invoke('kalki:marketplace:sync'),

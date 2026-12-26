@@ -71,6 +71,10 @@ except (OSError, ValueError, AttributeError):
     pass
 
 import config
+from version import VERSION as RELEASE_VERSION
+
+# An upgraded profile may still contain an old CURRENT_VERSION literal.
+config.CURRENT_VERSION = RELEASE_VERSION
 _port_override = os.environ.get("KALKI_PORT", "").strip()
 _launch_nonce = os.environ.pop("KALKI_LAUNCH_NONCE", "")
 _launch_port = 0
@@ -82,7 +86,6 @@ for _k, _v in api_vault.list_secrets().items():
         setattr(config, _k, _v)
 
 _CONFIG_DEFAULTS = {
-    "CURRENT_VERSION": getattr(config, "CURRENT_VERSION", "v1.3.0"),
     "TTS_PROVIDER": "edge",
     "TTS_GROQ_TIMEOUT_SEC": 3,
     "TTS_VOICE": "en-US-AndrewNeural",
@@ -503,10 +506,18 @@ _public_activity = activity.public
 def _queue_confirmation(description, action, source="chat", always=False, ttl=None):
     """Hold an action until the user approves it. `always` is for AI-requested actions,
     which the "ask before risky actions" setting can't switch off."""
+    # All entry points, including local PC commands, share this last approval gate.
+    if action is power.shutdown or action is power.restart:
+        always = True
+        delay = power.SHUTDOWN_DELAY_S if action is power.shutdown else power.RESTART_DELAY_S
+        description = f"{description} in {delay} seconds after approval (save your work first)"
     ttl = ttl or approvals.DEFAULT_TTL
     if not always and not getattr(config, "REQUIRE_DANGEROUS_CONFIRMATION", True):
         return action()
-    approvals.queue(description, action, source=source, ttl=ttl)
+    if action is power.shutdown or action is power.restart:
+        approvals.queue(description, action, source=source, ttl=ttl, replace_same=True)
+    else:
+        approvals.queue(description, action, source=source, ttl=ttl)
     cnt = approvals.count()
     events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
     events.notify_status()
@@ -923,41 +934,7 @@ FIRST_GREET_DONE = False
 
 def build_greeting():
     """Create a concise local-time greeting without making a remote AI call."""
-    now = datetime.now()
-    hour = now.hour
-    title = str(getattr(config, "OWNER_TITLE", "") or "").strip()
-    owner = str(getattr(config, "OWNER_NAME", "") or "").strip()
-    if owner == "YourName":
-        owner = ""
-    who = title or owner
-    call = f", {who}" if who else ""
-    clock = now.strftime("%I:%M %p").lstrip("0")
-    if hour < 5:
-        period = "late night"
-        lead = f"Still up at {clock}{call}?"
-    elif hour < 12:
-        period = "morning"
-        lead = f"Good morning{call}."
-    elif hour < 17:
-        period = "afternoon"
-        lead = f"Good afternoon{call}."
-    elif hour < 21:
-        period = "evening"
-        lead = f"Good evening{call}."
-    else:
-        period = "night"
-        lead = f"Good night{call}."
-    owner_line = (
-        f"{lead} {owner}, it is {clock}. I am here and standing by."
-        if (title and owner and owner.lower() != title.lower())
-        else f"{lead} It is {clock}. I am here and standing by."
-    )
-    options = [
-        f"{lead} It is {clock}. KALKI is online and ready to help.",
-        owner_line,
-        f"{lead} A calm {period}. KALKI is ready whenever you are.",
-    ]
-    return options[hour % len(options)]
+    return persona.startup_greeting(config, reason="boot")["text"]
 
 
 def build_security_brief():

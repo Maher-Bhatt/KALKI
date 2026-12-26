@@ -8,6 +8,45 @@
 
 ---
 
+## Current stabilization pass
+
+### 2.5.0 setup and language improvements
+
+1. P0 • Preserve saved choices, default fresh profiles to Glacier Glass and offer Last Light alongside all existing modes.
+2. P1 • Owner-requested exception to the freeze for this pass only. Offer the first 50 new signed-in accounts reaching appearance setup after activation one permanent Marketplace gift containing Cyberpunk Gold Edition and Kuro Cyber Shiba together. Refresh the existing sign-in screen and Bolt artwork. Keep both built-in looks free for everyone. No automatic purchases or changes to Founders Meet or Ultra.
+3. P1 • Align search descriptions, visible copy and language metadata with the seven interface languages plus Hinglish.
+4. P0 • Verify isolation, claims, localization, production builds and packaging inputs before building an installer. Keep public release and campaign activation separate.
+
+
+**Local implementation complete.** 1,315 Python, 142 desktop and 142 web tests passed. One opt-in Windows check was skipped. The compiled setup and temporary database checks passed. Follow the [campaign launch and release checks](STABILIZATION_AUDIT.md#first-50-rollout) before activating the offer or distributing a new installer.
+
+### 26 December 2026 · Existing setup, language, plan and email workflows
+
+- [x] Scope personal desktop preferences to the signed-in account. Queue engine writes, reject stale saves and test a second login while the previous save is pending.
+- [x] Add the current email and account switch to setup. Show an active trial’s end date and a separate benefits view. Verify the five simulated account states, language changes and small-screen navigation.
+- [x] Bundle seven translated UI packs plus English. Verification covers the shell and selected flows. Complete native-language review, remaining dynamic labels and service-generated messages before claiming full parity.
+- [x] Add welcome delivery controls and a feedback starter to Admin → Email. Verify the duplicate claim, failed delivery, audience and form rules with mock providers. The controls are local and welcome starts off.
+- [x] Recheck Live capture shutdown, fullscreen focus, negated power requests, version consistency and workshop sync. Rebuild and inspect the packaged server and listener.
+- [ ] Run the [connected and installed checks](STABILIZATION_AUDIT.md#next-build-acceptance-plan) with the real Google Form, staging accounts, test mailbox and physical Windows hardware. Build the final installer separately. No public release change.
+
+### Admin and data review
+
+1. Improve the existing admin overview using the daily counts already available. Show usage, operating costs, failures, activation and billing coverage. Keep account details behind the existing gate.
+2. Verify the current opt-in and local export boundaries. Document a future supervised model pilot. Keep training outside this release.
+3. Check aggregation, unavailable sources, keyboard and touch use, responsive layouts and production builds. Use synthetic data for visual checks.
+
+**Completed locally** — [Admin and AI decisions](ADMIN_AI_PLAN.md) records the implemented report, privacy controls, metrics and acceptance checks. The 7, 14 and 30 day views, chart controls, missing sources, signed-out gate and production builds passed local checks. Connected account and payment reconciliation remain staging checks. Model training remains deferred.
+
+### Desktop and website stabilization
+
+1. Trace Copilot approvals, keep power actions explicit, and verify ordinary video controls.
+2. Differentiate existing personalities and greetings across speech paths. Verify the installer’s natural voice selection and preserve manual offline choices.
+3. Repair pet input recovery, touch controls and resource defaults on smaller laptops.
+4. Check public search metadata and release links. Compare the faculty’s proposed stack without adding services.
+5. Run regression suites and record remaining installed-device checks before release.
+
+**Implementation status** — Source changes, automated tests, desktop and web builds, and a packaged voice diagnostic passed. [Audit, faculty stack comparison and hardware gates](STABILIZATION_AUDIT.md). The current voice choice supersedes the historical Piper default target below. Neural HD is the default, Hybrid permits offline fallback, and explicit offline choices remain available.
+
 ## Executive Guardrails (Read Before Every Work Session)
 
 1. **Strict 90-Day Feature Freeze:** Zero new features, scenes, pets, cyber tools, or integrations unless explicitly listed below.

@@ -86,9 +86,12 @@ function floatToPcm16Base64(samples: Float32Array): string {
     const s = Math.max(-1, Math.min(1, samples[i] ?? 0))
     view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true)
   }
-  let bin = ''
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
-  return btoa(bin)
+  const CHUNK = 8192
+  const parts: string[] = []
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + CHUNK)))
+  }
+  return btoa(parts.join(''))
 }
 
 function base64ToPcm16Floats(b64: string): Float32Array {
@@ -198,16 +201,17 @@ export function setLiveScreenStreaming(enabled: boolean): void {
   screenTimer = setInterval(captureAndSend, SCREEN_INTERVAL_MS)
 }
 
-export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: boolean }): Promise<void> {
+export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: boolean; nativeScreen?: boolean }): Promise<void> {
   // A microphone change invalidates pending device requests and releases the old tracks.
   if (running && micRequested !== opts.mic) stopLiveAudioAndScreen()
+  const useRendererScreen = Boolean(opts.screen) && !opts.nativeScreen
   if (running) {
-    setLiveScreenStreaming(opts.screen)
+    setLiveScreenStreaming(useRendererScreen)
     return
   }
   running = true
   micRequested = opts.mic
-  setLiveScreenStreaming(opts.screen)
+  setLiveScreenStreaming(useRendererScreen)
   const session = ++sessionGeneration
   const k = kalki()
   if (typeof k.prefs?.get === 'function') {

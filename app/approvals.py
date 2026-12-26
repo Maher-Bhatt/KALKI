@@ -104,11 +104,15 @@ def is_negative(text: str) -> bool:
     return any(w in _NO_WORDS for w in words) and all(w in _NO_WORDS or w in _NO_FILLERS for w in words)
 
 
-def queue(description: str, action: Callable[[], Any], source: str = "chat", ttl: Optional[int] = None) -> str:
+def queue(description: str, action: Callable[[], Any], source: str = "chat", ttl: Optional[int] = None, *,
+          replace_same: bool = False) -> str:
     """Hold `action` until it's approved. Returns its id."""
     global _next_id
     now = time.time()
     with lock:
+        if replace_same:
+            for key in [k for k, item in pending.items() if item["action"] is action]:
+                del pending[key]
         _next_id += 1
         approval_id = str(_next_id)
         pending[approval_id] = {
@@ -147,6 +151,18 @@ def _publish_count(description: str = "") -> None:
     cnt = count()
     events.publish("approvals", {"pending": cnt, "count": cnt, "description": description})
     events.notify_status()
+
+
+def cancel_actions(*actions: Callable[[], Any]) -> int:
+    """Withdraw only the selected callbacks. Never use model-generated descriptions to match."""
+    with lock:
+        _drop_expired(time.time())
+        ids = [key for key, item in pending.items() if any(item["action"] is action for action in actions)]
+        for key in ids:
+            del pending[key]
+    if ids:
+        _publish_count()
+    return len(ids)
 
 
 def decide(approval_id: Any, decision: Any) -> Result:

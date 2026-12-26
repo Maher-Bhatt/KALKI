@@ -4,7 +4,7 @@ type InstallCopy = { title: string; intro: string; alternate: string; warning: s
 export const install = {
   en: {
     title: "Download KALKI for Windows 10 and 11",
-    intro: "Get the free Windows voice assistant from the Microsoft Store for automatic updates, or download the 64-bit installer directly.",
+    intro: "Get KALKI for Windows in seven languages plus Hinglish. Install from the Microsoft Store for automatic updates or download the 64-bit installer.",
     alternate: "Direct Windows .exe",
     warning: "The standalone installer may be unsigned. If Windows warns you, use the Store version instead.",
     setup: "Your first five minutes",

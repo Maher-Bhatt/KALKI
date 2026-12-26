@@ -908,8 +908,6 @@ def create_app() -> FastAPI:
 
     @app.post("/api/greeting/startup")
     async def api_greeting_startup(request: Request) -> JSONResponse:
-        with contextlib.suppress(Exception):
-            legacy_server.warm_tts_voice(force=True)
         if not runtime_security.token_matches(_extract_token(request.headers)):
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         raw = await request.body()
@@ -925,8 +923,12 @@ def create_app() -> FastAPI:
         except Exception:
             hidden_sec = 0.0
         # Reopening the window greets (and in Savage mode, roasts) only when the user turned it on.
-        if reason == "reopen" and not bool(getattr(legacy_server.config, "WELCOME_BACK_GREETING", False)):
-            return JSONResponse({"ok": True, "enabled": False, "text": "", "reason": reason})
+        if not getattr(legacy_server.config, "GREET_ON_START", True) or (
+            reason == "reopen" and not getattr(legacy_server.config, "WELCOME_BACK_GREETING", False)
+        ):
+            return JSONResponse({"ok": True, "enabled": False, "shouldSpeak": False, "text": "", "reason": reason})
+        with contextlib.suppress(Exception):
+            legacy_server.warm_tts_voice(force=True)
         import persona as _persona
         import threads as _threads
         import cloud_ai as _cloud

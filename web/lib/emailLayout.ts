@@ -4,6 +4,8 @@ export const escEmailHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 const editions = {
+  welcome: ["Getting started", "launch", "#ffd489", "#fff4dc"],
+  lapsed_feedback: ["Your feedback", "summit", "#b4dcff", "#eff8ff"],
   receipt: ["Payment receipt", "crossing", "#ffc17d", "#fff2df"],
   cancelled: ["Subscription", "summit", "#a7dcff", "#e9f5ff"],
   purchase: ["Marketplace receipt", "arcade", "#ffbbcb", "#ffedf5"],

@@ -1,3 +1,4 @@
+import { useUiLanguage } from '@/lib/uiText'
 /**
  * Transparent click-through full-display Pointer Overlay (?win=pointer).
  * Animates KALKI's luminous companion flying cleanly to the highlighted UI control,
@@ -15,6 +16,7 @@ function easeOutPow(t: number): number {
 }
 
 export function PointerOverlay() {
+  useUiLanguage()
   const [guide, setGuide] = useState<PointerGuidePayload>({ active: false })
   const [numbers, setNumbers] = useState<NumbersState>({ active: false, badges: [] })
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -143,7 +145,7 @@ export function PointerOverlay() {
 
       const showSomething = guide.active || !st.arrived || st.trail.length > 0
       if (!showSomething) {
-        raf = requestAnimationFrame(render)
+        // Park the animation loop when idle; [guide] effect restarts it when needed.
         return
       }
 

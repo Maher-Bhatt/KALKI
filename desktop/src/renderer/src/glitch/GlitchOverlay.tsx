@@ -1,3 +1,4 @@
+import { useUiLanguage } from '@/lib/uiText'
 /**
  * Privacy-first abstract pixel-glitch overlay rendered during the 3-second rage-lock countdown.
  * Draws purely procedural pixel tear strips & chromatic blocks (ZERO desktopCapturer screenshots)
@@ -19,6 +20,7 @@ const INITIAL_STATE: RageState = {
 }
 
 export function GlitchOverlay() {
+  useUiLanguage()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null)
   const [rage, setRage] = useState<RageState>(INITIAL_STATE)

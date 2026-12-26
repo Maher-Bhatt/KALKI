@@ -356,7 +356,7 @@ export const PALETTES = THEMES
 // Bundled looks use the same renderer as an installed live pack. Their IDs are reserved
 // so a file on disk cannot silently replace the artwork or the palette.
 const horizons = [
-  ['afterglow', 'Last light', 'alpenglow-dusk', 'golden', '#ffae69', '#ed8094', 'Ripples and swallows on a mountain lake'],
+  ['afterglow', 'Last Light', 'alpenglow-dusk', 'golden', '#ffae69', '#ed8094', 'Ripples and swallows on a mountain lake'],
   ['arcade', 'Night market', 'linear-indigo-glass', 'synthwave', '#ffa25c', '#b993ff', 'Lanterns over the city at dusk'],
   ['summit', 'Polar lodge', 'abyssal-cyan', 'aurora', '#70e6cb', '#83bfff', 'A warm cabin in the first snowfall'],
   ['launch', 'Lunar harbour', 'nordic-slate', 'space', '#ffb67c', '#9accff', 'A launch over a moonlit bay'],
@@ -371,6 +371,19 @@ export const PIXEL_THEMES: readonly CustomThemeManifest[] = horizons.map(([key,n
     live:{ edition:id, preset, bgTop:base.panel, bgBottom:base.base, glowA:fil, glowB:accent2, particleColor:'#fff1ca' },
   }
 })
+export const LAST_LIGHT_ID = 'kalki-horizon-afterglow'
+export const DEFAULT_APPEARANCE = { theme: 'light', customThemeId: '', palette: 'glacier-glass', scene: '', accent: '' } as const
+export type SetupLook = ThemeMode | 'last-light' | 'glacier-glass'
+
+export function setupAppearance(look: SetupLook) {
+  if (look === 'glacier-glass') return DEFAULT_APPEARANCE
+  return {
+    theme: look === 'last-light' ? 'dark' as const : look,
+    palette: '' as const, customThemeId: look === 'last-light' ? LAST_LIGHT_ID : '',
+    scene: '' as const, accent: '',
+  }
+}
+
 export const bundledLook = (id: unknown) => PIXEL_THEMES.find(t => t.id === id)
 
 

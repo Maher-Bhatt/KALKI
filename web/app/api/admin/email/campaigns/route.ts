@@ -1,6 +1,7 @@
 import { getUnsubscribeSecret } from "@/lib/emailTokens";
+import { setWelcome, welcomeStats } from "@/lib/welcomeDelivery";
 import { requireAdmin } from "@/lib/adminAuth";
-import { validCampaignAudience, CAMPAIGN_SEGMENTS, CAMPAIGN_TEMPLATES, type SegmentKey, type TemplateKey } from "@/lib/emailCampaignCore";
+import { feedbackFormValid, validCampaignAudience, CAMPAIGN_SEGMENTS, CAMPAIGN_TEMPLATES, type SegmentKey, type TemplateKey } from "@/lib/emailCampaignCore";
 import { createCampaignSnapshot, listEmailCampaigns } from "@/lib/emailCampaigns";
 import { refuseCrossSite } from "@/lib/sameOrigin";
 
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
   const subjectTpl = String(body.subjectTpl || "").trim();
   const bodyTpl = String(body.bodyTpl || "").trim();
   if (String(body.subjectTpl || "").length > 200 || String(body.bodyTpl || "").length > 8000 || String(body.ctaLabel || "").length > 80 || String(body.ctaUrl || "").length > 300) return Response.json({ error: "Shorten the subject, message or button fields." }, { status: 400 });
+  if (!feedbackFormValid(tpl, body.ctaUrl, body.ctaLabel)) return Response.json({ error: "Add a Google Forms responder link and a button label." }, { status: 400 });
   if (!validCampaignAudience(tpl, seg)) return Response.json({ error: "Review invitations require the review audience. Choose a marketing audience for other campaigns." }, { status: 400 });
   if (!VALID_SEGMENTS.has(seg)) return Response.json({ error: "Invalid segment." }, { status: 400 });
   if (!VALID_TEMPLATES.has(tpl)) return Response.json({ error: "Invalid template." }, { status: 400 });
@@ -66,4 +68,16 @@ export async function POST(request: Request) {
     return Response.json({ error: "Database unavailable for campaign snapshots." }, { status: 503 });
   }
   return Response.json({ ok: true, campaign }, { headers: { "Cache-Control": "no-store" } });
+}
+
+export async function PATCH(request: Request) {
+  const blocked = refuseCrossSite(request);
+  if (blocked) return blocked;
+  const check = await requireAdmin();
+  if (!check.ok) return Response.json({ error: "Admin access required." }, { status: 403 });
+  const body = await request.json().catch(() => null);
+  if (typeof body?.welcomeEnabled !== "boolean") return Response.json({ error: "Choose on or off." }, { status: 400 });
+  const ok = await setWelcome(body.welcomeEnabled, check.userId).catch(() => false);
+  if (!ok) return Response.json({ error: "Check database and sender configuration." }, { status: 503 });
+  return Response.json({ welcome: await welcomeStats() }, { headers: { "Cache-Control": "no-store" } });
 }

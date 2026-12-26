@@ -16,7 +16,7 @@ export default async function afterPack(context) {
   ]
   for (const addon of requiredAddons) {
     if (!existsSync(addon)) {
-      console.warn(`[afterPack] Expected Win32 native addon not found at ${addon}`)
+      throw new Error(`[afterPack] Required Win32 native addon not found at ${addon}`)
     }
   }
   const leakedEnv = join(outDir, 'resources', '.env')

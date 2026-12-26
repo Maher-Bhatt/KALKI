@@ -1,8 +1,11 @@
-/** The desktop app's own settings (window, pet, notch, audio, talk button), in userData/desktop.json. */
+/** The desktop app's own settings (window, pet, notch, audio, talk button), scoped by signed-in account. */
 import { app } from 'electron'
-import { readFileSync, writeFileSync, renameSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { totalmem } from 'node:os'
+import { preferLightGraphics } from './overlayLifecycle'
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPalette, isScene, isThemeMode, normalizeThemeId, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
+import { DEFAULT_APPEARANCE, isPalette, isScene, isThemeMode, normalizeThemeId, type PaletteId, type SceneId, type ThemeMode } from '../shared/theme'
 import { cleanPets, type PetProfile } from '../shared/pets'
 import { UiohookKey } from './uiohookKeys'
 
@@ -25,6 +28,9 @@ export interface NotchShortcut {
 }
 
 export interface Prefs {
+  uiLanguage: string
+  welcomeBack: boolean
+  ownerTitle: string
   onboarded: boolean
   talkKey: TalkKey | null
   copilotKey: TalkKey | null
@@ -104,6 +110,9 @@ export interface Prefs {
 }
 
 const DEFAULTS: Prefs = {
+  uiLanguage: 'en-IN',
+  welcomeBack: false,
+  ownerTitle: '',
   onboarded: false,
   talkKey: { kind: 'key', code: UiohookKey.AltRight, label: 'Right Alt' },
   copilotKey: { kind: 'key', code: UiohookKey.F8, label: 'F8' },
@@ -140,11 +149,8 @@ const DEFAULTS: Prefs = {
   outputDeviceId: '',
   wakeWordEnabled: false,
   screenGuidePointer: true,
-  theme: 'dark',
-  palette: '',
-  customThemeId: '',
-  scene: '',
-  lowEndMode: false,
+  ...DEFAULT_APPEARANCE,
+  lowEndMode: preferLightGraphics(totalmem()),
   disableGpu: false,
   crashReporting: false,
   rageLockEnabled: false,
@@ -153,7 +159,6 @@ const DEFAULTS: Prefs = {
   rageLockThreshold: 6,
   rageLockSound: true,
   rageLockAction: 'lock',
-  accent: '',
   petName: '',
   pets: [],
   activePet: 'bolt',
@@ -170,12 +175,46 @@ const DEFAULTS: Prefs = {
 }
 
 let cached: Prefs | null = null
-const file = (): string => join(app.getPath('userData'), 'desktop.json')
+let accountFile = ''
+const pathFor = (name: string) => join(app.getPath('userData'), name)
+const deviceFile = () => pathFor('desktop-device.json')
+
+function readPrefs(path: string): Partial<Prefs> {
+  try { return valid(JSON.parse(readFileSync(path, 'utf8'))) } catch { return {} }
+}
+function persist(path: string, values: Partial<Prefs>): void {
+  writeFileSync(path + '.tmp', JSON.stringify(values, null, 2))
+  renameSync(path + '.tmp', path)
+}
+function devicePrefs(p: Prefs) {
+  const { lowEndMode, disableGpu, launchAtLogin, inputDeviceId, outputDeviceId } = p
+  return { lowEndMode, disableGpu, launchAtLogin, inputDeviceId, outputDeviceId }
+}
+
+// Legacy preferences have no account id. Only the session already saved at
+// upgrade can migrate them. Never assign them to the next interactive login.
+export function selectAccountPrefs(id: string, restoredSession = false): void {
+  const device = devicePrefs(prefs())
+  accountFile = id ? pathFor('desktop-' + createHash('sha256').update(id).digest('hex') + '.json') : ''
+  const migrate = restoredSession && accountFile && !existsSync(accountFile) && !existsSync(deviceFile())
+  const personal = migrate ? readPrefs(pathFor('desktop.json')) : accountFile ? readPrefs(accountFile) : {}
+  // Profiles written before palettes keep their original appearance.
+  if (personal.palette === undefined && (personal.theme || personal.customThemeId !== undefined || personal.scene || personal.accent)) {
+    personal.palette = ''
+    personal.theme ??= 'dark'
+  }
+  cached = { ...DEFAULTS, ...personal, ...device }
+  if (migrate) persist(accountFile, cached)
+  if (!existsSync(deviceFile())) persist(deviceFile(), device)
+}
 
 function valid(value: unknown): Partial<Prefs> {
   if (!value || typeof value !== 'object') return {}
   const v = value as Record<string, unknown>
   const out: Partial<Prefs> = {}
+  if (typeof v.uiLanguage === 'string' && /^[a-z]{2}-(?:[A-Z]{2}|Latn)$/.test(v.uiLanguage)) out.uiLanguage = v.uiLanguage
+  if (typeof v.welcomeBack === 'boolean') out.welcomeBack = v.welcomeBack
+  if (typeof v.ownerTitle === 'string') out.ownerTitle = v.ownerTitle.slice(0, 50)
   if (typeof v.onboarded === 'boolean') out.onboarded = v.onboarded
   if (typeof v.labsEnabled === 'boolean') out.labsEnabled = v.labsEnabled
   if (typeof v.petVisible === 'boolean') out.petVisible = v.petVisible
@@ -306,21 +345,16 @@ export function defaultAccountShortcuts(): Pick<Prefs, 'talkKey' | 'copilotKey'>
 
 export function prefs(): Prefs {
   if (cached) return cached
-  let saved: Partial<Prefs> = {}
-  try {
-    saved = valid(JSON.parse(readFileSync(file(), 'utf8')))
-  } catch {
-    /* First run, or an unreadable file: defaults. */
-  }
-  cached = { ...DEFAULTS, ...saved }
+  const device = readPrefs(existsSync(deviceFile()) ? deviceFile() : pathFor('desktop.json'))
+  cached = { ...DEFAULTS, ...devicePrefs({ ...DEFAULTS, ...device }) }
   return cached
 }
 
 /** Merge a validated patch and save it atomically. Returns the new prefs. */
 export function updatePrefs(patch: unknown): Prefs {
   cached = { ...prefs(), ...valid(patch) }
-  const tmp = file() + '.tmp'
-  writeFileSync(tmp, JSON.stringify(cached, null, 2))
-  renameSync(tmp, file())
+  if (accountFile) persist(accountFile, cached)
+  const device = devicePrefs(cached)
+  if (patch && typeof patch === 'object' && Object.keys(device).some(key => key in patch)) persist(deviceFile(), device)
   return cached
 }

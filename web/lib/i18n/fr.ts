@@ -65,11 +65,11 @@ export const FR_CONTENT: LocalizedPageContent = {
   voiceTitleAccent: "Parlez.",
   voiceTitleEnd: " Relâchez.",
   voiceIntro:
-    "N’importe quelle touche ou bouton de souris peut servir au push-to-talk. Les ordres comme « volume 40 », « ouvre Spotify » ou « minuteur 10 minutes » tournent hors ligne. Les questions passent par KALKI Cloud avec des voix neurales en français, anglais et 7 autres langues.",
+    "Les commandes hors ligne et les voix varient selon la langue. Les réponses du cloud nécessitent Internet.",
   voiceBullets: [
     "« Mets ça sur Spotify, YouTube ou Apple Music » pilote directement l’app choisie",
     "Commandes hors ligne pour son, luminosité, médias, apps, minuteurs et alimentation",
-    "Voix neurales régionales dans 9 langues sans aucune clé API",
+    "Anglais, hindi, espagnol, français, allemand, japonais et néerlandais, ainsi que le hinglish",
   ],
   voiceLinkGlobal: "Voix et langues disponibles",
   voiceLinkHindi: "Commandes hindi et hinglish",

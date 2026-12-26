@@ -226,7 +226,11 @@ export function VoiceTab({
                   volume: prefs.speechVolume,
                   outputDeviceId: prefs.outputDeviceId,
                   texture: prefs.voiceTexture ?? 'natural',
-                }).then((p) => (p ? p.done : Promise.resolve())).finally(() => setTestingVoice(false))
+                }).then((p) => {
+                  if (p) return p.done
+                  flash(prefs.speechMuted || !prefs.speechVolume ? 'Unmute speech and turn up the volume.' :
+                    (values.TTS_PROVIDER || 'edge') === 'edge' ? 'Neural HD unavailable. Check your connection or try Hybrid.' : 'Voice unavailable. Check your engine and output device.')
+                }).catch(() => flash('Could not play the test voice.')).finally(() => setTestingVoice(false))
               }}
               className="rounded-lg bg-raised px-2.5 py-1 text-[12px] text-t2 hover:bg-overlay disabled:opacity-40"
             >
@@ -234,7 +238,7 @@ export function VoiceTab({
             </button>
           </div>
         </Row>
-        <Row title="Voice synthesis engine" hint="Neural HD & Hybrid deliver full emotion across every language with offline Piper/Windows fallback. Groq, ElevenLabs and OpenAI use configured keys.">
+        <Row title="Voice synthesis engine" hint="Neural HD uses an online voice by default. Choose Hybrid to switch to Piper or Windows automatically when offline. Groq, ElevenLabs and OpenAI use configured keys.">
           <Segmented label="TTS engine" value={['edge', 'hybrid', 'piper', 'sapi', 'groq', 'elevenlabs', 'openai'].includes(String(values.TTS_PROVIDER)) ? String(values.TTS_PROVIDER) : 'edge'}
             options={[['edge', 'Neural HD'], ['hybrid', 'Hybrid'], ['piper', 'Piper · offline'], ['sapi', 'Windows · offline'], ['groq', 'Groq'], ['elevenlabs', 'ElevenLabs'], ['openai', 'OpenAI']]}
             onChange={(v) => void save({ TTS_PROVIDER: v }, 'TTS engine saved')} />

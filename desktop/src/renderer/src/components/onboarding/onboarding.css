@@ -1,0 +1,86 @@
+.ob-trial {
+  background: radial-gradient(ellipse at 50% 4%, color-mix(in srgb,var(--color-fil) 15%,var(--color-panel)),var(--color-void) 74%);
+  color: var(--color-text);
+}
+.ob-heading { margin: 0; font-size: clamp(30px,4.7vw,54px); line-height: 1.12; font-weight: 650; letter-spacing: -.035em; outline: none }
+.ob-halo {
+  width: 190px; height: 190px; margin: 0 auto 22px; display: grid; place-items: center;
+  position: relative; border-radius: 50%; border: 1px solid color-mix(in srgb,var(--color-fil) 25%,transparent); background: #ffffff1a;
+  box-shadow: inset 0 0 36px #528cfc20, 0 0 60px #ffb44312;
+}
+.ob-halo i { position: absolute; width: 13px; height: 13px; background: var(--color-fil); clip-path: polygon(50% 0,64% 35%,100% 50%,64% 65%,50% 100%,36% 65%,0 50%,36% 35%) }
+.ob-halo i:nth-child(1){ top: 18px; left: 23px }
+.ob-halo i:nth-child(2){ right: -20px; top: 25%; scale: 1.5 }
+.ob-halo i:nth-child(3){ left: -17px; bottom: 20%; scale: .8 }
+.ob-halo i:nth-child(4){ right: 22px; bottom: 19px }
+.ob-next {
+  display: inline-flex; gap: 16px; align-items: center; justify-content: center; min-height: 48px; min-width: 166px;
+  border-radius: 15px; padding: 10px 24px; font-size: 15px; font-weight: 600;
+  background: var(--color-fil); color: var(--color-on-fil); box-shadow: 0 6px 24px #225dba24;
+}
+.ob-next:hover { filter: brightness(1.08) }
+.ob-perks article { display: flex; gap: 15px; align-items: flex-start; border-radius: 18px; padding: 18px; border: 1px solid var(--color-line); background: var(--color-raised) }
+.ob-perks svg { color: var(--color-fil); width: 21px; height: 21px; flex-shrink: 0; margin-top: 2px }
+.ob-perks b { font-weight: 600; font-size: 15px }
+.ob-perks p { margin: 3px 0 0; font-size: 13px; color: var(--color-mut); line-height: 1.5 }
+.ob-stage { justify-content: safe center }
+.ob-stage > * { flex-shrink: 0 }
+.ob-stage button { min-height: 42px; touch-action: manipulation }
+.ob-stage h1 { text-wrap: balance; letter-spacing: -.025em }
+.ob-stage button:focus-visible,.ob-trial button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px }
+@keyframes ob-in { from {opacity: 0; transform: translateY(12px) scale(.985)} to {opacity: 1; transform: none} }
+@keyframes ob-twinkle { 0%,100% {opacity:.5; transform:scale(.75)} 50% {opacity:1; transform:scale(1.2) rotate(45deg)} }
+@media (prefers-reduced-motion: no-preference) {
+  [data-calm=false] .ob-arrive, [data-calm=false] .ob-stage > * { animation: ob-in .4s cubic-bezier(.18,.82,.26,1) backwards }
+  [data-calm=false] .ob-perks article { animation: ob-in .38s .08s backwards }
+  [data-calm=false] .ob-perks article:nth-child(n+3) { animation-delay: .15s }
+  [data-calm=false] .ob-perks article:nth-child(n+5) { animation-delay: .22s }
+  [data-calm=false] .ob-halo i { animation: ob-twinkle 1.7s ease-in-out 2 }
+  [data-calm=false] .ob-halo i:nth-child(even) { animation-delay: .35s }
+  [data-calm=false] .ob-stage button, [data-calm=false] .ob-next { transition: background-color .18s, transform .18s, border-color .18s }
+  [data-calm=false] .ob-stage button:hover, [data-calm=false] .ob-next:hover { transform: translateY(-2px) }
+  [data-calm=false] .ob-stage button:active, [data-calm=false] .ob-next:active { transform: scale(.975) }
+}
+
+
+/* One surface for sign-in, appearance setup and rewards. */
+:root[data-palette="glacier-glass"] :is(.auth-shell, [data-calm].bg-void, .ob-trial) {
+  background: radial-gradient(ellipse at 80% 0%,#c7e8ff,transparent 56%),
+              radial-gradient(ellipse at 0% 30%,#dce3ff,transparent 55%),#f3f8ff;
+}
+[data-afterglow] {
+  background: linear-gradient(#110f22c7,#161220e8),url('../scenes/landscapes/afterglow.png') center / cover;
+}
+.auth-orbit {
+  position:relative; display:grid; place-items:center; width:216px; height:129px;
+  background:radial-gradient(ellipse closest-side,#ffffffaf,transparent);
+}
+.auth-orbit::before,.auth-orbit::after {
+  content:''; position:absolute; inset:19px 2px; border:1px solid #4888ce55;
+  border-radius:50%; transform:rotate(-14deg);
+}
+.auth-orbit::after { transform:rotate(14deg); border-color:#4888ce30 }
+.auth-orbit svg { z-index:1 }
+.auth-orbit i { position:absolute; border-radius:50%; width:9px; height:9px; background:#4079df; box-shadow:inset 1px 1px 2px #ffffff88 }
+.auth-orbit i:nth-child(1) { left:12%; top:29%; background:#fff; width:17px; height:17px }
+.auth-orbit i:nth-child(2) { right:11%; top:15% }
+.auth-orbit i:nth-child(3) { right:7%; bottom:26%; background:#65bada; width:14px; height:14px }
+.auth-orbit i:nth-child(4) { left:19%; bottom:9% }
+:root .auth-shell .auth-option { min-height:46px; flex-shrink:0; touch-action:manipulation; border:1px solid var(--color-line); background:var(--color-raised); box-shadow:0 3px 10px #15457c0a }
+:root .auth-shell .auth-option:hover { border-color:var(--color-fil) }
+:root .auth-shell .auth-option:focus-visible { outline:2px solid var(--color-fil); outline-offset:2px }
+.ob-gift { width:min(510px,92vw); margin:auto; max-height:92vh; padding:26px 30px 16px; border:1px solid var(--color-line); border-radius:28px; background:var(--color-panel); color:var(--color-text); text-align:center; box-shadow:0 30px 110px #06173155 }
+.ob-gift::backdrop { background:#031a3a85 }
+.ob-gift .ob-halo { width:150px; height:150px; margin-bottom:12px }
+.ob-gift .grid > div { padding:12px; border-radius:16px; border:1px solid var(--color-line); background:var(--color-raised); font-size:12px; color:var(--color-mut) }
+.ob-gift b { display:block; color:var(--color-text); font-size:14px }
+.ob-gift .grid span { display:block; height:6px; border-radius:6px; margin-bottom:8px }
+.ob-gold { background:linear-gradient(100deg,#171722,#a06413,#ffc653) }
+.ob-kuro { background:linear-gradient(100deg,#102736,#426c96,#f18837) }
+@media (prefers-reduced-motion:no-preference) {
+  .auth-shell[data-calm=false] .auth-orbit i { animation:ob-twinkle 2.1s ease-in-out 2 }
+  .auth-shell[data-calm=false] .auth-orbit i:nth-child(even){ animation-delay:.5s }
+  .auth-shell[data-calm=false] .auth-option { animation:ob-in .42s .08s backwards }
+  .auth-shell[data-calm=false] .auth-option:nth-child(2) { animation-delay:.15s }
+  .auth-shell[data-calm=false] .auth-option:nth-child(4) { animation-delay:.22s }
+}

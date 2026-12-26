@@ -47,7 +47,6 @@ with socket.socket() as _s:
 import config  # noqa: E402
 
 config.PORT = PORT
-config.GREET_ON_START = False
 config.REMINDER_POLL_SEC = 3600  # keep the background loop out of other tests' way
 config.AUTO_IP_LOCATION = False
 config.TELEGRAM_BOT_TOKEN = ""
@@ -91,7 +90,9 @@ def request(method, path, body=None, headers=None, raw=None, host=None):
     return resp.status, headers, text
 
 
+@mock.patch.object(config, "GREET_ON_START", False)
 def setUpModule():
+    # Scope this boot preference to startup, including when pytest runs the suite.
     threading.Thread(target=server.main, daemon=True).start()
     for _ in range(120):
         try:

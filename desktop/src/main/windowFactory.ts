@@ -17,7 +17,7 @@ import {
   isCursorInNotchHoverZone,
   type Rect,
 } from './notchBoundsLogic'
-import { overlayContains } from './overlayHitTest'
+import { overlayContains, overlayShape } from './overlayHitTest'
 import { bundledLook, resolveBuiltinTheme, resolveMode } from '../shared/theme'
 import { prefs } from './prefs'
 import type { RageState } from './rageLockLogic'
@@ -336,7 +336,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
     const wantIgnore =
       notchDesired.dragSuppressed ||
       notchDesired.closing ||
-      (!notchDesired.expanded && notchDesired.hoverOnly)
+      (!notchDesired.expanded && notchDesired.hoverOnly && screen.getPrimaryDisplay().touchSupport !== 'available')
     if (forceBounds || wantIgnore !== lastNotchIgnore) {
       win.setIgnoreMouseEvents(wantIgnore)
       lastNotchIgnore = wantIgnore
@@ -412,6 +412,9 @@ export function createWindowManager(deps: WindowManagerDeps) {
     notch.webContents.send(down ? 'ptt:down' : 'ptt:up')
   }
 
+  // Touch has no hover event to switch off click-through before the first tap.
+  // Restrict the native input region to the sprite on touch-capable Windows displays.
+  let petShape = ''
   function updateOverlayHit(kind: OverlayHitKind, cursor = screen.getCursorScreenPoint(), blocked = false): boolean {
     if (kind === 'notch') {
       updateNotchHoverOrExit(cursor)
@@ -421,8 +424,22 @@ export function createWindowManager(deps: WindowManagerDeps) {
     if (!win || win.isDestroyed()) return false
     const state = hitState[kind]
     const b = win.getBounds()
-    const catching = !blocked && win.isVisible() && (state.locked || overlayContains(
-      state.rects, cursor.x - b.x, cursor.y - b.y, win.webContents.getZoomFactor(),
+    const zoom = win.webContents.getZoomFactor()
+    let touchReady = false
+    if (kind === 'pet' && typeof win.setShape === 'function' && process.platform === 'win32') {
+      const touch = screen.getDisplayMatching(b).touchSupport === 'available'
+      if (touch || petShape) {
+        const shape = touch ? overlayShape(state.rects, zoom) : []
+        const signature = shape.length ? JSON.stringify(shape) : ''
+        try {
+          if (signature !== petShape) win.setShape(shape)
+          petShape = signature
+          touchReady = Boolean(signature)
+        } catch { /* Older Electron builds still support mouse hit testing. */ }
+      }
+    }
+    const catching = !blocked && win.isVisible() && (state.locked || touchReady || overlayContains(
+      state.rects, cursor.x - b.x, cursor.y - b.y, zoom,
     ))
     if (catching !== state.catching) {
       if (catching) win.setIgnoreMouseEvents(false)
@@ -476,7 +493,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
     })
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-    const startIgnore = notchDesired.hoverOnly
+    const startIgnore = notchDesired.hoverOnly && screen.getPrimaryDisplay().touchSupport !== 'available'
     win.setIgnoreMouseEvents(startIgnore)
     lastNotchIgnore = startIgnore
     lastNotchBounds = initialBounds
@@ -553,6 +570,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
   }
 
   function createPet(): BrowserWindow {
+    petShape = ''
     const win = new BrowserWindow({
       ...petStart(), ...PET, frame: false, transparent: true, resizable: false, hasShadow: false,
       skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
@@ -662,7 +680,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
   function createAuth(): BrowserWindow {
     const win = new BrowserWindow({
       width: 440, height: 600, resizable: false, maximizable: false, fullscreenable: false, frame: false,
-      show: false, title: 'Sign in to KALKI', icon: iconPath(), backgroundColor: '#0a0a0b',
+      show: false, title: 'Sign in to KALKI', icon: iconPath(), backgroundColor: '#e6f0fa',
       webPreferences: { ...securePrefs },
     })
     win.once('ready-to-show', () => win.show())

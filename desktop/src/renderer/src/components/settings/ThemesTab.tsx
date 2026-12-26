@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetState
 import { Check, ExternalLink, FolderUp, ImagePlus, Palette, RefreshCw, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import type { Plan } from '../../../../shared/entitlement'
 import { DESKTOP_MARKETPLACE_THEMES } from '../../../../shared/marketplaceCatalog'
+import { WelcomeGift } from '../onboarding/WelcomeGift'
 import { usePlan } from '@/lib/plan'
 import { SceneArt } from '../SceneBackdrop'
 import { ACCENTS, PIXEL_THEMES, SCENES, THEMES, paletteAllowed, sceneAllowed, type CustomThemeManifest } from '@/lib/theme'
@@ -25,7 +26,7 @@ export function ThemesTab({
   setPrefs: Dispatch<SetStateAction<Prefs | null>>
   flash: (text: string) => void
 }) {
-  const { ownedMarketplaceIds } = usePlan()
+  const { ownedMarketplaceIds, account } = usePlan()
   const [installedThemes, setInstalledThemes] = useState<CustomThemeManifest[]>([])
   const [category, setCategory] = useState<CategoryKey>(() => {
     if (prefs.scene) return 'scenes'
@@ -87,6 +88,7 @@ export function ThemesTab({
 
   return (
     <div className="kl-content-in space-y-5">
+      {account.phase === 'signedIn' && <WelcomeGift key={account.user.id} accountId={account.user.id} paused={prefs.lowEndMode} />}
       <Searchable keywords="theme themes palette palettes scene scenes landscape wallpaper appearance dark light system accent custom library">
         <div className="kl-set-row rounded-2xl border border-line bg-inset/75 p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -126,9 +128,10 @@ export function ThemesTab({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3">
             <Segmented
               label="Appearance mode"
-              value={prefs.theme}
+              value={prefs.customThemeId || prefs.palette || prefs.scene ? '' : prefs.theme}
               options={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]}
               onChange={(v) => {
+                if (!v) return
                 void setPref(
                   { theme: v, palette: '', scene: '', customThemeId: '', accent: '' },
                   v === 'system' ? 'Following Windows' : `${v === 'light' ? 'Light' : 'Dark'} mode applied`,

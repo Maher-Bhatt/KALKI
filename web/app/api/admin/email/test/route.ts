@@ -1,6 +1,6 @@
 import { currentAccount } from "@/lib/account";
 import { requireAdmin } from "@/lib/adminAuth";
-import { validCampaignAudience, CAMPAIGN_SEGMENTS, type TemplateKey, type SegmentKey } from "@/lib/emailCampaignCore";
+import { feedbackFormValid, validCampaignAudience, CAMPAIGN_SEGMENTS, type TemplateKey, type SegmentKey } from "@/lib/emailCampaignCore";
 import { sendCampaignSelfTest } from "@/lib/emailCampaigns";
 import { refuseCrossSite } from "@/lib/sameOrigin";
 
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
   const seg = String(body.segmentKey || "all_opted_in");
   const tpl = String(body.templateKey || "custom");
   if (String(body.subjectTpl || "").length > 200 || String(body.bodyTpl || "").length > 8000 || String(body.ctaLabel || "").length > 80 || String(body.ctaUrl || "").length > 300) return Response.json({ error: "Shorten the subject, message or button fields." }, { status: 400 });
+  if (!feedbackFormValid(tpl, body.ctaUrl, body.ctaLabel)) return Response.json({ error: "Add a Google Forms responder link and a button label." }, { status: 400 });
   if (!validCampaignAudience(tpl, seg)) return Response.json({ error: "Review invitations require the review audience. Choose a marketing audience for other campaigns." }, { status: 400 });
   if (!VALID_SEGMENTS.has(seg)) return Response.json({ error: "Unknown segment." }, { status: 400 });
   const subjectTpl = String(body.subjectTpl || "").trim();

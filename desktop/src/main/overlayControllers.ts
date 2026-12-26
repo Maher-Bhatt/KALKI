@@ -3,12 +3,13 @@
  * fullscreen suppression, companion shortcut, overlay hit-testing loop, idle poll, and tour.
  */
 import { app, globalShortcut, Menu, powerMonitor, screen, type BrowserWindow } from 'electron'
+import { trayLabels } from './trayLabels'
 import { sceneFor, shouldPlay } from './appScene'
 import { enableFocusDnd, isFocusActive, restoreFocusDnd } from './dndRegistry'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
-import { hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setCopilotKey, setTalkKey, suppressGuideTargetClick, watchScreenGuideTarget } from './hotkey'
+import { fireCopilotToggle, hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setCopilotKey, setTalkKey, suppressGuideTargetClick, toElectronAccelerator, watchScreenGuideTarget } from './hotkey'
 import type { OverlayHitState, WinKind } from './ipcHandlers'
 import type { LockController } from './lockController'
 import { computeUndockedPetPoint } from './notchBoundsLogic'
@@ -44,9 +45,11 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   let overlayTempHideTimer: ReturnType<typeof setTimeout> | null = null
   let tourTimers: NodeJS.Timeout[] = []
   let registeredCompanionShortcut = ''
+  let registeredCopilotShortcut = ''
   let shortcutWarning = ''
   let fullscreenAside = false
   const watcherIntervals: Array<ReturnType<typeof setInterval>> = []
+  let hitPollTimeout: ReturnType<typeof setTimeout> | null = null
 
   function clearPetIdleDestroy(): void {
     if (petIdleDestroyTimer) {
@@ -292,16 +295,17 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
 
   function petMenu(): Menu {
     const p = prefs()
+    const label = (key: string) => trayLabels[p.uiLanguage]?.[key] ?? key
     return Menu.buildFromTemplate([
-      { label: p.talkKey ? `Talk (hold ${p.talkKey.label})` : 'Talk to KALKI', click: () => winMgr.send('notch', 'voice:toggle') },
-      { label: 'Open Music', click: () => winMgr.showMain('music') },
-      { label: 'Open Planner', click: () => winMgr.showMain('planner') },
-      { label: 'Dock to Notch', click: () => dockPet() },
-      { label: 'Open KALKI', click: () => winMgr.showMain() },
-      { label: 'Settings', click: () => winMgr.showMain('settings') },
+      { label: p.talkKey ? label('Talk to KALKI') + ' (' + label('Hold') + ' ' + p.talkKey.label + ')' : label('Talk to KALKI'), click: () => winMgr.send('notch', 'voice:toggle') },
+      { label: label('Open Music'), click: () => winMgr.showMain('music') },
+      { label: label('Open Planner'), click: () => winMgr.showMain('planner') },
+      { label: label('Dock to Notch'), click: () => dockPet() },
+      { label: label('Open KALKI'), click: () => winMgr.showMain() },
+      { label: label('Settings'), click: () => winMgr.showMain('settings') },
       { type: 'separator' },
-      { label: 'Hide me for now', click: () => setPetVisible(false) },
-      { label: 'Quit KALKI', click: () => { deps.setQuitting(); app.quit() } },
+      { label: label('Hide the companion'), click: () => setPetVisible(false) },
+      { label: label('Quit KALKI'), click: () => { deps.setQuitting(); app.quit() } },
     ])
   }
 
@@ -418,6 +422,22 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     }
   }
 
+  function refreshCopilotShortcut(k: Prefs['copilotKey']): void {
+    if (registeredCopilotShortcut) {
+      try { globalShortcut.unregister(registeredCopilotShortcut) } catch { /* noop */ }
+      registeredCopilotShortcut = ''
+    }
+    const acc = toElectronAccelerator(k)
+    if (!acc || !app.isReady()) return
+    try {
+      if (globalShortcut.register(acc, () => { fireCopilotToggle() })) {
+        registeredCopilotShortcut = acc
+      }
+    } catch {
+      /* Global shortcut optional; uIOhook + Win32 key poll remain active */
+    }
+  }
+
   function applyPrefs(p: Prefs): void {
     if (!p.labsEnabled || !p.rageLockEnabled || !p.rageLockConsentAt) {
       const cur = lockController.state()
@@ -472,6 +492,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
       }
     }
     refreshCompanionShortcut(p.companionShortcut || '')
+    refreshCopilotShortcut(p.copilotKey ?? null)
     deps.refreshTray()
     if (p.focusDndEnabled === false) restoreFocusDnd()
     else if (isFocusActive()) enableFocusDnd()
@@ -481,10 +502,11 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
   function runTour(): void {
     tourTimers.forEach(clearTimeout)
     const key = prefs().talkKey?.label
+    const label = (key: string) => trayLabels[prefs().uiLanguage]?.[key] ?? key
     const steps: Array<{ at: number; step: string; text: string }> = [
-      { at: 0, step: 'notch', text: 'This is the notch. Hover it any time.' },
+      { at: 0, step: 'notch', text: label('This is the notch. Hover it any time.') },
       { at: 3600, step: 'notch-open', text: '' },
-      { at: 7600, step: 'bolt', text: "That's Bolt. Drag him, or dock him up here." },
+      { at: 7600, step: 'bolt', text: label("That's Bolt. Drag him, or dock him up here.") },
       { at: 11800, step: 'talk', text: key ? `Hold ${key} and talk to me.` : 'Open the notch and tap Talk to speak.' },
       { at: 16000, step: 'done', text: '' },
     ]
@@ -592,59 +614,72 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
       screen.off('display-removed', reassert)
     }
     let lastSig = ''
-    let lastPoll = 0
     let lastRects: unknown[] = []
-    const hitPollTimer = setInterval(() => {
-      const hasVisibleOverlay = kinds.some((k) => {
-        const w = windows[k]
-        return Boolean(w && !w.isDestroyed() && w.isVisible())
-      })
-      const anyCatching = kinds.some((k) => hitState[k].catching || hitState[k].locked)
-      const interval = computeHitPollMs(Boolean(prefs().lowEndMode), hasVisibleOverlay, anyCatching)
-      const now = Date.now()
-      if (now - lastPoll < interval - 5) return
-      lastPoll = now
-      if (!draggingPet && hitState.pet.locked && now >= dragLockUntil &&
-          leaseExpired(dragLockUntil, now, isPrimaryButtonDown())) {
-        hitState.pet.locked = false
-        dragLockUntil = 0
-        winMgr.setNotchShellState({ dragSuppressed: false })
-      }
-      if (!hasVisibleOverlay) return
-      let sig = ''
-      const rects: unknown[] = []
-      for (const kind of kinds) {
-        const win = windows[kind]
-        if (win && !win.isDestroyed() && !watched.has(win)) {
-          watched.add(win)
-          if (kind !== 'glitch') win.webContents.once('render-process-gone', () => {
-            if (windows[kind] !== win || win.isDestroyed()) return
-            if (kind === 'pet') interruptCarry()
-            winMgr.destroyOverlay(kind)
-            const nowCrash = Date.now()
-            if (nowCrash - lastRestart[kind] > 60_000) restartCounts[kind] = 0
-            restartCounts[kind]++
-            lastRestart[kind] = nowCrash
-            if (restartCounts[kind] > 4) return
-            const backoffMs = Math.min(15_000, 1000 * Math.pow(2, restartCounts[kind] - 1))
-            setTimeout(() => applyPrefs(prefs()), backoffMs)
-          })
-          for (const ev of ['move', 'resize', 'show', 'hide'] as const) win.on(ev as 'move', bump)
-          bump()
+    let hitPollDisposed = false
+    const scheduleHitPoll = (delayMs: number): void => {
+      if (hitPollDisposed) return
+      hitPollTimeout = setTimeout(() => {
+        if (hitPollDisposed) return
+        const hasVisibleOverlay = kinds.some((k) => {
+          const w = windows[k]
+          return Boolean(w && !w.isDestroyed() && w.isVisible())
+        })
+        const anyCatching = kinds.some((k) => hitState[k].catching || hitState[k].locked)
+        const nextDelay = computeHitPollMs(Boolean(prefs().lowEndMode), hasVisibleOverlay, anyCatching)
+        const now = Date.now()
+        if (!draggingPet && hitState.pet.locked && now >= dragLockUntil &&
+            leaseExpired(dragLockUntil, now, isPrimaryButtonDown())) {
+          hitState.pet.locked = false
+          dragLockUntil = 0
+          winMgr.setNotchShellState({ dragSuppressed: false })
         }
-        sig += `${win && !win.isDestroyed() ? 'w' : '-'}${hitState[kind].locked ? 'L' : ''};`
-        rects.push(hitState[kind].rects)
-      }
-      const cursor = screen.getCursorScreenPoint()
-      sig += `${cursor.x},${cursor.y}|${geometry}`
-      // A stationary pointer must finish its 100 ms dwell before polling goes idle.
-      if (!winMgr.notchDwellPending() && sig === lastSig && rects.every((r, i) => r === lastRects[i])) return
-      lastSig = sig
-      lastRects = rects
-      winMgr.updateNotchAndPetHits(cursor)
-      winMgr.updateOverlayHit('glitch', cursor)
-    }, 20)
-    watcherIntervals.push(hitPollTimer)
+        if (!hasVisibleOverlay) {
+          scheduleHitPoll(nextDelay)
+          return
+        }
+        let sig = ''
+        const rects: unknown[] = []
+        for (const kind of kinds) {
+          const win = windows[kind]
+          if (win && !win.isDestroyed() && !watched.has(win)) {
+            watched.add(win)
+            if (kind !== 'glitch') win.webContents.once('render-process-gone', () => {
+              if (windows[kind] !== win || win.isDestroyed()) return
+              if (kind === 'pet') interruptCarry()
+              winMgr.destroyOverlay(kind)
+              const nowCrash = Date.now()
+              if (nowCrash - lastRestart[kind] > 60_000) restartCounts[kind] = 0
+              restartCounts[kind]++
+              lastRestart[kind] = nowCrash
+              if (restartCounts[kind] > 4) return
+              const backoffMs = Math.min(15_000, 1000 * Math.pow(2, restartCounts[kind] - 1))
+              setTimeout(() => applyPrefs(prefs()), backoffMs)
+            })
+            for (const ev of ['move', 'resize', 'show', 'hide'] as const) win.on(ev as 'move', bump)
+            bump()
+          }
+          sig += `${win && !win.isDestroyed() ? 'w' : '-'}${hitState[kind].locked ? 'L' : ''};`
+          rects.push(hitState[kind].rects)
+        }
+        const cursor = screen.getCursorScreenPoint()
+        sig += `${cursor.x},${cursor.y}|${geometry}`
+        // A stationary pointer must finish its 100 ms dwell before polling goes idle.
+        if (winMgr.notchDwellPending() || sig !== lastSig || !rects.every((r, i) => r === lastRects[i])) {
+          lastSig = sig
+          lastRects = rects
+          winMgr.updateNotchAndPetHits(cursor)
+          winMgr.updateOverlayHit('glitch', cursor)
+        }
+        scheduleHitPoll(nextDelay)
+      }, delayMs)
+    }
+    scheduleHitPoll(computeHitPollMs(Boolean(prefs().lowEndMode), true, false))
+    const prevStopWatching = stopWatching
+    stopWatching = () => {
+      hitPollDisposed = true
+      if (hitPollTimeout) { clearTimeout(hitPollTimeout); hitPollTimeout = null }
+      prevStopWatching?.()
+    }
   }
 
   function watchIdle(): void {

@@ -273,6 +273,22 @@ body {
 }
 
 /* Lightweight rendering mode for low-spec / integrated GPU machines */
+@media (any-pointer: coarse) {
+  .kl-shell :is(button, a, [role="switch"], [role="tab"]) { touch-action: manipulation; }
+  .kl-shell :is(nav, [role="dialog"], [role="tablist"]) :is(button, a, [role="tab"]) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .kl-shell .kl-set-row button[role="radio"] { min-height: 44px; }
+  .kl-shell .kl-set-row button[role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -10px -2px;
+  }
+  .kl-shell input[type="range"] { min-height: 36px; touch-action: pan-y; }
+  .kl-shell :is([role="tablist"], nav) { scroll-padding: 12px; }
+}
+
 :root[data-low-end="true"] body {
   background: var(--color-void) !important;
 }
@@ -657,6 +673,7 @@ input[type="range"]:not(.notch-seek):not(:disabled):focus-visible::-webkit-slide
 }
 input[type="range"]:not(.notch-seek):disabled { cursor: not-allowed; opacity: 0.45; }
 
+/* workshop motion start */
 /* Small, independently animated elements. The backdrop itself stays still. */
 @keyframes hz-smoke {from {opacity:0} 30% {opacity:.65} to {opacity:0;transform:translate(13px,-24px)}}
 @keyframes hz-snow {from {opacity:0;transform:translate(-7px,-14px)} 35%,67% {opacity:.85} to {opacity:0;transform:translate(5px,24px)}}
@@ -676,6 +693,7 @@ input[type="range"]:not(.notch-seek):disabled { cursor: not-allowed; opacity: 0.
   .hz-flock {animation:hz-cross 21s steps(165) infinite}
   .kl-motes:is([data-weather=rain],[data-weather=blizzard]) {animation:hz-rain calc(3.5s * var(--kl-live-speed,1)) linear infinite}
 }
+/* workshop motion end */
 .kl-pal-card[aria-pressed=true] {border-color:var(--color-fil);box-shadow:inset 0 0 0 1px var(--color-fil)}
 :root[data-low-end=true] .kl-live-wall *, :root[data-motion-paused] .kl-live-wall * {animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce) {.kl-live-wall * {animation:none!important}}

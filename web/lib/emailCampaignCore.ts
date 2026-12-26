@@ -18,6 +18,7 @@ export type SegmentKey =
 export type TemplateKey =
   | "store_review"
   | "release_news"
+  | "lapsed_feedback"
   | "offer_winback"
   | "marketplace_drop"
   | "custom";
@@ -76,6 +77,14 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
       "Hi {{firstName}},\n\nWhen KALKI is helping on screen, move the mouse or start typing to take over. Control Guard also checks the target before KALKI acts.\n\nOpen Settings → Updates in KALKI, or use the download below.",
     ctaLabel: "Download latest KALKI",
     ctaUrl: `${SITE.url}/download`,
+  },
+  {
+    key: "lapsed_feedback",
+    label: "Feedback after a plan ends",
+    subjectTpl: "What could we have done better with KALKI?",
+    bodyTpl: "Hi {{firstName}},\n\nThanks for spending time with KALKI. I saw that your access ended, and I’m sorry if we made something harder than it needed to be.\n\nWhat led you to stop? Was it the price, performance, voice quality, a missing feature, or something else? Even one example of what went wrong would help us decide what to fix first.\n\nFeedback is optional. Please leave out passwords, personal files and anything private. You can keep using Free either way.\n\nThank you for being honest with us,\nMaher and the KALKI team",
+    ctaLabel: "Share feedback on Google Forms",
+    ctaUrl: "",
   },
   {
     key: "offer_winback",
@@ -243,5 +252,18 @@ export function chunkIdempotencyKey(campaignId: string, chunkIndex: number): str
 export function validCampaignAudience(template: string, segment: string) {
   return CAMPAIGN_TEMPLATES.some(t => t.key === template)
     && CAMPAIGN_SEGMENTS.some(s => s.key === segment)
+    && (template !== "lapsed_feedback" || segment === "lapsed")
     && (template === "store_review") === (segment === "review_cohort");
+}
+
+export function feedbackFormValid(template: string, value: unknown, label: unknown): boolean {
+  if (template !== "lapsed_feedback") return true;
+  if (typeof value !== "string" || typeof label !== "string" || !label.trim()) return false;
+  try {
+    const u = new URL(value.trim());
+    if (u.protocol !== "https:" || u.username || u.password || u.port || u.hash) return false;
+    if ([...u.searchParams.keys()].some(key => key !== "usp")) return false;
+    return (u.hostname === "forms.gle" && /^\/[\w-]{6,}\/?$/.test(u.pathname))
+      || (u.hostname === "docs.google.com" && /^\/forms\/d\/(?:e\/)?[\w-]+\/viewform\/?$/.test(u.pathname));
+  } catch { return false; }
 }

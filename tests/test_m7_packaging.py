@@ -11,6 +11,30 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 
+@pytest.mark.parametrize("saved", [False, True])
+def test_packaged_template_keeps_profile_choices(tmp_path, monkeypatch, saved):
+    import runpy
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(ROOT / "app"))
+    import runtime_paths
+    import version
+    from core import api_vault
+
+    monkeypatch.setattr(runtime_paths, "prepare_runtime", lambda: SimpleNamespace(user_data_dir=str(tmp_path)))
+    monkeypatch.setattr(api_vault, "migrate_settings_to_vault", lambda *_: None)
+    monkeypatch.setattr(api_vault, "list_secrets", lambda: {})
+    if saved:
+        (tmp_path / "user_config.json").write_text(json.dumps({
+            "ENABLE_DESKTOP_PET": True, "TTS_PROVIDER": "sapi", "CURRENT_VERSION": "v2.4.5",
+        }), encoding="utf-8")
+    cfg = runpy.run_path(str(ROOT / "app/config.example.py"))
+    assert cfg["CURRENT_VERSION"] == version.VERSION
+    assert cfg["ENABLE_DESKTOP_PET"] is saved
+    assert cfg["TTS_PROVIDER"] == ("sapi" if saved else "edge")
+    assert cfg["TELEMETRY_ENABLED"] is False
+
+
 def test_find_app_root_prefers_sidecar_over_outer_shell(tmp_path, monkeypatch):
     app_dir = str(ROOT / "app")
     if app_dir not in sys.path:

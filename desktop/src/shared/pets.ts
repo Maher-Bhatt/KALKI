@@ -46,7 +46,7 @@ export interface PetSpecies {
 }
 
 export const PET_SPECIES: readonly PetSpecies[] = [
-  { id: 'bolt', name: 'Bolt', plan: 'free', blurb: 'The desk robot. Dances to your music and naps when you are away.', fur: '#f5f0e6', shade: '#ddd3c1', belly: '#141b2d', inner: '#ff8a3d', limb: '#f5f0e6', eye: '#62f3ff' },
+  { id: 'bolt', name: 'Bolt', plan: 'free', blurb: 'The desk robot. Dances to your music and naps when you are away.', fur: '#f7fcff', shade: '#abc7eb', belly: '#102449', inner: '#3975ff', limb: '#e1efff', eye: '#69f7ff' },
   { id: 'cat', name: 'Cat', plan: 'pro', blurb: 'A tabby with opinions. Curls up when you go quiet.', fur: '#f2a65a', shade: '#d9853a', belly: '#fff3e3', inner: '#ffb3bd', limb: '#f2a65a', eye: '#1c1e2b' },
   { id: 'dog', name: 'Dog', plan: 'pro', blurb: 'A floppy-eared pup who is always happy to see you.', fur: '#c8915b', shade: '#a8743f', belly: '#f7e6cf', inner: '#3a2a22', limb: '#c8915b', eye: '#1c1e2b' },
   { id: 'fox', name: 'Fox', plan: 'ultra', blurb: 'Quick, curious and very proud of its tail.', fur: '#ff8a3d', shade: '#e06a1f', belly: '#fff7ee', inner: '#2a1b14', limb: '#3a2a22', eye: '#1c1e2b' },

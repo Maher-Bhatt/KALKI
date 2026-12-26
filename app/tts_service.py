@@ -282,10 +282,11 @@ async def _speak_async_bytes(text, voice, rate, volume, pitch="+0Hz") -> bytes:
 
 
 def warm_tts_voice(force: bool = False) -> None:
-    """Warm local Windows SAPI and Neural Edge connection in background."""
-    if os.name == "nt" and _srv("_tts_provider", _tts_provider)() in ("edge", "hybrid", "piper", "sapi"):
+    """Start only workers needed by the selected speech engine."""
+    provider = _srv("_tts_provider", _tts_provider)()
+    if os.name == "nt" and provider in ("hybrid", "piper", "sapi"):
         _srv("_ensure_sapi_worker", _ensure_sapi_worker)()
-    if edge_tts is None or _srv("_tts_provider", _tts_provider)() not in ("edge", "hybrid"):
+    if edge_tts is None or provider not in ("edge", "hybrid"):
         return
     try:
         voice = _resolve_tts_voice()
@@ -677,7 +678,7 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
     low = raw_s.lower()
     active_persona = (persona_name or persona.current(cfg) or "buddy").lower()
     agg_streak = int(state.get("mood_aggressive_streak", 0) or 0) if persona_name is None else 0
-    is_savage = active_persona == "savage" or agg_streak > 0
+    is_savage = active_persona == "savage"
     has_caps_shout = bool(re.search(r"\b[A-Z]{3,}\b", raw_s))
     anger_cues = (
         "warning", "critical", "crashed", "error", "alert", "blocked", "furious", "angry",
@@ -691,7 +692,9 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
     d_pitch = 0
     d_vol = 0
 
-    if is_savage or agg_streak > 0:
+    if active_persona == "calm":
+        d_rate, d_pitch = -5, -2
+    elif is_savage or agg_streak > 0:
         if any(w in low for w in ("warning", "critical", "crashed", "error", "alert", "blocked", "चेतावनी", "खतरा", "लॉक")):
             d_rate, d_pitch, d_vol = 11, -6, 10
         elif is_angry_heat or has_caps_shout:
@@ -710,8 +713,6 @@ def analyze_speech_emotion(text: str, persona_name: str | None = None) -> tuple[
         d_rate, d_pitch, d_vol = -5, -2, -4
     elif any(w in low for w in ("awesome", "let's go", "lets go", "boom", "nailed it", "hell yeah", "congrats", "amazing", "incredible", "shabaash", "kamaal", "zabardast", "माशाअल्लाह", "बढ़िया", "genial", "super")) or low.count("!") >= 2:
         d_rate, d_pitch, d_vol = 7, 4, 5
-    elif active_persona == "calm":
-        d_rate, d_pitch = -5, -2
     elif low.endswith(("?", "？")):
         d_rate, d_pitch = 2, 3
     elif low.endswith(("!", "！")):
@@ -1074,6 +1075,8 @@ def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str
             except Exception as e_cloud:
                 log(f"[tts] KALKI Cloud TTS fallback failed: {e_cloud}")
 
+    if provider == "edge":
+        raise RuntimeError("Neural HD is unavailable. Check your connection or select Hybrid for offline fallback.")
     return _srv("_build_local_tts", _build_local_tts)(clean_text, language, "piper")
 
 

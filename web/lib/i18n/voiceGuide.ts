@@ -28,7 +28,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
     titleStart: "Hold any key. ",
     titleAccent: "Control Windows fast.",
     intro:
-      "KALKI combines offline Windows PC commands in English, Hindi and Hinglish with optional cloud answers, a top-screen notch, and desktop companions — built for Windows 10 and 11.",
+      "KALKI · English, Hindi, Spanish, French, German, Japanese and Dutch, plus Hinglish. Offline controls and available voices vary by language. Cloud answers need internet.",
     commandsTitle: "Example voice commands you can speak right away",
     commands: [
       { say: "“Volume 40” or “awaaz 40 kar do”", does: "Changes Windows audio immediately on your PC without waiting for the cloud.", badge: "Offline" },
@@ -60,7 +60,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
     titleStart: "कोई भी बटन दबाएँ। ",
     titleAccent: "Windows को तुरंत चलाएँ।",
     intro:
-      "KALKI अंग्रेज़ी, हिन्दी और हिंग्लिश में ऑफ़लाइन Windows कमांड को क्लाउड AI, टॉप नॉच और डेस्कटॉप साथियों के साथ जोड़ता है — Windows 10 और 11 के लिए।",
+      "KALKI · अंग्रेज़ी, हिन्दी, स्पैनिश, फ़्रेंच, जर्मन, जापानी, डच और हिंग्लिश। ऑफ़लाइन कमांड और आवाज़ें भाषा के अनुसार बदलती हैं। क्लाउड से जवाब के लिए इंटरनेट चाहिए।",
     commandsTitle: "बोलकर आज़माएँ — उदाहरण वॉइस कमांड",
     commands: [
       { say: "“Volume 40” या “आवाज़ 40 कर दो”", does: "इंटरनेट के बिना आपके PC पर सीधे वॉल्यूम और ब्राइटनेस बदलता है।", badge: "ऑफ़लाइन" },
@@ -92,7 +92,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
     titleStart: "Pulsa una tecla. ",
     titleAccent: "Controla Windows al instante.",
     intro:
-      "KALKI une comandos de Windows sin conexión en inglés, hindi y hinglish con IA en la nube opcional, notch superior y mascotas de escritorio para Windows 10 y 11.",
+      "KALKI · Inglés, hindi, español, francés, alemán, japonés y neerlandés, además de hinglish. Los comandos sin conexión y las voces varían según el idioma. Las respuestas en la nube requieren internet.",
     commandsTitle: "Ejemplos de comandos de voz listos para usar",
     commands: [
       { say: "«Volumen al 40» / «Open Calculator»", does: "Ajusta audio, brillo o abre programas en tu PC al instante sin internet.", badge: "Sin conexión" },
@@ -124,7 +124,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
     titleStart: "Taste halten. ",
     titleAccent: "Windows direkt steuern.",
     intro:
-      "KALKI verbindet Offline-PC-Befehle auf Englisch, Hindi und Hinglish mit optionaler Cloud-KI, der Windows-Notch und Desktop-Begleitern für Windows 10 und 11.",
+      "KALKI · Englisch, Hindi, Spanisch, Französisch, Deutsch, Japanisch und Niederländisch sowie Hinglish. Offline-Befehle und Stimmen variieren je nach Sprache. Cloud-Antworten erfordern Internet.",
     commandsTitle: "Beispiel-Sprachbefehle für deinen PC",
     commands: [
       { say: "„Volume 40“ / „Open Calculator“", does: "Steuert Lautstärke, Helligkeit und Apps direkt lokal auf dem Rechner.", badge: "Offline" },
@@ -156,7 +156,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
     titleStart: "Maintenez une touche. ",
     titleAccent: "Pilotez Windows vite.",
     intro:
-      "KALKI réunit commandes PC hors ligne, IA en ligne facultative, encoche Windows et compagnons de bureau sur Windows 10 et 11.",
+      "KALKI · Anglais, hindi, espagnol, français, allemand, japonais et néerlandais, ainsi que le hinglish. Les commandes hors ligne et les voix varient selon la langue. Les réponses du cloud nécessitent Internet.",
     commandsTitle: "Exemples de commandes vocales sur votre PC",
     commands: [
       { say: "« Volume 40 » / « Open Calculator »", does: "Règle le son, la luminosité ou ouvre vos apps localement sans internet.", badge: "Hors ligne" },
@@ -188,7 +188,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
     titleStart: "キーを押して話すだけ。",
     titleAccent: "Windows を素早く操作。",
     intro:
-      "KALKI は英語・ヒンディー語・ヒングリッシュのオフライン PC 操作とクラウド AI、画面上部ノッチ、デスクトップペットを Windows 10 / 11 でひとつに統合します。",
+      "KALKI · 英語、ヒンディー語、スペイン語、フランス語、ドイツ語、日本語、オランダ語、ヒングリッシュ。オフライン操作と音声は言語によって異なります。クラウドの回答にはインターネット接続が必要です。",
     commandsTitle: "すぐに試せる音声コマンドの例",
     commands: [
       { say: "「Volume 40」/「Open Calculator」", does: "インターネット接続なしで、PC の音量・明るさ・アプリ起動を即座に実行します。", badge: "オフライン" },
@@ -220,7 +220,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
     titleStart: "Houd een toets in. ",
     titleAccent: "Bedien Windows direct.",
     intro:
-      "KALKI combineert offline Windows-opdrachten in het Engels, Hindi en Hinglish met optionele cloud-AI, een bovenste notch en desktop-huisdieren voor Windows 10 en 11.",
+      "KALKI · Engels, Hindi, Spaans, Frans, Duits, Japans en Nederlands, plus Hinglish. Offline opdrachten en stemmen verschillen per taal. Voor antwoorden uit de cloud is internet nodig.",
     commandsTitle: "Voorbeelden van spraakopdrachten",
     commands: [
       { say: "“Volume 40” of “Open Calculator”", does: "Past volume, helderheid of apps direct lokaal op je pc aan zonder internet.", badge: "Offline" },

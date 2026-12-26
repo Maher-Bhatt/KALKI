@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { MOUSE_TO_VK, getHookDiagnostics, talkKeyToVk } from '../src/main/hotkey.ts'
+import { MOUSE_TO_VK, fireCopilotToggle, getHookDiagnostics, setCopilotToggleHandler, talkKeyToVk, toElectronAccelerator } from '../src/main/hotkey.ts'
 import { peakChunkRms, recordingRms, resampleToTarget, wavBytesFromSamples } from '../src/renderer/src/audio/pcmUtils.ts'
 
 test('talkKeyToVk maps Mouse 5, Mouse 4, Middle mouse and F-keys accurately', () => {
@@ -9,7 +9,27 @@ test('talkKeyToVk maps Mouse 5, Mouse 4, Middle mouse and F-keys accurately', ()
   assert.equal(talkKeyToVk({ kind: 'mouse', code: 4, label: 'Mouse 4' }), 0x05)
   assert.equal(talkKeyToVk({ kind: 'mouse', code: 3, label: 'Middle mouse' }), 0x04)
   assert.equal(talkKeyToVk({ kind: 'key', code: 66, label: 'F8' }), 0x77)
+  assert.equal(talkKeyToVk({ kind: 'key', code: 41, label: 'Backquote' }), 0xc0)
+  assert.equal(talkKeyToVk({ kind: 'key', code: 37, label: 'K' }), 'K'.charCodeAt(0))
   assert.equal(talkKeyToVk(null), null)
+})
+
+test('toElectronAccelerator converts supported keyboard hotkeys and ignores mouse buttons', () => {
+  assert.equal(toElectronAccelerator({ kind: 'key', code: 66, label: 'F8' }), 'F8')
+  assert.equal(toElectronAccelerator({ kind: 'key', code: 67, label: 'F9' }), 'F9')
+  assert.equal(toElectronAccelerator({ kind: 'key', code: 3653, label: 'Pause' }), 'Pause')
+  assert.equal(toElectronAccelerator({ kind: 'mouse', code: 5, label: 'Mouse 5' }), null)
+  assert.equal(toElectronAccelerator(null), null)
+})
+
+test('fireCopilotToggle debounces duplicate rapid triggers inside cooldown window', () => {
+  let hits = 0
+  setCopilotToggleHandler(() => { hits++ })
+  fireCopilotToggle()
+  fireCopilotToggle()
+  fireCopilotToggle()
+  setCopilotToggleHandler(() => {})
+  assert.equal(hits, 1)
 })
 
 test('getHookDiagnostics reports structured status on current OS without starting capture', () => {

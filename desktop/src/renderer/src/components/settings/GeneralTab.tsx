@@ -46,13 +46,13 @@ export function GeneralTab({
           maxLength={50}
           onCommit={(v) => void save({ OWNER_TITLE: v }, 'Title saved')}
         />
-        <Row title="Language & voice locale" hint="Used for speech recognition, TTS accent routing, humor localization, and replies.">
+        <Row title="App language and voice" hint="Choose the language for the app, voice recognition and replies.">
           <select
             aria-label="Language and locale"
             value={String(values.STT_LANGUAGE || 'en-IN')}
             onChange={(e) => {
-              setVoiceLanguageHint(e.target.value)
-              void save({ STT_LANGUAGE: e.target.value }, 'Language updated')
+              const next = e.target.value
+              void save({ STT_LANGUAGE: next }, 'Language updated').then(ok => { if (ok) setVoiceLanguageHint(next) })
             }}
             className="rounded-lg border border-line bg-inset px-3 py-1.5 text-[12.5px] text-text outline-none"
           >

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { welcomeMessage, welcomeEligible, NEW_MEMBER_MS } from "../lib/welcome.ts";
 import {
   validCampaignAudience,
+  feedbackFormValid,
   CAMPAIGN_SEGMENTS,
   CAMPAIGN_TEMPLATES,
   chunkIdempotencyKey,
@@ -108,7 +110,7 @@ function sampleAudience(): AudienceMember[] {
 test("campaign segments cover all cohorts, honor opt-ins, exclude bounces, and enforce 90d review cooldown", () => {
   const members = sampleAudience();
   assert.equal(CAMPAIGN_SEGMENTS.length, 12);
-  assert.equal(CAMPAIGN_TEMPLATES.length, 5);
+  assert.equal(CAMPAIGN_TEMPLATES.length, 6);
 
   const all = filterAudienceSegment(members, "all_opted_in", NOW);
   assert.deepEqual(all.map((m) => m.userId), ["u_opted_pro", "u_review_too_recent", "u_review_new_signup"]);
@@ -157,7 +159,7 @@ test("campaign editions keep consent scopes distinct and unsubscribe actionable 
   const scenes = new Set();
   for (const t of CAMPAIGN_TEMPLATES) {
     assert.equal(validCampaignAudience(t.key, "review_cohort"), t.key === "store_review");
-    assert.equal(validCampaignAudience(t.key, "all_opted_in"), t.key !== "store_review");
+    assert.equal(validCampaignAudience(t.key, "all_opted_in"), t.key !== "store_review" && t.key !== "lapsed_feedback");
     const mail = renderCampaignMail({ ...t, templateKey: t.key, member: { firstName: "Asha", plan: "pro" },
       footerHtml: '<a href="https://example.org/unsub?a=1&amp;b=2">Unsubscribe</a>', ctaUrl: "javascript:void(0)" });
     assert.ok(mail.text.includes("https://example.org/unsub?a=1&b=2"));
@@ -165,5 +167,36 @@ test("campaign editions keep consent scopes distinct and unsubscribe actionable 
     assert.ok(!mail.html.includes("{{"));
     scenes.add(mail.html.match(/art\/([a-z]+)\.png/)?.[1]);
   }
-  assert.equal(scenes.size, 5);
+  assert.equal(scenes.size, 6);
+});
+
+test("welcome starts with new accounts only and never assumes a trial", () => {
+  assert.ok(welcomeEligible(101, 100, 102));
+  assert.ok(!welcomeEligible(101, 0, 102));
+  assert.ok(!welcomeEligible(99, 100, 102));
+  assert.ok(!welcomeEligible(101, 100, 101 + NEW_MEMBER_MS));
+  const sample = welcomeMessage("<img>");
+  assert.ok(sample.html.includes("&lt;img&gt;"));
+  assert.ok(!sample.text.includes("Ultra"));
+  assert.match(sample.text, /Open my account/);
+});
+
+test("lapse feedback requires a respondent form and a lapsed audience", () => {
+  const tpl = "lapsed_feedback";
+  assert.deepEqual(CAMPAIGN_SEGMENTS.filter(x => validCampaignAudience(tpl, x.key)).map(x => x.key), ["lapsed"]);
+  for (const url of ["", "https://forms.gle.evil.com/abcdef", "https://docs.google.com/forms/d/abc/edit", "https://forms.gle/abcdef?entry.1=foo"]) {
+    assert.ok(!feedbackFormValid(tpl, url, "Feedback"));
+  }
+  assert.ok(feedbackFormValid(tpl, "https://forms.gle/abcDEF123", "Feedback"));
+  assert.ok(feedbackFormValid(tpl, "https://docs.google.com/forms/d/e/id/viewform?usp=sharing", "Feedback"));
+});
+
+test("lapsed invitations skip active, unsubscribed, bounced and non-consenting members", () => {
+  const ended: AudienceMember = { ...sampleAudience()[0], plan: "free", userState: "lapsed", marketingOptIn: true };
+  const members = [ended, ...sampleAudience(),
+    { ...ended, userId: "optout", marketingOptIn: false },
+    { ...ended, userId: "unsubscribe", unsubscribedAt: NOW },
+    { ...ended, userId: "bounce", bounced: true },
+    { ...ended, userId: "complaint", complained: true }];
+  assert.deepEqual(filterAudienceSegment(members, "lapsed", NOW), [ended]);
 });

@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/uiText'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { CheckCircle2, Trash2 } from 'lucide-react'
 import { play } from '@/audio/sfx'
@@ -56,7 +57,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
         <button key={String(v)} type="button" role="radio" aria-checked={v === value}
           onClick={() => { if (v !== value) { play('tick'); onChange(v) } }}
           className={`rounded-md px-3 py-1.5 text-[12.5px] transition-colors ${v === value ? 'bg-float text-text' : 'text-mut hover:text-t2'}`}>
-          {text}
+          {uiText(text)}
         </button>
       ))}
     </div>

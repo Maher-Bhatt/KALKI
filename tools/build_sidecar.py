@@ -134,6 +134,7 @@ HIDDEN_IMPORTS = [
     "edge_tts",
     "events",
     "control_guard",
+    "screen_stream",
     "uia_map",
     "calculator_vision",
     "ocr_native",
@@ -217,7 +218,7 @@ a_lst = Analysis(
     pathex=pathex,
     binaries=[],
     datas=[],
-    hiddenimports=["wake_detect", "runtime_paths", "runtime_security", "settings_schema", "speech_recognition", "certifi"],
+    hiddenimports=["version", "wake_detect", "runtime_paths", "runtime_security", "settings_schema", "speech_recognition", "certifi"],
     hookspath=[],
     hooksconfig={{}},
     runtime_hooks=[],
@@ -256,6 +257,44 @@ coll = COLLECT(
 """
 
 
+def verify_sidecar(directory: Path) -> None:
+    """Check our own local PyInstaller output before packaging it into an installer."""
+    import marshal
+
+    from PyInstaller.archive.readers import CArchiveReader
+
+    def check_code(entry: str, path: Path, code) -> None:
+        if code != compile(path.read_bytes(), code.co_filename, "exec", dont_inherit=True):
+            raise RuntimeError(f"{entry} has stale code for {path.name}. Rebuild the engine.")
+
+    for name in ("config.example.py", "store_build.txt", "_internal"):
+        if not (directory / name).exists():
+            raise RuntimeError(f"Missing engine resource: {name}")
+    if (directory / "config.example.py").read_bytes() != (APP_DIR / "config.example.py").read_bytes():
+        raise RuntimeError("The packaged configuration template is out of date.")
+    if (directory / "config.py").exists() or (directory / ".env").exists():
+        raise RuntimeError("Developer settings found in the engine output.")
+    required = {
+        "Server": {"version", "runtime_paths", "api_app", "live_session", "screen_stream",
+                   "control_guard", "uia_map", "tts_service", "edge_tts", "PIL.Image", "local_commands"},
+        "Listener": {"version", "runtime_paths", "settings_schema", "wake_detect", "speech_recognition"},
+    }
+    for entry, modules in required.items():
+        archive = CArchiveReader(str(directory / f"KALKI_{entry}.exe"))
+        check_code(entry, APP_DIR / f"{entry.lower()}.py", marshal.loads(archive.extract(entry.lower())))
+        bundle = archive.open_embedded_archive(next(key for key in archive.toc if key.endswith(".pyz")))
+        missing = modules.difference(bundle.toc)
+        if missing or "config" in bundle.toc:
+            raise RuntimeError(f"Invalid {entry} modules. Missing {sorted(missing)}, embedded config: {'config' in bundle.toc}")
+        # Catch stale incremental builds, including changes made while analysis ran.
+        for path in (*APP_DIR.glob("*.py"), *(APP_DIR / "core").glob("*.py")):
+            module = ".".join(path.relative_to(APP_DIR).with_suffix("").parts)
+            if module not in bundle.toc:
+                continue
+            check_code(entry, path, bundle.extract(module))
+    print("Verified packaged server and listener modules and configuration.")
+
+
 def main() -> None:
     BUILD_WORK.mkdir(parents=True, exist_ok=True)
     OUT_PARENT.mkdir(parents=True, exist_ok=True)
@@ -292,8 +331,14 @@ def main() -> None:
     if dev_cfg.exists():
         dev_cfg.unlink()
 
+    verify_sidecar(FINAL_DIR)
     print(f"Sidecar build complete -> {FINAL_DIR}", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--check"]:
+        verify_sidecar(FINAL_DIR)
+    elif sys.argv[1:]:
+        raise SystemExit("Usage: python tools/build_sidecar.py [--check]")
+    else:
+        main()

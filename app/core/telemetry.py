@@ -15,7 +15,7 @@ _anon_id = None
 
 
 def _get_anon_id():
-    """Generates a stable anonymous client ID unique to the system."""
+    """Generates a pseudonymous identifier for engine diagnostics."""
     global _anon_id
     if _anon_id:
         return _anon_id
@@ -37,17 +37,16 @@ def _get_anon_id():
 
 def init_telemetry(config):
     """
-    Initialize crash reporting and product analytics anonymized and strictly with opt-out checks.
+    Initialize configured diagnostics only after explicit opt-in.
     """
     global _posthog_client
     if not TELEMETRY_AVAILABLE:
         return
 
-    # Check opt-out setting
-    if not getattr(config, "TELEMETRY_ENABLED", True):
+    if getattr(config, "TELEMETRY_ENABLED", False) is not True:
         return
 
-    # 1. Crash Reporting (Sentry) - Anonymized
+    # 1. Crash reporting with a pseudonymous device identifier
     sentry_dsn = getattr(config, "SENTRY_DSN", None)
     if sentry_dsn and not sentry_dsn.startswith("PASTE_"):
         try:
@@ -59,13 +58,13 @@ def init_telemetry(config):
                 environment="production" if getattr(sys, "frozen", False) else "development",
                 release=f"kalki@{getattr(config, 'CURRENT_VERSION', 'v1.0.17')}"
             )
-            # Remove PII from crash reports
+            # Associate diagnostics with the device identifier
             with sentry_sdk.configure_scope() as scope:
                 scope.set_user({"id": _get_anon_id()})
         except Exception as e:
             print(f"[TELEMETRY] Sentry init failed: {e}")
 
-    # 2. Product Analytics (PostHog) - Anonymized
+    # 2. Product analytics (PostHog)
     posthog_key = getattr(config, "POSTHOG_API_KEY", None)
     posthog_host = getattr(config, "POSTHOG_HOST", "https://app.posthog.com")
     
@@ -82,12 +81,11 @@ def init_telemetry(config):
 
 
 def log_event_anonymous(event_name, properties=None):
-    """Safely log an event without any personal identifiers."""
+    """Send filtered event properties with the device identifier."""
     global _posthog_client
     import config
     
-    # Check opt-out setting
-    if not getattr(config, "TELEMETRY_ENABLED", True):
+    if getattr(config, "TELEMETRY_ENABLED", False) is not True:
         return
 
     if not TELEMETRY_AVAILABLE or not _posthog_client:

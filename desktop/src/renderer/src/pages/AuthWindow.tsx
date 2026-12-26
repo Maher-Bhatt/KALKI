@@ -11,6 +11,7 @@ import { BrandMark } from '@/components/BrandMark'
 import { Bolt } from '@/pet/Bolt'
 import { play } from '@/audio/sfx'
 import '@/pet/pet.css'
+import '@/components/onboarding/onboarding.css'
 
 function GoogleMark() {
   return (
@@ -38,11 +39,20 @@ const OPTIONS: Array<[Provider, string, () => ReactNode]> = [
 
 export function AuthWindow() {
   const [state, setState] = useState<AccountState>({ phase: 'checking' })
+  const [calm, setCalm] = useState(true)
   const [founders, setFounders] = useState<FoundersStats | null>(null)
 
   useEffect(() => {
     // The sign-in window is shown signed out, so it always uses the default (Free) surfaces.
-    const onPrefs = (p: { theme?: string; accent?: string }) => applyTheme(p)
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    let low = true
+    const syncMotion = () => setCalm(low || motion.matches)
+    const onPrefs = (p: { theme?: string; accent?: string; lowEndMode?: boolean }) => {
+      applyTheme(p)
+      low = !!p.lowEndMode
+      syncMotion()
+    }
+    motion.addEventListener('change', syncMotion)
     void kalki().prefs.get().then(onPrefs)
     const offPrefs = kalki().prefs.onChange(onPrefs)
     let initial = true
@@ -56,6 +66,7 @@ export function AuthWindow() {
     return () => {
       initial = false
       window.removeEventListener('keydown', back)
+      motion.removeEventListener('change', syncMotion)
       offPrefs()
       offAcct()
     }
@@ -70,7 +81,7 @@ export function AuthWindow() {
   const label = waiting && state.provider ? OPTIONS.find(([p]) => p === state.provider)?.[1] : undefined
 
   return (
-    <div className="auth-shell flex h-full flex-col select-none text-text">
+    <div data-calm={calm} className="auth-shell flex h-full flex-col select-none text-text">
       <div className="drag flex h-10 shrink-0 items-center justify-between gap-1 px-3">
         <div className="flex items-center gap-2">
           <BrandMark size={18} />
@@ -84,19 +95,22 @@ export function AuthWindow() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 pb-8">
+      <div className="ob-arrive flex min-h-0 flex-1 flex-col overflow-y-auto px-8 pb-4">
         <div className="flex flex-col items-center text-center">
-          <Bolt pose={waiting ? 'think' : 'wave'} size={84} />
-          <h1 className="m-0 mt-2.5 font-display text-[22px] font-semibold text-text">
+          <div className="auth-orbit" aria-hidden="true">
+            <i/><i/><i/><i/>
+            <Bolt pose={waiting ? 'think' : state.phase === 'checking' ? 'idle' : 'wave'} size={130} paused={calm} />
+          </div>
+          <h1 className="m-0 mt-1 font-display text-[26px] font-semibold text-text">
             {waiting ? 'Finish in your browser' : 'Sign in to KALKI'}
           </h1>
           <p className="m-0 mt-1 text-[12.5px] leading-5 text-mut">
             {waiting
               ? `We opened ${label ?? 'the KALKI sign-in page'} in your browser. Come back here when you're done.`
-              : 'Sign in with Google, GitHub, or email. Ultra includes Live Copilot and all marketplace themes while active.'}
+              : 'Meet Bolt, your desktop companion.'}
           </p>
           {!waiting && (
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
               <span className="inline-flex items-center gap-1 rounded-full border border-fil/35 bg-fil/12 px-2.5 py-0.5 text-[11px] font-medium text-fil">
                 <Sparkles size={11} aria-hidden="true" /> 3-day Ultra trial for eligible accounts
               </span>
@@ -143,7 +157,7 @@ export function AuthWindow() {
           </div>
         )}
 
-        <p className="m-0 mt-auto pt-6 text-center text-[11.5px] leading-5 text-faint">
+        <p className="m-0 mt-auto pt-4 text-center text-[11.5px] leading-5 text-mut">
           Sign-in happens in your browser. KALKI never sees your password.
         </p>
       </div>

@@ -81,3 +81,20 @@ test('turning the mic off during device selection discards a late device and nev
     assert.equal(stopped, denied ? 0 : 1)
   }
 })
+
+test('nativeScreen skips Electron desktopCapturer interval to avoid cursor lag', async () => {
+  let timerStarts = 0
+  let captureCalls = 0
+  const engine = loadEngine({
+    kalki: () => ({
+      live: { onAudio() {}, onClear() {}, sendScreen() {} },
+      bugs: { captureScreen: async () => { captureCalls++; return { ok: true, dataUrl: '' } } },
+    }),
+    setInterval() { timerStarts++; return 1 },
+    clearInterval() {},
+  })
+  await engine.startLiveAudioAndScreen({ mic: false, screen: true, nativeScreen: true })
+  assert.equal(timerStarts, 0)
+  assert.equal(captureCalls, 0)
+  engine.stopLiveAudioAndScreen()
+})

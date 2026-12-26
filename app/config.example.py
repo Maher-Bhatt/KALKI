@@ -8,7 +8,7 @@ import os
 import json
 from runtime_paths import prepare_runtime
 
-CURRENT_VERSION = "v2.4.5"
+from version import VERSION as CURRENT_VERSION  # noqa: F401
 
 # ── INTERNAL PATHS (do not change) ───────────────────────────
 # Where the Setup Wizard and hardware auto-detect persist their own data.
@@ -191,6 +191,9 @@ FOCUS_DISTRACTION_APPS = []
 FOCUS_POMODORO_WORK_MINS = 25
 FOCUS_POMODORO_BREAK_MINS = 5
 
+# A saved setting takes priority over the first-run default.
+ENABLE_DESKTOP_PET = False
+
 # -- Dynamic User Config and Secure Vault Loading --
 try:
     import json
@@ -244,6 +247,3 @@ try:
 except (OSError, ValueError, RuntimeError) as _e:
     import logging
     logging.getLogger(__name__).debug("User config load skipped: %s", _e)
-
-# Desktop Companion Floating Overlay (False by default for clean single-window taskbar)
-ENABLE_DESKTOP_PET = False

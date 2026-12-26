@@ -94,10 +94,14 @@ export function talkKeyToVk(k: TalkKey | null): number | null {
     SPACE: 0x20,
     CAPSLOCK: 0x14,
     SCROLLLOCK: 0x91,
+    PAUSE: 0x13,
     PRINTSCREEN: 0x2c,
     INSERT: 0x2d,
     HOME: 0x24,
     END: 0x23,
+    TAB: 0x09,
+    BACKSPACE: 0x08,
+    DELETE: 0x2e,
     PAGEUP: 0x21,
     PAGEDOWN: 0x22,
     CTRL: 0x11,
@@ -107,8 +111,44 @@ export function talkKeyToVk(k: TalkKey | null): number | null {
     SHIFT: 0x10,
     SHIFTRIGHT: 0xa1,
     BACKQUOTE: 0xc0,
+    MINUS: 0xbd,
+    EQUAL: 0xbb,
+    BRACKETLEFT: 0xdb,
+    BRACKETRIGHT: 0xdd,
+    BACKSLASH: 0xdc,
+    SEMICOLON: 0xba,
+    QUOTE: 0xde,
+    COMMA: 0xbc,
+    PERIOD: 0xbe,
+    SLASH: 0xbf,
   }
+  if (/^[A-Z]$/.test(label)) return label.charCodeAt(0)
+  if (/^[0-9]$/.test(label)) return label.charCodeAt(0)
   return vkMap[label] ?? null
+}
+
+/** Convert a TalkKey to an Electron globalShortcut accelerator when supported (keys only, never mouse). */
+export function toElectronAccelerator(k: TalkKey | null | undefined): string | null {
+  if (!k || k.kind !== 'key') return null
+  const raw = (KEY_NAMES.get(k.code) || k.label || '').trim()
+  const compact = raw.toUpperCase().replace(/\s+/g, '')
+  const fMatch = /^F(\d{1,2})$/.exec(compact)
+  if (fMatch) {
+    const n = Number(fMatch[1])
+    if (n >= 1 && n <= 24) return `F${n}`
+  }
+  const simpleMap: Record<string, string> = {
+    PAUSE: 'Pause',
+    SCROLLLOCK: 'Scrolllock',
+    INSERT: 'Insert',
+    DELETE: 'Delete',
+    HOME: 'Home',
+    END: 'End',
+    PAGEUP: 'PageUp',
+    PAGEDOWN: 'PageDown',
+    PRINTSCREEN: 'PrintScreen',
+  }
+  return simpleMap[compact] ?? null
 }
 
 function checkForegroundUipi(): boolean {
@@ -144,6 +184,7 @@ const BARE_TYPING_KEYS = new Set<number>([
   UiohookKey['5'], UiohookKey['6'], UiohookKey['7'], UiohookKey['8'], UiohookKey['9'],
 ])
 const MAX_PTT_HOLD_MS = 65_000
+const COPILOT_TOGGLE_COOLDOWN_MS = 350
 
 type Handler = () => void
 let started = false
@@ -151,10 +192,23 @@ let key: TalkKey | null = null
 let down = false
 let copilotKey: TalkKey | null = null
 let copilotDown = false
+let win32CopilotDown = false
+let lastCopilotToggleAt = 0
 let stuckTimer: ReturnType<typeof setTimeout> | null = null
 let onDown: Handler = () => {}
 let onUp: Handler = () => {}
 let onCopilotToggle: Handler = () => {}
+
+export function fireCopilotToggle(): void {
+  const now = Date.now()
+  if (now - lastCopilotToggleAt < COPILOT_TOGGLE_COOLDOWN_MS) return
+  lastCopilotToggleAt = now
+  onCopilotToggle()
+}
+
+export function setCopilotToggleHandler(fn: Handler): void {
+  onCopilotToggle = fn
+}
 let capture: ((k: TalkKey | null) => void) | null = null
 let leftUp: (() => void) | null = null
 let guideTarget: { rect: { x: number; y: number; width: number; height: number }; onHit: () => void } | null = null
@@ -254,7 +308,7 @@ function press(k: TalkKey, allowPrintable = true): void {
   }
   if (copilotKey && copilotKey.kind === k.kind && copilotKey.code === k.code && !copilotDown) {
     copilotDown = true
-    onCopilotToggle()
+    fireCopilotToggle()
   }
 }
 
@@ -270,10 +324,10 @@ function release(k: TalkKey): void {
   }
 }
 
-function pollSingleKey(api: Win32AsyncApi, target: TalkKey | null, isDown: boolean): boolean {
-  if (!target) return isDown
+function pollSingleKey(api: Win32AsyncApi, target: TalkKey | null, isDown: boolean, onEdgeDown: () => void, onEdgeUp?: () => void): boolean {
+  if (!target) return false
   const vk = talkKeyToVk(target)
-  if (vk === null) return isDown
+  if (vk === null) return false
   let isPressed = false
   try {
     isPressed = (api.GetAsyncKeyState(vk) & 0x8000) !== 0
@@ -281,11 +335,11 @@ function pollSingleKey(api: Win32AsyncApi, target: TalkKey | null, isDown: boole
     isPressed = false
   }
   if (isPressed && !isDown) {
-    press(target, true)
+    onEdgeDown()
     return true
   }
-  if (!isPressed && isDown && Date.now() - lastEventAt >= 40) {
-    release(target)
+  if (!isPressed && isDown) {
+    onEdgeUp?.()
     return false
   }
   return isDown
@@ -298,9 +352,20 @@ function ensureWin32Poll(): void {
   pollTimer = setInterval(() => {
     lastPollAt = Date.now()
     if (capture) return
-    down = pollSingleKey(api, key, down)
-    copilotDown = pollSingleKey(api, copilotKey, copilotDown)
-  }, 25)
+    down = pollSingleKey(
+      api,
+      key,
+      down,
+      () => { if (key) press(key, true) },
+      () => { if (key && Date.now() - lastEventAt >= 40) release(key) },
+    )
+    win32CopilotDown = pollSingleKey(
+      api,
+      copilotKey,
+      win32CopilotDown,
+      () => { fireCopilotToggle() },
+    )
+  }, 35)
 }
 
 export function startHotkey(handlers: { down: Handler; up: Handler; copilotToggle?: Handler }): void {
@@ -392,6 +457,7 @@ export function setTalkKey(next: TalkKey | null): void {
 
 export function setCopilotKey(next: TalkKey | null): void {
   copilotDown = false
+  win32CopilotDown = false
   copilotKey = next
   if (started) ensureWin32Poll()
 }
@@ -415,6 +481,7 @@ export function cancelCapture(): void {
 export function stopHotkey(): void {
   clearStuckTimer()
   copilotDown = false
+  win32CopilotDown = false
   if (pollTimer) {
     clearInterval(pollTimer)
     pollTimer = null

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
+import { uiStrings } from './scripts/uiStrings'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -15,7 +16,13 @@ export default defineConfig({
   },
   renderer: {
     resolve: { alias: { '@': resolve(__dirname, 'src/renderer/src') } },
-    plugins: [react(), tailwindcss()],
+    plugins: [{
+      name: 'kalki-ui-text',
+      enforce: 'pre',
+      transform(code, id) {
+        if (id.includes('/src/renderer/src/') && id.endsWith('.tsx')) return uiStrings(code, id)
+      },
+    }, react(), tailwindcss()],
     build: {
       sourcemap: false,
       rollupOptions: {

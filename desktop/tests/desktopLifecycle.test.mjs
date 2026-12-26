@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { stripTypeScriptTypes } from 'node:module'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -7,6 +8,7 @@ import * as geometry from '../src/main/notchBoundsLogic.ts'
 import { pushClip } from '../src/main/clipLogic.ts'
 import { leaseExpired } from '../src/main/petDragLogic.ts'
 import { computeHitPollMs } from '../src/main/overlayLifecycle.ts'
+import { overlayShape } from '../src/main/overlayHitTest.ts'
 import { runInNewContext } from 'node:vm'
 
 function loadMain(file, symbol, context) {
@@ -36,8 +38,24 @@ function liveFixture() {
     sidecar, broadcast: (_, data) => events.push(data.active ? 'active' : 'inactive'),
     onScreenSharingChanged: enabled => events.push(enabled ? 'protected' : 'restored'),
   })
-  return { live, events, pending, downgrade: () => { plan = 'free' } }
+  return { live, sidecar, events, pending, downgrade: () => { plan = 'free' } }
 }
+
+test('a stream setup exception releases the engine and leaves Live restartable', async () => {
+  const { live, events, pending, sidecar } = liveFixture()
+  const connect = sidecar.connectLiveStream
+  sidecar.connectLiveStream = () => { throw new Error('stream unavailable') }
+  const first = live.start()
+  pending.shift()({ ok: true, data: { active: true } })
+  await assert.rejects(first, /stream unavailable/)
+  assert.deepEqual(events.slice(-4), ['disconnected', 'restored', 'inactive', 'stop'])
+  assert.equal(live.acceptState({ active: true }), false)
+  sidecar.connectLiveStream = connect
+  const second = live.start()
+  pending.shift()({ ok: true, data: { active: true } })
+  assert.equal((await second).ok, true)
+  await live.stop()
+})
 
 test('Stop during a pending start prevents a late connection', async () => {
   const { live, events, pending } = liveFixture()
@@ -85,11 +103,11 @@ test('new accounts reset both shortcuts and an explicit disabled shortcut stays 
   const defaults = { talkKey: { label: 'Right Alt' }, copilotKey: { label: 'F8' } }
   let local = { talkKey: { label: 'A' }, copilotKey: { label: 'B' }, onboarded: true }
   const create = loadMain('accountLifecycle', 'createAccountLifecycle', {
-    prefs: () => local, updatePrefs: patch => Object.assign(local, patch),
+    selectAccountPrefs() {}, currentPlan: () => 'free', prefs: () => local, updatePrefs: patch => Object.assign(local, patch),
     defaultAccountShortcuts: () => defaults, startSync() {}, startClipHistory() {},
   })
   const app = create({
-    sidecar: { state: { phase: 'ready' } }, windows: {}, shouldCreateNotchWindow: () => false,
+    sidecar: { state: { phase: 'starting' } }, windows: {}, shouldCreateNotchWindow: () => false,
     createMain: () => ({ isDestroyed: () => false }), applyPrefs() {},
   })
   app.enterApp({ id: 'new', profile: { onboarded: false, talkKey: null } })
@@ -141,7 +159,7 @@ test('a lost start response after an active event also stops the engine', async 
   assert.equal(live.acceptState({ active: true }), false)
 })
 
-function notchFixture() {
+function notchFixture(touchSupport = 'unavailable') {
   let now = 1000
   const cursor = { x: 960, y: 1 }
   const bounds = { x: 0, y: 0, width: 1920, height: 1080 }
@@ -158,7 +176,8 @@ function notchFixture() {
   const hitState = { notch: {}, pet: { locked: false }, glitch: {} }
   const context = {
     ...geometry, leaseExpired, isPrimaryButtonDown: () => true, join, resolve, __dirname: import.meta.dirname, computeHitPollMs, overlayContains: () => false,
-    screen: { on() {}, getPrimaryDisplay: () => ({ bounds, workArea: bounds }), getCursorScreenPoint: () => cursor },
+    process: { platform: 'win32' }, overlayShape,
+    screen: { on() {}, getPrimaryDisplay: () => ({ bounds, workArea: bounds, touchSupport }), getDisplayMatching: () => ({ touchSupport }), getCursorScreenPoint: () => cursor },
     prefs: () => ({ notchPositionMode: 'notch' }), powerMonitor: { on() {} },
     Date: { now: () => now },
     setInterval(fn, ms) { timers.set(ms, fn); return { unref() {} } },
@@ -168,7 +187,18 @@ function notchFixture() {
   const winMgr = loadMain('windowFactory', 'createWindowManager', context)({ windows, hitState })
   const overlay = loadMain('overlayControllers', 'createOverlayControllers', context)({ windows, hitState, winMgr })
   overlay.watchOverlayHits()
-  const poll = () => { now += 60; timers.get(20)() }
+  const poll = () => {
+    now += 60
+    for (const ms of [40, 50, 80, 100, 500, 20]) {
+      const fn = timers.get(ms)
+      if (fn) {
+        if (ms !== 20) timers.delete(ms)
+        fn()
+        return
+      }
+    }
+    throw new Error('hit-poll timer not scheduled')
+  }
   return { events, notch, winMgr, windows, hitState, poll, timers }
 }
 
@@ -190,6 +220,22 @@ test('a pending DPI adjustment cannot shrink a newly expanded notch', () => {
   timers.get(60)()
   assert.equal(notch.bounds.width, 478)
   assert.equal(notch.ignored, false)
+})
+
+test('touch displays accept the first pet and notch tap without mouse hover', () => {
+  const { notch, winMgr, windows, hitState } = notchFixture('available')
+  winMgr.setNotchShellState({ hoverOnly: true }, true)
+  assert.equal(notch.ignored, false)
+  const shapes = []
+  windows.pet = { ...notch, setShape(rects) { shapes.push(rects) } }
+  hitState.pet.rects = [{ x: 52, y: 115, width: 176, height: 176 }]
+  winMgr.updateOverlayHit('pet')
+  winMgr.updateOverlayHit('pet')
+  assert.equal(windows.pet.ignored, false)
+  assert.deepEqual(shapes, [hitState.pet.rects])
+  hitState.pet.rects = []
+  winMgr.updateOverlayHit('pet')
+  assert.equal(windows.pet.ignored, true)
 })
 
 test('finishing a pet drag restores notch clicks without another mouse move', () => {
@@ -246,4 +292,115 @@ test('a delayed clipboard write cannot repopulate cleared history', async () => 
   resolveCopy()
   await copying
   assert.equal(api.clipHistory().length, 0)
+})
+
+import { DEFAULT_APPEARANCE } from '../src/shared/theme.ts'
+function preferenceFixture() {
+  const files = new Map([['desktop.json', JSON.stringify({
+    theme: 'light', petName: 'Comet', onboarded: true, lowEndMode: true, usageTelemetry: true,
+  })]])
+  return loadMain('prefs', '({ selectAccountPrefs, prefs, updatePrefs })', {
+    app: { getPath: () => '' }, join, createHash,
+    readFileSync: name => files.get(name), existsSync: name => files.has(name),
+    writeFileSync: (name, data) => files.set(name, data),
+    renameSync: (src, dest) => { files.set(dest, files.get(src)); files.delete(src) },
+    totalmem: () => 1, preferLightGraphics: () => false,
+    isThemeMode: v => ['dark', 'light', 'system'].includes(v),
+    DEFAULT_APPEARANCE, isPalette: () => false, isScene: () => false, cleanPets: pets => pets,
+    UiohookKey: { AltRight: 1, F8: 2 },
+  })
+}
+
+test('only the restored session migrates legacy appearance, and each account retains its own changes', () => {
+  const { prefs, selectAccountPrefs, updatePrefs } = preferenceFixture()
+  assert.equal(prefs().palette, 'glacier-glass')
+  selectAccountPrefs('A', true)
+  assert.equal(prefs().theme, 'light')
+  assert.equal(prefs().palette, '')
+  assert.equal(prefs().petName, 'Comet')
+  updatePrefs({ uiLanguage: 'ja-JP', ownerTitle: 'Captain', accent: '#aabbee', welcomeBack: true })
+  selectAccountPrefs('')
+  assert.equal(prefs().ownerTitle, '')
+  selectAccountPrefs('B', true)
+  assert.equal(prefs().palette, 'glacier-glass')
+  assert.equal(prefs().petName, '')
+  assert.equal(prefs().accent, '')
+  assert.equal(prefs().uiLanguage, 'en-IN')
+  assert.equal(prefs().lowEndMode, true)
+  assert.equal(prefs().usageTelemetry, false)
+  assert.equal(prefs().onboarded, false)
+  assert.equal(prefs().welcomeBack, false)
+  updatePrefs({ theme: 'system', uiLanguage: 'es-ES' })
+  selectAccountPrefs('A')
+  assert.equal(prefs().ownerTitle, 'Captain')
+  assert.equal(prefs().uiLanguage, 'ja-JP')
+  selectAccountPrefs('B')
+  assert.equal(prefs().theme, 'system')
+  assert.equal(prefs().uiLanguage, 'es-ES')
+  const clean = preferenceFixture()
+  clean.selectAccountPrefs('other')
+  assert.equal(clean.prefs().petName, '')
+  assert.equal(clean.prefs().onboarded, false)
+})
+
+test('a pending write from A cannot load its name, plan or language into B, including on a failed restore', async () => {
+  let state
+  const local = preferenceFixture()
+  const writes = []
+  const nothing = () => {}
+  const request = async (method, path, body) => {
+    if (path === '/api/cloud/session') return { ok: true }
+    return new Promise(resolve => writes.push({ body, finish: (ok = true) => resolve({ ok: true, data: { ok } }) }))
+  }
+  const create = loadMain('accountLifecycle', 'createAccountLifecycle', {
+    ...local, accountState: () => state, normalizePlan: p => p, currentPlan: () => state.user.profile.plan,
+    cloudCredentials: () => null, defaultAccountShortcuts: () => ({}),
+    stopSync: nothing, startSync: nothing, stopClipHistory: nothing, startClipHistory: nothing, clearShelf: nothing,
+  })
+  const engine = { state: { phase: 'starting' }, request, setWakeListener: nothing }
+  const win = { show: nothing, focus: nothing, close: nothing, destroy: nothing, isDestroyed: () => false, removeAllListeners: nothing }
+  const app = create({
+    sidecar: engine, windows: {}, shouldCreateNotchWindow: () => false,
+    createMain: () => win, createAuth: () => win, applyPrefs: nothing, broadcast: nothing, refreshTray: nothing,
+    clearGuideAndPetTimers: nothing, stopLive: nothing, setActiveThreadId: nothing,
+    lockController: { dispose: nothing }, chats: new Map(), voiceTurns: new Map(),
+  })
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  app.onAccount(state = { phase: 'signedIn', user: { id: 'A', firstName: 'Maher', profile: { onboarded: true, plan: 'ultra' } } })
+  engine.state.phase = 'ready'
+  app.engineChanged()
+  await tick()
+  assert.equal(app.serviceState().phase, 'starting')
+  assert.equal(writes[0].body.updates.OWNER_NAME, 'Maher')
+  writes.shift().finish()
+  await tick()
+  const delayed = app.saveSettings({ OWNER_NAME: 'Old name', STT_LANGUAGE: 'ja-JP' })
+  await tick()
+  const queued = app.saveSettings({ OWNER_NAME: 'Stale' })
+  app.onAccount(state = { phase: 'signedOut' })
+  app.onAccount(state = { phase: 'signedIn', user: { id: 'B', firstName: 'Riya', profile: { onboarded: false, language: 'fr-FR', plan: 'free' } } })
+  assert.equal(local.prefs().onboarded, false)
+  assert.equal(app.serviceState().phase, 'starting')
+  assert.equal(writes.length, 1)
+  writes.shift().finish()
+  await delayed
+  assert.equal((await queued).ok, false)
+  await tick()
+  assert.equal(writes[0].body.updates.OWNER_NAME, 'Riya')
+  assert.equal(writes[0].body.updates.ACCOUNT_PLAN, 'free')
+  assert.equal(local.prefs().uiLanguage, 'fr-FR')
+  writes.shift().finish(false)
+  await tick()
+  assert.equal(app.serviceState().phase, 'failed')
+  assert.equal(await app.syncProfileFromLocal(true), null)
+  app.engineChanged()
+  await tick()
+  writes.shift().finish()
+  await tick()
+  assert.equal(app.serviceState().phase, 'ready')
+  const language = app.saveSettings({ STT_LANGUAGE: 'hi-IN' })
+  await tick()
+  writes.shift().finish()
+  await language
+  assert.equal(local.prefs().uiLanguage, 'hi-IN')
 })

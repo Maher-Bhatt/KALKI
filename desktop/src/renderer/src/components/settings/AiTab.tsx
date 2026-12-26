@@ -46,7 +46,7 @@ export function AiTab({
   return (
     <div className="kl-content-in">
       <Group title="Personality & Conversation">
-        <Row title="Persona" hint={persona === 'savage' ? 'Badass Pro Max — fearless swagger, lethal wit, zero fluff across every language.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
+        <Row title="Persona" hint={persona === 'savage' ? 'Blunt answers, sharp roasts and explicit language, including spoken replies.' : persona === 'calm' ? 'Laid-back and low-key. Says what matters.' : 'Warm, encouraging and on your side.'}>
           <Segmented label="Persona" value={persona} options={[['buddy', 'Buddy'], ['savage', 'Savage'], ['calm', 'Calm']]}
             onChange={(v) => void save({ PERSONA: v, ROAST_MODE: v === 'savage' }, 'Persona saved')} />
         </Row>

@@ -132,11 +132,11 @@ export function PrivacyTab({
           suffix="days"
           onCommit={(v) => { if (v !== null) void save({ VISION_RETENTION_DAYS: v }, 'Vision retention saved') }}
         />
-        <Row title="Anonymous telemetry" hint="Local performance and usage counters only — never conversation content or keys.">
-          <Toggle label="Anonymous telemetry" on={Boolean(values.TELEMETRY_ENABLED)}
+        <Row title="Engine diagnostics" hint="If configured, Sentry and PostHog can receive diagnostics with a device identifier. Restart KALKI after changing this setting. This does not enable model training.">
+          <Toggle label="Engine diagnostics" on={Boolean(values.TELEMETRY_ENABLED)}
             onChange={(v) => void save({ TELEMETRY_ENABLED: v })} />
         </Row>
-        <Row title="Share anonymous usage counts" hint="Sends setup, activity, command outcome and crash counts. Conversation text, audio and file paths stay out of these events.">
+        <Row title="Share anonymous usage counts" hint="Send setup, activity, command outcome and crash counts to KALKI. These events exclude chat text, audio and file paths. You can stop sharing at any time.">
           <Toggle label="Share anonymous usage counts" on={prefs?.usageTelemetry === true}
             onChange={(v) => void kalki().prefs.set({ usageTelemetry: v }).then(setPrefs)} />
         </Row>

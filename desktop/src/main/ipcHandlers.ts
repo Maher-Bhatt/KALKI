@@ -5,6 +5,7 @@
 import { clipboard, dialog, ipcMain, screen, shell, type BrowserWindow, type Menu, type WebContents } from 'electron'
 import type { Profile } from './account'
 import {
+  accountFetch,
   accountState,
   cancelSignIn,
   getFoundersStats,
@@ -67,6 +68,8 @@ export interface MainIpcContext {
   showMain: (route?: string) => void
   applyPrefs: (p: Prefs) => void
   waitForCloudSignIn: (signal: AbortSignal) => Promise<boolean>
+  serviceState: () => Sidecar['state']
+  saveSettings: (payload: unknown) => Promise<{ ok: boolean; status: number; data: unknown }>
   syncProfileFromLocal: (onboarded: boolean) => Promise<Profile | null>
   clipChanged: () => void
   cornerPosition: (corner: Prefs['companionCorner']) => { x: number; y: number }
@@ -100,12 +103,14 @@ export function registerIpc(ctx: MainIpcContext): void {
     updateOverlayHit, updateNotchAndPetHits,
   } = ctx
 
-  ipcMain.handle('kalki:sidecar', () => sidecar.state)
+  ipcMain.handle('kalki:sidecar', () => ctx.serviceState())
   ipcMain.handle('kalki:sidecar:restart', () => sidecar.restart())
   ipcMain.handle('kalki:request', async (_e, method: unknown, path: unknown, body: unknown) => {
     const clean = safePath(path)
     if (!clean || (method !== 'GET' && method !== 'POST')) return { ok: false, status: 400, data: { error: 'bad request' } }
+    if (_e.sender.isDestroyed() || ctx.serviceState().phase !== 'ready') return { ok: false, status: 0, data: null }
     const pathOnly = clean.split('?')[0]
+    if (method === 'POST' && pathOnly === '/api/settings/save') return ctx.saveSettings(body)
     let requestPath = clean
     if (method === 'GET' && pathOnly === '/api/status' && !clean.includes('hidden=')) {
       const sep = clean.includes('?') ? '&' : '?'
@@ -180,7 +185,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   })
 
   ipcMain.handle('kalki:chat:start', (event, id: unknown, body: unknown) => {
-    if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || chats.has(id)) return false
+    if (ctx.serviceState().phase !== 'ready' || typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || chats.has(id)) return false
     if (body && typeof body === 'object' && typeof (body as { threadId?: unknown }).threadId === 'string') {
       const tid = ((body as { threadId: string }).threadId).trim().slice(0, 64)
       if (isForeignThread(tid)) return false
@@ -227,7 +232,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   })
 
   ipcMain.handle('kalki:voice:ask', async (event, id: unknown, body: unknown) => {
-    if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || voiceTurns.has(id)) {
+    if (ctx.serviceState().phase !== 'ready' || typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || voiceTurns.has(id)) {
       return { ok: false, reply: '', error: 'invalid voice turn' }
     }
     const controller = new AbortController()
@@ -309,6 +314,7 @@ export function registerIpc(ctx: MainIpcContext): void {
       const prompt = new AbortController()
       if (!(await waitForCloudSignIn(prompt.signal))) delete rawPatch.cloudSync
     }
+    if (_e.sender.isDestroyed()) return prefs()
     if ('palette' in rawPatch && !paletteAllowed(rawPatch.palette, currentPlan())) delete rawPatch.palette
     if ('customThemeId' in rawPatch && rawPatch.customThemeId !== '') {
       const targetId = typeof rawPatch.customThemeId === 'string' ? rawPatch.customThemeId : ''
@@ -511,7 +517,9 @@ export function registerIpc(ctx: MainIpcContext): void {
     applyPrefs(updatePrefs({ petDocked: false, petVisible: true }))
     trackCursorPetDrag(petDimensions.width / 2, petDimensions.height - petDimensions.figure + 24, true)
   })
-  ipcMain.on('pet:onboarded', () => {
+  ipcMain.on('pet:onboarded', (event) => {
+    if (event.sender !== windows.main?.webContents || event.sender.isDestroyed() || accountState().phase !== 'signedIn') return
+    if (prefs().onboarded || ctx.serviceState().phase !== 'ready') return
     void syncProfileFromLocal(true)
     applyPrefs(updatePrefs({ onboarded: true }))
     if (prefs().talkKey) void reportUsage({ event: 'talk_key_set' })
@@ -530,7 +538,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:account:signIn', (_e, provider: unknown) => startSignIn(provider))
   ipcMain.handle('kalki:account:cancel', () => { cancelSignIn(); return true })
   ipcMain.handle('kalki:account:signOut', () => { signOut(); return true })
-  ipcMain.handle('kalki:account:sync', () => syncProfileFromLocal(false))
+  ipcMain.handle('kalki:account:sync', e => e.sender.isDestroyed() ? null : syncProfileFromLocal(false))
   ipcMain.handle('kalki:account:refresh', () => refreshAccount())
   ipcMain.handle('kalki:founders:stats', () => getFoundersStats())
   ipcMain.handle('kalki:sync:get', () => syncState())
@@ -634,6 +642,23 @@ export function registerIpc(ctx: MainIpcContext): void {
   ipcMain.handle('kalki:themes:importFile', () => importThemeFile())
   ipcMain.handle('kalki:themes:importWallpaper', () => importWallpaperImage())
   ipcMain.handle('kalki:themes:remove', (_e, id: unknown) => removeInstalledTheme(String(id ?? '')))
+  ipcMain.handle('kalki:marketplace:welcomeGift', async (event, accountId: unknown, action: unknown) => {
+    const current = () => {
+      const s = accountState()
+      return s.phase === 'signedIn' && s.user.id === accountId
+    }
+    if (event.sender !== windows.main?.webContents || !current() ||
+        (action !== 'enroll' && action !== 'status' && action !== 'claim')) return 'none'
+    try {
+      const result = await accountFetch<{ state: string }>('/api/desktop/welcome-gift', {
+        method: 'POST', body: JSON.stringify({ action }),
+      })
+      if (!current() || result.status === 404) return 'none'
+      if (result.status !== 200 || !result.data) return 'unavailable'
+      if (action === 'claim' && result.data.state === 'claimed') await refreshAccount(0)
+      return current() ? result.data.state : 'none'
+    } catch { return 'unavailable' }
+  })
   ipcMain.handle('kalki:marketplace:catalog', () => fetchMarketplaceCatalog())
   ipcMain.handle('kalki:marketplace:owned', () => currentOwnedMarketplaceIds())
   ipcMain.handle('kalki:marketplace:sync', () => reconcileMarketplaceEntitlements())

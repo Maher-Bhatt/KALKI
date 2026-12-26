@@ -2,11 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   computeHitPollMs,
+  preferLightGraphics,
   shouldCreateNotchWindow,
   shouldKeepPetWindow,
   shouldPollFullscreen,
   type OverlayPrefsSlice,
 } from '../src/main/overlayLifecycle.ts'
+
+test('light graphics default accounts for hardware-reserved RAM', () => {
+  for (const gb of [3.75, 4, 7.8, 8]) assert.equal(preferLightGraphics(gb * 1024 ** 3), true)
+  for (const bytes of [NaN, 0, 12 * 1024 ** 3]) assert.equal(preferLightGraphics(bytes), false)
+})
 
 const basePrefs: OverlayPrefsSlice = {
   onboarded: true,

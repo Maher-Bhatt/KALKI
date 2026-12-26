@@ -65,11 +65,11 @@ export const DE_CONTENT: LocalizedPageContent = {
   voiceTitleAccent: "Sagen.",
   voiceTitleEnd: " Loslassen.",
   voiceIntro:
-    "Jede Taste oder Maustaste kann deine Sprechtaste sein. Befehle wie „Lautstärke 40“, „Spotify öffnen“ oder „Timer auf 10 Minuten“ laufen offline auf deinem PC. Fragen beantwortet KALKI Cloud mit natürlichen Stimmen auf Deutsch, Englisch und 7 weiteren Sprachen.",
+    "Offline-Befehle und Stimmen variieren je nach Sprache. Cloud-Antworten erfordern Internet.",
   voiceBullets: [
     "„Spiel es auf Spotify, YouTube oder Apple Music“ öffnet direkt die gewünschte App",
     "Offline-Befehle für Lautstärke, Helligkeit, Medien, Programme, Timer und Energie",
-    "Native Neural-Stimmen für 9 Sprachen ohne eigene API-Keys",
+    "Englisch, Hindi, Spanisch, Französisch, Deutsch, Japanisch und Niederländisch sowie Hinglish",
   ],
   voiceLinkGlobal: "Globale Stimmen & Sprachen",
   voiceLinkHindi: "Hindi- & Hinglish-Befehle",

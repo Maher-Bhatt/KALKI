@@ -83,7 +83,7 @@ export type AccountState =
   | { phase: 'checking' }
   | { phase: 'signedOut'; error?: string }
   | { phase: 'waiting'; provider?: Provider }
-  | { phase: 'signedIn'; user: User; offline?: boolean }
+  | { phase: 'signedIn'; user: User; offline?: boolean; restoredSession?: boolean }
 
 interface Stored { token: string; expiresAt: number; user?: User }
 
@@ -272,7 +272,7 @@ export async function initAccount(): Promise<void> {
     return
   }
   if (stored.user) {
-    set({ phase: 'signedIn', user: stored.user })
+    set({ phase: 'signedIn', user: stored.user, restoredSession: true })
     void refreshUser()
     return
   }

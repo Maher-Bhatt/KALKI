@@ -1,3 +1,6 @@
+import { LAST_LIGHT_ID, type SetupLook } from '../../../../shared/theme'
+import { WelcomeGift } from './WelcomeGift'
+import { uiText } from '@/lib/uiText'
 /**
  * Onboarding Phase 1 steps: name, language, discovery source, work focus, and appearance look.
  */
@@ -14,7 +17,7 @@ export function OnboardingAboutSteps(p: {
   setName: (v: string) => void
   saving: boolean
   error: string
-  saveAboutSettings: (overrides?: { name?: string; lang?: string; source?: string; workMode?: string }) => Promise<boolean>
+  saveAboutSettings: (overrides?: { name?: string; lang?: string; source?: string; work?: string }) => Promise<boolean>
   lang: string
   setLang: (l: string) => void
   foundVia: string
@@ -24,7 +27,9 @@ export function OnboardingAboutSteps(p: {
   firstName: string
   copy: ObCopy
   prefs: Prefs
-  chooseLook: (id: 'dark' | 'light' | 'system') => Promise<void>
+  paused: boolean
+  accountId: string
+  chooseLook: (id: SetupLook) => Promise<void>
 }) {
   const {
     stage, setStage, name, setName, saving, error, saveAboutSettings, lang, setLang,
@@ -42,7 +47,7 @@ export function OnboardingAboutSteps(p: {
             className="surface-soft mx-auto flex max-w-[400px] items-center rounded-xl p-1.5 shadow-[0_0_35px_rgba(239,227,207,0.06)] focus-within:border-fil/60"
             onSubmit={(e) => {
               e.preventDefault()
-              if (!name.trim()) return
+              if (!name.trim() || saving) return
               play('pop')
               void saveAboutSettings().then((ok) => { if (ok) setStage('lang') })
             }}
@@ -61,7 +66,7 @@ export function OnboardingAboutSteps(p: {
               type="submit"
               disabled={!name.trim() || saving}
               aria-label="Continue"
-              className="grid size-9 place-items-center rounded-lg bg-fil text-on-fil transition hover:opacity-90 disabled:opacity-40"
+              className="grid size-11 place-items-center rounded-lg bg-fil text-on-fil transition hover:opacity-90 disabled:opacity-40"
             >
               <ArrowRight size={16} />
             </button>
@@ -79,7 +84,7 @@ export function OnboardingAboutSteps(p: {
               return (
                 <button
                   key={l.code}
-                  type="button"
+                  type="button" disabled={saving} aria-pressed={selected}
                   onClick={() => {
                     play('tick')
                     setVoiceLanguageHint(l.code)
@@ -116,7 +121,7 @@ export function OnboardingAboutSteps(p: {
               return (
                 <button
                   key={src}
-                  type="button"
+                  type="button" disabled={saving}
                   onClick={() => {
                     play('tick')
                     setFoundVia(src)
@@ -128,7 +133,7 @@ export function OnboardingAboutSteps(p: {
                       : 'border-line bg-raised/60 text-t2 hover:border-lst hover:bg-overlay'
                   }`}
                 >
-                  {src}
+                  {uiText(src)}
                 </button>
               )
             })}
@@ -160,7 +165,7 @@ export function OnboardingAboutSteps(p: {
                       : 'border-line bg-raised/60 text-t2 hover:border-lst hover:bg-overlay'
                   }`}
                 >
-                  {m.label}
+                  {uiText(m.label)}
                 </button>
               )
             })}
@@ -193,27 +198,30 @@ export function OnboardingAboutSteps(p: {
         <div className="w-full max-w-[620px] text-center">
           <h1 className="mb-2 text-[28px] font-semibold tracking-tight text-text">{copy.lookTitle}</h1>
           <p className="mb-6 text-[14.5px] text-mut">{copy.lookSub}</p>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-6 gap-3">
             {LOOKS.map((l) => {
-              const selected = (prefs.theme ?? 'dark') === l.id
+              const selected = !prefs.scene && (prefs.customThemeId
+                ? prefs.customThemeId === LAST_LIGHT_ID && l.id === 'last-light'
+                : (prefs.palette || prefs.theme) === l.id)
               return (
                 <button
                   key={l.id}
                   type="button"
                   aria-pressed={selected}
                   onClick={() => void chooseLook(l.id)}
-                  className={`rounded-xl border p-3 text-left transition ${
+                  className={`${l.id === 'last-light' || l.id === 'glacier-glass' ? 'col-span-3' : 'col-span-2'} rounded-xl border p-3 text-left transition ${
                     selected ? 'border-fil/75 bg-fil/10' : 'border-line bg-raised/60 hover:border-lst hover:bg-overlay'
                   }`}
                 >
-                  <span className="mb-2.5 block h-16 rounded-lg ring-1 ring-black/10" style={{ background: l.preview }} aria-hidden="true" />
-                  <span className="block text-[13.5px] font-medium text-text">{l.label}</span>
-                  <span className="block text-[12px] text-mut">{l.hint}</span>
+                  <span className="mb-2.5 block h-12 rounded-lg ring-1 ring-black/10" style={{ background: l.preview }} aria-hidden="true" />
+                  <span className="block text-[13.5px] font-medium text-text">{uiText(l.label)}</span>
+                  <span className="block text-[12px] text-mut">{uiText(l.hint)}</span>
                 </button>
               )
             })}
           </div>
-          <div className="mt-8 flex items-center justify-between">
+          {p.accountId && <WelcomeGift key={p.accountId} paused={p.paused} accountId={p.accountId} enroll />}
+          <div className="mt-6 flex items-center justify-between">
             <button type="button" onClick={() => setStage('focus')} className="text-[13px] text-mut hover:text-text">
               {copy.back}
             </button>

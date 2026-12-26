@@ -25,7 +25,12 @@ export function extractSpokenName(raw: string): string {
   return s.slice(0, 60)
 }
 
-export const LOOKS: Array<{ id: 'dark' | 'light' | 'system'; label: string; hint: string; preview: string }> = [
+import afterglow from '../scenes/landscapes/afterglow.png'
+import type { SetupLook } from '../../../../shared/theme'
+
+export const LOOKS: Array<{ id: SetupLook; label: string; hint: string; preview: string }> = [
+  { id: 'glacier-glass', label: 'Glacier Glass', hint: 'Default', preview: 'linear-gradient(125deg,#dfe5ee 20%,#f7f9fc 20% 55%,#c5dbf9 55% 78%,#3478f6 78%)' },
+  { id: 'last-light', label: 'Last Light', hint: 'Free', preview: 'url("' + afterglow + '") center 54% / cover' },
   { id: 'dark', label: 'Dark', hint: 'Warm near-black', preview: 'linear-gradient(135deg, #0c0a09 0 55%, #1a1613 55% 100%)' },
   { id: 'light', label: 'Light', hint: 'Warm porcelain', preview: 'linear-gradient(135deg, #faf6f0 0 55%, #ffffff 55% 100%)' },
   { id: 'system', label: 'System', hint: 'Follow Windows', preview: 'linear-gradient(135deg, #0c0a09 0 50%, #faf6f0 50% 100%)' },
@@ -101,34 +106,35 @@ export function DotMatrix({ level }: { level: number }) {
 // onboarding early doesn't lose them) and saved as soon as the engine answers.
 let queuedSettings: Record<string, unknown> | null = null
 let flushTimer: ReturnType<typeof setTimeout> | null = null
-let flushing = false
+let flushing: Promise<boolean> | null = null
 
-export async function flushQueuedSettings(): Promise<void> {
-  if (flushing || !queuedSettings) return
-  flushing = true
-  try {
-    while (queuedSettings) {
-      const patch = queuedSettings
-      queuedSettings = null
-      const r = await kalki().post('/api/settings/save', patch)
-      if (!r.ok && r.status === 0) {
-        queuedSettings = { ...patch, ...(queuedSettings ?? {}) } // not up yet: try again shortly
+export function flushQueuedSettings(): Promise<boolean> {
+  if (flushing) return flushing
+  if (!queuedSettings) return Promise.resolve(true)
+  flushing = drain().finally(() => { flushing = null })
+  return flushing
+}
+
+async function drain(): Promise<boolean> {
+  while (queuedSettings) {
+    const patch = queuedSettings
+    queuedSettings = null
+    const r = await kalki().post<{ ok?: boolean }>('/api/settings/save', patch).catch(() => null)
+    if (!r?.ok || r.data?.ok === false) {
+      queuedSettings = { ...patch, ...(queuedSettings ?? {}) }
+      if (!r || r.status === 0) {
         if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; void flushQueuedSettings() }, 2000)
-        break
+        return false
       }
+      return false
     }
-  } finally {
-    flushing = false
   }
+  return true
 }
 
 export async function saveSettings(patch: Record<string, unknown>): Promise<boolean> {
-  if (!queuedSettings) {
-    const r = await kalki().post('/api/settings/save', patch)
-    if (r.ok) return true
-    if (r.status !== 0) return false // the engine answered and refused: a real error
-  }
   queuedSettings = { ...(queuedSettings ?? {}), ...patch }
-  void flushQueuedSettings()
-  return true
+  // Keep setup responsive while the service starts. Finish checks the queue.
+  const saved = await flushQueuedSettings()
+  return saved || flushTimer !== null
 }

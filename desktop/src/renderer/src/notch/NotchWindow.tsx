@@ -1,3 +1,4 @@
+import { useUiLanguage } from '@/lib/uiText'
 /**
  * The Dynamic Island Notch & Quick Access Command Centre:
  * - Slim floating pill at rest with synced voice ribbon, music status & sleeping pet dock
@@ -41,6 +42,7 @@ const POST_REPLY_HOLD_MS = 3400
 const PANEL = { width: 556, height: 424 }
 
 export function NotchWindow() {
+  useUiLanguage()
   const [fsm, dispatch] = useReducer(reduceNotchFsm, undefined, initialNotchFsmState)
   const open = isNotchExpanded(fsm.phase)
   const closing = fsm.phase === 'closing'
@@ -153,6 +155,7 @@ export function NotchWindow() {
   const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastBurstAt = useRef(0)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastTouchUntil = useRef(0)
   const normalizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceWasActive = useRef(false)
   const cinemaQuietRef = useRef(false)
@@ -441,10 +444,12 @@ export function NotchWindow() {
   const leave = () => {
     dispatch({ type: 'pointerLeave' })
     if (closeTimer.current) clearTimeout(closeTimer.current)
+    // Windows may report the old mouse location while a finger is using the panel.
+    const delay = Math.max(CLOSE_GRACE_MS, lastTouchUntil.current - performance.now())
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null
       dispatch({ type: 'closeRequest' })
-    }, CLOSE_GRACE_MS)
+    }, delay)
   }
 
   const live = voice.phase !== 'idle' && voice.phase !== 'error'
@@ -459,7 +464,7 @@ export function NotchWindow() {
 
   const ready = sidecar.phase === 'ready' && !!status
   const docked = !!prefs?.petDocked
-  const hoverOnly = prefs?.notchMode === 'hover'
+  const hoverOnly = prefs?.notchMode === 'hover' && navigator.maxTouchPoints === 0
   const talkLabel = prefs?.talkKey ? `Hold ${prefs.talkKey.label}` : 'Click to talk'
 
   const badge = computeNotchBadge({
@@ -657,7 +662,14 @@ export function NotchWindow() {
       onDrop={(e) => { if (fileDrag) dropOnShelf(e) }}
       className={`notch-stage fixed inset-x-0 top-0 flex select-none justify-center ${prefs?.notchPositionMode === 'desktop' ? 'notch-stage-end' : ''}`}
     >
-      <div ref={shellRef} data-hit data-hit-anchor={prefs?.notchPositionMode === 'desktop' ? 'end' : 'center'} onMouseEnter={enter} onMouseLeave={leave} onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
+      <div ref={shellRef} data-hit data-hit-anchor={prefs?.notchPositionMode === 'desktop' ? 'end' : 'center'} onMouseEnter={enter} onMouseLeave={leave}
+        onPointerDownCapture={(event) => {
+          if (event.pointerType !== 'mouse' && event.isPrimary) {
+            lastTouchUntil.current = performance.now() + 3500
+            enter()
+          } else if (event.pointerType === 'mouse') lastTouchUntil.current = 0
+        }}
+        onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
         style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">

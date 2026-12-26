@@ -13,6 +13,7 @@ import {
   chunkIdempotencyKey,
   chunkItems,
   filterAudienceSegment,
+  feedbackFormValid,
   parseMarketingDailyCap,
   renderCampaignMail,
   validCampaignAudience,
@@ -284,6 +285,7 @@ export async function createCampaignSnapshot(params: {
   createdBy: string;
   releaseId?: string;
 }): Promise<EmailCampaignSummary | null> {
+  if (!feedbackFormValid(params.templateKey, params.ctaUrl, params.ctaLabel)) return null;
   if (!validCampaignAudience(params.templateKey, params.segmentKey) || !getUnsubscribeSecret()) return null;
   const sql = await ensureCampaignsSchema().catch(() => null);
   if (!sql) return null;
@@ -518,6 +520,18 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
 
   // Re-check late unsubscribes/bounces right before dispatch!
   const candidateIds = candidates.map((c) => c.user_id);
+  const stillLapsed = new Map<string, string>();
+  if (campMetaRows[0].template_key === "lapsed_feedback") {
+    const client = await clerkClient();
+    const members = await client.users.getUserList({ userId: candidateIds, limit: 100 });
+    for (const user of members.data) {
+      const primary = user.emailAddresses.find(e => e.id === user.primaryEmailAddressId);
+      const billing = cleanBilling(user.privateMetadata.kalkiBilling);
+      if (!user.banned && !user.locked && primary?.verification?.status === "verified" && classifyAdminUserState(billing, Date.now()).state === "lapsed") {
+        stillLapsed.set(user.id, primary.emailAddress.trim().toLowerCase());
+      }
+    }
+  }
   const livePrefs = (await sql`
     SELECT user_id, email, marketing_opt_in, review_opt_in, bounced, complained, unsubscribed_at
     FROM kalki_email_prefs
@@ -529,7 +543,9 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
   const skipIds: string[] = [];
   for (const c of candidates) {
     const p = prefMap.get(c.user_id);
-    const blocked = !p || String(p.email).trim().toLowerCase() !== c.email.trim().toLowerCase()
+    const noLongerLapsed = campMetaRows[0].template_key === "lapsed_feedback"
+      && stillLapsed.get(c.user_id) !== c.email.trim().toLowerCase();
+    const blocked = noLongerLapsed || !p || String(p.email).trim().toLowerCase() !== c.email.trim().toLowerCase()
       || Boolean(p.bounced) || Boolean(p.complained) || p.unsubscribed_at != null || (segKey === "review_cohort" ? !p.review_opt_in : !p.marketing_opt_in);
     if (blocked) skipIds.push(c.user_id);
     else sendable.push(c);
