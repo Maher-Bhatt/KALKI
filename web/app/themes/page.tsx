@@ -1,6 +1,7 @@
 import { DeskPreview } from "../DeskPreview";
 import { featured } from "../FeaturedScenes";
 import { studio } from "@/lib/i18n/studio";
+import { FREE_PALETTE_COUNT, WEB_THEMES } from "@/lib/themes";
 import type { Metadata } from "next";
 import { ThemesGallery } from "@/components/themes/ThemesGallery";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
@@ -9,8 +10,8 @@ import { Band, CtaBand, Hero, PrimaryLink, SecondaryLink } from "../SiteUI";
 
 export const metadata: Metadata = pageMetadata({
   path: "/themes",
-  title: "Themes — 15 Curated Dark & Light Packs",
-  description: "Explore 15 curated dark and light themes for KALKI on Windows, included in the Free plan with 1-click install.",
+  title: `Themes — ${WEB_THEMES.length} Curated Dark & Light Palettes`,
+  description: `Explore ${FREE_PALETTE_COUNT} free dark and light palettes for KALKI on Windows.`,
 });
 
 export default function ThemesPage() {
@@ -18,9 +19,9 @@ export default function ThemesPage() {
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Themes", path: "/themes" }])} />
       <Hero world="afterglow" aside={<DeskPreview t={studio.en} scenes={[...featured].reverse()}/>}
-        eyebrow="Appearance · 15 free palettes"
+        eyebrow={`Appearance · ${FREE_PALETTE_COUNT} free palettes`}
         title="Pick your palette."
-        intro="All 15 palettes are included for free. Choose a light or dark look for your windows and notch."
+        intro="Choose a light or dark look for your windows and notch. Animated scenes and Marketplace themes are separate from these palettes."
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/marketplace?kind=theme">See live themes</SecondaryLink>

@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- reuses existing static pet sprite */
 import Link from "next/link";
-import { getGitHubStars } from "@/lib/githubStats";
+import { horizon } from "@/lib/i18n/horizon";
+import { getGitHubStars, getInstallerDownloads } from "@/lib/githubStats";
 import { TRUST_COPY, type TrustCopy } from "@/lib/i18n/trust";
 import { VOICE_GUIDE } from "@/lib/i18n/voiceGuide";
 import type { ChromeLocale } from "@/lib/i18n/types";
@@ -18,9 +19,11 @@ const MIN_GITHUB_STARS_TO_SHOW = 50;
 export function ProofStripMarkup({
   locale = "en",
   stars = null,
+  downloads = null,
 }: {
   locale?: ChromeLocale;
   stars?: number | null;
+  downloads?: number | null;
 }) {
   const t = getCopy(locale).proofStrip;
   const hasStoreRating = STORE_RATING !== null && STORE_RATING_COUNT !== null;
@@ -28,7 +31,7 @@ export function ProofStripMarkup({
 
   return (
     <div
-      className="kl-rise mt-3 flex flex-wrap items-center gap-2.5 text-[12px] text-neutral-300"
+      className="kl-rise mt-3 flex flex-wrap items-center gap-2.5 text-sm text-neutral-200"
       style={stagger(4)}
       aria-label="Verified links and release proof"
     >
@@ -50,16 +53,19 @@ export function ProofStripMarkup({
       </a>
 
       <a
-        href={SITE.repoUrl}
+        href={downloads ? SITE.repoUrl + "/releases" : SITE.repoUrl}
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 transition-colors hover:border-sun/45 hover:text-white"
       >
+        {downloads && <span className="font-medium text-white">
+          {downloads.toLocaleString(locale)} {horizon[locale].downloads}
+        </span>}
         {showStars ? (
           <span className="font-medium text-white">
             {t.githubStarsTemplate.replace("{count}", stars!.toLocaleString())}
           </span>
-        ) : (
+        ) : downloads ? null : (
           <>
             <span className="font-medium text-white">{t.githubLabel}</span>
             <span className="text-neutral-300">{t.githubFallback}</span>
@@ -76,8 +82,8 @@ export function ProofStripMarkup({
  * only shown once >= 50 stars; otherwise falls back cleanly to source-available badge.
  */
 export async function ProofStrip({ locale = "en" }: { locale?: ChromeLocale }) {
-  const stars = await getGitHubStars();
-  return <ProofStripMarkup locale={locale} stars={stars} />;
+  const [stars, downloads] = await Promise.all([getGitHubStars(), getInstallerDownloads()]);
+  return <ProofStripMarkup locale={locale} stars={stars} downloads={downloads} />;
 }
 
 /**

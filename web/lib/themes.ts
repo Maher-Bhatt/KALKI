@@ -40,6 +40,8 @@ export interface WebThemeItem {
 import { builtins } from './workshop.generated.ts'
 export const WEB_THEMES: readonly WebThemeItem[] = builtins
 
+export const FREE_PALETTE_COUNT = WEB_THEMES.filter(theme => theme.tier === "free").length;
+
 export const THEMES_BY_ID = new Map(WEB_THEMES.map((t) => [t.id, t]));
 
 const TIER_RANK: Record<SitePlan, number> = { free: 0, pro: 1, ultra: 2 };

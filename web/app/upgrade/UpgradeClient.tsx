@@ -51,7 +51,7 @@ function money(n: number, c: Currency): string {
   return `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 const date = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
-const perMonth = (yearly: number, c: Currency) => (c === "INR" ? Math.round(yearly / 12) : Math.floor((yearly / 12) * 100) / 100);
+const perMonth = (yearly: number, c: Currency) => (c === "INR" ? Math.round(yearly / 12) : Math.round((yearly / 12) * 100) / 100);
 
 function loadCheckout(): Promise<void> {
   if (window.Razorpay) return Promise.resolve();
@@ -99,11 +99,10 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
   );
 }
 
-const DEFAULT_STATUS: Status = {
+const DEFAULT_STATUS: Omit<Status, "currency"> = {
   signedIn: false,
   plan: "free",
   open: ["INR", "USD"],
-  currency: "USD",
   test: false,
   prices: PRICES,
   copy: PLAN_COPY,
@@ -120,9 +119,9 @@ interface TranslatedPlans {
   signIn: string;
 }
 
-export function UpgradeClient({ extras = true, defaultPeriod = "yearly", translated }: {
-  extras?: boolean; defaultPeriod?: Period; translated?: TranslatedPlans;
-} = {}) {
+export function UpgradeClient({ extras = true, defaultPeriod = "yearly", initialCurrency, translated }: {
+  initialCurrency: Currency; extras?: boolean; defaultPeriod?: Period; translated?: TranslatedPlans;
+}) {
   const { user } = useUser();
   const [loadFailed, setLoadFailed] = useState(false);
   const [liveStatus, setLiveStatus] = useState<Status | null>(null);
@@ -144,7 +143,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly", transla
     return () => { alive = false; };
   }, []);
 
-  const status = liveStatus ?? DEFAULT_STATUS;
+  const status = liveStatus ?? { ...DEFAULT_STATUS, currency: initialCurrency };
   const ready = liveStatus !== null;
 
   const buy = async (plan: Paid) => {
@@ -372,14 +371,18 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly", transla
           <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-sun-soft">
             {status.founderMember
               ? `Founders Circle · Your spot: #${status.founderMember.memberNumber} / 100`
-              : status.founders && status.founders.available !== false
-                ? `Founders Circle · ${status.founders.remaining} of ${status.founders.total} spots left`
+              : status.founders?.available && status.founders.claimed > 0
+                ? status.founders.remaining === 0
+                  ? "Founders Circle · Full"
+                  : `Founders Circle · ${status.founders.remaining} of ${status.founders.total} spots left`
                 : "Founders Circle · First 100 Paid Users"}
           </p>
           <p className="mt-1 text-sm text-neutral-200">
             {status.founderMember
               ? "Your 1-on-1 online meet with founder Maher Bhatt is unlocked on your Account page."
-              : "The first 100 paid members unlock a private 1-on-1 online meet with founder Maher Bhatt."}
+              : status.founders?.available && status.founders.remaining === 0
+                ? "All 100 places have been claimed. Existing members can book their meeting from Account."
+                : "The first 100 paid members unlock a private 1-on-1 online meet with founder Maher Bhatt."}
           </p>
         </div>
       </div>
@@ -390,7 +393,7 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly", transla
             <button key={p} type="button" role="radio" aria-checked={period === p} onClick={() => setPeriod(p)}
               className={`kl-press flex items-center gap-2 rounded-full px-4 py-1.5 ${period === p ? "bg-white/[0.1] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" : "text-neutral-400 hover:text-neutral-200"}`}>
               {p === "monthly" ? "Monthly" : "Yearly"}
-              {p === "yearly" && yearlySave > 0 && <span className="rounded-full bg-emerald-500/15 px-1.5 py-px text-[11px] font-medium text-emerald-300">Save {yearlySave}%</span>}
+              {p === "yearly" && yearlySave > 0 && <span className="rounded-full bg-emerald-500/15 px-1.5 py-px text-[11px] font-medium text-emerald-300">Save ≈{yearlySave}%</span>}
             </button>
           ))}
         </div>
@@ -429,8 +432,8 @@ export function UpgradeClient({ extras = true, defaultPeriod = "yearly", transla
                 </span>
                 <span className="text-sm text-neutral-400">{plan === "free" ? "Free plan" : "/ month"}</span>
               </div>
-              <p className="mt-1 h-5 text-[13px] text-neutral-400">
-                {plan !== "free" && (period === "yearly" ? `${money(price, currency)} billed once a year` : "Billed monthly")}
+              <p className="mt-1 min-h-5 text-sm text-neutral-300">
+                {plan !== "free" && (period === "yearly" ? `${money(price, currency)} billed yearly · Save ${money(Math.round((status.prices[currency][plan].monthly * 12 - price) * 100) / 100, currency)}` : "Billed monthly")}
               </p>
 
               <div className="mt-6">

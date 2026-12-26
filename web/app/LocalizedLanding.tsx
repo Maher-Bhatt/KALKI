@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CHROME_COPY, LOCALIZED_PAGES, type ChromeLocale } from "@/lib/i18n-landing";
@@ -9,7 +10,8 @@ import { faqJsonLd, productPageJsonLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
 import { LiveShaderArt } from "@/components/marketplace/LiveShaderScenes";
 import { FunnelView, TrackedLink } from "./FunnelBeacon";
-import { GeoHomePricingGrid, HomePricingGrid, type HomePricingCopy } from "./HomePricingCards";
+import { PlansPlaceholder } from "./RegionalPlans";
+import { GeoHomePricingGrid, type HomePricingCopy } from "./HomePricingCards";
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
 import { Icon } from "./SiteArt";
@@ -71,16 +73,29 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
               external={!!SITE.storeUrl} className="dk-primary">
               <svg viewBox="0 0 20 20" width="20" fill="currentColor" aria-hidden><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>{t.get}
             </TrackedLink>
-            <FilmButton label={hero.watch} title={t.video} back={hero.close}/>
+            <FilmButton label={hero.watch} title={hero.watch} back={hero.close}/>
           </div>
           <div className="px-byline">
             <Link href={sitePath(locale,"/download")}>Windows 10 / 11 · x64</Link>
             <Link href="/changelog">v{SITE.version} ↗</Link>
+            <a href="#live-copilot">Live Copilot ↓</a>
           </div>
           <Suspense fallback={<ProofStripMarkup locale={locale} stars={null} />}>
             <ProofStrip locale={locale} />
           </Suspense>
         </div>
+      </section>
+      <section id="live-copilot" className="dk-width live-preview" aria-labelledby="live-title">
+        <div>
+          <p className="dk-tag">Live Copilot · 2.5.0</p>
+          <h2 id="live-title">{hero.liveTitle}</h2>
+          <p>{hero.liveText}</p>
+          <Link className="dk-try" href={sitePath(locale, "/pricing")}>{nav.pricing} →</Link>
+        </div>
+        <a href="/live-copilot-preview.png" target="_blank" rel="noopener noreferrer">
+          <Image src="/live-copilot-preview.png" width={2160} height={1440} sizes="(max-width: 850px) 92vw, 45vw"
+            alt="KALKI 2.5.0 · Live Copilot (English) ↗" />
+        </a>
       </section>
       <section className="harbour" id="features">
         <Crossing city/>
@@ -134,7 +149,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
       <section className="dk-rail" id="pricing">
         <div className="dk-width">
           <div className="dk-row"><h2>{nav.pricing}</h2><Link className="dk-try" href={sitePath(locale,"/pricing")}>{c?.pricingCardCopy.comparePlans || "Compare all plans"} →</Link></div>
-          <Suspense fallback={<HomePricingGrid href={sitePath(locale,"/pricing")} freeHref={sitePath(locale,"/download")} copy={pricingCopy} currency={locale === "hi" ? "INR" : "USD"}/>}>
+          <Suspense fallback={<PlansPlaceholder />}>
             <GeoHomePricingGrid href={sitePath(locale,"/pricing")} freeHref={sitePath(locale,"/download")} copy={pricingCopy}/>
           </Suspense>
           <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link><Camp/></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>

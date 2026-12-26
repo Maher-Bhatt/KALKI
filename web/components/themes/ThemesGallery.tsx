@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { WEB_THEMES, planAllowsTheme, type WebThemeItem } from "@/lib/themes";
+import { FREE_PALETTE_COUNT, WEB_THEMES, planAllowsTheme, type WebThemeItem } from "@/lib/themes";
 import type { SitePlan } from "@/lib/site";
 
 const TIER_BADGE: Record<SitePlan, string> = {
@@ -90,12 +90,13 @@ export function ThemesGallery({ userPlan = "free", signedIn = false }: { userPla
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-neutral-300">All {WEB_THEMES.length} palettes included</span>
+        <span className="text-sm text-neutral-300">{FREE_PALETTE_COUNT} of {WEB_THEMES.length} palettes free</span>
         <div className="flex items-center gap-1.5">
           {(["all", "dark", "light"] as const).map((pol) => (
             <button
               key={pol}
               type="button"
+              aria-pressed={polarityFilter === pol}
               onClick={() => setPolarityFilter(pol)}
               className={`rounded-full px-3 py-1.5 text-xs capitalize transition-colors ${
                 polarityFilter === pol
@@ -122,13 +123,13 @@ export function ThemesGallery({ userPlan = "free", signedIn = false }: { userPla
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-white">{theme.name}</h3>
-                    <p className="mt-1 text-xs leading-5 text-neutral-400">{theme.blurb}</p>
+                    <p className="mt-1 text-sm leading-5 text-neutral-300">{theme.blurb}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${TIER_BADGE[theme.tier]}`}>
                       {theme.tier}
                     </span>
-                    <span className="font-mono text-[10px] uppercase text-neutral-500">{theme.polarity}</span>
+                    <span className="font-mono text-xs uppercase text-neutral-300">{theme.polarity}</span>
                   </div>
                 </div>
               </div>

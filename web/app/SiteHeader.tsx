@@ -25,10 +25,11 @@ export function SiteHeader() {
     document.documentElement.lang = locale;
     if (menu.current) menu.current.open = false;
   }, [locale, pathname]);
-  const links = isSignedIn ? [
-    [market,nav.marketplace], [market+"?view=library",studio[locale].library],
-    ["/account",nav.account], ["/account/billing",studio[locale].billing], ["/support",nav.support],
-  ] : [
+  const accountLinks = isLoaded && isSignedIn ? [
+    [market+"?view=library",studio[locale].library],
+    ["/account",nav.account], ["/account/billing",studio[locale].billing],
+  ] : [];
+  const links = [
     [sitePath(locale,"/features"), nav.features], [market, nav.marketplace], [sitePath(locale,"/pricing"), nav.pricing],
     ["/docs", nav.docs], ["/support", nav.support],
   ];
@@ -45,15 +46,19 @@ export function SiteHeader() {
       <nav className="dk-wide" aria-label="KALKI">{links.map(([href,label]) => navigation(href,label))}</nav>
       <div className="dk-user">
         <LanguageSwitcher/>
-        {isSignedIn ? <UserButton/> : isLoaded ?
-          <SignInButton forceRedirectUrl={destination} signUpForceRedirectUrl={destination}>
-            <button type="button" className="dk-sign">{nav.signIn}</button>
-          </SignInButton>
-          : <Link className="dk-sign" href="/sign-in">{nav.signIn}</Link>}
+        <div className="account-slot">
+          {!isLoaded ? <span className="auth-placeholder" aria-busy="true"/> : isSignedIn ? <UserButton/> :
+            <SignInButton forceRedirectUrl={destination} signUpForceRedirectUrl={destination}>
+              <button type="button" className="dk-sign">{nav.signIn}</button>
+            </SignInButton>
+          }
+        </div>
         <Link className="dk-download" href={download}>{nav.download} ↓</Link>
-        <details ref={menu} onKeyDown={e => { if (e.key === "Escape") close(); }}>
+        <details className={accountLinks.length ? "with-account" : undefined} ref={menu}
+          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}
+          onKeyDown={e => { if (e.key === "Escape") close(); }}>
           <summary aria-label={nav.menu}><svg width="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M2 7h20M2 16h20"/></svg></summary>
-          <nav>{[...links, [download, nav.download]].map(([href,label]) => navigation(href,label))}</nav>
+          <nav>{[...accountLinks, ...links, [download, nav.download]].map(([href,label]) => navigation(href,label))}</nav>
         </details>
       </div>
     </div>

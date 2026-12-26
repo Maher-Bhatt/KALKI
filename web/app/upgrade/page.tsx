@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Hero } from "../SiteUI";
-import { UpgradeClient } from "./UpgradeClient";
+import { RegionalPlans, PlansPlaceholder } from "../RegionalPlans";
 
 export const metadata: Metadata = {
   title: "Plans",
@@ -21,8 +21,8 @@ export default function UpgradePage() {
         intro="The notch, Bolt, music, timers, screen time and offline voice commands never cost anything. Pro and Ultra raise how much KALKI's cloud AI, voice and sync you can use each day."
       />
       <div className="mx-auto -mt-6 w-full max-w-5xl px-6">
-        <Suspense fallback={<div className="mt-12 h-[420px] animate-pulse rounded-2xl bg-white/[0.02]" />}>
-          <UpgradeClient />
+        <Suspense fallback={<PlansPlaceholder />}>
+          <RegionalPlans />
         </Suspense>
       </div>
     </main>

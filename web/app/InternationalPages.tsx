@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { DEFAULT_LIMITS, PRICES } from "@/lib/billing/core";
+import { DEFAULT_LIMITS } from "@/lib/billing/core";
 import { type ChromeLocale, type LocaleCode, LOCALIZED_PAGES, CHROME_COPY } from "@/lib/i18n-landing";
 import { install } from "@/lib/i18n/install";
 import { studio } from "@/lib/i18n/studio";
@@ -12,7 +12,7 @@ import { FunnelView } from "./FunnelBeacon";
 import { RelicArt } from "./PixelJourney";
 import { PetImg, VoiceDemo, SceneImg } from "./SiteArt";
 import { ComparisonSection, PricingPerksStrip } from "./TrustSections";
-import { UpgradeClient } from "./upgrade/UpgradeClient";
+import { RegionalPlans, PlansPlaceholder } from "./RegionalPlans";
 import { sections } from "@/lib/i18n/sections";
 import { PixelType } from "./PixelType";
 import { Reel } from "./fx/Reel";
@@ -123,51 +123,6 @@ export function Download({ locale }: { locale: ChromeLocale }) {
   </main>;
 }
 
-function LocalizedPricingFallback({ locale }: { locale: LocaleCode }) {
-  const c = LOCALIZED_PAGES[locale];
-  const t = studio[locale];
-  const info = sections[locale];
-  const currency = locale === "hi" ? "INR" : "USD";
-  const format = (amount: number) => new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount);
-  const names = { free: "Free", pro: "Pro", ultra: "Ultra" } as const;
-  return (
-    <section className="local-plans">
-      <div className="plan-notes"><p>{info.trial}</p><p>{info.founder}</p></div>
-      <div className="plan-grid">
-        {(["free", "pro", "ultra"] as const).map((plan) => {
-          const price = plan === "free" ? 0 : PRICES[currency][plan].monthly;
-          return (
-            <section className="kl-card" key={plan}>
-              <h2>{names[plan]}</h2>
-              <strong>{format(price)}</strong>
-              <p>{plan === "free" ? c.pricingCardCopy.forever : info.monthly}</p>
-              <ul>{c.pricingCardCopy.planLines[plan].map((line) => <li key={line}>{line}</li>)}</ul>
-              {plan === "free"
-                ? <Link href={sitePath(locale, "/download")} className="outline-link">{t.get}</Link>
-                : <Link href="/account/billing" className="outline-link">{t.billing} →</Link>}
-            </section>
-          );
-        })}
-      </div>
-      <p className="plan-terms">{info.terms}</p>
-      <div className="limit-scroll">
-        <table>
-          <caption>{info.daily}</caption>
-          <thead><tr><th scope="col">{info.daily}</th>{(["free", "pro", "ultra"] as const).map((p) => <th key={p} scope="col">{names[p]}</th>)}</tr></thead>
-          <tbody>
-            {(["messages", "voice", "tokens"] as const).map((k) => (
-              <tr key={k}>
-                <th scope="row">{info[k]}</th>
-                {(["free", "pro", "ultra"] as const).map((p) => <td key={p}>{DEFAULT_LIMITS[p][k].toLocaleString(locale)}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
 export function InternationalPage({locale, section}: {locale: LocaleCode; section: Exclude<Section,"download">}) {
   const c = LOCALIZED_PAGES[locale];
   const t = studio[locale];
@@ -224,8 +179,8 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
       <FunnelView event="pricing_view"/>
       <Hero world="summit" center locale={locale} eyebrow={nav.pricing} title={c.pricingTitleStart+" "+c.pricingTitleAccent+" "+c.pricingTitleEnd} intro={c.pricingIntro}/>
       <div className="dk-width pb-12">
-        <Suspense fallback={<LocalizedPricingFallback locale={locale} />}>
-          <UpgradeClient extras={false} defaultPeriod="monthly" translated={{
+        <Suspense fallback={<PlansPlaceholder />}>
+          <RegionalPlans extras={false} defaultPeriod="monthly" translated={{
             locale, words:info, studio:t, prices:c.pricingCardCopy, signIn:nav.signIn
           }}/>
         </Suspense>
@@ -234,7 +189,7 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
             <div key={p} className="kl-card rounded-2xl p-5 text-sm">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-sun-soft">{c.planLabels[p]}</p>
               <p className="mt-2 font-medium text-white">{DEFAULT_LIMITS[p].messages} {info.messages} · {DEFAULT_LIMITS[p].voice} {info.voice}</p>
-              <p className="mt-1 text-neutral-300">{PLAN_LOOKS[p].pets} {t.pets} · {PLAN_LOOKS[p].scenes} {t.themes} · {PLAN_LOOKS[p].palettes} {t.palette}</p>
+              <p className="mt-1 text-neutral-300">{PLAN_LOOKS[p].pets} {t.pets} · {PLAN_LOOKS[p].scenes} {t.themes} · {t.palette}</p>
             </div>
           ))}
         </div>

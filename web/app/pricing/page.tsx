@@ -9,7 +9,7 @@ import { JsonLd } from "../JsonLd";
 import { FunnelView } from "../FunnelBeacon";
 import { Icon, PlanBadge, SceneImg } from "../SiteArt";
 import { Band, CtaBand, Faq, Hero, PrimaryLink, SecondaryLink, stagger } from "../SiteUI";
-import { UpgradeClient } from "../upgrade/UpgradeClient";
+import { RegionalPlans, PlansPlaceholder } from "../RegionalPlans";
 
 export const metadata: Metadata = pageMetadata({
   languages: sectionAlternates("pricing"),
@@ -29,6 +29,7 @@ const GROUPS: { title: string; rows: { label: ReactNode; free: string; pro: stri
       { label: "AI messages a day", free: n(DEFAULT_LIMITS.free.messages), pro: n(DEFAULT_LIMITS.pro.messages), ultra: n(DEFAULT_LIMITS.ultra.messages) },
       { label: "Voice turns a day", free: n(DEFAULT_LIMITS.free.voice), pro: n(DEFAULT_LIMITS.pro.voice), ultra: n(DEFAULT_LIMITS.ultra.voice) },
       { label: "AI tokens a day (long chats, research)", free: "60K", pro: "600K", ultra: "2M" },
+      { label: "Live Copilot", free: "—", pro: "Included", ultra: "Included" },
       { label: "Screen understanding (Vision)", free: "—", pro: "Included", ultra: "Included" },
       { label: "Research and sync", free: "Within limits", pro: "Within limits", ultra: "Within limits" },
     ],
@@ -87,8 +88,8 @@ export default function PricingPage() {
         intro="Every plan runs the whole app on your PC. Pro and Ultra raise how much cloud AI and voice you get each day, and add pets and live scenes."
       />
       <div className="mx-auto -mt-6 w-full max-w-5xl px-6">
-        <Suspense fallback={<UpgradeClient extras={false} defaultPeriod="monthly" />}>
-          <UpgradeClient extras={false} defaultPeriod="monthly" />
+        <Suspense fallback={<PlansPlaceholder />}>
+          <RegionalPlans extras={false} defaultPeriod="monthly" />
         </Suspense>
         <p className="mt-6 text-center text-[13px] text-neutral-400">Monthly: Pro $6.99 (₹299 in India), Ultra $24.99 (₹799 in India). Yearly plans cost about ten months of the monthly price.</p>
       </div>
@@ -119,7 +120,7 @@ export default function PricingPage() {
             ))}
           </table>
         </div>
-        <p className="mt-4 text-[13px] text-neutral-400">Daily limits reset at midnight UTC.</p>
+        <p className="mt-4 text-[13px] text-neutral-400">Live Copilot requires Pro or Ultra and an internet connection. Daily limits reset at midnight UTC.</p>
       </Band>
 
       <Band eyebrow="Looks" title="Pets and scenes come with your plan" intro="Campfire Night and Bolt are free for everyone. Pro and Ultra unlock more of the app's hand-drawn scenes and animal companions.">

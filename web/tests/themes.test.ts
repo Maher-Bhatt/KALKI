@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PLAN_LOOKS } from "../lib/site.ts";
 import { THEMES } from "../../desktop/src/shared/theme.ts";
 import { buildSignedThemeManifest } from "../lib/themeManifest.ts";
-import { planAllowsTheme, WEB_THEMES } from "../lib/themes.ts";
+import { FREE_PALETTE_COUNT, planAllowsTheme, WEB_THEMES } from "../lib/themes.ts";
 
 test("web theme catalog matches desktop's 15 curated themes (all free)", () => {
   assert.equal(WEB_THEMES.length, 15);
+  assert.equal(FREE_PALETTE_COUNT, PLAN_LOOKS.free.palettes);
   assert.deepEqual(WEB_THEMES.map(t=>t.tokens),THEMES.map(t=>t.tokens));
   assert.deepEqual(
     WEB_THEMES.map((t) => [t.id, t.name, t.tier, t.polarity]),

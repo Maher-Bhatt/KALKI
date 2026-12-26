@@ -24,6 +24,7 @@ import "./journey.css";
 import "./crossing.css";
 import { Crossing } from "./PixelJourney";
 import { PixelType } from "./PixelType";
+import { FooterGroup } from "./FooterGroup";
 import { SiteHeader } from "./SiteHeader";
 
 
@@ -182,7 +183,7 @@ function StaticHeaderFallback() {
           ))}
         </nav>
         <div className="dk-user">
-          <Link className="dk-sign" href="/sign-in">Sign in</Link>
+          <div className="account-slot"><span className="auth-placeholder" aria-busy="true" /></div>
           <Link className="dk-download" href="/download">Download ↓</Link>
         </div>
       </div>
@@ -224,8 +225,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
           <Crossing/>
           <footer className="colophon">
-            <div className="dk-width grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
-              <div>
+            <div className="dk-width grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-[1.5fr_2fr_1fr_1fr_1.2fr]">
+              <div className="col-span-full lg:col-span-1">
                 <Link href="/" className="flex items-center gap-2.5"><Logo /><PixelType text="KALKI"/></Link>
                 <p className="mt-3 max-w-xs leading-relaxed">
                   <Suspense fallback={`${SITE.tagline}. Made in India for Windows 10 and 11.`}>
@@ -238,7 +239,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   </Suspense>
                 </LocalLink>
                 {SOCIAL_LINKS.some((s) => Boolean(s.href)) && (
-                  <div className="mt-5 flex flex-wrap items-center gap-2" aria-label="Social links">
+                  <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="KALKI">
+                    <Link href="/contact" className="inline-flex min-h-10 items-center rounded-lg border border-white/15 px-3 text-sm">
+                      <Suspense fallback="Contact"><ChromeFooterLink href="/contact" label="Contact" /></Suspense>
+                    </Link>
                     {SOCIAL_LINKS.filter((s) => Boolean(s.href)).map((s) => (
                       <a
                         key={s.key}
@@ -247,9 +251,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                         rel="noopener noreferrer"
                         aria-label={`KALKI on ${s.label}`}
                         title={s.label}
-                        className="inline-flex size-9 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] text-neutral-300 transition-colors hover:border-sun/45 hover:text-sun-soft"
+                        className="inline-flex min-h-10 gap-2 px-3 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] text-neutral-300 transition-colors hover:border-sun/45 hover:text-sun-soft"
                       >
-                        <SocialIcon name={s.key} />
+                        <SocialIcon name={s.key} /> {s.label}
                       </a>
                     ))}
                   </div>
@@ -257,36 +261,37 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </div>
               {FOOTER.map((col) => (
                 <nav key={col.title} aria-label={col.title}>
-                  <p className="mb-3 font-medium text-neutral-200">
+                  <FooterGroup title={
                     <Suspense fallback={col.title}>
                       <ChromeFooterColumn title={col.title} />
                     </Suspense>
-                  </p>
-                  <ul className="space-y-2">
-                    {col.links.map((l) => (
-                      <li key={l.href}>
-                        {l.href.startsWith("http")
-                          ? (
-                            <a href={l.href} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-sun-soft">
-                              <Suspense fallback={l.label}>
-                                <ChromeFooterLink href={l.href} label={l.label} />
-                              </Suspense>
-                            </a>
-                          )
-                          : (
-                            <LocalLink href={l.href} className="transition-colors hover:text-sun-soft">
-                              <Suspense fallback={l.label}>
-                                <ChromeFooterLink href={l.href} label={l.label} />
-                              </Suspense>
-                            </LocalLink>
-                          )}
-                      </li>
-                    ))}
-                  </ul>
+                  }>
+                    <ul className={col.links.length > 8 ? "lg:columns-2" : undefined}>
+                      {col.links.map((l) => (
+                        <li key={l.href}>
+                          {l.href.startsWith("http")
+                            ? (
+                              <a href={l.href} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-sun-soft">
+                                <Suspense fallback={l.label}>
+                                  <ChromeFooterLink href={l.href} label={l.label} />
+                                </Suspense>
+                              </a>
+                            )
+                            : (
+                              <LocalLink href={l.href} className="transition-colors hover:text-sun-soft">
+                                <Suspense fallback={l.label}>
+                                  <ChromeFooterLink href={l.href} label={l.label} />
+                                </Suspense>
+                              </LocalLink>
+                            )}
+                        </li>
+                      ))}
+                    </ul>
+                  </FooterGroup>
                 </nav>
               ))}
             </div>
-            <div className="dk-width mt-12 flex flex-col gap-4 border-t border-white/[0.05] pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="dk-width mt-6 flex flex-col gap-4 border-t border-white/[0.05] pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p>
                 © 2026 {LEGAL.brand} · {LEGAL.operator}.{" "}
                 <Suspense fallback="KALKI is an independent software product.">
