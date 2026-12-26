@@ -10,6 +10,8 @@
 
 ## Current stabilization pass
 
+- [x] Add isolated clean and 2.4.6 upgrade checks to Windows packaging. Block drafts until CI and both installed launches pass. Check pypdf inside the packaged server and exclude the affected Pillow ImageMath modules.
+
 - [x] Build Windows 2.5.0 x64 installers, verify the extracted payload, test packaged startup and record [hashes and outstanding checks](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry).
 - [x] Move verified unpaid Marketplace checkouts to Cancelled on reconciliation after 24 hours. Preserve authorizations and accept verified late captures.
 - [ ] Resolve signing and Pillow review, test clean install and upgrade, and validate the order fix on staging before site rollout.

@@ -163,6 +163,9 @@ HIDDEN_IMPORTS = [
 
 EXCLUDES = [
     "config",
+    # CVE-2026-137940. KALKI needs image capture, never ImageMath.
+    "PIL.ImageMath",
+    "PIL._imagingmath",
     "pytest",
     "ruff",
     "bandit",
@@ -274,6 +277,8 @@ def verify_sidecar(directory: Path) -> None:
         raise RuntimeError("The packaged configuration template is out of date.")
     if (directory / "config.py").exists() or (directory / ".env").exists():
         raise RuntimeError("Developer settings found in the engine output.")
+    if any(directory.rglob("_imagingmath*.pyd")):
+        raise RuntimeError("Unexpected Pillow ImageMath native extension in the Windows package.")
     required = {
         "Server": {"version", "runtime_paths", "api_app", "live_session", "screen_stream",
                    "control_guard", "uia_map", "tts_service", "edge_tts", "PIL.Image", "local_commands"},
@@ -283,6 +288,16 @@ def verify_sidecar(directory: Path) -> None:
         archive = CArchiveReader(str(directory / f"KALKI_{entry}.exe"))
         check_code(entry, APP_DIR / f"{entry.lower()}.py", marshal.loads(archive.extract(entry.lower())))
         bundle = archive.open_embedded_archive(next(key for key in archive.toc if key.endswith(".pyz")))
+        if {"PIL.ImageMath", "PIL._imagingmath"}.intersection(bundle.toc):
+            raise RuntimeError(f"Unexpected Pillow ImageMath in {entry}.")
+        if entry == "Server":
+            # Inspect the frozen dependency itself, independently of pip's environment.
+            from packaging.version import Version
+
+            pin = next(line.split("==")[1] for line in (APP_DIR / "requirements.lock.txt")
+                       .read_text(encoding="utf-8").splitlines() if line.startswith("pypdf=="))
+            if Version(pin) < Version("7.2.0") or pin not in bundle.extract("pypdf._version").co_consts:
+                raise RuntimeError("Rebuild with the locked, patched pypdf version.")
         missing = modules.difference(bundle.toc)
         if missing or "config" in bundle.toc:
             raise RuntimeError(f"Invalid {entry} modules. Missing {sorted(missing)}, embedded config: {'config' in bundle.toc}")

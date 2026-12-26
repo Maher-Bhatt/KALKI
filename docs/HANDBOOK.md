@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- The Windows package check now enforces the locked pypdf version (at least 7.2.0) inside the server and rejects Pillow ImageMath in either engine. The 2.5.0 changelog is marked as a preview while the public download tracks the published release.
+
 - **Windows 2.5.0 candidate.** See [installer hashes and payload checks](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry). The EXE is unsigned. Clean install and real upgrade checks remain open.
 - **Marketplace.** On admin or account reconciliation, checkouts aged 24 hours become Cancelled after Razorpay confirms no payment or outstanding authorization. The ledger preserves history and permits verified late captures. See [order checks](STABILIZATION_AUDIT.md#pending-marketplace-orders).
 
@@ -743,6 +745,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Use the manual Windows release workflow for private test builds. Clean and upgrade jobs check separate Windows runners. Only a version tag push can reach the draft step. Verify the [release evidence](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry) before handoff.
 
 - **Each release.** Add an entry for the exact installed version in desktop/src/renderer/src/lib/releaseGuide.ts. Reuse preview types and existing destinations. Translate changed labels in the desktop locale packs. The desktop test suite checks the package version has highlights. Follow the [installed update checklist](STABILIZATION_AUDIT.md#release-guide).
 

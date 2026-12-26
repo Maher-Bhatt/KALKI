@@ -11,6 +11,17 @@ export const metadata: Metadata = pageMetadata({
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.5.0",
+    date: "Preview · Windows release checks in progress",
+    items: [
+      "Explore ten interactive previews after setup or an update. Assign Talk and Live shortcuts, try a feature, or reopen the guide in Help Centre.",
+      "Choose your language, theme and voice during setup. New profiles start with Glacier Glass. Switching accounts keeps each person’s name, appearance and setup progress separate.",
+      "Try the refreshed Bolt companion and notch controls. New profiles on PCs with 8 GB of memory or less start in Low-End PC Mode.",
+      "Start Live Copilot on eligible plans. You control when to share the screen. Pause guided actions or take over with the mouse.",
+      "Find saved purchases and PDF receipts in your account. Abandoned checkouts are marked cancelled after 24 hours once payment status is verified.",
+    ],
+  },
+  {
     version: "2.4.6",
     date: "December 16, 2026",
     items: [
@@ -18,16 +29,6 @@ const RELEASES: { version: string; date: string; items: string[] }[] = [
       "Restored expressive Neural HD speech by default for voice replies, bundled frozen SSL certificates for reliable online Edge Neural TTS, and added hosted cloud TTS fallback ahead of local Windows SAPI.",
       "Unlocked hosted English voice on the Free plan as well (within Free's 15 daily voice turns and raised daily cloud usage allowance) across both getkalki.xyz and the desktop app.",
       "Published validated direct Windows installers (KALKI-2.4.6-win-x64.exe, .msi, SHA256SUMS.txt) on GitHub Releases and submitted the 2.4.6.0 Microsoft Store MSIX update.",
-    ],
-  },
-  {
-    version: "2.5.0 (Upcoming — in development on main)",
-    date: "Staged preview",
-    items: [
-      "Opt-in KALKI Live Copilot powered by Gemini 3.8 Live with ephemeral single-use token provisioning on Pro/Ultra, barge-in cancellation, context window compression, and seamless session resumption.",
-      "Native Windows Screen Intelligence: in-process COM UI Automation tree mapping, multi-anchor Show Numbers badges (1–48), UIA/OCR grounding snap with coordinate grid and overlay exclusion, and zero-LLM local follow-ups ('more', 'a little more') for scrolling, volume, and brightness.",
-      "ControlGuard safety verification before automated clicks (fullscreen/window drift checks, physical mouse movement/hotkey takeover pauses, click suppression, and explicit Approvals / Resume controls).",
-      "Transactional PDF payment receipts and invoices by email, HMAC-signed 1-click RFC 8058 unsubscribe preferences, Admin email campaigns, a Themes Studio tab, stripped non-Windows prebuilds, and locked Electron security fuses.",
     ],
   },
   {
@@ -145,7 +146,7 @@ export default function ChangelogPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Changelog", path: "/changelog" }])} />
-      <Hero eyebrow="Changelog" title="What changed in KALKI" intro="A plain list of what shipped in each version, newest first." />
+      <Hero eyebrow="Changelog" title="What changed in KALKI" intro="See what’s coming next and what’s already available for Windows." />
       <div className="dk-width changelog-list">
         {RELEASES.map((r) => (
           <article key={r.version} className="changelog-item">

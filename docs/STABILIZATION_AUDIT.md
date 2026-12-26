@@ -4,6 +4,10 @@
 
 ## Windows package and Marketplace expiry
 
+Run the Windows release workflow manually for a private build or push the test branch `qa/windows-install`. Both routes skip release creation. Each test uses an independent hosted Windows machine. The upgrade job verifies the published 2.4.6 installer hash and launches it before testing the new installer in the same directory. Checks cover installed version, profile retention, process startup and an authenticated local status response. Keep the downloaded build together with its own blockmap, update manifest, inventories and checksums.
+
+The package verifier rejects the unused Pillow ImageMath Python and Windows native modules and verifies the pypdf version in the frozen server against the lock and the fixed minimum. Keep monitoring the Pillow package advisory until a fixed release is available. The source environment still includes Pillow.
+
 The Windows x64 candidate uses desktop and engine sources at e4845e7. The subsequent order fix runs on the website. The local distribution folder is `build/release-2.5.0-e4845e7/`. It includes the EXE, MSI, update blockmap, latest.yml, two component inventories and SHA256SUMS.txt. All six recorded hashes were rechecked.
 
 | File | Bytes | SHA-256 |

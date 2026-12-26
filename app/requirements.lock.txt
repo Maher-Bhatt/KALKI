@@ -71,6 +71,7 @@ oauthlib==4.0.1
 openpyxl==3.1.5
 opentelemetry-api==1.45.2
 packaging==26.3
+# Windows packaging excludes and rejects ImageMath (CVE-2026-137940).
 pillow==13.0.0
 playwright==1.64.1
 plyer==2.1.0
@@ -96,6 +97,7 @@ Pygments==2.21.0
 PyJWT==2.15.1
 PyMsgBox==2.0.1
 pyparsing==3.3.3
+# Minimum fixed release for GHSA-vxwm-8m4v-3m2w. Checked in the frozen engine.
 pypdf==7.2.0
 pyperclip==1.11.0
 PyRect==0.2.0
