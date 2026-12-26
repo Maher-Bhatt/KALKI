@@ -70,9 +70,14 @@ function moneyLabel(amount: number, currency: "INR" | "USD"): string {
 }
 
 function PackVisualPreview({ item, t: copy }: { item: MarketplaceItem; t: StudioCopy }) {
-  if (item.kind === "theme" && item.themeTokens) {
-    const t = item.themeTokens;
-    const live = item.liveSpec;
+  if (item.kind === "theme") {
+    const scene = item.preview?.scene;
+    const live = scene && {
+      preset: scene.preset, edition: scene.edition, bgTop: scene.top, bgBottom: scene.bottom,
+      glowA: item.previewAccent, glowB: scene.top, particleColor: "#ffffff",
+    };
+    const t = { base: item.previewGradient, line: "#ffffff33", glassBg: "#101727cc",
+      text: "#fff", fil: item.previewAccent, onFil: "#101727", mut: "#e0ebff" };
     return (
       <div
         className="relative flex h-36 w-full gap-2 overflow-hidden rounded-xl p-3"
@@ -88,9 +93,8 @@ function PackVisualPreview({ item, t: copy }: { item: MarketplaceItem; t: Studio
     );
   }
 
-  if (item.kind === "pet" && item.petSpec) {
-    const p = item.petSpec;
-    const look = looks[p.id];
+  if (item.kind === "pet" && item.preview?.petId) {
+    const look = looks[item.preview.petId];
     if (!look) return null;
     return (
       <div className="relative flex h-48 items-center justify-center overflow-hidden rounded-xl"
@@ -109,16 +113,16 @@ function PackVisualPreview({ item, t: copy }: { item: MarketplaceItem; t: Studio
     );
   }
 
-  if (item.kind === "outfit" && item.outfitSpec) {
+  if (item.kind === "outfit" && item.preview?.garments) {
     return (
       <div
         className="relative flex h-36 w-full items-center justify-center gap-4 overflow-hidden rounded-xl px-4"
         style={{ background: item.previewGradient }}
       >
         <div className="absolute inset-0 bg-black/20" />
-        {item.outfitSpec.hoodies.map((h) => (
+        {item.preview.garments.map((h) => (
           <div
-            key={h.id}
+            key={h.name}
             className="relative z-10 flex w-28 flex-col items-center rounded-xl border border-white/15 bg-black/45 p-2.5 backdrop-blur-sm"
           >
             <div className="mb-2 h-11 w-14 rounded-t-xl rounded-b-lg border-2 border-[#0e1017]" style={{ background: h.main }}>

@@ -1,8 +1,9 @@
+import { confirmedCapture } from "@/lib/marketplaceCapture";
 import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { verifyRazorpayWebhook } from "@/lib/billing/core";
 import { withBillingLock } from "@/lib/billing/ledger";
-import { razorpayConfig } from "@/lib/billing/razorpay";
+import { razorpayConfig, fetchRazorpayOrder, fetchRazorpayPayment, fetchRazorpayOrderPayments } from "@/lib/billing/razorpay";
 import { deliverMarketplaceReceipt, deliverMarketplaceRefundMail } from "@/lib/emailReceipts";
 import { marketplaceItemById } from "@/lib/marketplace";
 import {
@@ -49,36 +50,31 @@ export async function POST(request: Request) {
   };
 
   if (eventName === "order.paid" || eventName === "payment.captured") {
-    const notes = orderEntity?.notes ?? paymentEntity?.notes ?? {};
-    const userId = String(notes.kalki_user_id || "");
-    const skuId = String(notes.kalki_sku_id || "").trim().toLowerCase();
-    const item = marketplaceItemById(skuId);
-    if (!userId || !item || !orderId) return Response.json({ ok: true, ignored: true });
-
-    await withBillingLock(userId, async () =>
-      grantMarketplaceEntitlement({
-        userId,
-        skuId: item.id,
-        orderId,
-        paymentId: paymentEntity?.id || "",
-        provider: "razorpay",
-        amount: ((orderEntity?.amount_paid || orderEntity?.amount || paymentEntity?.amount) ?? 0) / 100,
-        currency: (orderEntity?.currency || paymentEntity?.currency || "INR").toUpperCase(),
-        verifiedFromRazorpay: true,
-      }),
-    );
-    await completed();
-    const amount = ((orderEntity?.amount_paid || orderEntity?.amount || paymentEntity?.amount) ?? 0) / 100;
-    if (amount > 0) {
-      after(async () => {
-        await deliverMarketplaceReceipt({
-          userId,
-          orderId,
-          paymentId: paymentEntity?.id || undefined,
-        });
-      });
+    if (!orderId || paymentEntity?.order_id && paymentEntity.order_id !== orderId)
+      return Response.json({ ok: true, ignored: true });
+    try {
+      const order = await fetchRazorpayOrder(cfg, orderId);
+      const userId = order.notes?.kalki_user_id;
+      const item = marketplaceItemById(order.notes?.kalki_sku_id || "");
+      if (!userId || !item) return Response.json({ ok: true, ignored: true });
+      const payment = paymentEntity?.id
+        ? await fetchRazorpayPayment(cfg, paymentEntity.id)
+        : (await fetchRazorpayOrderPayments(cfg, orderId)).find(p => p.status === "captured");
+      if (!payment || !confirmedCapture(order, payment, {
+        userId, skuId: item.id, orderId, paymentId: paymentEntity?.id || payment.id,
+      })) {
+        return Response.json({ error: "Awaiting verified capture." }, { status: 503 });
+      }
+      await withBillingLock(userId, () => grantMarketplaceEntitlement({
+        userId, skuId: item.id, orderId, paymentId: payment.id, provider: "razorpay",
+        amount: payment.amount / 100, currency: payment.currency,
+      }));
+      await completed();
+      after(async () => { await deliverMarketplaceReceipt({ userId, orderId, paymentId: payment.id }); });
+      return Response.json({ ok: true, granted: item.id });
+    } catch {
+      return Response.json({ error: "Payment reconciliation pending." }, { status: 503 });
     }
-    return Response.json({ ok: true, granted: item.id });
   }
 
   if (eventName === "refund.processed" || eventName === "payment.refunded") {

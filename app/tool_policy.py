@@ -33,7 +33,7 @@ _FIXED_RISK = {
     "play_music": REVERSIBLE,
     "companion_perform": REVERSIBLE,
     "inspect_screen": READ,
-    "guide_on_screen": READ,
+    "guide_on_screen": REVERSIBLE,
     "screen_numbers": REVERSIBLE,
     "check_link_safety": READ,
     "find_local_files": READ,
@@ -126,7 +126,7 @@ _SAFE_COMMON_APPS = frozenset({
     "figma", "vscode", "vs code", "visual studio code", "telegram", "whatsapp",
 })
 _LIVE_BENIGN_REVERSIBLE = frozenset({
-    "play_music", "manage_focus", "screen_numbers", "companion_perform",
+    "play_music", "manage_focus", "companion_perform",
 })
 _LIVE_BENIGN_SYSTEM_ACTIONS = frozenset({
     "volume_set", "brightness_set", "media_control", "battery_status",
@@ -143,6 +143,13 @@ _live_lock = threading.RLock()
 _live_tainted = False
 _live_trusted_urls: set = set()
 _live_trusted_open_targets: set = set()
+
+
+def mark_live_screen_context() -> None:
+    """A frame may reach another worker before its producer returns."""
+    global _live_tainted
+    with _live_lock:
+        _live_tainted = True
 
 
 def reset_live_session() -> None:
@@ -173,6 +180,8 @@ def live_tool_scope():
 
 def risk_for(tool: str, args: Dict[str, Any]) -> str:
     action = args.get("action") if isinstance(args, dict) else None
+    if tool == "screen_numbers" and action in ("show", "hide"):
+        return READ
     if tool == "manage_tasks":
         return _TASK_RISK.get(action, CONSEQUENTIAL)
     if tool == "system_control":

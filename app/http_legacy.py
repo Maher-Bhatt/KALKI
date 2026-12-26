@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
 import os
+from pathlib import Path
 from socketserver import ThreadingMixIn
 import subprocess
 import sys
@@ -18,6 +19,32 @@ from types import SimpleNamespace
 import urllib.parse
 import urllib.request
 import webbrowser
+
+
+def _public_asset(path: str, *roots: str) -> Path:
+    """Resolve an existing asset beneath a trusted assets folder, including on Windows."""
+    if not path.startswith("/assets/"):
+        raise FileNotFoundError
+    name = urllib.parse.unquote(path[len("/assets/"):], errors="strict")
+    parts = name.split("/")
+    if any(c in name for c in ("\\", ":", "\0")) or any(
+        not part or part.endswith((" ", ".")) for part in parts
+    ):
+        raise FileNotFoundError
+    for root in roots:
+        if not root:
+            continue
+        try:
+            parent = Path(root).resolve(strict=True)
+            assets = (parent / "assets").resolve(strict=True)
+            if assets != parent / "assets":
+                continue
+            target = assets.joinpath(*parts).resolve(strict=True)
+            if target.is_relative_to(assets) and target.is_file():
+                return target
+        except (OSError, RuntimeError, ValueError):
+            continue
+    raise FileNotFoundError
 
 
 def _srv(name: str):
@@ -597,9 +624,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/assets/"):
             try:
-                local_path = os.path.join(_srv("APP_ROOT"), path.lstrip("/"))
-                if not os.path.exists(local_path):
-                    local_path = os.path.join(_srv("BASE_DIR"), path.lstrip("/"))
+                local_path = str(_public_asset(path, _srv("APP_ROOT"), _srv("BASE_DIR")))
                 with open(local_path, "rb") as f:
                     content = f.read()
                 ctype = "image/png" if local_path.endswith(".png") else "image/x-icon" if local_path.endswith(".ico") else "application/octet-stream"

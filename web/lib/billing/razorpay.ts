@@ -86,6 +86,7 @@ export function createSubscription(
   period: Period,
   currency: Currency,
   country?: string | null,
+  expireBy?: number,
 ) {
   const planId = planIdFor(cfg, plan, period, currency);
   if (!planId) throw new Error(`No Razorpay plan is set up for ${plan} ${period} in ${currency}.`);
@@ -93,6 +94,7 @@ export function createSubscription(
     plan_id: planId,
     total_count: period === "monthly" ? 120 : 10,
     customer_notify: 1,
+    ...(expireBy ? { expire_by: expireBy } : {}),
     notes: {
       kalki_user: userId,
       kalki_plan: plan,

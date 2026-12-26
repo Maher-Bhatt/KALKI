@@ -1,7 +1,8 @@
+import { confirmedCapture } from "../lib/marketplaceCapture.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildMarketplacePackage,
+  buildMarketplacePackage, publicListing,
   computeMarketplacePrice, includedWithUltra,
   expandOwnedSkus,
   MARKETPLACE_CATALOG,
@@ -133,4 +134,50 @@ test("Ultra includes paid themes temporarily and never grants other packs", () =
     assert.equal(includedWithUltra(item, "ultra"), item.kind === "theme" && Math.max(item.priceUsd, item.priceInr) > 0);
   }
   assert.deepEqual(purchased, ["pet-astronaut-nova"]);
+});
+
+test("public previews never serialize package definitions", () => {
+  for (const product of MARKETPLACE_CATALOG) {
+    const preview = publicListing(product);
+    assert.equal(preview.id, product.id);
+    assert.doesNotMatch(JSON.stringify(preview), /"(themeTokens|liveSpec|petSpec|outfitSpec|hoodies|defaultAccessory)":/);
+    if (product.liveSpec) assert.ok(preview.preview.scene);
+    if (product.petSpec) assert.ok(preview.preview.petId);
+    if (product.outfitSpec) assert.ok(preview.preview.garments?.length);
+  }
+});
+
+test("paid grants require the same captured amount, currency, identity and final order", () => {
+  const expected = { userId: "u", skuId: "sku", orderId: "o", paymentId: "p" };
+  const order = { id: "o", amount: 9900, amount_paid: 9900, currency: "INR", status: "paid",
+    notes: { kalki_user_id: "u", kalki_sku_id: "sku" } };
+  const payment = { id: "p", order_id: "o", amount: 9900, currency: "INR", status: "captured" };
+  assert.equal(confirmedCapture(order, payment, expected), true);
+  for (const change of [{amount: 99}, {order_id:"other"}, {currency:"USD"}, {status:"authorized"},
+    {refund_status:"full"}, {invoice_id:"invoice"}, {id:"other"}, {notes:{kalki_user_id:"other"}}]) {
+    assert.equal(confirmedCapture(order, {...payment, ...change}, expected), false);
+  }
+  for (const change of [{amount_paid: 0},{status:"created"},{notes:null},{id:"other"}]) {
+    assert.equal(confirmedCapture({...order, ...change}, payment, expected), false);
+  }
+});
+
+test("production packages require a strong signing key and never silently downgrade", () => {
+  const original = process.env;
+  const build = () => buildMarketplacePackage(marketplaceItemById("paper-ink-minimal")!, "user_123");
+  try {
+    process.env = { ...original, NODE_ENV: "production" };
+    delete process.env.KALKI_MARKETPLACE_SIGNING_SECRET;
+    delete process.env.KALKI_THEME_SIGNING_SECRET;
+    delete process.env.KALKI_DESKTOP_SECRET;
+    assert.throws(build, /signing unavailable/);
+    process.env.KALKI_DESKTOP_SECRET = "a".repeat(32);
+    assert.match(String(build().signature), /^[a-f0-9]{64}$/);
+    process.env.KALKI_MARKETPLACE_SIGNING_SECRET = "short";
+    assert.throws(build, /signing unavailable/);
+    process.env.KALKI_MARKETPLACE_SIGNING_SECRET = "b".repeat(32);
+    assert.match(String(build().signature), /^[a-f0-9]{64}$/);
+  } finally {
+    process.env = original;
+  }
 });

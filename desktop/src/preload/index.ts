@@ -216,6 +216,44 @@ const kalki = {
   },
 }
 
-contextBridge.exposeInMainWorld('kalki', kalki)
+// Expose only the appropriate bridge. The main process independently checks the sender.
+function pick<T extends object, K extends keyof T>(value: T, ...keys: K[]): Pick<T, K> {
+  return Object.fromEntries(keys.map(key => [key, value[key]])) as Pick<T, K>
+}
+
+function windowBridge(role: string | undefined) {
+  const base = { platform: kalki.platform, prefs: pick(kalki.prefs, 'get', 'onChange') }
+  const account = pick(kalki.account, 'get', 'onChange')
+  const overlay = pick(kalki.overlay, 'rects', 'lock')
+  const guide = pick(kalki.guide, 'getState', 'onState')
+  const companion = { ...base, account, overlay, ...pick(kalki, 'events', 'get', 'post'), tour: pick(kalki.tour, 'onStep') }
+  switch (role) {
+    case 'main': return kalki
+    case 'auth': return { ...base, ...pick(kalki, 'authWindow', 'founders'), account: { ...account, ...pick(kalki.account, 'signIn', 'cancel') } }
+    case 'pointer': return { ...base, overlay: pick(overlay, 'rects'), guide: { ...guide, ...pick(kalki.guide, 'getNumbersState', 'onNumbers') } }
+    case 'glitch': return { ...base, overlay: pick(overlay, 'rects'), pet: pick(kalki.pet, 'onRageState', 'rageStatus', 'rageCancel') }
+    case 'pet': return {
+      ...companion, guide, onIdle: kalki.onIdle, voice: pick(kalki.voice, 'report', 'toggle', 'onState', 'speak'),
+      pet: pick(kalki.pet, 'dock', 'undock', 'moveTo', 'position', 'savePosition', 'startDrag', 'setHideTemp',
+        'foregroundRect', 'onboarded', 'menu', 'onCarry', 'onUndocked', 'onCue', 'rageTap', 'onRageState'),
+    }
+    case 'notch': return {
+      ...companion, ...pick(kalki, 'sidecar', 'sidecarRestart', 'onSidecar', 'openExternal', 'onAppScene',
+        'showMain', 'shelf', 'clipHistory', 'overlay'),
+      prefs: pick(kalki.prefs, 'get', 'onChange', 'set'), account: { ...account, refresh: kalki.account.refresh },
+      clipboard: pick(kalki.clipboard, 'read'), activeThread: pick(kalki.activeThread, 'get'),
+      themes: pick(kalki.themes, 'list', 'onChanged'), sync: pick(kalki.sync, 'now'),
+      notch: pick(kalki.notch, 'resize', 'onCursorInside', 'onPreview', 'onBlur'), pet: pick(kalki.pet, 'pullOut'),
+      guide: { ...guide, ...pick(kalki.guide, 'clickStep', 'resume', 'setAutoRun', 'next', 'stop') },
+      live: pick(kalki.live, 'getState', 'onState', 'bargeIn', 'stop'),
+      voice: pick(kalki.voice, 'report', 'toggle', 'ask', 'stop', 'speak', 'diag', 'onToken', 'onState', 'onSay',
+        'onPttDown', 'onPttUp', 'onToggle'),
+    }
+    default: return {}
+  }
+}
+
+const role = process.argv.find(arg => arg.startsWith('--kalki-window='))?.split('=')[1]
+contextBridge.exposeInMainWorld('kalki', windowBridge(role))
 
 export type KalkiBridge = typeof kalki

@@ -71,7 +71,6 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 initCrashReporting()
 registerProtocol(app.getAppPath())
-installIpcOriginGuard()
 
 const winMgr = createWindowManager({
   windows,
@@ -83,6 +82,8 @@ const winMgr = createWindowManager({
   onRefreshAccount: () => refreshAccount(),
   onResolveGuideDisplay: () => resolveTargetDisplay(),
 })
+
+installIpcOriginGuard(winMgr.windowOf)
 
 const lockController = new LockController({
   getPrefs: () => ({ ...prefs(), rageLockEnabled: prefs().labsEnabled && prefs().rageLockEnabled }),

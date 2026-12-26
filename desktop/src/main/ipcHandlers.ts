@@ -1,3 +1,4 @@
+import { permitsRoute } from './ipcPolicy'
 /**
  * Main-process IPC handler registration for sidecar requests, streaming chat/voice,
  * preferences, file shelf/clipboard, overlay hit regions, pet gestures, account & guides.
@@ -110,6 +111,9 @@ export function registerIpc(ctx: MainIpcContext): void {
     if (!clean || (method !== 'GET' && method !== 'POST')) return { ok: false, status: 400, data: { error: 'bad request' } }
     if (_e.sender.isDestroyed() || ctx.serviceState().phase !== 'ready') return { ok: false, status: 0, data: null }
     const pathOnly = clean.split('?')[0]
+    if (!permitsRoute(windowOf(_e.sender), method, pathOnly)) {
+      return { ok: false, status: 403, data: { error: 'Unavailable in this window.' } }
+    }
     if (method === 'POST' && pathOnly === '/api/settings/save') return ctx.saveSettings(body)
     let requestPath = clean
     if (method === 'GET' && pathOnly === '/api/status' && !clean.includes('hidden=')) {
@@ -132,6 +136,13 @@ export function registerIpc(ctx: MainIpcContext): void {
     }
     const localTurn = method === 'POST' && (pathOnly === '/api/chat' || pathOnly === '/api/voice/transcribe')
     const turnBody = body && typeof body === 'object' ? body as Record<string, unknown> : {}
+    if (localTurn) {
+      for (const id of [turnBody.threadId, turnBody.thread_id]) {
+        if (id != null && (typeof id !== 'string' || isForeignThread(id) || isForeignThread(id.trim().slice(0, 64)))) {
+          return { ok: false, status: 403, data: { error: 'Not your conversation.' } }
+        }
+      }
+    }
     const payload = localTurn ? { ...turnBody, localOnly: turnBody.localOnly === true || accountState().phase !== 'signedIn' } : body
     const res = await sidecar.request(method, requestPath, payload)
     if (localTurn) {
@@ -309,6 +320,11 @@ export function registerIpc(ctx: MainIpcContext): void {
   })
   ipcMain.handle('kalki:prefs:set', async (_e, patch: unknown) => {
     const rawPatch = patch && typeof patch === 'object' ? { ...(patch as Record<string, unknown>) } : {}
+    if (windowOf(_e.sender) === 'notch') {
+      for (const key of Object.keys(rawPatch)) {
+        if (!['notchDeckTiles', 'notchCustomShortcuts'].includes(key)) delete rawPatch[key]
+      }
+    }
     delete rawPatch.usageTelemetryMarks
     if (rawPatch.cloudSync === true && accountState().phase !== 'signedIn') {
       const prompt = new AbortController()

@@ -46,6 +46,28 @@ class TestLiveCopilotSession(unittest.TestCase):
         finally:
             sess.stop()
 
+    def test_screen_context_and_clicks_require_deliberate_decision(self):
+        import approvals
+        import tool_policy
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
+        sess.start(screen=True, connect_ws=False)
+        try:
+            with mock.patch.object(sess, "_enqueue_frame", return_value=True):
+                self.assertTrue(sess.feed_screen_frame(b"test", now=12))
+            with tool_policy.live_tool_scope():
+                self.assertTrue(tool_policy.is_tainted())
+                self.assertTrue(tool_policy.needs_approval("screen_numbers", {"action": "click"}))
+                self.assertFalse(tool_policy.needs_approval("screen_numbers", {"action": "show"}))
+                self.assertTrue(tool_policy.needs_approval("guide_on_screen", {}))
+                cancel = threading.Event()
+                response = sess._execute_single_tool("click_number", {"number": 1}, cancel)
+                self.assertTrue(response["waitingApproval"])
+                cancel.set()
+                payload, _ = approvals.decide(response["approvalId"], "approve")
+                self.assertFalse(payload["result"][0])
+        finally:
+            sess.stop()
+
     def test_failed_enqueue_does_not_consume_screen_budget(self):
         sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
         sess.start(screen=True, connect_ws=False)
@@ -354,7 +376,7 @@ class TestLiveCopilotSession(unittest.TestCase):
             sess.stop()
             tool_policy.reset_live_session()
 
-    def test_live_confirm_pending_action_requires_actual_user_utterance(self):
+    def test_live_confirm_pending_action_requires_on_screen_decision(self):
         import approvals
         import tool_policy
         tool_policy.reset_live_session()
@@ -377,7 +399,10 @@ class TestLiveCopilotSession(unittest.TestCase):
                 sess.process_server_message({"serverContent": {"inputTranscription": {"text": "agree send it", "finished": False}}})
                 sess.process_server_message({"serverContent": {"inputTranscription": {"text": "", "finished": True}}})
                 ok_res = sess._execute_single_tool("confirm_pending_action", {"decision": "approve"}, threading.Event())
-                self.assertTrue(ok_res["ok"])
+                self.assertFalse(ok_res["ok"])
+                approvals.answer_spoken("confirm")
+                self.assertEqual(ran, [])
+                approvals.decide(aid, "approve")
                 self.assertEqual(ran, [True])
 
                 # Turn complete clears turn-scoped open trust

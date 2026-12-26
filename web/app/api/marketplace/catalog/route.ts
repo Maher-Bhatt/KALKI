@@ -5,7 +5,7 @@ import { planOf, type Plan } from "@/lib/plans";
 import {
   computeMarketplacePrice, includedWithUltra,
   MARKETPLACE_CATALOG,
-  marketplaceInstallUri,
+  marketplaceInstallUri, publicListing,
 } from "@/lib/marketplace";
 import { readUserMarketplaceOwnership } from "@/lib/marketplaceDb";
 
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     const owned = ownedSet.has(item.id);
     const includedWithPlan = !owned && includedWithUltra(item, plan);
     return {
-      ...item,
+      ...publicListing(item),
       pricing,
       owned,
       includedWithPlan,

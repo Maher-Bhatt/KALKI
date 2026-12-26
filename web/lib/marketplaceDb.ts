@@ -1,3 +1,4 @@
+import { confirmedCapture } from "./marketplaceCapture";
 /**
  * Persistence layer for Marketplace orders & entitlements:
  *  - Mirrors active owned SKUs into Clerk `privateMetadata.kalkiOwnedSkus` so both Next.js and
@@ -168,21 +169,20 @@ export async function grantMarketplaceEntitlement(params: {
   amount: number;
   currency: string;
   paidAtMs?: number;
-  verifiedFromRazorpay?: boolean;
 }): Promise<{ activeIds: string[]; expandedIds: string[]; revokedIds: string[] }> {
   const item = marketplaceItemById(params.skuId);
   if (!item) throw new Error("Unknown marketplace SKU.");
 
   const sql = await ensureMarketplaceTables();
   const amountPaise = Math.round(params.amount * 100);
-  if (params.provider === "razorpay" && !params.verifiedFromRazorpay) {
-    if (!sql) throw new Error("Order ledger unavailable");
+  if (params.provider === "razorpay") {
+    if (!sql || !params.paymentId || !params.orderId) throw new Error("Order ledger or payment reference unavailable");
     const match = await sql`
       SELECT status FROM marketplace_orders
       WHERE provider_order_id = ${params.orderId} AND user_id = ${params.userId}
         AND sku_id = ${item.id} AND provider = 'razorpay' AND currency = ${params.currency}
         AND ROUND(amount * 100) = ${amountPaise} AND amount > 0 AND status IN ('pending','paid','cancelled')
-        AND (COALESCE(provider_payment_id,'') = '' OR provider_payment_id = ${params.paymentId} OR ${params.paymentId}::text = '')
+        AND (COALESCE(provider_payment_id,'') = '' OR provider_payment_id = ${params.paymentId})
     `;
     if (!match.length) throw new Error("Payment does not match an eligible order");
   }
@@ -260,45 +260,44 @@ export async function revokeMarketplaceByOrderOrPayment(params: {
       targetUserId = String(rows[0].user_id);
       targetSkuId ||= String(rows[0].sku_id);
     }
-    if (targetUserId && targetSkuId) {
-      await sql`
-        UPDATE marketplace_orders SET status = 'refunded'
-        WHERE user_id = ${targetUserId} AND (provider_order_id = ${params.orderId ?? ""} OR provider_payment_id = ${params.paymentId ?? ""})
-      `;
-      await sql`
-        UPDATE marketplace_entitlements SET status = 'revoked', revoked_at = NOW()
-        WHERE user_id = ${targetUserId} AND sku_id = ${targetSkuId} AND order_id IN (SELECT provider_order_id FROM marketplace_orders WHERE status = 'refunded')
-      `;
-    }
   }
+  if (!targetUserId || !targetSkuId || !sql) return { revoked: false };
+  return withBillingLock(targetUserId, async () => {
+    const updated = await sql`
+      UPDATE marketplace_orders SET status = 'refunded'
+      WHERE user_id = ${targetUserId} AND sku_id = ${targetSkuId} AND provider = 'razorpay'
+        AND provider_order_id = ${matchedOrder}
+        AND (${params.paymentId || ""} = '' OR COALESCE(provider_payment_id,'') = '' OR provider_payment_id = ${params.paymentId || ""})
+      RETURNING provider_order_id
+    `;
+    if (!updated.length) return { revoked: false };
+    await sql`
+      UPDATE marketplace_entitlements SET status = 'revoked', revoked_at = NOW()
+      WHERE user_id = ${targetUserId} AND sku_id = ${targetSkuId} AND order_id = ${matchedOrder}
+    `;
+    const client = await clerkClient();
+    const user = await client.users.getUser(targetUserId).catch(() => null);
+    if (!user) return { revoked: false };
 
-  if (!targetUserId) return { revoked: false };
-
-  const client = await clerkClient();
-  const user = await client.users.getUser(targetUserId).catch(() => null);
-  if (!user) return { revoked: false };
-
-  const meta = user.privateMetadata as Record<string, unknown>;
-  const records = cleanOwnedRecords(meta?.kalkiOwnedSkus);
-  let changed = false;
-  const next = records.map((r) => {
-    const matchesOrder = Boolean(matchedOrder && r.orderId === matchedOrder);
-    const matchesPayment = Boolean(params.paymentId && r.paymentId === params.paymentId);
-    if ((matchesOrder || matchesPayment) && r.status === "active") {
-      changed = true;
-      targetSkuId ||= r.skuId;
-      return { ...r, status: "revoked" as const, revokedAt: Date.now() };
-    }
-    return r;
-  });
-
-  if (changed) {
-    await client.users.updateUserMetadata(targetUserId, {
-      privateMetadata: { kalkiOwnedSkus: next },
+    const meta = user.privateMetadata as Record<string, unknown>;
+    const records = cleanOwnedRecords(meta?.kalkiOwnedSkus);
+    let changed = false;
+    const next = records.map((r) => {
+      if (r.skuId === targetSkuId && r.orderId === matchedOrder && r.status === "active") {
+        changed = true;
+        return { ...r, status: "revoked" as const, revokedAt: Date.now() };
+      }
+      return r;
     });
-  }
 
-  return { revoked: changed, userId: targetUserId, skuId: targetSkuId || undefined };
+    if (changed) {
+      await client.users.updateUserMetadata(targetUserId, {
+        privateMetadata: { kalkiOwnedSkus: next },
+      });
+    }
+
+    return { revoked: changed, userId: targetUserId, skuId: targetSkuId || undefined };
+  });
 }
 
 function mapOrderRow(row: Record<string, unknown>): MarketplaceOrderRecord {
@@ -525,7 +524,9 @@ export async function reconcileUserPendingMarketplaceOrders(userId: string): Pro
 
     const rPayments = await fetchRazorpayOrderPayments(cfg, ord.providerOrderId).catch(() => []);
     const captured = rPayments.find((p) => p.status === "captured");
-    if (!captured || captured.order_id !== ord.providerOrderId ||
+    if (!captured || !confirmedCapture(rOrder, captured, {
+      userId, skuId: ord.skuId, orderId: ord.providerOrderId, paymentId: captured.id,
+    }) ||
         captured.amount !== Math.round(ord.amount * 100) || captured.currency !== ord.currency ||
         captured.refund_status === "full") continue;
     const paidAtMs = captured.created_at ? captured.created_at * 1000 : Date.now();
@@ -539,7 +540,6 @@ export async function reconcileUserPendingMarketplaceOrders(userId: string): Pro
         amount: ord.amount,
         currency: ord.currency,
         paidAtMs,
-        verifiedFromRazorpay: true,
       }),
     ).catch(() => null);
     if (granted) reconciled += 1;
@@ -584,7 +584,8 @@ export async function reconcileCapturedRazorpayPayment(
       ? order.created_at * 1000
       : Date.now();
 
-  if (opts.persist !== false && resolvedUserId && item && payment.status === "captured" && payment.refund_status !== "full" && orderId) {
+  if (opts.persist !== false && resolvedUserId && item && order &&
+      confirmedCapture(order, payment, { userId: resolvedUserId, skuId: item.id, orderId, paymentId: payment.id })) {
     await withBillingLock(resolvedUserId, () =>
       grantMarketplaceEntitlement({
         userId: resolvedUserId,
@@ -595,7 +596,6 @@ export async function reconcileCapturedRazorpayPayment(
         amount,
         currency,
         paidAtMs,
-        verifiedFromRazorpay: true,
       }),
     ).catch(() => null);
   }

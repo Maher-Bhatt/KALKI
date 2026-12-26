@@ -301,7 +301,7 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
         self.assertTrue(d_start.call_args.kwargs.get("auto_run"))
         self.assertIn("Discord", msg)
 
-    def test_compose_draft_types_automatically_then_pauses_before_send_with_spoken_confirm(self):
+    def test_compose_draft_types_automatically_then_requires_on_screen_confirm(self):
         mgr = screen_guide.ScreenGuideManager()
         allow = screen_guide.control_guard.GuardOutcome(ok=True, code="allowed")
         steps = [
@@ -340,6 +340,7 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
         with mock.patch.object(screen_guide.events, "publish"), \
                 _synchronous_guide(), \
                 mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ, \
+                mock.patch.object(mgr._guard.ops, "is_vk_down", return_value=False), \
                 mock.patch.object(mgr._guard, "execute_click", side_effect=fake_execute_click), \
                 mock.patch.object(mgr._guard.ops, "foreground_window", return_value=(101, "WhatsApp")):
             mgr.start(
@@ -352,7 +353,8 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
             # Step 1: types composed draft automatically without pressing Enter
             mgr._auto_click_tls.from_auto = True
             try:
-                mgr.click_current_step(blocking_advance=True)
+                draft_result = mgr.click_current_step(blocking_advance=True)
+                self.assertTrue(draft_result.get("ok"), draft_result)
             finally:
                 mgr._auto_click_tls.from_auto = False
             typ.assert_called_once_with("Hey Rahul, 9pm tonight?", press_enter=False)
@@ -366,10 +368,12 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
             self.assertEqual(paused_res.get("status"), "paused")
             self.assertEqual(sent_clicks, [])
 
-            # Spoken "agree" or "send it" approves cleanly without tuple unpacking error
+            # Audio alone cannot authorize a guided send.
             spoken_res = screen_guide.approvals.answer_spoken("send it")
             self.assertIsNotNone(spoken_res)
             self.assertTrue(spoken_res[0])
+            self.assertEqual(sent_clicks, [])
+            screen_guide.approvals.decide(paused_res["approvalId"], "approve")
             self.assertEqual(sent_clicks, ["Send"])
 
     def test_sensitive_type_target_blocks_passwords_and_terminals(self):
@@ -421,6 +425,8 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
 
     def test_guide_on_screen_tool_enables_auto_run_for_paid_plans(self):
         import tool_dispatch
+        import tool_policy
+        tool_policy.reset()
         with mock.patch.object(vision.config, "ACCOUNT_PLAN", "ultra", create=True), \
                 mock.patch.object(screen_guide.guide, "start", return_value={"status": "pointing", "stepIndex": 1, "targetLabel": "Add a Server", "instruction": "Click Add a Server."}) as st:
             reply = tool_dispatch.execute_tool_call("guide_on_screen", {"goal": "Make a Discord server"})

@@ -87,6 +87,11 @@ export interface MarketplaceItem {
   previewGradient: string;
   previewAccent: string;
   tags: string[];
+  preview?: {
+    scene?: { preset: LivePresetId; top: string; bottom: string; edition?: string };
+    petId?: string;
+    garments?: { name: string; main: string; trim: string }[];
+  };
   /** For themes */
   themePolarity?: "dark" | "light";
   themeTokens?: ThemeTokens;
@@ -935,6 +940,21 @@ export const MARKETPLACE_CATALOG: readonly MarketplaceItem[] = [...listings,...a
     previewGradient:'linear-gradient(135deg,'+pack.live.bgTop+','+pack.live.bgBottom+')'}
 })
 
+/** Only these fields may cross the public API or a Server Component boundary. */
+export function publicListing(item: MarketplaceItem) {
+  const { id, kind, name, subtitle, description, creator, version, badge, priceInr, priceUsd,
+    previewGradient, previewAccent, tags, themePolarity, includesSkuIds } = item;
+  const live = item.liveSpec;
+  return { id, kind, name, subtitle, description, creator, version, badge, priceInr, priceUsd,
+    previewGradient, previewAccent, tags, themePolarity, includesSkuIds,
+    preview: {
+      scene: live && { preset: live.preset, top: live.bgTop, bottom: live.bgBottom, edition: live.edition },
+      petId: item.petSpec?.id,
+      garments: item.outfitSpec?.hoodies.map(({ name, main, trim }) => ({ name, main, trim })),
+    },
+  };
+}
+
 /** Temporary access is never stored as a purchase or expanded into a bundle. */
 export function includedWithUltra(item: Pick<MarketplaceItem, "kind" | "priceInr" | "priceUsd">, plan: Plan) {
   return plan === "ultra" && item.kind === "theme" && (item.priceInr > 0 || item.priceUsd > 0);
@@ -1091,8 +1111,16 @@ export function buildMarketplacePackage(item: MarketplaceItem, ownerUserId: stri
     };
   }
 
-  const secret = (process.env.KALKI_MARKETPLACE_SIGNING_SECRET || process.env.KALKI_THEME_SIGNING_SECRET)?.trim();
-  if (!secret) return unsigned;
+  // Older deployments use a server root. Derive a separate package key.
+  const configured = process.env.KALKI_MARKETPLACE_SIGNING_SECRET || process.env.KALKI_THEME_SIGNING_SECRET;
+  const root = process.env.KALKI_DESKTOP_SECRET?.trim();
+  const secret = configured ? configured.trim() : root && root.length >= 32
+    ? createHmac("sha256", root).update("kalki/marketplace/package/v1").digest()
+    : undefined;
+  if (!secret || secret.length < 32) {
+    if (process.env.NODE_ENV === "production") throw new Error("Marketplace signing unavailable");
+    return unsigned;
+  }
   const signature = createHmac("sha256", secret).update(JSON.stringify(unsigned)).digest("hex");
   return { ...unsigned, signature };
 }

@@ -7,7 +7,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, Notification } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { friendlyUpdateError, notesToText, whatsNewFor } from './updaterLogic'
+import { load } from 'js-yaml'
+import { trustedUpdateConfig, friendlyUpdateError, notesToText, whatsNewFor } from './updaterLogic'
 
 export type UpdatePhase =
   | 'idle'
@@ -32,6 +33,7 @@ export interface UpdateState {
 }
 
 let started = false
+let publisherConfigured = false
 let notify: ((state: UpdateState) => void) | null = null
 let beforeQuitHook: (() => void) | null = null
 let checkInterval: ReturnType<typeof setInterval> | null = null
@@ -111,6 +113,10 @@ export function initUpdater(onChange?: (next: UpdateState) => void, beforeQuit?:
   }
   started = true
   try {
+    const config = load(readFileSync(join(process.resourcesPath, 'app-update.yml'), 'utf8'))
+    if (!trustedUpdateConfig(config)) throw new Error('Missing trusted Windows update publisher')
+    autoUpdater.allowDowngrade = false
+    publisherConfigured = true
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
     // Allow early-beta / alpha / rc channels to detect subsequent prereleases on GitHub.
@@ -183,6 +189,7 @@ export async function checkForUpdatesNow(): Promise<UpdateState> {
   if (isStoreBuild()) {
     return setState({ phase: 'unavailable', progress: null, detail: 'Updates are delivered by Microsoft Store' })
   }
+  if (!publisherConfigured) return setState({ phase: 'unavailable', detail: 'Trusted Windows update configuration unavailable.' })
   if (state.phase === 'downloading' || state.phase === 'downloaded') return updateState()
   try {
     setState({ phase: 'checking', progress: null, detail: 'Checking for updates…' })
@@ -196,7 +203,7 @@ export async function checkForUpdatesNow(): Promise<UpdateState> {
 }
 
 export function installDownloadedUpdate(): boolean {
-  if (!app.isPackaged || state.phase !== 'downloaded') return false
+  if (!app.isPackaged || !publisherConfigured || state.phase !== 'downloaded') return false
   try {
     beforeQuitHook?.()
   } catch {

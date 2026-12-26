@@ -1,7 +1,8 @@
+import { confirmedCapture } from "@/lib/marketplaceCapture";
 import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { withBillingLock } from "@/lib/billing/ledger";
-import { fetchRazorpayOrder, razorpayConfig } from "@/lib/billing/razorpay";
+import { fetchRazorpayOrder, fetchRazorpayPayment, razorpayConfig } from "@/lib/billing/razorpay";
 import { deliverMarketplaceReceipt } from "@/lib/emailReceipts";
 import { marketplaceItemById, verifyRazorpayOrderSignature } from "@/lib/marketplace";
 import { grantMarketplaceEntitlement } from "@/lib/marketplaceDb";
@@ -46,6 +47,10 @@ export async function POST(request: Request) {
       return Response.json({ error: "Purchased SKU could not be resolved." }, { status: 404 });
     }
 
+    const payment = await fetchRazorpayPayment(cfg, paymentId);
+    if (!confirmedCapture(order, payment, { userId, skuId: item.id, orderId, paymentId })) {
+      return Response.json({ error: "Payment has not been confirmed." }, { status: 409 });
+    }
     const granted = await withBillingLock(userId, async () =>
       grantMarketplaceEntitlement({
         userId,
@@ -53,8 +58,8 @@ export async function POST(request: Request) {
         orderId,
         paymentId,
         provider: "razorpay",
-        amount: (order.amount_paid || order.amount || 0) / 100,
-        currency: (order.currency || "INR").toUpperCase(),
+        amount: payment.amount / 100,
+        currency: payment.currency,
       }),
     );
 

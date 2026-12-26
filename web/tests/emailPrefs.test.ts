@@ -132,7 +132,10 @@ test("unsubscribe tokens sign, verify, and fail closed on tampering or missing s
   const tok = signUnsubscribeToken({ userId: "user_1", email: "User@Example.COM", scope: "marketing", iat: 1700000000 }, secret)!;
   assert.ok(tok.includes("."));
 
-  const ok = verifyUnsubscribeToken(tok, secret);
+  const ok = verifyUnsubscribeToken(tok, secret, 1700000000);
+  assert.equal(verifyUnsubscribeToken(tok, secret, 1700000000 + 90 * 86400).ok, false);
+  assert.equal(verifyUnsubscribeToken(tok, secret, 1700000000 - 301).ok, false);
+  assert.equal(signUnsubscribeToken({userId: "u", email: "a@b.com"}, "short"), null);
   assert.equal(ok.ok, true);
   if (ok.ok) {
     assert.equal(ok.payload.userId, "user_1");
@@ -143,7 +146,7 @@ test("unsubscribe tokens sign, verify, and fail closed on tampering or missing s
   // Tamper payload character
   const [payloadB64, sigB64] = tok.split(".");
   const tampered = `${payloadB64.slice(0, -1)}${payloadB64.endsWith("A") ? "B" : "A"}.${sigB64}`;
-  assert.equal(verifyUnsubscribeToken(tampered, secret).ok, false);
+  assert.equal(verifyUnsubscribeToken(tampered, secret, 1700000000).ok, false);
   assert.equal(verifyUnsubscribeToken(tok, "wrong-secret").ok, false);
   assert.equal(verifyUnsubscribeToken("not.a.valid.token", secret).ok, false);
   assert.equal(maskEmailAddress("maherbhatt@gmail.com"), "m*****@gmail.com");
@@ -235,7 +238,7 @@ test("email preferences default off, handle scoped unsubscribe, and suppress bou
     userId: "user_1",
     email: "user1@example.com",
     scope: "all",
-    secretOverride: "secret-abc",
+    secretOverride: "test-unsubscribe-secret-32-bytes!",
   });
   assert.equal(meta.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.ok(meta.headers["List-Unsubscribe"].includes("/api/email/unsubscribe?token="));

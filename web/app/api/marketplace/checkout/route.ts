@@ -1,3 +1,4 @@
+import { withBillingLock } from "@/lib/billing/ledger";
 import { auth } from "@clerk/nextjs/server";
 import { createRazorpayOrder, razorpayConfig, requestGeo } from "@/lib/billing/razorpay";
 import { computeMarketplacePrice, includedWithUltra, expandOwnedSkus, marketplaceItemById } from "@/lib/marketplace";
@@ -47,22 +48,31 @@ export async function POST(request: Request) {
   const pricing = computeMarketplacePrice(item, currency, plan);
 
   if (pricing.isFree) {
-    const orderId = `free_${item.id}_${Date.now()}`;
-    const updated = await grantMarketplaceEntitlement({
-      userId,
-      skuId: item.id,
-      orderId,
-      paymentId: orderId,
-      provider: "free",
-      amount: 0,
-      currency,
-    });
-    return Response.json({
-      ok: true,
-      freeClaimed: true,
-      itemId: item.id,
-      ownedIds: updated.expandedIds,
-    });
+    if (!process.env.DATABASE_URL && process.env.NODE_ENV === "production") {
+      return Response.json({ error: "Claim ledger unavailable." }, { status: 503 });
+    }
+    return withBillingLock(userId, async () => {
+      const latest = await readUserMarketplaceOwnership(userId);
+      if (latest.expandedIds.includes(item.id)) {
+        return Response.json({ ok: true, alreadyOwned: true, itemId: item.id, ownedIds: latest.expandedIds });
+      }
+      const orderId = `free_${item.id}_${crypto.randomUUID()}`;
+      const updated = await grantMarketplaceEntitlement({
+        userId,
+        skuId: item.id,
+        orderId,
+        paymentId: orderId,
+        provider: "free",
+        amount: 0,
+        currency,
+      });
+      return Response.json({
+        ok: true,
+        freeClaimed: true,
+        itemId: item.id,
+        ownedIds: updated.expandedIds,
+      });
+    }).catch(() => Response.json({ error: "Claim pending. Please retry." }, { status: 503 }));
   }
 
   const cfg = razorpayConfig();

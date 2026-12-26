@@ -29,7 +29,10 @@ protocols:
       - kalki
 afterPack: ./scripts/afterPack.mjs
 generateUpdatesFilesForAllChannels: true
+# Derive publisherName from the signing certificate.
+forceCodeSigning: true
 win:
+  verifyUpdateCodeSignature: true
   icon: ../assets/kalki_icon.ico
   artifactName: "${productName}-${version}-win-${arch}.${ext}"
   target:

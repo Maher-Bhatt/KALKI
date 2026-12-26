@@ -68,3 +68,12 @@ export function whatsNewFor(saved: unknown, running: string): { version: string;
   if (compareVersions(s.version, running) !== 0) return null
   return { version: s.version, notes: typeof s.notes === 'string' ? s.notes : '' }
 }
+
+/** NSIS only verifies a signature when publisher metadata is present. */
+export function trustedUpdateConfig(config: unknown): boolean {
+  if (!config || typeof config !== 'object') return false
+  const { publisherName, provider, url } = config as Record<string, unknown>
+  const names = Array.isArray(publisherName) ? publisherName : [publisherName]
+  return provider === 'generic' && url === 'https://www.getkalki.xyz/updates' &&
+    names.length > 0 && names.every(n => typeof n === 'string' && n.trim().length > 0)
+}

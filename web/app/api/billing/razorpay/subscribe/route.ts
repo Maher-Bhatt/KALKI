@@ -1,6 +1,7 @@
+import { withBillingLock, subscriptionIntent, clearSubscriptionIntent } from "@/lib/billing/ledger";
 import { auth } from "@clerk/nextjs/server";
-import { effectivePlan } from "@/lib/billing/core";
-import { createSubscription, openCurrencies, parseChoice, razorpayConfig, readBilling, requestGeo } from "@/lib/billing/razorpay";
+import { effectivePlan, checkoutDecision } from "@/lib/billing/core";
+import { createSubscription, fetchSubscription, planIdFor, openCurrencies, parseChoice, razorpayConfig, readBilling, requestGeo } from "@/lib/billing/razorpay";
 import { rateLimit } from "@/lib/rateLimit";
 import { refuseCrossSite } from "@/lib/sameOrigin";
 
@@ -25,18 +26,37 @@ export async function POST(request: Request) {
     return Response.json({ error: currency === "USD" ? "Payments in dollars open soon." : "Payments in rupees open soon." }, { status: 503 });
   }
 
-  const current = await readBilling(userId).catch(() => null);
-  const now = effectivePlan(current);
-  if (current && now !== "free" && current.status !== "cancelled") {
-    const until = new Date(current.until).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
-    return Response.json(
-      { error: `You're on ${now === "pro" ? "Pro" : "Ultra"} until ${until}. Cancel it first to switch plans.` },
-      { status: 409 },
-    );
-  }
   try {
-    const sub = await createSubscription(cfg, userId, choice.plan, choice.period, currency, country);
-    return Response.json({ ok: true, subscriptionId: sub.id, keyId: cfg.keyId, currency, test: !cfg.live });
+    return await withBillingLock(userId, async () => {
+      const current = await readBilling(userId);
+      const now = effectivePlan(current);
+      if (current && now !== "free" && current.status !== "cancelled") {
+        const until = new Date(current.until).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+        return Response.json(
+          { error: `You're on ${now === "pro" ? "Pro" : "Ultra"} until ${until}. Cancel it first to switch plans.` },
+          { status: 409 },
+        );
+      }
+      const planId = planIdFor(cfg, choice.plan, choice.period, currency);
+      if (!planId) return Response.json({ error: "Plan unavailable." }, { status: 503 });
+      const seconds = Math.floor(Date.now() / 1000);
+      let intent = await subscriptionIntent(userId, planId, seconds);
+      const busy = () => Response.json({ error: "A checkout is pending. Resume the same plan or wait for it to expire." }, { status: 409 });
+      if (intent.existing) {
+        const prior = intent.id ? await fetchSubscription(cfg, intent.id) : null;
+        const decision = checkoutDecision(intent, prior, userId, planId, seconds);
+        if (decision === "busy") return busy();
+        if (decision === "resume") {
+          return Response.json({ ok: true, subscriptionId: intent.id, keyId: cfg.keyId, currency, test: !cfg.live });
+        }
+        await clearSubscriptionIntent(userId, intent.expires);
+        intent = await subscriptionIntent(userId, planId, seconds);
+        if (intent.existing) return busy();
+      }
+      const sub = await createSubscription(cfg, userId, choice.plan, choice.period, currency, country, intent.expires);
+      await intent.save(sub.id);
+      return Response.json({ ok: true, subscriptionId: sub.id, keyId: cfg.keyId, currency, test: !cfg.live });
+    });
   } catch (err) {
     console.error("[billing] subscribe failed:", (err as Error).message);
     return Response.json({ error: "Couldn't start the payment. Try again in a minute." }, { status: 502 });

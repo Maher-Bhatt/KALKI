@@ -56,7 +56,13 @@ export async function GET(
     }
   }
 
-  const pkg = buildMarketplacePackage(item, userId);
+  let pkg;
+  try {
+    pkg = buildMarketplacePackage(item, userId);
+  } catch {
+    return Response.json({ error: "Package signing is temporarily unavailable." },
+      { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
   return new Response(JSON.stringify(pkg, null, 2), {
     status: 200,
     headers: {

@@ -1,3 +1,4 @@
+import { permitsChannel } from './ipcPolicy'
 /**
  * Electron BrowserWindow factory, security hardening (origin guards, webview blocking,
  * sandboxed preload, permission allowlist), and overlay hit-testing primitives.
@@ -85,19 +86,19 @@ function trustedSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEven
 }
 
 let ipcGuardInstalled = false
-export function installIpcOriginGuard(): void {
+export function installIpcOriginGuard(windowOf: (contents: WebContents) => WinKind | null): void {
   if (ipcGuardInstalled) return
   ipcGuardInstalled = true
   const rawHandle = ipcMain.handle.bind(ipcMain)
   const rawOn = ipcMain.on.bind(ipcMain)
   ipcMain.handle = ((channel: string, listener: (e: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
     rawHandle(channel, (e, ...args) => {
-      if (!trustedSender(e)) throw new Error('untrusted sender')
+      if (!trustedSender(e) || !permitsChannel(windowOf(e.sender), channel)) throw new Error('untrusted sender')
       return listener(e, ...args)
     })) as typeof ipcMain.handle
   ipcMain.on = ((channel: string, listener: (e: Electron.IpcMainEvent, ...args: unknown[]) => void) =>
     rawOn(channel, (e, ...args) => {
-      if (trustedSender(e)) listener(e, ...args)
+      if (trustedSender(e) && permitsChannel(windowOf(e.sender), channel)) listener(e, ...args)
     })) as typeof ipcMain.on
 
   app.on('web-contents-created', (_e, contents) => {
@@ -242,7 +243,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
       ...(glass ? { backgroundMaterial: 'acrylic' as const } : {}),
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#00000000', symbolColor: '#b5b5b5', height: 40 },
-      webPreferences: { ...securePrefs, spellcheck: true },
+      webPreferences: { ...securePrefs, additionalArguments: ['--kalki-window=main'], spellcheck: true },
     })
     win.once('ready-to-show', () => {
       if (!deps.startedHidden || !prefs().onboarded) {
@@ -489,7 +490,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
       ...initialBounds, frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
       skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
       backgroundColor: '#00000000',
-      webPreferences: { ...securePrefs, backgroundThrottling: false },
+      webPreferences: { ...securePrefs, additionalArguments: ['--kalki-window=notch'], backgroundThrottling: false },
     })
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -575,7 +576,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
       ...petStart(), ...PET, frame: false, transparent: true, resizable: false, hasShadow: false,
       skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
       backgroundColor: '#00000000',
-      webPreferences: { ...securePrefs, backgroundThrottling: false },
+      webPreferences: { ...securePrefs, additionalArguments: ['--kalki-window=pet'], backgroundThrottling: false },
     })
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -604,7 +605,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
       ...display.bounds, frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
       skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
       backgroundColor: '#00000000',
-      webPreferences: { ...securePrefs, backgroundThrottling: false },
+      webPreferences: { ...securePrefs, additionalArguments: ['--kalki-window=pointer'], backgroundThrottling: false },
     })
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -631,7 +632,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
       ...bounds, frame: false, transparent: true, resizable: false, movable: false, hasShadow: false,
       skipTaskbar: true, focusable: false, show: false, alwaysOnTop: true, fullscreenable: false,
       backgroundColor: '#00000000',
-      webPreferences: { ...securePrefs, backgroundThrottling: false },
+      webPreferences: { ...securePrefs, additionalArguments: ['--kalki-window=glitch'], backgroundThrottling: false },
     })
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -681,7 +682,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
     const win = new BrowserWindow({
       width: 440, height: 600, resizable: false, maximizable: false, fullscreenable: false, frame: false,
       show: false, title: 'Sign in to KALKI', icon: iconPath(), backgroundColor: '#e6f0fa',
-      webPreferences: { ...securePrefs },
+      webPreferences: { ...securePrefs, additionalArguments: ['--kalki-window=auth'] },
     })
     win.once('ready-to-show', () => win.show())
     lockDown(win)

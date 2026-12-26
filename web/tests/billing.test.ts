@@ -184,3 +184,18 @@ test("desktop and web use the same expiry boundary including the paid retry wind
     assert.equal(effectivePlan(billing, end), "free");
   }
 });
+
+test("checkout retries resume only the same plan and wait for a terminal state before replacement", async () => {
+  const { checkoutDecision } = await import("../lib/billing/core.ts");
+  const intent = { id: "sub_1", planId: "plan_a", expires: 500 };
+  const prior = { id: intent.id, plan_id: intent.planId, status: "created", notes: { kalki_user: "user_A" } };
+  const decision = (status: string, seconds = 400) => checkoutDecision(intent, { ...prior, status }, "user_A", "plan_a", seconds);
+  assert.equal(decision("created"), "resume");
+  assert.equal(decision("created", 500), "busy");
+  assert.equal(checkoutDecision(intent, prior, "user_B", "plan_a", 400), "busy");
+  assert.equal(checkoutDecision(intent, prior, "user_A", "plan_b", 400), "busy");
+  for (const status of ["authenticated", "active", "pending", "halted", "paused"]) assert.equal(decision(status, 900), "busy");
+  for (const status of ["expired", "completed", "cancelled"]) assert.equal(decision(status), "replace");
+  assert.equal(checkoutDecision({ ...intent, id: "" }, null, "user_A", "plan_a", 550), "busy");
+  assert.equal(checkoutDecision({ ...intent, id: "" }, null, "user_A", "plan_a", 561), "replace");
+});

@@ -467,3 +467,14 @@ export function buildSubscriptionSummary(
     payments: invoices,
   };
 }
+
+/** Only a matching checkout still awaiting authorization may be resumed. */
+export function checkoutDecision(
+  intent: { id: string; planId: string; expires: number },
+  prior: RazorpaySubscription | null, userId: string, planId: string, seconds: number,
+): "busy" | "resume" | "replace" {
+  if (!intent.id) return seconds > intent.expires + 60 ? "replace" : "busy";
+  if (!prior || prior.id !== intent.id || subscriptionOwner(prior) !== userId || prior.plan_id !== intent.planId) return "busy";
+  if (prior.status === "created" && intent.planId === planId && seconds < intent.expires) return "resume";
+  return ["expired", "cancelled", "completed"].includes(prior.status) ? "replace" : "busy";
+}

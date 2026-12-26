@@ -51,7 +51,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/build_sidecar.py
       - run: npm --prefix desktop ci
-      - run: npm --prefix desktop run pack:win
+      - name: Build signed Windows installers
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm --prefix desktop run pack:win
+      - name: Check installer signatures and updater publisher
+        env:
+          KALKI_WINDOWS_PUBLISHER: ${{ vars.KALKI_WINDOWS_PUBLISHER }}
+        run: ./desktop/scripts/checkWindowsSignatures.ps1
       - name: Stage installers and updater metadata
         run: |
           $version = (Get-Content -LiteralPath desktop/package.json -Raw | ConvertFrom-Json).version

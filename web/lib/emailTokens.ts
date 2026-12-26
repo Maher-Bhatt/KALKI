@@ -25,7 +25,8 @@ function b64urlDecode(str: string): Buffer | null {
 }
 
 export function getUnsubscribeSecret(override?: string): string {
-  return (override ?? process.env.EMAIL_UNSUBSCRIBE_SECRET ?? "").trim();
+  const key = (override ?? process.env.EMAIL_UNSUBSCRIBE_SECRET ?? "").trim();
+  return key.length >= 32 ? key : "";
 }
 
 export function signUnsubscribeToken(
@@ -49,6 +50,7 @@ export function signUnsubscribeToken(
 export function verifyUnsubscribeToken(
   token: string,
   secretOverride?: string,
+  now = Math.floor(Date.now() / 1000),
 ): { ok: true; payload: UnsubscribePayload } | { ok: false; error: string } {
   const secret = getUnsubscribeSecret(secretOverride);
   if (!secret) return { ok: false, error: "Unsubscribe secret not configured." };
@@ -81,6 +83,11 @@ export function verifyUnsubscribeToken(
       !VALID_SCOPES.has(obj.scope as UnsubscribeScope)
     ) {
       return { ok: false, error: "Incomplete payload." };
+    }
+    // Derive expiry from the signed timestamp so existing links retain the same lifetime.
+    if (typeof obj.iat !== "number" || !Number.isSafeInteger(obj.iat) ||
+        obj.iat > now + 300 || now - obj.iat >= 90 * 86400) {
+      return { ok: false, error: "Link expired. Manage email preferences in your account." };
     }
     return {
       ok: true,

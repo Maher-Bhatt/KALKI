@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/rateLimit";
 import { applyUnsubscribe } from "@/lib/emailPrefs";
 import { verifyUnsubscribeToken } from "@/lib/emailTokens";
 import { SITE } from "@/lib/site";
@@ -41,6 +42,9 @@ export async function POST(request: Request) {
   if (!verified.ok) {
     return Response.json({ ok: false, error: verified.error }, { status: 400 });
   }
+
+  const limited = await rateLimit(request, "email_unsubscribe", 20, 60_000, verified.payload.userId);
+  if (limited) return limited;
 
   await applyUnsubscribe({
     userId: verified.payload.userId,

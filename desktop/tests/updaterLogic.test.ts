@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareVersions, friendlyUpdateError, notesToText, whatsNewFor } from '../src/main/updaterLogic.ts'
+import { trustedUpdateConfig, compareVersions, friendlyUpdateError, notesToText, whatsNewFor } from '../src/main/updaterLogic.ts'
 
 test('release notes become plain text', () => {
   assert.equal(notesToText('<h2>New</h2><ul><li>Pets &amp; outfits</li><li><b>Faster</b> notch</li></ul>'), 'New\n\n• Pets & outfits\n• Faster notch')
@@ -29,4 +29,13 @@ test("what's new shows once, for the version that's running", () => {
   assert.equal(whatsNewFor({ version: '2.4.0', notes: 'x', seen: true }, '2.4.0'), null)
   assert.equal(whatsNewFor({ version: '2.4.0', notes: 'x' }, '2.3.0'), null)
   assert.equal(whatsNewFor('junk', '2.4.0'), null)
+})
+
+test('direct Windows updates require the approved feed and a configured publisher', () => {
+  const feed = { provider: 'generic', url: 'https://www.getkalki.xyz/updates' }
+  for (const publisherName of ['', null, undefined, [], [''], 42]) {
+    assert.equal(trustedUpdateConfig({ ...feed, publisherName }), false)
+  }
+  assert.equal(trustedUpdateConfig({ ...feed, publisherName: ['Example publisher'] }), true)
+  assert.equal(trustedUpdateConfig({ ...feed, url: '', publisherName: 'Example publisher' }), false)
 })

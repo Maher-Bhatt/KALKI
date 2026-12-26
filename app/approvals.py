@@ -206,6 +206,8 @@ def answer_spoken(command: str) -> Optional[Tuple[bool, str]]:
             # Saying "confirm" can't show which one it means, so never guess.
             return True, (f"{len(pending)} actions are waiting, so I won't guess which you mean. "
                           "Approve or deny each one on screen.")
+        if next(iter(pending.values())).get("source") in ("live", "guide"):
+            return True, "Review this action in Approvals and confirm on screen."
         item = pending.pop(next(iter(pending)))
     _publish_count()
     res = item["action"]()
