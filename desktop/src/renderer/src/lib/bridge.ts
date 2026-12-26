@@ -57,6 +57,7 @@ export interface Prefs {
   /** The 15-second notch tour ran; the full app tour was finished or skipped. */
   tourDone?: boolean
   appTourDone?: boolean
+  seenReleases?: string[]
   talkKey: TalkKey | null
   copilotKey?: TalkKey | null
   petVisible: boolean

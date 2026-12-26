@@ -120,24 +120,3 @@ export function AppTourInvite({ onStart, onLater }: { onStart: () => void; onLat
     </div>
   )
 }
-
-/** Shown once after an update installed: the version and its release notes. */
-export function WhatsNew({ version, notes, onClose }: { version: string; notes: string; onClose: () => void }) {
-  return (
-    <div role="dialog" aria-label={`What's new in KALKI ${version}`} className="kl-tour-card fixed bottom-5 left-5 right-5 sm:left-auto z-[60] flex max-h-[calc(100vh-2.5rem)] w-auto sm:w-[360px] max-w-[calc(100vw-2.5rem)] flex-col rounded-2xl border border-line bg-raised/95 p-4 shadow-2xl backdrop-blur">
-      <div className="flex items-center gap-2">
-        <Sparkles size={15} className="text-accent" aria-hidden="true" />
-        <span className="text-[14px] font-semibold text-text">You're on KALKI {version}</span>
-        <button type="button" onClick={onClose} aria-label="Close" className="ml-auto rounded-md p-1 text-mut hover:bg-overlay hover:text-text">
-          <X size={15} />
-        </button>
-      </div>
-      <p className="scroll-quiet m-0 mt-2 min-h-0 flex-1 overflow-auto whitespace-pre-line text-[12.5px] leading-relaxed text-t2">
-        {notes || 'Fixes and improvements throughout the app.'}
-      </p>
-      <div className="mt-3 flex shrink-0 justify-end">
-        <button type="button" onClick={onClose} autoFocus className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-on-fil hover:brightness-110">Got it</button>
-      </div>
-    </div>
-  )
-}

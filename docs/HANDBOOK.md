@@ -163,12 +163,19 @@ Gotchas learned the hard way:
 
 - The stable updater and download resolver now read fresh public metadata and compare the exact latest.yml checksum and the EXE, MSI and blockmap entries. If the files disagree the updater returns a temporary error and direct downloads use the known published version.
 
-- **Site and Windows package checks.** The website lists 2.5.0 as a preview. Downloads follow the latest published metadata. Admin and account reconciliation can now mark a checkout Cancelled after 24 hours once Razorpay confirms it is unpaid with no outstanding authorization. Late verified captures remain recoverable. Windows package checks exclude Pillow ImageMath and check the frozen pypdf version.
+- The site preview and Marketplace expiry deployed from f2c2d7c. All 14 localized landing and download pages returned HTTP 200. The desktop lock tests use a simulated clock and include the missing OS confirmation case.
+
+- The Windows package check now enforces the locked pypdf version (at least 7.2.0) inside the server and rejects Pillow ImageMath in either engine. The 2.5.0 changelog is marked as a preview while the public download tracks the published release.
+
+- **Windows 2.5.0 candidate.** See [installer hashes and payload checks](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry). The EXE is unsigned. Clean install and real upgrade checks remain open.
+- **Marketplace.** On admin or account reconciliation, checkouts aged 24 hours become Cancelled after Razorpay confirms no payment or outstanding authorization. The ledger preserves history and permits verified late captures. See [order checks](STABILIZATION_AUDIT.md#pending-marketplace-orders).
+
+- **Release guide.** The main window reads the installed app version and the current profile’s local seenReleases history. It shows What’s new after setup or on the first open following an update, even when there are no downloaded notes. Use Help Centre to replay it. The 2.5.0 guide has ten browsable previews, links into settings and features, and optional Talk and Live shortcut capture.
 
 - **2.5.0 appearance and membership.** Fresh profiles default to Glacier Glass. Last Light, Dark, Light and System remain available. Existing profiles retain their choices. Sign-in, Bolt and the Ultra celebration use the refreshed visuals. The optional first-50 popup grants a theme and pet together through the existing Marketplace. Public copy describes seven languages plus Hinglish and distinguishes offline coverage.
 
 - **26 Dec 2026 · 2.5.0 local candidate.** The current [verification report](STABILIZATION_AUDIT.md) covers account switching, the conditional Ultra welcome, desktop languages, mail controls and packaging. The desktop stores personal preferences per signed-in account and restores identity before exposing the engine to the UI. Setup shows the selected login and supports switching accounts. Admin → Email has a welcome toggle, delivery totals and a lapsed feedback starter. Welcome is initially off. Feedback needs an actual Google Forms responder URL, an admin test and deliberate dispatch. No live mail went out.
-- Current checks passed for 1,315 Python, 142 desktop and 144 website tests, both production builds and the rebuilt engine check. One opt-in live test was skipped. Older 2.5.0 installer hashes below predate this work. Public downloads still point to 2.4.6.
+- Current checks passed for 1,315 Python, 146 desktop and 144 website tests, both production builds and the rebuilt engine check. One opt-in live test was skipped. Older 2.5.0 installer hashes below predate this work. Public downloads still point to 2.4.6.
 
 - **2.5.0 admin and data review.** [Report and decision plan](ADMIN_AI_PLAN.md). The existing overview now separates cloud account usage, website counts, opt-in desktop activation and failures, and plan and store revenue. Daily charts use UTC. Recurring revenue excludes unmatched invoice currencies. Engine diagnostics require an explicit boolean opt-in and remain separate from usage counts and local example review. The earlier admin pass recorded 1,299 Python, 136 desktop and 132 web tests plus Ruff, web lint, type checks and both production builds. One live Defender test was skipped.
 
@@ -747,11 +754,15 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 - Publish the EXE, matching blockmap, MSI, latest.yml and SHA256SUMS.txt together in the public installer repository. Preserve manifest bytes. After publication compare the updater hash and download redirects with that release before changing the public website version.
 
-- Test billing with provider test orders and verify delayed captures before relying on live metrics. Keep the 2.5.0 desktop guide on the release branch until promotion. After publication, confirm public update metadata, file hashes and both download formats before changing the preview label.
+- Verify the public updater against the published checksums after deployment. A cached response previously differed from the live installer version.
+
+- Use the manual Windows release workflow for private test builds. Clean and upgrade jobs check separate Windows runners. Only a version tag push can reach the draft step. Verify the [release evidence](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry) before handoff.
+
+- **Each release.** Add an entry for the exact installed version in desktop/src/renderer/src/lib/releaseGuide.ts. Reuse preview types and existing destinations. Translate changed labels in the desktop locale packs. The desktop test suite checks the package version has highlights. Follow the [installed update checklist](STABILIZATION_AUDIT.md#release-guide).
 
 - **Welcome gift rollout.** Follow the [staging and launch checks](STABILIZATION_AUDIT.md#first-50-rollout) for KALKI_WELCOME_GIFT_START. The campaign requires the matching account service, a UTC start and the existing database. It is off by default. Check the permanent pair after Ultra expires.
 
-- **2.5.0 release gate.** Verify a real account A → B → A switch on a clean Windows profile and an upgrade. Check a real trial end time and an expired trial. Review translations with native speakers, including Hinglish. Exercise the welcome switch on staging with verified test addresses and check feedback suppression after renewal. Keep live sends off until approved. The previous installer must be rebuilt and tested before distribution.
+- **2.5.0 release gate.** Verify a real account A → B → A switch on a clean Windows profile and an upgrade. Check a real trial end time and an expired trial. Review translations with native speakers, including Hinglish. Exercise the welcome switch on staging with verified test addresses and check feedback suppression after renewal. Keep live sends off until approved. Resolve signing and the Pillow advisory review before distribution. Verify Marketplace cancellation and late capture with test orders on the matching staged site.
 
 - **Admin release checks.** Verify a signed-in admin and a regular member on staging, compare all seven sources with known records, and test the installed diagnostic switches on a clean profile and an upgrade. Follow [the model decision gates](ADMIN_AI_PLAN.md) before considering any data submission or new integration. The current release permits local review and deliberate file export only.
 
