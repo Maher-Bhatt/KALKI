@@ -10,6 +10,8 @@
 
 ## Current stabilization pass
 
+- [x] Prepare the website preview, add the direct checksum link and reconcile stale unpaid orders with Razorpay. Enforce the PDF version and Pillow module exclusions during packaging. Exercise lock preview and confirmation timers under a controlled clock.
+
 ### 2.5.0 setup and language improvements
 
 1. P0 • Preserve saved choices, default fresh profiles to Glacier Glass and offer Last Light alongside all existing modes.
@@ -18,7 +20,7 @@
 4. P0 • Verify isolation, claims, localization, production builds and packaging inputs before building an installer. Keep public release and campaign activation separate.
 
 
-**Local implementation complete.** 1,315 Python, 142 desktop and 142 web tests passed. One opt-in Windows check was skipped. The compiled setup and temporary database checks passed. Follow the [campaign launch and release checks](STABILIZATION_AUDIT.md#first-50-rollout) before activating the offer or distributing a new installer.
+**Local implementation complete.** 1,315 Python, 142 desktop and 144 web tests passed. One opt-in Windows check was skipped. The compiled setup and temporary database checks passed. Follow the [campaign launch and release checks](STABILIZATION_AUDIT.md#first-50-rollout) before activating the offer or distributing a new installer.
 
 ### 26 December 2026 · Existing setup, language, plan and email workflows
 

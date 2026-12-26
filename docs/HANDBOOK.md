@@ -159,10 +159,12 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **Site and Windows package checks.** The website lists 2.5.0 as a preview. Downloads follow the latest published metadata. Admin and account reconciliation can now mark a checkout Cancelled after 24 hours once Razorpay confirms it is unpaid with no outstanding authorization. Late verified captures remain recoverable. Windows package checks exclude Pillow ImageMath and check the frozen pypdf version.
+
 - **2.5.0 appearance and membership.** Fresh profiles default to Glacier Glass. Last Light, Dark, Light and System remain available. Existing profiles retain their choices. Sign-in, Bolt and the Ultra celebration use the refreshed visuals. The optional first-50 popup grants a theme and pet together through the existing Marketplace. Public copy describes seven languages plus Hinglish and distinguishes offline coverage.
 
 - **26 Dec 2026 · 2.5.0 local candidate.** The current [verification report](STABILIZATION_AUDIT.md) covers account switching, the conditional Ultra welcome, desktop languages, mail controls and packaging. The desktop stores personal preferences per signed-in account and restores identity before exposing the engine to the UI. Setup shows the selected login and supports switching accounts. Admin → Email has a welcome toggle, delivery totals and a lapsed feedback starter. Welcome is initially off. Feedback needs an actual Google Forms responder URL, an admin test and deliberate dispatch. No live mail went out.
-- Current checks passed for 1,315 Python, 142 desktop and 142 website tests, both production builds and the rebuilt engine check. One opt-in live test was skipped. Older 2.5.0 installer hashes below predate this work. Public downloads still point to 2.4.6.
+- Current checks passed for 1,315 Python, 142 desktop and 144 website tests, both production builds and the rebuilt engine check. One opt-in live test was skipped. Older 2.5.0 installer hashes below predate this work. Public downloads still point to 2.4.6.
 
 - **2.5.0 admin and data review.** [Report and decision plan](ADMIN_AI_PLAN.md). The existing overview now separates cloud account usage, website counts, opt-in desktop activation and failures, and plan and store revenue. Daily charts use UTC. Recurring revenue excludes unmatched invoice currencies. Engine diagnostics require an explicit boolean opt-in and remain separate from usage counts and local example review. The earlier admin pass recorded 1,299 Python, 136 desktop and 132 web tests plus Ruff, web lint, type checks and both production builds. One live Defender test was skipped.
 
@@ -738,6 +740,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Test billing with provider test orders and verify delayed captures before relying on live metrics. Keep the 2.5.0 desktop guide on the release branch until promotion. After publication, confirm public update metadata, file hashes and both download formats before changing the preview label.
 
 - **Welcome gift rollout.** Follow the [staging and launch checks](STABILIZATION_AUDIT.md#first-50-rollout) for KALKI_WELCOME_GIFT_START. The campaign requires the matching account service, a UTC start and the existing database. It is off by default. Check the permanent pair after Ultra expires.
 

@@ -173,3 +173,60 @@ test("order search combines status with name, order ref, SKU or customer", () =>
   }
   assert.equal(filterOrders(rows, "pending", "").length, 0);
 });
+
+import { CHECKOUT_TIMEOUT_MS, cancelUnpaidCheckout, expiredCheckout } from "../lib/orderExpiry.ts";
+
+const placed = Date.UTC(2026, 11, 22);
+const due = placed + CHECKOUT_TIMEOUT_MS;
+const pending = {
+  userId: "acct", skuId: "gold", provider: "razorpay" as const, status: "pending" as const,
+  providerOrderId: "order_123", providerPaymentId: "", amount: 97, currency: "INR",
+  paidAt: null, createdAt: placed,
+};
+const unpaid = {
+  id: "order_123", status: "created", amount: 9700, amount_paid: 0, currency: "INR",
+  notes: { kalki_user_id: "acct", kalki_sku_id: "gold" },
+};
+const empty = async () => [];
+type OrderSql = Parameters<typeof cancelUnpaidCheckout>[0];
+
+test("only unpaid Razorpay checkouts are eligible after 24 hours", () => {
+  assert.equal(CHECKOUT_TIMEOUT_MS, 86_400_000);
+  assert.equal(expiredCheckout(pending, due - 1), false);
+  assert.equal(expiredCheckout(pending, due), true);
+  for (const patch of [{ status: "paid" }, { status: "refunded" }, { status: "failed" },
+    { status: "cancelled" }, { provider: "free" }, { providerPaymentId: "pay_123" },
+    { amount: 0 }, { paidAt: placed }, { createdAt: NaN }, { createdAt: 0 }]) {
+    assert.equal(expiredCheckout({ ...pending, ...patch }, due), false);
+  }
+  assert.equal(orderState({ ...pending, status: "cancelled" }), "cancelled");
+  const rows = [{ name: "Theme", ref: "one", state: "cancelled" as const, sku: "gold", contact: "Test" }];
+  assert.equal(filterOrders(rows, "cancelled", "gold").length, 1);
+  assert.equal(filterOrders(rows, "pending", "").length, 0);
+});
+
+test("expiry checks order identity and payment status and respects a concurrent webhook", async () => {
+  let writes = 0;
+  const sql = (async (parts: TemplateStringsArray) => {
+    assert.match(parts.join("?"), /status = 'pending'/);
+    return ++writes === 1 ? [{id: "one"}] : [];
+  }) as unknown as OrderSql;
+  for (const remote of [null, { ...unpaid, status: "paid" }, { ...unpaid, amount_paid: 100 },
+    { ...unpaid, status: "unknown" }, { ...unpaid, id: "order_456" }, { ...unpaid, currency: "USD" },
+    { ...unpaid, amount: 9800 }, { ...unpaid, notes: null }, { ...unpaid, amount_paid: undefined }]) {
+    assert.equal(await cancelUnpaidCheckout(sql, pending, due, remote, empty), false);
+  }
+  const attempted = { ...unpaid, status: "attempted" };
+  for (const status of ["created", "authorized", "captured", "refunded", "unknown"]) {
+    assert.equal(await cancelUnpaidCheckout(sql, pending, due, attempted, async () => [
+      { status: "failed", order_id: unpaid.id }, { status, order_id: unpaid.id },
+    ]), false);
+  }
+  assert.equal(await cancelUnpaidCheckout(sql, pending, due, attempted, empty), false);
+  await assert.rejects(cancelUnpaidCheckout(sql, pending, due, attempted, async () => { throw Error("offline"); }));
+  assert.equal(writes, 0);
+  assert.equal(await cancelUnpaidCheckout(sql, pending, due, unpaid, empty), true);
+  assert.equal(await cancelUnpaidCheckout(sql, pending, due, attempted,
+    async () => [{ status: "failed", order_id: unpaid.id }]), false);
+  assert.equal(writes, 2);
+});

@@ -2,6 +2,12 @@
 
 **Release decision** — Keep the candidate in testing. The automated checks and builds passed. Physical laptop performance, the complete installer and live desktop actions still need verification. These results apply to the combined working tree, including the existing Copilot work. The public release version is unchanged.
 
+## Site and packaging checks
+
+The website describes 2.5.0 as a preview and keeps the published Windows download active. Expiry is local to the Marketplace ledger. The admin view and account sync check eligible orders on reconciliation. Razorpay downtime, mismatched records and outstanding authorizations keep an order pending. The conditional database write cannot overwrite a payment recorded first.
+
+The Windows verifier checks the frozen server against the locked pypdf version (minimum 7.2.0) and rejects both the Python and native ImageMath components. Monitor [Pillow](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) for an upstream release. The package remains installed in the development environment.
+
 ## 2.5.0 appearance, welcome gift and search
 
 | Priority | Completed locally | Release gate |
@@ -63,7 +69,7 @@ Live capture drops queued frames and microphone chunks after a toggle. A failed 
 | --- | --- |
 | Python suite with isolated profiles | 1,315 passed, 1 opt-in live Defender check skipped, 2 warnings |
 | Desktop | 142 tests passed, both TypeScript configurations and production build passed |
-| Website | 95 general and 47 server tests passed, TypeScript and Next.js production build passed |
+| Website | 97 general and 47 server tests passed, TypeScript and Next.js production build passed |
 | Python lint | Ruff passed |
 | Desktop walkthrough | Isolated Electron with a simulated account bridge and microphone denied. Completed once each for trial, manual, paid, Free and expired cases. Selected Spanish, switched through all eight UI languages and checked the final button at 768 × 550. |
 | Admin mail | Sample interface at 390 and 1,360 pixels with mocked requests. Verified the switch, lapsed audience restriction, missing form block and retest after edits. No email was sent. |

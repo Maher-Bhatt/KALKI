@@ -40,10 +40,10 @@ export default function AdminPaymentsPage() {
               </section>
               <section id="orders" className="scroll-mt-24 space-y-4 border-t border-white/15 pt-6" aria-label="Marketplace purchases">
                 <h2 className="text-xl font-medium text-white">Marketplace orders</h2>
-                <p className="text-sm text-neutral-400">Recent orders and synced captures. Totals cover the loaded records only.</p>
+                <p className="text-sm text-neutral-400">Unpaid checkouts are cancelled after 24 hours once verified. Payments awaiting confirmation stay pending. Totals cover loaded records only.</p>
                 {m.marketplaceOrders.length > 0 ? <OrderTable rows={m.marketplaceOrders.map(o => ({
                   ref: o.providerOrderId || o.id, name: o.itemName, sku: o.skuId,
-                  state: orderState(o), contact: [o.name, o.email || o.userId].filter(Boolean).join(" · "),
+                  state: orderState(o), createdAt: o.createdAt, contact: [o.name, o.email || o.userId].filter(Boolean).join(" · "),
                   date: longDate(o.paidAt ?? o.createdAt), amount: o.amount <= 0 ? "Free" : money(o.amount, o.currency),
                 }))}/> : <p role="status">{show.ledger && show.ownership && show.captures ? "No marketplace orders yet." : "Store records are unavailable or incomplete."}</p>}
               </section>

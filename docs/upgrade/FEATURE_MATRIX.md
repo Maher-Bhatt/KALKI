@@ -4,6 +4,8 @@
 
 | Existing feature | Verified locally | Release check |
 | --- | --- | --- |
+| Marketplace orders | Verified unpaid checkouts expire locally on reconciliation after 24 hours. Preserve history and recover late captures. | Confirm cancellation, late capture and totals with test orders |
+| Installer dependencies | Reject Pillow ImageMath and check the packaged PDF version. Preview countdown tests cover the exact closing time and missing OS confirmation. | Monitor the upstream Pillow patch and validate the final Windows build |
 | Appearance and Bolt | Glacier Glass default, optional Last Light, three classic modes, 440 × 600 sign-in, account-specific preferences | High-DPI display, touch laptop and reduced motion on device |
 | First 50 welcome gift | 50 reservations across 55 synthetic users. Repeated requests, deferred claim and interrupted delivery tested. | Staging sign-in, grant both items once, verify on another PC after trial and set campaign start |
 | Language discovery | Verified ten built pages including seven localized homepages, setup locale metadata and English FAQ | Check deployed search metadata and translations |
