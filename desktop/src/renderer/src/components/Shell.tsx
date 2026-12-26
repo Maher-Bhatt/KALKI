@@ -4,7 +4,7 @@ import { uiText } from '@/lib/uiText'
  * brand mark, unified header with search & online/companion indicators, uncluttered sidebar,
  * and Get Pro + User profile footer.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowLeft, ArrowRight, BarChart3, Bell, Brain, CalendarDays, ChevronRight,
   CreditCard, HelpCircle, Home, MessageSquare, Music2, Palette, PanelLeft, Plug,
@@ -21,8 +21,11 @@ import { usePlan, usePlanSync } from '@/lib/plan'
 import { SceneBackdrop } from '@/components/SceneBackdrop'
 import { subscribeActiveLive } from '@/lib/theme'
 import { effectiveScene, type LiveThemeSpec } from '../../../shared/theme'
-import { AppTour, AppTourInvite, WhatsNew } from './AppTour'
+import { AppTour, AppTourInvite } from './AppTour'
+import { shouldShowRelease } from '@/lib/releaseGuide'
 import { shouldOfferTour } from '@/lib/appTour'
+
+const ReleaseGuide = lazy(() => import('./ReleaseGuide').then(module => ({ default: module.ReleaseGuide })))
 
 export type Page =
   | 'home'
@@ -129,6 +132,7 @@ function RailButton({
 export function Shell({
   page,
   onPage,
+  liveActive,
   canBack,
   canForward,
   onBack,
@@ -137,7 +141,8 @@ export function Shell({
   children,
 }: {
   page: Page
-  onPage: (p: Page) => void
+  onPage: (p: Page, subTab?: string) => void
+  liveActive: boolean
   canBack: boolean
   canForward: boolean
   onBack: () => void
@@ -153,34 +158,52 @@ export function Shell({
   const sidecar = useStore((s) => s.sidecar)
   const [account, setAccount] = useState<AccountState>({ phase: 'checking' })
   const [prefs, setPrefs] = useState<Prefs | null>(null)
+  const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [releaseMode, setReleaseMode] = useState<'auto' | 'replay' | 'exploring'>('auto')
+  const [visited, setVisited] = useState<number[]>([])
+  const version = update?.currentVersion ?? ''
+  const releasePending = account.phase === 'signedIn' && (releaseMode !== 'auto' || shouldShowRelease(prefs, version))
+  const showRelease = releasePending && releaseMode !== 'exploring' && !liveActive
+  const [celebrate, setCelebrate] = useState<{ plan: 'pro' | 'ultra'; founderNumber?: number | null; meetUrl?: string } | null>(null)
   // The app tour: offered once after the notch tour, and started any time from Settings or Help.
   const [tour, setTour] = useState<'off' | 'invite' | 'on'>('off')
   useEffect(() => {
-    if (tour === 'off' && shouldOfferTour(prefs)) {
+    if (update && !liveActive && !releasePending && !celebrate && tour === 'off' && shouldOfferTour(prefs)) {
       const t = window.setTimeout(() => setTour((m) => (m === 'off' ? 'invite' : m)), 2500)
       return () => window.clearTimeout(t)
     }
-  }, [prefs, tour])
+  }, [prefs, tour, update, liveActive, releasePending, celebrate])
   useEffect(() => {
     const start = () => setTour('on')
+    const replay = () => { setTour('off'); setReleaseMode('replay') }
     window.addEventListener('kalki:app-tour', start)
-    return () => window.removeEventListener('kalki:app-tour', start)
+    window.addEventListener('kalki:release-guide', replay)
+    return () => {
+      window.removeEventListener('kalki:app-tour', start)
+      window.removeEventListener('kalki:release-guide', replay)
+    }
   }, [])
-  const [update, setUpdate] = useState<UpdateState | null>(null)
-  const [celebrate, setCelebrate] = useState<{ plan: 'pro' | 'ultra'; founderNumber?: number | null; meetUrl?: string } | null>(null)
   const [collapsed, setCollapsed] = useState(false)
   const coldGreetedRef = useRef(false)
   const lastGreetAtRef = useRef(0)
 
   useEffect(() => {
     const k = kalki()
-    k.account.get().then(setAccount)
-    const offAccount = k.account.onChange(setAccount)
-    k.prefs.get().then(setPrefs)
-    const offPrefs = k.prefs.onChange(setPrefs)
+    let active = true
+    let receivedAccount = false
+    let receivedPrefs = false
+    void k.account.get().then(next => { if (active && !receivedAccount) setAccount(next) })
+    const offAccount = k.account.onChange(next => { receivedAccount = true; setAccount(next) })
+    void k.prefs.get().then(next => {
+      if (active) setPrefs(current => receivedPrefs && current ? { ...current, hotkeyAvailable: next.hotkeyAvailable } : next)
+    })
+    const offPrefs = k.prefs.onChange(next => {
+      receivedPrefs = true
+      setPrefs(current => ({ ...next, hotkeyAvailable: next.hotkeyAvailable ?? current?.hotkeyAvailable }))
+    })
     void k.updates?.get().then(setUpdate).catch(() => undefined)
     const offUpdates = k.updates?.onChange(setUpdate) ?? (() => {})
-    return () => { offAccount(); offPrefs(); offUpdates() }
+    return () => { active = false; offAccount(); offPrefs(); offUpdates() }
   }, [])
 
   useEffect(() => {
@@ -291,15 +314,28 @@ export function Shell({
   return (
     <div className="kl-shell relative isolate flex h-full bg-inset">
       <SceneBackdrop scene={scene} live={activeLive} />
-      {tour === 'on' && <AppTour onPage={onPage} onClose={() => setTour('off')} />}
-      {tour === 'off' && update?.whatsNew && (
-        <WhatsNew
-          version={update.whatsNew.version}
-          notes={update.whatsNew.notes}
-          onClose={() => { void kalki().updates?.dismissWhatsNew?.().then(setUpdate) }}
+      {showRelease && prefs && update && (
+        <Suspense fallback={null}>
+        <ReleaseGuide key={version} prefs={prefs} update={update} visited={visited}
+          onTry={(feature, index) => {
+            setVisited(old => [...old.filter(i => i !== index), index])
+            setReleaseMode('exploring')
+            onPage(feature.page, feature.tab)
+          }}
+          onFinish={async startTour => {
+            if (shouldShowRelease(prefs, version)) {
+              const saved = await kalki().prefs.set({ seenReleases: [...(prefs.seenReleases ?? []), version] })
+              if (!saved.seenReleases?.includes(version)) throw new Error('Release acknowledgement failed')
+              setPrefs(saved)
+            }
+            setReleaseMode('auto')
+            if (startTour) setTour('on')
+          }}
         />
+        </Suspense>
       )}
-      {tour === 'invite' && (
+      {!showRelease && tour === 'on' && <AppTour onPage={onPage} onClose={() => setTour('off')} />}
+      {!releasePending && tour === 'invite' && (
         <AppTourInvite
           onStart={() => { play('tick'); setTour('on') }}
           onLater={() => { setTour('off'); void kalki().prefs.set({ appTourDone: true }).then(setPrefs) }}
@@ -514,13 +550,19 @@ export function Shell({
             </button>
           </div>
         </header>
-
+        {releaseMode === 'exploring' && !liveActive && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-panel px-4">
+            <button type="button" className="release-return no-drag" onClick={() => setReleaseMode('replay')}>
+              <ArrowLeft size={15}/> {uiText('Back to what’s new')} · {version}
+            </button>
+          </div>
+        )}
         <main className="surface-main kl-bg-grid flex min-h-0 flex-1 flex-col">
           {children}
         </main>
       </div>
 
-      {celebrate && (
+      {!releasePending && celebrate && (
         <div
           role="dialog"
           aria-modal="true"

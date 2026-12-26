@@ -174,6 +174,7 @@ function MainApp() {
       if (mapped) navigate(mapped.page, mapped.sub)
     })
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog.release-guide[open]')) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setSearchOpen((v) => !v)
@@ -221,7 +222,8 @@ function MainApp() {
       )}
       <Shell
         page={page}
-        onPage={(p) => navigate(p)}
+        onPage={navigate}
+        liveActive={Boolean(live?.active)}
         canBack={idx > 0}
         canForward={idx < history.length - 1}
         onBack={back}

@@ -102,6 +102,7 @@ export interface Prefs {
   tourDone: boolean
   /** The full app tour (every page, narrated) was finished or skipped. */
   appTourDone: boolean
+  seenReleases: string[]
   voiceTexture: 'natural' | 'electronic'
   cinemaQuietEnabled: boolean
   focusDndEnabled: boolean
@@ -167,6 +168,7 @@ const DEFAULTS: Prefs = {
   clipboardHistory: true,
   tourDone: false,
   appTourDone: false,
+  seenReleases: [],
   voiceTexture: 'natural',
   cinemaQuietEnabled: true,
   focusDndEnabled: true,
@@ -307,6 +309,10 @@ function valid(value: unknown): Partial<Prefs> {
   if (typeof v.lyrics === 'boolean') out.lyrics = v.lyrics
   if (typeof v.clipboardHistory === 'boolean') out.clipboardHistory = v.clipboardHistory
   if (typeof v.tourDone === 'boolean') out.tourDone = v.tourDone
+  if (Array.isArray(v.seenReleases)) {
+    out.seenReleases = [...new Set(v.seenReleases.filter((v): v is string =>
+      typeof v === 'string' && v.length <= 64 && /^\d+\.\d+\.\d+[-+.a-zA-Z0-9]*$/.test(v)))]
+  }
   if (typeof v.appTourDone === 'boolean') out.appTourDone = v.appTourDone
   if (typeof v.accent === 'string' && (v.accent === '' || /^#[0-9a-f]{6}$/i.test(v.accent))) out.accent = v.accent.toLowerCase()
   if (v.voiceTexture === 'natural' || v.voiceTexture === 'electronic') out.voiceTexture = v.voiceTexture

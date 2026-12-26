@@ -404,3 +404,15 @@ test('a pending write from A cannot load its name, plan or language into B, incl
   await language
   assert.equal(local.prefs().uiLanguage, 'hi-IN')
 })
+
+test('release acknowledgement survives a restart of the profile and stays out of another account', () => {
+  const { selectAccountPrefs, prefs, updatePrefs } = preferenceFixture()
+  selectAccountPrefs('first')
+  updatePrefs({ seenReleases: ['2.4.6', '2.5.0', '2.5.0', 4, '', 'bad'] })
+  selectAccountPrefs('')
+  assert.deepEqual([...prefs().seenReleases], [])
+  selectAccountPrefs('second')
+  assert.deepEqual([...prefs().seenReleases], [])
+  selectAccountPrefs('first')
+  assert.deepEqual([...prefs().seenReleases], ['2.4.6', '2.5.0'])
+})

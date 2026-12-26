@@ -6,12 +6,13 @@
 import { useEffect, useState } from 'react'
 import { Download, Eye, FolderOpen, HelpCircle, Keyboard, Search, ShieldCheck, Trash2 } from 'lucide-react'
 import { kalki, type DiagnosticsState } from '@/lib/bridge'
+import { uiText } from '@/lib/uiText'
 import { play } from '@/audio/sfx'
 
 const GUIDES = [
   {
     title: 'Voice Assistant & Hold-to-Talk',
-    body: 'Bind any keyboard or mouse side button under Settings -> General -> Talk button, or hold the Voice Assistant tile in the top Notch.',
+    body: 'Bind any keyboard or mouse side button under Settings -> Voice -> Talk button, or hold the Voice Assistant tile in the top Notch.',
   },
   {
     title: 'Customizing the 12-Tile Notch',
@@ -167,10 +168,13 @@ export function HelpPage() {
 
         <div className="grid gap-3 md:grid-cols-2">
           <section className="glass-card p-5 space-y-2.5">
-            <h2 className="m-0 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">What's new in KALKI 2.3</h2>
+            <button type="button" onClick={() => window.dispatchEvent(new Event('kalki:release-guide'))}
+              className="min-h-11 rounded-xl bg-fil px-4 text-sm font-medium text-on-fil">{uiText('What’s new in KALKI')}</button>
+            <details><summary className="cursor-pointer py-2 text-sm text-mut">{uiText('Earlier releases')}</summary>
             <ul className="m-0 list-disc space-y-1.5 pl-4 text-[12.5px] leading-5 text-t2">
               {RELEASE_NOTES.map((note, idx) => <li key={idx}>{note}</li>)}
             </ul>
+            </details>
           </section>
           <section className="glass-card p-5 space-y-2.5">
             <h2 className="m-0 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">

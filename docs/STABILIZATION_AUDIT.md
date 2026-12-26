@@ -2,6 +2,16 @@
 
 **Release decision** — Keep the candidate in testing. The automated checks and builds passed. Physical laptop performance, the complete installer and live desktop actions still need verification. These results apply to the combined working tree, including the existing Copilot work. The public release version is unchanged.
 
+## Release guide
+
+The desktop checks the installed Windows app version when the main window opens. The same check covers a fresh account after setup, a restored account and a manual, automatic or Store update. Background launch still respects the hidden window preference. The guide waits for an active Live session to finish. Done, Skip, Escape outside capture or starting the tour acknowledges that version for this account on this PC. Trying a feature leaves it pending and offers a return button. Closing the window mid-guide does not mark it complete. Help Centre can reopen it.
+
+The ten 2.5.0 entries cover appearance, Bolt, language, personality, voice, Live Copilot, notch, music, privacy and plan. Samples are interactive or show current account and device values. The Live example is a simulation. Voice playback and opening the real notch require a click. The full app tour remains available. Missing Talk and Live keys can be assigned separately. Capture rejects duplicates, honors cancellation and allows a user with unavailable global shortcuts to continue.
+
+**For future releases** add the exact desktop package version to the releases map in desktop/src/renderer/src/lib/releaseGuide.ts. Give each item a unique preview type, title, short hint and internal page or settings tab. Existing preview types need only data changes. A genuinely new interactive preview requires a matching component. Update translations, then run the desktop tests and production build. The test fails when release highlights are missing. At runtime a missing entry still shows the installed version, matching updater notes if available, shortcuts and access to the existing tour. The guide never presents an older version’s highlights as current.
+
+**Verification** covered the compiled renderer using synthetic account, updater and input responses, local version history, all ten panels, eight language choices, duplicate rejection, assignment, navigation to Theme Studio and back, replay, the next version fallback and a 768 × 550 layout. No live screen capture or mic was started. Before publishing, check real 2.4.6 → 2.5.0 installs via both Windows distribution channels, an automatic restart, a tray launch, two accounts, physical keyboard and mouse buttons, voice output, touch and reduced motion. Confirm the guide stays dismissed for the same account and version after a cold restart.
+
 ## 2.5.0 appearance, welcome gift and search
 
 | Priority | Completed locally | Release gate |
@@ -62,7 +72,7 @@ Live capture drops queued frames and microphone chunks after a toggle. A failed 
 | Check | Result |
 | --- | --- |
 | Python suite with isolated profiles | 1,315 passed, 1 opt-in live Defender check skipped, 2 warnings |
-| Desktop | 142 tests passed, both TypeScript configurations and production build passed |
+| Desktop | 146 tests passed, both TypeScript configurations and production build passed |
 | Website | 95 general and 47 server tests passed, TypeScript and Next.js production build passed |
 | Python lint | Ruff passed |
 | Desktop walkthrough | Isolated Electron with a simulated account bridge and microphone denied. Completed once each for trial, manual, paid, Free and expired cases. Selected Spanish, switched through all eight UI languages and checked the final button at 768 × 550. |
