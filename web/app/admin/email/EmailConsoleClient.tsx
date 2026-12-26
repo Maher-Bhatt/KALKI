@@ -14,14 +14,16 @@ export function EmailConsoleClient(props: {
   dailyCap: number;
   initialSentToday: number;
 }) {
-  const firstTpl = props.templates[0];
-  const [title, setTitle] = useState(firstTpl.label);
-  const [templateKey, setTemplateKey] = useState<TemplateKey>(firstTpl.key);
-  const [segmentKey, setSegmentKey] = useState<SegmentKey>("review_cohort");
-  const [subjectTpl, setSubjectTpl] = useState(firstTpl.subjectTpl);
-  const [bodyTpl, setBodyTpl] = useState(firstTpl.bodyTpl);
-  const [ctaLabel, setCtaLabel] = useState(firstTpl.ctaLabel);
-  const [ctaUrl, setCtaUrl] = useState(firstTpl.ctaUrl);
+  const defaultTpl = props.templates.find((t) => t.key === "release_news") ?? props.templates[0];
+  const [title, setTitle] = useState(defaultTpl.label);
+  const [templateKey, setTemplateKey] = useState<TemplateKey>(defaultTpl.key);
+  const [segmentKey, setSegmentKey] = useState<SegmentKey>(
+    defaultTpl.key === "store_review" ? "review_cohort" : defaultTpl.key === "lapsed_feedback" ? "lapsed" : "all_users",
+  );
+  const [subjectTpl, setSubjectTpl] = useState(defaultTpl.subjectTpl);
+  const [bodyTpl, setBodyTpl] = useState(defaultTpl.bodyTpl);
+  const [ctaLabel, setCtaLabel] = useState(defaultTpl.ctaLabel);
+  const [ctaUrl, setCtaUrl] = useState(defaultTpl.ctaUrl);
 
   const [campaigns, setCampaigns] = useState<EmailCampaignSummary[]>(props.initialCampaigns);
   const [sentToday, setSentToday] = useState(props.initialSentToday);
@@ -71,7 +73,7 @@ export function EmailConsoleClient(props: {
     setBodyTpl(t.bodyTpl);
     setCtaLabel(t.ctaLabel);
     setCtaUrl(t.ctaUrl);
-    if (!validCampaignAudience(t.key, segmentKey)) setSegmentKey(t.key === "lapsed_feedback" ? "lapsed" : t.key === "store_review" ? "review_cohort" : "all_opted_in");
+    if (!validCampaignAudience(t.key, segmentKey)) setSegmentKey(t.key === "lapsed_feedback" ? "lapsed" : t.key === "store_review" ? "review_cohort" : "all_users");
     setTestedDraft("");
     setPreviewData(null);
   }
@@ -144,30 +146,86 @@ export function EmailConsoleClient(props: {
     }
   }
 
-  async function dispatchChunk(campaignId: string) {
+  async function dispatchAllQueued(campaignId: string) {
     setBusy(`dispatch:${campaignId}`);
     setErr("");
     setMsg("");
+    let totalSent = 0;
+    let totalSkipped = 0;
     try {
-      const res = await fetch(`/api/admin/email/campaigns/${encodeURIComponent(campaignId)}/dispatch`, {
-        method: "POST",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data.campaign) {
-        setCampaigns((prev) => prev.map((c) => (c.id === campaignId ? data.campaign : c)));
-      }
-      if (typeof data.sentInChunk === "number" && data.sentInChunk > 0) {
-        setSentToday((v) => v + data.sentInChunk);
-      }
-      if (!res.ok || !data.ok) {
-        setErr(data.error || "Chunk dispatch failed.");
-      } else if (data.capped) {
-        setMsg(`Daily marketing cap reached (${props.dailyCap}/24h). Remaining chunks stay safely queued until tomorrow.`);
-      } else {
-        setMsg(`Dispatched ${data.sentInChunk ?? 0} email(s). Skipped late opt-outs: ${data.skippedOptOut ?? 0}.`);
+      for (;;) {
+        const res = await fetch(`/api/admin/email/campaigns/${encodeURIComponent(campaignId)}/dispatch`, {
+          method: "POST",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data.campaign) {
+          setCampaigns((prev) => prev.map((c) => (c.id === campaignId ? data.campaign : c)));
+        }
+        if (typeof data.sentInChunk === "number" && data.sentInChunk > 0) {
+          totalSent += data.sentInChunk;
+          setSentToday((v) => v + data.sentInChunk);
+        }
+        if (typeof data.skippedOptOut === "number") {
+          totalSkipped += data.skippedOptOut;
+        }
+        if (!res.ok || !data.ok) {
+          setErr(data.error || "Chunk dispatch failed.");
+          break;
+        }
+        if (data.capped) {
+          setMsg(`Sent ${totalSent} email(s). Daily marketing cap reached (${props.dailyCap}/24h); remaining stay queued.`);
+          break;
+        }
+        if (!data.campaign || data.campaign.queuedCount <= 0) {
+          setMsg(`Done! Sent ${totalSent} email(s) to users.${totalSkipped > 0 ? ` Skipped unsubscribed/suppressed: ${totalSkipped}.` : ""}`);
+          break;
+        }
       }
     } catch {
-      setErr("Network error dispatching chunk.");
+      setErr("Network error dispatching campaign.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function createAndSendAll() {
+    setBusy("send_all");
+    setErr("");
+    setMsg("");
+    try {
+      const prevRes = await fetch("/api/admin/email/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: draft,
+      });
+      const prevData = await prevRes.json().catch(() => ({}));
+      if (!prevRes.ok || !prevData.ok) {
+        setErr(prevData.error || "Could not count eligible recipients.");
+        return;
+      }
+      setPreviewDraft(draft);
+      setPreviewData(prevData);
+      if (!prevData.totalEligible) {
+        setErr("No eligible recipients found for this segment.");
+        return;
+      }
+      if (!window.confirm(`Send "${subjectTpl}" to ${prevData.totalEligible} eligible user(s)?`)) {
+        return;
+      }
+      const snapRes = await fetch("/api/admin/email/campaigns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, templateKey, segmentKey, subjectTpl, bodyTpl, ctaLabel, ctaUrl }),
+      });
+      const snapData = await snapRes.json().catch(() => ({}));
+      if (!snapRes.ok || !snapData.campaign) {
+        setErr(snapData.error || "Snapshot creation failed.");
+        return;
+      }
+      setCampaigns((prev) => [snapData.campaign, ...prev]);
+      await dispatchAllQueued(snapData.campaign.id);
+    } catch {
+      setErr("Network error creating and sending campaign.");
     } finally {
       setBusy(null);
     }
@@ -320,9 +378,17 @@ export function EmailConsoleClient(props: {
               disabled={busy !== null || !testSent}
               onClick={() => void createSnapshot()}
               title={testSent ? "Freeze recipient list into queued chunks" : "Send a test email to yourself first"}
-              className="cursor-pointer rounded-xl bg-sun px-4 py-2 text-xs font-semibold text-[#1a0f04] hover:bg-sun-soft disabled:cursor-not-allowed disabled:opacity-40"
+              className="cursor-pointer rounded-xl border border-sun/45 px-4 py-2 text-xs font-semibold text-sun-soft hover:bg-sun/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {busy === "snapshot" ? "Freezing…" : "Create campaign snapshot"}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null || !formReady || remainingCap <= 0}
+              onClick={() => void createAndSendAll()}
+              className="cursor-pointer rounded-xl bg-sun px-4 py-2 text-xs font-semibold text-[#1a0f04] hover:bg-sun-soft disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {busy === "send_all" ? "Sending to all…" : "Mail all users now"}
             </button>
           </div>
         </section>
@@ -395,10 +461,10 @@ export function EmailConsoleClient(props: {
                       <button
                         type="button"
                         disabled={busy !== null || remainingCap <= 0}
-                        onClick={() => void dispatchChunk(c.id)}
+                        onClick={() => void dispatchAllQueued(c.id)}
                         className="cursor-pointer rounded-lg bg-sun px-3 py-1.5 text-xs font-semibold text-[#1a0f04] hover:bg-sun-soft disabled:opacity-40"
                       >
-                        {busy === `dispatch:${c.id}` ? "Sending…" : "Send next chunk"}
+                        {busy === `dispatch:${c.id}` ? "Sending…" : "Send all queued"}
                       </button>
                     ) : (
                       <span className="text-xs text-neutral-500">Done</span>

@@ -109,8 +109,11 @@ function sampleAudience(): AudienceMember[] {
 
 test("campaign segments cover all cohorts, honor opt-ins, exclude bounces, and enforce 90d review cooldown", () => {
   const members = sampleAudience();
-  assert.equal(CAMPAIGN_SEGMENTS.length, 12);
+  assert.equal(CAMPAIGN_SEGMENTS.length, 13);
   assert.equal(CAMPAIGN_TEMPLATES.length, 6);
+
+  const allSignedUp = filterAudienceSegment(members, "all_users", NOW);
+  assert.deepEqual(allSignedUp.map((m) => m.userId), ["u_opted_pro", "u_default_off", "u_review_too_recent", "u_review_new_signup"]);
 
   const all = filterAudienceSegment(members, "all_opted_in", NOW);
   assert.deepEqual(all.map((m) => m.userId), ["u_opted_pro", "u_review_too_recent", "u_review_new_signup"]);
@@ -159,6 +162,7 @@ test("campaign editions keep consent scopes distinct and unsubscribe actionable 
   const scenes = new Set();
   for (const t of CAMPAIGN_TEMPLATES) {
     assert.equal(validCampaignAudience(t.key, "review_cohort"), t.key === "store_review");
+    assert.equal(validCampaignAudience(t.key, "all_users"), t.key !== "store_review" && t.key !== "lapsed_feedback");
     assert.equal(validCampaignAudience(t.key, "all_opted_in"), t.key !== "store_review" && t.key !== "lapsed_feedback");
     const mail = renderCampaignMail({ ...t, templateKey: t.key, member: { firstName: "Asha", plan: "pro" },
       footerHtml: '<a href="https://example.org/unsub?a=1&amp;b=2">Unsubscribe</a>', ctaUrl: "javascript:void(0)" });

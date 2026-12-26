@@ -545,8 +545,10 @@ export async function dispatchNextCampaignChunk(campaignId: string): Promise<{
     const p = prefMap.get(c.user_id);
     const noLongerLapsed = campMetaRows[0].template_key === "lapsed_feedback"
       && stillLapsed.get(c.user_id) !== c.email.trim().toLowerCase();
-    const blocked = noLongerLapsed || !p || String(p.email).trim().toLowerCase() !== c.email.trim().toLowerCase()
-      || Boolean(p.bounced) || Boolean(p.complained) || p.unsubscribed_at != null || (segKey === "review_cohort" ? !p.review_opt_in : !p.marketing_opt_in);
+    const blocked = segKey === "all_users"
+      ? Boolean(p && (Boolean(p.bounced) || Boolean(p.complained) || p.unsubscribed_at != null))
+      : noLongerLapsed || !p || String(p.email).trim().toLowerCase() !== c.email.trim().toLowerCase()
+        || Boolean(p.bounced) || Boolean(p.complained) || p.unsubscribed_at != null || (segKey === "review_cohort" ? !p.review_opt_in : !p.marketing_opt_in);
     if (blocked) skipIds.push(c.user_id);
     else sendable.push(c);
   }

@@ -2,6 +2,7 @@ import { emailLayout } from "./emailLayout.ts";
 import { SITE } from "./site.ts";
 
 export type SegmentKey =
+  | "all_users"
   | "all_opted_in"
   | "free"
   | "trial"
@@ -31,6 +32,7 @@ export interface SegmentMeta {
 }
 
 export const CAMPAIGN_SEGMENTS: readonly SegmentMeta[] = [
+  { key: "all_users", label: "All KALKI users", description: "Every signed-up user with a verified email (excludes bounced, complained, and unsubscribed)." },
   { key: "all_opted_in", label: "All subscribed", description: "Every signed-up user who opted into marketing emails." },
   { key: "free", label: "Free plan", description: "Opted-in Free plan accounts." },
   { key: "trial", label: "3-day Ultra trial", description: "Opted-in users currently in their 3-day Ultra trial." },
@@ -72,10 +74,10 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
   {
     key: "release_news",
     label: "Release & Feature News",
-    subjectTpl: "Take back control with one move",
+    subjectTpl: "KALKI v2.5.0 is live — Release Guide, Glacier Glass & Live Copilot",
     bodyTpl:
-      "Hi {{firstName}},\n\nWhen KALKI is helping on screen, move the mouse or start typing to take over. Control Guard also checks the target before KALKI acts.\n\nOpen Settings → Updates in KALKI, or use the download below.",
-    ctaLabel: "Download latest KALKI",
+      "Hi {{firstName}},\n\nKALKI v2.5.0 for Windows is now live. Here is everything new in this release:\n\n• Interactive Release Guide & Shortcut Setup — Explore 10 interactive feature previews after installing or updating, set your Talk and Live shortcuts, or reopen the guide anytime from Help Centre.\n• Glacier Glass Onboarding & Separate Profiles — Choose your language, theme, and voice during setup. Switching accounts keeps each user's name, appearance, and setup progress separate.\n• Refreshed Bolt, Notch Controls & Low-End PC Mode — Smoother top-screen Notch hover and controls, updated Bolt companion, and automatic Low-End PC Mode on PCs with 8 GB RAM or less.\n• Continuous Screen-Seeing Live Copilot — Start Live Copilot on eligible plans, choose when to share your screen, and move your mouse or start typing anytime to take back control immediately.\n• Free-Plan Hosted English Voice & Account Receipts — Hosted English neural voice on Free within daily limits, saved Marketplace purchases and PDF receipts in your account, and 24-hour unpaid checkout cleanup.\n\nOpen Settings → Updates in KALKI, or download v2.5.0 directly below.",
+    ctaLabel: "Download KALKI v2.5.0",
     ctaUrl: `${SITE.url}/download`,
   },
   {
@@ -152,6 +154,10 @@ export function isEligibleForCampaign(m: AudienceMember, segment: SegmentKey, no
     if (!m.hasUsage) return false;
     if (m.signedUpAt <= 0 || nowMs - m.signedUpAt < REVIEW_MIN_AGE_MS) return false;
     if (m.lastReviewAskedAt !== null && nowMs - m.lastReviewAskedAt < REVIEW_COOLDOWN_MS) return false;
+    return true;
+  }
+
+  if (segment === "all_users") {
     return true;
   }
 
