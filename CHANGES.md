@@ -1,9 +1,7 @@
 # KALKI Change History
 
-## 2.5.0 (2026-12-26)
+## 2.5.0 (Upcoming Release — main)
 
-- **Zero-Lag Live Copilot, Chat Sync & Hotkey Hardening (`app/{screen_stream,live_session,control_guard,uia_map,vision,screen_guide}.py`, `hotkey.ts`, `liveEngine.ts`, `store.ts`, `PointerOverlay.tsx`):** Added single-monitor Win32 GDI `BitBlt` background capture with `32×18` frame-diff gating and human-input backoff (removing OS mouse lag even under heavy use), added `get_screen_context` and `screen_scroll` Live tools, fixed Live Copilot shortcut toggle debouncing + `globalShortcut` accelerator support, hydrated every spoken/typed Live Copilot turn into Chat in real time, and parked idle `PointerOverlay` `requestAnimationFrame` loops.
-- **Glacier Glass Setup, Bolt Refresh, Trial Welcome & Multi-Locale UI (`locales/*.json`, `TrialWelcome.tsx`, `WelcomeGift.tsx`, `Bolt.tsx`, `OnboardingPage.tsx`):** Refreshed Bolt and Glacier Glass onboarding/setup visuals, surfaced the 3-day Ultra trial welcome pass + Founders First-50/100 experience, and shipped full 8-locale translations (`en`, `hi`, `hi-Latn`, `es`, `de`, `fr`, `ja`, `nl`).
 - **24 December integration candidate.** Browser sign-in confirms an existing account and ignores cancelled or stale callbacks. Setup follows the signed-in profile. Cached Ultra theme access expires independently of purchases. Copilot handles microphone loss and screen lock. OCR uses the same image as Vision. Both website players use the new 26-second reel with sound on play. The seven localized sites use absolute language alternatives.
 
 - **Notch & Overlay Remake (`desktop/src/main/{notchBoundsLogic,petDragLogic,overlayControllers}.ts`, `desktop/src/renderer/src/notch/{notchFsm,NotchWindow,NotchViews,NotchTilesDeck}.tsx`):** Replaced fragile pointer hooks with top-edge `GetCursorPos` hover dwell + deterministic FSM (`closed|opening|open|pinned|closing`), DPI-safe bounds clamping, reliable pet drag release, and clickable notch controls.

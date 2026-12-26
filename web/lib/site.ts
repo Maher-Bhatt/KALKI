@@ -11,7 +11,7 @@ export const SITE = {
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
     "KALKI for Windows supports English, Hindi, Spanish, French, German, Japanese and Dutch, plus Hinglish. Try offline PC controls and optional cloud AI.",
-  version: "2.5.0",
+  version: "2.4.6",
   downloadUrl: "/download/windows",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
   storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "https://apps.microsoft.com/detail/9P6HJPQZBGFQ").trim(),

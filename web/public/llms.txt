@@ -1,12 +1,12 @@
 # KALKI — Voice Assistant for Windows 10 & 11
 
-> KALKI (https://www.getkalki.xyz) is an independent voice-first AI assistant for Windows 10 and Windows 11 (64-bit), made by Maher Hardik Bhatt in Gujarat, India (not affiliated with any social network or film). Release v2.5.0 is the latest published build with direct installers on getkalki.xyz, the Microsoft Store listing (9P6HJPQZBGFQ) is live with a 2.5.0.0 MSIX update submitted. KALKI supports English, Hindi, Spanish, French, German, Japanese and Dutch plus Hinglish (mixed Hindi and English). Offline commands and voice options vary by language. Online voices and cloud answers require a connection.
+> KALKI (https://www.getkalki.xyz) is an independent voice-first AI assistant for Windows 10 and Windows 11 (64-bit), made by Maher Hardik Bhatt in Gujarat, India (not affiliated with any social network or film). Release v2.4.6 is the latest published build with direct installers on getkalki.xyz, the Microsoft Store listing (9P6HJPQZBGFQ) is live with a 2.4.6.0 MSIX update submitted, and v2.5.0 is staged. KALKI supports English, Hindi, Spanish, French, German, Japanese and Dutch plus Hinglish (mixed Hindi and English). Offline commands and voice options vary by language. Online voices and cloud answers require a connection.
 
 ## Key Links
 
 - Website: https://www.getkalki.xyz
 - Microsoft Store (recommended, Store-signed): https://apps.microsoft.com/detail/9P6HJPQZBGFQ
-- Download & Installers (Store / Direct v2.5.0 .exe / .msi): https://www.getkalki.xyz/download
+- Download & Installers (Store / Direct v2.4.6 .exe / .msi): https://www.getkalki.xyz/download
 - Direct Windows Installer (.exe): https://www.getkalki.xyz/download/windows
 - Releases Repository (Installers & Checksums): https://github.com/Maher-Bhatt/kalki-releases
 - All Features: https://www.getkalki.xyz/features

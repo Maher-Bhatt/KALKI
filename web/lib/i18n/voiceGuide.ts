@@ -41,7 +41,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
       { label: "Operating System", value: "Windows 10 (22H2+) or Windows 11 · 64-bit" },
       { label: "Disk & Audio", value: "~1 GB free space · Microphone & speakers/headset" },
       { label: "Microsoft Store", value: "Listing live · Signed MSIX with Store updates" },
-      { label: "GitHub Direct", value: "v2.5.0 published (.exe / .msi · unsigned)" },
+      { label: "GitHub Direct", value: "v2.4.6 published (.exe / .msi · unsigned)" },
     ],
     exploreLabel: "Explore KALKI for Windows",
     links: {
@@ -73,7 +73,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
       { label: "ऑपरेटिंग सिस्टम", value: "Windows 10 (22H2+) या Windows 11 · 64-bit" },
       { label: "स्टोरेज और ऑडियो", value: "~1 GB खाली स्थान · माइक्रोफ़ोन और स्पीकर/हेडसेट" },
       { label: "Microsoft Store", value: "लाइव लिस्टिंग · साइन्ड MSIX और Store अपडेट" },
-      { label: "GitHub रिलीज़", value: "v2.5.0 प्रकाशित (.exe / .msi · बिना डिजिटल साइन)" },
+      { label: "GitHub रिलीज़", value: "v2.4.6 प्रकाशित (.exe / .msi · बिना डिजिटल साइन)" },
     ],
     exploreLabel: "KALKI के सभी पेज देखें",
     links: {
@@ -105,7 +105,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
       { label: "Sistema operativo", value: "Windows 10 (22H2+) o Windows 11 · 64 bits" },
       { label: "Espacio y audio", value: "~1 GB libre · Micrófono y altavoces o auriculares" },
       { label: "Microsoft Store", value: "Disponible · Paquete MSIX firmado" },
-      { label: "GitHub Releases", value: "v2.5.0 publicado (.exe / .msi sin firma)" },
+      { label: "GitHub Releases", value: "v2.4.6 publicado (.exe / .msi sin firma)" },
     ],
     exploreLabel: "Explorar páginas de KALKI",
     links: {
@@ -137,7 +137,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
       { label: "Betriebssystem", value: "Windows 10 (22H2+) oder Windows 11 · 64-Bit" },
       { label: "Speicher & Audio", value: "~1 GB frei · Mikrofon & Lautsprecher/Headset" },
       { label: "Microsoft Store", value: "Live-Eintrag · Signiertes MSIX-Paket" },
-      { label: "GitHub-Release", value: "v2.5.0 veröffentlicht (.exe / .msi unsigniert)" },
+      { label: "GitHub-Release", value: "v2.4.6 veröffentlicht (.exe / .msi unsigniert)" },
     ],
     exploreLabel: "Mehr über KALKI entdecken",
     links: {
@@ -169,7 +169,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
       { label: "Système d’exploitation", value: "Windows 10 (22H2+) ou Windows 11 · 64 bits" },
       { label: "Disque & audio", value: "~1 Go libre · Microphone et haut-parleurs/casque" },
       { label: "Microsoft Store", value: "En ligne · MSIX signé par le Store" },
-      { label: "GitHub Releases", value: "v2.5.0 publié (.exe / .msi non signés)" },
+      { label: "GitHub Releases", value: "v2.4.6 publié (.exe / .msi non signés)" },
     ],
     exploreLabel: "Explorer KALKI pour Windows",
     links: {
@@ -201,7 +201,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
       { label: "対応 OS", value: "Windows 10 (22H2+) / Windows 11 · 64-bit" },
       { label: "容量・音声", value: "約 1 GB の空き容量 · マイクおよびスピーカー/ヘッドセット" },
       { label: "Microsoft Store", value: "公開中 · Store 署名済み MSIX（自動更新）" },
-      { label: "GitHub リリース", value: "v2.5.0 公開済み（.exe / .msi · 未署名）" },
+      { label: "GitHub リリース", value: "v2.4.6 公開済み（.exe / .msi · 未署名）" },
     ],
     exploreLabel: "KALKI の詳細ページ",
     links: {
@@ -233,7 +233,7 @@ export const VOICE_GUIDE: Record<ChromeLocale, VoiceGuideCopy> = {
       { label: "Besturingssysteem", value: "Windows 10 (22H2+) of Windows 11 · 64-bits" },
       { label: "Ruimte & audio", value: "~1 GB vrije ruimte · Microfoon en luidsprekers/headset" },
       { label: "Microsoft Store", value: "Live vermelding · Ondertekende MSIX met Store-updates" },
-      { label: "GitHub Releases", value: "v2.5.0 gepubliceerd (.exe / .msi niet ondertekend)" },
+      { label: "GitHub Releases", value: "v2.4.6 gepubliceerd (.exe / .msi niet ondertekend)" },
     ],
     exploreLabel: "Ontdek KALKI voor Windows",
     links: {
