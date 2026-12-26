@@ -12,7 +12,7 @@ export const metadata: Metadata = pageMetadata({
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
     version: "2.5.0",
-    date: "Preview · Windows release checks in progress",
+    date: "December 26, 2026",
     items: [
       "Explore ten interactive previews after setup or an update. Assign Talk and Live shortcuts, try a feature, or reopen the guide in Help Centre.",
       "Choose your language, theme and voice during setup. New profiles start with Glacier Glass. Switching accounts keeps each person’s name, appearance and setup progress separate.",

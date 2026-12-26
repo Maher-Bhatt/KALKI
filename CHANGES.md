@@ -1,6 +1,6 @@
 # KALKI Change History
 
-## 2.5.0 (Upcoming Release — main)
+## 2.5.0 (2026-12-26)
 
 - **24 December integration candidate.** Browser sign-in confirms an existing account and ignores cancelled or stale callbacks. Setup follows the signed-in profile. Cached Ultra theme access expires independently of purchases. Copilot handles microphone loss and screen lock. OCR uses the same image as Vision. Both website players use the new 26-second reel with sound on play. The seven localized sites use absolute language alternatives.
 

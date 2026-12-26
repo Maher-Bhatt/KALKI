@@ -128,7 +128,7 @@ test("every translated section has a reciprocal URL for all seven languages", ()
 });
 
 test("SEO & copy guardrails: exact shipped version, no 'free forever', 50-star threshold, and SSR chrome fallbacks", () => {
-  assert.equal(SITE.version, "2.4.6");
+  assert.equal(SITE.version, "2.5.0");
   const trustSrc = readFileSync(webPath("app/TrustSections.tsx"), "utf8");
   assert.match(trustSrc, /MIN_GITHUB_STARS_TO_SHOW\s*=\s*50/);
   const layoutSrc = readFileSync(webPath("app/layout.tsx"), "utf8");

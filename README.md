@@ -7,9 +7,8 @@
 <br />
 <br />
 
-[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-v2.4.6%20MSIX%20Submitted-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
-[![GitHub Release](https://img.shields.io/badge/Releases-v2.4.6%20Latest-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6)
-[![Next Release](https://img.shields.io/badge/main-v2.5.0%20Release%20Candidate-fb923c?style=for-the-badge&labelColor=090a0d)](CHANGES.md#250-upcoming-release--main)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Listing%20Live-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
+[![GitHub Release](https://img.shields.io/badge/Releases-v2.5.0%20Latest-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](https://www.getkalki.xyz/download)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/dev/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/License-Proprietary%20EULA-64748b?style=for-the-badge&labelColor=090a0d)](LICENSE)
@@ -41,7 +40,7 @@
 ---
 
 > [!IMPORTANT]
-> **Project Status (24 Dec 2026):** Latest published release is **`v2.4.6`** ([Releases](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6) · direct download via [`getkalki.xyz/download`](https://www.getkalki.xyz/download) · Microsoft Store `2.4.6.0` MSIX update submitted). The private `main` branch holds the **`v2.5.0`** release candidate (rebuilt `.exe`/`.msi`/`KALKI.msix` pending hardware QA, switching auto-updates to `getkalki.xyz/updates`). KALKI is **proprietary** under its EULA ([`LICENSE`](LICENSE)).
+> **Project Status (26 Dec 2026):** Latest published release is **`v2.5.0`** ([Releases](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0) · direct download via [`getkalki.xyz/download`](https://www.getkalki.xyz/download) · Microsoft Store listing [`9P6HJPQZBGFQ`](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) live). KALKI is **proprietary** under its EULA ([`LICENSE`](LICENSE)).
 
 ---
 
@@ -60,22 +59,20 @@
 
 | Channel | Package | Signing & Install Notes | Where to Get It |
 |---|---|---|---|
-| **Microsoft Store (Recommended)** | Store-managed MSIX (`2.4.6.0` submitted) | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
-| **Website & Releases (Direct PC Install)** | `KALKI-2.4.6-win-x64.exe` / `.msi` | **Currently unsigned** — install `.exe`/`.msi` directly from [`getkalki.xyz/download/windows`](https://www.getkalki.xyz/download/windows) with in-app updates via `getkalki.xyz/updates` (`SHA256SUMS.txt` included) | [Direct `.exe`](https://www.getkalki.xyz/download/windows) · [`kalki-releases` (`v2.4.6`)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6) |
-| **Store Reference MSIX** | `KALKI-2.4.6-win-x64.msix` (`2.4.6.0`) | Intentionally **unsigned** for Partner Center upload (Windows blocks unsigned `.msix` double-click installs unless sideload-signed with `microsoft_store/scripts/sign.ps1`) | [`kalki-releases` (`v2.4.6`)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.4.6) |
+| **Microsoft Store (Recommended)** | Store-managed MSIX | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
+| **Website & Releases (Direct PC Install)** | `KALKI-2.5.0-win-x64.exe` / `.msi` | **Currently unsigned** — install `.exe`/`.msi` directly from [`getkalki.xyz/download/windows`](https://www.getkalki.xyz/download/windows) with in-app updates via `getkalki.xyz/updates` (`SHA256SUMS.txt` included) | [Direct `.exe`](https://www.getkalki.xyz/download/windows) · [`kalki-releases` (`v2.5.0`)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0) |
 
 > [!NOTE]
-> Use the **Microsoft Store** or `KALKI-2.4.6-win-x64.exe` when installing on a Windows 10/11 PC. Do not double-click the raw unsigned `.msix` file directly outside Partner Center or a dev-signed sideload.
+> Use the **Microsoft Store** or `KALKI-2.5.0-win-x64.exe` when installing on a Windows 10/11 PC. Do not double-click raw unsigned `.msix` files directly outside Partner Center or a dev-signed sideload.
 
 ---
 
-## What's Updating Next (`v2.5.0` GA & Beyond)
+## What's Updating Next (`v2.5.1+`)
 
-See [`CHANGES.md`](CHANGES.md#250-upcoming-release--main) and [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md#next-version--v250-ga--v251-roadmap) for full task tracking:
+See [`CHANGES.md`](CHANGES.md#250-2026-12-26) and [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md#next-version--v250-ga--v251-roadmap) for full task tracking:
 
-1. **Publish `v2.5.0` Windows Installers & Store Update (`2.5.0.0`):** Rebuild `KALKI-2.5.0-win-x64.exe` / `.msi` / `KALKI.msix` from `main` (incorporating the launch sign-in gate, Neural HD voice + cloud fallback, Free-tier Hosted English voice copy, Live Copilot, and UIA/OCR grounding snap), run clean Windows 11 physical hardware soak, and promote GitHub Release `v2.5.0` out of Draft.
-2. **Production Proof & Resend Release Mail Verification:** Verify `RELEASE_MAIL_ENABLED` announcement flow on opted-in accounts, populate Microsoft Store ratings, real testimonials, and official social links on `getkalki.xyz`, and verify Search Console / IndexNow indexing.
-3. **`v2.5.1+` Architecture & Scale:** Finish retiring the remaining `1,777`-line `app/server.py` `legacy_bridge` into `app/routes_*.py` FastAPI routers, evaluate OV Authenticode code-signing for direct `.exe`/`.msi` installers, run the Hinglish campus beta (`50+` WAU, `≥ 95%` live mic command accuracy), and test Pro pricing / international checkout improvements.
+1. **Microsoft Store `2.5.0.0` Update & Resend Release Mail Verification:** Package and submit the Store-signed `2.5.0.0` MSIX update, verify `RELEASE_MAIL_ENABLED` announcement flow on opted-in accounts, populate Microsoft Store ratings and testimonials on `getkalki.xyz`, and verify Search Console / IndexNow indexing.
+2. **`v2.5.1+` Architecture & Scale:** Finish retiring the remaining `app/server.py` `legacy_bridge` into `app/routes_*.py` FastAPI routers, evaluate OV Authenticode code-signing for direct `.exe`/`.msi` installers, run the Hinglish campus beta (`50+` WAU, `≥ 95%` live mic command accuracy), and test Pro pricing / international checkout improvements.
 
 ---
 
@@ -164,7 +161,7 @@ powershell -ExecutionPolicy Bypass -File microsoft_store\build_msix.ps1 -SkipBui
 
 | Document | Purpose |
 |---|---|
-| [`CHANGES.md`](CHANGES.md) | Dated release history (`v2.4.6` Live + `v2.5.0` Upcoming) |
+| [`CHANGES.md`](CHANGES.md) | Dated release history (`v2.5.0` Latest) |
 | [`INSTALLATION_GUIDE.md`](INSTALLATION_GUIDE.md) | End-user & developer installation instructions (EXE, MSI, MSIX) |
 | [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md) | Task-by-task execution waves (`v2.4.x` -> `v2.5.0` GA & `v2.5.1+`) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | High-level milestone history & next-version gates |
