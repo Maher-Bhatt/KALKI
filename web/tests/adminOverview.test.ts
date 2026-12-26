@@ -7,7 +7,7 @@ import {
   maskContact,
 } from "../lib/adminPolicy.ts";
 import { trialBilling, type Billing } from "../lib/billing/core.ts";
-import { invoiceCurrency, usageReport, weekChange } from "../lib/adminInsights.ts";
+import { buildSubCurrencyMap, invoiceCurrency, resolveSubscriptionCurrency, usageReport, weekChange } from "../lib/adminInsights.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -19,6 +19,24 @@ test("admin invoices preserve supplied currencies and leave missing ones unknown
   assert.equal(invoiceCurrency(" usd "), "USD");
   assert.equal(invoiceCurrency("inr"), "INR");
   assert.equal(invoiceCurrency("EUR"), "EUR");
+});
+
+test("admin MRR currency resolution matches billing metadata, invoice-linked payments, and fetched subscriptions", () => {
+  const subMap = buildSubCurrencyMap(
+    [
+      { id: "inv_1", subscriptionId: "sub_Inv", paymentId: "pay_1", currency: "INR" },
+      { id: "inv_2", subscriptionId: "sub_PayEnriched", paymentId: "pay_2", currency: "XXX" },
+      { id: "inv_3", subscriptionId: "sub_Missing", paymentId: "pay_3", currency: "XXX" },
+    ],
+    [{ id: "pay_2", invoice_id: "inv_2", currency: "usd" }],
+  );
+  const fetched = new Map<string, "INR" | "USD">([["sub_Fetched", "INR"]]);
+
+  assert.equal(resolveSubscriptionCurrency({ currency: "USD", subscriptionId: "sub_Inv" }, subMap, fetched), "USD");
+  assert.equal(resolveSubscriptionCurrency({ subscriptionId: "sub_Inv" }, subMap, fetched), "INR");
+  assert.equal(resolveSubscriptionCurrency({ subscriptionId: "sub_PayEnriched" }, subMap, fetched), "USD");
+  assert.equal(resolveSubscriptionCurrency({ subscriptionId: "sub_Fetched" }, subMap, fetched), "INR");
+  assert.equal(resolveSubscriptionCurrency({ subscriptionId: "sub_Missing" }, subMap, fetched), null);
 });
 
 test("admin activity separates unique accounts, account-days and metered cost", () => {

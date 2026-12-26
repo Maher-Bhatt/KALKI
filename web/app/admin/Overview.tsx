@@ -52,7 +52,17 @@ export function Overview({ m }: { m: AdminMetrics }) {
         {show.users && <Hero i={0} label="Accounts" value={t.users} note={`${t.newUsers7} new in 7 days · ${t.newUsers30} in 30 days`} spark={vals(m.usersTotalByDay)} accent={SERIES.gold} />}
         {show.activity && <Hero i={1} label="Cloud active · 7 days" value={t.active7} note={`${t.active1} today · ${t.active30} in 30 days (used KALKI Cloud)`} spark={vals(m.activeByDay)} accent={SERIES.sage} />}
         {show.users && <Hero i={2} label="Paying customers" value={t.paid} note={`${t.pro} Pro · ${t.ultra} Ultra · ${t.trial} trial`} accent={SERIES.violet} />}
-        {show.users && show.payments && <Hero i={3} label="Est. monthly recurring" value={m.unknownCurrency && !m.mrr.INR && !m.mrr.USD ? null : m.mrr.INR} kind="inr" note={`${m.mrr.USD ? money(m.mrr.USD, "USD") + " also · " : ""}${m.unknownCurrency ? m.unknownCurrency + " unmatched" : "Renewing plans at list prices"}`} accent={SERIES.coral} glow />}
+        {show.users && show.payments && (
+          <Hero
+            i={3}
+            label="Est. monthly recurring"
+            value={m.unknownCurrency && !m.mrr.INR && !m.mrr.USD ? null : (m.mrr.INR > 0 || !m.mrr.USD ? m.mrr.INR : m.mrr.USD)}
+            kind={m.mrr.INR === 0 && m.mrr.USD > 0 ? "usd" : "inr"}
+            note={`${m.mrr.INR > 0 && m.mrr.USD ? money(m.mrr.USD, "USD") + " also · " : ""}${m.unknownCurrency ? m.unknownCurrency + " unmatched" : "Renewing plans at list prices"}`}
+            accent={SERIES.coral}
+            glow
+          />
+        )}
       </section>
 
       <Activity cloud={show.activity ? m.usage : null} events={show.funnel ? m.funnel.daily : null} signups={show.users ? m.signupsByDay : null} />
@@ -188,7 +198,7 @@ function Stats({ rows }: { rows: [string, number][] }) {
   )}</dl>;
 }
 
-function Hero({ i, label, value, note, kind = "number", spark, accent, glow = false }: { i: number; label: string; value: number | null; note: string; kind?: "number" | "inr"; spark?: number[]; accent: string; glow?: boolean }) {
+function Hero({ i, label, value, note, kind = "number", spark, accent, glow = false }: { i: number; label: string; value: number | null; note: string; kind?: "number" | "inr" | "usd"; spark?: number[]; accent: string; glow?: boolean }) {
   return (
     <div className={`ko-hero group relative overflow-hidden ${glow ? "ko-highlight" : ""}`} style={{ animationDelay: `${i * 90}ms`, ["--accent" as string]: accent }}>
       <span className="pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-[var(--accent)] opacity-[0.12] blur-3xl transition-opacity duration-500 group-hover:opacity-25" aria-hidden="true" />

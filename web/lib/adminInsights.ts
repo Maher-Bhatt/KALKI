@@ -1,4 +1,6 @@
 /** Aggregate server-side. Never send individual usage rows to the interactive overview. */
+import { isCurrency, type Billing, type Currency } from "./billing/core.ts";
+
 export type UsageRow = {
   user_id: string; day: string; messages: number; voice_turns: number; tokens: number; cost_micro_usd: number;
 };
@@ -6,6 +8,44 @@ export type UsageRow = {
 export function invoiceCurrency(raw: string | null | undefined) {
   const code = raw?.trim().toUpperCase();
   return code && /^[A-Z]{3}$/.test(code) ? code : "XXX";
+}
+
+/** Build a subscriptionId -> Currency lookup from subscription invoices, enriched by matching captured payments. */
+export function buildSubCurrencyMap(
+  invoices: ReadonlyArray<{ id?: string; subscriptionId?: string; paymentId?: string; currency?: string | null }>,
+  payments: ReadonlyArray<{ id?: string; invoice_id?: string | null; currency?: string | null }> = [],
+): Map<string, Currency> {
+  const payById = new Map<string, Currency>();
+  const payByInvoice = new Map<string, Currency>();
+  for (const p of payments) {
+    const cur = String(p.currency ?? "").trim().toUpperCase();
+    if (!isCurrency(cur)) continue;
+    if (p.id && !payById.has(p.id)) payById.set(p.id, cur);
+    if (p.invoice_id && !payByInvoice.has(p.invoice_id)) payByInvoice.set(p.invoice_id, cur);
+  }
+  const map = new Map<string, Currency>();
+  for (const inv of invoices) {
+    if (!inv.subscriptionId || map.has(inv.subscriptionId)) continue;
+    const raw = String(inv.currency ?? "").trim().toUpperCase();
+    const matched = isCurrency(raw)
+      ? raw
+      : (inv.id ? payByInvoice.get(inv.id) : undefined) ?? (inv.paymentId ? payById.get(inv.paymentId) : undefined);
+    if (matched) map.set(inv.subscriptionId, matched);
+  }
+  return map;
+}
+
+/** Resolve currency for a renewing subscription from Clerk metadata, loaded invoices, or fetched subscription details. */
+export function resolveSubscriptionCurrency(
+  billing: Pick<Billing, "currency" | "subscriptionId">,
+  subCurrency: ReadonlyMap<string, Currency>,
+  resolvedSubs?: ReadonlyMap<string, Currency>,
+): Currency | null {
+  if (isCurrency(billing.currency)) return billing.currency;
+  if (billing.subscriptionId) {
+    return subCurrency.get(billing.subscriptionId) ?? resolvedSubs?.get(billing.subscriptionId) ?? null;
+  }
+  return null;
 }
 
 export const WINDOWS = [7, 14, 30] as const;

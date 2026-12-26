@@ -108,6 +108,13 @@ export function fetchSubscription(cfg: RazorpayConfig, id: string) {
   return call<RazorpaySubscription>(cfg, "GET", `/subscriptions/${id}`);
 }
 
+export async function fetchPlanCurrency(cfg: RazorpayConfig, planId: string): Promise<Currency | null> {
+  if (!/^plan_[A-Za-z0-9]+$/.test(planId)) return null;
+  const plan = await call<{ item?: { currency?: string | null } }>(cfg, "GET", `/plans/${planId}`).catch(() => null);
+  const code = String(plan?.item?.currency || "").trim().toUpperCase();
+  return code === "INR" || code === "USD" ? code : null;
+}
+
 export interface RazorpayOrder {
   id: string;
   amount: number;

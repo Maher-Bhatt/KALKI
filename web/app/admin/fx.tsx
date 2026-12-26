@@ -39,9 +39,10 @@ export function LiveClock() {
 }
 
 /** A number that counts up from zero; `format` turns the running value into text. */
-export function CountUp({ value, kind = "number" }: { value: number; kind?: "number" | "inr" | "pct" }) {
+export function CountUp({ value, kind = "number" }: { value: number; kind?: "number" | "inr" | "usd" | "pct" }) {
   const fmt = (n: number) =>
     kind === "inr" ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n)
+      : kind === "usd" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(n)
       : kind === "pct" ? `${n.toFixed(Number.isInteger(value) ? 0 : 1)}%`
         : Math.round(n).toLocaleString("en-IN");
   const [shown, setShown] = useState(value);

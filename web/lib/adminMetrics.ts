@@ -1,12 +1,15 @@
 import "server-only";
-import { invoiceCurrency, usageReport, type CloudSummary, type UsageRow } from "./adminInsights";
+import { buildSubCurrencyMap, invoiceCurrency, resolveSubscriptionCurrency, usageReport, type CloudSummary, type UsageRow } from "./adminInsights";
 import { clerkClient } from "@clerk/nextjs/server";
 import { neon } from "@neondatabase/serverless";
 import { classifyAdminUserState, isCapturedOneTimePayment, type UserState } from "@/lib/adminPolicy";
-import { cleanBilling, PRICES, type Billing, type Currency, type Plan } from "@/lib/billing/core";
+import { cleanBilling, isCurrency, PRICES, type Billing, type Currency, type Plan } from "@/lib/billing/core";
 import {
+  fetchPlanCurrency,
+  fetchSubscription,
   listAccountInvoices,
   listAccountPayments,
+  listInvoices,
   razorpayConfig,
   toPaymentRow,
   type PaymentRow,
@@ -272,10 +275,43 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     }
     marketplaceOrders.sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt));
   }
-  const subCurrency = new Map<string, Currency>();
-  for (const p of payments) {
-    if (p.subscriptionId && !subCurrency.has(p.subscriptionId) && (p.currency === "USD" || p.currency === "INR")) {
-      subCurrency.set(p.subscriptionId, p.currency);
+  const subCurrency = buildSubCurrencyMap(payments, accountPayments);
+  const resolvedSubs = new Map<string, Currency>();
+  if (cfg) {
+    const missingSubIds = [...new Set(
+      users
+        .filter((u) => u.state === "paid" && u.billing && !resolveSubscriptionCurrency(u.billing, subCurrency))
+        .map((u) => u.billing!.subscriptionId)
+        .filter((id) => /^sub_[A-Za-z0-9]+$/.test(id)),
+    )].slice(0, 20);
+    if (missingSubIds.length > 0) {
+      await Promise.all(
+        missingSubIds.map(async (subId) => {
+          const sub = await fetchSubscription(cfg, subId).catch(() => null);
+          if (!sub) return;
+          const planMeta = sub.plan_id ? cfg.planIds[sub.plan_id] : undefined;
+          if (planMeta?.currency) {
+            resolvedSubs.set(subId, planMeta.currency);
+            return;
+          }
+          const notes = sub.notes && !Array.isArray(sub.notes) ? sub.notes : null;
+          const noteCur = String((notes as Record<string, unknown> | null)?.kalki_currency || "").trim().toUpperCase();
+          if (isCurrency(noteCur)) {
+            resolvedSubs.set(subId, noteCur);
+            return;
+          }
+          const subInvoices = await listInvoices(cfg, subId).catch(() => []);
+          for (const inv of subInvoices) {
+            const invCur = invoiceCurrency(inv.currency);
+            if (isCurrency(invCur)) {
+              resolvedSubs.set(subId, invCur);
+              return;
+            }
+          }
+          const planCur = sub.plan_id ? await fetchPlanCurrency(cfg, sub.plan_id) : null;
+          if (planCur) resolvedSubs.set(subId, planCur);
+        }),
+      );
     }
   }
   let unknownCurrency = 0;
@@ -283,12 +319,14 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   const mrr: Record<Currency, number> = { INR: 0, USD: 0 };
   for (const u of users) {
     if (u.state === "paid" && u.billing) {
-      const cur = subCurrency.get(u.billing.subscriptionId);
+      const cur = resolveSubscriptionCurrency(u.billing, subCurrency, resolvedSubs);
       if (!cur) { unknownCurrency++; continue; }
       mrr[cur] += monthlyValue(u.billing, cur);
     }
   }
-  if (unknownCurrency && available.payments) problems.push(`Recurring revenue excludes ${unknownCurrency} renewing plans without a matched currency.`);
+  if (unknownCurrency && available.payments) {
+    problems.push(`Recurring revenue excludes ${unknownCurrency} renewing ${unknownCurrency === 1 ? "plan" : "plans"} without a matched currency.`);
+  }
   const revenue: AdminMetrics["revenue"] = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
   const marketplaceRevenue: Record<Currency, { allTime: number; last30: number }> = { INR: { allTime: 0, last30: 0 }, USD: { allTime: 0, last30: 0 } };
   const revenueMonth = new Map<string, number>();
