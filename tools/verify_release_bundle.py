@@ -11,6 +11,33 @@ MANIFEST = "SHA256SUMS.txt"
 SBOMS = ("SBOM-python.cdx.json", "SBOM-desktop.cdx.json")
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _package_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name.lower())
+
+
+def verify_python_inventory(components: list, lock: Path) -> None:
+    expected = set()
+    for line in lock.read_text(encoding="utf-8").splitlines():
+        requirement = line.partition("#")[0].partition(";")[0].strip()
+        if not requirement:
+            continue
+        name, separator, version = requirement.partition("==")
+        if not separator or not name or not version:
+            raise ValueError(f"Expected an exact Python dependency pin: {requirement}")
+        expected.add((_package_name(name.strip()), version.strip()))
+
+    actual = set()
+    for item in components:
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("name", "version")):
+            raise ValueError("Malformed Python SBOM component.")
+        actual.add((_package_name(item["name"]), item["version"]))
+    if actual != expected:
+        raise ValueError(f"Python SBOM differs from lock. Missing {sorted(expected - actual)}, extra {sorted(actual - expected)}.")
+
+
 def verify(directory: Path, version: str, channel: str) -> None:
     base = f"KALKI-{version}-win-x64"
     required = {f"{base}.{suffix}" for suffix in ("exe", "msi", "exe.blockmap")}
@@ -35,10 +62,15 @@ def verify(directory: Path, version: str, channel: str) -> None:
 
     if missing := required - files:
         raise ValueError(f"Missing required files: {', '.join(sorted(missing))}.")
+    # The staging workflow may also include latest.yml for a prerelease.
+    if extra := files - required - {"latest.yml"}:
+        raise ValueError(f"Unexpected release files: {', '.join(sorted(extra))}.")
     if files != checksums.keys():
         raise ValueError("The downloaded bundle and checksum manifest list different files.")
 
     for filename, expected in checksums.items():
+        if (directory / filename).stat().st_size == 0:
+            raise ValueError(f"Empty release file: {filename}.")
         with (directory / filename).open("rb") as source:
             if file_digest(source, "sha256").hexdigest() != expected:
                 raise ValueError(f"SHA-256 mismatch for {filename}.")
@@ -52,6 +84,9 @@ def verify(directory: Path, version: str, channel: str) -> None:
             or not document["components"]
         ):
             raise ValueError(f"{filename} is missing its CycloneDX component inventory.")
+
+        if filename == "SBOM-python.cdx.json":
+            verify_python_inventory(document["components"], ROOT / "app" / "requirements.lock.txt")
 
     print(f"Verified {len(files)} release files, including both SBOMs.")
 

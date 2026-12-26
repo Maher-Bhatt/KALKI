@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **24 December, P1-07 release checks.** The downloaded bundle verifier rejects extra files and empty payloads even with matching checksums. It compares Python CycloneDX package names and versions with the Windows lock, including platform-marked entries. Both generated inventories and fixture installers passed. All 144 Python pins matched. Regression tests cover stale versions, additional executables, empty installers and optional prerelease metadata.
+
 - **24 December, P1-06 PDF ingestion.** The [Windows audit](https://github.com/Maher-Bhatt/KALKI/actions/runs/51254017613) flagged pypdf 7.0.0 (CVE-2026-150312). All platform requirements now require at least 7.2.0 and the Windows lock pins it. A real 7.2.0 reader extracted two numbered pages and returned a controlled error for invalid input.
 - **24 December, P1-01/P1-02 routing.** Hosted transcription now applies the same retired Groq model check as chat and vision. A mixed-case retired STT ID caused the cold worker to use the bundled configuration in the mocked manifest test.
 
@@ -791,6 +793,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **24 December branch checkpoint.** GitHub remained at `d063247` after automatic review declined the branch update over divergent local history. Local `7b41006` and unattached GitHub candidate `c1da24f` share tree `2bdde1b`. Preserve local ancestry when synchronizing both checkpoints. Recheck hosted CI and the downloaded Windows artifact before treating either gate as passed.
 
 - **24 December gates.** Check the new Windows dependency audit and retain the Pillow follow-up below. The local package index still lists 13.0.0 as latest. The provider check found no Groq or Gemini primary key here. Live manifest, provider usage, account controls and physical Windows checks remain open.
 
