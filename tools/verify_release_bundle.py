@@ -1,6 +1,7 @@
 """Verify the file inventory, checksums and SBOMs of a downloaded Windows bundle."""
 
 import argparse
+from base64 import b64decode
 from hashlib import file_digest
 import json
 from pathlib import Path
@@ -36,6 +37,48 @@ def verify_python_inventory(components: list, lock: Path) -> None:
         actual.add((_package_name(item["name"]), item["version"]))
     if actual != expected:
         raise ValueError(f"Python SBOM differs from lock. Missing {sorted(expected - actual)}, extra {sorted(actual - expected)}.")
+
+
+def verify_desktop_inventory(document: dict, lock: Path, version: str) -> None:
+    packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    metadata = document.get("metadata")
+    root = metadata.get("component") if isinstance(metadata, dict) else None
+    if not isinstance(root, dict) or root.get("version") != version or packages[""]["version"] != version:
+        raise ValueError("Desktop SBOM or lock has an unexpected application version.")
+
+    expected = {}
+    for path, package in packages.items():
+        if not path:
+            continue
+        name = package.get("name", path.rsplit("node_modules/", 1)[-1])
+        key = (name, package["version"])
+        # npm collapses repeated installations of the same package and version.
+        expected.setdefault(key, None)
+        if integrity := package.get("integrity"):
+            algorithm, _, value = integrity.partition("-")
+            if algorithm != "sha512":
+                raise ValueError(f"Unsupported lock integrity for {name}.")
+            digest = b64decode(value, validate=True)
+            if len(digest) != 64 or expected[key] not in (None, digest.hex()):
+                raise ValueError(f"Invalid or conflicting lock integrity for {name}.")
+            expected[key] = digest.hex()
+
+    seen = set()
+    for item in document["components"]:
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("name", "version")):
+            raise ValueError("Malformed desktop SBOM component.")
+        key = (item["name"], item["version"])
+        if key in seen or key not in expected:
+            raise ValueError(f"Duplicate or unexpected desktop component: {key}.")
+        seen.add(key)
+        if expected[key] is not None:
+            hashes = item.get("hashes")
+            if not isinstance(hashes, list) or [
+                h.get("content") for h in hashes if isinstance(h, dict) and h.get("alg") == "SHA-512"
+            ] != [expected[key]]:
+                raise ValueError(f"Desktop SBOM integrity mismatch for {key}.")
+    if missing := expected.keys() - seen:
+        raise ValueError(f"Missing desktop components: {sorted(missing)}.")
 
 
 def verify(directory: Path, version: str, channel: str) -> None:
@@ -87,6 +130,8 @@ def verify(directory: Path, version: str, channel: str) -> None:
 
         if filename == "SBOM-python.cdx.json":
             verify_python_inventory(document["components"], ROOT / "app" / "requirements.lock.txt")
+        else:
+            verify_desktop_inventory(document, ROOT / "desktop" / "package-lock.json", version)
 
     print(f"Verified {len(files)} release files, including both SBOMs.")
 

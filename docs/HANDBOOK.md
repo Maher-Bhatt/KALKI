@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **26 December, P1-06 CI isolation.** The bundle tests load the verifier by file path so importing the app’s tools module first no longer breaks collection. The media fallback test supplies a fixed YouTube search result and checks the exact URL passed to the mocked opener. It requires no live lookup.
+- **26 December, P1-07 desktop SBOM.** The downloaded bundle check now compares the application version and all npm name/version pairs with the desktop lock. It checks each available SHA-512 integrity value. The regenerated inventory matched 441 distinct pairs, including 435 with integrity values and six bundled dependencies without them. A fixture bundle passed with both generated inventories. Resealing the manifest did not hide missing, duplicate, stale or altered components.
+
+
 - **24 December, P1-07 release checks.** The downloaded bundle verifier rejects extra files and empty payloads even with matching checksums. It compares Python CycloneDX package names and versions with the Windows lock, including platform-marked entries. Both generated inventories and fixture installers passed. All 144 Python pins matched. Regression tests cover stale versions, additional executables, empty installers and optional prerelease metadata.
 
 - **24 December, P1-06 PDF ingestion.** The [Windows audit](https://github.com/Maher-Bhatt/KALKI/actions/runs/51254017613) flagged pypdf 7.0.0 (CVE-2026-150312). All platform requirements now require at least 7.2.0 and the Windows lock pins it. A real 7.2.0 reader extracted two numbered pages and returned a controlled error for invalid input.
@@ -793,6 +797,9 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **26 December gates.** GitHub advanced through `300fa5a` and `9f803b1` with matching local trees for `7b41006` and `5cfc9e2`. Check Windows CI again on the subsequent commit and verify a real packaged download. The available package index still reports Pillow 13.0.0. The provider preflight still lacks Groq and Gemini primary keys. Clean Windows, account controls and live spending limits remain unverified. Automatic approval review stopped the full local Python run over an attempted YouTube request even after isolating the first media test. The 31 focused Python tests, Ruff, desktop typecheck and 84 desktop and 90 web tests passed.
+
 
 - **24 December branch checkpoint.** GitHub remained at `d063247` after automatic review declined the branch update over divergent local history. Local `7b41006` and unattached GitHub candidate `c1da24f` share tree `2bdde1b`. Preserve local ancestry when synchronizing both checkpoints. Recheck hosted CI and the downloaded Windows artifact before treating either gate as passed.
 
