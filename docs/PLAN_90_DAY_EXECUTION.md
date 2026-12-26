@@ -10,6 +10,10 @@
 
 ## Current stabilization pass
 
+- [x] Confirm GitHub marks #24 fixed. Isolate the guide test timers from unrelated services. Keep monitoring Pillow #23.
+
+- [x] Prevent the stable updater from returning a stale manifest for a different release. Test changed metadata, missing installers and an inconsistent file URL.
+
 - [x] Deploy the 2.5.0 website preview and Marketplace expiry to main. Replace real-time lock waits with deterministic timer checks including the unconfirmed case.
 
 - [x] Add isolated clean and 2.4.6 upgrade checks to Windows packaging. Block drafts until CI and both installed launches pass. Check pypdf inside the packaged server and exclude the affected Pillow ImageMath modules.

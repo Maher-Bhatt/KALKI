@@ -4,6 +4,8 @@
 
 | Existing feature | Verified locally | Release check |
 | --- | --- | --- |
+| Screen guide tests | Simulate threads and delays only within the guide to preserve normal polling intervals in unrelated workers. | Exercise desktop actions on a test profile |
+| Windows update feed | Verify stable metadata against the checksum file. Mismatch tests and a check against the published 2.4.6 files passed. | Compare the live manifest and both download destinations after rollout |
 | Windows release checks | Verify the frozen PDF version and reject ImageMath in either packaged program. Separate Windows jobs install the EXE fresh and over checksum-pinned 2.4.6. | Check both job results against the exact installer hash. Confirm real account and hardware behavior separately. |
 | Marketplace orders | Verified unpaid checkouts expire locally after 24 hours on reconciliation. Cancelled filter and counts, authorization protection and concurrent payment checks passed locally. | Deploy the website after staging checks for pending, cancelled and delayed capture cases |
 | Lock preview | Simulated timers cover the last countdown millisecond, completion, denied native calls and missing OS confirmation. | Keep real OS lock disabled during automated checks |

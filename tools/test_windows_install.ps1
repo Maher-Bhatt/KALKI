@@ -23,7 +23,8 @@ function Install-KalkiPackage([string]$Package, [string]$ExpectedVersion) {
     $proc = Start-Process -FilePath $Package -ArgumentList "/S /currentuser /D=$installRoot" -WindowStyle Hidden -PassThru -Wait
     if ($proc.ExitCode -ne 0) { throw "Installer exited with $($proc.ExitCode)" }
     $actual = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-    if ($actual -ne $ExpectedVersion) { throw "Expected $ExpectedVersion, found $actual" }
+    # Windows PE product versions can include a fourth zero revision.
+    if ($actual -notin @($ExpectedVersion, "$ExpectedVersion.0")) { throw "Expected $ExpectedVersion, found $actual" }
     if (!(Test-Path "$installRoot/resources/app.asar")) { throw 'Missing packaged desktop.' }
     Write-Host "Installed $actual"
 }

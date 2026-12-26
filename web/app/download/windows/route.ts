@@ -20,6 +20,6 @@ export async function GET(request: Request) {
   const resolved = await resolveLatestInstaller(format, SITE.version);
   return NextResponse.redirect(resolved.url, {
     status: 307,
-    headers: { "Cache-Control": "public, max-age=60, s-maxage=300" },
+    headers: { "Cache-Control": "public, max-age=0, s-maxage=60, must-revalidate" },
   });
 }

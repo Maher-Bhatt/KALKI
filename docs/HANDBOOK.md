@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- GitHub marked pypdf #24 fixed. The screen-guide tests now use module-scoped timing overrides so background workers keep their own delays.
+
+- The stable updater and download resolver now read fresh public metadata and compare the exact latest.yml checksum and the EXE, MSI and blockmap entries. If the files disagree the updater returns a temporary error and direct downloads use the known published version.
+
 - The site preview and Marketplace expiry deployed from f2c2d7c. All 14 localized landing and download pages returned HTTP 200. The desktop lock tests use a simulated clock and include the missing OS confirmation case.
 
 - The Windows package check now enforces the locked pypdf version (at least 7.2.0) inside the server and rejects Pillow ImageMath in either engine. The 2.5.0 changelog is marked as a preview while the public download tracks the published release.
@@ -747,6 +751,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Publish the EXE, matching blockmap, MSI, latest.yml and SHA256SUMS.txt together in the public installer repository. Preserve manifest bytes. After publication compare the updater hash and download redirects with that release before changing the public website version.
 
 - Verify the public updater against the published checksums after deployment. A cached response previously differed from the live installer version.
 
