@@ -39,10 +39,15 @@ if (-not $SkipBuild) {
         Write-Host "ERROR: Electron Vite build failed." -ForegroundColor Red
         exit 1
     }
-    npx --prefix (Join-Path $ProjectRoot "desktop") electron-builder --win --x64 --dir --publish never
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "ERROR: electron-builder unpacked directory build failed." -ForegroundColor Red
-        exit 1
+    Push-Location (Join-Path $ProjectRoot "desktop")
+    try {
+        npx electron-builder --win --x64 --dir --publish never
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "ERROR: electron-builder unpacked directory build failed." -ForegroundColor Red
+            exit 1
+        }
+    } finally {
+        Pop-Location
     }
     Write-Host ""
 } else {

@@ -50,7 +50,7 @@
 
       <uap:VisualElements
         DisplayName="Kalki"
-        Description="KALKI v2 — Local-first AI desktop companion for Windows with Dynamic Island Notch, Bolt companion, neural voice, Focus DND, music studio, and local security."
+        Description="KALKI v2 — Local-first AI desktop companion for Windows with Top-screen Windows Notch, Bolt companion, neural voice, Focus DND, music studio, and local security."
         BackgroundColor="#090a0d"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
