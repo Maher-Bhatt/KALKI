@@ -12,7 +12,7 @@ const shortTurn = [{ role: "user", content: "What is 2 + 2?" }] as const;
 beforeEach(() => {
   process.env = Object.fromEntries(
     Object.entries(originalEnv).filter(([name]) =>
-      name !== "KALKI_MODEL_CONFIG_URL" && !/^(GROQ|GEMINI|CEREBRAS|OPENROUTER|OPENAI)_/.test(name)),
+      name !== "KALKI_MODEL_CONFIG_URL" && name !== "KALKI_GEMINI_TOOL_FALLBACK" && !/^(GROQ|GEMINI|CEREBRAS|OPENROUTER|OPENAI)_/.test(name)),
   );
 });
 
@@ -107,6 +107,44 @@ test("tool continuations use a compatible chat fallback even without a tool decl
   assert.ok(result);
   await new Response(result.stream).text();
   assert.deepEqual(urls, ["https://api.openai.com/v1/chat/completions"]);
+});
+
+test("opt-in Gemini tool steps retain signatures and group parallel responses", async (t) => {
+  process.env.KALKI_GEMINI_TOOL_FALLBACK = "1";
+  process.env.GEMINI_API_KEY = "test-gemini-continuation";
+  const payloads: Array<Record<string, unknown>> = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.match(url, /gemini-3.5-flash-lite:streamGenerateContent/);
+    payloads.push(JSON.parse(String(init.body)));
+    const event = (parts: unknown[]) => `data: ${JSON.stringify({ candidates: [{ content: { parts } }] })}\n\n`;
+    return new Response(payloads.length === 1
+      ? event([{ functionCall: { name: "get_time", args: {} }, thoughtSignature: "opaque+part==" }]) +
+        event([{ functionCall: { name: "get_date", args: {} } }])
+      : event([{ thought: true, text: "hidden thought" }, { text: "The time and date are ready." }]));
+  });
+  const tools = ["get_time", "get_date"].map((name) => ({ type: "function", function: { name } }));
+  assert.equal(await startCloudChatStream([...shortTurn], { tools }), null);
+  const first = await startCloudChatStream([...shortTurn], { tools, supportsGeminiSignatures: true });
+  assert.ok(first);
+  const frames = (await new Response(first.stream).text()).trim().split("\n\n").map((line) => JSON.parse(line.slice(6)));
+  const calls = frames.flatMap((frame) => frame.tool_calls ?? []);
+  assert.deepEqual(calls.map((call) => call.index), [0, 1]);
+  const second = await startCloudChatStream([
+    ...shortTurn,
+    { role: "assistant", content: "", tool_calls: calls },
+    ...calls.map((call) => ({ role: "tool" as const, content: "fixture", name: call.function.name, tool_call_id: call.id })),
+  ], { tools, supportsGeminiSignatures: true });
+  assert.ok(second);
+  const answer = await new Response(second.stream).text();
+  assert.match(answer, /The time and date are ready/);
+  assert.doesNotMatch(answer, /hidden thought/);
+  const contents = payloads[1].contents as Array<{ role: string; parts: unknown[] }>;
+  assert.deepEqual(contents[1].parts, [
+    { functionCall: { name: "get_time", args: {} }, thoughtSignature: "opaque+part==" },
+    { functionCall: { name: "get_date", args: {} } },
+  ]);
+  assert.equal(contents[2].parts.length, 2);
+  assert.equal(contents.length, 3);
 });
 
 test("vision sends the image to Gemini first and uses the supported Groq vision model as fallback", async (t) => {
@@ -356,6 +394,7 @@ test("rejected or unavailable remote manifests leave the built-in routing usable
     ["invalid-json", new Response("invalid")],
     ["unavailable", new Response(null, { status: 503 })],
     ["oversized", new Response(" ".repeat(16_385))],
+    ["retired-stt", Response.json({ ...manifest(), stt: "LLAMA-3.3-70B-VERSATILE" })],
     ["retired-chat", Response.json(manifest("llama-3.3-70b-versatile"))],
     ["retired-vision", Response.json({ ...manifest(), vision: [
       { provider: "groq", model: "meta-llama/llama-4-scout-17b-16e-instruct" },

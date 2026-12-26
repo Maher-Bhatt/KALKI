@@ -53,6 +53,10 @@ function isModelId(value: unknown): value is string {
   return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(value);
 }
 
+function isRetiredGroqModel(model: string): boolean {
+  return retiredGroqModels.has(model.toLowerCase());
+}
+
 function parseRoutes(value: unknown): ModelRoute[] | null {
   if (!Array.isArray(value) || value.length > 8) return null;
   const routes: ModelRoute[] = [];
@@ -61,7 +65,7 @@ function parseRoutes(value: unknown): ModelRoute[] | null {
     if (!item || typeof item !== "object") return null;
     const { provider, model, reasoningEffort } = item as Record<string, unknown>;
     if (typeof provider !== "string" || !providers.includes(provider as Provider) || !isModelId(model)) return null;
-    if (provider === "groq" && retiredGroqModels.has(model.toLowerCase())) return null;
+    if (provider === "groq" && isRetiredGroqModel(model)) return null;
     if (reasoningEffort !== undefined && reasoningEffort !== "low" && reasoningEffort !== "medium") return null;
     const id = `${provider}:${model}`;
     if (seen.has(id)) return null;
@@ -111,7 +115,7 @@ export async function readRemoteModelConfig(source: string): Promise<ModelConfig
     } catch {
       throw new Error("The manifest response is not valid JSON.");
     }
-    if (manifest?.version !== 1 || !isModelId(manifest.stt)) {
+    if (manifest?.version !== 1 || !isModelId(manifest.stt) || isRetiredGroqModel(manifest.stt)) {
       throw new Error("The manifest must specify version 1 and a valid STT model ID.");
     }
     const fast = parseRoutes(manifest.fast);

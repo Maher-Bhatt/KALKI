@@ -380,6 +380,11 @@ def _stream_cloud_with_tools(messages, *, fast=False, tools=None, depth=0, max_d
                     })
                     if tc.get("id"):
                         slot["id"] = str(tc["id"])
+                    signature = tc.get("geminiThoughtSignature")
+                    model = tc.get("geminiModel")
+                    if isinstance(signature, str) and signature and isinstance(model, str) and model:
+                        slot["geminiThoughtSignature"] = signature
+                        slot["geminiModel"] = model
                     fn = tc.get("function") or {}
                     if fn.get("name"):
                         slot["function"]["name"] += str(fn["name"])

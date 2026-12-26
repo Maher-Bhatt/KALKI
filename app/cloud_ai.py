@@ -188,6 +188,7 @@ def stream_chat_events(
         "messages": _clean_messages(messages),
         "fast": bool(fast),
         "maxTokens": int(max_tokens),
+        "supportsGeminiSignatures": True,
     }
     temp = getattr(_turn_opts, "temperature", None)
     if temp is not None:

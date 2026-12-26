@@ -114,9 +114,21 @@ function availableCandidates(routes: Route[]): Candidate[] {
   });
 }
 
-function chatCandidates(routes: ModelRoute[], usesTools: boolean): Candidate[] {
-  // The desktop protocol does not preserve the thought signatures Gemini needs for tool continuations.
-  const ordered: Route[] = routes.filter(({ provider }) => !usesTools || provider !== "gemini");
+function chatCandidates(routes: ModelRoute[], usesTools: boolean, messages: ChatMessage[], supportsGeminiSignatures?: boolean): Candidate[] {
+  // Gemini tool traffic remains opt-in for staging until the provider round trip is verified.
+  const pendingSteps = messages.slice(messages.findLastIndex((message) => message.role === "user") + 1)
+    .filter((message) => message.role === "assistant" && message.tool_calls?.length);
+  const canUseGemini = (model: string) => supportsGeminiSignatures && process.env.KALKI_GEMINI_TOOL_FALLBACK === "1" &&
+    pendingSteps.every((step) => {
+      const call = step.tool_calls?.[0] as GeminiToolCall | undefined;
+      return Boolean(call?.geminiThoughtSignature && call.geminiModel === model);
+    });
+  const ordered: Route[] = routes.filter(({ provider, model }) => !usesTools || provider !== "gemini" || canUseGemini(model));
+  const pendingModel = (pendingSteps[0]?.tool_calls?.[0] as GeminiToolCall | undefined)?.geminiModel;
+  if (pendingModel) {
+    const index = ordered.findIndex((route) => route.provider === "gemini" && route.model === pendingModel);
+    if (index > 0) ordered.unshift(...ordered.splice(index, 1));
+  }
   const cerebrasModel = process.env.CEREBRAS_MODEL?.trim();
   const openrouterModel = process.env.OPENROUTER_MODEL?.trim();
   if (cerebrasModel) ordered.push({ provider: "cerebras", model: cerebrasModel });
@@ -175,11 +187,31 @@ function sanitizeGeminiSchema(node: unknown): unknown {
   return out;
 }
 
+type GeminiToolCall = {
+  function?: { name?: string; arguments?: string };
+  geminiThoughtSignature?: string;
+  geminiModel?: string;
+};
+
+function withoutGeminiMetadata(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((message) => message.tool_calls ? {
+    ...message,
+    tool_calls: message.tool_calls.map((call) => {
+      if (!call || typeof call !== "object") return call;
+      const clean = { ...call } as GeminiToolCall;
+      delete clean.geminiThoughtSignature;
+      delete clean.geminiModel;
+      return clean;
+    }),
+  } : message);
+}
+
 function buildGeminiStreamPayload(
   messages: ChatMessage[],
   opts: { maxTokens?: number; tools?: unknown[]; toolChoice?: unknown },
   temp: number,
   thinkingLevel?: "low" | "medium",
+  savageMode = false,
 ): Record<string, unknown> {
   const systemParts: Array<{ text: string }> = [];
   const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
@@ -198,7 +230,8 @@ function buildGeminiStreamPayload(
       if (m.content) parts.push({ text: m.content });
       if (Array.isArray(m.tool_calls)) {
         for (const tc of m.tool_calls) {
-          const fn = (tc as { function?: { name?: string; arguments?: string } })?.function;
+          const call = tc as GeminiToolCall | null;
+          const fn = call?.function;
           if (!fn?.name) continue;
           let args: Record<string, unknown> = {};
           if (typeof fn.arguments === "string" && fn.arguments.trim()) {
@@ -209,24 +242,21 @@ function buildGeminiStreamPayload(
               // Ignore malformed tool args in history.
             }
           }
-          parts.push({ functionCall: { name: fn.name, args } });
+          const signature = call?.geminiThoughtSignature;
+          parts.push({
+            functionCall: { name: fn.name, args },
+            ...(typeof signature === "string" && signature ? { thoughtSignature: signature } : {}),
+          });
         }
       }
       if (parts.length > 0) contents.push({ role: "model", parts });
       continue;
     }
     if (m.role === "tool") {
-      contents.push({
-        role: "user",
-        parts: [
-          {
-            functionResponse: {
-              name: m.name || "tool",
-              response: { result: m.content },
-            },
-          },
-        ],
-      });
+      const response = { functionResponse: { name: m.name || "tool", response: { result: m.content } } };
+      const previous = contents.at(-1);
+      if (previous?.parts.every((part) => "functionResponse" in part)) previous.parts.push(response);
+      else contents.push({ role: "user", parts: [response] });
     }
   }
 
@@ -241,7 +271,7 @@ function buildGeminiStreamPayload(
   const payload: Record<string, unknown> = {
     contents,
     generationConfig,
-    safetySettings: SAVAGE_GEMINI_SAFETY_SETTINGS,
+    ...(savageMode ? { safetySettings: SAVAGE_GEMINI_SAFETY_SETTINGS } : {}),
   };
   if (systemParts.length > 0) {
     payload.systemInstruction = { parts: systemParts };
@@ -265,7 +295,7 @@ function buildGeminiStreamPayload(
   return payload;
 }
 
-function extractGeminiSseContent(rawEvent: string): {
+function extractGeminiSseContent(rawEvent: string, model: string, nextToolIndex: () => number): {
   token: string;
   toolCalls: Array<Record<string, unknown>>;
   done: boolean;
@@ -275,7 +305,6 @@ function extractGeminiSseContent(rawEvent: string): {
   const toolCalls: Array<Record<string, unknown>> = [];
   let done = false;
   let usage: TokenUsage | undefined;
-  let toolIdx = 0;
 
   for (const line of rawEvent.split(/\r?\n/)) {
     if (!line.startsWith("data:")) continue;
@@ -291,6 +320,8 @@ function extractGeminiSseContent(rawEvent: string): {
           content?: {
             parts?: Array<{
               text?: string;
+              thought?: boolean;
+              thoughtSignature?: string;
               functionCall?: { name?: string; args?: Record<string, unknown> };
             }>;
           };
@@ -302,12 +333,14 @@ function extractGeminiSseContent(rawEvent: string): {
       const parts = candidate?.content?.parts;
       if (Array.isArray(parts)) {
         for (const part of parts) {
-          if (typeof part.text === "string" && part.text) token += part.text;
+          if (!part.thought && typeof part.text === "string" && part.text) token += part.text;
           if (part.functionCall?.name) {
+            const index = nextToolIndex();
             toolCalls.push({
-              index: toolIdx++,
-              id: `call_gemini_${Date.now()}_${toolIdx}`,
+              index,
+              id: `call_gemini_${crypto.randomUUID()}`,
               type: "function",
+              ...(part.thoughtSignature ? { geminiThoughtSignature: part.thoughtSignature, geminiModel: model } : {}),
               function: {
                 name: part.functionCall.name,
                 arguments: JSON.stringify(part.functionCall.args ?? {}),
@@ -384,6 +417,7 @@ export async function startCloudChatStream(
     temperature?: number;
     tools?: unknown[];
     toolChoice?: unknown;
+    supportsGeminiSignatures?: boolean;
     onDone?: (tokensUsed: number, costMicroUsd: number) => Promise<void> | void;
     trackModelRefresh?: TrackModelRefresh;
   },
@@ -393,7 +427,7 @@ export async function startCloudChatStream(
   // The desktop's fast flag sets the voice timeout and token budget. Route by the work in the turn.
   const fast = !usesTools && promptChars < LONG_CONTEXT_CHARS;
   const config = await getModelConfig(opts.trackModelRefresh);
-  const list = chatCandidates(fast ? config.fast : config.reasoning, usesTools);
+  const list = chatCandidates(fast ? config.fast : config.reasoning, usesTools, messages, opts.supportsGeminiSignatures);
   if (list.length === 0) return null;
 
   const temp = typeof opts.temperature === "number" && Number.isFinite(opts.temperature)
@@ -406,15 +440,15 @@ export async function startCloudChatStream(
     const timeout = setTimeout(() => controller.abort(), opts.fast ? 12_000 : 22_000);
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
-      const useGeminiNative = cand.provider === "gemini" && savageMode;
+      const useGeminiNative = cand.provider === "gemini" && (savageMode || usesTools);
       const reqUrl = useGeminiNative
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cand.model)}:streamGenerateContent?alt=sse`
         : completionUrls[cand.provider];
       const reqBody: Record<string, unknown> = useGeminiNative
-        ? buildGeminiStreamPayload(messages, opts, temp, cand.reasoningEffort)
+        ? buildGeminiStreamPayload(messages, opts, temp, cand.reasoningEffort, savageMode)
         : {
             model: cand.model,
-            messages,
+            messages: withoutGeminiMetadata(messages),
             max_tokens: opts.maxTokens ?? 1024,
             temperature: temp,
             stream: true,
@@ -426,7 +460,10 @@ export async function startCloudChatStream(
           if (opts.toolChoice !== undefined) reqBody.tool_choice = opts.toolChoice;
         }
       }
-      const parseEvent = useGeminiNative ? extractGeminiSseContent : extractSseContent;
+      let toolIndex = 0;
+      const parseEvent = useGeminiNative
+        ? (event: string) => extractGeminiSseContent(event, cand.model, () => toolIndex++)
+        : extractSseContent;
 
       if (cand.provider === "openai" || cand.provider === "openrouter") {
         reqBody.stream_options = { include_usage: true };

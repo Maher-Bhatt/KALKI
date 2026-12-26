@@ -45,6 +45,20 @@ def test_chunk_text_for_tts_and_wav_concat_handle_long_replies():
         assert w.getnframes() > int(16000 * 0.1)
 
 
+def test_direct_orpheus_chunks_preserve_long_unbroken_input():
+    reply = mock.MagicMock()
+    reply.__enter__.return_value.read.return_value = _make_wav()
+    with mock.patch.object(server, "_groq_tts_available", return_value=True), mock.patch(
+        "urllib.request.urlopen", return_value=reply
+    ) as request:
+        audio = tts_service._build_groq_tts_bytes("x" * 451)
+    chunks = [json.loads(call.args[0].data)["input"] for call in request.call_args_list]
+    assert [len(chunk) for chunk in chunks] == [200, 200, 51]
+    assert "".join(chunks) == "x" * 451
+    with wave.open(io.BytesIO(audio), "rb") as result:
+        assert result.getnframes() == 3 * 1280
+
+
 def test_voice_turn_does_not_truncate_at_1500_chars():
     long_text = "word " * 450  # ~2250 chars
     captured = {}

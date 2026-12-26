@@ -253,7 +253,7 @@ interface that doesn't exist.
 |---|---|---|
 | `microsoft_store/AppxManifest.xml` → `Identity Version` | `2.3.1.0` | Match the build you submit (`2.4.0.0` if you ship 2.4). It must be higher than the version in the Store. |
 | `AppxManifest.xml` → `Properties/Description` | "KALKI - Your intelligent AI desktop assistant." | "KALKI: an AI assistant that lives on your Windows desktop." |
-| `AppxManifest.xml` → `VisualElements Description` | "KALKI v2 — Local-first AI desktop companion for Windows with Dynamic Island Notch, Bolt companion, neural voice, Focus DND, music studio, and local security." | "AI assistant for Windows: hold-to-talk voice, a notch for music and timers, desktop pets, live scenes, a planner and Shield security checks." |
+| `AppxManifest.xml` → `VisualElements Description` | "KALKI v2 — AI desktop companion with offline PC commands for Windows with Dynamic Island Notch, Bolt companion, neural voice, Focus DND, music studio, and local security." | "AI assistant for Windows: hold-to-talk voice, a notch for music and timers, desktop pets, live scenes, a planner and Shield security checks." |
 | `AppxManifest.xml` → `StartupTask DisplayName` | "Kalki AI Assistant" | "KALKI" (this is the name people see in Task Manager → Startup apps) |
 | `microsoft_store/assets/*` (tiles, splash, Store logo) | already the K icon | No change. They match the current icon. |
 | `microsoft_store/docs/Submission.md` | the 1.x listing text, BYO keys, Spotify, Shodan, "Report this response" | Point it to this file, or copy in sections 2 and 4 |
