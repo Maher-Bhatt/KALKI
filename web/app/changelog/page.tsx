@@ -11,6 +11,17 @@ export const metadata: Metadata = pageMetadata({
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
+    version: "2.5.0",
+    date: "December 26, 2026",
+    items: [
+      "Opt-in KALKI Live Copilot powered by Gemini 3.8 Live with ephemeral single-use tokens on Pro/Ultra, zero-lag native Win32 GDI BitBlt background screen streaming, Chat thread real-time sync, hotkey cooldown + Electron globalShortcut toggle, barge-in cancellation, context compression, and session resumption.",
+      "Native Windows Screen Intelligence: in-process COM UI Automation tree mapping, fast zero-VLM get_screen_context, multi-anchor Show Numbers badges (1–48), UIA/OCR grounding snap with coordinate grid and overlay exclusion, plus local follow-up scaling ('more', 'a little more').",
+      "ControlGuard safety verification before automated clicks (fullscreen/window drift checks, physical input pauses, click suppression, and Notch/Home Approval controls).",
+      "Redesigned Windows Notch & Overlay engine with hover dwell FSM, DPI-safe bounds clamping, reliable pet drag release, Glacier Glass setup theme, Bolt visual refresh, first-run 3-day Ultra Trial welcome pass, Alerts Clear All, and Ultra unlocking all 71 live Marketplace shader themes free.",
+      "Full 7-language UI bundles (English, Hindi, Hinglish, Spanish, French, German, Japanese, Dutch), First-100 Founders live counter, transactional PDF receipts & release announcement emails, stripped non-Windows prebuilds, and locked Electron security fuses.",
+    ],
+  },
+  {
     version: "2.4.6",
     date: "December 16, 2026",
     items: [
@@ -18,16 +29,6 @@ const RELEASES: { version: string; date: string; items: string[] }[] = [
       "Restored expressive Neural HD speech by default for voice replies, bundled frozen SSL certificates for reliable online Edge Neural TTS, and added hosted cloud TTS fallback ahead of local Windows SAPI.",
       "Unlocked hosted English voice on the Free plan as well (within Free's 15 daily voice turns and raised daily cloud usage allowance) across both getkalki.xyz and the desktop app.",
       "Published validated direct Windows installers (KALKI-2.4.6-win-x64.exe, .msi, SHA256SUMS.txt) on GitHub Releases and submitted the 2.4.6.0 Microsoft Store MSIX update.",
-    ],
-  },
-  {
-    version: "2.5.0 (Upcoming — in development on main)",
-    date: "Staged preview",
-    items: [
-      "Opt-in KALKI Live Copilot powered by Gemini 3.8 Live with ephemeral single-use token provisioning on Pro/Ultra, barge-in cancellation, context window compression, and seamless session resumption.",
-      "Native Windows Screen Intelligence: in-process COM UI Automation tree mapping, multi-anchor Show Numbers badges (1–48), UIA/OCR grounding snap with coordinate grid and overlay exclusion, and zero-LLM local follow-ups ('more', 'a little more') for scrolling, volume, and brightness.",
-      "ControlGuard safety verification before automated clicks (fullscreen/window drift checks, physical mouse movement/hotkey takeover pauses, click suppression, and explicit Approvals / Resume controls).",
-      "Transactional PDF payment receipts and invoices by email, HMAC-signed 1-click RFC 8058 unsubscribe preferences, Admin email campaigns, a Themes Studio tab, stripped non-Windows prebuilds, and locked Electron security fuses.",
     ],
   },
   {
