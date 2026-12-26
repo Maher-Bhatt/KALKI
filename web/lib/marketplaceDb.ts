@@ -16,6 +16,7 @@ import {
   type RazorpayConfig,
   type RazorpayPaymentEntity,
 } from "@/lib/billing/razorpay";
+import { cancelUnpaidCheckout, expiredCheckout } from "./orderExpiry";
 import { getNeonDb } from "@/lib/db";
 import { expandOwnedSkus, marketplaceItemById } from "@/lib/marketplace";
 
@@ -41,7 +42,7 @@ export interface MarketplaceOrderRecord {
   providerPaymentId: string;
   amount: number;
   currency: string;
-  status: "pending" | "paid" | "refunded" | "failed";
+  status: "pending" | "paid" | "refunded" | "failed" | "cancelled";
   createdAt: number;
   paidAt: number | null;
 }
@@ -180,7 +181,7 @@ export async function grantMarketplaceEntitlement(params: {
       SELECT status FROM marketplace_orders
       WHERE provider_order_id = ${params.orderId} AND user_id = ${params.userId}
         AND sku_id = ${item.id} AND provider = 'razorpay' AND currency = ${params.currency}
-        AND ROUND(amount * 100) = ${amountPaise} AND amount > 0 AND status IN ('pending','paid')
+        AND ROUND(amount * 100) = ${amountPaise} AND amount > 0 AND status IN ('pending','paid','cancelled')
         AND (COALESCE(provider_payment_id,'') = '' OR provider_payment_id = ${params.paymentId} OR ${params.paymentId}::text = '')
     `;
     if (!match.length) throw new Error("Payment does not match an eligible order");
@@ -371,6 +372,25 @@ export async function listUserMarketplaceOrders(userId: string): Promise<Marketp
   return merged.slice(0, 50);
 }
 
+// Called after the admin report has matched existing captures. Inspect at most
+// eight stale orders per refresh. Rotate the starting point to avoid starvation.
+export async function expireMarketplaceOrders(cfg: RazorpayConfig, orders: MarketplaceOrderRecord[], now: number) {
+  const stale = orders.filter(order => expiredCheckout(order, now));
+  if (!stale.length) return;
+  const sql = await ensureMarketplaceTables();
+  if (!sql) throw new Error("Order ledger unavailable");
+  const offset = Math.floor(now / 60_000) % stale.length;
+  const batch = [...stale.slice(offset), ...stale.slice(0, offset)].slice(0, 8);
+  const results = await Promise.allSettled(batch.map(async order => {
+    const remote = await fetchRazorpayOrder(cfg, order.providerOrderId);
+    if (await cancelUnpaidCheckout(sql, order, now, remote,
+      () => fetchRazorpayOrderPayments(cfg, order.providerOrderId))) {
+      order.status = "cancelled";
+    }
+  }));
+  if (results.some(r => r.status === "rejected")) throw new Error("Checkout status unavailable");
+}
+
 export async function listAllMarketplaceOrders(limit = 400, onMissing?: (source: "ledger" | "ownership") => void): Promise<MarketplaceOrderRecord[]> {
   const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit)));
   let dbRows: MarketplaceOrderRecord[] = [];
@@ -381,7 +401,7 @@ export async function listAllMarketplaceOrders(limit = 400, onMissing?: (source:
         await sql`
           SELECT id, user_id, sku_id, kind, provider, provider_order_id, provider_payment_id, amount, currency, status, created_at, paid_at
           FROM marketplace_orders
-          WHERE status IN ('paid', 'refunded', 'pending', 'failed')
+          WHERE status IN ('paid', 'refunded', 'pending', 'failed', 'cancelled')
           ORDER BY COALESCE(paid_at, created_at) DESC
           LIMIT ${safeLimit}
         `
@@ -492,7 +512,12 @@ export async function reconcileUserPendingMarketplaceOrders(userId: string): Pro
   for (const ord of pendingRows) {
     if (!/^order_[A-Za-z0-9]+$/.test(ord.providerOrderId)) continue;
     const rOrder = await fetchRazorpayOrder(cfg, ord.providerOrderId).catch(() => null);
-    if (!rOrder || rOrder.status !== "paid") continue;
+    if (!rOrder) continue;
+    if (rOrder.status !== "paid") {
+      await cancelUnpaidCheckout(sql, ord, Date.now(), rOrder,
+        () => fetchRazorpayOrderPayments(cfg, ord.providerOrderId)).catch(() => false);
+      continue;
+    }
     const notesUser = String(rOrder.notes?.kalki_user_id || "");
     const notesSku = String(rOrder.notes?.kalki_sku_id || "").trim().toLowerCase();
     if (notesUser && notesUser !== userId) continue;
@@ -500,8 +525,11 @@ export async function reconcileUserPendingMarketplaceOrders(userId: string): Pro
 
     const rPayments = await fetchRazorpayOrderPayments(cfg, ord.providerOrderId).catch(() => []);
     const captured = rPayments.find((p) => p.status === "captured");
-    const paidAtMs = captured?.created_at ? captured.created_at * 1000 : Date.now();
-    await withBillingLock(userId, () =>
+    if (!captured || captured.order_id !== ord.providerOrderId ||
+        captured.amount !== Math.round(ord.amount * 100) || captured.currency !== ord.currency ||
+        captured.refund_status === "full") continue;
+    const paidAtMs = captured.created_at ? captured.created_at * 1000 : Date.now();
+    const granted = await withBillingLock(userId, () =>
       grantMarketplaceEntitlement({
         userId,
         skuId: ord.skuId,
@@ -514,7 +542,7 @@ export async function reconcileUserPendingMarketplaceOrders(userId: string): Pro
         verifiedFromRazorpay: true,
       }),
     ).catch(() => null);
-    reconciled += 1;
+    if (granted) reconciled += 1;
   }
   return reconciled;
 }

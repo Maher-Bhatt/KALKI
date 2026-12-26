@@ -159,12 +159,15 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **Windows 2.5.0 candidate.** See [installer hashes and payload checks](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry). The EXE is unsigned. Clean install and real upgrade checks remain open.
+- **Marketplace.** On admin or account reconciliation, checkouts aged 24 hours become Cancelled after Razorpay confirms no payment or outstanding authorization. The ledger preserves history and permits verified late captures. See [order checks](STABILIZATION_AUDIT.md#pending-marketplace-orders).
+
 - **Release guide.** The main window reads the installed app version and the current profile’s local seenReleases history. It shows What’s new after setup or on the first open following an update, even when there are no downloaded notes. Use Help Centre to replay it. The 2.5.0 guide has ten browsable previews, links into settings and features, and optional Talk and Live shortcut capture.
 
 - **2.5.0 appearance and membership.** Fresh profiles default to Glacier Glass. Last Light, Dark, Light and System remain available. Existing profiles retain their choices. Sign-in, Bolt and the Ultra celebration use the refreshed visuals. The optional first-50 popup grants a theme and pet together through the existing Marketplace. Public copy describes seven languages plus Hinglish and distinguishes offline coverage.
 
 - **26 Dec 2026 · 2.5.0 local candidate.** The current [verification report](STABILIZATION_AUDIT.md) covers account switching, the conditional Ultra welcome, desktop languages, mail controls and packaging. The desktop stores personal preferences per signed-in account and restores identity before exposing the engine to the UI. Setup shows the selected login and supports switching accounts. Admin → Email has a welcome toggle, delivery totals and a lapsed feedback starter. Welcome is initially off. Feedback needs an actual Google Forms responder URL, an admin test and deliberate dispatch. No live mail went out.
-- Current checks passed for 1,315 Python, 146 desktop and 142 website tests, both production builds and the rebuilt engine check. One opt-in live test was skipped. Older 2.5.0 installer hashes below predate this work. Public downloads still point to 2.4.6.
+- Current checks passed for 1,315 Python, 146 desktop and 144 website tests, both production builds and the rebuilt engine check. One opt-in live test was skipped. Older 2.5.0 installer hashes below predate this work. Public downloads still point to 2.4.6.
 
 - **2.5.0 admin and data review.** [Report and decision plan](ADMIN_AI_PLAN.md). The existing overview now separates cloud account usage, website counts, opt-in desktop activation and failures, and plan and store revenue. Daily charts use UTC. Recurring revenue excludes unmatched invoice currencies. Engine diagnostics require an explicit boolean opt-in and remain separate from usage counts and local example review. The earlier admin pass recorded 1,299 Python, 136 desktop and 132 web tests plus Ruff, web lint, type checks and both production builds. One live Defender test was skipped.
 
@@ -745,7 +748,7 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 - **Welcome gift rollout.** Follow the [staging and launch checks](STABILIZATION_AUDIT.md#first-50-rollout) for KALKI_WELCOME_GIFT_START. The campaign requires the matching account service, a UTC start and the existing database. It is off by default. Check the permanent pair after Ultra expires.
 
-- **2.5.0 release gate.** Verify a real account A → B → A switch on a clean Windows profile and an upgrade. Check a real trial end time and an expired trial. Review translations with native speakers, including Hinglish. Exercise the welcome switch on staging with verified test addresses and check feedback suppression after renewal. Keep live sends off until approved. The previous installer must be rebuilt and tested before distribution.
+- **2.5.0 release gate.** Verify a real account A → B → A switch on a clean Windows profile and an upgrade. Check a real trial end time and an expired trial. Review translations with native speakers, including Hinglish. Exercise the welcome switch on staging with verified test addresses and check feedback suppression after renewal. Keep live sends off until approved. Resolve signing and the Pillow advisory review before distribution. Verify Marketplace cancellation and late capture with test orders on the matching staged site.
 
 - **Admin release checks.** Verify a signed-in admin and a regular member on staging, compare all seven sources with known records, and test the installed diagnostic switches on a clean profile and an upgrade. Follow [the model decision gates](ADMIN_AI_PLAN.md) before considering any data submission or new integration. The current release permits local review and deliberate file export only.
 

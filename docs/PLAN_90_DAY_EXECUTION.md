@@ -10,6 +10,10 @@
 
 ## Current stabilization pass
 
+- [x] Build Windows 2.5.0 x64 installers, verify the extracted payload, test packaged startup and record [hashes and outstanding checks](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry).
+- [x] Move verified unpaid Marketplace checkouts to Cancelled on reconciliation after 24 hours. Preserve authorizations and accept verified late captures.
+- [ ] Resolve signing and Pillow review, test clean install and upgrade, and validate the order fix on staging before site rollout.
+
 ### Release guide · 2.5.0 and later
 
 - Owner-requested extension of the existing update card and Help Centre. After setup, present the installed release once per local account, including new users and Microsoft Store installs. Keep future content separate from the interface, support direct feature trials, and offer Talk and Live Copilot shortcut capture without starting either service. Keep this work independent of publication.
@@ -24,7 +28,7 @@
 4. P0 • Verify isolation, claims, localization, production builds and packaging inputs before building an installer. Keep public release and campaign activation separate.
 
 
-**Local implementation complete.** 1,315 Python, 146 desktop and 142 web tests passed. One opt-in Windows check was skipped. The compiled setup and temporary database checks passed. Follow the [campaign launch and release checks](STABILIZATION_AUDIT.md#first-50-rollout) before activating the offer or distributing a new installer.
+**Local implementation complete.** 1,315 Python, 146 desktop and 144 web tests passed. One opt-in Windows check was skipped. The compiled setup and temporary database checks passed. Follow the [campaign launch and release checks](STABILIZATION_AUDIT.md#first-50-rollout) before activating the offer or distributing a new installer.
 
 ### 26 December 2026 · Existing setup, language, plan and email workflows
 
@@ -33,7 +37,7 @@
 - [x] Bundle seven translated UI packs plus English. Verification covers the shell and selected flows. Complete native-language review, remaining dynamic labels and service-generated messages before claiming full parity.
 - [x] Add welcome delivery controls and a feedback starter to Admin → Email. Verify the duplicate claim, failed delivery, audience and form rules with mock providers. The controls are local and welcome starts off.
 - [x] Recheck Live capture shutdown, fullscreen focus, negated power requests, version consistency and workshop sync. Rebuild and inspect the packaged server and listener.
-- [ ] Run the [connected and installed checks](STABILIZATION_AUDIT.md#next-build-acceptance-plan) with the real Google Form, staging accounts, test mailbox and physical Windows hardware. Build the final installer separately. No public release change.
+- [ ] Run the [connected and installed checks](STABILIZATION_AUDIT.md#next-build-acceptance-plan) with the real Google Form, staging accounts, test mailbox and physical Windows hardware. Use the staged 2.5.0 installers. No public release change.
 
 ### Admin and data review
 

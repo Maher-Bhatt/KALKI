@@ -102,6 +102,7 @@ function sample(): AdminMetrics {
       paidOrders: 1,
       freeClaims: 3,
       pending: 0,
+      cancelled: 0,
       refunded: 0,
       revenue: { INR: { allTime: 129, last30: 129 }, USD: { allTime: 0, last30: 0 } },
     },

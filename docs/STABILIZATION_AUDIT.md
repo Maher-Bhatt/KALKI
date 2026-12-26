@@ -1,6 +1,25 @@
 # KALKI 2.5.0 candidate • Desktop and voice audit
 
-**Release decision** — Keep the candidate in testing. The automated checks and builds passed. Physical laptop performance, the complete installer and live desktop actions still need verification. These results apply to the combined working tree, including the existing Copilot work. The public release version is unchanged.
+**Release decision** — Keep the candidate in testing. The automated checks and builds passed. Clean installation, upgrade, physical laptop performance and live desktop actions still need verification. These results apply to the combined working tree, including the existing Copilot work. The public release version is unchanged.
+
+## Windows package and Marketplace expiry
+
+The Windows x64 candidate uses desktop and engine sources at e4845e7. The subsequent order fix runs on the website. The local distribution folder is `build/release-2.5.0-e4845e7/`. It includes the EXE, MSI, update blockmap, latest.yml, two component inventories and SHA256SUMS.txt. All six recorded hashes were rechecked.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| KALKI-2.5.0-win-x64.exe | 259289766 | `18c9f1c6bc046fdd350443a0499dcc182b05283c8a15a8f87262f6d5d4ae85a7` |
+| KALKI-2.5.0-win-x64.msi | 264417780 | `8b1e8e5e749ad267406db6aca300c92299e477530e9c4fb13ac46b995e968cf0` |
+
+- All 1,071 files extracted from the EXE matched the packaged directory. Update metadata matched the EXE size and SHA-512. The blockmap covered the whole file. MSI metadata identified KALKI 2.5.0.0.
+- The packaged engine started with a temporary profile, returned status, settings and the voice catalog, then stopped. The extracted interface passed setup and release-guide walkthroughs in isolated Electron with simulated accounts. This leaves the installed Windows flow unverified.
+- Before distribution, resolve signing (EXE reports NotSigned), review the [Pillow 13.0.0 advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9), and test a clean install and a real upgrade from 2.4.6. No patched Pillow release was available during this check. The candidate includes pypdf 7.2.0 for the [pypdf advisory](https://github.com/advisories/GHSA-vxwm-8m4v-3m2w). Regenerate update metadata and checksums and repeat verification for any rebuilt or signed installer.
+
+### Pending Marketplace orders
+
+Deploy the matching website separately. Admin reconciliation checks up to eight expired orders per refresh, rotating across loaded records. Account reconciliation also checks pending orders. The visible payments table refreshes as orders age. There is no background scheduler. After 24 hours a checkout moves to Cancelled locally only when Razorpay confirms the matching unpaid order is still created or all attempts failed. Unverified or authorized payments stay pending. See [Razorpay order states](https://razorpay.com/docs/payments/orders/).
+
+The ledger update requires the order to remain pending without a recorded payment. A later verified capture can settle it. Automated checks and a temporary database covered the cutoff, failed and authorized attempts, repeat updates and a concurrent payment. On staging, verify a stale checkout, a delayed capture, the Cancelled filter, revenue totals and entitlement delivery. No live orders were changed.
 
 ## Release guide
 
@@ -73,7 +92,7 @@ Live capture drops queued frames and microphone chunks after a toggle. A failed 
 | --- | --- |
 | Python suite with isolated profiles | 1,315 passed, 1 opt-in live Defender check skipped, 2 warnings |
 | Desktop | 146 tests passed, both TypeScript configurations and production build passed |
-| Website | 95 general and 47 server tests passed, TypeScript and Next.js production build passed |
+| Website | 97 general and 47 server tests passed, TypeScript and Next.js production build passed |
 | Python lint | Ruff passed |
 | Desktop walkthrough | Isolated Electron with a simulated account bridge and microphone denied. Completed once each for trial, manual, paid, Free and expired cases. Selected Spanish, switched through all eight UI languages and checked the final button at 768 × 550. |
 | Admin mail | Sample interface at 390 and 1,360 pixels with mocked requests. Verified the switch, lapsed audience restriction, missing form block and retest after edits. No email was sent. |

@@ -101,7 +101,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
         </article>}
         {show.ledger && show.ownership && <article className="ko-card"><h3>Store orders</h3>
           <Stats rows={[["Paid", m.marketplaceTotals.paidOrders], ["Free claims", m.marketplaceTotals.freeClaims],
-            ["Pending", m.marketplaceTotals.pending], ["Refunded", m.marketplaceTotals.refunded]]} />
+            ["Pending", m.marketplaceTotals.pending], ["Cancelled", m.marketplaceTotals.cancelled], ["Refunded", m.marketplaceTotals.refunded]]} />
           <p>{complete ? "Loaded orders after reconciliation" : "Partial payment coverage"}</p>
         </article>}
       </div>

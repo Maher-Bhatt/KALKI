@@ -1,19 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CHECKOUT_TIMEOUT_MS } from "@/lib/orderExpiry";
 import { filterOrders, type StoreOrderState } from "@/lib/adminPolicy";
 import { EmailReceiptButton } from "./EmailReceiptButton";
 
-const labels = {all:"All", paid:"Paid", pending:"Pending", refunded:"Refunded", free:"Free claims", failed:"Failed"};
+const labels = {all:"All", paid:"Paid", pending:"Pending", cancelled:"Cancelled", refunded:"Refunded", free:"Free claims", failed:"Failed"};
 type Row = {
-  ref: string; sku: string; name: string; contact: string; date: string; amount: string; state: StoreOrderState;
+  createdAt: number; ref: string; sku: string; name: string; contact: string; date: string; amount: string; state: StoreOrderState;
 };
 
 export function OrderTable({ rows }: { rows: Row[] }) {
   const [status, setStatus] = useState<keyof typeof labels>("all");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(20);
+  const router = useRouter();
+  useEffect(() => {
+    const deadlines = rows.filter(r => r.state === "pending" && r.createdAt > 0)
+      .map(row => row.createdAt + CHECKOUT_TIMEOUT_MS);
+    if (!deadlines.length) return;
+    const check = () => { if (!document.hidden) router.refresh(); };
+    // Retry unconfirmed payments at a bounded rate, even if a refresh fails.
+    const delay = Math.max(60_000, Math.min(...deadlines) - Date.now());
+    let retry: number | undefined;
+    const timer = window.setTimeout(() => {
+      check();
+      retry = window.setInterval(check, 5 * 60_000);
+    }, delay);
+    return () => { window.clearTimeout(timer); window.clearInterval(retry); };
+  }, [rows, router]);
   const results = filterOrders(rows, status, search);
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3">

@@ -19,6 +19,7 @@ import { loadFunnelSummary } from "@/lib/funnel";
 import { emptyFunnelSummary, type FunnelSummary } from "@/lib/funnelCore";
 import { indexNowKey } from "@/lib/indexnow";
 import {
+  expireMarketplaceOrders,
   listAllMarketplaceOrders,
   reconcileCapturedRazorpayPayment,
   type MarketplaceOrderRecord,
@@ -109,6 +110,7 @@ export interface AdminMetrics {
     paidOrders: number;
     freeClaims: number;
     pending: number;
+    cancelled: number;
     refunded: number;
     revenue: Record<Currency, { allTime: number; last30: number }>;
   };
@@ -243,7 +245,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
 
       const matched = byPaymentId.get(p.id) ?? (p.order_id ? byOrderId.get(p.order_id) : undefined);
       if (matched) {
-        if (matched.status === "pending" && lookups < 25) {
+        if ((matched.status === "pending" || matched.status === "cancelled") && lookups < 25) {
           lookups += 1;
           const rec = await reconcileCapturedRazorpayPayment(cfg, p, { userIdByEmail }).catch(() => null);
           if (rec) {
@@ -274,6 +276,11 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       }
     }
     marketplaceOrders.sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt));
+  }
+  if (cfg) {
+    await expireMarketplaceOrders(cfg, marketplaceOrders, now).catch(() => {
+      problems.push("Some unpaid checkouts could not be verified. They will be checked again on refresh.");
+    });
   }
   const subCurrency = buildSubCurrencyMap(payments, accountPayments);
   const resolvedSubs = new Map<string, Currency>();
@@ -349,9 +356,11 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
   let mkPaidOrders = 0;
   let mkFreeClaims = 0;
   let mkPending = 0;
+  let mkCancelled = 0;
   let mkRefunded = 0;
   for (const o of marketplaceOrders) {
     if (o.status === "pending") { mkPending += 1; continue; }
+    if (o.status === "cancelled") { mkCancelled += 1; continue; }
     if (o.status === "refunded") { mkRefunded += 1; continue; }
     if (o.status !== "paid") continue;
     if (o.provider === "free" || o.amount <= 0) { mkFreeClaims += 1; continue; }
@@ -439,6 +448,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
       paidOrders: mkPaidOrders,
       freeClaims: mkFreeClaims,
       pending: mkPending,
+      cancelled: mkCancelled,
       refunded: mkRefunded,
       revenue: marketplaceRevenue,
     },

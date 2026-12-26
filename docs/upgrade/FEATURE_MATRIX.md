@@ -4,6 +4,7 @@
 
 | Existing feature | Verified locally | Release check |
 | --- | --- | --- |
+| Marketplace orders | Verified unpaid checkouts expire locally after 24 hours on reconciliation. Cancelled filter and counts, authorization protection and concurrent payment checks passed locally. | Deploy the website after staging checks for pending, cancelled and delayed capture cases |
 | What’s new | Per-account version history, ten one-at-a-time previews, Help replay, shortcut capture, conflicts and unavailable hooks. Simulated same-version restart and next release. | Check standalone, automatic and Store upgrades, tray startup and physical shortcut registration |
 | Appearance and Bolt | Glacier Glass default, optional Last Light, three classic modes, 440 × 600 sign-in, account-specific preferences | High-DPI display, touch laptop and reduced motion on device |
 | First 50 welcome gift | 50 reservations across 55 synthetic users. Repeated requests, deferred claim and interrupted delivery tested. | Staging sign-in, grant both items once, verify on another PC after trial and set campaign start |
@@ -13,7 +14,7 @@
 | Language | Local UI packs, accessible labels, settings, navigation, tray, companion menu and localized dates | Native review, dynamic labels, service messages and untranslated fallbacks |
 | Welcome | Admin pause and enable, single claim per account, verified address checks, suppression and uncertain provider outcome | Default off. Verify against staging DB and inbox before enabling |
 | Lapsed feedback | Google Forms respondent URL validation, lapsed-only recipient list, opt-in filters and send-time checks | Confirm respondent access and test renewal during queue delay |
-| Engine and packaging | Rebuilt server and listener match the checked source and template. Workshop sync passes. | Generate and validate new 2.5.0 installers before publishing |
+| Engine and packaging | Rebuilt server and listener match the checked source and template. Workshop sync passes. | [EXE payload and MSI metadata verified](../STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry). Resolve signing and Pillow review, then verify clean install and upgrade |
 | Admin overview | Daily activity, repeat cloud use, metered cost, opt-in activation and failures, split revenue, missing sources and signed-out view. Five viewport widths checked. | Verify signed-in roles and reconcile staging records against invoices and orders. |
 | Diagnostics and example review | Missing, false and malformed engine opt-ins stay off. Counts and reviewed examples remain separate. | Test clean install and upgrade preferences. Keep model ingestion outside this release. [Decision plan](../ADMIN_AI_PLAN.md) |
 | Copilot, personalities and greetings | Prompt budget, explicit Savage voice guidance, quiet and disabled startup paths | Live responses and voice quality by language |

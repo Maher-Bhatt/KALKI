@@ -75,7 +75,7 @@ export function fallbackOrderFromRazorpayPayment(
   };
 }
 
-export type StoreOrderState = "pending" | "paid" | "refunded" | "failed" | "free";
+export type StoreOrderState = "pending" | "cancelled" | "paid" | "refunded" | "failed" | "free";
 
 export function orderState(order: { status: Exclude<StoreOrderState, "free">; amount: number; provider: "free" | "razorpay" }): StoreOrderState {
   if (order.status === "paid" && (order.provider === "free" || order.amount === 0)) return "free";
