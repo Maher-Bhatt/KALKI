@@ -4,6 +4,8 @@
 
 | Existing feature | Verified locally | Release check |
 | --- | --- | --- |
+| Screen guide tests | Simulate threads and delays only within the guide to preserve normal polling intervals in unrelated workers. | Exercise desktop actions on a test profile |
+| Windows update feed | Verify stable metadata against the checksum file. Mismatch tests and a check against the published 2.4.6 files passed. | Compare the live manifest and both download destinations after rollout |
 | Marketplace orders | Verified unpaid checkouts expire locally on reconciliation after 24 hours. Preserve history and recover late captures. | Confirm cancellation, late capture and totals with test orders |
 | Installer dependencies | Reject Pillow ImageMath and check the packaged PDF version. Preview countdown tests cover the exact closing time and missing OS confirmation. | Monitor the upstream Pillow patch and validate the final Windows build |
 | Appearance and Bolt | Glacier Glass default, optional Last Light, three classic modes, 440 × 600 sign-in, account-specific preferences | High-DPI display, touch laptop and reduced motion on device |

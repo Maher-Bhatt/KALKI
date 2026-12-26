@@ -10,6 +10,10 @@
 
 ## Current stabilization pass
 
+- [x] Confirm GitHub marks #24 fixed. Isolate the guide test timers from unrelated services. Keep monitoring Pillow #23.
+
+- [x] Prevent the stable updater from returning a stale manifest for a different release. Test changed metadata, missing installers and an inconsistent file URL.
+
 - [x] Prepare the website preview, add the direct checksum link and reconcile stale unpaid orders with Razorpay. Enforce the PDF version and Pillow module exclusions during packaging. Exercise lock preview and confirmation timers under a controlled clock.
 
 ### 2.5.0 setup and language improvements

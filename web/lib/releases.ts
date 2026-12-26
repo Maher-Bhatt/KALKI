@@ -44,21 +44,43 @@ export function parseLatestYmlFilename(yamlText: string): string | null {
     : null;
 }
 
+// Read these together without the framework's stale-while-revalidate cache.
+// During publication or rollback GitHub may temporarily serve two different tags.
+export async function publishedWindowsRelease() {
+  const signal = AbortSignal.timeout(5000);
+  const [manifest, hashes] = await Promise.all(["latest.yml", "SHA256SUMS.txt"].map(async file => {
+    const response = await fetch(releaseAssetUrl(file), {
+      headers: { "User-Agent": "getkalki-updater" },
+      signal, cache: "no-store",
+    });
+    if (!response.ok) throw new Error("Release metadata unavailable");
+    return response.text();
+  }));
+  const exe = parseLatestYmlFilename(manifest);
+  const listed = new Map<string, string>();
+  for (const line of hashes.split(/\r?\n/)) {
+    const match = /^([\da-f]{64}) [ *](\S+)$/i.exec(line.trim());
+    if (!match) continue;
+    if (listed.has(match[2])) throw new Error("Ambiguous release checksums");
+    listed.set(match[2], match[1].toLowerCase());
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(manifest));
+  if (!exe || Buffer.from(digest).toString("hex") !== listed.get("latest.yml") ||
+      !listed.has(exe) || !listed.has(exe + ".blockmap") ||
+      !listed.has(exe.replace(/\.exe$/, ".msi")) ||
+      manifest.match(/^\s*- url:[ \t]*(\S+)[ \t]*\r?$/m)?.[1] !== exe) {
+    throw new Error("Release metadata and published files disagree");
+  }
+  return { exe, manifest, hashes };
+}
+
 export async function resolveLatestInstaller(
   format: "exe" | "msi",
   fallbackVersion: string,
 ): Promise<{ filename: string; url: string }> {
   let exeFilename = `KALKI-${fallbackVersion}-win-x64.exe`;
   try {
-    const res = await fetch(releaseAssetUrl("latest.yml"), {
-      headers: { "User-Agent": "getkalki-website" },
-      signal: AbortSignal.timeout(4000),
-      next: { revalidate: 300 },
-    });
-    if (res.ok) {
-      const parsed = parseLatestYmlFilename(await res.text());
-      if (parsed) exeFilename = parsed;
-    }
+    exeFilename = (await publishedWindowsRelease()).exe;
   } catch {
     // Fall back to SITE.version filename if upstream release metadata is slow.
   }

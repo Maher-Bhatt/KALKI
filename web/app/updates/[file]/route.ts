@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAllowedReleaseAsset, isMetadataReleaseAsset, parseLatestYmlFilename, releaseAssetUrl } from "@/lib/releases";
+import { isAllowedReleaseAsset, isMetadataReleaseAsset, parseLatestYmlFilename, publishedWindowsRelease, releaseAssetUrl } from "@/lib/releases";
 
 /**
  * Electron generic auto-updater endpoint (`https://www.getkalki.xyz/updates`).
@@ -24,6 +24,15 @@ export async function GET(
   }
 
   try {
+    if (file === "latest.yml" || file === "SHA256SUMS.txt") {
+      const { manifest, hashes } = await publishedWindowsRelease();
+      return new NextResponse(file === "latest.yml" ? manifest : hashes, {
+        headers: {
+          "Content-Type": file === "latest.yml" ? "text/yaml; charset=utf-8" : "text/plain; charset=utf-8",
+          "Cache-Control": "public, max-age=0, s-maxage=60, must-revalidate",
+        },
+      });
+    }
     const res = await fetch(targetUrl, {
       headers: { "User-Agent": "getkalki-updater" },
       signal: AbortSignal.timeout(5000),
@@ -47,6 +56,6 @@ export async function GET(
       },
     });
   } catch {
-    return new NextResponse("Update metadata unreachable", { status: 502 });
+    return new NextResponse("Update metadata unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

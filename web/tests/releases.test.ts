@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
 import {
   isAllowedReleaseAsset,
   isMetadataReleaseAsset,
   parseLatestYmlFilename,
+  publishedWindowsRelease,
   RELEASES_LATEST_BASE,
   RELEASES_REPO,
   releaseAssetUrl,
@@ -58,14 +60,24 @@ test("parseLatestYmlFilename extracts safe installer path from electron-updater 
 
 test("direct downloads use the version from metadata and safely fall back on a mismatch", async (t) => {
   const { resolveLatestInstaller } = await import("../lib/releases.ts");
-  let version = "2.5.0";
-  t.mock.method(globalThis, "fetch", async (url: string) => {
-    assert.equal(url, releaseAssetUrl("latest.yml"));
-    return new Response(`version: ${version}\npath: KALKI-2.5.0-win-x64.exe\n`);
+  const name = "KALKI-2.5.0-win-x64";
+  let manifest = `version: 2.5.0\nfiles:\n  - url: ${name}.exe\npath: ${name}.exe\n`;
+  const digest = () => createHash("sha256").update(manifest).digest("hex");
+  const assets = ["exe", "exe.blockmap", "msi"].map(ext => `${"f".repeat(64)}  ${name}.${ext}`).join("\r\n");
+  let hashes = `${assets}\r\n${digest()}  latest.yml\r\n`;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(init.cache, "no-store");
+    return new Response(url === releaseAssetUrl("latest.yml") ? manifest : hashes);
   });
   const msi = await resolveLatestInstaller("msi", "2.4.6");
   assert.equal(msi.url, releaseAssetUrl("KALKI-2.5.0-win-x64.msi"));
-  version = "2.5.1";
+  manifest += "releaseDate: 'replaced'\n";
+  await assert.rejects(publishedWindowsRelease(), /disagree/);
   const exe = await resolveLatestInstaller("exe", "2.4.6");
   assert.equal(exe.url, releaseAssetUrl("KALKI-2.4.6-win-x64.exe"));
+  hashes = `${assets.replace(".msi", ".other")}\n${digest()}  latest.yml`;
+  await assert.rejects(publishedWindowsRelease(), /disagree/);
+  manifest = manifest.replace("url: KALKI-2.5.0", "url: KALKI-2.4.6");
+  hashes = `${assets}\n${digest()}  latest.yml`;
+  await assert.rejects(publishedWindowsRelease(), /disagree/);
 });

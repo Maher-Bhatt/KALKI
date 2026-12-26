@@ -159,6 +159,10 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- GitHub marked pypdf #24 fixed. The screen-guide tests now use module-scoped timing overrides so background workers keep their own delays.
+
+- The stable updater and download resolver now read fresh public metadata and compare the exact latest.yml checksum and the EXE, MSI and blockmap entries. If the files disagree the updater returns a temporary error and direct downloads use the known published version.
+
 - **Site and Windows package checks.** The website lists 2.5.0 as a preview. Downloads follow the latest published metadata. Admin and account reconciliation can now mark a checkout Cancelled after 24 hours once Razorpay confirms it is unpaid with no outstanding authorization. Late verified captures remain recoverable. Windows package checks exclude Pillow ImageMath and check the frozen pypdf version.
 
 - **2.5.0 appearance and membership.** Fresh profiles default to Glacier Glass. Last Light, Dark, Light and System remain available. Existing profiles retain their choices. Sign-in, Bolt and the Ultra celebration use the refreshed visuals. The optional first-50 popup grants a theme and pet together through the existing Marketplace. Public copy describes seven languages plus Hinglish and distinguishes offline coverage.
@@ -740,6 +744,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Publish the EXE, matching blockmap, MSI, latest.yml and SHA256SUMS.txt together in the public installer repository. Preserve manifest bytes. After publication compare the updater hash and download redirects with that release before changing the public website version.
 
 - Test billing with provider test orders and verify delayed captures before relying on live metrics. Keep the 2.5.0 desktop guide on the release branch until promotion. After publication, confirm public update metadata, file hashes and both download formats before changing the preview label.
 

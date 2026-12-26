@@ -8,6 +8,9 @@ sys.path.insert(0, TESTS_DIR)
 import _isolation  # noqa: E402,F401  isolated sandbox profile before importing app modules
 
 import json  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 import unittest  # noqa: E402
 from pathlib import Path  # noqa: E402
 from unittest import mock  # noqa: E402
@@ -22,6 +25,17 @@ import runtime_security  # noqa: E402
 import screen_guide  # noqa: E402
 import server  # noqa: E402
 import vision  # noqa: E402
+
+
+def _synchronous_guide():
+    # Do not replace time.sleep or Thread globally. Background workers still need
+    # their own real delays and clipboard polling cadence during these tests.
+    return mock.patch.multiple(
+        screen_guide,
+        threading=SimpleNamespace(Thread=mock.Mock(), Event=threading.Event,
+                                  Lock=threading.Lock, local=threading.local),
+        time=SimpleNamespace(sleep=lambda _: None, monotonic=time.monotonic),
+    )
 
 
 TOKEN = runtime_security.get_api_token()
@@ -221,10 +235,9 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
         # This test drives both auto clicks synchronously. A delayed worker from the
         # first guide would otherwise type into the second guide's mock.
         with mock.patch.object(screen_guide.events, "publish"), \
-                mock.patch.object(screen_guide.threading, "Thread"), \
+                _synchronous_guide(), \
                 mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ, \
-                mock.patch.object(mgr._guard, "execute_click", return_value=allow), \
-                mock.patch.object(screen_guide.time, "sleep"):
+                mock.patch.object(mgr._guard, "execute_click", return_value=allow):
             # Explicit text ("Games") from user goal auto-types cleanly in Auto-Run mode
             mgr.start(
                 "Make a new Discord server called Games",
@@ -325,11 +338,10 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
             return allow
 
         with mock.patch.object(screen_guide.events, "publish"), \
-                mock.patch.object(screen_guide.threading, "Thread"), \
+                _synchronous_guide(), \
                 mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ, \
                 mock.patch.object(mgr._guard, "execute_click", side_effect=fake_execute_click), \
-                mock.patch.object(mgr._guard.ops, "foreground_window", return_value=(101, "WhatsApp")), \
-                mock.patch.object(screen_guide.time, "sleep"):
+                mock.patch.object(mgr._guard.ops, "foreground_window", return_value=(101, "WhatsApp")):
             mgr.start(
                 "Write a message to Rahul asking about 9pm",
                 locate_fn=lambda *a, **k: steps.pop(0),

@@ -1,5 +1,9 @@
 # KALKI 2.5.0 candidate • Desktop and voice audit
 
+**Dependency and test follow-up.** GitHub marked pypdf alert #24 fixed on 26 December 2026. Pillow #23 remains open in the constraints file. Two screen-guide tests replaced process-wide timers while other background workers were active. One repeat test process terminated during clipboard polling. The mocks now apply only inside the screen-guide module.
+
+**Stable updater correction.** A cached public response offered an earlier 2.5.0 manifest while the public repository still served 2.4.6. The resolver now bypasses the shared upstream data cache, checks latest.yml against SHA256SUMS.txt and requires a matching EXE, blockmap and MSI. The edge may reuse the checked response for up to one minute. This detects inconsistent releases. It does not replace publisher signing.
+
 **Release decision** — Keep the candidate in testing. The automated checks and builds passed. Physical laptop performance, the complete installer and live desktop actions still need verification. These results apply to the combined working tree, including the existing Copilot work. The public release version is unchanged.
 
 ## Site and packaging checks
