@@ -19,6 +19,10 @@ The Windows x64 candidate uses desktop and engine sources at e4845e7. The subseq
 - The packaged engine started with a temporary profile, returned status, settings and the voice catalog, then stopped. The extracted interface passed setup and release-guide walkthroughs in isolated Electron with simulated accounts. This leaves the installed Windows flow unverified.
 - Before distribution, resolve signing (EXE reports NotSigned), review the [Pillow 13.0.0 advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9), and test a clean install and a real upgrade from 2.4.6. No patched Pillow release was available during this check. The candidate includes pypdf 7.2.0 for the [pypdf advisory](https://github.com/advisories/GHSA-vxwm-8m4v-3m2w). Regenerate update metadata and checksums and repeat verification for any rebuilt or signed installer.
 
+### Website rollout
+
+The site preview, order handling and packaging checks reached main in f2c2d7c. All seven home and download page pairs responded with application metadata and language alternates. The hosted desktop suite exposed a real-time wait in the lock preview test. A controlled timer now verifies the countdown boundary and unconfirmed state without locking the test machine.
+
 ### Pending Marketplace orders
 
 Deploy the matching website separately. Admin reconciliation checks up to eight expired orders per refresh, rotating across loaded records. Account reconciliation also checks pending orders. The visible payments table refreshes as orders age. There is no background scheduler. After 24 hours a checkout moves to Cancelled locally only when Razorpay confirms the matching unpaid order is still created or all attempts failed. Unverified or authorized payments stay pending. See [Razorpay order states](https://razorpay.com/docs/payments/orders/).

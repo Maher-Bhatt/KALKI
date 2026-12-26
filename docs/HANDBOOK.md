@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- The site preview and Marketplace expiry deployed from f2c2d7c. All 14 localized landing and download pages returned HTTP 200. The desktop lock tests use a simulated clock and include the missing OS confirmation case.
+
 - The Windows package check now enforces the locked pypdf version (at least 7.2.0) inside the server and rejects Pillow ImageMath in either engine. The 2.5.0 changelog is marked as a preview while the public download tracks the published release.
 
 - **Windows 2.5.0 candidate.** See [installer hashes and payload checks](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry). The EXE is unsigned. Clean install and real upgrade checks remain open.
@@ -745,6 +747,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- Verify the public updater against the published checksums after deployment. A cached response previously differed from the live installer version.
 
 - Use the manual Windows release workflow for private test builds. Clean and upgrade jobs check separate Windows runners. Only a version tag push can reach the draft step. Verify the [release evidence](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry) before handoff.
 

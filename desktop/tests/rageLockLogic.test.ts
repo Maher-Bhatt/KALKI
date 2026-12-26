@@ -144,14 +144,19 @@ test('disarmed companion never opens overlay or calls native lock even after man
   h.controller.dispose()
 })
 
-test('preview runs full glitch overlay & Escape flow without locking Windows', { timeout: 6000 }, async () => {
+test('preview runs full glitch overlay & Escape flow without locking Windows', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
   const h = makeHarness({ armed: false })
   const start = h.controller.startPreview()
   assert.equal(start.started, true)
   assert.equal(h.overlayOpen, true)
   assert.ok(h.escFn)
 
-  await new Promise((r) => setTimeout(r, 3400))
+  t.mock.timers.tick(2999)
+  assert.equal(h.overlayOpen, true)
+  assert.equal(h.controller.state().remainingSec, 1)
+  t.mock.timers.tick(1)
+  assert.equal(h.escFn, null)
   assert.equal(h.nativeCalls, 0)
   assert.equal(h.overlayOpen, false)
   assert.equal(h.controller.state().phase, 'idle')
@@ -194,7 +199,8 @@ test('voice and drag guards block trigger and cancel active countdown', () => {
   hAbort.controller.dispose()
 })
 
-test('armed lock verifies OS lock-screen, enforces unlock cooldown, and handles unconfirmed timeout', { timeout: 9000 }, async () => {
+test('armed lock verifies OS lock-screen, enforces unlock cooldown, and handles unconfirmed timeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
   const h = makeHarness({ armed: true, threshold: 5, lockResult: { ok: true, initiated: true, winError: 0 } })
   for (let i = 0; i < 5; i++) {
     h.clock += 120
@@ -203,7 +209,8 @@ test('armed lock verifies OS lock-screen, enforces unlock cooldown, and handles 
   assert.equal(h.controller.state().phase, 'countdown')
 
   // Wait for 3s countdown -> native lock request sent -> stays in 'locking' until OS confirms.
-  await new Promise((r) => setTimeout(r, 3300))
+  t.mock.timers.tick(3000)
+  await Promise.resolve()
   assert.equal(h.nativeCalls, 1)
   assert.equal(h.controller.state().phase, 'locking')
 
@@ -233,10 +240,21 @@ test('armed lock verifies OS lock-screen, enforces unlock cooldown, and handles 
     lockResult: { ok: false, initiated: false, winError: 5, error: 'Access denied' },
   })
   for (let i = 0; i < 5; i++) hFail.controller.tap()
-  await new Promise((r) => setTimeout(r, 3300))
+  t.mock.timers.tick(3000)
+  await Promise.resolve()
   assert.equal(hFail.controller.state().phase, 'error')
   assert.equal(hFail.controller.state().lastErrorCode, 5)
   assert.equal(hFail.overlayOpen, false)
-  assert.ok(RAGE_LOCK_VERIFY_MS === 4000)
   hFail.controller.dispose()
+
+  const pending = makeHarness({ armed: true, threshold: 5 })
+  for (let i = 0; i < 5; i++) pending.controller.tap()
+  t.mock.timers.tick(3000)
+  await Promise.resolve()
+  t.mock.timers.tick(RAGE_LOCK_VERIFY_MS - 1)
+  assert.equal(pending.controller.state().phase, 'locking')
+  t.mock.timers.tick(1)
+  assert.equal(pending.controller.state().phase, 'unconfirmed')
+  assert.equal(pending.overlayOpen, false)
+  pending.controller.dispose()
 })

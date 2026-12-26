@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | Windows release checks | Verify the frozen PDF version and reject ImageMath in either packaged program. Separate Windows jobs install the EXE fresh and over checksum-pinned 2.4.6. | Check both job results against the exact installer hash. Confirm real account and hardware behavior separately. |
 | Marketplace orders | Verified unpaid checkouts expire locally after 24 hours on reconciliation. Cancelled filter and counts, authorization protection and concurrent payment checks passed locally. | Deploy the website after staging checks for pending, cancelled and delayed capture cases |
+| Lock preview | Simulated timers cover the last countdown millisecond, completion, denied native calls and missing OS confirmation. | Keep real OS lock disabled during automated checks |
 | What’s new | Per-account version history, ten one-at-a-time previews, Help replay, shortcut capture, conflicts and unavailable hooks. Simulated same-version restart and next release. | Check standalone, automatic and Store upgrades, tray startup and physical shortcut registration |
 | Appearance and Bolt | Glacier Glass default, optional Last Light, three classic modes, 440 × 600 sign-in, account-specific preferences | High-DPI display, touch laptop and reduced motion on device |
 | First 50 welcome gift | 50 reservations across 55 synthetic users. Repeated requests, deferred claim and interrupted delivery tested. | Staging sign-in, grant both items once, verify on another PC after trial and set campaign start |

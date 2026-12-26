@@ -10,6 +10,8 @@
 
 ## Current stabilization pass
 
+- [x] Deploy the 2.5.0 website preview and Marketplace expiry to main. Replace real-time lock waits with deterministic timer checks including the unconfirmed case.
+
 - [x] Add isolated clean and 2.4.6 upgrade checks to Windows packaging. Block drafts until CI and both installed launches pass. Check pypdf inside the packaged server and exclude the affected Pillow ImageMath modules.
 
 - [x] Build Windows 2.5.0 x64 installers, verify the extracted payload, test packaged startup and record [hashes and outstanding checks](STABILIZATION_AUDIT.md#windows-package-and-marketplace-expiry).
