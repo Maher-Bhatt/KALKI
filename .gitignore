@@ -88,6 +88,9 @@ Thumbs.db
 .idea/
 .spyderproject
 .claude/
+CLAUDE.md
+AGENTS.md
+**/AGENTS.md
 
 # Node and local tooling
 node_modules/
