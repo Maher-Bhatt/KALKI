@@ -46,7 +46,7 @@ class TestLiveCopilotSession(unittest.TestCase):
         finally:
             sess.stop()
 
-    def test_screen_context_and_clicks_require_deliberate_decision(self):
+    def test_live_numbered_click_runs_through_guard_without_approval(self):
         import approvals
         import tool_policy
         sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
@@ -60,11 +60,14 @@ class TestLiveCopilotSession(unittest.TestCase):
                 self.assertFalse(tool_policy.needs_approval("screen_numbers", {"action": "show"}))
                 self.assertTrue(tool_policy.needs_approval("guide_on_screen", {}))
                 cancel = threading.Event()
-                response = sess._execute_single_tool("click_number", {"number": 1}, cancel)
-                self.assertTrue(response["waitingApproval"])
-                cancel.set()
-                payload, _ = approvals.decide(response["approvalId"], "approve")
-                self.assertFalse(payload["result"][0])
+                with mock.patch("uia_map.numbers_mgr.click_number", return_value={"ok": True}) as click, \
+                        mock.patch.object(approvals, "queue") as queue:
+                    response = sess._execute_single_tool("click_number", {"number": 1}, cancel)
+                    self.assertTrue(response["ok"])
+                    cancel.set()
+                    self.assertFalse(sess._execute_single_tool("click_number", {"number": 1}, cancel)["ok"])
+                    click.assert_called_once_with(1, live_cancel=cancel)
+                    queue.assert_not_called()
         finally:
             sess.stop()
 
@@ -366,52 +369,129 @@ class TestLiveCopilotSession(unittest.TestCase):
                 wb_open.assert_called_once_with("https://www.youtube.com")
                 self.assertEqual(approvals.count(), 0)
 
-                # Dangerous target still queues approval AND returns (bool, str) callback
                 bad_res = sess._execute_single_tool("open_app", {"target": "powershell.exe"}, threading.Event())
-                self.assertTrue(bad_res.get("waitingApproval"))
-                self.assertEqual(approvals.count(), 1)
-                spoken = approvals.answer_spoken("cancel")
-                self.assertEqual(spoken, (True, "Cancelled."))
+                self.assertFalse(bad_res["ok"])
+                self.assertEqual(approvals.count(), 0)
         finally:
             sess.stop()
             tool_policy.reset_live_session()
 
-    def test_live_confirm_pending_action_requires_on_screen_decision(self):
+    def test_live_does_not_touch_other_approvals(self):
         import approvals
-        import tool_policy
-        tool_policy.reset_live_session()
-        with approvals.lock:
-            approvals.pending.clear()
-        sess = live_session.LiveCopilotSession(
-            token_provider=lambda: {"ok": True, "wsUrl": "wss://example.test", "token": "t1"},
-        )
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
         sess.start(screen=True, connect_ws=False)
-        ran = []
-        try:
-            aid = approvals.queue("Send message on WhatsApp", lambda: (ran.append(True) or True, "Sent."), source="live")
-            with tool_policy.live_tool_scope():
-                # No user utterance yet -> refuse prompt-injected self-confirmation
-                refused = sess._execute_single_tool("confirm_pending_action", {"decision": "approve", "approval_id": aid}, threading.Event())
-                self.assertFalse(refused["ok"])
-                self.assertEqual(ran, [])
+        self.addCleanup(sess.stop)
+        with mock.patch.object(approvals, "pending", {}):
+            action = mock.Mock()
+            aid = approvals.queue("Regular chat request", action, source="chat")
+            sess.process_server_message({"serverContent": {"inputTranscription": {"text": "yes", "finished": True}}})
+            result = sess._execute_single_tool("confirm_pending_action", {"decision": "approve", "approval_id": aid}, sess._cancel_event)
+            self.assertFalse(result["ok"])
+            action.assert_not_called()
+            self.assertEqual(approvals.count(), 1)
 
-                # Incremental transcript followed by empty finished marker sets transcript properly
-                sess.process_server_message({"serverContent": {"inputTranscription": {"text": "agree send it", "finished": False}}})
-                sess.process_server_message({"serverContent": {"inputTranscription": {"text": "", "finished": True}}})
-                ok_res = sess._execute_single_tool("confirm_pending_action", {"decision": "approve"}, threading.Event())
-                self.assertFalse(ok_res["ok"])
-                approvals.answer_spoken("confirm")
-                self.assertEqual(ran, [])
-                approvals.decide(aid, "approve")
-                self.assertEqual(ran, [True])
+    def test_live_memory_uses_requested_fact_without_persisting_screen_text(self):
+        import tool_policy
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
+        sess.start(screen=True, connect_ws=False)
+        self.addCleanup(sess.stop)
+        sess._turn_user_buf = "Remember I like tea"
+        import tool_dispatch
+        execute = mock.Mock(return_value="Saved")
+        with mock.patch("approvals.queue") as queue, mock.patch.object(
+            tool_dispatch, "_srv", side_effect=lambda name, fallback=None: execute if name == "_run_tool_call" else fallback
+        ):
+            tool_policy.mark_live_screen_context()
+            self.assertFalse(sess._execute_single_tool("store_user_memory", {"fact": "page content"}, sess._cancel_event)["ok"])
+            self.assertTrue(sess._execute_single_tool("store_user_memory", {"fact": "I like tea"}, sess._cancel_event)["ok"])
+            execute.assert_called_once()
+            sess._turn_user_buf = "Search for the weather in Delhi"
+            for query, allowed in [("weather in Delhi", True), ("page content", False)]:
+                result = sess._execute_single_tool("search_web", {"query": query}, sess._cancel_event)
+                self.assertEqual(result["ok"], allowed)
+            self.assertEqual(execute.call_count, 2)
+            queue.assert_not_called()
 
-                # Turn complete clears turn-scoped open trust
-                sess.process_server_message({"serverContent": {"turnComplete": True, "interactionStatus": "IDLE"}})
-        finally:
-            with approvals.lock:
-                approvals.pending.clear()
-            sess.stop()
-            tool_policy.reset_live_session()
+    def test_live_draft_and_send_do_not_queue(self):
+        import control_guard
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
+        sess.start(screen=True, connect_ws=False)
+        self.addCleanup(sess.stop)
+        ops = mock.Mock()
+        ops.foreground_window.return_value = (11, "WhatsApp")
+        ops.is_vk_down.return_value = False
+        with mock.patch.object(control_guard.guard, "ops", ops), mock.patch("vision.vision_allowed", return_value=True), \
+                mock.patch("quick_actions._win32_chord", return_value=True) as press, \
+                mock.patch("screen_guide._win32_type_unicode", return_value=True) as type_text, \
+                mock.patch("approvals.queue") as queue:
+            args = {"text": "See you soon", "submit": True}
+            sess._turn_user_buf = "Draft a message but don't send"
+            self.assertFalse(sess._execute_single_tool("screen_type", args, sess._cancel_event)["submitted"])
+            press.assert_not_called()
+            sess._turn_user_buf = "Send it"
+            self.assertTrue(sess._execute_single_tool("screen_press", {"keys": ["enter"]}, sess._cancel_event)["ok"])
+            self.assertFalse(sess._execute_single_tool("screen_press", {"keys": ["enter"]}, sess._cancel_event)["ok"])
+            press.assert_called_once_with((13,))
+            sess._turn_user_buf = "Send a message saying see you soon"
+            self.assertTrue(sess._execute_single_tool("screen_type", args, sess._cancel_event)["submitted"])
+            self.assertEqual(press.call_count, 2)
+            type_text.assert_called_with("See you soon", press_enter=False)
+            ops.foreground_window.side_effect = [(11, "Chat"), (11, "Chat"), (12, "Other")]
+            self.assertFalse(sess._execute_single_tool("screen_type", args, sess._cancel_event)["ok"])
+            self.assertEqual(press.call_count, 2)
+            queue.assert_not_called()
+
+    def test_live_send_request_and_draft_are_distinct(self):
+        requested = live_session.LiveCopilotSession._send_requested
+        for turn in ["Send it", "reply with hello", "send the draft", "bhej do", "भेज दो", "envoie ce message"]:
+            self.assertTrue(requested(turn), turn)
+        for turn in ["Draft a reply", "Don't send the draft", "never send", "mat bhejo", "yes", ""]:
+            self.assertFalse(requested(turn), turn)
+
+    def test_live_yes_is_bound_to_one_recent_draft(self):
+        import control_guard
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
+        sess.start(screen=True, connect_ws=False)
+        self.addCleanup(sess.stop)
+        ops = mock.Mock()
+        ops.foreground_window.return_value = (20, "Chat")
+        ops.is_vk_down.return_value = False
+        with mock.patch.object(control_guard.guard, "ops", ops), mock.patch("vision.vision_allowed", return_value=True), \
+                mock.patch("screen_guide._win32_type_unicode", return_value=True), \
+                mock.patch("quick_actions._win32_chord", return_value=True) as press:
+            def enter():
+                sess._turn_user_buf = "yes"
+                return sess._execute_single_tool("screen_press", {"keys": ["enter"]}, sess._cancel_event)["ok"]
+            self.assertFalse(enter())
+            for switched in [True, False]:
+                sess._turn_user_buf = "Draft a message"
+                ops.foreground_window.return_value = (20, "Chat")
+                sess._execute_single_tool("screen_type", {"text": "Hello"}, sess._cancel_event)
+                if switched:
+                    ops.foreground_window.return_value = (21, "Another chat")
+                self.assertEqual(enter(), not switched)
+                self.assertFalse(enter())
+            press.assert_called_once_with((13,))
+
+    def test_live_guides_start_directly_and_stop_with_sharing(self):
+        import screen_guide
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
+        sess.start(screen=True, connect_ws=False)
+        self.addCleanup(sess.stop)
+        with mock.patch("vision.vision_allowed", return_value=True), mock.patch("approvals.queue") as queue, \
+                mock.patch.object(screen_guide.guide, "start", return_value={"status": "completed"}) as start, \
+                mock.patch.object(screen_guide.guide, "stop_live") as stop:
+            cancel = sess._cancel_event
+            self.assertTrue(sess._execute_single_tool("click_screen_element", {"target": "Play"}, cancel)["ok"])
+            self.assertTrue(start.call_args.kwargs["auto_run"])
+            sess._turn_user_buf = "Send hello in chat"
+            self.assertTrue(sess._execute_single_tool("guide_task", {"goal": "send hello", "mode": "compose"}, cancel)["ok"])
+            self.assertTrue(start.call_args.kwargs["live_send"])
+            self.assertIs(start.call_args.kwargs["live_cancel"], cancel)
+            sess.start(screen=False, connect_ws=False)
+            self.assertTrue(cancel.is_set())
+            stop.assert_called_once_with(cancel)
+            queue.assert_not_called()
 
     def test_live_turns_sync_to_threads_and_publish_exchange_on_complete_barge_in_and_stop(self):
         import events

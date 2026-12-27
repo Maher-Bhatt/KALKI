@@ -81,7 +81,7 @@ class ScreenGuideManager:
     """Thread-safe controller for interactive visual screen guidance."""
 
     def __init__(self, guard: Optional[control_guard.ControlGuard] = None) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._guard: control_guard.ControlGuard = guard or control_guard.guard
         self._active = False
         self._session_id = ""
@@ -98,6 +98,9 @@ class ScreenGuideManager:
         self._locate_fn: Optional[Callable[..., Dict[str, Any]]] = None
         self._auto_run = False
         self._draft_mode = False
+        self._live_cancel: Optional[threading.Event] = None
+        self._live_send = False
+        self._draft_window = None
         self._max_auto_steps = 12
         self._action_kind = "click"
         self._action_text = ""
@@ -369,11 +372,15 @@ class ScreenGuideManager:
         blocking: bool = False,
         auto_run: bool = False,
         draft_mode: bool = False,
+        live_cancel: Optional[threading.Event] = None,
+        live_send: bool = False,
     ) -> Dict[str, Any]:
         clean_goal = str(goal or "").strip()
         if not clean_goal:
             return {"ok": False, "error": "goal required"}
 
+        if live_cancel is not None and live_cancel.is_set():
+            return {"ok": False, "status": "stopped", "error": "Live session stopped."}
         self._focus_target_app_for_goal(clean_goal)
         if isinstance(display_bounds, dict):
             resolved_bounds: Optional[Dict[str, Any]] = dict(display_bounds)
@@ -383,6 +390,8 @@ class ScreenGuideManager:
         sid = uuid.uuid4().hex[:12]
         with self._lock:
             # Cancel any pending click from a prior goal before starting the new session.
+            if live_cancel is not None and live_cancel.is_set():
+                return {"ok": False, "status": "stopped", "error": "Live session stopped."}
             self._cancel_event.set()
             self._cancel_event = threading.Event()
             self._last_programmatic_click = ("", 0, 0.0)
@@ -404,6 +413,9 @@ class ScreenGuideManager:
             self._locate_fn = locate_fn
             self._auto_run = bool(auto_run)
             self._draft_mode = bool(draft_mode)
+            self._live_cancel = live_cancel
+            self._live_send = live_cancel is not None and live_send
+            self._draft_window = None
 
         snap = self._publish()
         if blocking:
@@ -503,17 +515,25 @@ class ScreenGuideManager:
                 events.publish("approvals", {"pending": cnt, "count": cnt})
                 events.notify_status()
 
-    def wait_until_settled(self, timeout_sec: float = 8.0) -> Dict[str, Any]:
-        """Wait boundedly until multi-step Auto-Run finishes, pauses for approval, or errors."""
+    def wait_until_settled(self, timeout_sec: float = 8.0, *, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Follow the guide across per-step cancellation events, never into the next task."""
         deadline = time.monotonic() + max(0.2, min(20.0, float(timeout_sec)))
-        while time.monotonic() < deadline:
+        with self._lock:
+            sid = session_id or self._session_id
+        while True:
             with self._lock:
-                if (not self._active) or self._status in ("paused", "completed", "error", "uncertain"):
+                if sid != self._session_id:
+                    return {"status": "stopped", "error": "Guide was replaced."}
+                if not self._active or not self._auto_run or self._status in ("paused", "completed", "error", "uncertain", "stopped"):
+                    return self.state()
+                if time.monotonic() >= deadline:
+                    if self._live_cancel is not None:
+                        self.stop("timeout")
+                        return {"status": "stopped", "error": "Guide timed out."}
                     return self.state()
                 cancel_ev = self._cancel_event
-            if cancel_ev.wait(timeout=0.08):
-                break
-        return self.state()
+            # Advancing a step signals its old event as well. Recheck the session.
+            cancel_ev.wait(timeout=0.08)
 
     def _pause_current_step(self, expected_sid: str, expected_step: int, outcome: control_guard.GuardOutcome) -> Dict[str, Any]:
         with self._lock:
@@ -526,7 +546,14 @@ class ScreenGuideManager:
             target_desc = self._target_label or "highlighted target"
             goal_desc = self._goal
             aid: Optional[str] = None
-            if outcome.needs_approval:
+            if self._live_cancel is not None:
+                self._active = False
+                self._status = "stopped"
+                self._box = None
+                if outcome.needs_approval and outcome.code == "risky_action":
+                    self._pause_reason = "Stopped before a protected control."
+                self._instruction = self._pause_reason
+            elif outcome.needs_approval:
                 aid = approvals.queue(
                     f"Screen Guide click '{target_desc}' ({goal_desc})",
                     lambda s=expected_sid, st=expected_step: self._resume_as_approval(s, st),
@@ -573,13 +600,33 @@ class ScreenGuideManager:
             located_hwnd = self._located_hwnd
             located_patch = self._located_patch
             uia_target = dict(self._uia_target) if isinstance(self._uia_target, dict) else None
-            draft_mode = self._draft_mode
+            live_cancel = self._live_cancel
+            live = live_cancel is not None
+            live_send = self._live_send
+            draft_window = self._draft_window
+            draft_mode = self._draft_mode or live
+            if live:
+                # A chat send is a separate, visible step after the text has been entered.
+                press_enter = False
             cancel_ev = self._cancel_event
             self._last_programmatic_click = (sid, step_num, time.monotonic())
 
         events.publish("guide_clicking", {"sessionId": sid, "stepIndex": step_num, "active": True})
         before_fg = self._guard.ops.foreground_window()
         try:
+            if cancel_ev.is_set() or (live and live_cancel.is_set()):
+                return {"ok": False, "status": "stopped", "error": "Guide stopped."}
+            # Only the requested message, in the same window as the draft. Never
+            # generalize this permission to other buttons or subsequent steps.
+            send_step = bool(live and live_send and draft_window and before_fg == draft_window
+                             and action_kind == "click" and label.strip().casefold() in
+                             {"send", "send message", "send reply", "भेजें"})
+            if live and action_kind == "type" and control_guard.is_sensitive_type_target(
+                before_fg[1] if before_fg else "", label, bool(uia_target and uia_target.get("isPassword"))
+            ):
+                return self._pause_current_step(sid, step_num, control_guard.GuardOutcome(
+                    ok=False, paused=True, reason="Stopped at a sensitive field.", code="sensitive"))
+
             if box and len(box) == 4:
                 outcome = self._guard.execute_click(
                     box=box,
@@ -589,6 +636,7 @@ class ScreenGuideManager:
                     instruction=instruction,
                     auto_run=is_auto,
                     approved_by_user=bool(approved_by_user or not is_auto),
+                    requested_send=send_step,
                     confirmed=confirmed,
                     located_hwnd=located_hwnd,
                     located_patch=located_patch,
@@ -631,8 +679,17 @@ class ScreenGuideManager:
                     outcome = type_outcome
                 else:
                     time.sleep(0.14)
-                    if not _win32_type_unicode(action_text, press_enter=press_enter):
+                    if cancel_ev.is_set() or (live and (
+                        live_cancel.is_set() or not fg or self._guard.ops.foreground_window() != fg
+                        or control_guard.active_human_input(self._guard.ops.is_vk_down)
+                    )):
+                        outcome = control_guard.GuardOutcome(ok=False, paused=True, reason="Typing interrupted.", code="takeover")
+                    elif not _win32_type_unicode(action_text, press_enter=press_enter):
                         outcome = control_guard.GuardOutcome(ok=False, paused=True, reason="Paused · Typing failed on desktop.", code="type_failed")
+                    elif live:
+                        with self._lock:
+                            if self._session_id == sid:
+                                self._draft_window = fg
 
             elif outcome.ok and action_kind == "key":
                 combo = "+".join(action_keys)
@@ -663,6 +720,17 @@ class ScreenGuideManager:
 
         if not outcome.ok:
             return self._pause_current_step(sid, step_num, outcome)
+
+        if send_step:
+            with self._lock:
+                if self._session_id == sid:
+                    self._live_send = False
+                    self._draft_window = None
+                    self._active = self._auto_run = False
+                    self._status = "completed"
+                    self._instruction = "Clicked Send."
+                    self._box = None
+            return {"ok": True, **self._publish()}
 
         # Observe post-action transition (window switch or visual change) for self-correcting loops
         after_fg = self._guard.ops.foreground_window()
@@ -729,6 +797,12 @@ class ScreenGuideManager:
             blocking_advance=blocking_advance,
         )
 
+    def stop_live(self, owner: threading.Event) -> None:
+        """Cancel only the guide started by this Live generation."""
+        with self._lock:
+            if self._live_cancel is owner and self._active:
+                self.stop("live ended")
+
     def stop(self, reason: str = "user") -> Dict[str, Any]:
         with self._lock:
             self._cancel_event.set()
@@ -736,6 +810,9 @@ class ScreenGuideManager:
             aid = self._approval_id
             self._active = False
             self._auto_run = False
+            self._live_cancel = None
+            self._live_send = False
+            self._draft_window = None
             self._status = "completed" if reason == "done" else "stopped"
             self._pause_reason = ""
             self._approval_id = None

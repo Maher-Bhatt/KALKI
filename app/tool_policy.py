@@ -126,7 +126,7 @@ _SAFE_COMMON_APPS = frozenset({
     "figma", "vscode", "vs code", "visual studio code", "telegram", "whatsapp",
 })
 _LIVE_BENIGN_REVERSIBLE = frozenset({
-    "play_music", "manage_focus", "companion_perform",
+    "play_music", "manage_focus", "companion_perform", "add_reminder",
 })
 _LIVE_BENIGN_SYSTEM_ACTIONS = frozenset({
     "volume_set", "brightness_set", "media_control", "battery_status",
@@ -168,14 +168,21 @@ def clear_live_turn_trust() -> None:
 
 
 @contextlib.contextmanager
-def live_tool_scope():
+def live_tool_scope(user_request: str = ""):
     """Bind worker-thread Live tool calls to the active Live session's shared taint state."""
     prev = getattr(_request, "in_live_session", False)
+    prev_request = getattr(_request, "live_user_request", "")
+    _request.live_user_request = user_request.casefold()
     _request.in_live_session = True
     try:
         yield
     finally:
         _request.in_live_session = prev
+        _request.live_user_request = prev_request
+
+
+def in_live_session() -> bool:
+    return bool(getattr(_request, "in_live_session", False))
 
 
 def risk_for(tool: str, args: Dict[str, Any]) -> str:
@@ -375,6 +382,13 @@ def needs_approval(tool: str, args: Dict[str, Any]) -> bool:
         # Safe non-executable OS opens of Known Folder media/docs are reversible and never outbound.
         return bool(refusal(tool, args))
     risk = risk_for(tool, args)
+    if in_live_session() and tool in ("search_web", "store_user_memory"):
+        # Only the current request can supply a search or memory value after
+        # reading untrusted content. Never copy a value from a page or a tool.
+        field = "query" if tool == "search_web" else "fact"
+        value = args.get(field)
+        if isinstance(value, str) and value.strip() and value.strip().casefold() in _request.live_user_request:
+            return False
     if is_tainted() and tool in OUTBOUND_READ_TOOLS:
         if tool != "read_url":
             return True
@@ -386,6 +400,8 @@ def needs_approval(tool: str, args: Dict[str, Any]) -> bool:
             trusted = getattr(_request, "trusted_urls", set())
         return not isinstance(url, str) or _url_target(url) not in trusted
     if getattr(_request, "in_live_session", False):
+        if tool == "manage_tasks" and risk in (READ, REVERSIBLE):
+            return False
         if tool in _LIVE_BENIGN_REVERSIBLE:
             return False
         if tool == "system_control":

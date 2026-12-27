@@ -33,7 +33,7 @@ def _synchronous_guide():
     return mock.patch.multiple(
         screen_guide,
         threading=SimpleNamespace(Thread=mock.Mock(), Event=threading.Event,
-                                  Lock=threading.Lock, local=threading.local),
+                                  Lock=threading.Lock, RLock=threading.RLock, local=threading.local),
         time=SimpleNamespace(sleep=lambda _: None, monotonic=time.monotonic),
     )
 
@@ -375,6 +375,64 @@ class TestPhase2VisionAndScreenGuide(unittest.TestCase):
             self.assertEqual(sent_clicks, [])
             screen_guide.approvals.decide(paused_res["approvalId"], "approve")
             self.assertEqual(sent_clicks, ["Send"])
+
+    def test_live_guide_sends_only_the_requested_draft_in_the_same_window(self):
+        for requested, switched, expected in [(True, False, True), (False, False, False), (True, True, False)]:
+            mgr = screen_guide.ScreenGuideManager()
+            owner = threading.Event()
+            steps = [
+                {"status": "found", "action": "type", "text": "Hello", "press_enter": True,
+                 "instruction": "Type message", "target_label": "Chat input"},
+                {"status": "found", "action": "click", "instruction": "Click Send",
+                 "target_label": "Send", "box": [800, 720, 860, 780]},
+            ]
+            with _synchronous_guide(), mock.patch.object(screen_guide, "_win32_type_unicode", return_value=True) as typ, \
+                    mock.patch.object(mgr, "_focus_target_app_for_goal"), \
+                    mock.patch.object(mgr._guard.ops, "is_vk_down", return_value=False), \
+                    mock.patch.object(mgr._guard.ops, "foreground_window", return_value=(11, "Chat")) as fg, \
+                    mock.patch.object(mgr._guard, "execute_click") as click, \
+                    mock.patch.object(mgr._guard, "snapshot_context", return_value={}), \
+                    mock.patch.object(screen_guide.approvals, "queue") as queue:
+                mgr.start("Write hello", locate_fn=lambda *a, **k: steps.pop(0), blocking=True, auto_run=True,
+                          draft_mode=True, live_cancel=owner, live_send=requested)
+                mgr._auto_click_tls.from_auto = True
+                mgr.click_current_step(blocking_advance=True)
+                typ.assert_called_once_with("Hello", press_enter=False)
+                if switched:
+                    fg.return_value = (12, "Different chat")
+                click.return_value = screen_guide.control_guard.GuardOutcome(
+                    ok=expected, needs_approval=not expected, code="allowed" if expected else "risky_action")
+                result = mgr.click_current_step(blocking_advance=True)
+                self.assertEqual(click.call_args.kwargs["requested_send"], expected)
+                self.assertEqual(result["status"], "completed" if expected else "stopped")
+                queue.assert_not_called()
+
+    def test_live_wait_does_not_finish_after_first_step(self):
+        mgr = screen_guide.ScreenGuideManager()
+        with _synchronous_guide(), mock.patch.object(mgr, "_focus_target_app_for_goal"):
+            snap = mgr.start("Next song", live_cancel=threading.Event(), auto_run=True)
+            old = mgr._cancel_event
+
+            def advance(**_):
+                mgr.advance(reason="next")
+                mgr._cancel_event = mock.Mock()
+                mgr._cancel_event.wait.side_effect = lambda **_: mgr.stop("done")
+                return True
+
+            with mock.patch.object(old, "wait", side_effect=advance):
+                result = mgr.wait_until_settled(session_id=snap["sessionId"])
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(mgr.wait_until_settled(session_id="replaced")["status"], "stopped")
+
+    def test_stop_live_only_cancels_its_own_guide(self):
+        mgr = screen_guide.ScreenGuideManager()
+        owner = threading.Event()
+        with _synchronous_guide(), mock.patch.object(mgr, "_focus_target_app_for_goal"):
+            mgr.start("Play music", live_cancel=owner, auto_run=True)
+            mgr.stop_live(threading.Event())
+            self.assertTrue(mgr.state()["active"])
+            mgr.stop_live(owner)
+            self.assertFalse(mgr.state()["active"])
 
     def test_sensitive_type_target_blocks_passwords_and_terminals(self):
         self.assertTrue(screen_guide.control_guard.is_sensitive_type_target("Windows PowerShell", "Input"))

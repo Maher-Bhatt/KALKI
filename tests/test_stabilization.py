@@ -57,7 +57,7 @@ def test_live_personality_survives_budget(mode):
     prompt = live_session.build_live_system_prompt(cfg)
     assert len(prompt) <= 3900
     assert f"Personality: {mode.title()}" in prompt
-    assert "Humour: high" in prompt and "Hinglish" in prompt and "confirm_pending_action" in prompt
+    assert "Humour: high" in prompt and "Hinglish" in prompt and "hands-free" in prompt and "confirm_pending_action" not in prompt
     assert ("uncensored profanity" in prompt) == (mode == "savage")
     greeting = persona.startup_greeting(cfg, ai_fn=lambda _: "# As an AI, how can I assist you?")
     assert "assist you" not in greeting["text"]
@@ -158,7 +158,7 @@ def test_live_fullscreen_respects_keyboard_focus(focused):
         ops.is_vk_down.return_value = False
         with mock.patch.object(control_guard.guard, "ops", ops), mock.patch.object(
             quick_actions, "_win32_chord", return_value=True
-        ) as press, mock.patch.object(sess, "_queue_live_approval") as queue:
+        ) as press, mock.patch.object(approvals, "queue") as queue:
             answer = sess._execute_single_tool("screen_press", {"keys": ["f"]}, threading.Event())
             assert answer["ok"] is (focused is False)
             assert press.call_count == int(focused is False)

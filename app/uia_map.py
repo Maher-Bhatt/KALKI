@@ -739,7 +739,8 @@ class ShowNumbersManager:
             self._clear_locked()
         return self._publish()
 
-    def click_number(self, number: int, now: Optional[float] = None) -> Dict[str, Any]:
+    def click_number(self, number: int, now: Optional[float] = None, *,
+                     live_cancel: Optional[threading.Event] = None) -> Dict[str, Any]:
         t = time.time() if now is None else now
         with self._lock:
             if not self._session.active or t >= self._session.expires_at:
@@ -761,8 +762,9 @@ class ShowNumbersManager:
             display_bounds=bounds,
             goal=f"Click {badge.get('label') or number}",
             target_label=str(badge.get("label") or f"Item {number}"),
-            auto_run=False,
-            approved_by_user=True,
+            auto_run=live_cancel is not None,
+            approved_by_user=live_cancel is None,
+            cancel_event=live_cancel,
             located_hwnd=target.get("hwnd") or ctx.get("hwnd"),
             located_patch=ctx.get("patch"),
             uia_verify_fn=lambda: self.matches_target(target),

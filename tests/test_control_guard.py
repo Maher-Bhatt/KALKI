@@ -85,6 +85,15 @@ class TestControlGuardAndScreenGuide(unittest.TestCase):
         safe_nav, _ = control_guard.requires_pause("press", text="ctrl+tab", auto_run=True)
         self.assertFalse(safe_nav)
 
+    def test_live_send_retains_target_checks_and_cannot_authorize_other_controls(self):
+        opts = dict(box=[100, 100, 150, 160], display_bounds={"width": 1920, "height": 1080},
+                    auto_run=True, requested_send=True, located_hwnd=101, settle_sec=0.0)
+        with mock.patch.object(screen_guide.events, "publish"):
+            self.assertFalse(self.guard.execute_click(target_label="Send", **opts).ok)
+            self.assertFalse(self.guard.execute_click(target_label="Pay", located_patch=self.ops.patch, **opts).ok)
+            self.assertTrue(self.guard.execute_click(target_label="Send", located_patch=self.ops.patch, **opts).ok)
+        self.assertEqual(len(self.ops.clicks), 1)
+
     def test_auto_run_completes_safe_steps_within_cap_and_never_double_advances(self):
         steps = [
             {"ok": True, "status": "found", "instruction": "Click View", "target_label": "View", "box": [100, 100, 140, 160]},

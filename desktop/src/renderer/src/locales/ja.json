@@ -1098,7 +1098,7 @@
   "Payment history": "支払履歴",
   "Payment retrying": "支払い再試行",
   "Pending": "ペンディング",
-  "Pending live approvals": "保留中のライブ承認",
+  "Hands-free control is on. Copilot can click, type and send messages you request. Say “stop copilot” or press Stop to interrupt.": "ハンズフリー操作が有効です。Copilot は指示に従ってクリック、入力、メッセージの送信を行います。「stop copilot」と言うか、停止を押すと中断できます。",
   "Percentage (0–100%) that triggers a CPU load alert.": "CPU負荷アラートをトリガーするパーセント(0〜100%)。",
   "Percentage (0–100%) that triggers a memory warning.": "メモリ警告をトリガーするパーセント(0〜100%)。",
   "Permissions & Safety": "許可と安全",

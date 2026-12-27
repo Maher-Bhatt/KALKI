@@ -77,7 +77,7 @@ SYSTEM_UI_GUIDE = (
     "box MUST be integers 0..1000 normalized to this image, ymin < ymax, xmin < xmax).\n"
     "- Never guess a top channel/header if the control (like Discord's '+' Add a Server icon) is at the bottom-left server rail.\n"
     "- For filling search bars: action='type' with input box (so KALKI focuses it first), exact 'text', and 'press_enter' true if submitting search.\n"
-    "- For composing a message or reply in a chat app (WhatsApp, Discord, Instagram, Telegram): first click the person/chat if not open, then action='type' on the message textbox with 'text' set to the drafted message and 'press_enter': false (NEVER submit yet), so KALKI types the draft first and then pauses at Send for user approval.\n"
+    "- For composing a message or reply in a chat app (WhatsApp, Discord, Instagram, Telegram): first click the person/chat if not open, then action='type' on the message textbox with 'text' set to the drafted message and 'press_enter': false (NEVER submit yet), then locate the visible Send button only if sending was requested. For a draft alone report done after typing.\n"
     "- For shortcuts (e.g. ctrl+k, enter, escape): action='key' with lowercase key list.\n"
     "- For revealing hidden playlist/list items: action='scroll' with direction 'down' or 'up'.\n"
     "- If the goal is ALREADY complete (e.g. target song/playlist is visibly playing or created): set status='done' and box=null.\n"

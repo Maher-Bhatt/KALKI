@@ -58,6 +58,9 @@ def execute_tool_call(tool_name, tool_args):
 
     risk = tool_policy.risk_for(tool_name, args)
     refused = tool_policy.refusal(tool_name, args)
+    needs_review = not refused and tool_policy.needs_approval(tool_name, args)
+    if needs_review and tool_policy.in_live_session():
+        refused = "Blocked: this operation is unavailable in hands-free mode."
     note_tool = _srv("_note_tool")
     add_activity = _srv("add_activity")
     log = _srv("log", print)
@@ -70,7 +73,7 @@ def execute_tool_call(tool_name, tool_args):
             note_tool(tool_name, args, "refused", exec_id=exec_id, error=refused)
         return refused
 
-    if tool_policy.needs_approval(tool_name, args):
+    if needs_review:
         description = tool_policy.describe(tool_name, args)
         exec_id = action_registry.start_execution(tool_name, description=description, args=args, risk=risk, status="waiting")
 

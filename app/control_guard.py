@@ -466,6 +466,7 @@ class ControlGuard:
         settle_sec: float = DEFAULT_SETTLE_SEC,
         publish_fn: Optional[Callable[[str, Dict[str, Any]], None]] = None,
         hide_confirm_timeout: float = OVERLAY_HIDE_TIMEOUT_SEC,
+        requested_send: bool = False,
     ) -> GuardOutcome:
         """Verify window, target, risk, overlay overlap, and human takeover before clicking."""
         if cancel_event and cancel_event.is_set():
@@ -489,6 +490,10 @@ class ControlGuard:
             approved_by_user=approved_by_user,
             confirmed=confirmed,
         )
+        # A Live chat request covers just its final Send button. Keep every
+        # position, UIA, patch and takeover check enabled for this automated click.
+        if requested_send and target_label.strip().casefold() in {"send", "send message", "send reply", "भेजें"}:
+            pause_risk = False
         if pause_risk:
             return GuardOutcome(ok=False, paused=True, reason=risk_reason, code="risky_action", needs_approval=True)
 
