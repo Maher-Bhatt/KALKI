@@ -1,4 +1,8 @@
-/* Mid-page locations share the exact pixel grid of their moving foreground. */
+/* These panels have explicit heights or aspect ratios, so deferring their
+   graphics does not move the headings, links or controls around them. */
+.passage > div, .dk-home :is(.relic, .vista-plate, .faq-camp, .dk-screen) {
+  content-visibility: auto;
+}
 /* Preserve the animation phase when artwork scrolls off screen. */
 [data-art-away], [data-art-away] *, [data-art-away] *::before, [data-art-away] *::after {
   animation-play-state: paused !important;

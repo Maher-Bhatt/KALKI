@@ -13,7 +13,7 @@ import { StoreButton } from "../StoreButton";
 
 export const metadata: Metadata = pageMetadata({
   path: "/windows-notch",
-  title: "Windows Notch & Dynamic Island for Windows 10 and 11",
+  title: "Desktop Notch & Dynamic Island for Windows 10 and 11",
   description:
     "Add a Dynamic Island notch to Windows 10 & 11: live Spotify & YouTube lyrics, timers, quick toggles, clipboard history, file shelf & fullscreen auto-hide.",
   keywords: [

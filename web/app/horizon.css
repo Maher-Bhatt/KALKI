@@ -219,6 +219,13 @@ body:has(.px-film[open]) {overflow:hidden}
   .px-birds {animation:px-drift 8s ease-in-out infinite alternate}
   .px-shimmer {animation:px-ripple 2.5s steps(9) infinite}
   .px-firefly {animation:px-lift 6s steps(32) infinite}
+  @media (max-width: 700px) {
+    /* Preserve the layered scene while animating fewer particles on small screens. */
+    .px-shimmer:not(:nth-of-type(3n)), .px-firefly:not(:nth-of-type(3n)) {
+      animation: none;
+      opacity: .24;
+    }
+  }
   .px-head {animation:px-nod 3.4s steps(3) infinite}
   .px-eyes {transform-box:fill-box;transform-origin:center;animation:px-blink 5.7s steps(1) infinite}
   .px-scarf {transform-box:fill-box;transform-origin:left;animation:px-wave 1.6s steps(4) infinite alternate}
