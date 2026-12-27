@@ -486,3 +486,44 @@ test("optional provider settings require paired credentials and one explicit mod
   await new Response(result.stream).text();
   assert.deepEqual(requests, ["org/model:free"]);
 });
+
+test("invalid provider counters cannot erase usage or zero the charge for a completed turn", async (t) => {
+  process.env.GROQ_API_KEY = "fixture-usage-groq";
+  const charge = t.mock.fn();
+  const reports = [
+    [{ total_tokens: 140, prompt_tokens: 100 }, { total_tokens: -1 }],
+    [{ total_tokens: 100, prompt_tokens: "bad" }],
+    [{ total_tokens: 0 }],
+  ];
+  t.mock.method(globalThis, "fetch", async () => new Response(
+    'data: {"choices":[{"delta":{"content":"4"}}]}\n\n' +
+    reports.shift()!.map(usage => 'data: ' + JSON.stringify({ usage }) + '\n\n').join("") +
+    'data: [DONE]\n\n',
+  ));
+  for (let i = 0; i < 3; i++) {
+    const started = await startCloudChatStream([...shortTurn], { onDone: charge });
+    assert.ok(started);
+    await new Response(started.stream).text();
+  }
+  const charges = charge.mock.calls.map(call => call.arguments);
+  assert.deepEqual(charges.slice(0, 2), [[140, 32], [100, 36]]);
+  assert.ok(charges[2][0] > 0 && charges[2][1] > 0);
+});
+
+test("vision keeps billed empty responses separate from the successful fallback or message refund", async (t) => {
+  process.env.GEMINI_API_KEY = "fixture-gemini-emptyvision1";
+  process.env.GROQ_API_KEY = "fixture-groq-emptyvision2";
+  const charge = t.mock.fn();
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return calls === 2
+      ? Response.json({ choices: [{ message: { content: "blue" } }], usage: { total_tokens: 50 } })
+      : Response.json({ choices: [], usage: { total_tokens: 100, prompt_tokens: 80 } });
+  });
+  const inspect = () => cloudVision("dGVzdA==", "Color?", { onEmptyUsage: charge });
+  assert.equal((await inspect())?.costMicroUsd, 200);
+  assert.deepEqual(charge.mock.calls.map(call => call.arguments), [[100, 74]]);
+  assert.equal(await inspect(), null);
+  assert.deepEqual(charge.mock.calls.map(call => call.arguments), [[100, 74], [100, 74], [100, 144]]);
+});

@@ -6,6 +6,14 @@ import { getModelConfig, isModelId, manifestUrl, type ModelRoute, type TrackMode
  * Hosted chat, vision, Whisper STT, and TTS using server-held keys.
  */
 
+// A malformed counter must not replace a prior valid reading or suppress the estimate.
+function validatedUsage(total: unknown, input: unknown): { totalTokens: number; inputTokens?: number } | undefined {
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total <= 0) return;
+  const inputTokens = typeof input === "number" && Number.isSafeInteger(input) && input >= 0 && input <= total
+    ? input : undefined;
+  return { totalTokens: total, inputTokens };
+}
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
@@ -371,12 +379,7 @@ function extractGeminiSseContent(rawEvent: string, model: string, nextToolIndex:
         }
       }
       if (candidate?.finishReason) done = true;
-      if (typeof parsed.usageMetadata?.totalTokenCount === "number") {
-        usage = {
-          totalTokens: parsed.usageMetadata.totalTokenCount,
-          inputTokens: parsed.usageMetadata.promptTokenCount,
-        };
-      }
+      usage = validatedUsage(parsed.usageMetadata?.totalTokenCount, parsed.usageMetadata?.promptTokenCount) ?? usage;
     } catch {
       // Skip malformed chunk.
     }
@@ -415,10 +418,9 @@ function extractSseContent(rawEvent: string): {
       const delta = parsed.choices?.[0]?.delta;
       if (typeof delta?.content === "string" && delta.content) token += delta.content;
       if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0) toolCalls.push(...delta.tool_calls);
-      const reported = parsed.usage ?? parsed.x_groq?.usage;
-      if (typeof reported?.total_tokens === "number") {
-        usage = { totalTokens: reported.total_tokens, inputTokens: reported.prompt_tokens };
-      }
+      usage = validatedUsage(parsed.usage?.total_tokens, parsed.usage?.prompt_tokens)
+        ?? validatedUsage(parsed.x_groq?.usage?.total_tokens, parsed.x_groq?.usage?.prompt_tokens)
+        ?? usage;
     } catch {
       // Skip malformed chunk.
     }
@@ -809,7 +811,14 @@ export async function cloudSpeak(
 export async function cloudVision(
   imageBase64: string,
   prompt: string,
-  opts: { system?: string; mimeType?: string; jsonMode?: boolean; maxTokens?: number; trackModelRefresh?: TrackModelRefresh } = {},
+  opts: {
+    system?: string;
+    mimeType?: string;
+    jsonMode?: boolean;
+    maxTokens?: number;
+    trackModelRefresh?: TrackModelRefresh;
+    onEmptyUsage?: (tokens: number, costMicroUsd: number) => Promise<void> | void;
+  } = {},
 ): Promise<{ content: string; model: string; totalTokens: number; costMicroUsd: number } | null> {
   const mime = opts.mimeType === "image/png" || opts.mimeType === "image/webp" ? opts.mimeType : "image/jpeg";
   const maxTokens = Math.min(2048, Math.max(128, Math.floor(opts.maxTokens ?? 900)));
@@ -852,20 +861,25 @@ export async function cloudVision(
         usage?: { total_tokens?: number; prompt_tokens?: number };
       };
       const text = data.choices?.[0]?.message?.content;
+      const usage = validatedUsage(data.usage?.total_tokens, data.usage?.prompt_tokens);
       if (typeof text === "string" && text.trim()) {
-        const usage = data.usage;
         // Budget for image tokens conservatively when an upstream response omits usage.
         const estimatedInput = Math.ceil(((opts.system?.length ?? 0) + prompt.length) / 4) + 1_500;
-        const totalTokens = usage?.total_tokens ?? estimatedInput + Math.ceil(text.length / 4);
+        const totalTokens = usage?.totalTokens ?? estimatedInput + Math.ceil(text.length / 4);
         return {
           content: text.trim(),
           model: `kalki-cloud (${cand.model})`,
           totalTokens,
           costMicroUsd: tokenCostMicroUsd(
-            cand.provider, cand.model, usage?.total_tokens ?? estimatedInput + maxTokens,
-            usage?.total_tokens === undefined ? estimatedInput : usage.prompt_tokens,
+            cand.provider, cand.model, usage?.totalTokens ?? estimatedInput + maxTokens,
+            usage?.totalTokens === undefined ? estimatedInput : usage.inputTokens,
           ),
         };
+      }
+      if (usage) {
+        await opts.onEmptyUsage?.(
+          usage.totalTokens, tokenCostMicroUsd(cand.provider, cand.model, usage.totalTokens, usage.inputTokens),
+        );
       }
     } catch {
       // Try next vision candidate.

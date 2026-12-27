@@ -76,6 +76,7 @@ export async function POST(request: Request) {
     jsonMode: body.jsonMode === true,
     maxTokens: typeof body.maxTokens === "number" ? body.maxTokens : 900,
     trackModelRefresh: after,
+    onEmptyUsage: (tokens, cost) => recordTokens(userId, tokens, day, cost),
   });
 
   if (!result) {

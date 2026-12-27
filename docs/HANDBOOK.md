@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **27 December, P1-09 usage accounting.** Chat retains valid usage across malformed counters and estimates a completed response when no valid total arrives. Vision records reported usage on an empty answer before fallback. Local PostgreSQL with mocked providers and the real vision route recorded 150 tokens and 274 micro-USD after a successful fallback. A second request with two empty results returned 502, refunded the message and retained cumulative spend of 492 micro-USD for 350 tokens. Web tests passed (94), along with desktop tests (84), both typechecks, Ruff and 30 focused Python tests.
+
 - **27 December, P1-02.** The offline provider check validates the optional manifest URL with the runtime parser without making a request or printing its value. Invalid path segments in model IDs trigger the existing fallback. Mocked tests covered malformed chat and transcription routes.
 - **27 December, P1-03.** Cerebras and OpenRouter require a primary credential paired with a single valid model ID. Configuration checks report incomplete pairs. The chat router skips malformed model settings and preserves explicitly selected OpenRouter variants. Verified with mocked requests, 92 web tests, 84 desktop tests, both typechecks, Ruff and 30 focused Python tests.
 
@@ -800,6 +802,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **27 December metering gate.** Compare billed empty responses with provider invoices and the deployed Neon ledger. Local rate calculations do not establish the live Free cost per daily user.
 
 - **27 December gates.** The [26 December Windows CI run](https://github.com/Maher-Bhatt/KALKI/actions/runs/51901954354) passed after fixing collection. Full local Python execution remains restricted by the earlier YouTube request. The current provider check lacks Groq and Gemini keys. Live manifest, cloud error rate, cost ledger, account controls and clean Windows install remain open. Pillow 13.0.0 remains the newest version on the available index.
 
