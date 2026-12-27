@@ -165,9 +165,13 @@ export class Sidecar {
   /** Same place server.py keeps it: KALKI_SANDBOX_DATA_DIR when set, else %APPDATA%\KALKI\data. */
   private readToken(): string {
     const sandbox = process.env.KALKI_SANDBOX_DATA_DIR?.trim()
-    const root = process.platform === 'linux'
-      ? process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share')
-      : app.getPath('appData')
+    // Match Python expanduser even with a redirected HOME (e.g. isolated test profiles).
+    const home = process.env.HOME || homedir()
+    const root = process.platform === 'darwin'
+      ? join(home, 'Library', 'Application Support')
+      : process.platform === 'linux'
+        ? process.env.XDG_DATA_HOME || join(home, '.local', 'share')
+        : app.getPath('appData')
     const dataDir = sandbox ? resolve(sandbox) : join(root, 'KALKI', 'data')
     try {
       const value = readFileSync(join(dataDir, 'api_token.txt'), 'ascii').trim()
@@ -230,6 +234,9 @@ export class Sidecar {
         const ready = JSON.parse(line) as { type?: unknown; port?: unknown }
         if (ready.type === 'kalki-sidecar-ready' && typeof ready.port === 'number' && Number.isInteger(ready.port) && ready.port > 0 && ready.port <= 65535) {
           this.pendingPort = ready.port
+          if (process.env.KALKI_PREVIEW_DIAGNOSTICS === '1') {
+            console.info('[kalki] engine listening, profile token present:', Boolean(this.readToken()))
+          }
         }
       } catch { /* Startup logs can contain unrelated lines. */ }
     })

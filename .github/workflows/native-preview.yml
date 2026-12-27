@@ -41,6 +41,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y portaudio19-dev libgtk-3-0 libnss3 libasound2 libxtst6 xvfb xauth libfuse2
           else
+            echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
             brew list portaudio >/dev/null || brew install portaudio
             echo "CFLAGS=-I$(brew --prefix portaudio)/include" >> "$GITHUB_ENV"
             echo "LDFLAGS=-L$(brew --prefix portaudio)/lib" >> "$GITHUB_ENV"
@@ -59,6 +60,9 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
             xvfb-run -a python tools/native_preview.py
+            sudo apt-get install -y ./desktop/dist/preview/*.deb
+            xvfb-run -a python -c "from tools.native_preview import launch; launch('/usr/bin/kalki')"
+            sudo apt-get remove -y kalki
           else
             python tools/native_preview.py
           fi
@@ -75,7 +79,7 @@ jobs:
           items=(*.dmg *.AppImage *.deb)
           test "${#items[@]}" -gt 0
           shasum -a 256 "${items[@]}" > SHA256SUMS.txt
-          tar -cf - "${items[@]}" SHA256SUMS.txt | openssl cms -encrypt -binary -stream -aes256 -outform DER -out "$RUNNER_TEMP/preview.cms" "$RUNNER_TEMP/recipient.pem"
+          COPYFILE_DISABLE=1 tar -cf - "${items[@]}" SHA256SUMS.txt | openssl cms -encrypt -binary -stream -aes256 -outform DER -out "$RUNNER_TEMP/preview.cms" "$RUNNER_TEMP/recipient.pem"
       - uses: actions/upload-artifact@v4
         with:
           name: preview-${{ matrix.platform }}

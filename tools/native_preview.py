@@ -20,7 +20,7 @@ def run(*args, **kwargs):
 def launch(exe):
     with tempfile.TemporaryDirectory() as home:
         log = Path(home) / "startup.log"
-        env = dict(os.environ, HOME=home, XDG_DATA_HOME=home + "/data", XDG_CONFIG_HOME=home + "/config")
+        env = dict(os.environ, HOME=home, KALKI_PREVIEW_DIAGNOSTICS="1", XDG_DATA_HOME=home + "/data", XDG_CONFIG_HOME=home + "/config")
         with log.open("w") as output:
             proc = subprocess.Popen([str(exe), "--user-data-dir=" + home + "/desktop"],
                                     env=env, stdout=output, stderr=subprocess.STDOUT)
@@ -34,6 +34,7 @@ def launch(exe):
                         print("PASS: sign-in loaded and local engine authenticated.", flush=True)
                         return
                 time.sleep(0.5)
+            print("Engine profile created:", any(Path(home).rglob("api_token.txt")))
             print(log.read_text(errors="replace")[-3500:])
             raise RuntimeError("Packaged application did not finish startup")
         finally:

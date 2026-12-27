@@ -4,7 +4,6 @@
  * Capture mode records the next key or button the user presses, for setup and Settings.
  * Left and right click can't be the talk button: they'd fire on every click.
  */
-import { systemPreferences } from 'electron'
 import { createRequire } from 'node:module'
 import type { UiohookKeyboardEvent, UiohookMouseEvent } from 'uiohook-napi'
 import { UiohookKey } from './uiohookKeys.ts'
@@ -21,7 +20,7 @@ let hookLoadError = ''
  * global hold-to-talk key instead of crashing at startup.
  */
 function loadHook(): HookApi | null {
-  if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(false)) {
+  if (process.platform === 'darwin' && !(_require('electron') as typeof import('electron')).systemPreferences.isTrustedAccessibilityClient(false)) {
     hookLoadError = 'Enable Accessibility for KALKI in System Settings to use global shortcuts.'
     return null
   }

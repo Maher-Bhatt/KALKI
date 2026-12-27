@@ -4,8 +4,19 @@ import { join } from 'node:path'
 import { flipFuses, FuseVersion, FuseV1Options } from '@electron/fuses'
 
 export default async function afterPack(context) {
-  if (context.electronPlatformName !== 'win32') return
   const outDir = context.appOutDir
+  if (context.electronPlatformName !== 'win32') {
+    const mac = context.electronPlatformName === 'darwin'
+    const target = mac ? context.packager.appInfo.productFilename + '.app' : 'kalki'
+    await flipFuses(join(outDir, target), {
+      version: FuseVersion.V1,
+      [FuseV1Options.RunAsNode]: false,
+      [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+      [FuseV1Options.EnableNodeCliInspectArguments]: false,
+      [FuseV1Options.OnlyLoadAppFromAsar]: true,
+    })
+    return
+  }
   const exePath = join(outDir, `${context.packager.appInfo.productFilename}.exe`)
 
   // Verify unpacked Win32 native addons and no leaked secret files in resources.
