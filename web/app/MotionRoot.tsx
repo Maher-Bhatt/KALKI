@@ -78,7 +78,6 @@ export function MotionRoot() {
       artIo = new IntersectionObserver(entries => {
         for (const entry of entries) entry.target.toggleAttribute("data-art-away", !entry.isIntersecting);
       }, { rootMargin: "240px" });
-      document.querySelectorAll(artwork).forEach(el => artIo?.observe(el));
 
       io = new IntersectionObserver(
         (entries) => {
@@ -112,9 +111,8 @@ export function MotionRoot() {
 
       const start = () => {
         if (!io) return;
-        document.querySelectorAll<HTMLElement>("[data-reveal]").forEach((el) => {
-          if (el.getBoundingClientRect().top < window.innerHeight) el.dataset.in = "";
-        });
+        // The first IntersectionObserver callback also covers visible elements.
+        // Reading every offscreen box here forces deferred sections to lay out.
         watch(document);
         root.dataset.motion = "";
         mo = new MutationObserver((list) => {

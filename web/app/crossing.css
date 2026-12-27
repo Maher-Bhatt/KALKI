@@ -3,6 +3,26 @@
 .passage > div, .dk-home :is(.relic, .vista-plate, .faq-camp, .dk-screen) {
   content-visibility: auto;
 }
+/* Keep text and links in the document, but let the browser skip layout,
+   font fallback and decorative backgrounds in distant sections. Remember
+   measured heights on return visits. Leave fragment jumps fully laid out. */
+@media screen {
+  :root:not(:has(:target)) :is(.dk-home > .px-use, .dk-home > .dk-gallery,
+    .dk-home > #pricing, .dk-home > .page-band, .install > .page-band, .colophon) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--reserved-height, 780px);
+  }
+  .colophon { --reserved-height: 320px; }
+  @media (max-width: 900px) {
+    .dk-home > .page-band, .install > .page-band { --reserved-height: 1150px; }
+    .dk-home > #pricing { --reserved-height: 1760px; }
+    .colophon { --reserved-height: 560px; }
+  }
+  @media (max-width: 650px) {
+    .dk-home > .px-use, .dk-home > .dk-gallery { --reserved-height: 1650px; }
+    .dk-home > .dk-gallery + .page-band { --reserved-height: 1800px; }
+  }
+}
 /* Preserve the animation phase when artwork scrolls off screen. */
 [data-art-away], [data-art-away] *, [data-art-away] *::before, [data-art-away] *::after {
   animation-play-state: paused !important;
