@@ -7,6 +7,8 @@
  * privateMetadata under `kalkiBilling`, written only by this server after a verified payment
  * or webhook. It is separate from the `kalki` profile, which the desktop app writes.
  */
+import { resolveCountryCode } from "../country.ts";
+export { resolveCountryCode };
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export type Plan = "free" | "pro" | "ultra";
@@ -42,13 +44,6 @@ export const PRICES: Record<Currency, Record<PaidPlan, Record<Period, number>>> 
   INR: { pro: { monthly: 299, yearly: 2_999 }, ultra: { monthly: 799, yearly: 7_999 } },
   USD: { pro: { monthly: 6.99, yearly: 69.99 }, ultra: { monthly: 24.99, yearly: 249.99 } },
 };
-
-/** Validate an ISO-3166-1 alpha-2 country code from an edge header (rejects unknown/Tor codes XX, T1). */
-export function resolveCountryCode(country: string | null | undefined): string | null {
-  const code = String(country ?? "").trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return null;
-  return code;
-}
 
 /** Rupees for India, dollars for everyone else (country from the visitor's IP, set by Vercel). */
 export function currencyFor(country: string | null | undefined): Currency {

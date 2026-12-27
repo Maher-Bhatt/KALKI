@@ -1,0 +1,6 @@
+Platform marks are used to identify compatible operating systems and distribution channels.
+Apple, Microsoft Windows and Linux Tux via SVG Logos by Gil Barbara (CC0).
+https://github.com/gilbarbara/logos
+Microsoft Store via Simple Icons (CC0), microsoftstore from @iconify-json/simple-icons 1.1.102.
+https://github.com/simple-icons/simple-icons
+Tux by Larry Ewing, made with GIMP. All trademarks belong to their respective owners.

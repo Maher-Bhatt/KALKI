@@ -84,7 +84,7 @@ export function BetaDownload({ platform }: { platform: BetaPlatform }) {
       </article>)}
     </div>
     <nav aria-label="Other downloads" className="dk-width beta-links">
-      <Link href="/download">Windows stable</Link>
+      <Link href="/download">All downloads</Link>
       <Link href={"/download/" + copy.other}>{platforms[copy.other].os} beta</Link>
       <a href={BETA_RELEASE}>GitHub release</a><a href={BETA_CHECKSUMS}>Checksums</a>
     </nav>

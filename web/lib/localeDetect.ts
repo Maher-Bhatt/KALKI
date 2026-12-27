@@ -1,4 +1,4 @@
-import { resolveCountryCode } from "./billing/core.ts";
+import { resolveCountryCode } from "./country.ts";
 
 /**
  * Pure visitor-locale detection for getkalki.xyz.

@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- reuses existing static pet sprite */
 import Link from "next/link";
+import { PlatformMark } from "./PlatformMark";
 import { horizon } from "@/lib/i18n/horizon";
 import { getGitHubStars, getInstallerDownloads } from "@/lib/githubStats";
 import { TRUST_COPY, type TrustCopy } from "@/lib/i18n/trust";
@@ -36,12 +37,10 @@ export function ProofStripMarkup({
       aria-label="Verified links and release proof"
     >
       <a
-        href={SITE.storeUrl}
-        target="_blank"
-        rel="noopener noreferrer"
+        href={sitePath(locale, "/download") + "#store"}
         className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 transition-colors hover:border-sun/45 hover:text-white"
       >
-        <span className="size-1.5 rounded-full bg-sage" aria-hidden="true" />
+        <PlatformMark id="store" size={16}/>
         <span className="font-medium text-white">{t.storeLabel}</span>
         <span className="text-neutral-300">
           {hasStoreRating

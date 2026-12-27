@@ -1,3 +1,7 @@
+import { PlatformMark } from "./PlatformMark";
+import { TrackedLink } from "./FunnelBeacon";
+import { PixelVista } from "./PixelVista";
+import { downloads } from "@/lib/i18n/downloads";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DEFAULT_LIMITS } from "@/lib/billing/core";
@@ -61,7 +65,7 @@ function details(locale: ChromeLocale, section: Section) {
   const c = locale === "en" ? null : searchCopy[locale];
   const nav = CHROME_COPY[locale].nav;
   return {
-    download: [install[locale].title + " | macOS + Linux " + betaName[locale], install[locale].intro],
+    download: [downloads[locale].heading + " | Windows, macOS + Linux " + betaName[locale], downloads[locale].lead],
     features: [nav.features + " · KALKI", c?.features || t.intro],
     pricing: [nav.pricing + " · KALKI", c?.pricing || t.marketIntro],
     faq: [t.faq + " · KALKI", c?.faq || t.intro],
@@ -80,31 +84,56 @@ function Crumbs({locale, section}: { locale: ChromeLocale; section: Section }) {
 
 export function Download({ locale }: { locale: ChromeLocale }) {
   const copy = install[locale];
+  const platform = downloads[locale];
   const info = locale === "en" ? null : sections[locale];
   const {nav, footer} = CHROME_COPY[locale];
   return <main lang={locale} className="install">
     <SoftwareDetails />
-    <JsonLd data={productPageJsonLd(sitePath(locale, "/download"), locale, copy.title)} />
+    <JsonLd data={productPageJsonLd(sitePath(locale, "/download"), locale, platform.heading)} />
     <Crumbs locale={locale} section="download"/>
-    <Hero world="launch" locale={locale} eyebrow={"Windows 10 + 11  /  x64"} title={copy.title} intro={copy.intro}>
-      {SITE.storeUrl && <PrimaryLink href={SITE.storeUrl} track="store_click">Microsoft Store</PrimaryLink>}
-      <SecondaryLink href={SITE.downloadUrl} track="download_click">{copy.alternate} ↓</SecondaryLink>
-      <Link className="platform-link" href="/download/macos" hrefLang="en">macOS {betaName[locale]} →</Link>
-      <Link className="platform-link" href="/download/linux" hrefLang="en">Linux {betaName[locale]} →</Link>
-      <p className="install-caution">{copy.warning}</p>
-    </Hero>
-    <div className="package dk-width">
-        <PetImg id="bolt" size={104} className="w-20"/>
-        <div><p>KALKI {SITE.version}</p><span>Windows 10 + 11 · 64-bit</span></div>
-        <div className="package-links">
-          <a href="/download/windows?format=msi">MSI ↗</a>
-          <a href="/download/windows?file=checksums">SHA-256 ↗</a>
-          <Link href="/changelog">{copy.release} ↗</Link>
-          <Link href="/privacy">{footer.links["/privacy"] || "Privacy"} ↗</Link>
-          <Link href="/support">{nav.support} ↗</Link>
+    <section className="installer-hero vista-frame">
+      <PixelVista world="launch" locale={locale}/>
+      <div className="dk-width">
+        <p className="dk-tag">KALKI · v{SITE.version}</p>
+        <h1>{platform.heading}</h1>
+        <p>{platform.lead}</p>
+      </div>
+    </section>
+    <div className="dk-width platform-choices">
+      <article id="windows">
+        <div><PlatformMark id="windows" size={40}/><span>{platform.stable}</span></div>
+        <h2>Windows</h2>
+        <p>{platform.windows}</p>
+        <div className="platform-actions">
+          <TrackedLink href={SITE.downloadUrl} className="dk-primary" event="download_click">{nav.download} EXE ↓</TrackedLink>
+          <a href="/download/windows?format=msi" className="platform-msi">MSI ↓</a>
         </div>
+      </article>
+      <article id="store">
+        <div><PlatformMark id="store" size={40}/><span>{platform.recommended}</span></div>
+        <h2>Microsoft Store</h2>
+        <p>{platform.store}</p>
+        <TrackedLink href={SITE.storeUrl} external className="platform-open" event="store_click">Microsoft Store ↗</TrackedLink>
+      </article>
+      {(["macos", "linux"] as const).map(os => <article key={os} id={os} className="platform-beta">
+        <div><PlatformMark id={os} size={40}/><span>{betaName[locale]}</span></div>
+        <h2>{os === "macos" ? "macOS" : "Linux"}</h2>
+        <p>{os === "macos" ? "Apple Silicon · Intel Mac · DMG" : "x86-64 · AppImage · DEB"}</p>
+        <Link prefetch={false} href={"/download/" + os} hrefLang="en" className="platform-open"
+          aria-label={platform.choose + " · " + (os === "macos" ? "macOS" : "Linux")}>{platform.choose} →</Link>
+      </article>)}
     </div>
-    <Band title={copy.setup}>
+    <div className="dk-width platform-info">
+      <div className="kl-hop-target"><PetImg id="bolt" size={104} className="h-auto w-full"/></div>
+      <p>{copy.warning} {platform.betaGuide}</p>
+      <div className="package-links">
+        <a href="/download/windows?file=checksums">Windows SHA-256 ↗</a>
+        <Link href="/changelog">{copy.release} ↗</Link>
+        <Link href="/privacy">{footer.links["/privacy"] || "Privacy"} ↗</Link>
+        <Link href="/support">{nav.support} ↗</Link>
+      </div>
+    </div>
+    <Band eyebrow={platform.setup} title={copy.setup}>
       <ol className="steps">{copy.steps.map((text, i) => <li key={text}><span><PixelType text={String(i+1).padStart(2,"0")}/></span>{text}</li>)}</ol>
       <div className="dk-actions">
         <Link className="dk-try" href={sitePath(locale,"/faq")}>{studio[locale].faq} →</Link>

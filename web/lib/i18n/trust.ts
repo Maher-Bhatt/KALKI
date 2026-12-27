@@ -50,7 +50,7 @@ export const TRUST_COPY: Record<ChromeLocale, TrustCopy> = {
   en: {
     proofStrip: {
       storeLabel: "Microsoft Store",
-      storeFallback: "Listing live · Signed MSIX",
+      storeFallback: "Signed MSIX",
       storeRatingTemplate: "{score} ★ ({count} ratings)",
       githubLabel: "GitHub",
       githubStarsTemplate: "★ {count} on GitHub",

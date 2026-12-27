@@ -128,6 +128,19 @@ test("multilingual landing pages declare bidirectional hreflang alternates and n
 import { productPageJsonLd, sectionAlternates } from "../lib/seo.ts";
 import { languagePath, sitePath, translatedSections } from "../lib/studioRoutes.ts";
 import { install } from "../lib/i18n/install.ts";
+import { isGuestPage } from "../lib/guestPages.ts";
+
+test("guest loading keeps purchase, account and sign-in pages inside the authentication provider", () => {
+  for (const locale of Object.keys(install) as (keyof typeof install)[]) {
+    assert.equal(isGuestPage(sitePath(locale, "/")), true);
+    assert.equal(isGuestPage(sitePath(locale, "/download")), true);
+    assert.equal(isGuestPage(sitePath(locale, "/pricing")), false);
+    assert.equal(isGuestPage(sitePath(locale, "/marketplace")), false);
+  }
+  for (const path of ["/account", "/sign-in", "/desktop/sign-in", "/upgrade", "/admin", "/unknown"]) {
+    assert.equal(isGuestPage(path), false, path);
+  }
+});
 
 test("localized product pages use canonical URLs and public installer links", () => {
   for (const locale of Object.keys(install) as (keyof typeof install)[]) {

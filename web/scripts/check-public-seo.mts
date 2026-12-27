@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PUBLIC_PAGES, SITE } from "../lib/site.ts";
-import { pageLocale } from "../lib/studioRoutes.ts";
+import { homePath, pageLocale, sitePath } from "../lib/studioRoutes.ts";
 
 const artifact = (file: string) => readFileSync(new URL("../.next/server/app/" + file, import.meta.url), "utf8");
 const absolute = (path: string) => new URL(path, SITE.url).href;
@@ -41,7 +41,27 @@ for (const [, xml] of urls) {
     attr(t, "hreflang") + "=" + absolute(attr(t, "href") ?? "missing")).sort();
   assert.deepEqual(translations(headLinks), translations(xml.match(/<xhtml:link\b[^>]*>/g) ?? []), path);
   for (const [, data] of doc.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(data);
-  links.set(path, (html.match(/<a\b[^>]*>/gi) ?? []).map(a => attr(a, "href") ?? "").filter(h => h.startsWith("/")).map(h => new URL(h, SITE.url).pathname));
+  const locale = pageLocale(path);
+  const download = sitePath(locale, "/download");
+  const anchors = html.match(/<a\b[^>]*>/gi) ?? [];
+  const targets = anchors.map(a => attr(a, "href"));
+  if (path === homePath(locale)) {
+    const primary = anchors.filter(a => attr(a, "class")?.split(/\s+/).includes("dk-primary"));
+    assert.ok(primary.some(a => attr(a, "href") === download), path + " missing download chooser");
+    // The footer still links to the official Store listing.
+    const main = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/i)?.[0] ?? "";
+    assert.ok(main && !main.includes('href="' + SITE.downloadUrl) && !main.includes('href="' + SITE.storeUrl), path + " bypasses chooser");
+    for (const id of ["windows", "store"]) assert.ok(targets.includes(download + "#" + id), path + " " + id);
+  }
+  if (path === download) {
+    for (const href of [SITE.downloadUrl, SITE.downloadUrl + "?format=msi", SITE.storeUrl, "/download/macos", "/download/linux"]) {
+      assert.ok(targets.includes(href.replaceAll("&", "&amp;")), path + " missing " + href);
+    }
+    for (const id of ["windows", "store", "macos", "linux"]) {
+      assert.ok(html.includes('id="' + id + '"') && html.includes('/platforms/' + id + '.svg'), path + " " + id);
+    }
+  }
+  links.set(path, targets.map(h => h ?? "").filter(h => h.startsWith("/")).map(h => new URL(h, SITE.url).pathname));
 }
 const reachable = new Set(["/"]);
 for (const path of reachable) {

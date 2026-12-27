@@ -1,5 +1,4 @@
-import { WelcomeVisit } from "@/components/WelcomeVisit";
-import { ClerkProvider } from "@clerk/nextjs";
+import { SessionShell } from "./SessionShell";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -22,11 +21,11 @@ import "./horizon.css";
 import "./journey.css";
 import "./crossing.css";
 import "./download/platforms.css";
-import { Crossing } from "./PixelJourney";
+import "./download/chooser.css";
+import { NearbyCrossing } from "./Nearby";
 import { PixelType } from "./PixelType";
 import { FooterGroup } from "./FooterGroup";
 import { DocumentLanguage } from "./DocumentLanguage";
-import { SiteHeader } from "./SiteHeader";
 
 
 const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
@@ -74,23 +73,6 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = { themeColor: "#101415", colorScheme: "dark" };
-
-/** KALKI's look for Clerk's screens: warm charcoal with the golden-hour accent. */
-const appearance = {
-  variables: {
-    colorPrimary: "#ffae7d",
-    colorPrimaryForeground: "#1a0f04",
-    colorBackground: "#13100e",
-    colorForeground: "#f8efe2",
-    colorMutedForeground: "#a39a8f",
-    colorInput: "#101415",
-    colorInputForeground: "#f8efe2",
-    colorNeutral: "#f8efe2",
-    colorBorder: "rgba(255,255,255,0.1)",
-    borderRadius: "0.75rem",
-    fontFamily: "var(--font-geist-sans)",
-  },
-};
 
 /** Shared publisher and website identity. Software offers belong on product pages. */
 const structuredData = {
@@ -178,13 +160,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-black">
           <Suspense fallback="Skip to content"><ChromeNavLabel k="skipToContent" fallback="Skip to content"/></Suspense>
         </a>
-        <ClerkProvider appearance={appearance} signInFallbackRedirectUrl="/marketplace" signUpFallbackRedirectUrl="/marketplace">
-          <WelcomeVisit />
-          <Suspense fallback={<StaticHeaderFallback />}><SiteHeader /></Suspense>
+        <SessionShell fallback={<StaticHeaderFallback />}>
           <div id="main" className="flex flex-1 flex-col">
             {children}
           </div>
-          <Crossing/>
+          <NearbyCrossing/>
           <footer className="colophon">
             <div className="dk-width grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-[1.5fr_2fr_1fr_1fr_1.2fr]">
               <div className="col-span-full lg:col-span-1">
@@ -268,7 +248,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </nav></Suspense>
             </div>
           </footer>
-        </ClerkProvider>
+        </SessionShell>
         <Analytics />
         <SpeedInsights />
       </body>

@@ -17,7 +17,7 @@ export function PixelSky({ play, pause }: { play: string; pause: string }) {
   return <>
     <div className="px-world" ref={scene} data-still={paused || undefined} aria-hidden>
       <div className="px-scene">
-        <Image src="/art/afterglow.png" alt="" width={640} height={340} unoptimized preload/>
+        <Image src="/art/afterglow.png" alt="" width={640} height={340} unoptimized loading="eager"/>
         <svg viewBox="0 0 640 340" shapeRendering="crispEdges">
           {[[332,54],[460,40],[374,95],[521,76],[498,112],[570,35],[302,86],[415,70],[248,40]].map(([x,y],i)=>
             <path key={x} className="px-star" fill={i%2?"#fff7de":"#ffb072"} style={{animationDelay:-i*.73+"s"}} transform={"translate("+x+" "+y+")"} d="M0 -3h1v3h2v1H1v3H0V1h-2V0h2z"/>)}
@@ -32,7 +32,7 @@ export function PixelSky({ play, pause }: { play: string; pause: string }) {
           </g>
           {Array.from({length:44},(_,i)=><rect key={i} className="px-shimmer" x={395+i*31%58} y={209+i*13%67} width={2+i%7} height={1} fill="#ffe89d" style={{animationDelay:-i*.39+"s"}}/>)}
         </svg>
-        <Image src="/art/lookout.png" alt="" width={640} height={340} unoptimized preload/>
+        <Image src="/art/lookout.png" alt="" width={640} height={340} unoptimized loading="eager"/>
         <svg viewBox="0 0 640 340" shapeRendering="crispEdges">
           <g transform="translate(470 170)"><Bolt/></g>
           {Array.from({length:28},(_,i)=><rect key={i} className="px-firefly" x={443+i*23%145} y={214+i*11%69} width={i%3?1:2} height={i%3?1:2} fill="#ffd066" style={{animationDelay:-i*.81+"s"}}/>)}
@@ -58,6 +58,7 @@ export function FilmButton({ label, title, back }: { label:string; title:string;
       dialog.current?.showModal();
       const el = film.current;
       if (!el) return;
+      if (!el.hasAttribute("poster")) el.poster = "/reel/kalki-reel-poster.jpg";
       if (el.ended) el.currentTime = 0;
       void el.play().catch(() => el.focus());
     }}><svg viewBox="0 0 20 20" fill="currentColor" width="20" aria-hidden><path d="M4 2l14 8-14 8z"/></svg>{label}</button>
@@ -66,7 +67,7 @@ export function FilmButton({ label, title, back }: { label:string; title:string;
       <div><span>{title}</span><button type="button" aria-label={back} onClick={closeFilm}>×</button></div>
       <video ref={film} controls playsInline preload="none" aria-label={title}
         onLoadedMetadata={({currentTarget: el}) => setPortrait(el.videoHeight > el.videoWidth)}
-        poster="/reel/kalki-reel-poster.jpg" src="/reel/kalki-reel.mp4" />
+        src="/reel/kalki-reel.mp4" />
     </dialog>
   </>;
 }

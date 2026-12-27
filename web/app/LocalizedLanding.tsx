@@ -1,3 +1,5 @@
+import { PlatformMark } from "./PlatformMark";
+import { downloads } from "@/lib/i18n/downloads";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -8,15 +10,13 @@ import { featured } from "./FeaturedScenes";
 import { install } from "@/lib/i18n/install";
 import { faqJsonLd, productPageJsonLd } from "@/lib/seo";
 import { SITE } from "@/lib/site";
-import { LiveShaderArt } from "@/components/marketplace/LiveShaderScenes";
+import { NearbyCamp, NearbyCrossing, NearbyDesktop, NearbyRelic, NearbyScene } from "./Nearby";
 import { FunnelView, TrackedLink } from "./FunnelBeacon";
-import { PlansPlaceholder } from "./RegionalPlans";
+import { PlansPlaceholder } from "./PlansPlaceholder";
 import { GeoHomePricingGrid, type HomePricingCopy } from "./HomePricingCards";
 import { SoftwareDetails } from "./SoftwareDetails";
 import { JsonLd } from "./JsonLd";
-import { DeskPreview } from "./DeskPreview";
 import { Icon } from "./SiteArt";
-import { Camp, Crossing, RelicArt } from "./PixelJourney";
 import { PixelVista, PixelSigil } from "./PixelVista";
 import { Arrow, Faq } from "./SiteUI";
 import { PixelSky, FilmButton } from "./PixelSky";
@@ -72,18 +72,19 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <h1>{hero.first} <span className="px-line">{hero.second} <em><PixelType text={hero.accent}/></em></span></h1>
           <p className="dk-intro">{hero.description}</p>
           <div className="dk-actions">
-            <TrackedLink href={SITE.storeUrl || sitePath(locale,"/download")} event={SITE.storeUrl?"store_click":"download_click"}
-              external={!!SITE.storeUrl} className="dk-primary">
-              <svg viewBox="0 0 20 20" width="20" fill="currentColor" aria-hidden><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>{t.get}
+            <TrackedLink href={sitePath(locale,"/download")} event="download_click" className="dk-primary">
+              <Icon name="download"/>{t.get}
             </TrackedLink>
             <FilmButton label={hero.watch} title={hero.watch} back={hero.close}/>
           </div>
-          <div className="px-byline">
-            <Link href={sitePath(locale,"/download")}>Windows 10 / 11 · x64</Link>
-            <Link href="/changelog">v{SITE.version} ↗</Link>
+          <nav className="px-byline platform-row" aria-label={downloads[locale].available}>
+            <Link prefetch={false} href={sitePath(locale,"/download") + "#windows"}><PlatformMark id="windows"/>Windows</Link>
+            <Link prefetch={false} href="/download/macos" hrefLang="en"><PlatformMark id="macos"/>macOS <small>{betaName[locale]}</small></Link>
+            <Link prefetch={false} href="/download/linux" hrefLang="en"><PlatformMark id="linux"/>Linux <small>{betaName[locale]}</small></Link>
+          </nav>
+          <div className="release-row">
+            <Link href="/changelog" prefetch={false}>v{SITE.version} ↗</Link>
             <a href="#live-copilot">Live Copilot ↓</a>
-            <Link href="/download/macos" hrefLang="en">macOS {betaName[locale]}</Link>
-            <Link href="/download/linux" hrefLang="en">Linux {betaName[locale]}</Link>
           </div>
           <Suspense fallback={<ProofStripMarkup locale={locale} stars={null} />}>
             <ProofStrip locale={locale} />
@@ -106,7 +107,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
         </a>
       </section>
       <section className="harbour" id="features">
-        <Crossing city/>
+        <NearbyCrossing city/>
         <div className="dk-width px-lab">
         <div className="px-brief" data-reveal>
           <a className="dk-tag" href="#notch">{t.tryDemo} ↓</a>
@@ -117,7 +118,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           </dl>
           <Link className="dk-try" href="/privacy">{CHROME_COPY[locale].footer.links["/privacy"] || "Privacy"} ↗</Link>
         </div>
-        <DeskPreview t={t} scenes={featured}/>
+        <NearbyDesktop t={t} scenes={featured}/>
         </div>
       </section>
       <section className="dk-rail px-use">
@@ -127,7 +128,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <div className="play-deck">
             {features.map((f,i) => <Link data-reveal key={f.icon} href={sitePath(locale,"/features") + "#" +
               (locale === "en" ? ["productivity","shield","pc","voice","sync","notch"][i] : f.icon === "bolt" ? "voice" : "daily")}>
-              <RelicArt icon={f.icon}/><div><h3>{f.title}<span aria-hidden>↗</span></h3><p>{f.text}</p></div>
+              <NearbyRelic icon={f.icon}/><div><h3>{f.title}<span aria-hidden>↗</span></h3><p>{f.text}</p></div>
             </Link>)}
           </div>
         </div>
@@ -140,7 +141,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
         </div>
         <div className="dk-trio" data-reveal>
           {featured.slice(1).map(({id,name,live}) => <Link href={market + "?item=" + id} key={id} className="kl-market-card">
-            <LiveShaderArt spec={live} mini className="aspect-video w-full overflow-hidden rounded-2xl"/>
+            <NearbyScene spec={live} mini className="aspect-video w-full overflow-hidden rounded-2xl"/>
             <span>{name} <span>↗</span></span>
           </Link>)}
         </div>
@@ -160,7 +161,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <Suspense fallback={<PlansPlaceholder />}>
             <GeoHomePricingGrid href={sitePath(locale,"/pricing")} freeHref={sitePath(locale,"/download")} copy={pricingCopy}/>
           </Suspense>
-          <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link><Camp/></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
+          <div className="dk-faq"><div><h2>{t.faq}</h2><Link className="dk-try" href={sitePath(locale,"/faq")}>{c?.faqLinkLabel || "All questions"} →</Link><NearbyCamp/></div><Faq items={faq.map(({q,a}) => ({q,a}))}/></div>
         </div>
       </section>
       <section className="px-end vista-frame">

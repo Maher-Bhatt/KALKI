@@ -1,6 +1,6 @@
 "use client";
 
-import { SignInButton, UserButton, useAuth } from "@clerk/nextjs";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -11,20 +11,18 @@ import { PixelType } from "./PixelType";
 import { Logo } from "./Logo";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
-export function SiteHeader() {
+export function SiteHeader({ account, signedIn }: { account?: ReactNode; signedIn?: boolean }) {
   const pathname = usePathname();
-  const { isSignedIn, isLoaded } = useAuth();
   const locale = pageLocale(pathname);
   const home = homePath(locale);
   const market = marketPath(locale);
-  const destination = pathname === market || pathname.startsWith("/admin") || pathname.startsWith("/account") || pathname.startsWith("/desktop/") ? undefined : market;
   const download = sitePath(locale, "/download");
   const nav = CHROME_COPY[locale].nav;
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (menu.current) menu.current.open = false;
   }, [locale, pathname]);
-  const accountLinks = isLoaded && isSignedIn ? [
+  const accountLinks = signedIn ? [
     [market+"?view=library",studio[locale].library],
     ["/account",nav.account], ["/account/billing",studio[locale].billing],
   ] : [];
@@ -46,11 +44,7 @@ export function SiteHeader() {
       <div className="dk-user">
         <LanguageSwitcher/>
         <div className="account-slot">
-          {!isLoaded ? <span className="auth-placeholder" aria-busy="true"/> : isSignedIn ? <UserButton/> :
-            <SignInButton forceRedirectUrl={destination} signUpForceRedirectUrl={destination}>
-              <button type="button" className="dk-sign">{nav.signIn}</button>
-            </SignInButton>
-          }
+          {account ?? <Link className="dk-sign" prefetch={false} href={"/sign-in?redirect_url=" + encodeURIComponent(market)}>{nav.signIn}</Link>}
         </div>
         <Link className="dk-download" href={download}>{nav.download} ↓</Link>
         <details className={accountLinks.length ? "with-account" : undefined} ref={menu}
