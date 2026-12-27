@@ -49,8 +49,9 @@ const retryMs = 60_000;
 const maxManifestBytes = 16_384;
 let cache: { url: string; config?: ModelConfig; refreshAt: number; pending?: Promise<void> } | undefined;
 
-function isModelId(value: unknown): value is string {
-  return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(value);
+export function isModelId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 128 &&
+    value.split("/").every((segment) => /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(segment));
 }
 
 function isRetiredGroqModel(model: string): boolean {
@@ -75,7 +76,7 @@ function parseRoutes(value: unknown): ModelRoute[] | null {
   return routes;
 }
 
-function manifestUrl(source: string): URL {
+export function manifestUrl(source: string): URL {
   const url = URL.parse(source.trim());
   if (!url || url.protocol !== "https:" || url.username || url.password) {
     throw new Error("The manifest must use HTTPS without embedded credentials.");

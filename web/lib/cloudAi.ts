@@ -1,6 +1,6 @@
 import "server-only";
 import { pcmWavInfo, speechCostMicroUsd, tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
-import { getModelConfig, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
+import { getModelConfig, isModelId, manifestUrl, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
 
 /**
  * Hosted chat, vision, Whisper STT, and TTS using server-held keys.
@@ -70,9 +70,27 @@ function providerKey(provider: Provider, fallback = false): string | undefined {
   if (value && !/[,;\s]|^(PASTE_|YOUR_)/i.test(value)) return value;
 }
 
+function optionalModel(provider: "cerebras" | "openrouter"): string | undefined {
+  const model = process.env[`${provider.toUpperCase()}_MODEL`]?.trim();
+  if (!model) return;
+  const [id, ...variants] = model.split(":");
+  if (!isModelId(id)) return;
+  // OpenRouter variants (including :free) must be explicitly selected.
+  if (variants.length && (provider !== "openrouter" || !variants.every((v) => /^[a-zA-Z0-9_-]+$/.test(v)))) return;
+  return model;
+}
+
 /** Report configuration problems without returning credentials or contacting providers. */
 export function providerConfigurationIssues(): string[] {
   const issues: string[] = [];
+  const source = process.env.KALKI_MODEL_CONFIG_URL?.trim();
+  if (source) {
+    try {
+      manifestUrl(source);
+    } catch {
+      issues.push("KALKI_MODEL_CONFIG_URL: expected an HTTPS URL without embedded credentials.");
+    }
+  }
   for (const provider of Object.keys(completionUrls) as Provider[]) {
     const prefix = `${provider.toUpperCase()}_API_KEY`;
     const primary = providerKey(provider);
@@ -86,8 +104,11 @@ export function providerConfigurationIssues(): string[] {
     if (Object.keys(process.env).some((name) => (name === `${prefix}S` || new RegExp(`^${prefix}_[0-9]+$`).test(name)) && process.env[name]?.trim())) {
       issues.push(`${prefix}: remove legacy pooled or numbered credentials.`);
     }
-    if (primary && (provider === "cerebras" || provider === "openrouter") && !process.env[`${provider.toUpperCase()}_MODEL`]?.trim()) {
-      issues.push(`${provider.toUpperCase()}_MODEL: specify an explicit model for this configured provider.`);
+    if (provider === "cerebras" || provider === "openrouter") {
+      const setting = `${provider.toUpperCase()}_MODEL`;
+      const configured = process.env[setting]?.trim();
+      if (configured && !primary && !process.env[prefix]?.trim()) issues.push(`${prefix}: missing primary key for ${setting}.`);
+      if ((primary || configured) && !optionalModel(provider)) issues.push(`${setting}: specify one valid model ID.`);
     }
   }
   return issues;
@@ -101,8 +122,8 @@ export function cloudAiConfigured(): boolean {
   return (
     groqConfigured() ||
     Boolean(providerKey("gemini")) ||
-    Boolean(process.env.CEREBRAS_MODEL?.trim() && providerKey("cerebras")) ||
-    Boolean(process.env.OPENROUTER_MODEL?.trim() && providerKey("openrouter")) ||
+    Boolean(optionalModel("cerebras") && providerKey("cerebras")) ||
+    Boolean(optionalModel("openrouter") && providerKey("openrouter")) ||
     Boolean(providerKey("openai"))
   );
 }
@@ -129,8 +150,8 @@ function chatCandidates(routes: ModelRoute[], usesTools: boolean, messages: Chat
     const index = ordered.findIndex((route) => route.provider === "gemini" && route.model === pendingModel);
     if (index > 0) ordered.unshift(...ordered.splice(index, 1));
   }
-  const cerebrasModel = process.env.CEREBRAS_MODEL?.trim();
-  const openrouterModel = process.env.OPENROUTER_MODEL?.trim();
+  const cerebrasModel = optionalModel("cerebras");
+  const openrouterModel = optionalModel("openrouter");
   if (cerebrasModel) ordered.push({ provider: "cerebras", model: cerebrasModel });
   if (openrouterModel) ordered.push({ provider: "openrouter", model: openrouterModel });
   if (!ordered.some(({ provider }) => provider === "openai")) {

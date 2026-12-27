@@ -394,6 +394,9 @@ test("rejected or unavailable remote manifests leave the built-in routing usable
     ["invalid-json", new Response("invalid")],
     ["unavailable", new Response(null, { status: 503 })],
     ["oversized", new Response(" ".repeat(16_385))],
+    ["empty-segment", Response.json(manifest("org//model"))],
+    ["trailing-slash", Response.json({ ...manifest(), stt: "whisper/" })],
+    ["relative-segment", Response.json(manifest("org/../model"))],
     ["retired-stt", Response.json({ ...manifest(), stt: "LLAMA-3.3-70B-VERSATILE" })],
     ["retired-chat", Response.json(manifest("llama-3.3-70b-versatile"))],
     ["retired-vision", Response.json({ ...manifest(), vision: [
@@ -441,4 +444,45 @@ test("hosted routing ignores key pools and retries only server failures with a c
     assert.equal(await startCloudChatStream([...shortTurn], {}), null);
     assert.deepEqual(credentials, [`Bearer test-primary-status-${status}`]);
   }
+});
+
+test("offline preflight checks the configured manifest URL without fetching it or showing credentials", (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(manifest()));
+  process.env.GROQ_API_KEY = "fixture-primary";
+  process.env.GEMINI_API_KEY = "fixture-gemini";
+  for (const url of ["http://config.example", "https://user:secret@config.example", "invalid"]) {
+    process.env.KALKI_MODEL_CONFIG_URL = url;
+    const issues = providerConfigurationIssues();
+    assert.equal(issues.length, 1);
+    assert.match(issues[0], /^KALKI_MODEL_CONFIG_URL:/);
+    assert.doesNotMatch(issues[0], /secret|config\.example/);
+  }
+  process.env.KALKI_MODEL_CONFIG_URL = "https://config.example/models.json";
+  assert.deepEqual(providerConfigurationIssues(), []);
+  assert.equal(fetch.mock.calls.length, 0);
+});
+
+test("optional provider settings require paired credentials and one explicit model", async (t) => {
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    requests.push(JSON.parse(String(init.body)).model);
+    return textStream();
+  });
+  process.env.OPENROUTER_MODEL = "org/model:free";
+  assert.match(providerConfigurationIssues().join(" "), /OPENROUTER_API_KEY: missing/);
+  process.env.OPENROUTER_API_KEY = "fixture-router";
+  process.env.CEREBRAS_API_KEY = "fixture-cerebras";
+  process.env.CEREBRAS_MODEL = "a,b";
+  process.env.OPENROUTER_MODEL = "org/model other";
+  const issues = providerConfigurationIssues().join(" ");
+  assert.match(issues, /CEREBRAS_MODEL:/);
+  assert.match(issues, /OPENROUTER_MODEL:/);
+  assert.equal(cloudAiConfigured(), false);
+  assert.equal(await startCloudChatStream([...shortTurn], {}), null);
+  assert.deepEqual(requests, []);
+  process.env.OPENROUTER_MODEL = "org/model:free";
+  const result = await startCloudChatStream([...shortTurn], {});
+  assert.ok(result);
+  await new Response(result.stream).text();
+  assert.deepEqual(requests, ["org/model:free"]);
 });

@@ -159,6 +159,9 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **27 December, P1-02.** The offline provider check validates the optional manifest URL with the runtime parser without making a request or printing its value. Invalid path segments in model IDs trigger the existing fallback. Mocked tests covered malformed chat and transcription routes.
+- **27 December, P1-03.** Cerebras and OpenRouter require a primary credential paired with a single valid model ID. Configuration checks report incomplete pairs. The chat router skips malformed model settings and preserves explicitly selected OpenRouter variants. Verified with mocked requests, 92 web tests, 84 desktop tests, both typechecks, Ruff and 30 focused Python tests.
+
 - **26 December, P1-06 CI isolation.** The bundle tests load the verifier by file path so importing the app’s tools module first no longer breaks collection. The media fallback test supplies a fixed YouTube search result and checks the exact URL passed to the mocked opener. It requires no live lookup.
 - **26 December, P1-07 desktop SBOM.** The downloaded bundle check now compares the application version and all npm name/version pairs with the desktop lock. It checks each available SHA-512 integrity value. The regenerated inventory matched 441 distinct pairs, including 435 with integrity values and six bundled dependencies without them. A fixture bundle passed with both generated inventories. Resealing the manifest did not hide missing, duplicate, stale or altered components.
 
@@ -797,6 +800,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **27 December gates.** The [26 December Windows CI run](https://github.com/Maher-Bhatt/KALKI/actions/runs/51901954354) passed after fixing collection. Full local Python execution remains restricted by the earlier YouTube request. The current provider check lacks Groq and Gemini keys. Live manifest, cloud error rate, cost ledger, account controls and clean Windows install remain open. Pillow 13.0.0 remains the newest version on the available index.
 
 - **26 December gates.** GitHub advanced through `300fa5a` and `9f803b1` with matching local trees for `7b41006` and `5cfc9e2`. Check Windows CI again on the subsequent commit and verify a real packaged download. The available package index still reports Pillow 13.0.0. The provider preflight still lacks Groq and Gemini primary keys. Clean Windows, account controls and live spending limits remain unverified. Automatic approval review stopped the full local Python run over an attempted YouTube request even after isolating the first media test. The 31 focused Python tests, Ruff, desktop typecheck and 84 desktop and 90 web tests passed.
 
