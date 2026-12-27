@@ -44,6 +44,9 @@ first if you captured chats before, so earlier conversations don't show up on ot
 `edge-tts` needs an internet connection for the voiceover. Everything else runs offline.
 
 ## Where things go
+
+These are legacy generator output paths. See the [media directory](../../marketing/README.md) for current exports and archived campaigns.
+
 | Output | Folder |
 |---|---|
 | Store listing text | `marketing/store/LISTING.md` |

@@ -120,3 +120,7 @@ marketing/*-2.3/**/*.mov
 marketing/*-2.3/*.zip
 marketing/*-2.3/*.pptx
 marketing/reels-2.3/studio/out/
+
+# Workstation-only exports and launch kits
+/marketing/current-local/
+/output/
