@@ -1,0 +1,22 @@
+.beta-hero { padding:clamp(74px,8vw,116px) 0 82px; overflow:hidden; }
+.beta-hero .dk-width { position:relative; }
+.beta-hero h1 { margin:18px 0; max-width:15ch; font-size:clamp(40px,6vw,82px); font-weight:700; line-height:1.04; letter-spacing:-.05em; text-wrap:balance; }
+.beta-hero h1~p { max-width:54ch; color:#e1e6f5; font-size:clamp(16px,1.3vw,19px); line-height:1.62; }
+.beta-hero h1~.beta-note { margin-top:18px; padding:10px 16px; border-left:3px solid #ffb078; background:#090f20da; color:#ffdfc9; font-size:15px; }
+.beta-files { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin-block:28px; align-items:start; }
+.beta-hero+.beta-files { margin-top:-36px; }
+.beta-files article { min-width:0; padding:clamp(20px,3vw,32px); border-radius:20px; border:1px solid #394362; background:#141d34; color:#f1f5ff; }
+.beta-files h2,.beta-files h3 { font-size:clamp(20px,2vw,26px); font-weight:650; letter-spacing:-.03em; }
+.beta-files p,.beta-files span { color:#c2cde5; font-size:15px; margin:6px 0 14px; }
+.beta-files .dk-primary { display:inline-flex; margin:10px 0 20px; }
+.beta-files details { border-top:1px solid #394362; padding-top:16px; }
+.beta-files summary { color:#ffbe8a; cursor:pointer; }
+.beta-files code { display:block; background:#090f20; font-size:14px; border-radius:8px; line-height:1.6; padding:12px; margin:12px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.beta-links { display:flex; gap:12px 24px; flex-wrap:wrap; padding-bottom:34px; }
+.beta-links a,.install .platform-link { color:#ffc193; text-decoration:underline; text-underline-offset:4px; }
+.install .platform-link { display:inline-flex; align-items:center; min-height:44px; padding-inline:6px; }
+@media (max-width:760px) {
+  .beta-files { grid-template-columns:1fr; }
+  .beta-hero .vista { opacity:.52; }
+  .beta-hero .dk-width { text-shadow:0 1px 5px #090f20; }
+}

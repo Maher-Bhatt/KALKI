@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import { SITE } from "@/lib/site";
 import { horizon } from "@/lib/i18n/horizon";
 
-export const alt = "KALKI — Voice assistant for Windows 10 and 11";
+export const alt = "KALKI — Windows, macOS beta and Linux beta";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -29,9 +29,9 @@ export default async function OpenGraphImage() {
         <div style={{display:"flex",fontSize:28,fontWeight:700,letterSpacing:6}}>KALKI</div>
         <div style={{display:"flex",flexDirection:"column",fontSize:76,fontWeight:700,lineHeight:1.1,letterSpacing:-3}}>
           <span>{copy.first}</span><div style={{display:"flex"}}>{copy.second}<span style={{color:"#ffa15c",marginLeft:16}}>{copy.accent}</span></div>
-          <span style={{fontSize:29,marginTop:30,letterSpacing:0,color:"#d7dff2"}}>{copy.label}</span>
+          <span style={{fontSize:29,marginTop:30,letterSpacing:0,color:"#d7dff2"}}>AI desktop assistant</span>
         </div>
-        <span style={{fontSize:24,color:"#ffb577"}}>getkalki.xyz · Windows 10 &amp; 11 · v{SITE.version}</span>
+        <span style={{fontSize:24,color:"#ffb577"}}>Windows · macOS and Linux beta · v{SITE.version}</span>
       </div>
     </div>,
     size,

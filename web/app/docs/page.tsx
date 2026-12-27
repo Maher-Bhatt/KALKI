@@ -38,6 +38,7 @@ export default function DocsPage() {
       </nav>
       <Prose>
         <h2 id="install">Install and sign in</h2>
+        <p>For beta instructions, choose <Link href="/download/macos">KALKI for macOS</Link> or <Link href="/download/linux">KALKI for Linux</Link>. The steps below cover the stable Windows version.</p>
         <p>Install KALKI from the Microsoft Store or the Windows installer on the <Link href="/download">download page</Link>. (The Store package updates automatically and has no SmartScreen prompt; if downloading directly from GitHub, run the `.exe` installer rather than opening raw unsigned `.msix` packages directly.)</p>
         <p>When KALKI launches, sign in with Google, Microsoft, GitHub or email. Your browser opens to finish signing in and sends you straight back to the app (`kalki://`). New accounts automatically receive a one-time <strong>3-day Ultra trial</strong>, and the first 100 paid subscribers unlock a Founders Circle call with the creator.</p>
         <p>On first launch, Bolt walks you through setup: what to call you, a personality (buddy, savage or calm), your language, and your talk key. Returning accounts skip setup and restore their saved settings.</p>

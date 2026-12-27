@@ -1,4 +1,4 @@
-# KALKI — Voice Assistant for Windows 10 & 11
+# KALKI — Windows desktop assistant with macOS and Linux betas
 
 > KALKI (https://www.getkalki.xyz) is an independent voice-first AI assistant for Windows 10 and Windows 11 (64-bit), made by Maher Hardik Bhatt in Gujarat, India (not affiliated with any social network or film). Release v2.5.0 is the latest published build with direct installers on getkalki.xyz, and the Microsoft Store listing (9P6HJPQZBGFQ) is live. KALKI supports English, Hindi, Spanish, French, German, Japanese and Dutch plus Hinglish (mixed Hindi and English). Offline commands and voice options vary by language. Online voices and cloud answers require a connection.
 
@@ -9,6 +9,8 @@
 - Download & Installers (Store / Direct v2.5.0 .exe / .msi): https://www.getkalki.xyz/download
 - Direct Windows Installer (.exe): https://www.getkalki.xyz/download/windows
 - Releases Repository (Installers & Checksums): https://github.com/Maher-Bhatt/kalki-releases
+- macOS beta, Apple Silicon and Intel DMG (ad hoc signed, no Apple notarization): https://www.getkalki.xyz/download/macos
+- Linux beta, x86-64 DEB and AppImage: https://www.getkalki.xyz/download/linux
 - All Features: https://www.getkalki.xyz/features
 - Live Copilot for Windows (screen and voice help on Pro and Ultra): https://www.getkalki.xyz/live-copilot
 - Windows Notch (Dynamic Island for Windows): https://www.getkalki.xyz/windows-notch

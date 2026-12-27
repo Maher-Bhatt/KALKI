@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { breadcrumbJsonLd, CORE_KEYWORDS, faqJsonLd, LANGUAGE_ALTERNATES, pageMetadata } from "../lib/seo.ts";
+import { BETA_CHECKSUMS, BETA_RELEASE, BETA_TAG, betaAsset, betaPackages } from "../lib/beta.ts";
+import { isAllowedReleaseAsset } from "../lib/releases.ts";
 import { PUBLIC_PAGES, SITE } from "../lib/site.ts";
 
 const webPath = (p: string) => new URL(`../${p}`, import.meta.url);
@@ -49,6 +51,24 @@ test("llms.txt and product Schema.org declare global languages, Store installUrl
   assert.match(layout, /installUrl: SITE.storeUrl/);
   assert.match(layout, /inLanguage:/);
   assert.match(layout, /priceCurrency:\s*"USD"/);
+});
+
+test("beta downloads are discoverable and never enter the Windows update feed", () => {
+  assert.equal(BETA_RELEASE, SITE.repoUrl + "/releases/tag/" + BETA_TAG);
+  assert.ok(BETA_CHECKSUMS.endsWith("/" + BETA_TAG + "/SHA256SUMS.txt"));
+  const files = new Set<string>();
+  for (const [platform, packages] of Object.entries(betaPackages)) {
+    assert.ok(PUBLIC_PAGES.some(path => path === "/download/" + platform));
+    assert.equal(packages.length, 2);
+    for (const pkg of packages) {
+      assert.match(pkg.sha256, /^[0-9a-f]{64}$/);
+      assert.ok(!isAllowedReleaseAsset(pkg.file));
+      assert.equal(betaAsset(pkg.file), SITE.repoUrl + "/releases/download/" + BETA_TAG + "/" + pkg.file);
+      files.add(pkg.file);
+    }
+  }
+  assert.equal(files.size, 4);
+  assert.equal(SITE.downloadUrl, "/download/windows");
 });
 
 test("localized Windows titles do not repeat the operating system", () => {

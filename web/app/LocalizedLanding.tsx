@@ -22,6 +22,7 @@ import { Arrow, Faq } from "./SiteUI";
 import { PixelSky, FilmButton } from "./PixelSky";
 import { PixelType } from "./PixelType";
 import { ComparisonSection, MakerStorySection, ProofStrip, ProofStripMarkup, TestimonialsSection, VoiceAndSystemBand } from "./TrustSections";
+import { betaName } from "@/lib/beta";
 import { horizon } from "@/lib/i18n/horizon";
 
 const tasks = [
@@ -36,7 +37,7 @@ const tasks = [
 const FAQ = [
   { q: "Which languages does KALKI support?", a: "Choose English, Hindi, Spanish, French, German, Japanese or Dutch during setup or in Settings. Hinglish mixes Hindi and English. Voice availability and offline commands vary by language." },
   { q: "What can I do for free?", a: "Use the notch, keep Bolt on your desktop, switch between all 15 palettes and run offline PC commands. Some marketplace packs cost extra." },
-  { q: "Which computers can run KALKI?", a: "KALKI runs on 64-bit Windows 10 and Windows 11." },
+  { q: "Which computers can run KALKI?", a: "Windows 10 and 11 (64-bit) are stable. Public betas are available for Apple Silicon and Intel Macs, and for x86-64 Linux." },
   { q: "What works without internet?", a: "Open apps and change the volume offline. Account services, purchases and optional cloud AI need a connection." },
   { q: "Do I need an AI key?", a: "No. KALKI Cloud handles questions within your plan’s limits." },
 ];
@@ -81,6 +82,8 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
             <Link href={sitePath(locale,"/download")}>Windows 10 / 11 · x64</Link>
             <Link href="/changelog">v{SITE.version} ↗</Link>
             <a href="#live-copilot">Live Copilot ↓</a>
+            <Link href="/download/macos" hrefLang="en">macOS {betaName[locale]}</Link>
+            <Link href="/download/linux" hrefLang="en">Linux {betaName[locale]}</Link>
           </div>
           <Suspense fallback={<ProofStripMarkup locale={locale} stars={null} />}>
             <ProofStrip locale={locale} />

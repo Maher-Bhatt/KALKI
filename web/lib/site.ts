@@ -10,7 +10,7 @@ export const SITE = {
   url: "https://www.getkalki.xyz",
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
-    "Use KALKI in English, Hindi, Spanish, French, German, Japanese or Dutch, plus Hinglish. Control Windows offline or get screen help with Live Copilot.",
+    "Get KALKI for Windows in English, Hindi, Spanish, French, German, Japanese or Dutch, plus Hinglish. Try the desktop assistant beta for Mac or Linux.",
   version: "2.5.0",
   downloadUrl: "/download/windows",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
@@ -101,7 +101,7 @@ export const PUBLIC_PAGES = [
   "/hi/faq", "/es/faq", "/de/faq", "/fr/faq", "/ja/faq", "/nl/faq",
   "/hi/download", "/es/download", "/de/download", "/fr/download", "/ja/download", "/nl/download",
   "/hi/marketplace", "/es/marketplace", "/de/marketplace", "/fr/marketplace", "/ja/marketplace", "/nl/marketplace",
-  "/themes", "/marketplace", "/pricing", "/download", "/docs", "/faq", "/support", "/about", "/changelog",
+  "/themes", "/marketplace", "/pricing", "/download", "/download/macos", "/download/linux", "/docs", "/faq", "/support", "/about", "/changelog",
   "/contact", "/terms", "/privacy", "/refunds", "/subscription-terms", "/acceptable-use", "/cookies", "/delivery",
 ] as const;
 

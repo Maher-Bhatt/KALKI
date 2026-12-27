@@ -9,7 +9,7 @@ export const metadata: Metadata = pageMetadata({
   languages: sectionAlternates("faq"),
   path: "/faq",
   title: "FAQs on setup, privacy and plans",
-  description: "Answers about the KALKI desktop assistant for Windows: what it does, privacy, plans, payments, cancelling and troubleshooting.",
+  description: "Learn about KALKI for Windows, the Mac and Linux betas, voice commands, privacy controls, subscription plans and troubleshooting.",
 });
 
 const L = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="text-sun-soft hover:underline">{children}</Link>;
@@ -20,7 +20,7 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
     items: [
       { q: "What is KALKI?", a: "A desktop AI assistant for Windows. It combines a voice assistant, a notch for music, timers and quick toggles, Bolt the desktop pet, a planner, screen time and Shield security check-ups." },
       { q: "Is it related to the Kalki film?", a: "No. KALKI at getkalki.xyz is independent Windows software and has no connection to any film." },
-      { q: "Does it work on Mac or Linux?", a: "Not today. KALKI is built for Windows 10 and 11." },
+      { q: "Does it work on Mac or Linux?", a: <>Yes. Windows is stable. Public betas are available for <L href="/download/macos">Apple Silicon and Intel Macs</L> and <L href="/download/linux">x86-64 Linux</L>. Some desktop integrations are still in testing.</> },
       { q: "Can I read the source code?", a: "KALKI is source-available under its proprietary EULA. The source code and license are on GitHub." },
       { q: "Does it need the internet?", a: "Everyday commands (volume, apps, media, timers, notes, focus, power) work offline. Questions, research, screen understanding and sync need the internet." },
     ],
@@ -58,7 +58,7 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
 const FAQ_SCHEMA = [
   { q: "What is KALKI?", a: "A desktop AI assistant for Windows. It combines a voice assistant, a notch for music, timers and quick toggles, Bolt the desktop pet, a planner, screen time and Shield security check-ups." },
   { q: "Is it related to the Kalki film?", a: "No. KALKI at getkalki.xyz is independent Windows software and has no connection to any film." },
-  { q: "Does it work on Mac or Linux?", a: "Not today. KALKI is built for Windows 10 and 11." },
+  { q: "Does it work on Mac or Linux?", a: "Yes. Windows is stable. Public betas are available for Apple Silicon and Intel Macs and x86-64 Linux. Some desktop integrations are still in testing." },
   { q: "Can I read the source code?", a: "KALKI is source-available under its proprietary EULA. The source code and license are on GitHub." },
   { q: "Does it need the internet?", a: "Everyday commands (volume, apps, media, timers, notes, focus, power) work offline. Questions, research, screen understanding and sync need the internet." },
   { q: "Does KALKI record everything I say?", a: "No. It listens only while you hold your talk key. Simple commands are understood on your PC." },

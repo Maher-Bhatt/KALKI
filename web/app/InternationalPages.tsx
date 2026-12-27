@@ -14,6 +14,7 @@ import { PetImg, VoiceDemo, SceneImg } from "./SiteArt";
 import { ComparisonSection, PricingPerksStrip } from "./TrustSections";
 import { RegionalPlans, PlansPlaceholder } from "./RegionalPlans";
 import { sections } from "@/lib/i18n/sections";
+import { betaName } from "@/lib/beta";
 import { PixelType } from "./PixelType";
 import { Reel } from "./fx/Reel";
 import { SoftwareDetails } from "./SoftwareDetails";
@@ -60,7 +61,7 @@ function details(locale: ChromeLocale, section: Section) {
   const c = locale === "en" ? null : searchCopy[locale];
   const nav = CHROME_COPY[locale].nav;
   return {
-    download: [install[locale].title, install[locale].intro],
+    download: [install[locale].title + " | macOS + Linux " + betaName[locale], install[locale].intro],
     features: [nav.features + " · KALKI", c?.features || t.intro],
     pricing: [nav.pricing + " · KALKI", c?.pricing || t.marketIntro],
     faq: [t.faq + " · KALKI", c?.faq || t.intro],
@@ -88,6 +89,8 @@ export function Download({ locale }: { locale: ChromeLocale }) {
     <Hero world="launch" locale={locale} eyebrow={"Windows 10 + 11  /  x64"} title={copy.title} intro={copy.intro}>
       {SITE.storeUrl && <PrimaryLink href={SITE.storeUrl} track="store_click">Microsoft Store</PrimaryLink>}
       <SecondaryLink href={SITE.downloadUrl} track="download_click">{copy.alternate} ↓</SecondaryLink>
+      <Link className="platform-link" href="/download/macos" hrefLang="en">macOS {betaName[locale]} →</Link>
+      <Link className="platform-link" href="/download/linux" hrefLang="en">Linux {betaName[locale]} →</Link>
       <p className="install-caution">{copy.warning}</p>
     </Hero>
     <div className="package dk-width">

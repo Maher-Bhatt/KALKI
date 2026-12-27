@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { JsonLd } from "../JsonLd";
@@ -5,8 +6,8 @@ import { Hero } from "../SiteUI";
 
 export const metadata: Metadata = pageMetadata({
   path: "/changelog",
-  title: "Changelog",
-  description: "What's new in each version of the KALKI desktop assistant for Windows.",
+  title: "KALKI Release Notes | Windows, macOS & Linux",
+  description: "See what’s new in KALKI 2.5.0 for Windows and download the public macOS and Linux betas. Read earlier desktop release notes.",
 });
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
@@ -146,8 +147,16 @@ export default function ChangelogPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Changelog", path: "/changelog" }])} />
-      <Hero eyebrow="Changelog" title="What changed in KALKI" intro="See what’s coming next and what’s already available for Windows." />
+      <Hero eyebrow="Changelog" title="What changed in KALKI" intro="Windows is the stable release. macOS and Linux are available for beta testing." />
       <div className="dk-width changelog-list">
+        <article className="changelog-item">
+          <header><h2>v2.5.0 · Public beta</h2><span>December 27, 2026</span></header>
+          <ul>
+            <li><Link className="text-sun-soft underline" href="/download/macos">macOS</Link> has separate disk images for Apple Silicon and Intel. The beta is ad hoc signed and has no Apple notarization.</li>
+            <li><Link className="text-sun-soft underline" href="/download/linux">Linux x64</Link> has a Debian package and a portable AppImage. Startup was tested on Ubuntu 22.04.</li>
+            <li>These downloads are separate from Windows updates. Voice, screen sharing and desktop controls need testing on individual devices.</li>
+          </ul>
+        </article>
         {RELEASES.map((r) => (
           <article key={r.version} className="changelog-item">
             <header>

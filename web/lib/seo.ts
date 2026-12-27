@@ -30,7 +30,7 @@ const OG_IMAGE = {
   url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: "KALKI — AI desktop assistant for Windows 10 and 11",
+  alt: "KALKI — AI desktop assistant for Windows with macOS and Linux betas",
 } as const;
 
 /** Bidirectional hreflang alternates across English and the 6 native-language landing pages. */

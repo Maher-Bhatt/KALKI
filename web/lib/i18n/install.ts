@@ -3,8 +3,8 @@ import type { SiteLocale } from "../localeDetect.ts";
 type InstallCopy = { title: string; intro: string; alternate: string; warning: string; setup: string; steps: readonly string[]; trust: string; release: string };
 export const install = {
   en: {
-    title: "Download KALKI for Windows 10 and 11",
-    intro: "Get KALKI for Windows in seven languages plus Hinglish. Install from the Microsoft Store for automatic updates or download the 64-bit installer.",
+    title: "Download KALKI for Windows",
+    intro: "Install KALKI on Windows 10 or 11 from the Microsoft Store or download the Windows installer. Find public beta downloads for macOS and Linux.",
     alternate: "Direct Windows .exe",
     warning: "The standalone installer may be unsigned. If Windows warns you, use the Store version instead.",
     setup: "Your first five minutes",

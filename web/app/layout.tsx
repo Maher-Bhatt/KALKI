@@ -21,6 +21,7 @@ import "./edition.css";
 import "./horizon.css";
 import "./journey.css";
 import "./crossing.css";
+import "./download/platforms.css";
 import { Crossing } from "./PixelJourney";
 import { PixelType } from "./PixelType";
 import { FooterGroup } from "./FooterGroup";
@@ -105,7 +106,7 @@ const structuredData = {
       email: LEGAL.email,
       founder: { "@type": "Person", name: LEGAL.operator },
       description:
-        "Independent Windows 10 and Windows 11 voice assistant, top-screen notch, and desktop companion software by Maher Hardik Bhatt at getkalki.xyz (not affiliated with any social network or film).",
+        "Independent desktop assistant by Maher Hardik Bhatt. KALKI is available for Windows 10 and 11, with public betas for macOS and Linux.",
       sameAs: [SITE.repoUrl, SITE.storeUrl].filter(Boolean),
       contactPoint: {
         "@type": "ContactPoint",

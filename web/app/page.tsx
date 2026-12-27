@@ -5,7 +5,7 @@ import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
   path: "/",
-  title: "KALKI AI Voice Assistant for Windows 10 & 11",
+  title: "KALKI AI Voice Assistant | Windows + Mac & Linux Betas",
   description: SITE.description,
   languages: REGIONAL_ALTERNATES,
 });

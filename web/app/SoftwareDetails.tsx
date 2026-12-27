@@ -16,7 +16,7 @@ const software = {
   softwareVersion: SITE.version,
   inLanguage: ["en-IN", "hi-IN", "hi-Latn", "es-ES", "fr-FR", "de-DE", "ja-JP", "nl-NL"],
   isAccessibleForFree: true,
-  description: SITE.description,
+  description: "KALKI for Windows 10 and 11 includes voice controls, the desktop notch and companions. Live Copilot is available on Pro and Ultra.",
   url: SITE.url,
   downloadUrl: `${SITE.url}${SITE.downloadUrl}`,
   softwareHelp: { "@type": "WebPage", url: `${SITE.url}/docs` },
