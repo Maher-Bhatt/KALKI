@@ -19,6 +19,7 @@ import {
   type Rect,
 } from './notchBoundsLogic'
 import { overlayContains, overlayShape } from './overlayHitTest'
+import { shouldKeepPetWindow } from './overlayLifecycle'
 import { bundledLook, resolveBuiltinTheme, resolveMode } from '../shared/theme'
 import { prefs } from './prefs'
 import type { RageState } from './rageLockLogic'
@@ -589,7 +590,7 @@ export function createWindowManager(deps: WindowManagerDeps) {
     lockDown(win)
     win.once('ready-to-show', () => {
       const p = prefs()
-      if (((p.petVisible && !p.petDocked) || !p.onboarded) && p.companionVisibility !== 'hidden') win.showInactive()
+      if (shouldKeepPetWindow(p, true)) win.showInactive()
     })
     win.on('blur', () => { if (prefs().onboarded) win.setFocusable(false) })
     win.on('show', () => updateNotchAndPetHits())

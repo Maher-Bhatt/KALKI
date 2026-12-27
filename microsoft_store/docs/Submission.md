@@ -62,7 +62,7 @@ incorrect or inappropriate. Each generated response includes an in-app
 queue with the selected reason and are available to the developer for review.
 Users should review important information before acting on it.
 
-Powered by Python, edge-tts, and modern web technologies.
+Uses Python, local Windows speech and modern web technologies.
 ```
 
 - **Short description**: AI desktop assistant with voice control, Spotify, calendar, cybersecurity tools, and more.

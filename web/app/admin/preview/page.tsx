@@ -69,7 +69,11 @@ function sample(): AdminMetrics {
     planMix: { free: total - 37, pro: 29, ultra: 8 },
     activityBuckets: [],
     paymentOutcomes: [{ label: "Paid", value: 5 }, { label: "Failed", value: 1 }],
-    funnel,
+    funnel: {
+      ...funnel,
+      retention: { 1: { started: 0, returned: 0 }, 7: { started: 0, returned: 0 }, 30: { started: 0, returned: 0 } },
+      lastCompleteWeekActive: null,
+    },
     indexNowConfigured: false,
     users: names.map((name, i) => ({
       id: `user_sample_${i}`, email: `${name.toLowerCase()}@example.com`, name, createdAt: NOW - i * 7 * 3_600_000, lastSignInAt: NOW, lastActiveDay: "2026-12-06",

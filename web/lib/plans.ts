@@ -9,7 +9,8 @@ export type { Plan, PlanLimits } from "@/lib/billing/core";
  *
  * The plan comes from Clerk privateMetadata `kalkiBilling`, which only the billing routes write
  * after a verified payment: the desktop app can't promote itself. Limits can be tuned without a
- * deploy: KALKI_<PLAN>_DAILY_MESSAGES / _VOICE / _TOKENS (PLAN = FREE, PRO or ULTRA).
+ * deploy using KALKI_<PLAN>_DAILY_MESSAGES, _VOICE, _TOKENS and _COST_MICRO_USD.
+ * The Free plan permits lower overrides only.
  */
 function envInt(name: string, fallback: number): number {
   const n = Number(process.env[name]);
@@ -19,11 +20,15 @@ function envInt(name: string, fallback: number): number {
 export function planLimits(plan: Plan): PlanLimits {
   const d = DEFAULT_LIMITS[plan] ?? DEFAULT_LIMITS.free;
   const p = plan.toUpperCase();
+  const limit = (suffix: string, fallback: number) => {
+    const configured = envInt(`KALKI_${p}_DAILY_${suffix}`, fallback);
+    return plan === "free" ? Math.min(configured, fallback) : configured;
+  };
   return {
-    messages: envInt(`KALKI_${p}_DAILY_MESSAGES`, d.messages),
-    voice: envInt(`KALKI_${p}_DAILY_VOICE`, d.voice),
-    tokens: envInt(`KALKI_${p}_DAILY_TOKENS`, d.tokens),
-    costMicroUsd: envInt(`KALKI_${p}_DAILY_COST_MICRO_USD`, d.costMicroUsd),
+    messages: limit("MESSAGES", d.messages),
+    voice: limit("VOICE", d.voice),
+    tokens: limit("TOKENS", d.tokens),
+    costMicroUsd: limit("COST_MICRO_USD", d.costMicroUsd),
   };
 }
 

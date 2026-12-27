@@ -92,8 +92,17 @@ class TestBeta5Upgrades(unittest.TestCase):
         def fake_stream(messages, fast=False, max_tokens=1024, tools=None, tool_continuation=False):
             seen_flags.append(tool_continuation)
             if len(seen_flags) == 1:
-                yield {"tool_calls": [{"index": 0, "id": "tc1", "function": {"name": "get_time", "arguments": "{}"}}]}
+                yield {"tool_calls": [{
+                    "index": 0,
+                    "id": "tc1",
+                    "function": {"name": "get_time", "arguments": "{}"},
+                    "geminiThoughtSignature": "opaque+part==",
+                    "geminiModel": "gemini-3.5-flash-lite",
+                }]}
             else:
+                call = cloud_ai._clean_messages(messages)[-2]["tool_calls"][0]
+                self.assertEqual(call["geminiThoughtSignature"], "opaque+part==")
+                self.assertEqual(call["geminiModel"], "gemini-3.5-flash-lite")
                 yield {"token": "It is 7 PM."}
 
         with mock.patch.object(cloud_ai, "stream_chat_events", side_effect=fake_stream), \

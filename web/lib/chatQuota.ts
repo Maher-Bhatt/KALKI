@@ -1,13 +1,16 @@
 /** Pure helpers for desktop chat tool-continuation quota validation (unit-tested in web/tests/chatQuota.test.ts). */
 
+import { DEFAULT_LIMITS } from "./billing/core.ts";
+
 export interface ChatQuotaMessage {
   role: string;
+  content?: unknown;
   tool_calls?: unknown[];
 }
 
 /** Daily tool-continuation cap derived from the plan's message limit (supports multi-step tool hops without unbounded chat bypass). */
 export function dailyToolContinuationLimit(messagesLimit: number): number {
-  const safe = Number.isFinite(messagesLimit) && messagesLimit > 0 ? Math.floor(messagesLimit) : 40;
+  const safe = Number.isFinite(messagesLimit) && messagesLimit > 0 ? Math.floor(messagesLimit) : DEFAULT_LIMITS.free.messages;
   return Math.max(safe, safe * 4);
 }
 

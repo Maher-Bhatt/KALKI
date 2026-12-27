@@ -1,6 +1,6 @@
 import "server-only";
 import { getNeonDb } from "@/lib/db";
-import { aggregateFunnelRows, emptyFunnelSummary, type FunnelSummary } from "@/lib/funnelCore";
+import { aggregateFunnelRows, emptyFunnelSummary, shiftUtcDay, type FunnelSummary } from "@/lib/funnelCore";
 
 let ready: Promise<void> | null = null;
 
@@ -44,7 +44,8 @@ export async function loadFunnelSummary(days30: readonly string[]): Promise<Funn
   if (!sql) throw new Error("Funnel unavailable");
   if (!days30.length) return emptyFunnelSummary(days30);
   await ensureTable();
-  const rows = (await sql`SELECT day, event, count FROM kalki_funnel_daily WHERE day >= ${days30[0]}`) as Array<{
+  const firstCohortDay = shiftUtcDay(days30[0], -30);
+  const rows = (await sql`SELECT day, event, count FROM kalki_funnel_daily WHERE day >= ${firstCohortDay}`) as Array<{
     day: string;
     event: string;
     count: number | string;

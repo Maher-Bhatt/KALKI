@@ -9,9 +9,9 @@ Writes marketing/video/reel_phonk/.
 REPO = __import__("pathlib").Path(__file__).resolve().parents[2]
 
 import array
-import asyncio
 import json
 import math
+import os
 import pathlib
 import random
 import subprocess
@@ -353,19 +353,19 @@ def comb_reverb(x, mix=0.3):
 
 
 def vocal():
-    """KALKI's own voice saying "Hey KALKI", pitched down and slowed like a phonk vocal."""
+    """Mix an optional local recording into the instrumental track."""
+    source = os.environ.get("KALKI_REEL_VOCAL")
+    if not source:
+        return []
     try:
-        import edge_tts
-        mp3 = TMP / "hey.mp3"
-        asyncio.run(edge_tts.Communicate("Hey, KALKI.", "en-US-AndrewMultilingualNeural", rate="-10%").save(str(mp3)))
         wav = TMP / "hey.wav"
-        subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(mp3), "-af",
+        subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(pathlib.Path(source).resolve()), "-af",
                         "aresample=44100,asetrate=44100*0.74,aresample=44100,highpass=f=90,lowpass=f=4200,"
                         "aecho=0.8:0.55:110|230:0.35|0.2,volume=2.2", "-ac", "1", "-ar", "44100", str(wav)], check=True)
         with wave.open(str(wav)) as w:
             raw = array.array("h", w.readframes(w.getnframes()))
         return [v / 32768 for v in raw]
-    except Exception as e:                    # no internet: the track still works without it
+    except (OSError, subprocess.CalledProcessError, wave.Error) as e:
         print("vocal skipped:", e, flush=True)
         return []
 

@@ -35,13 +35,27 @@ const defaults: ModelConfig = {
   stt: "whisper-large-v3-turbo",
 };
 
+const retiredGroqModels = new Set([
+  "llama-3.1-8b-instant",
+  "llama-3.3-70b-versatile",
+  "qwen/qwen3-32b",
+  "qwen/qwen3.6-27b",
+  "meta-llama/llama-4-scout-17b-16e-instruct",
+  "meta-llama/llama-4-maverick-17b-128e-instruct",
+]);
+
 const refreshMs = 5 * 60_000;
 const retryMs = 60_000;
 const maxManifestBytes = 16_384;
 let cache: { url: string; config?: ModelConfig; refreshAt: number; pending?: Promise<void> } | undefined;
 
-function isModelId(value: unknown): value is string {
-  return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(value);
+export function isModelId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 128 &&
+    value.split("/").every((segment) => /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(segment));
+}
+
+function isRetiredGroqModel(model: string): boolean {
+  return retiredGroqModels.has(model.toLowerCase());
 }
 
 function parseRoutes(value: unknown): ModelRoute[] | null {
@@ -52,6 +66,7 @@ function parseRoutes(value: unknown): ModelRoute[] | null {
     if (!item || typeof item !== "object") return null;
     const { provider, model, reasoningEffort } = item as Record<string, unknown>;
     if (typeof provider !== "string" || !providers.includes(provider as Provider) || !isModelId(model)) return null;
+    if (provider === "groq" && isRetiredGroqModel(model)) return null;
     if (reasoningEffort !== undefined && reasoningEffort !== "low" && reasoningEffort !== "medium") return null;
     const id = `${provider}:${model}`;
     if (seen.has(id)) return null;
@@ -61,15 +76,26 @@ function parseRoutes(value: unknown): ModelRoute[] | null {
   return routes;
 }
 
-async function fetchConfig(url: string): Promise<ModelConfig | null> {
+export function manifestUrl(source: string): URL {
+  const url = URL.parse(source.trim());
+  if (!url || url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("The manifest must use HTTPS without embedded credentials.");
+  }
+  return url;
+}
+
+export async function readRemoteModelConfig(source: string): Promise<ModelConfig> {
+  const url = manifestUrl(source);
+  const signal = AbortSignal.timeout(1500);
   try {
-    const response = await fetch(url, {
+    const response = await fetch(url.href, {
       headers: { Accept: "application/json" },
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(1500),
+      signal,
     });
-    if (!response.ok || !response.body) return null;
+    if (!response.ok) throw new Error(`Manifest endpoint returned HTTP ${response.status}.`);
+    if (!response.body) throw new Error("The manifest response has no body.");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let bytes = 0;
@@ -80,19 +106,30 @@ async function fetchConfig(url: string): Promise<ModelConfig | null> {
       bytes += value.byteLength;
       if (bytes > maxManifestBytes) {
         await reader.cancel();
-        return null;
+        throw new Error(`The manifest exceeds ${maxManifestBytes} bytes.`);
       }
       json += decoder.decode(value, { stream: true });
     }
-    const manifest = JSON.parse(json + decoder.decode()) as Record<string, unknown>;
-    if (manifest?.version !== 1 || !isModelId(manifest.stt)) return null;
+    let manifest: Record<string, unknown>;
+    try {
+      manifest = JSON.parse(json + decoder.decode()) as Record<string, unknown>;
+    } catch {
+      throw new Error("The manifest response is not valid JSON.");
+    }
+    if (manifest?.version !== 1 || !isModelId(manifest.stt) || isRetiredGroqModel(manifest.stt)) {
+      throw new Error("The manifest must specify version 1 and a valid STT model ID.");
+    }
     const fast = parseRoutes(manifest.fast);
     const reasoning = parseRoutes(manifest.reasoning);
     const vision = parseRoutes(manifest.vision);
-    if (!fast?.length || !reasoning?.length || !vision) return null;
+    if (!fast?.length || !reasoning?.length || !vision) {
+      throw new Error("The manifest must define valid fast, reasoning, and vision routes using current model IDs.");
+    }
     return { fast, reasoning, vision, stt: manifest.stt };
-  } catch {
-    return null;
+  } catch (error) {
+    if (signal.aborted) throw new Error("The manifest request timed out.");
+    if (error instanceof TypeError) throw new Error("The manifest request failed. Check HTTPS access and redirects.");
+    throw error;
   }
 }
 
@@ -101,16 +138,14 @@ export async function getModelConfig(trackRefresh?: TrackModelRefresh): Promise<
   if (!rawUrl) return defaults;
   let url: URL;
   try {
-    url = new URL(rawUrl);
+    url = manifestUrl(rawUrl);
   } catch {
     return defaults;
   }
-  if (url.protocol !== "https:" || url.username || url.password) return defaults;
-
   if (cache?.url !== url.href) cache = { url: url.href, refreshAt: 0 };
   const entry = cache;
   if (!entry.pending && Date.now() >= entry.refreshAt) {
-    entry.pending = fetchConfig(entry.url).then((config) => {
+    entry.pending = readRemoteModelConfig(entry.url).catch(() => null).then((config) => {
       if (config) entry.config = config;
       entry.refreshAt = Date.now() + (config ? refreshMs : retryMs);
       entry.pending = undefined;

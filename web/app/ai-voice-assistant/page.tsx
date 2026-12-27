@@ -51,7 +51,7 @@ const ITEMS = [
   {
     icon: <Icon name="shield" />,
     title: "Zero API key setup",
-    text: "Works immediately after sign-in via the Microsoft Store or installer. Free includes 30 cloud AI messages and 15 voice turns daily.",
+    text: "Works immediately after sign-in via the Microsoft Store or installer. Free includes 20 cloud AI messages and 10 cloud voice turns daily.",
   },
 ];
 
@@ -72,7 +72,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Do I need an OpenAI, Anthropic, or Gemini API key?",
-    a: "No. Offline PC commands work without an account, and KALKI Cloud works out of the box after sign-in with an automatic 3-day Ultra trial followed by 30 free cloud AI messages and 15 voice turns every day.",
+    a: "No. Offline PC commands work without an account, and KALKI Cloud works out of the box after sign-in with an automatic 3-day Ultra trial followed by 20 free cloud AI messages and 10 cloud voice turns every day.",
   },
   {
     q: "Which countries and currencies are supported?",

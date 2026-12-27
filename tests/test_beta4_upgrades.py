@@ -127,6 +127,7 @@ class TestBeta4Fixes(unittest.TestCase):
         with mock.patch.object(media_mod, "find_app_window", return_value=(1234, (0, 0, 800, 600), "Apple Music")), \
                 mock.patch.object(media_mod, "is_app_playing", return_value=False), \
                 mock.patch("ctypes.windll", create=True), \
+                mock.patch("os.name", "nt"), \
                 mock.patch("time.sleep"):
             self.assertFalse(media_mod.uia_play_app("Apple Music"))
 
@@ -137,7 +138,10 @@ class TestBeta4Fixes(unittest.TestCase):
                 mock.patch("subprocess.Popen") as popen:
             launched = app_launcher.launch("discord")
             self.assertEqual(launched, "Discord")
-            popen.assert_called_once_with([r"C:\Users\Test\AppData\Local\Discord\Update.exe", "--processStart", "Discord.exe"])
+            popen.assert_called_once_with([
+                os.path.join(r"C:\Users\Test\AppData\Local", "Discord", "Update.exe"),
+                "--processStart", "Discord.exe",
+            ])
 
     def test_screen_guide_auto_run_advances_step(self):
         mgr = screen_guide.ScreenGuideManager()

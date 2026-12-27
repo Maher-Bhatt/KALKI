@@ -1428,7 +1428,7 @@ _HARD_HINTS = (
 
 
 def pick_model(text):
-    """Route simple/short turns to the fast 8B model and hard/technical turns
+    """Route simple/short turns to the fast model and hard/technical turns
     to the heavy model — snappy chat, full power when it matters."""
     fast_model = _pick_groq_model(fast=True)
 

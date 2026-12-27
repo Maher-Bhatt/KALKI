@@ -26,7 +26,6 @@ export function shouldCreateNotchWindow(p: Pick<OverlayPrefsSlice, 'notchMode'>)
 export function shouldKeepPetWindow(p: OverlayPrefsSlice, inApp: boolean): boolean {
   if (!inApp) return false
   if (p.companionVisibility === 'hidden') return false
-  if (!p.onboarded) return true
   return Boolean(p.petVisible && !p.petDocked)
 }
 

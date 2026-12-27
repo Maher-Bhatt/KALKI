@@ -11,6 +11,6 @@ import tempfile
 if not os.environ.get("KALKI_TEST_HOME"):
     _home = tempfile.mkdtemp(prefix="kalki_tests_")
     os.environ["KALKI_TEST_HOME"] = _home
-    for _key in ("HOME", "APPDATA", "LOCALAPPDATA", "USERPROFILE"):
+    for _key in ("HOME", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
         os.environ[_key] = _home
     os.environ["KALKI_TEST"] = "1"

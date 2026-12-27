@@ -19,32 +19,44 @@ export function tokenCostMicroUsd(provider: string, model: string, total: number
   return Math.ceil(inputTokens * inputRate + (total - inputTokens) * outputRate);
 }
 
-export function wavDurationSeconds(wav: Uint8Array): number | null {
+export function pcmWavInfo(wav: Uint8Array) {
   if (wav.length < 12) return null;
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
   if (view.getUint32(0) !== 0x52494646 || view.getUint32(8) !== 0x57415645) return null;
   const limit = view.getUint32(4, true) + 8;
   if (limit !== wav.length) return null;
-  let bytesPerSecond = 0;
-  let dataBytes = 0;
+  let format: { channels: number; sampleRate: number; bitsPerSample: number; frameBytes: number } | undefined;
+  const chunks: Uint8Array[] = [];
   let offset = 12;
   while (offset + 8 <= limit) {
     const tag = view.getUint32(offset);
     const size = view.getUint32(offset + 4, true);
     const start = offset + 8;
     if (start + size > limit) return null;
-    if (tag === 0x666d7420 && size >= 16) {
+    if (tag === 0x666d7420) {
+      if (format || size < 16) return null;
       const channels = view.getUint16(start + 2, true);
       const rate = view.getUint32(start + 4, true);
       const width = view.getUint16(start + 14, true);
       if (view.getUint16(start, true) !== 1 || !channels || !rate || ![8, 16, 24, 32].includes(width)) return null;
-      bytesPerSecond = (channels * rate * width) / 8;
-      if (view.getUint32(start + 8, true) !== bytesPerSecond) return null;
+      const frameBytes = channels * width / 8;
+      if (view.getUint32(start + 8, true) !== frameBytes * rate || view.getUint16(start + 12, true) !== frameBytes) return null;
+      format = { channels, sampleRate: rate, bitsPerSample: width, frameBytes };
     }
-    if (tag === 0x64617461) dataBytes += size;
+    if (tag === 0x64617461 && size) chunks.push(wav.subarray(start, start + size));
     offset = start + size + (size % 2);
   }
-  return bytesPerSecond && dataBytes ? dataBytes / bytesPerSecond : null;
+  if (offset !== limit || !format || !chunks.length) return null;
+  const frameBytes = format.frameBytes;
+  if (chunks.some((chunk) => chunk.byteLength % frameBytes)) return null;
+  return { ...format, chunks };
+}
+
+export function wavDurationSeconds(wav: Uint8Array): number | null {
+  const info = pcmWavInfo(wav);
+  if (!info) return null;
+  const dataBytes = info.chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+  return dataBytes / (info.sampleRate * info.frameBytes);
 }
 
 export function transcriptionCostMicroUsd(model: string, seconds: number): number {

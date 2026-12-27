@@ -117,6 +117,27 @@ export function Overview({ m }: { m: AdminMetrics }) {
         {show.funnel && <BarChart title="Site funnel actions per day (30 days)" points={m.funnel.byDay} color={SERIES.gold} />}
       </section>
 
+      {show.funnel && <section aria-label="Site conversion funnel" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Mini label="Landing views (30d)" value={m.funnel.totals.landing_view} note="Feature & search landing pages" />
+        <Mini label="Download clicks (30d)" value={m.funnel.totals.download_click} note="Direct installer clicks on /download" />
+        <Mini label="Store clicks (30d)" value={m.funnel.totals.store_click} note="Microsoft Store CTA clicks" />
+        <Mini label="Checkout starts (30d)" value={m.funnel.totals.upgrade_start} note={`${m.funnel.totals.pricing_view.toLocaleString("en-IN")} pricing page views`} />
+      </section>}
+      {show.funnel && <section aria-label="Opt-in desktop activation" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Mini label="Desktop installs (30d)" value={m.funnel.desktopTotals.app_installed ?? 0} note="Packaged app observed after opt-in" />
+        <Mini label="First launches (30d)" value={m.funnel.desktopTotals.first_launch ?? 0} note="Opt-in desktop launches" />
+        <Mini label="First commands (30d)" value={m.funnel.desktopTotals.first_command_success ?? 0} note="Opt-in successful local commands" />
+        <Mini label="Active desktop days (30d)" value={m.funnel.desktopTotals.daily_active ?? 0} note="Sum of anonymous daily counts" />
+      </section>}
+      {show.funnel && <section aria-label="Opt-in desktop retention" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {([1, 7, 30] as const).map((day) => {
+          const { started, returned } = m.funnel.retention[day];
+          const rate = started && returned <= started ? `${((returned / started) * 100).toFixed(1)}%` : "—";
+          return <Mini key={day} label={`Day ${day} retention`} value={rate}
+            note={`${returned.toLocaleString("en-IN")} returns / ${started.toLocaleString("en-IN")} eligible opt-ins`} />;
+        })}
+        <Mini label="Weekly active desktops" value={m.funnel.lastCompleteWeekActive ?? "—"} note="Opt-in installs · last complete UTC week" />
+      </section>}
       </details>
       <h2>Recent activity</h2>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -211,11 +232,11 @@ function Hero({ i, label, value, note, kind = "number", spark, accent, glow = fa
   );
 }
 
-function Mini({ label, value, note, kind = "number" }: { label: string; value: number; note: string; kind?: "number" | "inr" }) {
+function Mini({ label, value, note, kind = "number" }: { label: string; value: number | string; note: string; kind?: "number" | "inr" }) {
   return (
     <div className="kl-panel rounded-2xl p-4">
       <p className="text-xs text-neutral-400">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums text-white"><CountUp value={value} kind={kind} /></p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums text-white">{typeof value === "number" ? <CountUp value={value} kind={kind} /> : value}</p>
       <p className="mt-1 text-[11.5px] leading-snug text-neutral-500">{note}</p>
     </div>
   );

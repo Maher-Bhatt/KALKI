@@ -94,7 +94,7 @@ class TestAppLauncherAndHardware(unittest.TestCase):
         self.assertIn("brightness", body)
 
     def test_media_keys_map_playpause_correctly(self):
-        with mock.patch("ctypes.windll", create=True) as wd:
+        with mock.patch("os.name", "nt"), mock.patch("ctypes.windll", create=True) as wd:
             self.assertTrue(media_mod._press_key("playpause"))
             self.assertTrue(wd.user32.keybd_event.called)
             first_vk = wd.user32.keybd_event.call_args_list[0][0][0]

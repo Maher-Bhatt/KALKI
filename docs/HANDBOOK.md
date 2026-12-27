@@ -224,6 +224,122 @@ Gotchas learned the hard way:
 
 - 15 Dec 2026. Desktop chat now bounds large tool histories and avoids replaying completed actions after direct streaming errors. Hosted routing recognizes five numbered Groq slots and four Gemini slots. GetKalki uses larger controls and restores localized previews, setup, FAQ, product descriptions and plan selection in six languages.
 
+- **27 December, P1-09 usage accounting (audit/optimize-and-harden):** Chat retains valid usage across malformed counters and estimates a completed response when no valid total arrives. Vision records reported usage on an empty answer before fallback. Local PostgreSQL with mocked providers and the real vision route recorded 150 tokens and 274 micro-USD after a successful fallback. A second request with two empty results returned 502, refunded the message and retained cumulative spend of 492 micro-USD for 350 tokens. Web tests passed (94), along with desktop tests (84), both typechecks, Ruff and 30 focused Python tests.
+
+- **27 December, P1-02.** The offline provider check validates the optional manifest URL with the runtime parser without making a request or printing its value. Invalid path segments in model IDs trigger the existing fallback. Mocked tests covered malformed chat and transcription routes.
+- **27 December, P1-03.** Cerebras and OpenRouter require a primary credential paired with a single valid model ID. Configuration checks report incomplete pairs. The chat router skips malformed model settings and preserves explicitly selected OpenRouter variants. Verified with mocked requests, 92 web tests, 84 desktop tests, both typechecks, Ruff and 30 focused Python tests.
+
+- **26 December, P1-06 CI isolation.** The bundle tests load the verifier by file path so importing the app’s tools module first no longer breaks collection. The media fallback test supplies a fixed YouTube search result and checks the exact URL passed to the mocked opener. It requires no live lookup.
+- **26 December, P1-07 desktop SBOM.** The downloaded bundle check now compares the application version and all npm name/version pairs with the desktop lock. It checks each available SHA-512 integrity value. The regenerated inventory matched 441 distinct pairs, including 435 with integrity values and six bundled dependencies without them. A fixture bundle passed with both generated inventories. Resealing the manifest did not hide missing, duplicate, stale or altered components.
+
+
+- **24 December, P1-07 release checks.** The downloaded bundle verifier rejects extra files and empty payloads even with matching checksums. It compares Python CycloneDX package names and versions with the Windows lock, including platform-marked entries. Both generated inventories and fixture installers passed. All 144 Python pins matched. Regression tests cover stale versions, additional executables, empty installers and optional prerelease metadata.
+
+- **24 December, P1-06 PDF ingestion.** The [Windows audit](https://github.com/Maher-Bhatt/KALKI/actions/runs/51254017613) flagged pypdf 7.0.0 (CVE-2026-150312). All platform requirements now require at least 7.2.0 and the Windows lock pins it. A real 7.2.0 reader extracted two numbered pages and returned a controlled error for invalid input.
+- **24 December, P1-01/P1-02 routing.** Hosted transcription now applies the same retired Groq model check as chat and vision. A mixed-case retired STT ID caused the cold worker to use the bundled configuration in the mocked manifest test.
+
+- **23 December, desktop dependency audit (P1-06):** Windows CI flagged the transitive `plist` advisory. The lockfile now resolves `plist@5.0.1`. A clean npm install, audit, desktop typecheck and build passed locally. A CommonJS fixture verified plist encode/decode compatibility. [Advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp)
+
+- **23 December, frozen image dependencies (P1-06/P1-07):** Excluded the unused Pillow ImageMath wrapper and native extension from both frozen binaries. The rebuilt Linux bundle retained `PIL.Image`, omitted ImageMath, and passed the packaged sidecar smoke. The branch audits the full Python lock with the temporary Pillow exception in the upstream CI commit. [Advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+
+- **22 December, provider preflight (P1-03):** `npm --prefix web run check:providers` checks the intended Groq and Gemini primary credentials, optional failover credentials and explicit models with no network requests. Fixtures verified that the command accepts valid settings and reports legacy pools without exposing values.
+
+- **22 December, stream accounting (P1-09):** SSE framing now preserves provider replies and usage when the transport splits a CRLF delimiter across chunks. The mock Groq stream delivered both the answer and its usage charge in that case.
+
+- **22 December, package smoke (P1-07/P1-08):** The SAPI retry passed Windows packaging and downloaded-artifact verification. A later run timed out while collecting the host hardware inventory before reaching the WAV test. The smoke now checks HTTP authentication against the protected voice catalog, with hardware inventory available through `--check-hardware`. [Successful retry](https://github.com/Maher-Bhatt/KALKI/actions/runs/50730129663) · [Hardware timeout](https://github.com/Maher-Bhatt/KALKI/actions/runs/50731103323)
+
+- **22 December, hosted model manifest (P1-01/P1-02):** The validator rejects retired Groq chat and vision routes. Local fixtures confirmed that rejected manifests use the built-in routes. The deployed manifest still needs verification with the operator's staging endpoint.
+
+- **21 December, Phase 3 reliability:** All 700 English and 300 Hindi/Hinglish fixtures passed stricter checks. Media and mute assertions require a dispatched action. Close-app checks require only the intended process to be marked closed. The timer and focus cases verify the resulting state, and an unknown command category fails the harness.
+
+- **21 December, Windows preflight (P1-07/P2-01):** The sandbox signing helper accepts `-Offline` and the branch packaging check requires networking to be disabled in that generated profile. The version check now reads the actual MSIX Identity and both desktop lockfile version fields. Local fixtures rejected a stale lock entry and an incorrect Identity even when the expected version appeared in a comment.
+
+- **21 December, release version and download label (P1-07/P1-10):** GitHub currently advertises stable v2.4.6 and the audit branch builds v2.4.2. The tag workflow checks the candidate version against the latest stable release before building. Local checks rejected v2.4.2 and matching versions, and accepted newer patch and prerelease candidates. The built download page labels the GitHub release page accurately and gives the EXE name in the install steps. [Published release](https://github.com/Maher-Bhatt/KALKI/releases/tag/v2.4.6)
+
+- **21 December, fallback accounting (P1-09):** When a chat provider reports token usage and returns an empty stream, the usage ledger receives that cost before fallback. The stream fixture verified billing for both the empty response and the provider that answered.
+
+- **21 December, Store-first deployment check (P1-10):** The public checker now includes the download action order, SmartScreen note and FAQ license wording. The built candidate passed. The public site showed the Store action before the GitHub option and had the source-available FAQ wording. Its download page lacked the SmartScreen note.
+
+- **21 December, signed-out speech (P2-01):** The JSON fallback and raw audio route receive the same local-only policy from Electron. Local tests exercised the JSON endpoint and showed it uses the on-device path. Romanized Hinglish now selects the English Windows recognizer family, while Hindi and English retain their own locale preferences.
+
+- **21 December, Windows packaging and speech (P1-07/P1-08):** Run `50583804440` passed the packaged local WAV probe and downloaded-bundle checks. Run `50584659380` passed CI and failed the packaged speech request with an empty error. The SAPI worker now reports initialization and synthesis errors separately and restarts after a failed initialization. Local regressions exercised a retry and a synthesis timeout. [Successful package](https://github.com/Maher-Bhatt/KALKI/actions/runs/50583804440) · [Failed package](https://github.com/Maher-Bhatt/KALKI/actions/runs/50584659380)
+
+- **21 December, desktop dependency audit (P1-06):** Windows desktop CI now enforces the high-severity npm audit threshold. The current desktop lockfile returned zero reported vulnerabilities.
+
+- **20 December, direct desktop AI (P1-01):** Groq chat and voice selection now uses GPT-OSS 20B and 120B, filters retired catalog entries and maps saved legacy choices at request time. The notification and meeting defaults use the current IDs. Fixtures verified the outgoing Groq request and its tool continuation. [Groq deprecations](https://console.groq.com/docs/deprecations)
+
+- **20 December, direct desktop vision (P1-01):** Screen Guide uses Gemini 3.5 Flash-Lite and falls back to Qwen 3.8 27B. A fixture verified the image and JSON payload, including fallback when the first provider returns empty content. [Groq vision docs](https://console.groq.com/docs/vision)
+
+- **20 December, hosted release (P1-07):** The initial hosted run passed the packaged sidecar WebSocket smoke, Windows installer assembly and checksum verification after downloading the bundle. The draft job was skipped. [Hosted run](https://github.com/Maher-Bhatt/KALKI/actions/runs/50582887050)
+
+- **20 December, homepage startup (W3-06):** The home route displays immediately, and the privacy and palette links skip automatic prefetching. Chromium verified the built mobile page before hydration, including the above-the-fold Store action and both link destinations. The production build records both prefetch settings and retains the download page transition.
+
+- **20 December, packaged speech (P1-08):** The release spec explicitly excludes the optional Piper engine from both frozen applications. A Linux build with Piper installed retained the local speech adapter and contained neither the engine nor any Piper voice models. The upstream engine and individual voice training chains have separate licensing terms. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md)
+
+- **20 December, frozen sidecar smoke (P1-07/P1-08):** The smoke now isolates both runtime settings and service data. A frozen Linux build ignored a deliberately broken external config, opened both WebSockets and returned valid local speech audio through an FFmpeg/Flite fixture. The Windows release workflow requires a valid local WAV from its frozen sidecar.
+
+- **20 December, release evidence (P1-07/W4-03/W4-04):** The artifact gate checks the downloaded file inventory, SHA-256 manifest and both CycloneDX SBOMs before a tag can create a draft. A fixture passed, and the gate rejected a changed installer, missing blockmap, unlisted file and empty SBOM. The installed NSIS updater accepted the 2.4.1 → 2.4.2 fixture for the eligible profile at 20%, held back the last cohort and accepted it at 100%. It refused an update to the same version.
+
+- **20 December, full regression run:** Linux Python passed 1,199 tests with 23 Windows-only or opt-in skips. Desktop typechecking and 84 tests passed. Web passed 87 tests and the production build.
+
+- **20 December, Python verification (P1-06):** Test profiles override XDG paths as well as Windows paths. The mocked Windows command checks explicitly select the Windows branch and verify shutdown approval, media keys, package config and workstation lock from the Linux runner. The existing profile guard verified a temporary data directory.
+
+- **20 December, system diagnostics:** The text and voice status commands retain measured CPU, memory and disk readings when the operating system cannot read its battery sensor. The targeted tests passed on Linux, including an explicit missing-sensor fixture.
+
+- **20 December, live site (W3-01/W3-06):** The public route and indexing checks passed. The hero and Store action fit all three reduced-motion viewports. Mobile Lighthouse returned 57 performance and 97 accessibility, with 2.4 seconds LCP and 5.24 seconds total blocking time. It flagged invalid definition-list markup in a deployed example section that is absent from this branch.
+
+- **20 December, sidecar authentication (P1-04/P2-06):** The live source-sidecar smoke verified that protected HTTP routes reject session cookies and query tokens. Both desktop WebSockets rejected missing and invalid tokens, then exchanged their startup message and a ping with the legitimate token. The Windows packaging workflow runs the same check against the frozen executable.
+
+- **20 December, artifact-only release preparation (P1-07/W4-03):** The branch workflow downloads the uploaded Windows bundle in a separate job and checks its SHA-256 manifest. Local verification accepted an intact fixture and rejected a changed installer. Hosted execution of the new job is pending.
+
+- **19 December, model manifest preflight (P1-02):** Run `npm --prefix web run check:model-manifest` with the staging `KALKI_MODEL_CONFIG_URL`. It uses the same HTTPS fetch and validator as the server, reports validation failures directly, and prints the accepted routes. A TLS fixture served a changed model without a rebuild and rejected invalid, redirected, and oversized manifests. The deployed manifest URL and hosted refresh still require staging access.
+
+- **19 December, hosted speech (P1-08/P1-09):** Hosted Orpheus now checks that all PCM segments share the same format before joining them. Tests covered a long unbroken request, a later upstream failure, and incompatible sample rates. Local PostgreSQL retained estimated spend for a partial result, refunded the failed voice turn, and rejected the next request at the configured cost ceiling. Live Groq responses and invoice reconciliation still require an approved provider project.
+
+- **19 December, Sandbox preparation (P1-07):** GitHub Actions verified the SignTool-signed copy, read-only mapping, certificate cleanup and unchanged unsigned package. It also validated the unsigned MSIX, packaged sidecar and staged updater metadata. Installing, launching and updating the app in Windows Sandbox still need a Windows Sandbox host. [Hosted audit run](https://github.com/Maher-Bhatt/KALKI/actions/runs/50449138153)
+
+- **19 December, packaged smoke retry:** Audit run `50447821765` built the Windows installers and timed out in the sidecar smoke before signing. The retry checks signing before smoke, allows more time for cold startup and signed-out chat, and identifies the timed-out API route. The source sidecar, delayed HTTP fixture and hosted packaged smoke passed with the new bounds.
+
+- **19 December, public website and indexing (W3-01/W3-05):** `python tools/dev/check_public_web.py` verified 12 public pages, three index files and two signed-out admin notices on the live site. Both admin pages sent private, no-store, noindex and nofollow headers. The sitemap includes all documented landing URLs and reciprocal hreflang links for the seven locales. Fixtures rejected missing auth notices, missing privacy headers and an admin entry in the sitemap. Authenticated Clerk and Vercel logs, Search Console and IndexNow submission results remain open.
+
+- **19 December, Store listing preparation (P1-10/W6-04):** The draft matches the Free quota defaults and distinguishes offline PC controls from streaming. The 238-character short description and 20-item feature list passed the draft limits check. The five screenshots and 30-second trailer still need real Windows captures and Partner Center verification. [Store listing draft](../marketing/store/LISTING.md)
+
+- **19 December, promo audio (P1-08/P2-09):** The promo generator takes seven local narration WAVs, and the reel generator uses an optional local vocal input. The actual FFmpeg mixer and vocal filter passed with temporary fixtures. Windows recording, browser rendering and media review remain open.
+
+- **18 December, Windows artifact build and staged update checks:** All three hosted CI jobs passed on `b2c2d21`. Changes to packaging inputs on the audit branch now trigger an artifact-only build. The packaging job checks the staged updater YAML against the actual NSIS installer, including version, SHA-512, size, and rollout percentage. The local gate accepted a matching bundle and rejected a modified installer, the wrong version or rollout, and an unexpected file reference.
+
+- **18 December, release build retry (P1-06/P1-07):** On the first hosted audit run PyInstaller succeeded, then node-gyp 12 failed before rebuilding the native hotkey module because its header downloader uses the older tar API. The scoped node-gyp 13.2.0 override retains tar 8. Tests of the actual downloader extracted a checksum-verified archive and rejected a bad checksum. Desktop lockfile audit reported zero vulnerabilities after updating the affected semver dependencies, and the CycloneDX SBOM generated locally.
+
+- **18 December, hosted Windows artifacts verified:** On `d56dbec`, the hosted build packaged v2.4.2 EXE, MSI and unsigned MSIX. The frozen sidecar passed ephemeral port, launch proof, API authentication and signed-out routing checks. MSIX unpack validation succeeded, and `latest.yml` matched the installer hashes and 20% staging. The workflow uploaded the Windows bundle and skipped the draft job. Repository CI also passed on `62c9161`. [Artifact run](https://github.com/Maher-Bhatt/KALKI/actions/runs/50232193291)
+
+- **18 December, local speech (P1-08):** Devanagari uses Hindi synthesis even when the input preference is Hinglish. The Windows SAPI worker refreshes its selection when the voice preference changes, and direct Groq Orpheus sends non-English locales to local synthesis. Thirteen focused Python checks passed, including a simulated Windows voice change. Physical Windows playback and packaged Piper voice distribution still need verification. Piper upstream separates engine licensing from voice model rights, so the optional runtime and voice files require separate clearance. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md)
+
+- **18 December, analytics privacy (P2-02):** Website funnel and opt-in desktop endpoints now rate-limit using daily keyed hashes. The database removes the two legacy analytics scopes' raw IP buckets. An isolated PostgreSQL test verified cleanup, separate scope counters and HTTP 429. Production deployment and verification of the beta funnel remain open.
+
+- **18 December, public homepage (P2-08/W3-06):** The live voice-first heading and Store action were visible at 1440×900, 1920×906 and 390×844 without horizontal overflow. The download page links to the Store first, with the GitHub fallback resolving to the current published release page. The Store destination returned HTTP 403 from the audit host. Mobile Lighthouse measured performance 60 and accessibility 100, with 3.7 s LCP and 750 ms blocking time. The branch retains static hero artwork and defers marketplace prefetches and Notch preview images. Chromium verified the built layout and exercised the actual preview component.
+
+- **17 December, hosted speech and Gemini:** Both Orpheus clients cap upstream requests at 200 characters. Hosted speech tracks estimated cost for successful provider responses even when a later chunk fails. Dedicated tests cover lossless long-word splitting, valid WAV output and partial spend. Gemini tool continuations carry the provider signature through the desktop and group parallel results. Tests cover an entire mocked two-step turn and the desktop relay.
+
+- **17 December, Windows Sandbox preparation:** Run `microsoft_store/scripts/sign_for_sandbox.ps1 -MsixPath <unsigned-msix>` to create a signed copy and a Sandbox configuration under `microsoft_store/output/`. The mapped folder contains only the copy, its public certificate, and the configuration. The Sandbox resolves the launch ID from the installed manifest. Certificate creation, signing, install and launch still require a Windows host with SignTool and Windows Sandbox.
+
+- **17 December, proof media preparation (P2-09):** The [capture guide](../tools/marketing/README.md#windows-command-proof) gives the real Windows capture steps and a repeatable check for the four clips and five Store screenshots. A clean Windows profile, microphone, and packaged build are still needed to record and review the proof.
+
+- **17 December, GitHub checkpoint:** Remote commit `974faac` carries the Windows packaging workflow and reusable web typecheck. The full local checkpoint `457d410` remains ahead. Automatic review blocked the Store submission notes, handbook and desktop chat engine from being uploaded. The approved packaging and CI changes were synchronized separately, and CI started on the verified remote revision.
+
+- **15 December reconciliation:** Integrated the four upstream commits through `db0bacd` with the local checkpoint. The marketplace, all 15 free palettes, admin outage reporting, and current homepage artwork are retained. The branch also carries the plan’s cloud caps, Store-first voice positioning, signed-out setup, opt-in retention, and Windows artifact-only preparation. The upstream execution plan is retained byte-for-byte.
+
+- **W3-06 / P1-10 follow-up (2026-12-14):** The homepage opens directly without an intro overlay. The existing reel requests video only when the visitor plays it, and touch and reduced-motion visitors use the static hero background. FAQ and support links retain underlines, and localized pages describe offline PC commands explicitly. Web typechecking, lint, 71 tests and the 72-route build passed. The built reel component requested the video only after Play in Chromium.
+
+- **Phase 3 measurement prep (2026-12-14):** Opt-in desktop events support UTC Day 1, 7 and 30 return counts and one weekly active signal per local profile. The admin aggregates eligible cohorts and the last complete week. The endpoint still accepts only fixed event codes and stores daily aggregate counts. A local dispatch fixture verified opt-in, payload shape and deduplication. The idle benchmark tool measured elapsed time, CPU and working set from a disposable process. The desktop suite passed 79 tests and the web suite passed 71.
+
+- **P1-07 / P2-06 / P2-07 / P2-08 (2026-12-14):** Windows release preparation now has an artifact-only manual path with packaged-sidecar smoke, unsigned MSIX validation, checksums and 20% updater staging by default. Workflow structure and version alignment passed locally. The source sidecar smoke passed with port 8888 already occupied, confirming a different port, the launch proof, protected API and signed-out local/cloud routing. Two isolated web modules using local PostgreSQL accepted exactly one desktop code redemption and persisted only the digest. The built homepage now leads with Windows voice commands and the Store, compares offline and cloud use, and shows Free and Pro on public pricing. Web typechecking, lint, 70 tests and all 72 build routes passed.
+
+- **P2-04 / P2-05 (2026-12-14):** New profiles start with Labs, the desktop pet and app scenes off. Explicitly saved preferences are retained. The main navigation shows six core destinations, and Calendar and Spotify remain reachable from core screens. Onboarding offers Buddy and Calm by card and voice. Existing opt-in persona settings are retained. Desktop build, typechecking, 78 tests, and targeted defensive runtime tests passed.
+
+- **P1-10 / P2-03 (2026-12-14):** The built download page uses the Microsoft Store as its primary action. The direct installer carries a SmartScreen note, setup reflects offline use without login, and the FAQ describes the proprietary source-available terms. First run now opens three steps: choose the hold-to-talk key, try “volume thirty” with a live meter, then ask a question or enter the app. Full setup remains available from the first step. Chromium exercised the built renderer with desktop IPC fixtures for key capture, voice status, chat handoff and skipping.
+
+- **P1-06 / P1-09 (2026-12-14):** GitHub CI at `897c818` passed both Windows jobs and failed the web TypeScript step. A clean checkout reproduced missing Next.js route types; `npm --prefix web run typecheck` now generates them before running TypeScript. Cloud defaults now match the Phase 1 engineering spec, including the Free 20-message, 10-voice-turn and 5,000 micro-USD daily limits. Free overrides can lower these limits. Local PostgreSQL exercised the legacy ledger migration, simultaneous requests, budget cutoff, midnight UTC rollover and refund. The budget is a soft threshold checked against recorded usage.
+
 - 14 Dec 2026 release review. All 15 built-in palettes are free. 71 live packs and 26 store companions use shared desktop and web artwork. Bolt is preserved. Run node tools/sync-workshop.mjs --check after design edits. Solid contrast tests cover 86 palettes. The web production build uses system font fallbacks. The [release checklist](KALKI-Release-Check.md) supersedes earlier counts and build notes. Piper remains the default with Windows fallback.
 
 
@@ -792,6 +908,67 @@ Before public rollout, verify an installed Windows build after sleep, unlock and
 
 - Before rollout, follow the [15 December checklist](KALKI-Release-Check.md). Verify GitHub, connected CI, admin access, payment and refund reconciliation, Windows installer behaviour, notch interaction and GPU performance.
 
+- **27 December metering gate.** Compare billed empty responses with provider invoices and the deployed Neon ledger. Local rate calculations do not establish the live Free cost per daily user.
+
+- **27 December gates.** The [26 December Windows CI run](https://github.com/Maher-Bhatt/KALKI/actions/runs/51901954354) passed after fixing collection. Full local Python execution remains restricted by the earlier YouTube request. The current provider check lacks Groq and Gemini keys. Live manifest, cloud error rate, cost ledger, account controls and clean Windows install remain open. Pillow 13.0.0 remains the newest version on the available index.
+
+- **26 December gates.** GitHub advanced through `300fa5a` and `9f803b1` with matching local trees for `7b41006` and `5cfc9e2`. Check Windows CI again on the subsequent commit and verify a real packaged download. The available package index still reports Pillow 13.0.0. The provider preflight still lacks Groq and Gemini primary keys. Clean Windows, account controls and live spending limits remain unverified. Automatic approval review stopped the full local Python run over an attempted YouTube request even after isolating the first media test. The 31 focused Python tests, Ruff, desktop typecheck and 84 desktop and 90 web tests passed.
+
+
+- **24 December branch checkpoint.** GitHub remained at `d063247` after automatic review declined the branch update over divergent local history. Local `7b41006` and unattached GitHub candidate `c1da24f` share tree `2bdde1b`. Preserve local ancestry when synchronizing both checkpoints. Recheck hosted CI and the downloaded Windows artifact before treating either gate as passed.
+
+- **24 December gates.** Check the new Windows dependency audit and retain the Pillow follow-up below. The local package index still lists 13.0.0 as latest. The provider check found no Groq or Gemini primary key here. Live manifest, provider usage, account controls and physical Windows checks remain open.
+
+- **23 December Python audit gate:** The Actions audit reported CVE-2026-137940 against `Pillow 13.0.0`, the newest stable version listed by PyPI on 23 December. Update the lockfile and remove the scoped CI exception once a fixed distribution is available. ImageMath is absent from the frozen candidate. Use workflow dispatch to rerun branch packaging, then verify installation in Windows Sandbox. [Blocked run](https://github.com/Maher-Bhatt/KALKI/actions/runs/50974128030)
+
+- **22 December provider gates:** Run the provider preflight in the deployment environment. Provider-console access is still required to verify organization keys, enforce spend caps, and reconcile actual charges.
+
+- **22 December Windows gates:** Confirm the revised frozen-sidecar smoke in Actions. Run the hardware inventory, microphone, and speech checks on a physical Windows profile. Windows Sandbox install and updater profile preservation remain open.
+
+- **21 December beta reliability evidence:** The 1,000-phrase routing gate passes with mocked hardware. Measure real microphone recognition and command execution during the Windows campus beta.
+
+- **21 December Windows Sandbox gate:** Run the signed `-Offline` profile for first launch and hold-to-talk. Use the default networking profile for the sign-in and playback checks. Linux verified the template and gate configuration. Windows signing and VM execution require the hosted runner and a Sandbox-capable Windows machine, respectively.
+
+- **21 December version gate:** Reconcile the newer published line with the audit branch before selecting a release version. The working branch remains eligible for artifact builds.
+
+- **21 December deploy and metering gates:** Rerun the public download checklist on the candidate deployment and reconcile fallback charges against real provider usage in the approved project.
+
+- **21 December offline recognition gate:** Verify the installed recognizer and microphone with both English and Hinglish on a clean Windows profile. The fixture verifies locale dispatch and leaves acoustic accuracy open.
+
+- **21 December packaged speech retry:** The next hosted Windows package will rerun the WAV smoke after the SAPI change. The failed run's empty error did not identify whether COM startup or synthesis stalled. The physical Windows and Sandbox speech checks remain open.
+
+- **20 December provider validation:** Check direct desktop chat and Screen Guide in an approved provider project with the intended key permissions. The local fixtures do not establish account access, inference reliability or provider spend.
+
+- **20 December candidate homepage:** Repeat the Lighthouse performance audit on an authenticated staging deployment. The local build had no working Clerk instance, so the static preview verifies layout and initial visibility.
+
+- **20 December speech sign-off:** Verify audio generation on the hosted Windows package and listen-test Windows speech in Hindi/Hinglish on physical hardware. Piper engine and voice redistribution still require clearance.
+
+- **20 December staged update:** Verify the new artifact gate on GitHub and run an installer-to-installer update in Windows Sandbox. Record app startup and preservation of the test profile. The metadata check exercises eligibility only.
+
+- **20 December production performance gate:** Confirm the deployed source revision before applying the definition-list finding. Repeat Lighthouse and validate field Core Web Vitals after the candidate is deployed. Authenticated Vercel and Clerk access remains unavailable.
+
+- **20 December hosted checks:** Verify the expanded frozen-sidecar smoke and downloaded-artifact checksum job on the working branch. The physical Windows Sandbox install, launch and staged update remain open.
+
+- **19 December GitHub gate (P1-06):** The public GitHub branch metadata reported `main` unprotected with no required checks. The audit-branch CI is active. Enforcing checks on `main` remains a repository settings task after the live gates.
+
+- **Cloud provider gates:** Verify the Gemini two-step tool turn with an approved staging project before enabling `KALKI_GEMINI_TOOL_FALLBACK=1`. Reconcile the estimated Orpheus ledger against provider usage and verify the Windows fallback on real devices.
+
+- **15 December validation:** Recheck authenticated staging, Windows installers and microphones, provider credentials and spend controls, and a real Razorpay test transaction when those environments are available. The [release checklist](KALKI-Release-Check.md) records the candidate review.
+
+- **W3-06 production baseline:** The 18 December Lighthouse run returned 60 performance and 100 accessibility. The required performance score is 90. The public HTML on 19 December did not contain the new hero optimization marker. Repeat when the artwork and preview changes reach production, and validate field Core Web Vitals separately.
+
+- **2026-12-14 public checks:** The deployed homepage, download, pricing, upgrade, sitemap, public text index and Store listing responded successfully. The deployed homepage still used its earlier heading. It had no horizontal overflow at 390×844, 1440×900 and 1920×906. `/admin/founders` returned 404 when signed out. Production logs and authenticated flows remain unverified.
+- **Phase 3 evidence:** Collect real opted-in cohorts and report participant counts separately from the anonymous metrics. Measure idle CPU and memory on a clean packaged Windows run. Linux process sampling verifies the benchmark tool only. The installed updater library offered 2.4.2 to the eligible 2.4.1 fixture at 20% staging and held back the other fixture. A Windows Sandbox install still has to verify the update and profile preservation.
+
+- **Installer, auth and site gates:** The 18 December audit run verified the packaged sidecar and unsigned MSIX. Test the signed package and N−1 → N staging in Windows Sandbox. Confirm production Neon/code redemption and run the homepage score again after deployment. Proof clips require real Windows recording, and the campus beta and growth work require real testers and measured activation and retention data.
+
+- **P2-04 / P2-05 live check:** Verify the packaged fresh-profile sidebar and opt-in overlays on Windows. The existing external scanner opt-in and ownership guard remain in place, and the old raw host-execution endpoint is disabled.
+
+- **P1-10 / P2-03 live checks:** Verify the deployed download page and installer links. The local Next.js build rendered the public HTML, but `next start` returned 500 without Clerk keys. Measure first-command time and onboarding completion from clean Windows profiles, including physical mic/key capture and the real Clerk callback.
+
+- **2026-12-14 checkpoint:** The remote working ref was readable at `897c818`. An unauthenticated Git push dry run failed because GitHub write credentials were unavailable. Verify the fixed CI job after the branch can be pushed and check the deployed Neon cost ledger with the approved test account. Production provider controls and clean Windows hardware QA require the project accounts and a Windows machine. Piper is already the local default with Windows fallback. Packaged runtime and voice redistribution terms and physical listening still need verification.
+
+- Before rollout, follow the [15 December checklist](KALKI-Release-Check.md). Verify GitHub, connected CI, admin access, payment and refund reconciliation, Windows installer behaviour, notch interaction and GPU performance.
 - **Live Cloud/Installer Hardware Sign-Off:** Push/promote verified branch when ready, verify Vercel live env + Stripe/Razorpay production webhooks + single paid AI provider keys (`P1-01..P1-03`), trigger GitHub CI/Release (`P1-06..P1-07`) for a physical Windows 10/11 clean-profile smoke test, and fill Store Partner Center rating / community URLs in `web/`.
 
 *(Cycle 3 completed 2026-12-13: verified CI/release workflow alignment + `tests/version_check.py` `2.4.1`/`2.4.1.0` + `web` `npm audit` `0` vulns; verified live FastAPI ASGI sidecar boot on ephemeral port `0` (`KSEC-01` `401` without `X-KALKI-Token`, `200` on `/api/tts/voices` and `/api/system/capabilities`, signed-out local `/api/chat` `200`, cloud gate `403 CLOUD_SIGN_IN_REQUIRED`); and verified live Next.js `next start` via headless Edge Playwright across 11 routes including `/pricing`, `/ai-voice-assistant`, `/hindi-voice-assistant`, and all 6 translated landing pages at `1440x900` and `1920x906` with zero console/HTTP errors, zero horizontal overflow, above-the-fold CTA, and visible 3-day Ultra trial / Founders Circle messaging.)*
@@ -840,10 +1017,10 @@ Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance onl
 - `/api/desktop/me` returns the user plus the KALKI profile kept in Clerk **privateMetadata**
   (`kalki`: onboarded, name, persona, humor, replyLength, talkKey); `/api/desktop/profile`
   saves it (validated in `web/lib/profile.ts`).
-- **Gate:** signed out → only the 440×600 sign-in window (`?win=auth`, `pages/AuthWindow.tsx`).
-  Signed in → the app. A returning account (`profile.onboarded`) restores its name,
-  personality and talk key and skips setup; a new account gets the pet's first-run setup,
-  whose answers are saved to the account when it finishes. Settings changes sync too.
+- **Gate:** signed-out users can open the desktop app and run offline commands. Cloud
+  questions prompt browser sign-in. A returning account (`profile.onboarded`) restores
+  its name, personality and talk key. The three-step first run offers a key check,
+  an offline command and an optional cloud question. Account settings sync when signed in.
 - Offline with a saved sign-in: the app opens with the cached user ("Offline").
 - Development registers `kalki://` in HKCU pointing at the repo's Electron.
 

@@ -35,7 +35,7 @@ def _run(request, reply):
     fake = lambda args, *a, **k: calls.append(list(args)) or mock.Mock(returncode=0)  # noqa: E731
     with approvals.lock:
         approvals.pending.clear()
-    with mock.patch.object(power.subprocess, "run", fake):
+    with mock.patch.object(os, "name", "nt"), mock.patch.object(power.subprocess, "run", fake):
         server.handle_local(request)
         handled, text = server.handle_local(reply)
     with approvals.lock:
@@ -65,7 +65,7 @@ def test_cancel_shutdown_aborts_countdown_instead_of_queueing_one():
     with approvals.lock:
         approvals.pending.clear()
     done = mock.Mock(returncode=0)
-    with mock.patch.object(power.subprocess, "run", return_value=done) as run:
+    with mock.patch.object(os, "name", "nt"), mock.patch.object(power.subprocess, "run", return_value=done) as run:
         handled, text = server.handle_local("cancel the shutdown")
     assert handled and "Cancelled" in text
     assert run.call_args[0][0][0].lower().endswith("shutdown.exe") and run.call_args[0][0][1:] == ["/a"]

@@ -1,11 +1,19 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
-import { getModelConfig, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
+import { pcmWavInfo, speechCostMicroUsd, tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
+import { getModelConfig, isModelId, manifestUrl, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
 
 /**
  * Hosted chat, vision, Whisper STT, and TTS using server-held keys.
  */
+
+// A malformed counter must not replace a prior valid reading or suppress the estimate.
+function validatedUsage(total: unknown, input: unknown): { totalTokens: number; inputTokens?: number } | undefined {
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total <= 0) return;
+  const inputTokens = typeof input === "number" && Number.isSafeInteger(input) && input >= 0 && input <= total
+    ? input : undefined;
+  return { totalTokens: total, inputTokens };
+}
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -106,6 +114,52 @@ export function releaseProviders() {
   ];
 }
 
+function optionalModel(provider: "cerebras" | "openrouter"): string | undefined {
+  const model = process.env[`${provider.toUpperCase()}_MODEL`]?.trim();
+  if (!model) return;
+  const [id, ...variants] = model.split(":");
+  if (!isModelId(id)) return;
+  // OpenRouter variants (including :free) must be explicitly selected.
+  if (variants.length && (provider !== "openrouter" || !variants.every((v) => /^[a-zA-Z0-9_-]+$/.test(v)))) return;
+  return model;
+}
+
+/** Report configuration problems without returning credentials or contacting providers. */
+export function providerConfigurationIssues(): string[] {
+  const issues: string[] = [];
+  const source = process.env.KALKI_MODEL_CONFIG_URL?.trim();
+  if (source) {
+    try {
+      manifestUrl(source);
+    } catch {
+      issues.push("KALKI_MODEL_CONFIG_URL: expected an HTTPS URL without embedded credentials.");
+    }
+  }
+  for (const provider of Object.keys(completionUrls) as Provider[]) {
+    const prefix = `${provider.toUpperCase()}_API_KEY`;
+    const keys = providerKeys(provider);
+    const primary = keys[0];
+    if (!primary && (process.env[prefix]?.trim() || provider === "groq" || provider === "gemini")) {
+      issues.push(`${prefix}: expected one primary key.`);
+    }
+    const rawPrimary = process.env[prefix]?.trim();
+    const rawFallback = process.env[`${prefix}_FALLBACK`]?.trim();
+    if (rawFallback && (!primary || (rawPrimary && rawFallback === rawPrimary))) {
+      issues.push(`${prefix}_FALLBACK: expected a distinct secondary key and a valid primary.`);
+    }
+    if (process.env[`${prefix}S`]?.trim()) {
+      issues.push(`${prefix}: remove legacy pooled credentials (${prefix}S).`);
+    }
+    if (provider === "cerebras" || provider === "openrouter") {
+      const setting = `${provider.toUpperCase()}_MODEL`;
+      const configured = process.env[setting]?.trim();
+      if (configured && !primary && !process.env[prefix]?.trim()) issues.push(`${prefix}: missing primary key for ${setting}.`);
+      if ((primary || configured) && !optionalModel(provider)) issues.push(`${setting}: specify one valid model ID.`);
+    }
+  }
+  return issues;
+}
+
 export function groqConfigured(): boolean {
   return Boolean(providerKey("groq"));
 }
@@ -118,8 +172,8 @@ export function cloudAiConfigured(): boolean {
   return (
     groqConfigured() ||
     Boolean(providerKey("gemini")) ||
-    Boolean(process.env.CEREBRAS_MODEL?.trim() && providerKey("cerebras")) ||
-    Boolean(process.env.OPENROUTER_MODEL?.trim() && providerKey("openrouter")) ||
+    Boolean(optionalModel("cerebras") && providerKey("cerebras")) ||
+    Boolean(optionalModel("openrouter") && providerKey("openrouter")) ||
     Boolean(providerKey("openai"))
   );
 }
@@ -131,11 +185,23 @@ function availableCandidates(routes: Route[]): Candidate[] {
   });
 }
 
-function chatCandidates(routes: ModelRoute[], usesTools: boolean): Candidate[] {
-  // The desktop protocol does not preserve the thought signatures Gemini needs for tool continuations.
-  const ordered: Route[] = routes.filter(({ provider }) => !usesTools || provider !== "gemini");
-  const cerebrasModel = process.env.CEREBRAS_MODEL?.trim();
-  const openrouterModel = process.env.OPENROUTER_MODEL?.trim();
+function chatCandidates(routes: ModelRoute[], usesTools: boolean, messages: ChatMessage[], supportsGeminiSignatures?: boolean): Candidate[] {
+  // Gemini tool traffic remains opt-in for staging until the provider round trip is verified.
+  const pendingSteps = messages.slice(messages.findLastIndex((message) => message.role === "user") + 1)
+    .filter((message) => message.role === "assistant" && message.tool_calls?.length);
+  const canUseGemini = (model: string) => supportsGeminiSignatures && process.env.KALKI_GEMINI_TOOL_FALLBACK === "1" &&
+    pendingSteps.every((step) => {
+      const call = step.tool_calls?.[0] as GeminiToolCall | undefined;
+      return Boolean(call?.geminiThoughtSignature && call.geminiModel === model);
+    });
+  const ordered: Route[] = routes.filter(({ provider, model }) => !usesTools || provider !== "gemini" || canUseGemini(model));
+  const pendingModel = (pendingSteps[0]?.tool_calls?.[0] as GeminiToolCall | undefined)?.geminiModel;
+  if (pendingModel) {
+    const index = ordered.findIndex((route) => route.provider === "gemini" && route.model === pendingModel);
+    if (index > 0) ordered.unshift(...ordered.splice(index, 1));
+  }
+  const cerebrasModel = optionalModel("cerebras");
+  const openrouterModel = optionalModel("openrouter");
   if (cerebrasModel) ordered.push({ provider: "cerebras", model: cerebrasModel });
   if (openrouterModel) ordered.push({ provider: "openrouter", model: openrouterModel });
   if (!ordered.some(({ provider }) => provider === "openai")) {
@@ -193,11 +259,31 @@ function sanitizeGeminiSchema(node: unknown): unknown {
   return out;
 }
 
+type GeminiToolCall = {
+  function?: { name?: string; arguments?: string };
+  geminiThoughtSignature?: string;
+  geminiModel?: string;
+};
+
+function withoutGeminiMetadata(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((message) => message.tool_calls ? {
+    ...message,
+    tool_calls: message.tool_calls.map((call) => {
+      if (!call || typeof call !== "object") return call;
+      const clean = { ...call } as GeminiToolCall;
+      delete clean.geminiThoughtSignature;
+      delete clean.geminiModel;
+      return clean;
+    }),
+  } : message);
+}
+
 function buildGeminiStreamPayload(
   messages: ChatMessage[],
   opts: { maxTokens?: number; tools?: unknown[]; toolChoice?: unknown },
   temp: number,
   thinkingLevel?: "low" | "medium",
+  savageMode = false,
 ): Record<string, unknown> {
   const systemParts: Array<{ text: string }> = [];
   const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
@@ -216,7 +302,8 @@ function buildGeminiStreamPayload(
       if (m.content) parts.push({ text: m.content });
       if (Array.isArray(m.tool_calls)) {
         for (const tc of m.tool_calls) {
-          const fn = (tc as { function?: { name?: string; arguments?: string } })?.function;
+          const call = tc as GeminiToolCall | null;
+          const fn = call?.function;
           if (!fn?.name) continue;
           let args: Record<string, unknown> = {};
           if (typeof fn.arguments === "string" && fn.arguments.trim()) {
@@ -227,24 +314,21 @@ function buildGeminiStreamPayload(
               // Ignore malformed tool args in history.
             }
           }
-          parts.push({ functionCall: { name: fn.name, args } });
+          const signature = call?.geminiThoughtSignature;
+          parts.push({
+            functionCall: { name: fn.name, args },
+            ...(typeof signature === "string" && signature ? { thoughtSignature: signature } : {}),
+          });
         }
       }
       if (parts.length > 0) contents.push({ role: "model", parts });
       continue;
     }
     if (m.role === "tool") {
-      contents.push({
-        role: "user",
-        parts: [
-          {
-            functionResponse: {
-              name: m.name || "tool",
-              response: { result: m.content },
-            },
-          },
-        ],
-      });
+      const response = { functionResponse: { name: m.name || "tool", response: { result: m.content } } };
+      const previous = contents.at(-1);
+      if (previous?.parts.every((part) => "functionResponse" in part)) previous.parts.push(response);
+      else contents.push({ role: "user", parts: [response] });
     }
   }
 
@@ -259,7 +343,7 @@ function buildGeminiStreamPayload(
   const payload: Record<string, unknown> = {
     contents,
     generationConfig,
-    safetySettings: SAVAGE_GEMINI_SAFETY_SETTINGS,
+    ...(savageMode ? { safetySettings: SAVAGE_GEMINI_SAFETY_SETTINGS } : {}),
   };
   if (systemParts.length > 0) {
     payload.systemInstruction = { parts: systemParts };
@@ -283,7 +367,7 @@ function buildGeminiStreamPayload(
   return payload;
 }
 
-function extractGeminiSseContent(rawEvent: string): {
+function extractGeminiSseContent(rawEvent: string, model: string, nextToolIndex: () => number): {
   token: string;
   toolCalls: Array<Record<string, unknown>>;
   done: boolean;
@@ -293,7 +377,6 @@ function extractGeminiSseContent(rawEvent: string): {
   const toolCalls: Array<Record<string, unknown>> = [];
   let done = false;
   let usage: TokenUsage | undefined;
-  let toolIdx = 0;
 
   for (const line of rawEvent.split(/\r?\n/)) {
     if (!line.startsWith("data:")) continue;
@@ -309,6 +392,8 @@ function extractGeminiSseContent(rawEvent: string): {
           content?: {
             parts?: Array<{
               text?: string;
+              thought?: boolean;
+              thoughtSignature?: string;
               functionCall?: { name?: string; args?: Record<string, unknown> };
             }>;
           };
@@ -320,12 +405,14 @@ function extractGeminiSseContent(rawEvent: string): {
       const parts = candidate?.content?.parts;
       if (Array.isArray(parts)) {
         for (const part of parts) {
-          if (typeof part.text === "string" && part.text) token += part.text;
+          if (!part.thought && typeof part.text === "string" && part.text) token += part.text;
           if (part.functionCall?.name) {
+            const index = nextToolIndex();
             toolCalls.push({
-              index: toolIdx++,
-              id: `call_gemini_${Date.now()}_${toolIdx}`,
+              index,
+              id: `call_gemini_${crypto.randomUUID()}`,
               type: "function",
+              ...(part.thoughtSignature ? { geminiThoughtSignature: part.thoughtSignature, geminiModel: model } : {}),
               function: {
                 name: part.functionCall.name,
                 arguments: JSON.stringify(part.functionCall.args ?? {}),
@@ -335,12 +422,7 @@ function extractGeminiSseContent(rawEvent: string): {
         }
       }
       if (candidate?.finishReason) done = true;
-      if (typeof parsed.usageMetadata?.totalTokenCount === "number") {
-        usage = {
-          totalTokens: parsed.usageMetadata.totalTokenCount,
-          inputTokens: parsed.usageMetadata.promptTokenCount,
-        };
-      }
+      usage = validatedUsage(parsed.usageMetadata?.totalTokenCount, parsed.usageMetadata?.promptTokenCount) ?? usage;
     } catch {
       // Skip malformed chunk.
     }
@@ -379,10 +461,9 @@ function extractSseContent(rawEvent: string): {
       const delta = parsed.choices?.[0]?.delta;
       if (typeof delta?.content === "string" && delta.content) token += delta.content;
       if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0) toolCalls.push(...delta.tool_calls);
-      const reported = parsed.usage ?? parsed.x_groq?.usage;
-      if (typeof reported?.total_tokens === "number") {
-        usage = { totalTokens: reported.total_tokens, inputTokens: reported.prompt_tokens };
-      }
+      usage = validatedUsage(parsed.usage?.total_tokens, parsed.usage?.prompt_tokens)
+        ?? validatedUsage(parsed.x_groq?.usage?.total_tokens, parsed.x_groq?.usage?.prompt_tokens)
+        ?? usage;
     } catch {
       // Skip malformed chunk.
     }
@@ -402,6 +483,7 @@ export async function startCloudChatStream(
     temperature?: number;
     tools?: unknown[];
     toolChoice?: unknown;
+    supportsGeminiSignatures?: boolean;
     onDone?: (tokensUsed: number, costMicroUsd: number) => Promise<void> | void;
     trackModelRefresh?: TrackModelRefresh;
   },
@@ -411,7 +493,7 @@ export async function startCloudChatStream(
   // The desktop's fast flag sets the voice timeout and token budget. Route by the work in the turn.
   const fast = !usesTools && promptChars < LONG_CONTEXT_CHARS;
   const config = await getModelConfig(opts.trackModelRefresh);
-  const list = chatCandidates(fast ? config.fast : config.reasoning, usesTools);
+  const list = chatCandidates(fast ? config.fast : config.reasoning, usesTools, messages, opts.supportsGeminiSignatures);
   if (list.length === 0) return null;
 
   const temp = typeof opts.temperature === "number" && Number.isFinite(opts.temperature)
@@ -424,15 +506,15 @@ export async function startCloudChatStream(
     const timeout = setTimeout(() => controller.abort(), opts.fast ? 12_000 : 22_000);
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
-      const useGeminiNative = cand.provider === "gemini" && savageMode;
+      const useGeminiNative = cand.provider === "gemini" && (savageMode || usesTools);
       const reqUrl = useGeminiNative
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cand.model)}:streamGenerateContent?alt=sse`
         : completionUrls[cand.provider];
       const reqBody: Record<string, unknown> = useGeminiNative
-        ? buildGeminiStreamPayload(messages, opts, temp, cand.reasoningEffort)
+        ? buildGeminiStreamPayload(messages, opts, temp, cand.reasoningEffort, savageMode)
         : {
             model: cand.model,
-            messages,
+            messages: withoutGeminiMetadata(messages),
             max_tokens: opts.maxTokens ?? 1024,
             temperature: temp,
             stream: true,
@@ -444,7 +526,10 @@ export async function startCloudChatStream(
           if (opts.toolChoice !== undefined) reqBody.tool_choice = opts.toolChoice;
         }
       }
-      const parseEvent = useGeminiNative ? extractGeminiSseContent : extractSseContent;
+      let toolIndex = 0;
+      const parseEvent = useGeminiNative
+        ? (event: string) => extractGeminiSseContent(event, cand.model, () => toolIndex++)
+        : extractSseContent;
 
       if (cand.provider === "openai" || cand.provider === "openrouter") {
         reqBody.stream_options = { include_usage: true };
@@ -481,7 +566,7 @@ export async function startCloudChatStream(
           upstreamDone = true;
           break;
         }
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
         let cut: number;
         while ((cut = buffer.indexOf("\n\n")) !== -1) {
           const ev = buffer.slice(0, cut);
@@ -498,6 +583,11 @@ export async function startCloudChatStream(
         markFailure(cand.provider, cand.model, key, 502, null);
         clearTimeout(timeout);
         await reader.cancel().catch(() => {});
+        const tokens = reportedUsage?.totalTokens ?? 0;
+        if (tokens > 0) {
+          const cost = tokenCostMicroUsd(cand.provider, cand.model, tokens, reportedUsage?.inputTokens);
+          await opts.onDone?.(tokens, cost);
+        }
         continue;
       }
 
@@ -527,7 +617,7 @@ export async function startCloudChatStream(
                 });
                 const { value, done } = nextChunk;
                 if (done) break;
-                buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+                buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
                 let cut: number;
                 while ((cut = buffer.indexOf("\n\n")) !== -1) {
                   const ev = buffer.slice(0, cut);
@@ -654,106 +744,78 @@ const GROQ_VOICE_BY_EDGE: Record<string, string> = {
   "en-US-SteffanNeural": "troy",
 };
 
-function splitCloudSpeechChunks(text: string, maxChars = 1200): string[] {
-  const clean = text.trim();
-  if (!clean) return [];
-  if (clean.length <= maxChars) return [clean];
-  const out: string[] = [];
-  let buf = "";
-  for (const part of clean.split(/(?<=[.!?।॥。！？\n])\s+/)) {
-    const piece = part.trim();
-    if (!piece) continue;
-    if (piece.length > maxChars) {
-      if (buf) {
-        out.push(buf);
-        buf = "";
-      }
-      let cur = "";
-      for (const word of piece.split(/\s+/)) {
-        const next = cur ? `${cur} ${word}` : word;
-        if (next.length > maxChars && cur) {
-          out.push(cur);
-          cur = word;
-        } else {
-          cur = next;
-        }
-      }
-      if (cur) out.push(cur);
-      continue;
+// Groq's Orpheus endpoint accepts at most 200 input characters per call.
+const ORPHEUS_MAX_CHARS = 200;
+
+function splitCloudSpeechChunks(text: string): string[] {
+  const remaining = Array.from(text.trim());
+  const segments: string[] = [];
+  for (let start = 0; start < remaining.length;) {
+    let end = Math.min(start + ORPHEUS_MAX_CHARS, remaining.length);
+    if (end < remaining.length) {
+      const boundary = remaining.slice(start, end).findLastIndex((char) => /\s/.test(char));
+      if (boundary > ORPHEUS_MAX_CHARS / 2) end = start + boundary + 1;
     }
-    const candidate = buf ? `${buf} ${piece}` : piece;
-    if (candidate.length > maxChars && buf) {
-      out.push(buf);
-      buf = piece;
-    } else {
-      buf = candidate;
-    }
+    const part = remaining.slice(start, end).join("").trim();
+    if (part) segments.push(part);
+    start = end;
   }
-  if (buf) out.push(buf);
-  return out;
+  return segments;
 }
 
 function concatWavBuffers(parts: ArrayBuffer[]): ArrayBuffer | null {
-  if (parts.length === 0) return null;
-  if (parts.length === 1) return parts[0];
+  const parsed = parts.map((part) => pcmWavInfo(new Uint8Array(part)));
+  const first = parsed[0];
+  if (!first) return null;
   const chunks: Uint8Array[] = [];
-  let header: Uint8Array | null = null;
-  let totalDataBytes = 0;
-
-  for (const buf of parts) {
-    const view = new DataView(buf);
-    if (buf.byteLength < 44) return parts[0];
-    let offset = 12;
-    let dataStart = -1;
-    let dataSize = 0;
-    while (offset + 8 <= buf.byteLength) {
-      const id =
-        String.fromCharCode(view.getUint8(offset)) +
-        String.fromCharCode(view.getUint8(offset + 1)) +
-        String.fromCharCode(view.getUint8(offset + 2)) +
-        String.fromCharCode(view.getUint8(offset + 3));
-      const chunkLen = view.getUint32(offset + 4, true);
-      if (id === "data") {
-        dataStart = offset + 8;
-        dataSize = Math.min(chunkLen, buf.byteLength - dataStart);
-        break;
-      }
-      offset += 8 + chunkLen + (chunkLen % 2);
-    }
-    if (dataStart < 0) return parts[0];
-    if (!header) header = new Uint8Array(buf.slice(0, dataStart));
-    chunks.push(new Uint8Array(buf, dataStart, dataSize));
-    totalDataBytes += dataSize;
+  for (const part of parsed) {
+    if (!part || part.channels !== first.channels || part.sampleRate !== first.sampleRate ||
+        part.bitsPerSample !== first.bitsPerSample) return null;
+    chunks.push(...part.chunks);
   }
+  if (parts.length === 1) return parts[0];
 
-  if (!header) return null;
-  const out = new Uint8Array(header.byteLength + totalDataBytes);
-  out.set(header, 0);
-  const outView = new DataView(out.buffer);
-  outView.setUint32(4, out.byteLength - 8, true);
-  outView.setUint32(header.byteLength - 4, totalDataBytes, true);
-  let cursor = header.byteLength;
-  for (const c of chunks) {
-    out.set(c, cursor);
-    cursor += c.byteLength;
+  const dataSize = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+  const out = new ArrayBuffer(44 + dataSize + (dataSize % 2));
+  const view = new DataView(out);
+  view.setUint32(0, 0x52494646); // RIFF
+  view.setUint32(4, out.byteLength - 8, true);
+  view.setUint32(8, 0x57415645); // WAVE
+  view.setUint32(12, 0x666d7420); // fmt
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, first.channels, true);
+  view.setUint32(24, first.sampleRate, true);
+  view.setUint32(28, first.sampleRate * first.frameBytes, true);
+  view.setUint16(32, first.frameBytes, true);
+  view.setUint16(34, first.bitsPerSample, true);
+  view.setUint32(36, 0x64617461); // data
+  view.setUint32(40, dataSize, true);
+  const output = new Uint8Array(out);
+  let offset = 44;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
   }
-  return out.buffer;
+  return out;
 }
 
 export async function cloudSpeak(
   text: string,
   opts: { voice?: string; persona?: string; language?: string } = {},
-): Promise<ArrayBuffer | null> {
+): Promise<{ wav: ArrayBuffer | null; costMicroUsd: number }> {
+  let costMicroUsd = 0;
   // Groq Orpheus is English-only; avoid garbling Devanagari/Japanese text if non-Latin characters exist.
   if (/[\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) {
-    return null;
+    return { wav: null, costMicroUsd };
   }
   const requested = opts.voice?.trim() || "";
   const voice = GROQ_VOICE_BY_EDGE[requested] ?? (opts.persona === "savage" || opts.persona === "calm" ? "daniel" : "troy");
   const model = "canopylabs/orpheus-v1-english";
-  const segments = splitCloudSpeechChunks(text, 1200);
-  if (segments.length === 0) return null;
+  const segments = splitCloudSpeechChunks(text);
+  if (segments.length === 0) return { wav: null, costMicroUsd };
   const audioParts: ArrayBuffer[] = [];
+  const signal = AbortSignal.timeout(22_000);
 
   for (const segment of segments) {
     let part: ArrayBuffer | null = null;
@@ -771,25 +833,35 @@ export async function cloudSpeak(
             input: segment,
             response_format: "wav",
           }),
-          signal: AbortSignal.timeout(35_000),
+          signal,
         }));
         if (!res.ok) continue;
-        part = await res.arrayBuffer();
-        if (part.byteLength > 0) break;
+        // A successful upstream response can be billed even if its body is unusable.
+        costMicroUsd += speechCostMicroUsd(segment);
+        const wav = await res.arrayBuffer();
+        if (pcmWavInfo(new Uint8Array(wav)) !== null) part = wav;
+        break;
       } catch {
         // Try next key.
       }
     }
-    if (!part) return null;
+    if (!part) return { wav: null, costMicroUsd };
     audioParts.push(part);
   }
-  return concatWavBuffers(audioParts);
+  return { wav: concatWavBuffers(audioParts), costMicroUsd };
 }
 
 export async function cloudVision(
   imageBase64: string,
   prompt: string,
-  opts: { system?: string; mimeType?: string; jsonMode?: boolean; maxTokens?: number; trackModelRefresh?: TrackModelRefresh } = {},
+  opts: {
+    system?: string;
+    mimeType?: string;
+    jsonMode?: boolean;
+    maxTokens?: number;
+    trackModelRefresh?: TrackModelRefresh;
+    onEmptyUsage?: (tokens: number, costMicroUsd: number) => Promise<void> | void;
+  } = {},
 ): Promise<{ content: string; model: string; totalTokens: number; costMicroUsd: number } | null> {
   const mime = opts.mimeType === "image/png" || opts.mimeType === "image/webp" ? opts.mimeType : "image/jpeg";
   const maxTokens = Math.min(2048, Math.max(128, Math.floor(opts.maxTokens ?? 900)));
@@ -832,20 +904,25 @@ export async function cloudVision(
         usage?: { total_tokens?: number; prompt_tokens?: number };
       };
       const text = data.choices?.[0]?.message?.content;
+      const usage = validatedUsage(data.usage?.total_tokens, data.usage?.prompt_tokens);
       if (typeof text === "string" && text.trim()) {
-        const usage = data.usage;
         // Budget for image tokens conservatively when an upstream response omits usage.
         const estimatedInput = Math.ceil(((opts.system?.length ?? 0) + prompt.length) / 4) + 1_500;
-        const totalTokens = usage?.total_tokens ?? estimatedInput + Math.ceil(text.length / 4);
+        const totalTokens = usage?.totalTokens ?? estimatedInput + Math.ceil(text.length / 4);
         return {
           content: text.trim(),
           model: `kalki-cloud (${cand.model})`,
           totalTokens,
           costMicroUsd: tokenCostMicroUsd(
-            cand.provider, cand.model, usage?.total_tokens ?? estimatedInput + maxTokens,
-            usage?.total_tokens === undefined ? estimatedInput : usage.prompt_tokens,
+            cand.provider, cand.model, usage?.totalTokens ?? estimatedInput + maxTokens,
+            usage?.totalTokens === undefined ? estimatedInput : usage.inputTokens,
           ),
         };
+      }
+      if (usage) {
+        await opts.onEmptyUsage?.(
+          usage.totalTokens, tokenCostMicroUsd(cand.provider, cand.model, usage.totalTokens, usage.inputTokens),
+        );
       }
     } catch {
       // Try next vision candidate.

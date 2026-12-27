@@ -282,11 +282,14 @@ function valid(value: unknown): Partial<Prefs> {
   if (v.usageTelemetryMarks && typeof v.usageTelemetryMarks === 'object') {
     const marks = v.usageTelemetryMarks as Record<string, unknown>
     out.usageTelemetryMarks = {}
-    for (const event of ['app_installed', 'first_launch', 'talk_key_set', 'first_command_success', 'first_cloud_answer']) {
+    for (const event of ['app_installed', 'first_launch', 'talk_key_set', 'first_command_success', 'first_cloud_answer', 'retention_d1', 'retention_d7', 'retention_d30']) {
       if (marks[event] === 'recorded') out.usageTelemetryMarks[event] = 'recorded'
     }
-    if (typeof marks.daily_active === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(marks.daily_active)) {
-      out.usageTelemetryMarks.daily_active = marks.daily_active
+    for (const event of ['daily_active', 'active_weekly', 'retention_start']) {
+      const day = marks[event]
+      if (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))) {
+        out.usageTelemetryMarks[event] = day
+      }
     }
   }
   if (typeof v.rageLockEnabled === 'boolean') out.rageLockEnabled = v.rageLockEnabled

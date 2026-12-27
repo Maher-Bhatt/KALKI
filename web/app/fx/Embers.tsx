@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 /**
  * The hero's living background: golden embers rising through two tilted orbit rings, with a
  * slow parallax toward the cursor. One canvas, capped at 2x DPR, paused when off screen or the
- * tab is hidden; reduced motion draws a single still frame.
+ * tab is hidden. Touch and reduced-motion visitors see the static hero background.
  */
 export function Embers({ className = "" }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -13,7 +13,7 @@ export function Embers({ className = "" }: { className?: string }) {
     const c = ref.current;
     const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!window.matchMedia("(pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
     let w = 0, h = 0, dpr = 1, raf = 0, visible = true, t = 0;
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
     type P = { x: number; y: number; z: number; v: number; r: number; hue: number; ph: number };
@@ -54,17 +54,15 @@ export function Embers({ className = "" }: { className?: string }) {
       ring(R * 0.42, R * 0.14, -0.28, 0.22, 7);
       ring(R * 0.3, R * 0.1, 0.36, 0.16, 11);
       for (const p of ps) {
-        if (!reduce) {
-          p.y -= p.v * (0.4 + p.z);
-          p.x += Math.sin(t * 0.0012 + p.ph) * 0.25;
-          if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
-        }
+        p.y -= p.v * (0.4 + p.z);
+        p.x += Math.sin(t * 0.0012 + p.ph) * 0.25;
+        if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
         const px = p.x + mouse.x * 40 * p.z, py = p.y + mouse.y * 25 * p.z;
         const flick = 0.55 + 0.45 * Math.sin(t * 0.004 + p.ph);
         ctx.fillStyle = `hsla(${p.hue},95%,${60 + p.z * 15}%,${(0.25 + p.z * 0.6) * flick})`;
         ctx.beginPath(); ctx.arc(px, py, p.r * (0.6 + p.z), 0, Math.PI * 2); ctx.fill();
       }
-      if (!reduce && visible) raf = requestAnimationFrame(frame);
+      if (visible) raf = requestAnimationFrame(frame);
     };
     const onMove = (e: PointerEvent) => { mouse.tx = e.clientX / window.innerWidth - 0.5; mouse.ty = e.clientY / window.innerHeight - 0.5; };
     const io = new IntersectionObserver(([e]) => {
@@ -72,7 +70,7 @@ export function Embers({ className = "" }: { className?: string }) {
       cancelAnimationFrame(raf);
       if (visible) raf = requestAnimationFrame(frame);
     });
-    const onVis = () => { visible = !document.hidden; cancelAnimationFrame(raf); if (visible && !reduce) raf = requestAnimationFrame(frame); };
+    const onVis = () => { visible = !document.hidden; cancelAnimationFrame(raf); if (visible) raf = requestAnimationFrame(frame); };
     size(); frame();
     io.observe(c);
     window.addEventListener("resize", size);

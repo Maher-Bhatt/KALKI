@@ -3,7 +3,7 @@ KALKI Vision Module
 ===================
 
 Handles multi-monitor screen capture, OCR, live screen analysis, and visual UI
-element localization across Gemini Flash, Groq Llama 4 Vision, and KALKI Cloud.
+element localization across Gemini Flash, Groq Qwen Vision, and KALKI Cloud.
 """
 
 import base64
@@ -46,8 +46,6 @@ PLAN_NOTICE = "Vision and Live Copilot require KALKI Pro or Ultra. Offline PC co
 
 def vision_allowed() -> bool:
     return str(getattr(config, "ACCOUNT_PLAN", "free")).lower() in ("pro", "ultra")
-
-
 VISION_MODELS = [GROQ_VISION]
 
 SYSTEM_VISION = (
@@ -265,7 +263,7 @@ def ask_vision(
     system: str = "",
     max_tokens: int = 900,
 ) -> Optional[str]:
-    """Analyze an image across Gemini Vision, Groq Llama 4 Vision, and KALKI Cloud."""
+    """Analyze an image across Gemini Vision, Groq Qwen Vision, and KALKI Cloud."""
     if not vision_allowed():
         return None
     gem_key = _valid_key("GEMINI_API_KEY")

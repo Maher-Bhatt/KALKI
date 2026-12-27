@@ -1,7 +1,7 @@
 # KALKI Privacy Notice
 
 **Version:** 2.4.6 / 2.5.0  
-**Last updated:** December 24, 2026
+**Last updated:** December 27, 2026
 
 KALKI is a voice-first AI assistant for Windows with offline PC controls and optional cloud AI/sync. This Privacy Notice explains what data stays on your device, what can leave your device when you use optional cloud or AI features, and how you control it.
 
@@ -26,6 +26,7 @@ Starting in `v2.4.6`, signing in via **Clerk** is required at launch (`AuthWindo
 - **Cross-Device Sync:** Conversation threads and semantic memories synced to **Neon Postgres** are encrypted before storage so synced records remain isolated per account ID.
 - **KALKI Cloud AI, Hosted Voice & Vision:** Chat, Whisper STT, hosted English Neural TTS (`Free`, `Pro`, and `Ultra`), Vision screen analysis (`Pro` / `Ultra`), and ephemeral single-use **Live Copilot** tokens (`Pro` / `Ultra`) route through `getkalki.xyz` (hosted on **Vercel**) to configured inference providers (such as Groq, Google Gemini, Cerebras, OpenRouter, or OpenAI) with UTC daily usage and cost counters enforced server-side.
 - **Billing & Email:** Paid subscriptions and Marketplace orders are processed by **Razorpay**. Transactional payment PDF receipts, billing notices, and opted-in release/product updates (delivered via **Resend** with HMAC-signed 1-click unsubscribe links) store only required billing/preference metadata.
+- **Optional desktop usage counts:** If you enable **Share anonymous usage counts**, KALKI sends setup, activity, return visit, command outcome and crash event codes. The app tracks which counts it has sent in local preferences. The server stores daily aggregate counts. Event payloads contain no account or installation ID, conversation text, audio, or file paths.
 - **Bug Reports:** If you voluntarily submit a bug report via `<Report Bug>`, only your chosen description, attached/pasted screenshots, and redacted diagnostic excerpts (`desktop/src/main/redact.ts` scrubs tokens, API keys, emails, and user home paths) are uploaded.
 
 ## 3. Voice, Microphone & Global Input

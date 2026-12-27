@@ -61,7 +61,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Do I need an OpenAI or Gemini API key to talk to KALKI?",
-    a: "No. Offline PC commands work without signing in, and KALKI Cloud works out of the box after sign-in with an automatic 3-day Ultra trial followed by 30 messages and 15 cloud voice turns a day free.",
+    a: "No. Offline PC commands work without signing in, and KALKI Cloud works out of the box after sign-in with an automatic 3-day Ultra trial followed by 20 messages and 10 cloud voice turns a day free.",
   },
   {
     q: "Does KALKI listen to my microphone all the time?",

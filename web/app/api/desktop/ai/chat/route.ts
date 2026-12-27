@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown; temperature?: unknown; tools?: unknown; tool_choice?: unknown; toolContinuation?: unknown };
+  let body: { messages?: unknown; fast?: unknown; maxTokens?: unknown; temperature?: unknown; tools?: unknown; tool_choice?: unknown; toolContinuation?: unknown; supportsGeminiSignatures?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -127,6 +127,7 @@ export async function POST(request: Request) {
     maxTokens,
     temperature,
     tools,
+    supportsGeminiSignatures: body.supportsGeminiSignatures === true,
     toolChoice: tools ? (body.tool_choice ?? "auto") : undefined,
     onDone: (tokens, cost) => recordTokens(userId, tokens, day, cost),
     trackModelRefresh: after,

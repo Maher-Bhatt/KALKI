@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, test } from "node:test";
-import { cloudAiConfigured, cloudTranscribe, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
+import { cloudAiConfigured, providerConfigurationIssues, cloudSpeak, cloudTranscribe, cloudVision, startCloudChatStream } from "../lib/cloudAi.ts";
 import { getModelConfig } from "../lib/modelConfig.ts";
 import { hostedSpeechRestriction } from "../lib/hostedSpeech.ts";
 import { speechCostMicroUsd, tokenCostMicroUsd, transcriptionCostMicroUsd, wavDurationSeconds } from "../lib/cloudCost.ts";
@@ -12,7 +12,7 @@ const shortTurn = [{ role: "user", content: "What is 2 + 2?" }] as const;
 beforeEach(() => {
   process.env = Object.fromEntries(
     Object.entries(originalEnv).filter(([name]) =>
-      name !== "KALKI_MODEL_CONFIG_URL" && !/^(GROQ|GEMINI|CEREBRAS|OPENROUTER|OPENAI)_/.test(name)),
+      name !== "KALKI_MODEL_CONFIG_URL" && name !== "KALKI_GEMINI_TOOL_FALLBACK" && !/^(GROQ|GEMINI|CEREBRAS|OPENROUTER|OPENAI)_/.test(name)),
   );
 });
 
@@ -110,6 +110,44 @@ test("tool continuations use a compatible chat fallback even without a tool decl
   assert.deepEqual(urls, ["https://api.openai.com/v1/chat/completions"]);
 });
 
+test("opt-in Gemini tool steps retain signatures and group parallel responses", async (t) => {
+  process.env.KALKI_GEMINI_TOOL_FALLBACK = "1";
+  process.env.GEMINI_API_KEY = "test-gemini-continuation";
+  const payloads: Array<Record<string, unknown>> = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.match(url, /gemini-3.5-flash-lite:streamGenerateContent/);
+    payloads.push(JSON.parse(String(init.body)));
+    const event = (parts: unknown[]) => `data: ${JSON.stringify({ candidates: [{ content: { parts } }] })}\n\n`;
+    return new Response(payloads.length === 1
+      ? event([{ functionCall: { name: "get_time", args: {} }, thoughtSignature: "opaque+part==" }]) +
+        event([{ functionCall: { name: "get_date", args: {} } }])
+      : event([{ thought: true, text: "hidden thought" }, { text: "The time and date are ready." }]));
+  });
+  const tools = ["get_time", "get_date"].map((name) => ({ type: "function", function: { name } }));
+  assert.equal(await startCloudChatStream([...shortTurn], { tools }), null);
+  const first = await startCloudChatStream([...shortTurn], { tools, supportsGeminiSignatures: true });
+  assert.ok(first);
+  const frames = (await new Response(first.stream).text()).trim().split("\n\n").map((line) => JSON.parse(line.slice(6)));
+  const calls = frames.flatMap((frame) => frame.tool_calls ?? []);
+  assert.deepEqual(calls.map((call) => call.index), [0, 1]);
+  const second = await startCloudChatStream([
+    ...shortTurn,
+    { role: "assistant", content: "", tool_calls: calls },
+    ...calls.map((call) => ({ role: "tool" as const, content: "fixture", name: call.function.name, tool_call_id: call.id })),
+  ], { tools, supportsGeminiSignatures: true });
+  assert.ok(second);
+  const answer = await new Response(second.stream).text();
+  assert.match(answer, /The time and date are ready/);
+  assert.doesNotMatch(answer, /hidden thought/);
+  const contents = payloads[1].contents as Array<{ role: string; parts: unknown[] }>;
+  assert.deepEqual(contents[1].parts, [
+    { functionCall: { name: "get_time", args: {} }, thoughtSignature: "opaque+part==" },
+    { functionCall: { name: "get_date", args: {} } },
+  ]);
+  assert.equal(contents[2].parts.length, 2);
+  assert.equal(contents.length, 3);
+});
+
 test("vision sends the image to Gemini first and uses the supported Groq vision model as fallback", async (t) => {
   process.env.GEMINI_API_KEY = "test-vision-gemini";
   process.env.GROQ_API_KEY = "test-vision-groq";
@@ -203,7 +241,59 @@ test("cloud chat records the billed input and output split from the upstream str
   assert.equal(tokenCostMicroUsd("gemini", "gemini-3.5-flash-lite", 100, 80), 74);
 });
 
-test("voice costs use validated PCM duration and received text length", () => {
+test("empty provider responses retain reported spend when chat falls back", async (t) => {
+  process.env.GROQ_API_KEY = "test-empty-cost-groq";
+  process.env.GEMINI_API_KEY = "test-empty-cost-gemini";
+  t.mock.method(globalThis, "fetch", async (url: string) => new Response(
+    (url.includes("groq.com")
+      ? 'data: {"choices":[],"x_groq":{"usage":{"total_tokens":140,"prompt_tokens":100}}}\n\n'
+      : 'data: {"choices":[{"delta":{"content":"4"}}],"usage":{"total_tokens":100,"prompt_tokens":80}}\n\n') +
+    'data: [DONE]\n\n',
+  ));
+  const charge = t.mock.fn();
+  const started = await startCloudChatStream([...shortTurn], { onDone: charge });
+  assert.ok(started);
+  assert.match(await new Response(started.stream).text(), /"token":"4"/);
+  assert.deepEqual(charge.mock.calls.map(({ arguments: args }) => args), [[140, 32], [100, 74]]);
+});
+
+test("provider preflight reports legacy or invalid settings without exposing values", () => {
+  process.env.GROQ_API_KEY = "fixture-primary";
+  process.env.GROQ_API_KEY_FALLBACK = "fixture-primary";
+  process.env.GROQ_API_KEYS = "fixture-pooled";
+  process.env.GEMINI_API_KEY = "PASTE_GEMINI_KEY";
+  process.env.CEREBRAS_API_KEY = "fixture-optional";
+  const problems = providerConfigurationIssues();
+  assert.equal(problems.length, 4);
+  assert.doesNotMatch(problems.join("\n"), /fixture-|PASTE_GEMINI/);
+  delete process.env.GROQ_API_KEYS;
+  process.env.GROQ_API_KEY_FALLBACK = "fixture-secondary";
+  process.env.GEMINI_API_KEY = "fixture-gemini";
+  process.env.CEREBRAS_MODEL = "fixture-model";
+  assert.deepEqual(providerConfigurationIssues(), []);
+});
+
+test("SSE framing survives CRLF split across transport chunks", async (t) => {
+  process.env.GROQ_API_KEY = "test-split-event-key";
+  const bytes = new TextEncoder();
+  t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    start(controller) {
+      for (const chunk of [
+        'data: {"choices":[{"delta":{"content":"4"}}]}\r', '\n\r', '\n',
+        'data: {"choices":[],"usage":{"total_tokens":140,"prompt_tokens":100}}\r', '\n\r', '\n',
+        'data: [DONE]\r\n\r\n',
+      ]) controller.enqueue(bytes.encode(chunk));
+      controller.close();
+    },
+  })));
+  const charge = t.mock.fn();
+  const started = await startCloudChatStream([...shortTurn], { onDone: charge });
+  assert.ok(started);
+  assert.match(await new Response(started.stream).text(), /"token":"4"/);
+  assert.deepEqual(charge.mock.calls.map(({ arguments: args }) => args), [[140, 32]]);
+});
+
+function oneSecondWav() {
   const pcm = Buffer.alloc(44 + 2 * 16_000);
   pcm.write("RIFF", 0);
   pcm.writeUInt32LE(pcm.length - 8, 4);
@@ -217,11 +307,54 @@ test("voice costs use validated PCM duration and received text length", () => {
   pcm.writeUInt16LE(16, 34);
   pcm.write("data", 36);
   pcm.writeUInt32LE(32_000, 40);
+  return pcm;
+}
+
+test("voice costs use validated PCM duration and received text length", () => {
+  const pcm = oneSecondWav();
   assert.equal(wavDurationSeconds(pcm), 1);
   assert.equal(transcriptionCostMicroUsd("whisper-large-v3-turbo", 1), 112);
   assert.equal(speechCostMicroUsd("Hello"), 110);
   pcm.writeUInt32LE(1, 28);
   assert.equal(wavDurationSeconds(pcm), null);
+});
+
+test("Orpheus splits even unbroken input and joins every audio segment", async (t) => {
+  process.env.GROQ_API_KEY = "test-orpheus-chunks";
+  const received: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    received.push(JSON.parse(String(init.body)).input);
+    return new Response(new Uint8Array(oneSecondWav()));
+  });
+  const input = "x".repeat(451);
+  const result = await cloudSpeak(input);
+  assert.deepEqual(received.map((segment) => segment.length), [200, 200, 51]);
+  assert.equal(received.join(""), input);
+  assert.equal(result.costMicroUsd, speechCostMicroUsd(input));
+  assert.ok(result.wav);
+  assert.equal(wavDurationSeconds(new Uint8Array(result.wav)), 3);
+});
+
+test("Orpheus retains estimated cost when a later segment fails", async (t) => {
+  process.env.GROQ_API_KEY = "test-orpheus-early-failure";
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => ++requests === 1
+    ? new Response(new Uint8Array(oneSecondWav()))
+    : new Response(null, { status: 429 }));
+  assert.deepEqual(await cloudSpeak("x".repeat(451)), { wav: null, costMicroUsd: 4_400 });
+  assert.equal(requests, 2);
+});
+
+test("Orpheus refuses to join incompatible PCM segments while recording their cost", async (t) => {
+  process.env.GROQ_API_KEY = "test-orpheus-format";
+  const first = oneSecondWav();
+  const second = oneSecondWav();
+  second.writeUInt32LE(8_000, 24);
+  second.writeUInt32LE(16_000, 28);
+  const chunks = [first, second];
+  t.mock.method(globalThis, "fetch", async () => new Response(new Uint8Array(chunks.shift()!)));
+  assert.deepEqual(await cloudSpeak("x".repeat(230)), { wav: null, costMicroUsd: 5_060 });
+  assert.equal(chunks.length, 0);
 });
 
 test("manifest refresh is shared and serves the last valid manifest while the host is slow or invalid", async (t) => {
@@ -262,16 +395,25 @@ test("rejected or unavailable remote manifests leave the built-in routing usable
     ["invalid-json", new Response("invalid")],
     ["unavailable", new Response(null, { status: 503 })],
     ["oversized", new Response(" ".repeat(16_385))],
+    ["empty-segment", Response.json(manifest("org//model"))],
+    ["trailing-slash", Response.json({ ...manifest(), stt: "whisper/" })],
+    ["relative-segment", Response.json(manifest("org/../model"))],
+    ["retired-stt", Response.json({ ...manifest(), stt: "LLAMA-3.3-70B-VERSATILE" })],
+    ["retired-chat", Response.json(manifest("llama-3.3-70b-versatile"))],
+    ["retired-vision", Response.json({ ...manifest(), vision: [
+      { provider: "groq", model: "meta-llama/llama-4-scout-17b-16e-instruct" },
+    ] })],
   ];
   const fetch = t.mock.method(globalThis, "fetch", async () => cases.shift()?.[1]);
   process.env.KALKI_MODEL_CONFIG_URL = "http://config.example/insecure.json";
   assert.equal((await getModelConfig()).stt, "whisper-large-v3-turbo");
   assert.equal(fetch.mock.calls.length, 0);
-  for (const name of cases.map(([name]) => name)) {
+  const names = cases.map(([name]) => name);
+  for (const name of names) {
     process.env.KALKI_MODEL_CONFIG_URL = `https://config.example/${name}.json`;
     assert.equal((await getModelConfig()).fast[0].model, "openai/gpt-oss-20b");
   }
-  assert.equal(fetch.mock.calls.length, 3);
+  assert.equal(fetch.mock.calls.length, names.length);
 });
 
 test("hosted routing ignores comma lists and retries only server failures with a configured secondary key", async (t) => {
@@ -365,4 +507,86 @@ test("comma-separated keys in GROQ_API_KEY and GEMINI_API_KEY work as ordered st
   assert.ok(started);
   assert.match(await new Response(started.stream).text(), /"token":"4"/);
   assert.deepEqual(sent, ["Bearer gsk_1", "Bearer gsk_2"]);
+});
+
+test("offline preflight checks the configured manifest URL without fetching it or showing credentials", (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(manifest()));
+  process.env.GROQ_API_KEY = "fixture-primary";
+  process.env.GEMINI_API_KEY = "fixture-gemini";
+  for (const url of ["http://config.example", "https://user:secret@config.example", "invalid"]) {
+    process.env.KALKI_MODEL_CONFIG_URL = url;
+    const issues = providerConfigurationIssues();
+    assert.equal(issues.length, 1);
+    assert.match(issues[0], /^KALKI_MODEL_CONFIG_URL:/);
+    assert.doesNotMatch(issues[0], /secret|config\.example/);
+  }
+  process.env.KALKI_MODEL_CONFIG_URL = "https://config.example/models.json";
+  assert.deepEqual(providerConfigurationIssues(), []);
+  assert.equal(fetch.mock.calls.length, 0);
+});
+
+test("optional provider settings require paired credentials and one explicit model", async (t) => {
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    requests.push(JSON.parse(String(init.body)).model);
+    return textStream();
+  });
+  process.env.OPENROUTER_MODEL = "org/model:free";
+  assert.match(providerConfigurationIssues().join(" "), /OPENROUTER_API_KEY: missing/);
+  process.env.OPENROUTER_API_KEY = "fixture-router";
+  process.env.CEREBRAS_API_KEY = "fixture-cerebras";
+  process.env.CEREBRAS_MODEL = "a,b";
+  process.env.OPENROUTER_MODEL = "org/model other";
+  const issues = providerConfigurationIssues().join(" ");
+  assert.match(issues, /CEREBRAS_MODEL:/);
+  assert.match(issues, /OPENROUTER_MODEL:/);
+  assert.equal(cloudAiConfigured(), false);
+  assert.equal(await startCloudChatStream([...shortTurn], {}), null);
+  assert.deepEqual(requests, []);
+  process.env.OPENROUTER_MODEL = "org/model:free";
+  const result = await startCloudChatStream([...shortTurn], {});
+  assert.ok(result);
+  await new Response(result.stream).text();
+  assert.deepEqual(requests, ["org/model:free"]);
+});
+
+test("invalid provider counters cannot erase usage or zero the charge for a completed turn", async (t) => {
+  process.env.GROQ_API_KEY = "fixture-usage-groq";
+  const charge = t.mock.fn();
+  const reports = [
+    [{ total_tokens: 140, prompt_tokens: 100 }, { total_tokens: -1 }],
+    [{ total_tokens: 100, prompt_tokens: "bad" }],
+    [{ total_tokens: 0 }],
+  ];
+  t.mock.method(globalThis, "fetch", async () => new Response(
+    'data: {"choices":[{"delta":{"content":"4"}}]}\n\n' +
+    reports.shift()!.map(usage => 'data: ' + JSON.stringify({ usage }) + '\n\n').join("") +
+    'data: [DONE]\n\n',
+  ));
+  for (let i = 0; i < 3; i++) {
+    const started = await startCloudChatStream([...shortTurn], { onDone: charge });
+    assert.ok(started);
+    await new Response(started.stream).text();
+  }
+  const charges = charge.mock.calls.map(call => call.arguments);
+  assert.deepEqual(charges.slice(0, 2), [[140, 32], [100, 36]]);
+  assert.ok(charges[2][0] > 0 && charges[2][1] > 0);
+});
+
+test("vision keeps billed empty responses separate from the successful fallback or message refund", async (t) => {
+  process.env.GEMINI_API_KEY = "fixture-gemini-emptyvision1";
+  process.env.GROQ_API_KEY = "fixture-groq-emptyvision2";
+  const charge = t.mock.fn();
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return calls === 2
+      ? Response.json({ choices: [{ message: { content: "blue" } }], usage: { total_tokens: 50 } })
+      : Response.json({ choices: [], usage: { total_tokens: 100, prompt_tokens: 80 } });
+  });
+  const inspect = () => cloudVision("dGVzdA==", "Color?", { onEmptyUsage: charge });
+  assert.equal((await inspect())?.costMicroUsd, 200);
+  assert.deepEqual(charge.mock.calls.map(call => call.arguments), [[100, 74]]);
+  assert.equal(await inspect(), null);
+  assert.deepEqual(charge.mock.calls.map(call => call.arguments), [[100, 74], [100, 74], [100, 144]]);
 });
