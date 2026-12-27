@@ -233,6 +233,8 @@ async function routeIncomingDeepLink(raw: string): Promise<void> {
   await handleDeepLink(raw)
 }
 
+let accountReady = false
+let pendingUrl: string | undefined
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
@@ -252,13 +254,23 @@ if (!app.requestSingleInstanceLock()) {
       acct.showSignIn()
     }
   })
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    if (app.isReady() && accountReady) void routeIncomingDeepLink(url)
+    else pendingUrl = url
+  })
+  app.on('activate', () => {
+    if (!accountReady) return
+    if (acct.isInApp()) winMgr.showMain()
+    else acct.showSignIn()
+  })
   app.whenReady().then(boot)
 }
 
 async function boot(): Promise<void> {
   reportDesktopActive()
   restoreFocusDndSync()
-  app.setAppUserModelId('xyz.getkalki.desktop')
+  if (process.platform === 'win32') app.setAppUserModelId('xyz.getkalki.desktop')
   allowMicrophone()
   protocol.handle('kalki-audio', (req) => {
     const u = new URL(req.url)
@@ -375,8 +387,10 @@ async function boot(): Promise<void> {
     }
   })
   void sidecar.start()
-  const coldLink = deepLinkIn(process.argv)
   await initAccount()
+  accountReady = true
+  const coldLink = pendingUrl ?? deepLinkIn(process.argv)
+  pendingUrl = undefined
   if (coldLink) await routeIncomingDeepLink(coldLink)
   const st = accountState()
   if (st.phase === 'signedIn') {

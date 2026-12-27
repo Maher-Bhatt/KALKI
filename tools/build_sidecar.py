@@ -12,6 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+WINDOWS = sys.platform == "win32"
+SUFFIX = ".exe" if WINDOWS else ""
+
 ROOT = Path(__file__).resolve().parent.parent
 APP_DIR = ROOT / "app"
 BUILD_WORK = ROOT / "build" / "sidecar_work"
@@ -178,6 +181,13 @@ EXCLUDES = [
     "webview",
 ]
 
+if not WINDOWS:
+    # Keep optional WinRT/COM helpers out of the portable runtime.
+    HIDDEN_IMPORTS = [name for name in HIDDEN_IMPORTS if not name.startswith(
+        ("winrt", "win32", "pywin", "pythoncom", "pycaw", "comtypes", "wmi")
+    )]
+    HIDDEN_IMPORTS.extend(["pyaudio", "pygame", "keyring.backends.macOS" if sys.platform == "darwin" else "keyring.backends.SecretService"])
+
 SPEC_TEMPLATE = f"""# -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_submodules
 block_cipher = None
@@ -185,15 +195,15 @@ block_cipher = None
 hiddenimports = {HIDDEN_IMPORTS!r}
 excludes = {EXCLUDES!r}
 pathex = [{str(APP_DIR)!r}]
-icon_file = {str(ICON) if ICON.exists() else None!r}
-ver_file = {str(VER_INFO) if VER_INFO.exists() else None!r}
+icon_file = {str(ICON) if WINDOWS and ICON.exists() else None!r}
+ver_file = {str(VER_INFO) if WINDOWS and VER_INFO.exists() else None!r}
 
 a_srv = Analysis(
     [{str(APP_DIR / "server.py")!r}],
     pathex=pathex,
     binaries=[],
     datas=[({str(APP_DIR / "assets" / "music")!r}, "assets/music")],
-    hiddenimports=hiddenimports + collect_submodules("winrt"),
+    hiddenimports=hiddenimports + (collect_submodules("winrt") if {WINDOWS!r} else []),
     hookspath=[],
     hooksconfig={{}},
     runtime_hooks=[],
@@ -277,7 +287,7 @@ def verify_sidecar(directory: Path) -> None:
         raise RuntimeError("The packaged configuration template is out of date.")
     if (directory / "config.py").exists() or (directory / ".env").exists():
         raise RuntimeError("Developer settings found in the engine output.")
-    if any(directory.rglob("_imagingmath*.pyd")):
+    if any(directory.rglob("_imagingmath*.pyd")) or any(directory.rglob("_imagingmath*.so")):
         raise RuntimeError("Unexpected Pillow ImageMath native extension in the Windows package.")
     required = {
         "Server": {"version", "runtime_paths", "api_app", "live_session", "screen_stream",
@@ -285,7 +295,7 @@ def verify_sidecar(directory: Path) -> None:
         "Listener": {"version", "runtime_paths", "settings_schema", "wake_detect", "speech_recognition"},
     }
     for entry, modules in required.items():
-        archive = CArchiveReader(str(directory / f"KALKI_{entry}.exe"))
+        archive = CArchiveReader(str(directory / f"KALKI_{entry}{SUFFIX}"))
         check_code(entry, APP_DIR / f"{entry.lower()}.py", marshal.loads(archive.extract(entry.lower())))
         bundle = archive.open_embedded_archive(next(key for key in archive.toc if key.endswith(".pyz")))
         if {"PIL.ImageMath", "PIL._imagingmath"}.intersection(bundle.toc):
@@ -329,7 +339,7 @@ def main() -> None:
         str(BUILD_WORK / "build"),
         str(SPEC_PATH),
     ]
-    print("Building lean KALKI v2 sidecar (KALKI_Server.exe + KALKI_Listener.exe)...", flush=True)
+    print(f"Building KALKI server and listener for {sys.platform}...", flush=True)
     subprocess.run(cmd, cwd=str(APP_DIR), check=True)
 
     # Copy non-secret runtime defaults needed by sidecar.ts & listener.py

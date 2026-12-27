@@ -11,6 +11,7 @@ import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { app } from 'electron'
 
@@ -164,7 +165,10 @@ export class Sidecar {
   /** Same place server.py keeps it: KALKI_SANDBOX_DATA_DIR when set, else %APPDATA%\KALKI\data. */
   private readToken(): string {
     const sandbox = process.env.KALKI_SANDBOX_DATA_DIR?.trim()
-    const dataDir = sandbox ? resolve(sandbox) : join(app.getPath('appData'), 'KALKI', 'data')
+    const root = process.platform === 'linux'
+      ? process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share')
+      : app.getPath('appData')
+    const dataDir = sandbox ? resolve(sandbox) : join(root, 'KALKI', 'data')
     try {
       const value = readFileSync(join(dataDir, 'api_token.txt'), 'ascii').trim()
       return value.length >= 32 ? value : ''
@@ -175,10 +179,11 @@ export class Sidecar {
 
   /** A packaged EXE when there is one, otherwise the script with the repo's Python. */
   private command(exeName: string, script: string): [string, string[]] {
-    const exe = join(this.dir, exeName)
-    if (existsSync(exe)) return [exe, []]
-    const venvPython = resolve(this.dir, '..', '.venv', 'Scripts', 'python.exe')
-    return [existsSync(venvPython) ? venvPython : 'python', [join(this.dir, script)]]
+    const windows = process.platform === 'win32'
+    const exe = join(this.dir, windows ? exeName : exeName.replace(/\.exe$/, ''))
+    if (app.isPackaged || existsSync(exe)) return [exe, []]
+    const venvPython = resolve(this.dir, '..', '.venv', windows ? 'Scripts/python.exe' : 'bin/python3')
+    return [existsSync(venvPython) ? venvPython : windows ? 'python' : 'python3', [join(this.dir, script)]]
   }
 
   /** The microphone listener ("Hey KALKI"), ONLY started when explicitly enabled by the user. */

@@ -40,6 +40,10 @@ const ALLOWED_MEDIA_PERMS = new Set([
 
 export function iconPath(): string | undefined {
   const candidates = [
+    ...(process.platform === 'win32' ? [] : [
+      join(process.resourcesPath ?? '', 'kalki_logo.png'),
+      resolve(app.getAppPath(), '..', 'assets', 'kalki_logo.png'),
+    ]),
     join(process.resourcesPath ?? '', 'kalki_icon.ico'),
     resolve(app.getAppPath(), '..', 'assets', 'kalki_icon.ico'),
   ]
@@ -164,6 +168,7 @@ function rendererUrl(win: WinKind): { url?: string; file?: string; query: Record
 
 export function loadRenderer(win: BrowserWindow, kind: WinKind): void {
   const target = rendererUrl(kind)
+  if (kind === 'auth') win.webContents.once('did-finish-load', () => console.info('[kalki] sign-in loaded'))
   if (target.url) win.loadURL(target.url)
   else win.loadFile(target.file!, { query: target.query })
 }

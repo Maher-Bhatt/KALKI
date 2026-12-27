@@ -106,6 +106,11 @@ export function initUpdater(onChange?: (next: UpdateState) => void, beforeQuit?:
     if (wn) state = { ...state, whatsNew: wn }
   }
   if (!app.isPackaged || started) return
+  if (process.platform !== 'win32') {
+    started = true
+    setState({ phase: 'unavailable', detail: 'Install the latest test package for your platform to update.' })
+    return
+  }
   if (isStoreBuild()) {
     started = true
     setState({ phase: 'unavailable', progress: null, detail: 'Managed by Microsoft Store' })
@@ -189,6 +194,7 @@ export async function checkForUpdatesNow(): Promise<UpdateState> {
   if (isStoreBuild()) {
     return setState({ phase: 'unavailable', progress: null, detail: 'Updates are delivered by Microsoft Store' })
   }
+  if (process.platform !== 'win32') return updateState()
   if (!publisherConfigured) return setState({ phase: 'unavailable', detail: 'Trusted Windows update configuration unavailable.' })
   if (state.phase === 'downloading' || state.phase === 'downloaded') return updateState()
   try {

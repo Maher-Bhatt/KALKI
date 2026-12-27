@@ -1,0 +1,27 @@
+# Use with requirements.lock.txt. Electron provides the GUI. Exclude Windows COM and WinRT.
+SpeechRecognition
+PyAudio
+edge-tts
+pygame
+psutil
+Pillow
+requests
+pytesseract
+cryptography
+plyer
+certifi
+groq
+spotipy
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+yt-dlp
+pyTelegramBotAPI
+pypdf
+docx2txt
+openpyxl
+python-pptx
+keyring
+fastapi>=0.115.0
+uvicorn>=0.34.0
+websockets
