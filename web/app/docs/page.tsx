@@ -15,6 +15,7 @@ const TOC = [
   ["voice", "Talking to KALKI"],
   ["commands", "Commands to try"],
   ["vision", "Screen Vision (Pro & Ultra)"],
+  ["live-copilot", "Live Copilot"],
   ["notch", "The notch"],
   ["bolt", "Pets & live themes"],
   ["planner", "Planner, focus and routines"],
@@ -60,6 +61,9 @@ export default function DocsPage() {
 
         <h2 id="vision">Screen Vision (Pro &amp; Ultra)</h2>
         <p>On Pro and Ultra (or during your 3-day Ultra trial), ask &ldquo;what&apos;s on my screen?&rdquo; and KALKI looks once to answer what is visible, logs the check locally in Activities, and discards the image.</p>
+
+        <h2 id="live-copilot">Live Copilot</h2>
+        <p>For ongoing help, open Live Copilot from Home on Pro or Ultra. Close sensitive windows before starting. Use Stop sharing to hide your screen, or Stop Live to end the session. See <Link href="/live-copilot">how to use Live Copilot on Windows</Link> for a walkthrough.</p>
 
         <h2 id="notch">The notch</h2>
         <p>Hover over the pill at the top of your screen to open it. You&apos;ll find what&apos;s playing (with synced lyrics and per-app volume), timers, quick toggles, clipboard history and the file shelf. Drop files onto it to keep them, or drag them out to use them. It hides automatically during fullscreen games and videos.</p>

@@ -10,7 +10,7 @@ export const SITE = {
   url: "https://www.getkalki.xyz",
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
-    "KALKI for Windows supports English, Hindi, Spanish, French, German, Japanese and Dutch, plus Hinglish. Try offline PC controls and optional cloud AI.",
+    "Use KALKI in English, Hindi, Spanish, French, German, Japanese or Dutch, plus Hinglish. Control Windows offline or get screen help with Live Copilot.",
   version: "2.5.0",
   downloadUrl: "/download/windows",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
@@ -95,7 +95,7 @@ export const FOOTER = [
 /** Every public page, for the sitemap. */
 export const PUBLIC_PAGES = [
   "/", "/hi", "/es", "/de", "/fr", "/ja", "/nl",
-  "/features", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
+  "/features", "/live-copilot", "/ai-voice-assistant", "/windows-notch", "/hindi-voice-assistant", "/desktop-pets",
   "/hi/features", "/es/features", "/de/features", "/fr/features", "/ja/features", "/nl/features",
   "/hi/pricing", "/es/pricing", "/de/pricing", "/fr/pricing", "/ja/pricing", "/nl/pricing",
   "/hi/faq", "/es/faq", "/de/faq", "/fr/faq", "/ja/faq", "/nl/faq",

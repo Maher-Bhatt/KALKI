@@ -162,10 +162,12 @@ export function VoiceAndSystemBand({ locale = "en" }: { locale?: ChromeLocale })
           <dl className="mt-4 grid gap-3 sm:grid-cols-2">
             {g.commands.map((cmd, i) => (
               <div key={cmd.say} data-reveal style={stagger(i)} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
-                <span className="inline-flex rounded-full border border-sun/35 bg-sun/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] text-sun-soft">
-                  {cmd.badge}
-                </span>
-                <dt className="mt-2.5 font-medium text-white">{cmd.say}</dt>
+                <dt>
+                  <span className="inline-flex rounded-full border border-sun/35 bg-sun/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] text-sun-soft">
+                    {cmd.badge}
+                  </span>
+                  <span className="mt-2.5 block font-medium text-white">{cmd.say}</span>
+                </dt>
                 <dd className="mt-1.5 text-[14px] leading-relaxed text-neutral-300">{cmd.does}</dd>
               </div>
             ))}

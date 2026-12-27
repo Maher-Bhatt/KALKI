@@ -12,6 +12,7 @@ import { LiveShaderArt } from "@/components/marketplace/LiveShaderScenes";
 import { FunnelView, TrackedLink } from "./FunnelBeacon";
 import { PlansPlaceholder } from "./RegionalPlans";
 import { GeoHomePricingGrid, type HomePricingCopy } from "./HomePricingCards";
+import { SoftwareDetails } from "./SoftwareDetails";
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
 import { Icon } from "./SiteArt";
@@ -56,6 +57,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
   return (
     <main lang={locale} className="dk-home">
       <FunnelView event="landing_view"/>
+      <SoftwareDetails />
       <JsonLd data={productPageJsonLd(homePath(locale), locale, `KALKI · ${hero.first} ${hero.second} ${hero.accent}`)} />
       <JsonLd data={faqJsonLd(faq)} />
       <section className="px-hero">
@@ -90,7 +92,10 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <p className="dk-tag">Live Copilot · 2.5.0</p>
           <h2 id="live-title">{hero.liveTitle}</h2>
           <p>{hero.liveText}</p>
-          <Link className="dk-try" href={sitePath(locale, "/pricing")}>{nav.pricing} →</Link>
+          <div className="dk-actions">
+            {locale === "en" && <Link className="dk-try" href="/live-copilot">How Live Copilot works →</Link>}
+            <Link className="dk-try" href={sitePath(locale, "/pricing")}>{nav.pricing} →</Link>
+          </div>
         </div>
         <a href="/live-copilot-preview.png" target="_blank" rel="noopener noreferrer">
           <Image src="/live-copilot-preview.png" width={2160} height={1440} sizes="(max-width: 850px) 92vw, 45vw"
@@ -126,7 +131,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
       </section>
       <section className="dk-width dk-gallery">
         <div className="arcade-head vista-frame">
-          <PixelVista locale={locale} world="arcade"/>
+          <PixelVista locale={locale} world="arcade" lazy/>
           <div className="dk-tag"><PixelSigil/>{nav.marketplace}</div>
           <h2>{t.personal}</h2><p>{t.marketIntro}</p>
         </div>
@@ -156,7 +161,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
         </div>
       </section>
       <section className="px-end vista-frame">
-        <PixelVista locale={locale} world="launch"/>
+        <PixelVista locale={locale} world="launch" lazy/>
         <div className="dk-width">
           <h2>{t.get}</h2>
           <p>{install[locale].trust}</p>

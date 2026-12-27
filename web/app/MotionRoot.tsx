@@ -43,6 +43,7 @@ export function MotionRoot() {
 
     let io: IntersectionObserver | null = null;
     let countIo: IntersectionObserver | null = null;
+    let artIo: IntersectionObserver | null = null;
     let mo: MutationObserver | null = null;
     const countRafs = new Set<number>();
 
@@ -72,6 +73,13 @@ export function MotionRoot() {
     };
 
     if (!reduce && "IntersectionObserver" in window) {
+      // Keep text, links and layout intact while decorative loops are out of view.
+      const artwork = ".passage, .relic, .faq-camp, .vista-plate, .dk-screen, .dk-trio";
+      artIo = new IntersectionObserver(entries => {
+        for (const entry of entries) entry.target.toggleAttribute("data-art-away", !entry.isIntersecting);
+      }, { rootMargin: "240px" });
+      document.querySelectorAll(artwork).forEach(el => artIo?.observe(el));
+
       io = new IntersectionObserver(
         (entries) => {
           for (const e of entries) {
@@ -97,6 +105,7 @@ export function MotionRoot() {
       );
 
       const watch = (scope: ParentNode) => {
+        scope.querySelectorAll(artwork).forEach(el => artIo?.observe(el));
         scope.querySelectorAll<HTMLElement>("[data-reveal]:not([data-in])").forEach((el) => io?.observe(el));
         scope.querySelectorAll<HTMLElement>("[data-countup]:not([data-counted])").forEach((el) => countIo?.observe(el));
       };
@@ -110,8 +119,14 @@ export function MotionRoot() {
         root.dataset.motion = "";
         mo = new MutationObserver((list) => {
           for (const m of list) {
+            m.removedNodes.forEach(n => {
+              if (!(n instanceof HTMLElement) || n.isConnected) return;
+              if (n.matches(artwork)) artIo?.unobserve(n);
+              n.querySelectorAll(artwork).forEach(el => artIo?.unobserve(el));
+            });
             m.addedNodes.forEach((n) => {
               if (n instanceof HTMLElement) {
+                if (n.matches(artwork)) artIo?.observe(n);
                 if (n.matches("[data-reveal]")) io?.observe(n);
                 if (n.matches("[data-countup]")) countIo?.observe(n);
                 watch(n);
@@ -197,6 +212,7 @@ export function MotionRoot() {
       countRafs.forEach((id) => cancelAnimationFrame(id));
       io?.disconnect();
       countIo?.disconnect();
+      artIo?.disconnect();
       mo?.disconnect();
     };
   }, []);

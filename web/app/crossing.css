@@ -1,4 +1,9 @@
 /* Mid-page locations share the exact pixel grid of their moving foreground. */
+/* Preserve the animation phase when artwork scrolls off screen. */
+[data-art-away], [data-art-away] *, [data-art-away] *::before, [data-art-away] *::after {
+  animation-play-state: paused !important;
+}
+
 .passage {position:relative;pointer-events:none;overflow:hidden;isolation:isolate}
 .passage>div {position:relative;left:50%;transform:translateX(-50%);width:max(100%,790px);aspect-ratio:640/216}
 .passage img,.passage svg,.faq-camp img,.faq-camp svg {position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}

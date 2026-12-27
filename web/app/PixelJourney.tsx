@@ -1,5 +1,11 @@
-import Image from "next/image";
 import { Bolt } from "./PixelBolt";
+
+/** Use the same URL as the CSS backgrounds. Next Image appends a deployment
+ * query even to unoptimized images, making browsers fetch these plates twice. */
+function Scenery({ src, width, height }: { src: string; width: number; height: number }) {
+  // eslint-disable-next-line @next/next/no-img-element -- shared decorative CSS asset
+  return <img src={src} width={width} height={height} alt="" loading="lazy" decoding="async" />;
+}
 
 function Railcar({x,engine=false}:{x:number;engine?:boolean}){
   return <g transform={`translate(${x} 128)`}>
@@ -23,7 +29,7 @@ function Railcar({x,engine=false}:{x:number;engine?:boolean}){
 export function Crossing({city=false}:{city?:boolean}){
   return <div className={city?"passage city":"passage railway"} aria-hidden="true">
     <div>
-      <Image src={city?"/art/midnight.png":"/art/crossing.png"} alt="" width={640} height={216} unoptimized/>
+      <Scenery src={city?"/art/midnight.png":"/art/crossing.png"} width={640} height={216}/>
       <svg viewBox="0 0 640 216" shapeRendering="crispEdges">
         {city ? <>
           {[[72,57],[270,41],[453,67],[591,43]].map(([x,y],i)=>
@@ -96,7 +102,7 @@ function Relic({n}:{n:number}) {
 export function RelicArt({icon}:{icon:string}) {
   const n=Math.max(0,["calendar","shield","clock","bolt","lock","music"].indexOf(icon));
   return <div aria-hidden="true" className={"relic relic-"+n}>
-    <Image src={"/art/"+skies[n]+".png"} alt="" width={480} height={200} unoptimized/>
+    <Scenery src={"/art/"+skies[n]+".png"} width={480} height={200}/>
     <svg viewBox="-66 -32 132 64" shapeRendering="crispEdges">
       <g className="relic-float" style={{animationDelay:-n*.57+"s"}}><Relic n={n}/></g>
       {[-44,30,-27,46].map((x,i)=><path key={x} d={`M${x} ${[-9,-17,11,4][i]}h2v3h3v2h-3v3h-2v-3h-3v-2h3z`} fill="#fff8bf" className="river-light" style={{animationDelay:-.65*i+"s"}}/>)}
@@ -106,7 +112,7 @@ export function RelicArt({icon}:{icon:string}) {
 
 export function Camp(){
   return <div className="faq-camp" aria-hidden="true">
-    <Image src="/art/summit.png" alt="" width={480} height={200} unoptimized/>
+    <Scenery src="/art/summit.png" width={480} height={200}/>
     <svg viewBox="0 0 480 200" shapeRendering="crispEdges">
       <g transform="translate(361 98) scale(.85)"><Bolt/></g>
       {Array.from({length:35},(_,i)=><rect className="vista-snow" key={i} x={70+i*89%405} y={i*47%191} width="2" height="2" fill="white" style={{animationDelay:-.38*i+"s"}}/>)}

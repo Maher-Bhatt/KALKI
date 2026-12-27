@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "check:seo": "node scripts/check-public-seo.mts",
     "check:providers": "node --conditions=react-server scripts/check-providers.mts",
     "check:model-manifest": "node --conditions=react-server scripts/check-model-manifest.mts",
     "typecheck": "next typegen && tsc --noEmit",

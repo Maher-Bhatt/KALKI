@@ -11,8 +11,8 @@ import { Band, CtaBand, FeatureGrid, Hero, PrimaryLink, SecondaryLink } from "..
 export const metadata: Metadata = pageMetadata({
   languages: sectionAlternates("features"),
   path: "/features",
-  title: "Windows notch, voice commands and desktop pets",
-  description: "Explore KALKI for Windows 10 & 11: voice in 7 languages plus Hinglish, top-screen notch, desktop pets, live scenes, Planner, screen time & Shield checks.",
+  title: "KALKI Features | Live Copilot, Voice Control & Desktop Pets",
+  description: "Explore KALKI for Windows 10 and 11. Try voice commands in seven languages plus Hinglish, Live Copilot screen help, the desktop notch, pets and focus tools.",
 });
 
 type IconName = Parameters<typeof Icon>[0]["name"];
@@ -117,6 +117,7 @@ export default function FeaturesPage() {
       >
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/pricing">Compare plans</SecondaryLink>
+        <SecondaryLink href="/live-copilot">Explore Live Copilot</SecondaryLink>
       </Hero>
       <nav aria-label="Feature sections" className="feature-jump sticky z-30 border-y border-[var(--hairline)] bg-[#0b0908]/80 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl gap-2 overflow-x-auto px-6 py-3 [scrollbar-width:none]">

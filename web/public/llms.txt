@@ -10,6 +10,7 @@
 - Direct Windows Installer (.exe): https://www.getkalki.xyz/download/windows
 - Releases Repository (Installers & Checksums): https://github.com/Maher-Bhatt/kalki-releases
 - All Features: https://www.getkalki.xyz/features
+- Live Copilot for Windows (screen and voice help on Pro and Ultra): https://www.getkalki.xyz/live-copilot
 - Windows Notch (Dynamic Island for Windows): https://www.getkalki.xyz/windows-notch
 - AI Voice Assistant (English, Spanish, French, German, Japanese, Dutch, Hindi & Hinglish): https://www.getkalki.xyz/ai-voice-assistant
 - Hindi & Hinglish Voice Assistant: https://www.getkalki.xyz/hindi-voice-assistant

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
-import { PRICES } from "@/lib/billing/core";
 import { LEGAL } from "@/lib/legal";
 import { LANGUAGE_LINKS } from "@/lib/i18n-landing";
 import { CORE_KEYWORDS } from "@/lib/seo";
@@ -25,6 +24,7 @@ import "./crossing.css";
 import { Crossing } from "./PixelJourney";
 import { PixelType } from "./PixelType";
 import { FooterGroup } from "./FooterGroup";
+import { DocumentLanguage } from "./DocumentLanguage";
 import { SiteHeader } from "./SiteHeader";
 
 
@@ -91,7 +91,7 @@ const appearance = {
   },
 };
 
-/** Organization + WebSite + SoftwareApplication so search engines clearly identify KALKI as Windows software. */
+/** Shared publisher and website identity. Software offers belong on product pages. */
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [
@@ -123,50 +123,6 @@ const structuredData = {
       url: `${SITE.url}/`,
       inLanguage: ["en","hi","de","es","fr","nl","ja"],
       publisher: { "@id": `${SITE.url}/#org` },
-    },
-    {
-      "@type": "SoftwareApplication",
-      "@id": `${SITE.url}/#app`,
-      name: "KALKI",
-      alternateName: ["GetKalki", "KALKI desktop assistant"],
-      applicationCategory: "ProductivityApplication",
-      applicationSubCategory: "AI Desktop Assistant",
-      operatingSystem: SITE.os,
-      softwareRequirements: "Windows 10 or Windows 11 (64-bit)",
-      softwareVersion: SITE.version,
-      inLanguage: ["en-IN", "hi-IN", "hi-Latn", "es-ES", "fr-FR", "de-DE", "ja-JP", "nl-NL"],
-      isAccessibleForFree: true,
-      description: SITE.description,
-      url: SITE.url,
-      downloadUrl: `${SITE.url}${SITE.downloadUrl}`,
-      softwareHelp: { "@type": "WebPage", url: `${SITE.url}/docs` },
-      installUrl: SITE.storeUrl,
-      releaseNotes: `${SITE.url}/changelog`,
-      screenshot: `${SITE.url}/reel/kalki-reel-poster.jpg`,
-      image: `${SITE.url}/opengraph-image`,
-      sameAs: [SITE.repoUrl, SITE.storeUrl].filter(Boolean),
-      featureList: [
-        "Hold-to-talk AI voice assistant across English, Spanish, French, German, Japanese, Dutch, Hindi, and Hinglish",
-        "Interactive desktop notch with music playback, synced lyrics, timers, clipboard history, file shelf, and quick toggles",
-        "Animated desktop pets and 12 live atmospheric scenes",
-        "Offline Windows voice control for volume, brightness, apps, focus mode, and power",
-        "Daily planner, reminders, routines, and private on-device screen time",
-        "Shield link safety checks, clipboard scam guard, and Windows Defender scans",
-      ],
-      author: { "@type": "Person", name: LEGAL.operator },
-      publisher: { "@id": `${SITE.url}/#org` },
-      offers: [
-        { "@type": "Offer", name: "Free (Global USD)", price: "0", priceCurrency: "USD", availability: "https://schema.org/InStock", url: `${SITE.url}/download` },
-        { "@type": "Offer", name: "Free (India INR)", price: "0", priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/download` },
-        { "@type": "Offer", name: "Pro (monthly USD)", price: String(PRICES.USD.pro.monthly), priceCurrency: "USD", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-        { "@type": "Offer", name: "Pro (yearly USD)", price: String(PRICES.USD.pro.yearly), priceCurrency: "USD", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-        { "@type": "Offer", name: "Pro (monthly INR)", price: String(PRICES.INR.pro.monthly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-        { "@type": "Offer", name: "Pro (yearly INR)", price: String(PRICES.INR.pro.yearly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-        { "@type": "Offer", name: "Ultra (monthly USD)", price: String(PRICES.USD.ultra.monthly), priceCurrency: "USD", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-        { "@type": "Offer", name: "Ultra (yearly USD)", price: String(PRICES.USD.ultra.yearly), priceCurrency: "USD", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-        { "@type": "Offer", name: "Ultra (monthly INR)", price: String(PRICES.INR.ultra.monthly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-        { "@type": "Offer", name: "Ultra (yearly INR)", price: String(PRICES.INR.ultra.yearly), priceCurrency: "INR", availability: "https://schema.org/InStock", url: `${SITE.url}/pricing` },
-      ],
     },
   ],
 };
@@ -204,9 +160,13 @@ function FooterLanguagesFallback() {
   );
 }
 
+// Only dynamic segments (such as private receipt IDs) need to wait for the URL.
+// Public pages still prerender with the correct document language.
+export const instant = false;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+    <DocumentLanguage>
       <body className="kalki-bg flex min-h-full flex-col text-neutral-200">
         <div className="kl-progress-bar" aria-hidden="true" />
         <div className="pointer-events-none fixed inset-0 z-[1] overflow-hidden" aria-hidden="true">
@@ -311,6 +271,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Analytics />
         <SpeedInsights />
       </body>
-    </html>
+    </DocumentLanguage>
   );
 }

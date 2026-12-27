@@ -16,6 +16,7 @@ import { RegionalPlans, PlansPlaceholder } from "./RegionalPlans";
 import { sections } from "@/lib/i18n/sections";
 import { PixelType } from "./PixelType";
 import { Reel } from "./fx/Reel";
+import { SoftwareDetails } from "./SoftwareDetails";
 import { JsonLd } from "./JsonLd";
 import { DeskPreview } from "./DeskPreview";
 import { featured } from "./FeaturedScenes";
@@ -81,6 +82,7 @@ export function Download({ locale }: { locale: ChromeLocale }) {
   const info = locale === "en" ? null : sections[locale];
   const {nav, footer} = CHROME_COPY[locale];
   return <main lang={locale} className="install">
+    <SoftwareDetails />
     <JsonLd data={productPageJsonLd(sitePath(locale, "/download"), locale, copy.title)} />
     <Crumbs locale={locale} section="download"/>
     <Hero world="launch" locale={locale} eyebrow={"Windows 10 + 11  /  x64"} title={copy.title} intro={copy.intro}>

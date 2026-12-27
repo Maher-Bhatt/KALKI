@@ -35,11 +35,11 @@ function Shop() {
 }
 
 /** Shared scenery. The native switch works before hydration and keeps motion local. */
-export function PixelVista({ world, locale="en", quiet=false }: {world: Vista; locale?: SiteLocale; quiet?: boolean}) {
+export function PixelVista({ world, locale="en", quiet=false, lazy=false }: {world: Vista; locale?: SiteLocale; lazy?: boolean; quiet?: boolean}) {
   return <>
     <div className={"vista vista-"+world} aria-hidden="true">
       <div className="vista-plate">
-        <Image src={"/art/"+world+".png"} width={480} height={200} unoptimized alt="" loading="eager"/>
+        <Image src={"/art/"+world+".png"} width={480} height={200} unoptimized alt="" loading={lazy ? "lazy" : "eager"}/>
         {world==="afterglow" && <Image src="/art/lookout.png" width={640} height={340} unoptimized alt="" loading="eager"/>}
         <svg viewBox="0 0 480 200" shapeRendering="crispEdges">
           {world==="launch" && <Rocket/>}

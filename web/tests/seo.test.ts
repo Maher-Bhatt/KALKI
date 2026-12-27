@@ -40,14 +40,28 @@ test("every public page keeps descriptions under 160 chars and uses stable publi
   }
 });
 
-test("llms.txt and layout Schema.org declare global languages, Store installUrl, and USD offers", () => {
+test("llms.txt and product Schema.org declare global languages, Store installUrl, and USD offers", () => {
   assert.ok(existsSync(webPath("public/llms.txt")), "public/llms.txt must exist");
   const llms = readFileSync(webPath("public/llms.txt"), "utf8");
   assert.match(llms, /9P6HJPQZBGFQ/);
   assert.match(llms, /\$6\.99\/mo/);
-  const layout = readFileSync(webPath("app/layout.tsx"), "utf8");
+  const layout = readFileSync(webPath("app/SoftwareDetails.tsx"), "utf8");
+  assert.match(layout, /installUrl: SITE.storeUrl/);
   assert.match(layout, /inLanguage:/);
   assert.match(layout, /priceCurrency:\s*"USD"/);
+});
+
+test("localized Windows titles do not repeat the operating system", () => {
+  const meta = pageMetadata({ path: "/de", title: "KI-Assistent für Windows 11", locale: "de_DE", description: "Desktop" });
+  assert.equal(meta.openGraph?.title, "KI-Assistent für Windows 11 · KALKI");
+  assert.equal(meta.twitter?.title, meta.openGraph?.title);
+});
+
+test("Live Copilot has a discoverable guide linked from purchase and setup pages", () => {
+  assert.ok(PUBLIC_PAGES.includes("/live-copilot"));
+  for (const file of ["LocalizedLanding.tsx", "features/page.tsx", "pricing/page.tsx", "docs/page.tsx"]) {
+    assert.match(readFileSync(webPath("app/" + file), "utf8"), /href="\/live-copilot"/, file);
+  }
 });
 
 test("breadcrumbJsonLd and faqJsonLd generate valid Schema.org payloads", () => {
@@ -161,7 +175,7 @@ test("public language descriptions agree with setup and distinguish Hinglish", (
   for (const name of ["English", "Hindi", "Spanish", "French", "German", "Japanese", "Dutch", "Hinglish"]) {
     assert.ok(description.includes(name), name);
   }
-  const layout = readFileSync(webPath("app/layout.tsx"), "utf8");
+  const layout = readFileSync(webPath("app/SoftwareDetails.tsx"), "utf8");
   for (const code of ["en-IN", "hi-IN", "hi-Latn", "es-ES", "fr-FR", "de-DE", "ja-JP", "nl-NL"]) {
     assert.ok(layout.includes('"' + code + '"'), code);
   }

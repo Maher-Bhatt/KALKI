@@ -22,7 +22,6 @@ export function SiteHeader() {
   const nav = CHROME_COPY[locale].nav;
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    document.documentElement.lang = locale;
     if (menu.current) menu.current.open = false;
   }, [locale, pathname]);
   const accountLinks = isLoaded && isSignedIn ? [

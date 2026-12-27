@@ -76,7 +76,8 @@ export function pageMetadata({
   locale?: string;
   languages?: Record<string, string>;
 }): Metadata {
-  const fullTitle = /kalki/i.test(title) ? title : `${title} · ${BRAND_SUFFIX[locale] ?? "KALKI for Windows"}`;
+  const suffix = /\bWindows\b/i.test(title) ? "KALKI" : BRAND_SUFFIX[locale] ?? "KALKI for Windows";
+  const fullTitle = /kalki/i.test(title) ? title : `${title} · ${suffix}`;
   const url = path === "/" ? SITE.url : `${SITE.url}${path}`;
   return {
     title: { absolute: fullTitle },

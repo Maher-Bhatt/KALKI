@@ -11,7 +11,7 @@ export const horizon = {
   en: {
     daily: "Beyond the notch", notch: "One notch. Three things to try.",
     label: "Voice assistant for Windows", first: "Talk to your PC.", second: "It actually", accent: "listens.",
-    description: "Open apps, control music and start a focus timer by voice. KALKI sits in a small notch at the top of your screen.",
+    description: "KALKI is an AI voice assistant for Windows 10 and 11. Open apps offline, control music and start a focus timer from your desktop notch.",
     liveTitle: "Ask about what’s on screen.",
     liveText: "Choose when to share your screen with Live Copilot. Ask for the next step, pause a guided action or take over with your mouse. Requires internet and Pro or Ultra.",
     downloads: "GitHub installer downloads",

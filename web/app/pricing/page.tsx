@@ -120,7 +120,7 @@ export default function PricingPage() {
             ))}
           </table>
         </div>
-        <p className="mt-4 text-[13px] text-neutral-400">Live Copilot requires Pro or Ultra and an internet connection. Daily limits reset at midnight UTC.</p>
+        <p className="mt-4 text-[13px] text-neutral-400"><Link className="text-sun-soft underline" href="/live-copilot">Live Copilot</Link> requires Pro or Ultra and an internet connection. Daily limits reset at midnight UTC.</p>
       </Band>
 
       <Band eyebrow="Looks" title="Pets and scenes come with your plan" intro="Campfire Night and Bolt are free for everyone. Pro and Ultra unlock more of the app's hand-drawn scenes and animal companions.">
