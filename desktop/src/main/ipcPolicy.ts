@@ -11,7 +11,7 @@ const channels = {
   notch: words(`kalki:prefs kalki:prefs:set kalki:request kalki:sidecar kalki:sidecar:restart
     kalki:account kalki:account:refresh kalki:showMain kalki:themes:list kalki:openExternal
     kalki:voice:ask kalki:voice:stop kalki:voice:speak kalki:voice:diag voice:toggle voice:report
-    kalki:thread:getActive kalki:sync:now kalki:live:getState kalki:live:stop kalki:live:bargeIn
+    kalki:thread:getActive kalki:sync:now kalki:live:getState kalki:live:stop kalki:live:bargeIn kalki:live:text
     kalki:guide:getState kalki:guide:clickStep kalki:guide:resume kalki:guide:autoRun kalki:guide:next kalki:guide:stop
     kalki:clipHistory:list kalki:clipHistory:copy kalki:clipHistory:clear kalki:clipboard:read kalki:clipboard:write
     kalki:shelf:list kalki:shelf:add kalki:shelf:remove kalki:shelf:clear kalki:shelf:reveal kalki:shelf:drag

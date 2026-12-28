@@ -241,11 +241,11 @@ function windowBridge(role: string | undefined) {
       ...companion, ...pick(kalki, 'sidecar', 'sidecarRestart', 'onSidecar', 'openExternal', 'onAppScene',
         'showMain', 'shelf', 'clipHistory', 'overlay'),
       prefs: pick(kalki.prefs, 'get', 'onChange', 'set'), account: { ...account, refresh: kalki.account.refresh },
-      clipboard: pick(kalki.clipboard, 'read'), activeThread: pick(kalki.activeThread, 'get'),
+      clipboard: pick(kalki.clipboard, 'read'), activeThread: pick(kalki.activeThread, 'get', 'onChange'),
       themes: pick(kalki.themes, 'list', 'onChanged'), sync: pick(kalki.sync, 'now'),
       notch: pick(kalki.notch, 'resize', 'onCursorInside', 'onPreview', 'onBlur'), pet: pick(kalki.pet, 'pullOut'),
       guide: { ...guide, ...pick(kalki.guide, 'clickStep', 'resume', 'setAutoRun', 'next', 'stop') },
-      live: pick(kalki.live, 'getState', 'onState', 'bargeIn', 'stop'),
+      live: pick(kalki.live, 'getState', 'onState', 'bargeIn', 'stop', 'sendText'),
       voice: pick(kalki.voice, 'report', 'toggle', 'ask', 'stop', 'speak', 'diag', 'onToken', 'onState', 'onSay',
         'onPttDown', 'onPttUp', 'onToggle'),
     }

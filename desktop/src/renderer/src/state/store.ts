@@ -476,11 +476,11 @@ export function startStore(): void {
   if (storeStarted) return
   storeStarted = true
   const k = kalki()
-  k.sidecar().then((s) => {
+  k.sidecar?.()?.then((s) => {
     useStore.setState({ sidecar: s })
     if (s.phase === 'ready') void fetchStatusOnce()
   })
-  k.onSidecar((s) => {
+  k.onSidecar?.((s) => {
     const prev = useStore.getState().sidecar.phase
     useStore.setState({ sidecar: s })
     if (s.phase === 'ready' && prev !== 'ready') void fetchStatusOnce()
@@ -490,7 +490,7 @@ export function startStore(): void {
       if (useStore.getState().sidecar.phase === 'ready') void fetchStatusOnce()
     })
   }
-  k.events.on((ev) => {
+  k.events?.on?.((ev) => {
     if (ev.type === 'alert') {
       useStore.setState((s) => ({ unreadAlertsCount: s.unreadAlertsCount + 1 }))
       void useStore.getState().refreshUnreadAlerts()
@@ -582,19 +582,19 @@ export function startStore(): void {
       }
     }
   })
-  k.account.onChange((acc) => {
+  k.account?.onChange?.((acc) => {
     if (acc.phase === 'signedOut') {
       navigation++
       useStore.setState({ threadId: uid('t_'), messages: [], streamingId: null, homeMode: 'voice' })
     }
   })
-  k.activeThread?.onChange((tid) => {
+  k.activeThread?.onChange?.((tid) => {
     if (!tid || useStore.getState().streamingId) return
     if (useStore.getState().threadId !== tid) {
       navigation++
       useStore.setState({ threadId: tid, messages: [] })
     }
   })
-  k.chat.onFrame(onFrame)
-  k.chat.onEnd((end) => finish(end.id, end))
+  k.chat?.onFrame?.(onFrame)
+  k.chat?.onEnd?.((end) => finish(end.id, end))
 }

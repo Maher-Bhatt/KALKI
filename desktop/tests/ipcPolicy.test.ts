@@ -21,5 +21,7 @@ test('restrict desktop permissions to registered window roles', () => {
   assert.equal(permitsChannel('pet', 'kalki:account:signOut'), false)
   assert.equal(permitsChannel('auth', 'kalki:account:signIn'), true)
   assert.equal(permitsChannel('notch', 'kalki:voice:ask'), true)
+  assert.equal(permitsChannel('notch', 'kalki:thread:getActive'), true)
+  assert.equal(permitsChannel('notch', 'kalki:live:text'), true)
   assert.equal(permitsChannel('pointer', 'kalki:guide:getState'), true)
 })

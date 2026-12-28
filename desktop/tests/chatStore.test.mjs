@@ -19,7 +19,7 @@ function chatHarness() {
     },
     chat: { start: async (_, options) => { sends.push(options); return true } },
   }
-  const runtime = runInNewContext(js + '\n;({ useStore, onFrame, finish, restoreRecentConversations, saveThread })', {
+  const runtime = runInNewContext(js + '\n;({ useStore, onFrame, finish, restoreRecentConversations, saveThread, startStore })', {
     create, uid: prefix => prefix + ++serial, kalki: () => api,
   })
   const list = { ok: true, data: { threads: ['A','B'].map(id => ({ id, messages: [{role:'user', content:id, id}] })) } }
@@ -76,4 +76,23 @@ test('a failed save can retry without sending a second prompt', async () => {
   assert.equal(saves.length, 2)
   assert.equal(saves[0].id, saves[1].id)
   assert.equal(sends.length, 1)
+})
+
+test('startStore tolerates companion window bridges without chat, sidecar, or activeThread.onChange', async () => {
+  const src = readFileSync(new URL('../src/renderer/src/state/store.ts', import.meta.url), 'utf8')
+  const js = stripTypeScriptTypes(src).replace(/^import .*$/gm, '').replace(/^export /gm, '')
+  for (const [win, bridge] of [
+    // Notch-like bridge without chat or activeThread.onChange
+    ['notch', { sidecar: async () => ({ phase: 'starting' }), onSidecar: () => () => {}, events: { on: () => () => {} }, account: { onChange: () => () => {} }, activeThread: { get: async () => 't1' } }],
+    // Pet-like bridge without sidecar, onSidecar, activeThread, or chat
+    ['pet', { events: { on: () => () => {} }, account: { onChange: () => () => {} } }],
+  ]) {
+    const runtime = runInNewContext(js + '\n;({ startStore, useStore })', {
+      create, uid: prefix => prefix + '1', kalki: () => bridge,
+      document: { addEventListener: () => {}, hidden: false },
+      location: { search: `?win=${win}` },
+    })
+    assert.doesNotThrow(() => runtime.startStore())
+    await new Promise(resolve => setImmediate(resolve))
+  }
 })
