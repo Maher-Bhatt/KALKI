@@ -1,12 +1,13 @@
 # KALKI Change History
 
-## 2.5.1 (2026-12-28) — release candidate
+## 2.5.1 (2026-12-28)
 
 - Replaced the 11 short synthetic music demos with licensed offline recordings, added source and license metadata and shipped complete attribution with the application. The two CC BY-ND Bollywood originals are bundled unchanged; cinematic orchestral instrumentals are original independent recordings, not movie soundtrack excerpts.
 - Kept the six-track CC0 Study Mode queue. Music requests now prioritize exact words and a relevant offline recording, and saved starter playlists refresh their labels after an update.
 - Added a version-specific 2.5.1 What's New guide for music, Notch motion, Live Copilot request matching, Shield results and livelier companions.
-- Refined Notch and pet animation, strengthened Shield result reporting and fixed local music matching. The candidate passes the full Python suite and music integrity/decode checks; a Windows Defender integration test remains opt-in.
-- **Release checks still required:** build and sign the installer, test clean install and upgrade from 2.4.6 on a real Windows machine, and smoke-test the Linux/macOS beta packages before public release. The public website stays on 2.5.0 until the release assets exist.
+- Refined Notch and pet animation, strengthened Shield result reporting and fixed local music matching.
+- Updated Windows PE `CompanyName` metadata to `Maher Bhatt` (`KALKI.exe`, `KALKI_Server.exe`, `KALKI_Listener.exe`), restored direct HTTPS auto-updates via `getkalki.xyz/updates`, and published `v2.5.1` (`KALKI-2.5.1-win-x64.exe` / `.msi`, `latest.yml`, CycloneDX SBOMs, `SHA256SUMS.txt`) alongside `v2.5.1-preview` macOS (`arm64` / `x64` DMGs) and Linux (`amd64` DEB / `x86_64` AppImage) beta builds and validated Store `2.5.1.0` `KALKI.msix` (`16/16` checks passed).
+- Automated checks passed: full Python `pytest` suite and `ruff`, `155` desktop tests, `170+` web tests and SEO build, Windows clean install and `2.4.6 → 2.5.1` upgrade tests, and native macOS 15 / Ubuntu 22.04 launch checks; an opt-in Windows Defender integration test remains skipped and Store Partner Center submission + physical hardware sign-off remain manual.
 
 ## 2.5.0 (2026-12-26)
 

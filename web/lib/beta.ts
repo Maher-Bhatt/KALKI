@@ -6,7 +6,7 @@ export const betaName = {
   en: "Beta", hi: "बीटा", es: "Beta", de: "Beta", fr: "Bêta", ja: "ベータ版", nl: "Bèta",
 } as const;
 
-export const BETA_VERSION = "2.5.0";
+export const BETA_VERSION = "2.5.1";
 export const BETA_TAG = "v" + BETA_VERSION + "-preview";
 export const BETA_RELEASE = SITE.repoUrl + "/releases/tag/" + BETA_TAG;
 const base = SITE.repoUrl + "/releases/download/" + BETA_TAG + "/";
@@ -14,26 +14,26 @@ export const BETA_CHECKSUMS = base + "SHA256SUMS.txt";
 export const betaPackages = {
   macos: [
     {
-      label: "Apple Silicon", detail: "M-series Macs", format: "DMG", mb: 280,
-      file: "KALKI-2.5.0-preview-mac-arm64.dmg",
-      sha256: "2d1581c5721d41554f8a1b9b2ca5747ef84500f125a4f66f87a0fd2b863f3bc3",
+      label: "Apple Silicon", detail: "M-series Macs", format: "DMG", mb: 407,
+      file: "KALKI-2.5.1-preview-mac-arm64.dmg",
+      sha256: "6239044e513f8c6cd572f86bfa0aaf6bc684924a1314661e6b3c1b4ce0945e32",
     },
     {
-      label: "Intel Mac", detail: "Intel processors", format: "DMG", mb: 287,
-      file: "KALKI-2.5.0-preview-mac-x64.dmg",
-      sha256: "fa8ecf14e5ab58b25db64f1d32c4f97d9c137fd14718e3058b3b6911f6790abf",
+      label: "Intel Mac", detail: "Intel processors", format: "DMG", mb: 414,
+      file: "KALKI-2.5.1-preview-mac-x64.dmg",
+      sha256: "db0311dedb5bbdff184bf8dc53ef788080dac38cda68b5cee36a2102ec14da61",
     },
   ],
   linux: [
     {
-      label: "Ubuntu & Debian", detail: "Install with apt", format: "DEB", mb: 232,
-      file: "KALKI-2.5.0-preview-linux-amd64.deb",
-      sha256: "f956fc52643d4fb85352e49520202d3b2853706888c8049ae3becd406332faae",
+      label: "Ubuntu & Debian", detail: "Install with apt", format: "DEB", mb: 360,
+      file: "KALKI-2.5.1-preview-linux-amd64.deb",
+      sha256: "3e102e58f2825ea5122b969279817162bd9912ab14f4eed0b209602d3b266f74",
     },
     {
-      label: "Portable Linux", detail: "Run without installing", format: "AppImage", mb: 276,
-      file: "KALKI-2.5.0-preview-linux-x86_64.AppImage",
-      sha256: "99e4dd1844542791a86c6dc888009dc4656cd09afbea7c76a9ed3b4c5b8cd83c",
+      label: "Portable Linux", detail: "Run without installing", format: "AppImage", mb: 340,
+      file: "KALKI-2.5.1-preview-linux-x86_64.AppImage",
+      sha256: "d5a82376a6408af85cbeb7a489b788191bfc595249ac7bbc0bdd84f6251fd184",
     },
   ],
 } as const;

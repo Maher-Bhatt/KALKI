@@ -8,14 +8,14 @@
 <br />
 
 [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Listing%20Live-22c55e?style=for-the-badge&labelColor=090a0d)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ)
-[![GitHub Release](https://img.shields.io/badge/Releases-v2.5.0%20Latest-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0)
+[![GitHub Release](https://img.shields.io/badge/Releases-v2.5.1%20Latest-f97316?style=for-the-badge&labelColor=090a0d)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.1)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0ea5e9?style=for-the-badge&labelColor=090a0d)](https://www.getkalki.xyz/download)
 [![Stack](https://img.shields.io/badge/Electron%2045%20%2B%20FastAPI-111318?style=for-the-badge&labelColor=090a0d&color=fb923c)](docs/dev/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/License-Proprietary%20EULA-64748b?style=for-the-badge&labelColor=090a0d)](LICENSE)
 
 <h3>Voice control and Live Copilot for Windows · macOS and Linux public betas</h3>
 
-[Windows 2.5.0](https://www.getkalki.xyz/download) · [macOS beta](https://www.getkalki.xyz/download/macos) · [Linux beta](https://www.getkalki.xyz/download/linux) · [Version history](https://www.getkalki.xyz/changelog)
+[Windows 2.5.1](https://www.getkalki.xyz/download) · [macOS beta](https://www.getkalki.xyz/download/macos) · [Linux beta](https://www.getkalki.xyz/download/linux) · [Version history](https://www.getkalki.xyz/changelog)
 
 Choose English, Hindi, Spanish, French, German, Japanese or Dutch, plus Hinglish. Voice options and offline commands vary by language.
 
@@ -45,7 +45,7 @@ Choose English, Hindi, Spanish, French, German, Japanese or Dutch, plus Hinglish
 ---
 
 > [!IMPORTANT]
-> **Project status (27 Dec 2026)** · Latest stable Windows release is **`v2.5.0`** ([Releases](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0) · direct download via [`getkalki.xyz/download`](https://www.getkalki.xyz/download) · Microsoft Store listing [`9P6HJPQZBGFQ`](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) live). KALKI is **proprietary** under its EULA ([`LICENSE`](LICENSE)).
+> **Project status (28 Dec 2026)** · Latest stable Windows release is **`v2.5.1`** ([Releases](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.1) · direct download via [`getkalki.xyz/download`](https://www.getkalki.xyz/download) · Microsoft Store listing [`9P6HJPQZBGFQ`](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) live). KALKI is **proprietary** under its EULA ([`LICENSE`](LICENSE)).
 
 ---
 
@@ -65,23 +65,23 @@ Choose English, Hindi, Spanish, French, German, Japanese or Dutch, plus Hinglish
 | Channel | Package | Signing & Install Notes | Where to Get It |
 |---|---|---|---|
 | **Microsoft Store (Recommended)** | Store-managed MSIX | **Signed by Microsoft Store** (no SmartScreen warning, automatic Store updates) | [Microsoft Store (`9P6HJPQZBGFQ`)](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) |
-| **Website & Releases (Direct PC Install)** | `KALKI-2.5.0-win-x64.exe` / `.msi` | **Currently unsigned** — install `.exe`/`.msi` directly from [`getkalki.xyz/download/windows`](https://www.getkalki.xyz/download/windows) with in-app updates via `getkalki.xyz/updates` (`SHA256SUMS.txt` included) | [Direct `.exe`](https://www.getkalki.xyz/download/windows) · [`kalki-releases` (`v2.5.0`)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0) |
+| **Website & Releases (Direct PC Install)** | `KALKI-2.5.1-win-x64.exe` / `.msi` | **Currently unsigned** — install `.exe`/`.msi` directly from [`getkalki.xyz/download/windows`](https://www.getkalki.xyz/download/windows) with in-app updates via `getkalki.xyz/updates` (`SHA256SUMS.txt` included) | [Direct `.exe`](https://www.getkalki.xyz/download/windows) · [`kalki-releases` (`v2.5.1`)](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.1) |
 | **macOS public beta** | Apple Silicon and Intel DMGs | Ad hoc signed. Gatekeeper may block launch because the beta has no Apple notarization. | [Mac builds and checksums](https://www.getkalki.xyz/download/macos) |
 | **Linux public beta** | x86-64 DEB and AppImage | Tested on Ubuntu 22.04. Wayland and other distributions need device testing. | [Linux builds and checksums](https://www.getkalki.xyz/download/linux) |
 
-The [2.5.0 beta](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.0-preview) has separate downloads and manual updates. Windows-only features, including Microsoft Defender integration, do not apply to the beta builds.
+The [2.5.1 beta](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.1-preview) has separate downloads and manual updates. Windows-only features, including Microsoft Defender integration, do not apply to the beta builds.
 
 > [!NOTE]
-> Use the **Microsoft Store** or `KALKI-2.5.0-win-x64.exe` when installing on a Windows 10/11 PC. Do not double-click raw unsigned `.msix` files directly outside Partner Center or a dev-signed sideload.
+> Use the **Microsoft Store** or `KALKI-2.5.1-win-x64.exe` when installing on a Windows 10/11 PC. Do not double-click raw unsigned `.msix` files directly outside Partner Center or a dev-signed sideload.
 
 ---
 
-## What's Updating Next (`v2.5.1+`)
+## What's Updating Next (`v2.5.2+`)
 
-See [`CHANGES.md`](CHANGES.md#250-2026-12-26) and [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md#next-version--v250-ga--v251-roadmap) for full task tracking:
+See [`CHANGES.md`](CHANGES.md#251-2026-12-28) and [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md) for full task tracking:
 
-1. **Microsoft Store `2.5.0.0` Update & Resend Release Mail Verification:** Package and submit the Store-signed `2.5.0.0` MSIX update, verify `RELEASE_MAIL_ENABLED` announcement flow on opted-in accounts, populate Microsoft Store ratings and testimonials on `getkalki.xyz`, and verify Search Console / IndexNow indexing.
-2. **`v2.5.1+` Architecture & Scale:** Finish retiring the remaining `app/server.py` `legacy_bridge` into `app/routes_*.py` FastAPI routers, evaluate OV Authenticode code-signing for direct `.exe`/`.msi` installers, run the Hinglish campus beta (`50+` WAU, `≥ 95%` live mic command accuracy), and test Pro pricing / international checkout improvements.
+1. **Microsoft Store `2.5.1.0` Update & Resend Release Mail Verification:** Upload the validated Store `2.5.1.0` MSIX (`microsoft_store/output/KALKI.msix`) to Partner Center, verify `RELEASE_MAIL_ENABLED` announcement flow on opted-in accounts, populate Microsoft Store ratings and testimonials on `getkalki.xyz`, and verify Search Console / IndexNow indexing.
+2. **`v2.5.2+` Architecture & Scale:** Finish retiring the remaining `app/server.py` `legacy_bridge` into `app/routes_*.py` FastAPI routers, evaluate OV Authenticode code-signing for direct `.exe`/`.msi` installers, run the Hinglish campus beta (`50+` WAU, `≥ 95%` live mic command accuracy), and test Pro pricing / international checkout improvements.
 
 ---
 
@@ -170,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File microsoft_store\build_msix.ps1 -SkipBui
 
 | Document | Purpose |
 |---|---|
-| [`CHANGES.md`](CHANGES.md) | Dated release history (`v2.5.0` Latest) |
+| [`CHANGES.md`](CHANGES.md) | Dated release history (`v2.5.1` Latest) |
 | [`INSTALLATION_GUIDE.md`](INSTALLATION_GUIDE.md) | End-user & developer installation instructions (EXE, MSI, MSIX) |
 | [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md) | Task-by-task execution waves (`v2.4.x` -> `v2.5.0` GA & `v2.5.1+`) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | High-level milestone history & next-version gates |

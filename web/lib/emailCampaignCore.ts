@@ -75,10 +75,10 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
   {
     key: "release_news",
     label: "Release & Feature News",
-    subjectTpl: "KALKI v2.5.0 is live — Release Guide, Glacier Glass & Live Copilot",
+    subjectTpl: "KALKI v2.5.1 is live — Licensed Music, Smoother Notch & Live Copilot Reliability",
     bodyTpl:
-      "Hi {{firstName}},\n\nKALKI v2.5.0 for Windows is now live. Here is everything new in this release:\n\n• Interactive Release Guide & Shortcut Setup — Explore 10 interactive feature previews after installing or updating, set your Talk and Live shortcuts, or reopen the guide anytime from Help Centre.\n• Glacier Glass Onboarding & Separate Profiles — Choose your language, theme, and voice during setup. Switching accounts keeps each user's name, appearance, and setup progress separate.\n• Refreshed Bolt, Notch Controls & Low-End PC Mode — Smoother top-screen Notch hover and controls, updated Bolt companion, and automatic Low-End PC Mode on PCs with 8 GB RAM or less.\n• Continuous Screen-Seeing Live Copilot — Start Live Copilot on eligible plans, choose when to share your screen, and move your mouse or start typing anytime to take back control immediately.\n• Free-Plan Hosted English Voice & Account Receipts — Hosted English neural voice on Free within daily limits, saved Marketplace purchases and PDF receipts in your account, and 24-hour unpaid checkout cleanup.\n\nOpen Settings → Updates in KALKI, or download v2.5.0 directly below.",
-    ctaLabel: "Download KALKI v2.5.0",
+      "Hi {{firstName}},\n\nKALKI v2.5.1 for Windows (plus updated macOS & Linux betas) is now live. Here is what changed in this release:\n\n• Licensed Offline Music Library — Artist-published tracks across synthwave, jazz lounge, piano, Indian instrumentals, two CC BY-ND Bollywood originals, and six CC0 Study Mode tracks with bundled attribution.\n• Smoother Notch & Livelier Companions — Distinct idle and beat-synced dance motion for Bolt and every companion, eased blinks, and clearer Notch transitions.\n• Live Copilot & Voice Reliability — Multi-step Copilot actions stay tied to their request, headset fallback and mic denial recovery guidance are clearer, and exact-word music search ranks ahead of broad moods.\n• Clearer Shield & Auto-Updater Restored — Accurate Shield monitor results, verified settings switches, and direct Windows auto-updates restored via getkalki.xyz/updates.\n\nOpen Settings → Updates in KALKI, or download v2.5.1 directly below.",
+    ctaLabel: "Download KALKI v2.5.1",
     ctaUrl: `${SITE.url}/download`,
   },
   {

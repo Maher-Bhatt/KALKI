@@ -11,7 +11,7 @@ export const SITE = {
   tagline: "The AI assistant that lives on your Windows desktop",
   description:
     "Get KALKI for Windows in English, Hindi, Spanish, French, German, Japanese or Dutch, plus Hinglish. Try the desktop assistant beta for Mac or Linux.",
-  version: "2.5.0",
+  version: "2.5.1",
   downloadUrl: "/download/windows",
   /** KALKI's Microsoft Store listing (product 9P6HJPQZBGFQ). NEXT_PUBLIC_KALKI_STORE_URL overrides it. */
   storeUrl: (process.env.NEXT_PUBLIC_KALKI_STORE_URL || "https://apps.microsoft.com/detail/9P6HJPQZBGFQ").trim(),

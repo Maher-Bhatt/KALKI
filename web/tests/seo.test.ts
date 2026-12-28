@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { breadcrumbJsonLd, CORE_KEYWORDS, faqJsonLd, LANGUAGE_ALTERNATES, pageMetadata } from "../lib/seo.ts";
-import { BETA_CHECKSUMS, BETA_RELEASE, BETA_TAG, betaAsset, betaPackages } from "../lib/beta.ts";
+import { BETA_CHECKSUMS, BETA_RELEASE, BETA_TAG, BETA_VERSION, betaAsset, betaPackages } from "../lib/beta.ts";
 import { isAllowedReleaseAsset } from "../lib/releases.ts";
 import { PUBLIC_PAGES, SITE } from "../lib/site.ts";
 
@@ -175,7 +175,7 @@ test("every translated section has a reciprocal URL for all seven languages", ()
 });
 
 test("SEO & copy guardrails: exact shipped version, no 'free forever', 50-star threshold, and SSR chrome fallbacks", () => {
-  assert.equal(SITE.version, "2.5.0");
+  assert.equal(SITE.version, "2.5.1");
   const trustSrc = readFileSync(webPath("app/TrustSections.tsx"), "utf8");
   assert.match(trustSrc, /MIN_GITHUB_STARS_TO_SHOW\s*=\s*50/);
   const layoutSrc = readFileSync(webPath("app/layout.tsx"), "utf8");
@@ -190,14 +190,12 @@ test("SEO & copy guardrails: exact shipped version, no 'free forever', 50-star t
   }
 });
 
-test("2.5.1 release preview does not claim the unpublished installer is live", () => {
+test("2.5.1 release notes and beta downloads align with published release", () => {
   const changelog = readFileSync(webPath("app/changelog/page.tsx"), "utf8");
-  assert.match(changelog, /v\{RELEASE_PREVIEW\.version\} · Release preview/);
-  assert.match(changelog, /Release candidate · installers not published/);
-  assert.match(changelog, /published v2\.5\.0 installers/);
-  assert.match(changelog, /signed package and clean-install\/upgrade checks/);
-  assert.doesNotMatch(changelog, /KALKI-2\.5\.1-win-x64\.(?:exe|msi)/);
-  assert.equal(SITE.version, "2.5.0", "The download fallback must stay on the actual public build until release assets exist");
+  assert.match(changelog, /version:\s*"2\.5\.1"/);
+  assert.match(changelog, /v2\.5\.1 · Public beta/);
+  assert.equal(SITE.version, "2.5.1");
+  assert.equal(BETA_VERSION, "2.5.1");
 });
 
 test("each localized page links to itself, the other six languages and the English fallback", () => {
