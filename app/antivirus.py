@@ -103,7 +103,8 @@ def get_shield_settings() -> Dict[str, bool]:
         settings = dict(DEFAULT_SHIELDS)
         try:
             saved = safe_json.read_json(_get_shield_settings_path(), {})
-            settings.update({k: bool(v) for k, v in saved.items() if k in DEFAULT_SHIELDS})
+            if isinstance(saved, dict):
+                settings.update({k: v for k, v in saved.items() if k in DEFAULT_SHIELDS and isinstance(v, bool)})
         except OSError as e:
             oversight.record_alert("antivirus", f"Couldn't read monitor settings, so defaults are in use: {e}", "warning")
         return settings
@@ -111,12 +112,17 @@ def get_shield_settings() -> Dict[str, bool]:
 
 def update_shield_settings(updates: Dict[str, bool]) -> Dict[str, bool]:
     with _lock:
+        if not isinstance(updates, dict) or not updates or any(
+            key not in DEFAULT_SHIELDS or not isinstance(value, bool) for key, value in updates.items()
+        ):
+            raise ValueError("Select a known shield and supply an on/off value.")
         current = get_shield_settings()
-        current.update({k: bool(v) for k, v in (updates or {}).items() if k in DEFAULT_SHIELDS})
+        current.update(updates)
         try:
             safe_json.write_json(_get_shield_settings_path(), current)
         except OSError as e:
             oversight.record_alert("antivirus", f"Failed saving shield settings: {e}", "warning")
+            raise
         return current
 
 
@@ -183,17 +189,27 @@ def get_windows_defender_status(force: bool = False) -> Dict[str, Any]:
     except ValueError:
         return {"available": False, "reason": "Windows Defender's answer couldn't be read."}
 
+    if not isinstance(data, dict) or not data:
+        return {"available": False, "reason": "Microsoft Defender returned no status."}
+
+    def flag(field: str) -> Optional[bool]:
+        value = data.get(field)
+        return value if isinstance(value, bool) else None
+
     def when(value: Any) -> Optional[str]:
         # PowerShell 5 serialises dates as "/Date(1731577200000)/".
         m = re.search(r"(\d{10,})", str(value or ""))
-        return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(int(m.group(1)) / 1000)) if m else None
+        try:
+            return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(int(m.group(1)) / 1000)) if m else None
+        except (OverflowError, ValueError, OSError):
+            return None
 
     out = {
         "available": True,
-        "service_enabled": bool(data.get("AMServiceEnabled")),
-        "antivirus_enabled": bool(data.get("AntivirusEnabled")),
-        "realtime_enabled": bool(data.get("RealTimeProtectionEnabled")),
-        "tamper_protected": data.get("IsTamperProtected"),
+        "service_enabled": flag("AMServiceEnabled"),
+        "antivirus_enabled": flag("AntivirusEnabled"),
+        "realtime_enabled": flag("RealTimeProtectionEnabled"),
+        "tamper_protected": flag("IsTamperProtected"),
         "signature_age_days": _age(data.get("AntivirusSignatureAge")),
         "signatures_updated": when(data.get("AntivirusSignatureLastUpdated")),
         "quick_scan_age_days": _age(data.get("QuickScanAge")),
@@ -1037,17 +1053,21 @@ def get_antivirus_status() -> Dict[str, Any]:
         monitors = {}
     # Real-time protection is Windows Defender's job. KALKI reports it, and never
     # says "protected" unless Defender itself confirms it.
-    system_protected = bool(defender.get("available") and defender.get("antivirus_enabled")
-                            and defender.get("realtime_enabled"))
+    system_protected = bool(defender.get("available") and defender.get("antivirus_enabled") is True
+                            and defender.get("realtime_enabled") is True and defender.get("service_enabled") is not False)
     if system_protected:
         protection_state = "protected"
         protection_reason = ""
     elif not defender.get("available"):
         protection_state = "unavailable"
         protection_reason = str(defender.get("reason") or "Microsoft Defender status could not be verified.")
-    else:
+    elif any(defender.get(key) is False for key in ("service_enabled", "antivirus_enabled", "realtime_enabled")):
         protection_state = "disabled"
-        protection_reason = "Microsoft Defender Real-Time Protection is turned off."
+        protection_reason = ("Microsoft Defender real-time protection is turned off."
+                             if defender.get("realtime_enabled") is False else "Microsoft Defender Antivirus is disabled.")
+    else:
+        protection_state = "unavailable"
+        protection_reason = "Microsoft Defender did not confirm its protection status."
     return {
         "ok": True,
         "shields": shields,

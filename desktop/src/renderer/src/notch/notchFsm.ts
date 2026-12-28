@@ -141,3 +141,28 @@ export function reduceNotchFsm(
     }
   }
 }
+
+export function computeRestSize(p: {
+  showRibbon: boolean
+  guideActive: boolean
+  hasUndo: boolean
+  hasBurst: boolean
+  sceneOn: boolean
+  focusActive: boolean
+  hasTimer: boolean
+  showMediaPill: boolean
+  docked: boolean
+  isHoverGhost: boolean
+}): { width: number; height: number } {
+  if (p.isHoverGhost) return { width: 112, height: 8 }
+  if (p.showRibbon) return { width: 312, height: 26 }
+  if (p.guideActive) return { width: 256, height: 24 }
+  if (p.hasUndo) return { width: 260, height: 26 }
+  if (p.hasBurst) return { width: 248, height: 24 }
+  if (p.sceneOn) return { width: 256, height: 28 }
+  if (p.focusActive) return { width: 236, height: 28 }
+  if (p.hasTimer && !p.showMediaPill) return { width: 200, height: 28 }
+  if (p.docked) return { width: 156, height: 24 }
+  if (p.showMediaPill) return { width: 274, height: 30 }
+  return { width: 84, height: 12 }
+}

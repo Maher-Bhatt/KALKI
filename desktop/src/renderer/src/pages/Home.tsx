@@ -166,13 +166,19 @@ function Cards({
   useEffect(() => {
     if (!ready) return
     let stop = false
+    let reading = false
     const load = async () => {
-      const r = await kalki().get<NowPlaying>('/api/media/now_json')
-      if (!stop && r.ok) setMedia(r.data)
+      if (reading || document.hidden) return
+      reading = true
+      try {
+        const r = await kalki().get<NowPlaying>('/api/media/now_json').catch(() => null)
+        if (!stop && r?.ok) setMedia(r.data)
+      } finally { reading = false }
     }
     void load()
+    document.addEventListener('visibilitychange', load)
     const id = setInterval(load, 5000)
-    return () => { stop = true; clearInterval(id) }
+    return () => { stop = true; clearInterval(id); document.removeEventListener('visibilitychange', load) }
   }, [ready])
 
   const focus = status?.focus
@@ -405,6 +411,13 @@ function Cards({
   )
 }
 
+function MicSettings({ error }: { error: string }) {
+  const denied = /allow|permission|blocked/i.test(error)
+  const os = kalki().platform
+  if (!/microphone/i.test(error) || !(os === 'win32' || (os === 'darwin' && denied))) return null
+  return <button type="button" className="underline" onClick={() => void kalki().openWindowsSettings?.(denied ? 'privacy-microphone' : 'sound')}>Microphone settings</button>
+}
+
 export function Home({
   onOpenIntegrations = () => undefined,
   onNavigate = () => undefined,
@@ -435,7 +448,7 @@ export function Home({
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [voice, setVoice] = useState<VoiceState>(IDLE_VOICE)
   const [liveCopilot, setLiveCopilot] = useState<LiveCopilotState | null>(null)
-  const { paid: liveAllowed } = usePlan()
+  const { paid: liveAllowed, account } = usePlan()
   const [liveBusy, setLiveBusy] = useState(false)
   const [liveErr, setLiveErr] = useState('')
   const [liveDraft, setLiveDraft] = useState('')
@@ -447,15 +460,17 @@ export function Home({
   const [reviewPrompt, setReviewPrompt] = useState<{ shouldPrompt: boolean; isStore: boolean; actionLabel: string } | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const phase = voicePhase(status, streaming)
-  const firstName = status?.owner?.trim().split(/\s+/)[0] ?? ''
-  const name = !firstName || /^(yourname|user|owner)$/i.test(firstName) || firstName.includes('@') ? '' : firstName.slice(0,32)
+  const member = account.phase === 'signedIn' ? account.user : null
+  const preferred = (member ? [member.profile?.name, member.firstName, member.name] : [status?.owner])
+    .map(value => value?.trim()).find(value => value && !/^(your ?name|user|owner|unknown( user)?)$/i.test(value) && !value.includes('@'))
+  const name = preferred?.split(/\s+/)[0].slice(0, 32) ?? ''
   const today = status?.todayEvents?.[0]
 
   useEffect(() => {
     kalki().prefs.get().then(setPrefs)
     const offPrefs = kalki().prefs.onChange(setPrefs)
     const offVoice = kalki().voice.onState(setVoice)
-    const micFailure = () => setLiveErr('Microphone unavailable. Check Windows microphone permissions and try again.')
+    const micFailure = (e: Event) => setLiveErr((e as CustomEvent<string>).detail || 'Microphone disconnected. Reconnect it and try again.')
     window.addEventListener('kalki-live-mic-error', micFailure)
     let acceptInitialLive = true
     const offLive = kalki().live?.onState((st) => {
@@ -850,6 +865,7 @@ export function Home({
       {liveErr && (
         <div className="mx-6 mt-2 flex items-center justify-between gap-2 rounded-xl border border-warn/35 bg-warn/10 px-3.5 py-2 text-[12px] text-warn sm:mx-8">
           <span>{liveErr}</span>
+          <MicSettings error={liveErr} />
           <button type="button" onClick={() => setLiveErr('')} className="text-t2 hover:text-text" aria-label="Dismiss Live Copilot notice">
             <X size={13} />
           </button>
@@ -929,7 +945,7 @@ export function Home({
                     <div className="space-y-0.5 text-[12px]">
                       {voice.heard && <p className="m-0 text-mut"><span className="font-mono text-[10px] uppercase text-faint">You: </span>{voice.heard}</p>}
                       {voice.reply && <p className="m-0 text-text"><span className="font-mono text-[10px] uppercase text-fil">KALKI: </span>{voice.reply}</p>}
-                      {voice.error && <p className="m-0 text-dng">{voice.error}</p>}
+                      {voice.error && <p className="m-0 text-dng">{voice.error} <MicSettings error={voice.error} /></p>}
                     </div>
                   )}
                 </div>

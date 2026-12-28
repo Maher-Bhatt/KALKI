@@ -99,11 +99,11 @@ def get_mode_audio_profile(state=None):
 MODES = {
     "study mode": [
         ("set_state", "study"),
-        ("open_app", "code"),
-        ("play_music", "lofi focus"),
         ("focus_start", 45),
         ("set_volume", 38),
-        ("speak", "Study mode locked in. Lo-fi beats running and a 45-minute focus sprint started."),
+        ("play_music", "lofi focus"),
+        ("open_app", "code"),
+        ("speak", "Your 45-minute study session has started. Lo-fi is queued."),
     ],
     "gaming mode": [
         ("set_state", "gaming"),
@@ -469,7 +469,9 @@ def _run_mode_steps(mode_name, *, speak_fn=None, set_volume_fn=None,
                     except Exception:
                         q = "upbeat music"
                 tr = orchestrator.play_builtin(query=q)
-                detail = f"playing {tr.get('title', q)}"
+                if not tr or tr.get("ok") is False or not (tr.get("trackId") or tr.get("videoId") or tr.get("title")):
+                    raise RuntimeError((tr or {}).get("error") or "Unable to queue music.")
+                detail = f"queued {tr.get('title', q)}"
                 log.append(detail)
                 step_entry["detail"] = detail
 
@@ -504,6 +506,9 @@ def _run_mode_steps(mode_name, *, speak_fn=None, set_volume_fn=None,
             elif action in ("set_volume", "volume"):
                 if set_volume_fn:
                     set_volume_fn(args[0])
+                elif mode_name == "study mode":
+                    import orchestrator
+                    orchestrator.set_music_volume(int(args[0]))
                 detail = f"volume {args[0]}"
                 log.append(detail)
                 step_entry["detail"] = detail
@@ -511,7 +516,8 @@ def _run_mode_steps(mode_name, *, speak_fn=None, set_volume_fn=None,
             elif action == "focus_start":
                 import focus as focus_mod
                 mins = int(args[0]) if args else 25
-                msg = focus_mod.command(f"start a {mins} minute focus session") or f"Started {mins}m focus"
+                session = focus_mod.start(mins)
+                msg = f"Started {session['minutes']}m focus"
                 log.append(msg)
                 step_entry["detail"] = msg
 
@@ -606,6 +612,12 @@ def _run_mode_steps(mode_name, *, speak_fn=None, set_volume_fn=None,
                 log.append(detail)
                 step_entry["detail"] = detail
         except Exception as e:
+            if mode_name == "study mode" and action == "open_app" and isinstance(e, FileNotFoundError):
+                # Keep the study session usable on machines without VS Code.
+                step_entry.update(status="skipped", detail="Optional editor is not installed.")
+                step_records.append(step_entry)
+                log.append(step_entry["detail"])
+                continue
             detail = f"error in {action}: {e}"
             step_entry["status"] = "failed"
             step_entry["detail"] = str(e)

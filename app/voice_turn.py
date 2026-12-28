@@ -85,6 +85,8 @@ def whisper_stt_params(language: str = "", prompt: str = "KALKI") -> Tuple[str, 
         return "fr", (custom_prompt if not is_default_prompt else "KALKI, salut, ça va ?")
     if low.startswith("de"):
         return "de", (custom_prompt if not is_default_prompt else "KALKI, hallo, wie geht's?")
+    if low.startswith("nl"):
+        return "nl", (custom_prompt if not is_default_prompt else "KALKI, open de Verkenner en speel muziek af.")
     if low.startswith("ja"):
         return "ja", (custom_prompt if not is_default_prompt else "KALKI、こんにちは、調子はどう？")
     if low.startswith("en"):

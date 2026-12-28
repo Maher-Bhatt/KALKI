@@ -165,3 +165,57 @@ def test_play_list_looks_up_songs_without_a_source(monkeypatch):
     assert orchestrator.remove_from_queue(0)["ok"] is False  # the playing song stays
     assert orchestrator.remove_from_queue(1)["ok"] is True
     assert len(orchestrator.current_queue_state()["queue"]) == 1
+
+
+def test_study_routine_queues_real_music_before_optional_editor(monkeypatch):
+    import app_launcher
+    import focus
+    import music_library
+    import scheduler_mod
+    import workflows
+
+    monkeypatch.setattr(orchestrator, "_active_builtin_track", dict(orchestrator._active_builtin_track))
+    monkeypatch.setattr(orchestrator, "_active_queue", [])
+    monkeypatch.setattr(orchestrator, "_active_index", 0)
+    monkeypatch.setattr(orchestrator, "_record_taste_safe", lambda *a, **k: None)
+    monkeypatch.setattr(orchestrator.events, "publish", lambda *a, **k: None)
+    monkeypatch.setattr(workflows, "ACTIVE_STATE", "")
+    monkeypatch.setattr(workflows, "app_is_open", lambda *a: False)
+    monkeypatch.setattr(app_launcher, "launch", lambda *_: False)
+
+    def missing(*args):
+        raise FileNotFoundError("No editor")
+
+    monkeypatch.setattr(workflows.subprocess, "Popen", missing)
+    durations, spoken = [], []
+    monkeypatch.setattr(focus, "start", lambda m: durations.append(m) or {"minutes": m})
+    monkeypatch.setattr(scheduler_mod, "record_run", lambda *a, **k: None)
+    result = workflows._run_mode_steps("study mode", speak_fn=spoken.append, set_volume_fn=lambda v: None)
+    assert durations == [45] and spoken and "queued" in spoken[0]
+    assert result["ok"]
+    assert any(s["action"] == "open_app" and s["status"] == "skipped" for s in result["steps"])
+    queue = orchestrator.current_queue_state()["queue"]
+    assert len({item["trackId"] for item in queue}) == 6
+    assert all(item["offline"] and item["trackId"].startswith("local:study-") for item in queue)
+    assert sum(item["durationSec"] for item in queue) > 840
+    for item in queue:
+        assert orchestrator.current_builtin_track()["trackId"] == item["trackId"]
+        assert music_library.resolve_local_track(item["trackId"])["localPath"]
+        orchestrator.control_builtin("next")
+    assert orchestrator.current_builtin_track()["trackId"] == queue[0]["trackId"]
+    assert orchestrator.play_builtin("study music")["trackId"] != queue[0]["trackId"]
+
+
+def test_study_does_not_announce_failed_playback(monkeypatch):
+    import focus
+    import scheduler_mod
+    import workflows
+
+    spoken = []
+    monkeypatch.setattr(workflows, "ACTIVE_STATE", "")
+    monkeypatch.setattr(focus, "start", lambda m: {"minutes": m})
+    monkeypatch.setattr(orchestrator, "set_music_volume", lambda v: None)
+    monkeypatch.setattr(orchestrator, "play_builtin", lambda **k: {"ok": False, "error": "not available"})
+    monkeypatch.setattr(scheduler_mod, "record_run", lambda *a, **k: None)
+    result = workflows._run_mode_steps("study mode", speak_fn=spoken.append)
+    assert not result["ok"] and not spoken and result["error"] == "not available"

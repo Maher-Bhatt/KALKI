@@ -189,8 +189,27 @@ class SemanticMemory:
         Add a fact/memory.
         memory_type: 'fact' (long-term), 'pinned' (always in prompt), 'project' (current workspace docs)
         """
+        # Only collapse repeated personal facts. Project chunks, user-edited
+        # entries, pins and imported records retain their distinct identities.
+        source = metadata.get("source") if isinstance(metadata, dict) else None
+        dedupe = memory_type == "fact" and source in ("conversation", "asked") and not metadata.get("sync_id")
+        def matching_id():
+            key = " ".join(text.casefold().split())
+            return next((doc["id"] for doc in self.documents
+                         if doc.get("type", "fact") == "fact" and doc.get("id") is not None
+                         and " ".join(str(doc.get("text", "")).casefold().split()) == key), None)
+
+        if dedupe:
+            with _lock:
+                match = matching_id()
+                if match is not None:
+                    return match
         vector = get_embedding(text)
         with _lock:
+            if dedupe:
+                match = matching_id()
+                if match is not None:
+                    return match
             resolved_topic = topic or (tags[0] if tags and len(tags) > 0 else "General")
             resolved_tags = list(tags) if tags else ([resolved_topic] if resolved_topic else [])
             meta = dict(metadata) if isinstance(metadata, dict) else {}

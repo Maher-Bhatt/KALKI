@@ -123,7 +123,7 @@ _SAFE_COMMON_APPS = frozenset({
     "youtube", "yt", "spotify", "apple music", "music", "discord", "chrome", "google chrome",
     "edge", "microsoft edge", "firefox", "brave", "calculator", "calc", "clock", "alarms",
     "paint", "mspaint", "settings", "vlc", "obs", "obs studio", "steam", "notion", "slack",
-    "figma", "vscode", "vs code", "visual studio code", "telegram", "whatsapp",
+    "file explorer", "windows explorer", "figma", "vscode", "vs code", "visual studio code", "telegram", "whatsapp",
 })
 _LIVE_BENIGN_REVERSIBLE = frozenset({
     "play_music", "manage_focus", "companion_perform", "add_reminder",

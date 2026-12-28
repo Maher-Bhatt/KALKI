@@ -17,7 +17,7 @@ export function PixelSky({ play, pause }: { play: string; pause: string }) {
   return <>
     <div className="px-world" ref={scene} data-still={paused || undefined} aria-hidden>
       <div className="px-scene">
-        <Image src="/art/afterglow.png" alt="" width={640} height={340} unoptimized loading="eager"/>
+        <Image src="/art/afterglow.png" alt="" fetchPriority="high" width={640} height={340} unoptimized loading="eager"/>
         <svg viewBox="0 0 640 340" shapeRendering="crispEdges">
           {[[332,54],[460,40],[374,95],[521,76],[498,112],[570,35],[302,86],[415,70],[248,40]].map(([x,y],i)=>
             <path key={x} className="px-star" fill={i%2?"#fff7de":"#ffb072"} style={{animationDelay:-i*.73+"s"}} transform={"translate("+x+" "+y+")"} d="M0 -3h1v3h2v1H1v3H0V1h-2V0h2z"/>)}

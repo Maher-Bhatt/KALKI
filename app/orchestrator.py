@@ -109,38 +109,78 @@ def companion_perform(pose: str = "dance", message: str = "") -> str:
 def load_playlists() -> List[Dict[str, Any]]:
     data = safe_json.read_json(PLAYLISTS_PATH, []) if os.path.exists(PLAYLISTS_PATH) else []
     if isinstance(data, list) and data:
+        # Refresh bundled-track titles/artists after a library update while keeping
+        # user playlist order, names, and saved local track IDs intact.
+        try:
+            import music_library
+
+            bundled = {
+                str(item.get("trackId") or item.get("id") or ""): item
+                for item in music_library.list_stations(region="all", offline_only=True)
+            }
+            changed = False
+            starter_titles = {
+                "starter-lofi": "Instrumental Focus & Soundtracks",
+                "starter-indian": "Indian Instruments & Bollywood",
+                "starter-upbeat": "Upbeat Synthwave",
+            }
+            for playlist in data:
+                if not isinstance(playlist, dict):
+                    continue
+                playlist_id = str(playlist.get("id") or "")
+                if playlist_id in starter_titles and playlist.get("title") != starter_titles[playlist_id]:
+                    playlist["title"] = starter_titles[playlist_id]
+                    changed = True
+                tracks = playlist.get("tracks")
+                if not isinstance(tracks, list):
+                    continue
+                for track in tracks:
+                    if not isinstance(track, dict):
+                        continue
+                    track_id = str(track.get("trackId") or track.get("id") or "")
+                    current = bundled.get(track_id)
+                    if current is None:
+                        continue
+                    for field in ("title", "artist", "region", "genre", "tags", "offline"):
+                        if track.get(field) != current.get(field):
+                            track[field] = current.get(field)
+                            changed = True
+            if changed:
+                save_playlists(data)
+        except Exception as exc:
+            _log.debug("starter playlist metadata refresh skipped: %s", exc)
         return data
     starter = [
         {
             "id": "starter-lofi",
-            "title": "Deep Work & Focus",
+            "title": "Instrumental Focus & Soundtracks",
             "provider": "kalki",
             "sourceUrl": "",
             "tracks": [
-                {"id": "local:intl-lofi-study", "trackId": "local:intl-lofi-study", "title": "Midnight Study Lo-Fi", "artist": "KALKI Studio", "videoId": "", "offline": True},
-                {"id": "local:intl-synthwave-focus", "trackId": "local:intl-synthwave-focus", "title": "Neon Horizon Synthwave", "artist": "KALKI Studio", "videoId": "", "offline": True},
-                {"id": "local:intl-rainy-jazz-piano", "trackId": "local:intl-rainy-jazz-piano", "title": "Rainy Café Jazz Piano", "artist": "KALKI Studio", "videoId": "", "offline": True},
+                {"id": "local:intl-lofi-study", "trackId": "local:intl-lofi-study", "title": "Aurora", "artist": "Kevin Hartnell", "videoId": "", "offline": True},
+                {"id": "local:intl-synthwave-focus", "trackId": "local:intl-synthwave-focus", "title": "Outrun", "artist": "JMHBM / Beat Mekanik", "videoId": "", "offline": True},
+                {"id": "local:intl-rainy-jazz-piano", "trackId": "local:intl-rainy-jazz-piano", "title": "Jazz Lounge at the End of the Universe (instrumental)", "artist": "manylegs", "videoId": "", "offline": True},
             ],
         },
         {
             "id": "starter-indian",
-            "title": "Indian Raga, Sufi & Bansuri",
+            "title": "Indian Instruments & Bollywood",
             "provider": "kalki",
             "sourceUrl": "",
             "tracks": [
-                {"id": "local:indian-raag-yaman", "trackId": "local:indian-raag-yaman", "title": "Raag Yaman Sitar & Tanpura", "artist": "KALKI Classical", "videoId": "", "offline": True},
-                {"id": "local:indian-bansuri-lofi", "trackId": "local:indian-bansuri-lofi", "title": "Midnight Bansuri Lo-Fi", "artist": "KALKI Fusion", "videoId": "", "offline": True},
-                {"id": "local:indian-sufi-chill", "trackId": "local:indian-sufi-chill", "title": "Sufi Acoustic Chill", "artist": "KALKI Acoustic", "videoId": "", "offline": True},
-                {"id": "local:indian-tabla-focus", "trackId": "local:indian-tabla-focus", "title": "Tabla Focus Pulse", "artist": "KALKI Rhythm", "videoId": "", "offline": True},
+                {"id": "local:indian-raag-yaman", "trackId": "local:indian-raag-yaman", "title": "A Man Approaches with Bowed Sitar, Rishikesh", "artist": "Samuel Corwin", "videoId": "", "offline": True},
+                {"id": "local:indian-bansuri-lofi", "trackId": "local:indian-bansuri-lofi", "title": "Bollywood", "artist": "Soundore", "videoId": "", "offline": True},
+                {"id": "local:indian-sufi-chill", "trackId": "local:indian-sufi-chill", "title": "Bollywood", "artist": "VibeDepot", "videoId": "", "offline": True},
+                {"id": "local:indian-tabla-focus", "trackId": "local:indian-tabla-focus", "title": "Santoor and Tabla at Assi Ghat, Varanasi", "artist": "Samuel Corwin", "videoId": "", "offline": True},
             ],
         },
         {
             "id": "starter-upbeat",
-            "title": "Upbeat & Dance",
+            "title": "Upbeat Synthwave",
             "provider": "kalki",
             "sourceUrl": "",
             "tracks": [
-                {"id": "local:intl-upbeat-drive", "trackId": "local:intl-upbeat-drive", "title": "Solaris Electronic Drive", "artist": "KALKI Studio", "videoId": "", "offline": True},
+                {"id": "local:intl-upbeat-drive", "trackId": "local:intl-upbeat-drive", "title": "Futuristic", "artist": "JMHBM / Beat Mekanik", "videoId": "", "offline": True},
             ],
         },
     ]
@@ -378,17 +418,50 @@ def resolve_builtin_track(query: str) -> Dict[str, Any]:
                 if q and q in str(tr.get("title") or "").lower():
                     return _normalize_queue_item(tr)
 
-    # 3. Score curated offline library + built-in stations using expanded tags/synonyms
+    # 3. Prefer a relevant bundled recording before a live radio station. This keeps
+    # a focused offline library match ahead of a generic external radio result.
     try:
         import music_library
         q_tokens = music_library._expand_query_tokens(q)
-        pool: List[Dict[str, Any]] = list(music_library.list_stations(region="all", offline_only=True))
+        offline_pool: List[Dict[str, Any]] = list(music_library.list_stations(region="all", offline_only=True))
     except Exception:
         q_tokens = set(re.findall(r"[a-z0-9-]+", q))
-        pool = []
+        offline_pool = []
+    base_tokens = set(re.findall(r"[a-z0-9-]+", q))
 
+    def _best_music_match(pool: List[Dict[str, Any]]) -> Tuple[float, Optional[Dict[str, Any]]]:
+        score_best = 0.0
+        item_best: Optional[Dict[str, Any]] = None
+        stop_words = {"the", "and", "for", "with", "from", "at", "of", "a", "an", "to", "by", "in", "on"}
+        for item in pool:
+            item_tags = {str(t).lower() for t in (item.get("tags") or [])}
+            item_words = {
+                word for word in re.findall(
+                    r"[a-z0-9-]+",
+                    f"{item.get('title', '')} {item.get('genre', '')} {item.get('region', '')}".lower(),
+                )
+                if len(word) >= 4 and word not in stop_words
+            }
+            all_tags = item_tags | item_words
+            # Keep the words the user actually said ahead of broad mood synonyms.
+            score = float(len(base_tokens & all_tags) * 10 + len((q_tokens - base_tokens) & all_tags) * 2)
+            for qt in q_tokens:
+                if len(qt) >= 4 and any(len(it) >= 4 and (qt in it or it in qt) for it in all_tags):
+                    score += 1.5
+            if score > 0 and item.get("offline"):
+                score += 0.5
+            if score > score_best:
+                score_best = score
+                item_best = item
+        return score_best, item_best
+
+    best_offline_score, best_offline_item = _best_music_match(offline_pool)
+    if best_offline_score > 0 and best_offline_item:
+        return _normalize_queue_item(best_offline_item)
+
+    radio_pool: List[Dict[str, Any]] = []
     for st in BUILTIN_STATIONS:
-        pool.append({
+        radio_pool.append({
             "id": st["id"],
             "trackId": st["id"],
             "title": st["title"],
@@ -399,25 +472,9 @@ def resolve_builtin_track(query: str) -> Dict[str, Any]:
             "region": "intl",
             "genre": "radio",
         })
-
-    best_score = 0.0
-    best_item: Optional[Dict[str, Any]] = None
-    for item in pool:
-        item_tags = {str(t).lower() for t in (item.get("tags") or [])}
-        item_words = set(re.findall(r"[a-z0-9-]+", f"{item.get('title', '')} {item.get('genre', '')} {item.get('region', '')}".lower()))
-        all_tags = item_tags | item_words
-        score = float(len(q_tokens & all_tags) * 3)
-        for qt in q_tokens:
-            if len(qt) >= 4 and any(qt in it or it in qt for it in all_tags):
-                score += 1.5
-        if score > 0 and item.get("offline"):
-            score += 0.5
-        if score > best_score:
-            best_score = score
-            best_item = item
-
-    if best_item and best_score > 0:
-        return _normalize_queue_item(best_item)
+    best_radio_score, best_radio_item = _best_music_match(radio_pool)
+    if best_radio_score > 0 and best_radio_item:
+        return _normalize_queue_item(best_radio_item)
 
     # 4. Live Shorts-free YouTube search for arbitrary song/artist names
     if q not in _GENERIC_MUSIC_QUERIES:
@@ -549,6 +606,19 @@ def play_builtin(
     global _active_queue, _active_index
     queue: List[Dict[str, Any]] = []
     idx = 0
+    # Resolve the built-in study mix before publishing the first track. Next
+    # and previous must stay in this queue, even when the network goes away.
+    if not (playlist_id or video_id or track_id) and str(query or "").strip().casefold() in {
+        "lofi focus", "lofi hip hop beats", "lofi study", "study music", "study beats",
+    }:
+        import music_library
+        import random
+        queue = [_normalize_queue_item(t) for t in music_library.list_stations(offline_only=True)
+                 if t["trackId"].startswith("local:study-")]
+        random.shuffle(queue)
+        current = current_builtin_track() or {}
+        if len(queue) > 1 and queue[0]["trackId"] == current.get("trackId"):
+            queue.append(queue.pop(0))
     if playlist_id:
         pl = next((p for p in load_playlists() if p.get("id") == playlist_id), None)
         if pl and pl.get("tracks"):

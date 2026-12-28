@@ -41,6 +41,14 @@ def _srv(name: str, fallback=None):
     return fallback
 
 
+def tool_result_failed(result: object) -> bool:
+    text = str(result or "").strip()
+    return not text or text.casefold().startswith((
+        "error", "failed", "security sandbox: blocked", "blocked:", "couldn't ",
+        "could not ", "i couldn't ", "media control failed:", "kalki music isn't available",
+    ))
+
+
 def execute_tool_call(tool_name, tool_args):
     """Every tool the AI calls comes through here, past the same policy check."""
     t0 = time.time()
@@ -112,7 +120,7 @@ def execute_tool_call(tool_name, tool_args):
     result = execute()
     res_str = str(result)
     waiting_confirm = res_str.startswith("Not done yet:") or ("Say confirm within " in res_str)
-    failed = (not waiting_confirm) and res_str.startswith(("Error", "Failed", "Security Sandbox: Blocked"))
+    failed = (not waiting_confirm) and tool_result_failed(result)
     final_status = "waiting" if waiting_confirm else ("failed" if failed else "completed")
     note_status = "waiting" if waiting_confirm else ("failed" if failed else "done")
     waiting_list = approvals.waiting() if waiting_confirm else []
@@ -292,6 +300,11 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
         elif tool_name == "system_control":
             action = args.get("action")
             target = args.get("target", "")
+            if action in ("volume_set", "brightness_set"):
+                level_match = re.fullmatch(r"(?:(?:volume|brightness)\s+)?(?:to\s+)?([0-9]{1,3})\s*(?:%|percent)?", str(target).strip(), re.I)
+                if not level_match or int(level_match[1]) > 100:
+                    return "Error: Specify one level from 0 to 100 percent."
+                level = int(level_match[1])
             q_conf = _srv("_queue_confirmation")
             ask_perm = _srv("ask_native_permission")
             if action == "lock":
@@ -313,7 +326,8 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
                     return f"Security Sandbox: Blocked opening '{target}'."
                 if not raw_url.startswith(("http://", "https://")):
                     raw_url = "https://" + raw_url
-                wb.open(raw_url)
+                if not wb.open(raw_url):
+                    return "Error: The browser did not open that address."
                 return f"Opened URL {raw_url}."
             elif action == "open_app":
                 raw_tgt = str(target or "").strip()
@@ -333,7 +347,8 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
                         return str(local_res.get("result") or local_res.get("error") or "")
                 if clean_target.startswith(("http://", "https://", "www.")) or ("." in clean_target and " " not in clean_target and not clean_target.endswith(".exe")):
                     url = clean_target if clean_target.startswith("http") else "https://" + clean_target
-                    wb.open(url)
+                    if not wb.open(url):
+                        return "Error: The browser did not open that address."
                     return f"Opened {clean_target} in your browser."
                 low_target = clean_target.lower()
                 if low_target in web_apps:
@@ -363,27 +378,31 @@ def _run_tool_call(tool_name, args, *, restrict_redirects=False):
                     return f"Opened {clean_target}."
                 return f"I couldn't find '{clean_target}' installed on this PC."
             elif action == "volume_set":
-                level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
                 before = _srv("_volume_snapshot")()
                 if _srv("set_volume")(level):
                     _srv("_offer_volume_undo")(before, f"Set the volume to {level}%", "ai")
                     return f"System volume set to {level}%."
                 return "Couldn't adjust Windows audio volume."
             elif action == "brightness_set":
-                level = max(0, min(100, int("".join(c for c in str(target) if c.isdigit()) or "50")))
                 before = _srv("get_brightness")()
                 ok, msg = _srv("set_brightness")(level)
                 if ok:
                     _srv("_offer_brightness_undo")(before, f"Set the brightness to {level}%", "ai")
-                return msg
+                return msg if ok else f"Error: {msg or 'Brightness could not be changed.'}"
             elif action == "media_control":
                 cmd = str(target).lower().strip()
+                cmd = {"resume": "play", "skip": "next", "play/pause": "play_pause", "playpause": "play_pause"}.get(cmd, cmd)
+                method = {"play": "play", "pause": "pause", "next": "next_track",
+                          "previous": "prev_track", "prev": "prev_track"}.get(cmd)
+                if method:
+                    return getattr(mm, method)()
                 vk_map = {
-                    "play_pause": 0xB3, "play": 0xB3, "pause": 0xB3,
-                    "next": 0xB0, "previous": 0xB1, "prev": 0xB1,
+                    "play_pause": 0xB3,
                     "stop": 0xB2, "mute": 0xAD,
                 }
-                vk_code = vk_map.get(cmd, 0xB3)
+                vk_code = vk_map.get(cmd)
+                if vk_code is None:
+                    return "Error: Specify a supported playback command."
                 try:
                     ctypes.windll.user32.keybd_event(vk_code, 0, 0, 0)
                     ctypes.windll.user32.keybd_event(vk_code, 0, 2, 0)

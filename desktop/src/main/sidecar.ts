@@ -357,7 +357,8 @@ export class Sidecar {
         method,
         headers: this.headers(),
         body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
-        signal: AbortSignal.timeout(method === 'GET' ? 15_000 : 120_000),
+        redirect: 'error',
+        signal: AbortSignal.timeout(method === 'GET' ? 15_000 : path === '/api/antivirus/scan/file' ? 135_000 : 120_000),
       })
       if (res.status === 401) this.token = this.readToken() // The token was rotated; pick up the new one.
       const text = await res.text()

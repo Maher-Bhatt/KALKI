@@ -195,7 +195,7 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
       behaviorNotes: String(v.BEHAVIOR_NOTES ?? ''),
       proactive: v.PROACTIVE_INTERACTIONS !== false,
       appVersion: app.getVersion(),
-      osInfo: `Windows ${os.release()} (${process.arch})`,
+      osInfo: `${process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : os.type()} ${os.release()} (${process.arch})`,
     }
     if (onboarded) patch.onboarded = true
     return saveProfile(patch as Partial<Profile>)

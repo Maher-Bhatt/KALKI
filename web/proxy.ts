@@ -1,10 +1,11 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import { anonymousLanding } from "./lib/guestPages";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, resolveVisitorLocale } from "./lib/localeDetect";
 
 const CLERK_HANDSHAKE_PARAMS = ["__clerk_handshake", "__clerk_db_jwt", "__clerk_status", "__clerk_ticket"];
 
-export default clerkMiddleware((_auth, request) => {
+function routeLocale(request: NextRequest) {
   if (request.method !== "GET" && request.method !== "HEAD") return;
 
   const { pathname, searchParams } = request.nextUrl;
@@ -49,7 +50,17 @@ export default clerkMiddleware((_auth, request) => {
     });
   }
   return res;
-});
+}
+
+const withAccount = clerkMiddleware((_auth, request) => routeLocale(request));
+
+export default function proxy(request: NextRequest, event: NextFetchEvent) {
+  const { pathname, searchParams } = request.nextUrl;
+  if (anonymousLanding(request.method, pathname, searchParams, request.headers)) {
+    return routeLocale(request) ?? NextResponse.next();
+  }
+  return withAccount(request, event);
+}
 
 export const config = {
   matcher: [

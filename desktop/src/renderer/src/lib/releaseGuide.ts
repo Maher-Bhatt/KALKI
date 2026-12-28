@@ -22,6 +22,13 @@ export const releases: Record<string, readonly Highlight[]> = {
     { icon: 'privacy', title: 'Privacy', hint: 'Review what stays on this PC.', page: 'settings', tab: 'privacy' },
     { icon: 'account', title: 'Your plan', hint: 'Check your benefits and trial status.', page: 'plan' },
   ],
+  '2.5.1': [
+    { icon: 'music', title: 'Licensed offline music', hint: 'Explore study music, synthwave, jazz, Indian instrumentals and Bollywood originals.', page: 'music' },
+    { icon: 'notch', title: 'Smoother Notch motion', hint: 'See clearer opening, closing and tile transitions.', page: 'settings', tab: 'companion' },
+    { icon: 'copilot', title: 'Sharper music and app requests', hint: 'Find a closer match when you ask for a track or open a desktop app.', page: 'home' },
+    { icon: 'privacy', title: 'Clearer Shield results', hint: 'See whether a check passed, failed or could not run.', page: 'settings', tab: 'privacy' },
+    { icon: 'bolt', title: 'More lively companions', hint: 'See each pet move in its own idle and dance style.', page: 'settings', tab: 'companion' },
+  ],
 }
 
 export function shouldShowRelease(prefs: Pick<Prefs, 'onboarded' | 'seenReleases'> | null, version: string) {

@@ -1,5 +1,13 @@
 # KALKI Change History
 
+## 2.5.1 (2026-12-28) — release candidate
+
+- Replaced the 11 short synthetic music demos with licensed offline recordings, added source and license metadata and shipped complete attribution with the application. The two CC BY-ND Bollywood originals are bundled unchanged; cinematic orchestral instrumentals are original independent recordings, not movie soundtrack excerpts.
+- Kept the six-track CC0 Study Mode queue. Music requests now prioritize exact words and a relevant offline recording, and saved starter playlists refresh their labels after an update.
+- Added a version-specific 2.5.1 What's New guide for music, Notch motion, Live Copilot request matching, Shield results and livelier companions.
+- Refined Notch and pet animation, strengthened Shield result reporting and fixed local music matching. The candidate passes the full Python suite and music integrity/decode checks; a Windows Defender integration test remains opt-in.
+- **Release checks still required:** build and sign the installer, test clean install and upgrade from 2.4.6 on a real Windows machine, and smoke-test the Linux/macOS beta packages before public release. The public website stays on 2.5.0 until the release assets exist.
+
 ## 2.5.0 (2026-12-26)
 
 - **24 December integration candidate.** Browser sign-in confirms an existing account and ignores cancelled or stale callbacks. Setup follows the signed-in profile. Cached Ultra theme access expires independently of purchases. Copilot handles microphone loss and screen lock. OCR uses the same image as Vision. Both website players use the new 26-second reel with sound on play. The seven localized sites use absolute language alternatives.

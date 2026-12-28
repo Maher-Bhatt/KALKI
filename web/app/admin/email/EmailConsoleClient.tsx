@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { feedbackUrl } from "@/lib/feedback";
 import { feedbackFormValid, validCampaignAudience, renderCampaignMail } from "@/lib/emailCampaignCore";
 import type { CampaignTemplate, SegmentKey, SegmentMeta, TemplateKey } from "@/lib/emailCampaignCore";
 import type { EmailCampaignSummary } from "@/lib/emailCampaigns";
@@ -14,7 +16,8 @@ export function EmailConsoleClient(props: {
   dailyCap: number;
   initialSentToday: number;
 }) {
-  const defaultTpl = props.templates.find((t) => t.key === "release_news") ?? props.templates[0];
+  const preset = useSearchParams().get("audience") === "lapsed" ? "lapsed_feedback" : "release_news";
+  const defaultTpl = props.templates.find((t) => t.key === preset) ?? props.templates[0];
   const [title, setTitle] = useState(defaultTpl.label);
   const [templateKey, setTemplateKey] = useState<TemplateKey>(defaultTpl.key);
   const [segmentKey, setSegmentKey] = useState<SegmentKey>(
@@ -346,7 +349,7 @@ export function EmailConsoleClient(props: {
               />
             </div>
             <div>
-              <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">{templateKey === "lapsed_feedback" ? "Google Forms responder link" : "Button URL"}</label>
+              <label className="block font-mono text-[11px] uppercase tracking-wider text-neutral-400">{templateKey === "lapsed_feedback" ? "Feedback form URL" : "Button URL"}</label>
               <input
                 value={ctaUrl} maxLength={300}
                 onChange={(e) => setCtaUrl(e.target.value)}
@@ -355,7 +358,11 @@ export function EmailConsoleClient(props: {
             </div>
           </div>
 
-          {!formReady && <p role="status" className="text-sm text-sun-soft">Add a Google Forms responder link and a button label to continue. Only opted-in lapsed members will be included.</p>}
+          {templateKey === "lapsed_feedback" && <div className="rounded-xl border border-amber-200/20 bg-amber-100/5 p-4 text-sm text-neutral-200">
+            {ctaUrl === feedbackUrl ? <>KALKI form selected. Each recipient gets a single-use link valid for 30 days. The test email opens a preview. <a className="underline" href="/admin/feedback">Read responses</a></>
+             : <>External form replies stay with Google. <button type="button" className="underline" onClick={() => setCtaUrl(feedbackUrl)}>Use the KALKI form</button></>}
+          </div>}
+          {!formReady && <p role="status" className="text-sm text-sun-soft">Choose the KALKI form or a Google Forms responder link and enter a button label to continue. Only opted-in lapsed members will be included.</p>}
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="button"

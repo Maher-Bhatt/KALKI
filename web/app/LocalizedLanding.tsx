@@ -93,7 +93,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
       </section>
       <section id="live-copilot" className="dk-width live-preview" aria-labelledby="live-title">
         <div>
-          <p className="dk-tag">Live Copilot · 2.5.0</p>
+          <p className="dk-tag">Live Copilot · {SITE.version}</p>
           <h2 id="live-title">{hero.liveTitle}</h2>
           <p>{hero.liveText}</p>
           <div className="dk-actions">
@@ -103,7 +103,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
         </div>
         <a href="/live-copilot-preview.png" target="_blank" rel="noopener noreferrer">
           <Image src="/live-copilot-preview.png" width={2160} height={1440} sizes="(max-width: 850px) 92vw, 45vw"
-            alt="KALKI 2.5.0 · Live Copilot (English) ↗" />
+            loading="lazy" fetchPriority="low" alt={hero.liveTitle + " · KALKI Live Copilot"} />
         </a>
       </section>
       <section className="harbour" id="features">
@@ -126,7 +126,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <div className="dk-row"><h2>{hero.daily}</h2>
             <Link className="dk-try" href={sitePath(locale,"/features")}>{nav.features} →</Link></div>
           <div className="play-deck">
-            {features.map((f,i) => <Link data-reveal key={f.icon} href={sitePath(locale,"/features") + "#" +
+            {features.map((f,i) => <Link prefetch={false} data-reveal key={f.icon} href={sitePath(locale,"/features") + "#" +
               (locale === "en" ? ["productivity","shield","pc","voice","sync","notch"][i] : f.icon === "bolt" ? "voice" : "daily")}>
               <NearbyRelic icon={f.icon}/><div><h3>{f.title}<span aria-hidden>↗</span></h3><p>{f.text}</p></div>
             </Link>)}
@@ -140,7 +140,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <h2>{t.personal}</h2><p>{t.marketIntro}</p>
         </div>
         <div className="dk-trio" data-reveal>
-          {featured.slice(1).map(({id,name,live}) => <Link href={market + "?item=" + id} key={id} className="kl-market-card">
+          {featured.slice(1).map(({id,name,live}) => <Link prefetch={false} href={market + "?item=" + id} key={id} className="kl-market-card">
             <NearbyScene spec={live} mini className="aspect-video w-full overflow-hidden rounded-2xl"/>
             <span>{name} <span>↗</span></span>
           </Link>)}

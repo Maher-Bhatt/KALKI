@@ -7,8 +7,10 @@ _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import _isolation  # noqa: E402,F401  isolated sandbox profile before importing app modules
 
 import json  # noqa: E402
+import hashlib  # noqa: E402
 import os  # noqa: E402
 import sys  # noqa: E402
+import tempfile  # noqa: E402
 import time  # noqa: E402
 import unittest  # noqa: E402
 from datetime import datetime  # noqa: E402
@@ -171,7 +173,22 @@ class TestOfflineMusicLibrary(unittest.TestCase):
             sz = os.path.getsize(p)
             self.assertGreater(sz, 10_000)
             total_bytes += sz
-        self.assertLessEqual(total_bytes, 18 * 1024 * 1024)
+        self.assertLessEqual(total_bytes, 80 * 1024 * 1024)
+
+        catalog = music_library._load_catalog()
+        tracks = catalog.get("tracks") or []
+        self.assertEqual(len(tracks), 17)
+        for track in tracks:
+            self.assertTrue(track.get("source"), f"Missing attribution source for {track.get('id')}")
+            self.assertTrue(track.get("license"), f"Missing license for {track.get('id')}")
+            self.assertTrue(track.get("licenseUrl"), f"Missing license URL for {track.get('id')}")
+            self.assertRegex(track.get("originalSha256", ""), r"^[0-9a-f]{64}$")
+            self.assertRegex(track.get("fileSha256", ""), r"^[0-9a-f]{64}$")
+            local_path = Path(music_library.bundled_music_dir()) / track["file"]
+            self.assertEqual(hashlib.sha256(local_path.read_bytes()).hexdigest(), track["fileSha256"])
+            if track.get("audioPolicy") == "original-bytes-unmodified":
+                self.assertEqual(track["originalSha256"], track["fileSha256"])
+        self.assertFalse(any(str(track.get("artist", "")).startswith("KALKI ") for track in tracks))
 
         resolved = music_library.resolve_local_track("local:indian-raag-yaman")
         self.assertIsNotNone(resolved)
@@ -256,13 +273,17 @@ class TestOrchestratorCommandsMediaAndWatcher(unittest.TestCase):
 
     def test_resolve_builtin_track_tag_matching_and_indian_catalog(self):
         self.assertEqual(orchestrator.resolve_builtin_track("synthwave")["trackId"], "local:intl-synthwave-focus")
-        self.assertEqual(orchestrator.resolve_builtin_track("jazz")["trackId"], "local:intl-rainy-jazz-piano")
+        self.assertEqual(orchestrator.resolve_builtin_track("jazz")["trackId"], "local:intl-night-market")
         self.assertEqual(orchestrator.resolve_builtin_track("piano")["trackId"], "local:intl-rainy-jazz-piano")
         self.assertIn(orchestrator.resolve_builtin_track("workout")["trackId"], {"local:intl-upbeat-drive", "local:indian-tabla-focus"})
         self.assertEqual(orchestrator.resolve_builtin_track("raga")["trackId"], "local:indian-raag-yaman")
         self.assertEqual(orchestrator.resolve_builtin_track("sitar")["trackId"], "local:indian-raag-yaman")
-        self.assertEqual(orchestrator.resolve_builtin_track("bansuri")["trackId"], "local:indian-bansuri-lofi")
-        self.assertEqual(orchestrator.resolve_builtin_track("sufi")["trackId"], "local:indian-sufi-chill")
+        bansuri_fallback = orchestrator.resolve_builtin_track("bansuri")
+        self.assertEqual(bansuri_fallback["region"], "indian")
+        self.assertNotIn("bansuri", bansuri_fallback["tags"])
+        sufi_fallback = orchestrator.resolve_builtin_track("sufi")
+        self.assertEqual(sufi_fallback["region"], "indian")
+        self.assertNotIn("sufi", sufi_fallback["tags"])
         self.assertIn("local:indian-", orchestrator.resolve_builtin_track("hindi")["trackId"])
         self.assertIn("local:indian-", orchestrator.resolve_builtin_track("bollywood")["trackId"])
 
@@ -376,6 +397,43 @@ class TestOrchestratorCommandsMediaAndWatcher(unittest.TestCase):
             self.assertTrue(music_steps, mode_name)
             tr = orchestrator.resolve_builtin_track(music_steps[0][1])
             self.assertTrue(tr.get("trackId", "").startswith("local:"), (mode_name, tr))
+
+    def test_saved_playlist_metadata_refreshes_after_music_catalog_update(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            playlist_path = Path(tmp) / "playlists.json"
+            playlist_path.write_text(json.dumps([
+                {
+                    "id": "starter-indian",
+                    "title": "Indian Raga, Sufi & Bansuri",
+                    "tracks": [{
+                        "id": "local:indian-tabla-focus",
+                        "trackId": "local:indian-tabla-focus",
+                        "title": "Tabla Focus Pulse",
+                        "artist": "KALKI Rhythm",
+                        "offline": True,
+                    }],
+                },
+                {
+                    "id": "custom-mix",
+                    "title": "My mix",
+                    "tracks": [{
+                        "id": "local:indian-tabla-focus",
+                        "trackId": "local:indian-tabla-focus",
+                        "title": "Tabla Focus Pulse",
+                        "artist": "KALKI Rhythm",
+                        "offline": True,
+                    }],
+                },
+            ], ensure_ascii=False), encoding="utf-8")
+            with mock.patch.object(orchestrator, "PLAYLISTS_PATH", str(playlist_path)):
+                rows = orchestrator.load_playlists()
+
+        starter, custom = rows
+        self.assertEqual(starter["title"], "Indian Instruments & Bollywood")
+        self.assertEqual(starter["tracks"][0]["title"], "Santoor and Tabla at Assi Ghat, Varanasi")
+        self.assertEqual(starter["tracks"][0]["artist"], "Samuel Corwin")
+        self.assertEqual(custom["title"], "My mix")
+        self.assertEqual(custom["tracks"][0]["title"], "Santoor and Tabla at Assi Ghat, Varanasi")
 
 
 if __name__ == "__main__":

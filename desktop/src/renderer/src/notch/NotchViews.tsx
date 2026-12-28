@@ -67,7 +67,7 @@ export function NotchRestFace(p: {
 
   return (
     <div aria-hidden={open} inert={open} className={`notch-face absolute inset-0 flex items-center justify-center gap-1.5 px-2.5 ${open ? 'is-hidden' : ''}`}>
-      <div key={restKind} className="notch-morph flex w-full min-w-0 items-center justify-center gap-1.5">
+      <div key={restKind} data-activity={restKind} className="notch-morph flex w-full min-w-0 items-center justify-center gap-1.5">
         {showRibbon ? (
           <>
             {live

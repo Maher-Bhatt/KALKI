@@ -9,6 +9,8 @@ from typing import Optional, Tuple
 import urllib.parse
 import urllib.request
 
+_ART_CACHE_LIMIT = 40
+_ART_BYTES_LIMIT = 512 * 1024
 _art_cache = {}
 _art_lock = threading.Lock()
 
@@ -223,7 +225,10 @@ def _fetch_online_artwork(title: str, artist: str = "") -> str:
     cache_key = f"{t.lower()}::{a.lower()}"
     with _art_lock:
         if cache_key in _art_cache:
-            return _art_cache[cache_key]
+            cached_at, cached = _art_cache.pop(cache_key)
+            if cached or time.monotonic() - cached_at < 60:
+                _art_cache[cache_key] = (cached_at, cached)
+                return cached
 
     query = f"{t} {a}".strip() if a else t
     url = f"https://itunes.apple.com/search?term={urllib.parse.quote(query)}&entity=song&limit=1"
@@ -246,7 +251,9 @@ def _fetch_online_artwork(title: str, artist: str = "") -> str:
                             img_req = urllib.request.Request(art_url, headers={"User-Agent": "Mozilla/5.0"})
                             with urllib.request.urlopen(img_req, timeout=2.5) as img_resp:
                                 if img_resp.status == 200:
-                                    img_bytes = img_resp.read()
+                                    img_bytes = img_resp.read(_ART_BYTES_LIMIT + 1)
+                                    if len(img_bytes) > _ART_BYTES_LIMIT:
+                                        raise ValueError("Artwork too large for the memory cache")
                                     art_b64 = f"data:image/jpeg;base64,{base64.b64encode(img_bytes).decode('ascii')}"
                         except Exception:
                             art_b64 = art_url
@@ -254,7 +261,9 @@ def _fetch_online_artwork(title: str, artist: str = "") -> str:
         art_b64 = None
 
     with _art_lock:
-        _art_cache[cache_key] = art_b64
+        _art_cache[cache_key] = (time.monotonic(), art_b64)
+        while len(_art_cache) > _ART_CACHE_LIMIT:
+            _art_cache.pop(next(iter(_art_cache)))
     return art_b64
 
 
@@ -419,19 +428,21 @@ def now_playing():
 async def _async_action(action_name: str):
     manager = await _get_manager()
     if not manager:
-        return False
+        return None
     session = _select_best_session(manager)
     if not session:
+        return None
+    method = {"play": "try_play_async", "pause": "try_pause_async",
+              "next": "try_skip_next_async", "prev": "try_skip_previous_async"}.get(action_name)
+    if not method:
         return False
-    if action_name == "play":
-        await asyncio.wait_for(session.try_play_async(), timeout=1.5)
-    elif action_name == "pause":
-        await asyncio.wait_for(session.try_pause_async(), timeout=1.5)
-    elif action_name == "next":
-        await asyncio.wait_for(session.try_skip_next_async(), timeout=1.5)
-    elif action_name == "prev":
-        await asyncio.wait_for(session.try_skip_previous_async(), timeout=1.5)
-    return True
+    if action_name in ("pause", "play"):
+        status = session.get_playback_info().playback_status
+        if int(status) == (5 if action_name == "pause" else 4):
+            return True
+    # A rejected request is different from having no media session. Toggling
+    # or skipping again can reverse the user's choice or skip two tracks.
+    return bool(await asyncio.wait_for(getattr(session, method)(), timeout=1.5))
 
 
 async def _async_seek(seconds: float):
@@ -462,15 +473,23 @@ def seek(seconds) -> bool:
         return False
 
 
-def play():
+def _control(action: str, key: str, success: str) -> str:
     if _winrt_available:
         try:
-            if _run_coro(_async_action("play")):
-                return "Played."
-        except Exception as exc:
-            _ = exc
-    _press_key("playpause")
-    return "Played."
+            result = _run_coro(_async_action(action))
+        except TimeoutError:
+            return "Error: The player did not confirm the request in time."
+        except Exception:
+            result = None
+        if result is not None:
+            return success if result else "Error: The player declined the request."
+    if _press_key(key):
+        return f"Sent the {key} media key."
+    return "Error: No playback control is available."
+
+
+def play():
+    return _control("play", "playpause", "Played.")
 
 
 async def _async_play_app(fragment: str):
@@ -756,36 +775,15 @@ def foreground_window_rect():
 
 
 def pause():
-    if _winrt_available:
-        try:
-            if _run_coro(_async_action("pause")):
-                return "Paused."
-        except Exception as exc:
-            _ = exc
-    _press_key("playpause")
-    return "Paused."
+    return _control("pause", "playpause", "Paused.")
 
 
 def next_track():
-    if _winrt_available:
-        try:
-            if _run_coro(_async_action("next")):
-                return "Skipped to next track."
-        except Exception as exc:
-            _ = exc
-    _press_key("nexttrack")
-    return "Skipped to next track."
+    return _control("next", "nexttrack", "Skipped to next track.")
 
 
 def prev_track():
-    if _winrt_available:
-        try:
-            if _run_coro(_async_action("prev")):
-                return "Skipped to previous track."
-        except Exception as exc:
-            _ = exc
-    _press_key("prevtrack")
-    return "Skipped to previous track."
+    return _control("prev", "prevtrack", "Skipped to previous track.")
 
 
 _LAST_MEDIA_CACHE: dict = {}

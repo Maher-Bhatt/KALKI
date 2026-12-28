@@ -124,3 +124,22 @@ test('every marketplace companion has a distinct idle gesture and Bolt stays unt
   assert.equal(new Set(motions).size,26)
   assert.deepEqual(signaturePose('bolt',1),{})
 })
+
+test('all 32 rigs have distinct idle movement, bounded joints and natural blinks', async () => {
+  const { idleGesture, blinkHeight, dancePhase } = await import('../src/shared/companionMotion.ts')
+  const { ALL_PET_SPECIES } = await import('../src/shared/pets.ts')
+  const gestures = new Set<string>()
+  for (const pet of ALL_PET_SPECIES) {
+    const cycle = Array.from({ length: 150 }, (_, i) => idleGesture(pet.id, i / 10))
+    gestures.add(JSON.stringify(cycle))
+    assert.ok(cycle.every(frame => Object.values(frame).every(v => Number.isFinite(v) && Math.abs(v) < 180)), pet.id)
+    assert.notDeepEqual(cycle[0], cycle[5])
+  }
+  assert.equal(gestures.size, ALL_PET_SPECIES.length)
+  assert.equal(blinkHeight(0), 1)
+  assert.ok(blinkHeight(70) < blinkHeight(32))
+  assert.equal(blinkHeight(190), 1)
+  for (const bpm of [72, 96, 120, 150]) {
+    assert.ok(Math.abs(dancePhase(60 / bpm, bpm) - Math.PI) < 0.00001)
+  }
+})

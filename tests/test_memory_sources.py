@@ -46,3 +46,16 @@ def test_dictated_notes_are_marked():
     deps = {"notes": mock.Mock(), "memory": mem, "clipboard": mock.Mock(), "log": lambda *_: None}
     commands_desktop.capture_command("take a note buy milk", "take a note buy milk", {"pending_note_capture": True}, deps)
     assert _saved_source(mem.add_memory.call_args) == "note"
+
+
+def test_personal_facts_deduplicate_before_embedding_and_recheck_after_embedding():
+    store = semantic_memory.SemanticMemory()
+    store.documents = [{"id": 19, "text": "I like coffee", "type": "fact"}]
+    with mock.patch.object(semantic_memory, "get_embedding") as embed, mock.patch.object(store, "_insert") as insert:
+        assert store.add_memory("I LIKE   coffee", metadata={"source": "asked"}) == 19
+        embed.assert_not_called()
+        def concurrent_save(text):
+            store.documents.append({"id": 20, "text": text, "type": "fact"})
+        embed.side_effect = concurrent_save
+        assert store.add_memory("Another fact", metadata={"source": "conversation"}) == 20
+        insert.assert_not_called()

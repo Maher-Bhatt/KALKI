@@ -55,6 +55,12 @@ test('the shipping version has bundled previews, including when no updater notes
   assert.deepEqual(releaseContent('9.9.9', { version: '9.9.9', notes: ' New release ' }), { cards: [], notes: 'New release' })
 })
 
+test('2.5.1 release guide covers the visible music, Notch, Copilot, Shield and pet updates', () => {
+  const cards = releaseContent('2.5.1').cards
+  assert.equal(cards.length, 5)
+  assert.deepEqual(new Set(cards.map((card) => card.icon)), new Set(['music', 'notch', 'copilot', 'privacy', 'bolt']))
+})
+
 test('absent and conflicting keys prompt assignment, unavailable hardware and separate buttons do not', () => {
   const key = { kind: 'key', code: 8, label: 'F8' } as const
   const mouse = { kind: 'mouse', code: 8, label: 'Mouse 8' } as const

@@ -11,7 +11,8 @@ import { Bolt } from '@/pet/Bolt'
 import { TrialWelcome } from '@/components/onboarding/TrialWelcome'
 import { BrandMark } from '@/components/BrandMark'
 import { speak, type Playback } from '@/audio/speech'
-import { startMicCapture, stopMicCaptureAndTranscribe, setVoiceLanguageHint } from '@/audio/voiceEngine'
+import { openMicStream } from '@/audio/microphone'
+import { discardVoiceAnswer, startMicCapture, stopMicCaptureAndTranscribe, setVoiceLanguageHint } from '@/audio/voiceEngine'
 import { play } from '@/audio/sfx'
 import { useStore } from '@/state/store'
 import { OnboardingAboutSteps } from '@/components/onboarding/OnboardingAboutSteps'
@@ -62,11 +63,35 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
   const [voiceAnsLevel, setVoiceAnsLevel] = useState(0)
 
   // Live microphone preview meter on "talk" step
-  const [micReady, setMicReady] = useState<'idle' | 'ok' | 'denied' | 'missing'>('idle')
+  const [micReady, setMicReady] = useState<'idle' | 'ok' | 'denied' | 'missing' | 'busy' | 'quiet'>('idle')
+  const [micAttempt, setMicAttempt] = useState(0)
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([])
   const [micLevel, setMicLevel] = useState(0)
 
   const playback = useRef<Playback | null>(null)
-  const accountLoaded = useRef(false)
+  const accountLoaded = useRef('')
+  const answerEpoch = useRef(0)
+  const answering = useRef(false)
+  const accountId = account.phase === 'signedIn' ? account.user.id : ''
+  useEffect(() => {
+    setVoiceAnsPhase('idle')
+    setVoiceAnsLevel(0)
+    return () => {
+      answerEpoch.current++
+      if (answering.current) discardVoiceAnswer()
+      answering.current = false
+    }
+  }, [stage, accountId])
+  useEffect(() => {
+    if (voiceAnsPhase !== 'listening') return
+    const timer = setTimeout(() => {
+      answering.current = false
+      discardVoiceAnswer()
+      setVoiceAnsPhase('idle')
+      setError('Recording stopped after one minute. Please try again.')
+    }, 60_000)
+    return () => clearTimeout(timer)
+  }, [voiceAnsPhase])
   const sawVoiceTurn = useRef(false)
 
   useEffect(() => {
@@ -85,10 +110,19 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
     let initial = true
     const applyAccount = (a: AccountState) => {
       setAccount(a)
-      if (a.phase === 'signedIn' && !accountLoaded.current) {
-        accountLoaded.current = true
+      if (a.phase === 'signedIn' && accountLoaded.current !== a.user.id) {
+        const switched = Boolean(accountLoaded.current)
+        accountLoaded.current = a.user.id
         const profile = a.user.profile
-        setName((prev) => prev || profile.name || a.user.firstName || '')
+        if (switched) {
+          playback.current?.stop()
+          setStage('name')
+          setCelebrate(false)
+          setLang(profile.language || 'en-IN')
+          setVoiceAnsHeard('')
+          setError('')
+        }
+        setName((prev) => (!switched && prev) || profile.name || a.user.firstName || '')
         setPersona(profile.persona || 'buddy')
         setFoundVia(profile.foundVia || '')
         setWorkMode(profile.workMode || '')
@@ -109,23 +143,35 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
     }
     let stopped = false
     let stream: MediaStream | null = null
+    setMicReady('idle')
+    setMicLevel(0)
     let ctx: AudioContext | null = null
     let raf = 0
 
     const startMeter = async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        stream = await openMicStream(prefs.inputDeviceId || '', undefined, () => !stopped)
         if (stopped) {
           stream.getTracks().forEach((t) => t.stop())
           return
         }
         ctx = new AudioContext()
+        if (ctx.state === 'suspended') await ctx.resume()
+        if (stopped) return
+        void navigator.mediaDevices.enumerateDevices().then(list => {
+          if (!stopped) setInputs(list.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default'))
+        }).catch(() => undefined)
+        stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+          if (!stopped) setMicAttempt(v => v + 1)
+        })
         const src = ctx.createMediaStreamSource(stream)
         const analyser = ctx.createAnalyser()
         analyser.fftSize = 256
         src.connect(analyser)
         const buf = new Uint8Array(analyser.fftSize)
-        setMicReady('ok')
+        let heard = false
+        let quiet = false
+        const started = performance.now()
         const tick = () => {
           if (stopped) return
           analyser.getByteTimeDomainData(buf)
@@ -135,6 +181,13 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
             sum += v * v
           }
           const rms = Math.sqrt(sum / buf.length)
+          if (!heard && rms > 0.004) {
+            heard = true
+            setMicReady('ok')
+          } else if (!heard && !quiet && performance.now() - started > 3500) {
+            quiet = true
+            setMicReady('quiet')
+          }
           setMicLevel(Math.min(1, rms * 5.5))
           raf = requestAnimationFrame(tick)
         }
@@ -142,18 +195,26 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
       } catch (err) {
         if (!stopped) {
           const domName = err instanceof DOMException ? err.name : ''
-          setMicReady(domName === 'NotFoundError' || domName === 'OverconstrainedError' ? 'missing' : 'denied')
+          stream?.getTracks().forEach(t => t.stop())
+          void ctx?.close().catch(() => undefined)
+          setMicReady(domName === 'NotAllowedError' || domName === 'SecurityError' ? 'denied'
+            : domName === 'NotFoundError' || domName === 'OverconstrainedError' ? 'missing' : 'busy')
         }
       }
     }
     void startMeter()
+    const retry = () => setMicAttempt(v => v + 1)
+    window.addEventListener('focus', retry)
+    navigator.mediaDevices?.addEventListener('devicechange', retry)
     return () => {
       stopped = true
+      window.removeEventListener('focus', retry)
+      navigator.mediaDevices?.removeEventListener('devicechange', retry)
       if (raf) cancelAnimationFrame(raf)
       stream?.getTracks().forEach((t) => t.stop())
       void ctx?.close()
     }
-  }, [stage])
+  }, [stage, micAttempt, prefs.inputDeviceId])
 
   // Auto-advance Try stage after a real voice turn completes
   useEffect(() => {
@@ -196,7 +257,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
     }
     kalki().pet.cue({ pose: poseMap[stage] })
     if (stage === 'notch') {
-      kalki().notch.preview({ open: prefs.notchMode !== 'off', tab: 'grid' })
+      kalki().notch.preview({ open: prefs.notchMode === 'always', tab: 'grid' })
     } else {
       kalki().notch.preview({ open: false })
     }
@@ -305,7 +366,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
   const setNotchMode = async (mode: 'always' | 'hover' | 'off') => {
     play('tick')
     await kalki().prefs.set({ notchMode: mode })
-    if (mode === 'off') {
+    if (mode !== 'always') {
       kalki().notch.preview({ open: false })
     } else {
       kalki().notch.preview({ open: true, tab: 'grid' })
@@ -331,11 +392,16 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
 
   const toggleVoiceAnswer = async () => {
     if (voiceAnsPhase === 'transcribing') return
+    const epoch = answerEpoch.current
     if (voiceAnsPhase === 'idle') {
+      if (answering.current) return
+      answering.current = true
       playback.current?.stop()
       setError('')
       setVoiceAnsHeard('')
       const started = await startMicCapture((lvl) => setVoiceAnsLevel(lvl))
+      if (epoch !== answerEpoch.current) return
+      answering.current = started
       if (started) {
         setVoiceAnsPhase('listening')
         kalki().pet.cue({ pose: 'listen' })
@@ -347,6 +413,8 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
     setVoiceAnsPhase('transcribing')
     setVoiceAnsLevel(0)
     const res = await stopMicCaptureAndTranscribe({ language: stage === 'lang' ? '' : lang })
+    if (epoch !== answerEpoch.current) return
+    answering.current = false
     setVoiceAnsPhase('idle')
     if (!res.ok || !res.text) {
       setError(res.error || "Didn't catch that — try again or type below.")
@@ -535,7 +603,7 @@ export function OnboardingPage({ prefs, onReady }: { prefs: Prefs; onReady?: () 
 
         <OnboardingSetupSteps
           stage={stage} setStage={setStage} copy={copy} persona={persona} choosePersona={choosePersona}
-          welcomeBack={welcomeBack} setWelcomeBack={setWelcomeBack} micLevel={micLevel} micReady={micReady}
+          welcomeBack={welcomeBack} setWelcomeBack={setWelcomeBack} micLevel={micLevel} micReady={micReady} inputs={inputs} retryMic={() => setMicAttempt(v => v + 1)}
           prefs={prefs} talkKey={talkKey} copilotKey={copilotKey} capturing={capturing} capturingCopilot={capturingCopilot}
           captureTalkKey={captureTalkKey} captureCopilotKey={captureCopilotKey} error={error}
           setNotchMode={setNotchMode} notchFeature={notchFeature} setNotchFeature={setNotchFeature}

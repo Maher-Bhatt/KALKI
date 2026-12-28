@@ -173,16 +173,19 @@ def describe(item: Dict[str, Any]) -> str:
     return when + repeat
 
 
+def _local_time(value: datetime) -> datetime:
+    """The scheduler uses local wall time. Convert explicit offsets before comparisons."""
+    return value.astimezone().replace(tzinfo=None) if value.tzinfo is not None else value
+
+
 def next_occurrence(due: datetime, repeat: str, now: Optional[datetime] = None) -> datetime:
     """The first time after `now` that a repeating reminder is due. Missed ones are skipped."""
-    now = now or datetime.now()
+    now = _local_time(now or datetime.now())
+    due = _local_time(due)
     step = timedelta(days=7) if repeat == "weekly" else timedelta(days=1)
-    nxt = due
-    while nxt <= now:
-        nxt += step
-        if repeat == "weekdays":
-            while nxt.weekday() >= 5:
-                nxt += timedelta(days=1)
+    nxt = due if due > now else due + ((now - due) // step + 1) * step
+    if repeat == "weekdays" and nxt.weekday() >= 5:
+        nxt += timedelta(days=7 - nxt.weekday())
     return nxt
 
 
@@ -212,6 +215,9 @@ def add_reminder(text: str, due: Union[datetime, str], repeat: str = "") -> int:
             due = parsed
     if not isinstance(due, datetime):
         raise ValueError("The reminder time isn't valid.")
+    due = _local_time(due)
+    if repeat == "weekdays" and due.weekday() >= 5:
+        due += timedelta(days=7 - due.weekday())
     with db.connect() as conn:
         cursor = conn.execute("INSERT INTO reminders (text, due, repeat) VALUES (?, ?, ?)",
                               (text, due.isoformat(timespec="seconds"), repeat))
@@ -229,13 +235,13 @@ def pop_due_reminders(now: Optional[datetime] = None) -> List[Dict[str, Any]]:
     """Reminders whose time has come. One-off reminders are marked fired; repeating ones move
     to their next time. Each comes back with how many minutes late it is, so a reminder
     missed while KALKI was closed can say so instead of being lost."""
-    now = now or datetime.now()
+    now = _local_time(now or datetime.now())
     fired = []
     with db.connect() as conn:
         for row in conn.execute("SELECT * FROM reminders WHERE fired = 0 ORDER BY due, id").fetchall():
             try:
-                due = datetime.fromisoformat(row["due"])
-            except (TypeError, ValueError):
+                due = _local_time(datetime.fromisoformat(row["due"]))
+            except (TypeError, ValueError, OverflowError, OSError):
                 continue
             if due > now:
                 continue
@@ -243,14 +249,15 @@ def pop_due_reminders(now: Optional[datetime] = None) -> List[Dict[str, Any]]:
             item["late_minutes"] = int((now - due).total_seconds() // 60)
             if item["repeat"]:
                 nxt = next_occurrence(due, item["repeat"], now)
-                conn.execute("UPDATE reminders SET due = ?, fired_at = ? WHERE id = ?",
-                             (nxt.isoformat(timespec="seconds"), now.isoformat(timespec="seconds"), row["id"]))
+                changed = conn.execute("UPDATE reminders SET due = ?, fired_at = ? WHERE id = ? AND fired = 0 AND due = ?",
+                                       (nxt.isoformat(timespec="seconds"), now.isoformat(timespec="seconds"), row["id"], row["due"]))
                 item["next"] = nxt.isoformat(timespec="seconds")
             else:
-                conn.execute("UPDATE reminders SET fired = 1, fired_at = ? WHERE id = ?",
-                             (now.isoformat(timespec="seconds"), row["id"]))
+                changed = conn.execute("UPDATE reminders SET fired = 1, fired_at = ? WHERE id = ? AND fired = 0 AND due = ?",
+                                       (now.isoformat(timespec="seconds"), row["id"], row["due"]))
                 item["fired"] = True
-            fired.append(item)
+            if changed.rowcount == 1:
+                fired.append(item)
     return fired
 
 

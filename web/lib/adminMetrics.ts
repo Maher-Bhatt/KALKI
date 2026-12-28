@@ -1,4 +1,5 @@
 import "server-only";
+import { accountName } from "./desktopChannel";
 import { buildSubCurrencyMap, invoiceCurrency, resolveSubscriptionCurrency, usageReport, type CloudSummary, type UsageRow } from "./adminInsights";
 import { clerkClient } from "@clerk/nextjs/server";
 import { neon } from "@neondatabase/serverless";
@@ -130,12 +131,12 @@ function lastDays(n: number, now: number): string[] {
 async function allClerkUsers(max = 5000) {
   const client = await clerkClient();
   const out: Awaited<ReturnType<typeof client.users.getUserList>>["data"] = [];
-  for (let offset = 0; offset < max; offset += 500) {
-    const page = await client.users.getUserList({ limit: 500, offset, orderBy: "-created_at" });
+  while (out.length < max) {
+    const page = await client.users.getUserList({ limit: Math.min(500, max - out.length), offset: out.length, orderBy: "-created_at" });
     out.push(...page.data);
-    if (page.data.length < 500) break;
+    if (!page.data.length || out.length >= page.totalCount) break;
   }
-  return out;
+  return [...new Map(out.map(user => [user.id, user])).values()];
 }
 
 async function usageSince(day: string): Promise<UsageRow[]> {
@@ -155,6 +156,67 @@ export function monthlyValue(billing: Billing, currency: Currency): number {
   return billing.period === "yearly" ? price / 12 : price;
 }
 
+/** The account directory needs no payment-provider requests or order reconciliation. */
+export async function loadUserMetrics(now = Date.now()) {
+  const days30 = lastDays(30, now);
+  const problems: string[] = [];
+  const available = { users: true, activity: true };
+  function unavailable<T>(source: keyof typeof available, fallback: T) {
+    available[source] = false;
+    problems.push("Unavailable — " + source + ". Reports may be incomplete.");
+    return fallback;
+  }
+  const [clerkUsers, usage] = await Promise.all([
+    allClerkUsers().catch(() => unavailable("users", [])),
+    usageSince(days30[0]).then(rows => usageReport(days30, rows)).catch(() => unavailable("activity", usageReport(days30, []))),
+  ]);
+  const { perUser } = usage;
+  if (clerkUsers.length >= 5000) problems.push("Account report reached 5,000 records. Totals and plan mix may be partial.");
+  const users: AdminUser[] = clerkUsers.map((u) => {
+    const billing = cleanBilling((u.privateMetadata as Record<string, unknown>)?.kalkiBilling);
+    const { plan, state } = stateFor(billing, now);
+    const email = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress ?? u.emailAddresses[0]?.emailAddress ?? "";
+    const use = perUser.get(u.id);
+    return {
+      id: u.id,
+      email,
+      name: accountName((u.privateMetadata?.kalki as { name?: unknown } | undefined)?.name, [u.firstName, u.lastName].filter(Boolean).join(" "), u.username, email.split("@")[0]),
+      createdAt: u.createdAt,
+      lastSignInAt: u.lastSignInAt ?? 0,
+      lastActiveDay: use?.last ?? "",
+      plan,
+      state,
+      billing,
+      messages30: use?.messages ?? 0,
+      voice30: use?.voice ?? 0,
+    };
+  });
+
+  const signups = new Map<string, number>();
+  for (const u of users) {
+    const d = isoDay(u.createdAt);
+    signups.set(d, (signups.get(d) ?? 0) + 1);
+  }
+  const usersTotalByDay = days30.map((day) => {
+    const end = Date.parse(`${day}T23:59:59.999Z`);
+    return { day, value: users.filter((u) => u.createdAt <= end).length };
+  });
+  const buckets: Array<[string, (n: number) => boolean]> = [
+    ["None", (n) => n === 0], ["1-10", (n) => n >= 1 && n <= 10], ["11-50", (n) => n > 10 && n <= 50],
+    ["51-200", (n) => n > 50 && n <= 200], ["200+", (n) => n > 200],
+  ];
+  return {
+    available, problems, users, usage, signups, usersTotalByDay,
+    signupsByDay: days30.map(day => ({ day, value: signups.get(day) ?? 0 })),
+    planMix: {
+      free: users.filter((u) => u.plan === "free").length,
+      pro: users.filter((u) => u.plan === "pro").length,
+      ultra: users.filter((u) => u.plan === "ultra").length,
+    },
+    activityBuckets: buckets.map(([label, f]) => ({ label, value: users.filter((u) => f(u.messages30)).length })),
+  };
+}
+
 export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> {
   const problems: string[] = [];
   const days30 = lastDays(30, now);
@@ -167,9 +229,8 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     problems.push("Unavailable — " + source + ". Reports may be incomplete.");
     return fallback;
   }
-  const [clerkUsers, usage, invoices, accountPayments, rawMarketplaceOrders, funnel] = await Promise.all([
-    allClerkUsers().catch(() => unavailable("users", [])),
-    usageSince(days30[0]).then(rows => usageReport(days30, rows)).catch(() => unavailable("activity", usageReport(days30, []))),
+  const [accounts, invoices, accountPayments, rawMarketplaceOrders, funnel] = await Promise.all([
+    loadUserMetrics(now),
     cfg
       ? listAccountInvoices(cfg).catch(() => unavailable("payments", []))
       : unavailable("payments", []),
@@ -183,31 +244,12 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     loadFunnelSummary(days30).catch(() => unavailable("funnel", emptyFunnelSummary(days30))),
   ]);
 
-  const { daily, perUser, audience } = usage;
-  if (clerkUsers.length >= 5000) problems.push("Account report reached 5,000 records. Totals and plan mix may be partial.");
+  const { users, signups, usersTotalByDay, planMix, activityBuckets, usage: { daily, audience } } = accounts;
+  problems.push(...accounts.problems);
+  Object.assign(available, accounts.available);
   if (invoices.length >= 500 || accountPayments.length >= 200 || rawMarketplaceOrders.length >= 400) {
     problems.push("Payment history reached a loading limit. Revenue covers loaded records only.");
   }
-
-  const users: AdminUser[] = clerkUsers.map((u) => {
-    const billing = cleanBilling((u.privateMetadata as Record<string, unknown>)?.kalkiBilling);
-    const { plan, state } = stateFor(billing, now);
-    const email = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress ?? u.emailAddresses[0]?.emailAddress ?? "";
-    const use = perUser.get(u.id);
-    return {
-      id: u.id,
-      email,
-      name: [u.firstName, u.lastName].filter(Boolean).join(" ") || u.username || "",
-      createdAt: u.createdAt,
-      lastSignInAt: u.lastSignInAt ?? 0,
-      lastActiveDay: use?.last ?? "",
-      plan,
-      state,
-      billing,
-      messages30: use?.messages ?? 0,
-      voice30: use?.voice ?? 0,
-    };
-  });
 
   // Payments, matched to accounts through the subscription id on their billing record.
   const byUserId = new Map(users.map((u) => [u.id, u]));
@@ -388,20 +430,7 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     return d.toISOString().slice(0, 7);
   });
 
-  const signups = new Map<string, number>();
-  for (const u of users) {
-    const d = isoDay(u.createdAt);
-    signups.set(d, (signups.get(d) ?? 0) + 1);
-  }
   const paid = users.filter((u) => u.state === "paid" || u.state === "cancelling");
-  const usersTotalByDay = days30.map((day) => {
-    const end = Date.parse(`${day}T23:59:59.999Z`);
-    return { day, value: users.filter((u) => u.createdAt <= end).length };
-  });
-  const buckets: Array<[string, (n: number) => boolean]> = [
-    ["None", (n) => n === 0], ["1-10", (n) => n >= 1 && n <= 10], ["11-50", (n) => n > 10 && n <= 50],
-    ["51-200", (n) => n > 50 && n <= 200], ["200+", (n) => n > 200],
-  ];
   const outcomes: Array<[string, string]> = [["Paid", "paid"], ["Due", "pending"], ["Failed", "failed"], ["Other", "other"]];
 
   return {
@@ -434,12 +463,8 @@ export async function loadAdminMetrics(now = Date.now()): Promise<AdminMetrics> 
     voiceByDay: daily.map(({ day, voice }) => ({ day, value: voice })),
     usersTotalByDay,
     paymentsByMonth: months.map((day) => ({ day, value: paidMonth.get(day) ?? 0 })),
-    planMix: {
-      free: users.filter((u) => u.plan === "free").length,
-      pro: users.filter((u) => u.plan === "pro").length,
-      ultra: users.filter((u) => u.plan === "ultra").length,
-    },
-    activityBuckets: buckets.map(([label, f]) => ({ label, value: users.filter((u) => f(u.messages30)).length })),
+    planMix,
+    activityBuckets,
     paymentOutcomes: outcomes.map(([label, st]) => ({ label, value: payments.filter((p) => p.status === st).length })).filter((o) => o.value > 0 || o.label === "Paid"),
     users,
     payments,

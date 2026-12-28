@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/admin/founders", label: "Founders 100" },
   { href: "/admin/payments", label: "Payments & receipts" },
   { href: "/admin/email", label: "Email & campaigns" },
+  { href: "/admin/feedback", label: "Feedback" },
   { href: "/admin/bugs", label: "Bug reports" },
 ];
 

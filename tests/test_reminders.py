@@ -82,6 +82,20 @@ class Store(unittest.TestCase):
             tasks.add_reminder("water plants", "sometime soonish")
         self.assertEqual(tasks.list_reminders(), [])
 
+    def test_offsets_and_local_times_can_coexist(self):
+        due = datetime.fromisoformat("2026-11-13T08:00:00+05:30")
+        tasks.add_reminder("offset", due.isoformat())
+        tasks.add_reminder("local", due.astimezone().replace(tzinfo=None))
+        self.assertEqual(tasks.pop_due_reminders(due - timedelta(seconds=1)), [])
+        self.assertEqual(len(tasks.pop_due_reminders(due)), 2)
+        self.assertEqual(tasks.pop_due_reminders(due), [])
+
+    def test_first_weekday_reminder_skips_weekend(self):
+        saturday = datetime(2026, 11, 14, 10)
+        tasks.add_reminder("work", saturday, "weekdays")
+        self.assertFalse(tasks.pop_due_reminders(saturday))
+        self.assertEqual(len(tasks.pop_due_reminders(saturday + timedelta(days=2))), 1)
+
     def test_one_off_fires_once_and_says_how_late(self):
         rid = tasks.add_reminder("one off", datetime.now() - timedelta(minutes=30))
         fired = tasks.pop_due_reminders()

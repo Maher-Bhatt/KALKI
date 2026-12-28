@@ -1,3 +1,4 @@
+import { feedbackUrl } from "./feedback.ts";
 import { emailLayout } from "./emailLayout.ts";
 import { SITE } from "./site.ts";
 
@@ -85,8 +86,8 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
     label: "Feedback after a plan ends",
     subjectTpl: "What could we have done better with KALKI?",
     bodyTpl: "Hi {{firstName}},\n\nThanks for spending time with KALKI. I saw that your access ended, and I’m sorry if we made something harder than it needed to be.\n\nWhat led you to stop? Was it the price, performance, voice quality, a missing feature, or something else? Even one example of what went wrong would help us decide what to fix first.\n\nFeedback is optional. Please leave out passwords, personal files and anything private. You can keep using Free either way.\n\nThank you for being honest with us,\nMaher and the KALKI team",
-    ctaLabel: "Share feedback on Google Forms",
-    ctaUrl: "",
+    ctaLabel: "Share feedback",
+    ctaUrl: feedbackUrl,
   },
   {
     key: "offer_winback",
@@ -266,6 +267,7 @@ export function feedbackFormValid(template: string, value: unknown, label: unkno
   if (template !== "lapsed_feedback") return true;
   if (typeof value !== "string" || typeof label !== "string" || !label.trim()) return false;
   try {
+    if (value.trim() === feedbackUrl) return true;
     const u = new URL(value.trim());
     if (u.protocol !== "https:" || u.username || u.password || u.port || u.hash) return false;
     if ([...u.searchParams.keys()].some(key => key !== "usp")) return false;

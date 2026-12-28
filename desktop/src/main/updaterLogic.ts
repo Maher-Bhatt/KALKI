@@ -46,7 +46,8 @@ export function friendlyUpdateError(message: string): string {
 /** Compare dotted versions (2.10.0 > 2.9.3); a prerelease sorts before its release. */
 export function compareVersions(a: string, b: string): number {
   const split = (v: string) => {
-    const [core, pre = ''] = String(v || '0').replace(/^v/i, '').split('-', 2)
+    const [core, ...suffix] = String(v || '0').trim().replace(/^v/i, '').split('+', 1)[0].split('-')
+    const pre = suffix.join('-')
     return { nums: core.split('.').map((n) => Number.parseInt(n, 10) || 0), pre }
   }
   const x = split(a), y = split(b)
@@ -57,7 +58,16 @@ export function compareVersions(a: string, b: string): number {
   if (x.pre === y.pre) return 0
   if (!x.pre) return 1
   if (!y.pre) return -1
-  return x.pre < y.pre ? -1 : 1
+  const left = x.pre.split('.'), right = y.pre.split('.')
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    const a = left[i], b = right[i]
+    if (a === b) continue
+    const an = /^\d+$/.test(a), bn = /^\d+$/.test(b)
+    if (an !== bn) return an ? -1 : 1
+    if (an && a.length !== b.length) return Math.sign(a.length - b.length)
+    return a < b ? -1 : 1
+  }
+  return Math.sign(left.length - right.length)
 }
 
 /** The saved "what's new" applies when this run is the version that was downloaded. */

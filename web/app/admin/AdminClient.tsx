@@ -1,5 +1,6 @@
 "use client";
 
+import { accountName } from "@/lib/desktopChannel";
 import Image from "next/image";
 import { useState } from "react";
 import type { AdminOverviewData } from "@/lib/adminOverview";
@@ -84,10 +85,16 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
     }
   };
 
+  const directory = new Map(data.users.map(u => [u.userId, u]));
+  function adminName(id: string, saved: string, email: string) {
+    const profile = directory.get(id);
+    return accountName(profile?.preferredName, saved, profile?.displayName, email?.split("@")[0]) || id;
+  }
+
   const filteredReports = data.reports.filter((r) => {
     if (statusFilter !== "all" && r.status !== statusFilter) return false;
     if (!q) return true;
-    return [r.title, r.description, r.userName, r.userEmail, r.category, r.severity, r.appVersion]
+    return [r.title, r.description, adminName(r.userId, r.userName, r.userEmail), r.userName, r.userEmail, r.category, r.severity, r.appVersion]
       .some((v) => v.toLowerCase().includes(q));
   });
 
@@ -215,7 +222,7 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
                     </div>
                     <h2 className="mt-2 text-base font-semibold text-white">{r.title}</h2>
                     <p className="mt-1 text-xs text-neutral-400">
-                      Reported by <strong className="text-neutral-200">{r.userName || "Unknown"}</strong> ({r.userEmail || r.userId}) · {fmtDate(r.createdAt)} · {r.appVersion || "v2"} · {r.osInfo || "Windows"}
+                      Reported by <strong className="text-neutral-200">{adminName(r.userId, r.userName, r.userEmail)}</strong> ({r.userEmail || r.userId}) · {fmtDate(r.createdAt)} · {r.appVersion || "v2"} · {r.osInfo || "Platform unreported"}
                     </p>
                   </div>
                   <select
@@ -301,7 +308,7 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
                 ) : filteredUsers.map((u) => (
                   <tr key={u.userId} className="hover:bg-white/[0.02]">
                     <td className="px-4 py-3 font-medium text-white">
-                      {u.preferredName || u.displayName || "—"}
+                      {adminName(u.userId, u.displayName, u.email)}
                       <div className="font-mono text-[10px] text-neutral-500">{u.onboarded ? "Onboarded" : "Pending setup"}</div>
                     </td>
                     <td className="px-4 py-3 text-neutral-300">{u.email || u.userId}</td>
@@ -343,7 +350,7 @@ export function AdminClient({ initial, adminEmail }: { initial: AdminOverviewDat
                 ) : data.leaderboard.map((acc, idx) => (
                   <tr key={acc.userId} className="hover:bg-white/[0.02]">
                     <td className="px-4 py-3 font-mono text-neutral-400">#{idx + 1}</td>
-                    <td className="px-4 py-3 font-medium text-white">{acc.displayName || "Tester"}</td>
+                    <td className="px-4 py-3 font-medium text-white">{adminName(acc.userId, acc.displayName, acc.email)}</td>
                     <td className="px-4 py-3 text-neutral-300">{acc.email || acc.userId}</td>
                     <td className="px-4 py-3">
                       <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10.5px] text-amber-300">{acc.tier}</span>

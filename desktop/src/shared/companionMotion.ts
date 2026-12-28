@@ -33,3 +33,56 @@ export function signaturePose(id:string,t:number) {
     default: return {}
   }
 }
+
+// A soft attack, hold and release separated by quiet gaps.
+function gesture(t: number, period: number, offset: number, length: number) {
+  const phase = ((t + offset) % period) / length
+  if (phase >= 1) return 0
+  const x = Math.min(1, phase * 3.8, (1 - phase) * 2.7)
+  return x * x * (3 - 2 * x)
+}
+
+export function idleGesture(id: string, seconds: number) {
+  const seed = (id.charCodeAt(0) + id.length * 13) % 17
+  const t = seconds + seed * 0.37
+  const peek = gesture(t, 8.7, 0.9, 1.9)
+  const lift = gesture(t, 12.6, 4.2, 2.4)
+  const rock = Math.sin(t * 1.8)
+  const breath = Math.sin(t * 2.1 + 0.4 * rock)
+  const shared = { hy: -1.4 * breath, ant: 4 * rock + 12 * peek }
+  switch (id) {
+    case 'bolt': // Check the wrist, then glance back up.
+      return { ...shared, gx: 4 * peek - 4 * lift, gy: 5 * peek - 2 * lift,
+        hrot: 9 * peek - 5 * lift, ar: 9 + 77 * peek, al: 10 + 17 * lift, brot: 3 * rock }
+    case 'cat':
+      return { ...shared, hrot: 11 * peek - 3 * rock, hy: -2 * breath + 4 * lift,
+        al: 10 + 44 * lift, gy: 3 * lift, brot: -4 * peek }
+    case 'dog':
+      return { ...shared, hrot: -13 * peek + 4 * rock, ar: 12 + 49 * peek,
+        by: -2 * Math.abs(rock) - 4 * lift, liftR: 6 * peek, ant: 7 * breath }
+    case 'fox':
+      return { ...shared, gx: 5 * peek, brot: -4 * rock, hrot: 6 * rock,
+        bx: 4 * rock, liftL: 5 * lift, al: 14 + 17 * lift }
+    case 'bunny': {
+      const hop = Math.sin(Math.PI * lift) ** 2
+      return { ...shared, ant: 9 * rock - 18 * peek, by: -7 * hop, sq: 1 - 0.045 * lift,
+        hrot: -8 * peek, al: 12 + 27 * hop, ar: 12 + 24 * hop }
+    }
+    case 'panda':
+      return { ...shared, hrot: 5 * rock + 8 * lift, gy: 3 * lift,
+        hy: -breath + 5 * lift, al: 10 + 61 * peek, ar: 10 + 54 * peek }
+    default:
+      return { ...shared, ...signaturePose(id, seconds) }
+  }
+}
+
+export function blinkHeight(ms: number) {
+  if (ms <= 0 || ms >= 190) return 1
+  const x = Math.min(1, ms / 58, (190 - ms) / 100)
+  return 1 - 0.93 * x * x * (3 - 2 * x)
+}
+
+export function dancePhase(seconds: number, bpm: number) {
+  // Alternating feet take one full sine wave per two beats.
+  return seconds * (bpm / 60) * Math.PI
+}

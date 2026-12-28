@@ -426,6 +426,6 @@ def _auto_extract_topic_memory(user_text, reply_text=""):
                 metadata=meta
             )
             existing.add(clean_fact.lower())
-            _srv("log")(f"[TopicMemory] Auto-extracted [{clean_topic}]: {clean_fact}")
+            _srv("log")(f"[TopicMemory] Processed fact in {clean_topic}")
     except Exception as ex:
         _srv("log")(f"[TopicMemory] Extraction error: {ex}")

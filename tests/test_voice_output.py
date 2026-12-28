@@ -84,3 +84,26 @@ class Fallback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CacheAndLanguageTests(unittest.TestCase):
+    def test_english_fallback_does_not_replace_multilingual_voice(self):
+        import tts_service as tts
+        with mock.patch.object(server.config, "STT_LANGUAGE", "nl-NL"), \
+                mock.patch.object(server, "_tts_provider", return_value="hybrid"), \
+                mock.patch.object(tts, "edge_tts", None), \
+                mock.patch.object(server, "_groq_tts_available", return_value=True) as english, \
+                mock.patch.object(server.cloud_ai, "configured", return_value=True), \
+                mock.patch.object(server.cloud_ai, "speak_bytes", return_value=(b"demo", "audio/wav", "cloud")) as cloud, \
+                mock.patch.object(tts, "_TTS_BYTES_CACHE", None):
+            tts._build_tts_bytes("Welkom terug")
+            english.assert_not_called()
+            self.assertEqual(cloud.call_args.kwargs["language"], "nl-NL")
+
+    def test_byte_budget_evicts_oldest_recordings(self):
+        import tts_service as tts
+        with mock.patch.object(tts, "_TTS_BYTES_CACHE", None):
+            clip = b"x" * (7 * 1024 * 1024)
+            for name in ("older", "newer"):
+                tts._cache_tts_put(name, clip, "audio/wav")
+            self.assertEqual(list(tts._tts_cache()), ["newer"])

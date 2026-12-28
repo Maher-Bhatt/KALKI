@@ -94,6 +94,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
       <div className="ko-breakdowns">
         {show.users && <article className="ko-card"><h3>Account access</h3>
           <Stats rows={[["Renewing", t.paid - t.cancelling], ["Cancelling", t.cancelling], ["On trial", t.trial], ["Gifted", t.gifted], ["Lapsed", t.lapsed]]} />
+          <Link className="inline-block pt-3 text-sm text-amber-100 underline" href="/admin/email?audience=lapsed">Ask lapsed members for feedback →</Link>
         </article>}
         {show.payments && <article className="ko-card"><h3>Subscription invoices</h3>
           <Stats rows={m.paymentOutcomes.map(o => [o.label, o.value])} />

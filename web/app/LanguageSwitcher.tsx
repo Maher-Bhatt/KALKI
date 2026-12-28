@@ -90,7 +90,7 @@ export function LanguageSwitcher() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={CHROME_COPY[active].nav.chooseLanguage}
+        aria-label={active.toUpperCase() + " · " + CHROME_COPY[active].nav.chooseLanguage}
         className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-300 transition-colors hover:border-white/20 hover:text-white"
       >
         <svg viewBox="0 0 16 16" className="size-3.5 text-sun-soft" aria-hidden="true">

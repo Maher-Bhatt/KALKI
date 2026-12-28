@@ -1,11 +1,11 @@
-"""Render KALKI's original instrumental miniatures using NumPy and FFmpeg (build-time only)."""
+"""Render experimental preview miniatures using NumPy and FFmpeg (not bundled music)."""
 from pathlib import Path
 import subprocess
 
 import numpy as np
 
 RATE = 32000
-OUT = Path(__file__).resolve().parents[1] / "app" / "assets" / "music" / "intl"
+OUT = Path(__file__).resolve().parents[1] / "build" / "music-generated-preview"
 # Key, bpm, bass and chord voicings, lead in half-beat slots. None marks a rest.
 SCORES = [
     ("last_light", 80, [(38, 57, 61, 64, 66), (33, 56, 59, 61, 64),
@@ -21,6 +21,7 @@ SCORES = [
 
 
 def render(index, score):
+    OUT.mkdir(parents=True, exist_ok=True)
     name, tempo, chords, lead = score
     beat = 60 / tempo
     length = round((beat * 128 + 4) * RATE)

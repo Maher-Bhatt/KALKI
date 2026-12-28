@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const subjectTpl = String(body.subjectTpl || "").trim();
   const bodyTpl = String(body.bodyTpl || "").trim();
   if (String(body.subjectTpl || "").length > 200 || String(body.bodyTpl || "").length > 8000 || String(body.ctaLabel || "").length > 80 || String(body.ctaUrl || "").length > 300) return Response.json({ error: "Shorten the subject, message or button fields." }, { status: 400 });
-  if (!feedbackFormValid(tpl, body.ctaUrl, body.ctaLabel)) return Response.json({ error: "Add a Google Forms responder link and a button label." }, { status: 400 });
+  if (!feedbackFormValid(tpl, body.ctaUrl, body.ctaLabel)) return Response.json({ error: "Choose the KALKI form or a Google Forms responder link and enter a button label." }, { status: 400 });
   if (!validCampaignAudience(tpl, seg)) return Response.json({ error: "Review invitations require the review audience. Choose a marketing audience for other campaigns." }, { status: 400 });
   if (!VALID_SEGMENTS.has(seg)) return Response.json({ error: "Invalid segment." }, { status: 400 });
   if (!VALID_TEMPLATES.has(tpl)) return Response.json({ error: "Invalid template." }, { status: 400 });

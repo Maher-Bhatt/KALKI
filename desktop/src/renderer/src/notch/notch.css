@@ -113,8 +113,8 @@
 }
 .notch-shell.is-open {
   transition:
-    width 520ms var(--spring-open),
-    height 520ms var(--spring-open),
+    width 460ms var(--spring-open),
+    height 440ms var(--spring-open),
     border-bottom-left-radius 380ms var(--ease-glide),
     border-bottom-right-radius 380ms var(--ease-glide),
     opacity 220ms ease,
@@ -126,8 +126,8 @@
 /* Folding back up: no bounce, so it never dips below its resting size. */
 .notch-shell.is-closing {
   transition:
-    width 380ms var(--spring-close),
-    height 380ms var(--spring-close),
+    width var(--fold-time, 240ms) var(--spring-close),
+    height var(--fold-time, 240ms) var(--spring-close),
     border-bottom-left-radius 300ms var(--ease-glide),
     border-bottom-right-radius 300ms var(--ease-glide),
     opacity 200ms ease,
@@ -276,9 +276,8 @@
   to { opacity: 1; }
 }
 
-.notch-shell.is-ghost { opacity: 0; }
-.notch-stage:hover .notch-shell.is-ghost,
-.notch-stage:focus-within .notch-shell.is-ghost { opacity: 1; }
+/* Keep the touch target, but let only the notch controller reveal its content. */
+.notch-stage .notch-shell.is-ghost { opacity: 0 !important; }
 
 /* ---- Resting face: content morphs (blur + scale) as the state changes ---- */
 
@@ -300,6 +299,40 @@
   from { opacity: 0; filter: blur(5px); transform: scale(0.94); }
   60% { filter: blur(0); }
   to { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+
+/* The face is keyed by activity. Text updates and timer ticks do not
+   replay an entrance or disturb the mouse hit area. */
+.notch-morph:is([data-activity="ribbon"],[data-activity="live"],[data-activity="guide"]) {
+  animation-name: notch-voice-in;
+  animation-duration: 300ms;
+}
+.notch-morph:is([data-activity="focus"],[data-activity="timer"]) {
+  animation-name: notch-dial-in;
+  transform-origin: 25% 50%;
+}
+.notch-morph:is([data-activity="docked"],[data-activity="burst"],[data-activity="undo"]) {
+  animation-name: notch-catch;
+}
+.notch-morph[data-activity="music"] { animation-name: notch-track-slide; }
+@keyframes notch-voice-in {
+  from { opacity: 0; transform: scaleX(.88) scaleY(.68); }
+  70% { opacity: 1; transform: scaleX(1.01) scaleY(1.03); }
+  to { transform: none; }
+}
+@keyframes notch-dial-in {
+  from { opacity: 0; transform: rotate(-3deg) translateY(-4px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes notch-catch {
+  from { opacity: 0; transform: translateY(-8px) scale(.91); }
+  56% { opacity: 1; transform: translateY(1.5px) scale(1.02,.97); }
+  to { transform: none; }
+}
+.notch-shell.is-closing .notch-face { transition-delay: 65ms; }
+.notch-shell.is-closing .notch-panel { transition: opacity 85ms ease-out, transform 140ms ease-out, visibility 0s linear 140ms; }
+.notch-panel:not(.is-shown) *, .notch-face.is-hidden *, .notch-shell.is-ghost * {
+  animation-play-state: paused !important;
 }
 
 /* ---- Open deck ---- */
@@ -332,7 +365,7 @@
   pointer-events: auto;
   transition:
     opacity 220ms ease 60ms,
-    transform 480ms var(--spring-open) 40ms,
+    transform 390ms var(--spring-open) 35ms,
     visibility 0s;
 }
 
@@ -343,14 +376,16 @@
   to { opacity: 1; transform: none; }
 }
 @keyframes notch-track-slide {
-  from { opacity: 0; transform: translateX(10px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  65% { opacity: 1; transform: translate3d(0, -.7px, 0); }
+  to { opacity: 1; transform: none; }
 }
 .notch-panel.is-shown .notch-deck > * {
-  animation: notch-tile-in 440ms var(--spring-pop) calc(80ms + var(--i, 0) * 28ms) backwards;
+  animation: notch-tile-in 290ms var(--ease-glide) calc(45ms + var(--i, 0) * 23ms) backwards;
 }
 @keyframes notch-tile-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  from { opacity: 0; transform: translateY(-7px) scale(.972); }
+  72% { opacity: 1; transform: translateY(1px) scale(1.003); }
   to { opacity: 1; transform: none; }
 }
 
@@ -867,3 +902,11 @@
   animation-play-state:paused!important;
 }
 .notch-shell button:focus-visible {outline:2px solid var(--n-accent);outline-offset:-3px}
+
+/* These must also win when both low-end and reduced motion are enabled. */
+@media (prefers-reduced-motion: reduce) {
+  .notch-stage .notch-shell, .notch-stage .notch-shell * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -11,7 +11,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import type { Pose } from './Mascot'
 import './pet.css'
 import { Trails } from './Trails'
-import {signaturePose} from '../../../shared/companionMotion'
+import { blinkHeight, dancePhase, idleGesture } from '../../../shared/companionMotion'
 import { Garment, looks, Portrait } from '../../../shared/Couture'
 import { defaultOutfit, hoodieOf, speciesOf, type HoodieColor, type PetOutfit, type PetSpecies } from '../../../shared/pets.ts'
 
@@ -59,11 +59,11 @@ const TAU = PI * 2
  */
 let liveBeat: { period: number; at: number; seen: number } | null = null
 export function setLiveBeat(bpm: number, beatAtMs: number): void {
-  liveBeat = bpm > 0 && Number.isFinite(beatAtMs) ? { period: 60_000 / bpm, at: beatAtMs, seen: Date.now() } : null
+  liveBeat = bpm >= 30 && bpm <= 300 && beatAtMs > 0 && Number.isFinite(beatAtMs) ? { period: 60_000 / bpm, at: beatAtMs, seen: Date.now() } : null
 }
 const beat = (t: number, bpm = 120) => {
   if (liveBeat && Date.now() - liveBeat.seen < 6000) return ((Date.now() - liveBeat.at) / liveBeat.period) * PI
-  return t * (bpm / 60) * TAU
+  return dancePhase(t, bpm)
 }
 const pos = (v: number) => max(0, v)
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
@@ -93,10 +93,15 @@ function frameFor(pose: Pose, t: number): Frame {
       }
     case 'dance': {
       const b = beat(t, 124)
+      const step = sin(b)
+      const bounce = abs(step)
+      const lift = 0.5 - 0.5 * cos(b / 4)
       return {
         rig: {
-          by: -abs(sin(b)) * 6, brot: sin(b / 2) * 9, hrot: -sin(b / 2) * 11, hy: abs(sin(b)) * 2,
-          al: 70 + sin(b) * 45, ar: 70 - sin(b) * 45, liftL: pos(sin(b)) * 7, liftR: pos(-sin(b)) * 7,
+          bx: -step * 4, by: -bounce * (4 + 3 * lift), sq: 0.967 + 0.054 * bounce,
+          brot: sin(b - 0.25) * 7, hrot: -sin(b - 0.62) * 9, hy: 2 * cos(2 * b - 0.5),
+          al: 43 + 43 * lift + step * 37, ar: 43 + 43 * lift - step * 37,
+          liftL: pos(step) * 9, liftR: pos(-step) * 9,
           ll: 8 + pos(sin(b)) * 10, lr: 8 + pos(-sin(b)) * 10,
         },
         expr: 'happy', mouth: 'grin', props: ['headphones', 'notes'], led: 'party',
@@ -112,7 +117,7 @@ function frameFor(pose: Pose, t: number): Frame {
     case 'air-guitar': {
       const b = beat(t, 140)
       return {
-        rig: { brot: -6 + sin(b / 2) * 4, hrot: sin(b) * 9, by: -abs(sin(b)) * 3, al: 64, ar: 36 + sin(t * 16) * 16, liftL: pos(sin(b / 2)) * 6 },
+        rig: { brot: -6 + sin(b / 2) * 4, hrot: sin(b) * 9, by: -abs(sin(b)) * 3, al: 64, ar: 36 + sin(b * 2) * 16, liftL: pos(sin(b / 2)) * 6 },
         expr: 'happy', mouth: 'o', props: ['guitar', 'headphones', 'notes'], led: 'party',
       }
     }
@@ -829,7 +834,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       if (L.pose !== poseName) { poseName = L.pose; poseStart = now }
       const t = (now - poseStart) / 1000
       const fr = frameFor(L.pose, t)
-      const target: Rig = { ...REST, ...fr.rig, ...(L.pose==='idle' && style && !L.paused && !motionOff.matches ? signaturePose(C.id,t) : {}) }
+      const target: Rig = { ...REST, ...fr.rig, ...(L.pose === 'idle' && !L.paused && !motionOff.matches ? idleGesture(C.id, t) : {}) }
       if (!fr.lookFixed) {
         if (now > gazeAt) {
           gaze = Math.random() < 0.45 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 9, y: (Math.random() - 0.5) * 4 }
@@ -838,8 +843,16 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         target.gx += gaze.x
         target.gy += gaze.y
       }
-      const a = 1 - exp(-dt * 15)
-      for (const k of KEYS) cur[k] += (target[k] - cur[k]) * a
+      // Eyes lead the head, the body follows, then the arms settle.
+      const body = 1 - exp(-dt * 16)
+      const eyes = 1 - exp(-dt * 30)
+      const arms = 1 - exp(-dt * 13)
+      const head = 1 - exp(-dt * 20)
+      for (const k of KEYS) {
+        const a = k === 'gx' || k === 'gy' ? eyes : k === 'al' || k === 'ar' ? arms
+          : k === 'hrot' || k === 'hy' ? head : body
+        cur[k] += (target[k] - cur[k]) * a
+      }
       // Snappy keys: squash and teleport scale shouldn't lag behind the beat.
       cur.sq += (target.sq - cur.sq) * 0.5
       cur.scale += (target.scale - cur.scale) * 0.5
@@ -855,7 +868,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       let blink = 1
       if (now > blinkAt) {
         const into = now - blinkAt
-        if (into < 130) blink = 0.12
+        if (into < 190) blink = blinkHeight(into)
         else blinkAt = now + 2200 + Math.random() * 3600
       }
       const blinkable = fr.expr === 'normal' || fr.expr === 'wide' || fr.expr === 'focus' || fr.expr === 'sleepy'
@@ -877,6 +890,10 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
         const end = frameFor(L.pose, 10)
         const still: Rig = { ...REST, ...end.rig }
         for (const k of KEYS) cur[k] = still[k]
+        antAngle = cur.ant
+        antVel = 0
+        prevHrot = cur.hrot
+        n.eyes.current?.setAttribute('transform', `translate(${cur.gx} ${cur.gy})`)
         apply()
         const endKey = `${end.expr}|${end.mouth}|${(end.props ?? []).join(',')}|${end.led ?? ''}`
         if (endKey !== shown) { shown = endKey; setLook({ expr: end.expr, mouth: end.mouth, props: end.props, led: end.led }) }
@@ -890,7 +907,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
     motionOff.addEventListener('change', wake)
     return () => { halt(); motionOff.removeEventListener('change', wake); document.removeEventListener('visibilitychange', wake) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paused, species, headOnly])
+  }, [paused, species, headOnly, paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? pose : null])
 
   const props = useMemo(() => new Set(look.props ?? []), [look.props])
   const has = (p: Prop) => props.has(p)
@@ -907,7 +924,7 @@ export function Bolt({ pose, size = 160, mouth = 0, tilt = 0, facing = 1, paused
       viewBox={headOnly ? (style ? '28 0 144 134' : '52 30 96 92') : '0 0 200 200'}
       role="img"
       aria-label={label}
-      className="bolt"
+      className="bolt" data-pose={pose} data-species={C.id}
       data-paused={paused || undefined}
       style={{ overflow: 'visible' }}
     >

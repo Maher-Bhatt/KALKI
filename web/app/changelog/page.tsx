@@ -7,8 +7,20 @@ import { Hero } from "../SiteUI";
 export const metadata: Metadata = pageMetadata({
   path: "/changelog",
   title: "KALKI Release Notes | Windows, macOS & Linux",
-  description: "See what’s new in KALKI 2.5.0 for Windows and download the public macOS and Linux betas. Read earlier desktop release notes.",
+  description: "See the KALKI 2.5.1 release preview and current 2.5.0 Windows release notes. Find the public macOS and Linux beta downloads and earlier desktop updates.",
 });
+
+const RELEASE_PREVIEW = {
+  version: "2.5.1",
+  date: "December 28, 2026",
+  status: "Release candidate · installers not published",
+  items: [
+    "Live Copilot better matches common voice requests, handles microphone recovery more clearly and keeps multi-step actions tied to the request that started them.",
+    "Bolt and the other companions get more expressive idle, listening and music motion. Notch open, close and activity transitions are clearer, with reduced-motion and low-end settings respected.",
+    "Study Mode keeps its offline focus queue. The music library now includes artist-published recordings with bundled source and license credits, and music search gives the words you asked for priority over broad mood matches.",
+    "Shield reports checks that actually completed. Unavailable or failed scans stay visible as failures, and saved settings are confirmed before the interface reports success.",
+  ],
+} as const;
 
 const RELEASES: { version: string; date: string; items: string[] }[] = [
   {
@@ -149,6 +161,17 @@ export default function ChangelogPage() {
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Changelog", path: "/changelog" }])} />
       <Hero eyebrow="Changelog" title="What changed in KALKI" intro="Windows is the stable release. macOS and Linux are available for beta testing." />
       <div className="dk-width changelog-list">
+        <article className="changelog-item" aria-labelledby="release-preview-heading">
+          <header>
+            <h2 id="release-preview-heading">v{RELEASE_PREVIEW.version} · Release preview</h2>
+            <span>{RELEASE_PREVIEW.date}</span>
+          </header>
+          <p className="mb-4 text-sm text-neutral-300">{RELEASE_PREVIEW.status}. The Windows download page continues to serve the published v2.5.0 installers until the 2.5.1 packages are released.</p>
+          <ul>
+            {RELEASE_PREVIEW.items.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <p className="mt-4 text-sm text-neutral-300">The release still needs signed package and clean-install/upgrade checks on Windows hardware. These preview notes describe the local candidate; they are not a claim that the release is available.</p>
+        </article>
         <article className="changelog-item">
           <header><h2>v2.5.0 · Public beta</h2><span>December 27, 2026</span></header>
           <ul>

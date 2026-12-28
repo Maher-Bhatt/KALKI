@@ -51,60 +51,69 @@ export function ProtectionPanel({
   const [quarantineMsg, setQuarantineMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const toggleShield = async (key: ShieldKey) => {
-    if (shieldBusy) return
-    const current = Boolean(avStatus?.shields?.[key])
-    const nextVal = !current
+    if (shieldBusy || sweepingShields || typeof avStatus?.shields?.[key] !== 'boolean') return
+    const nextVal = !avStatus.shields[key]
     play('tick')
     setShieldBusy(key)
     setShieldMsg(null)
-    setAvStatus((prev) => (prev ? { ...prev, shields: { ...(prev.shields ?? {}), [key]: nextVal } } : prev))
-    const r = await kalki().post<{ ok?: boolean; shields?: Partial<Record<ShieldKey, boolean>>; error?: string }>(
-      '/api/antivirus/settings',
-      { updates: { [key]: nextVal } },
-    )
-    setShieldBusy(null)
-    if (!r.ok || r.data?.ok === false) {
-      setShieldMsg({ ok: false, text: r.data?.error || `Failed updating ${key}.` })
+    try {
+      const r = await kalki().post<{ ok?: boolean; shields?: Partial<Record<ShieldKey, boolean>>; error?: string }>(
+        '/api/antivirus/settings', { updates: { [key]: nextVal } },
+      )
+      if (!r.ok || r.data?.ok !== true || r.data.shields?.[key] !== nextVal) {
+        setShieldMsg({ ok: false, text: r.data?.error || 'Shield change was not confirmed. Refresh and try again.' })
+        return
+      }
+      setAvStatus(prev => prev ? { ...prev, shields: { ...prev.shields, [key]: nextVal } } : prev)
+      const fresh = await kalki().get<AvStatus>('/api/antivirus/status')
+      if (fresh.ok && fresh.data?.shields?.[key] === nextVal) setAvStatus(fresh.data)
+      else setShieldMsg({ ok: false, text: 'Setting saved. Refresh to check the monitor status.' })
+    } catch {
+      setShieldMsg({ ok: false, text: 'Shield status could not be verified. Refresh and try again.' })
+    } finally {
+      setShieldBusy(null)
     }
-    const fresh = await kalki().get<AvStatus>('/api/antivirus/status')
-    if (fresh.ok && fresh.data) setAvStatus(fresh.data)
   }
 
   const sweepShieldsNow = async () => {
-    if (sweepingShields) return
+    if (sweepingShields || shieldBusy) return
     play('tick')
     setSweepingShields(true)
     setShieldMsg(null)
-    const r = await kalki().post<{
-      ok?: boolean
-      checked?: string[]
-      errors?: Record<string, string>
-      monitors?: AvStatus['monitors']
-      shield_events?: AvStatus['shield_events']
-      error?: string
-    }>('/api/antivirus/shields/sweep', {})
-    setSweepingShields(false)
-    if (!r.ok || r.data?.ok === false) {
-      setShieldMsg({ ok: false, text: r.data?.error || 'Could not sweep active shields.' })
-      return
+    try {
+      const r = await kalki().post<{
+        ok?: boolean
+        checked?: string[]
+        errors?: Record<string, string>
+        monitors?: AvStatus['monitors']
+        shield_events?: AvStatus['shield_events']
+        error?: string
+      }>('/api/antivirus/shields/sweep', {})
+      const result = r.data
+      if (!r.ok || result?.ok !== true || !Array.isArray(result.checked)) {
+        setShieldMsg({ ok: false, text: result?.error || 'Could not verify active shields.' })
+        return
+      }
+      const issues = Object.keys(result.errors ?? {}).length
+      const enabled = SHIELD_DEFS.filter(s => avStatus?.shields?.[s.key] === true)
+      const completed = enabled.filter(s => result.checked?.includes(s.key) && !result.errors?.[s.key])
+      const ok = completed.length > 0 && completed.length === enabled.length && !issues
+      setShieldMsg({
+        ok,
+        text: !enabled.length ? 'No shields enabled.' :
+          `Checked ${completed.length} of ${enabled.length} enabled shields. ` +
+          (ok ? 'Checks complete.' : 'Some checks were unavailable or failed. Review the monitors below.'),
+      })
+      setAvStatus(prev => prev ? {
+        ...prev,
+        ...(result.monitors ? { monitors: result.monitors } : {}),
+        ...(result.shield_events ? { shield_events: result.shield_events } : {}),
+      } : prev)
+    } catch {
+      setShieldMsg({ ok: false, text: 'Shield checks did not finish. Please retry.' })
+    } finally {
+      setSweepingShields(false)
     }
-    const checked = r.data?.checked ?? []
-    const errCount = Object.keys(r.data?.errors ?? {}).length
-    setShieldMsg({
-      ok: errCount === 0,
-      text: checked.length
-        ? `Verified ${checked.length} active shield${checked.length === 1 ? '' : 's'}${errCount ? ` (${errCount} warning)` : ' — all healthy'}.`
-        : 'No enabled shields are active to sweep.',
-    })
-    setAvStatus((prev) => (
-      prev
-        ? {
-            ...prev,
-            ...(r.data?.monitors ? { monitors: r.data.monitors } : {}),
-            ...(r.data?.shield_events ? { shield_events: r.data.shield_events } : {}),
-          }
-        : prev
-    ))
   }
 
   const updateDefinitions = async () => {
@@ -115,10 +124,10 @@ export function ProtectionPanel({
     const r = await kalki().post<{ ok?: boolean; summary?: string; error?: string; defender?: AvStatus['defender'] }>(
       '/api/antivirus/defender/update',
       {},
-    )
+    ).catch(() => null)
     setUpdatingDefs(false)
-    if (!r.ok || r.data?.ok === false) {
-      setScanResult(r.data?.error || 'Could not update Microsoft Defender signatures.')
+    if (!r?.ok || r.data?.ok !== true) {
+      setScanResult(r?.data?.error || 'Could not update Microsoft Defender signatures.')
       return
     }
     setScanResult(r.data?.summary || 'Defender threat definitions updated.')
@@ -136,10 +145,10 @@ export function ProtectionPanel({
     play('tick')
     setScanning(true)
     setScanResult(`Running ${label}…`)
-    const r = await kalki().post<{ summary?: string; error?: string; ok?: boolean }>(endpoint, {})
+    const r = await kalki().post<{ summary?: string; error?: string; ok?: boolean }>(endpoint, {}).catch(() => null)
     setScanning(false)
-    if (!r.ok || r.data?.ok === false) {
-      setScanResult(`Could not scan (${r.data?.error || 'Microsoft Defender unavailable'}).`)
+    if (!r?.ok || r.data?.ok !== true) {
+      setScanResult(`Could not scan (${r?.data?.error || 'Microsoft Defender unavailable'}).`)
       return
     }
     setScanResult(r.data?.summary || `${label} complete.`)
@@ -154,9 +163,10 @@ export function ProtectionPanel({
     play('tick')
     setFileScanning(true)
     setFileScanReport(null)
-    const r = await kalki().post<FileScanReport>('/api/antivirus/scan/file', { path })
+    const r = await kalki().post<FileScanReport>('/api/antivirus/scan/file', { path }).catch(() => null)
     setFileScanning(false)
-    setFileScanReport(r.data ?? { ok: false, error: 'File scan failed.' })
+    setFileScanReport(r?.ok && r.data?.ok === true && typeof r.data.clean === 'boolean'
+      ? r.data : { ok: false, error: r?.data?.error || 'The scan did not return a result.' })
   }
 
   const runUrlScan = async (e: FormEvent) => {
@@ -166,9 +176,10 @@ export function ProtectionPanel({
     play('tick')
     setUrlScanning(true)
     setUrlScanReport(null)
-    const r = await kalki().post<UrlScanReport>('/api/antivirus/scan/url', { url })
+    const r = await kalki().post<UrlScanReport>('/api/antivirus/scan/url', { url }).catch(() => null)
     setUrlScanning(false)
-    setUrlScanReport(r.data ?? { ok: false, error: 'URL scan failed.' })
+    setUrlScanReport(r?.ok && r.data?.ok === true && typeof r.data.clean === 'boolean'
+      ? r.data : { ok: false, error: r?.data?.error || 'The scan did not return a result.' })
   }
 
   const runClipboardScan = async (overrideText?: string) => {
@@ -177,13 +188,13 @@ export function ProtectionPanel({
     play('tick')
     setClipScanning(true)
     setClipReport(null)
-    const r = await kalki().post<{ ok?: boolean; result?: ClipboardScanReport; error?: string }>('/api/antivirus/clipboard', { text })
+    const r = await kalki().post<{ ok?: boolean; result?: ClipboardScanReport; error?: string }>('/api/antivirus/clipboard', { text }).catch(() => null)
     setClipScanning(false)
-    if (!r.ok || r.data?.ok === false) {
-      setClipReport({ error: r.data?.error || 'Clipboard inspection failed.' })
+    if (!r?.ok || r.data?.ok !== true) {
+      setClipReport({ error: r?.data?.error || 'Clipboard inspection failed.' })
       return
     }
-    setClipReport(r.data?.result ?? { clean: true })
+    setClipReport(typeof r.data.result?.clean === 'boolean' ? r.data.result : { error: 'No clipboard inspection result was returned.' })
   }
 
   const readAndScanClipboard = async () => {
@@ -191,7 +202,7 @@ export function ProtectionPanel({
       const txt = await navigator.clipboard.readText()
       setClipInput(txt)
       if (txt.trim()) await runClipboardScan(txt)
-      else setClipReport({ clean: true, findings: [], crypto_detected: {} })
+      else setClipReport({ error: 'The clipboard contains no text to inspect.' })
     } catch {
       setClipReport({ error: 'Clipboard read blocked by browser/OS permissions. Paste text manually below.' })
     }
@@ -251,10 +262,10 @@ export function ProtectionPanel({
             <span className="text-[14px] font-medium text-text">Real-Time Threat Shields</span>
           </div>
           <div className="flex items-center gap-2.5">
-            <span className="font-mono text-[11px] text-mut">{activeShieldsCount} of 4 enabled</span>
+            <span className="font-mono text-[11px] text-mut">{activeShieldsCount} of {SHIELD_DEFS.length} enabled</span>
             <button
               type="button"
-              disabled={sweepingShields || activeShieldsCount === 0}
+              disabled={sweepingShields || !!shieldBusy || activeShieldsCount === 0}
               onClick={() => void sweepShieldsNow()}
               className="kl-btn-press inline-flex items-center gap-1 rounded-full border border-line bg-overlay px-2.5 py-1 text-[11px] font-medium text-t2 hover:text-text disabled:opacity-45"
             >
@@ -267,8 +278,8 @@ export function ProtectionPanel({
           {SHIELD_DEFS.map((s) => {
             const enabled = Boolean(avStatus?.shields?.[s.key])
             const mon = avStatus?.monitors?.[s.key]
-            const running = Boolean(mon?.running)
-            const healthLabel = !enabled
+            const running = Boolean(mon?.running && mon.last_check && !mon.last_error)
+            const healthLabel = shieldBusy === s.key ? 'Saving…' : typeof avStatus?.shields?.[s.key] !== 'boolean' ? 'Unknown' : !enabled
               ? 'Off'
               : mon?.available === false
                 ? 'Unavailable'
@@ -296,7 +307,7 @@ export function ProtectionPanel({
                     role="switch"
                     aria-checked={enabled}
                     aria-label={`Toggle ${s.label}`}
-                    disabled={shieldBusy === s.key}
+                    disabled={!!shieldBusy || sweepingShields || typeof avStatus?.shields?.[s.key] !== 'boolean'}
                     onClick={() => void toggleShield(s.key)}
                     className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
                       enabled ? 'bg-fil' : 'bg-overlay'
@@ -366,7 +377,7 @@ export function ProtectionPanel({
               className={
                 avStatus?.protection_state === 'disabled'
                   ? 'text-dng'
-                  : avStatus?.protection_state === 'unavailable' || avStatus?.system_protected === false
+                  : avStatus?.system_protected !== true
                     ? 'text-warn'
                     : 'text-ok'
               }
@@ -377,7 +388,7 @@ export function ProtectionPanel({
             className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
               avStatus?.protection_state === 'disabled'
                 ? 'bg-dng/15 text-dng'
-                : avStatus?.protection_state === 'unavailable' || avStatus?.system_protected === false
+                : avStatus?.system_protected !== true
                   ? 'bg-warn/15 text-warn'
                   : 'bg-ok/15 text-ok'
             }`}
@@ -388,7 +399,7 @@ export function ProtectionPanel({
                 ? 'Protection Off'
                 : avStatus.protection_state === 'unavailable'
                   ? 'Defender Unavailable'
-                  : avStatus.system_protected === false
+                  : avStatus.system_protected !== true
                     ? 'Check Defender'
                     : 'Protected'}
           </span>
@@ -403,7 +414,7 @@ export function ProtectionPanel({
           <div className="surface-soft rounded-xl px-3 py-2.5">
             <div className="text-[10.5px] font-mono uppercase tracking-wider text-faint">Real-Time</div>
             <div className={`mt-1 text-[13px] font-semibold ${
-              avStatus?.defender?.realtime_enabled ? 'text-ok' : avStatus?.defender?.available === false ? 'text-mut' : 'text-dng'
+              avStatus?.defender?.realtime_enabled ? 'text-ok' : avStatus?.defender?.realtime_enabled === false ? 'text-dng' : 'text-mut'
             }`}>
               {avStatus?.defender?.realtime_enabled == null
                 ? 'Unknown'
@@ -621,7 +632,7 @@ export function ProtectionPanel({
                     <span className={`inline-block rounded-full px-2 py-0.5 font-mono text-[10px] uppercase ${
                       clipReport.clean ? 'bg-ok/15 text-ok' : 'bg-dng/15 text-dng'
                     }`}>
-                      {clipReport.clean ? 'Clean' : 'Threat Detected'}
+                      {clipReport.clean ? 'No flags found' : 'Review findings'}
                     </span>
                     {!!clipReport.findings?.length && (
                       <ul className="m-0 list-disc pl-4 text-dng">

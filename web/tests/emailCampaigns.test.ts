@@ -204,3 +204,24 @@ test("lapsed invitations skip active, unsubscribed, bounced and non-consenting m
     { ...ended, userId: "complaint", complained: true }];
   assert.deepEqual(filterAudienceSegment(members, "lapsed", NOW), [ended]);
 });
+
+import { readFeedback, feedbackUrl } from "../lib/feedback.ts";
+import { accountName, reportedChannel } from "../lib/desktopChannel.ts";
+
+test("only the exact hosted form is a campaign option and feedback uses bounded single answers", () => {
+  assert.ok(feedbackFormValid("lapsed_feedback", feedbackUrl, "Share"));
+  assert.ok(!feedbackFormValid("lapsed_feedback", feedbackUrl + "?email=x", "Share"));
+  const invite = "29197850-a839-445a-b6c5-b8da82022601";
+  const form = { invite, reason: "voice", note: "  Couldn’t hear me  " };
+  assert.equal(readFeedback(form)?.note, "Couldn’t hear me");
+  for (const invalid of [null, {}, { invite: "invalid" }, { reason: "constructor" }, { reason: "bad" }, { note: "x".repeat(1001) }]) {
+    assert.equal(readFeedback(invalid === null || !Object.keys(invalid).length ? invalid : { ...form, ...invalid }), null);
+  }
+});
+
+test("channels are explicit and account names ignore placeholder identities", () => {
+  for (const value of ["windows", "store", "macos", "linux"]) assert.equal(reportedChannel(value), value);
+  for (const value of ["win", null, "unknown", "Windows 10", "constructor"]) assert.equal(reportedChannel(value), "");
+  assert.equal(accountName("Unknown user", "KALKI user", "YourName", "  Maher  ", "another"), "Maher");
+  assert.equal(accountName(null, undefined), "");
+});

@@ -1,5 +1,7 @@
 # KALKI Master Roadmap & Task-by-Task Execution Plan
 
+Current local work is tracked in the [2.5.1 stability report](upgrade/2.5.1-STABILITY.md). The release milestones below are historical.
+
 **Last Updated:** 2026-12-18 (`v2.4.6` Released · `v2.5.0` Staged on `main` @ `b6c8fe3`)  
 **Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`ROADMAP.md`](ROADMAP.md) · [`CHANGES.md`](../CHANGES.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
 **Product Guardrail:** Execute cleanly in order; never add fabricated proof, hardcoded API secrets, or unverified claims; run Python, Desktop, and Web suites after edits and keep docs synchronized.

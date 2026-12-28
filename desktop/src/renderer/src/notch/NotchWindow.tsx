@@ -19,13 +19,14 @@ import { ask, startVoiceEngine } from '@/audio/voiceEngine'
 import { play, setQuietMode, setSoundsEnabled } from '@/audio/sfx'
 import { SceneArt } from '@/components/SceneBackdrop'
 import {
-  type AlertItem, type ApprovalItem, computeNotchBadge, computeRestSize, computeVoicePhaseClass,
+  type AlertItem, type ApprovalItem, computeNotchBadge, computeVoicePhaseClass,
   DEFAULT_TILES, formatSeconds, isNotchCinemaQuiet, type LyricRow, NOTCH_TILE_CATALOG, type NowPlaying,
   type TaskItem, useArtTint, useRootScene,
 } from './NotchPrimitives'
 import { NotchTilesDeck } from './NotchTilesDeck'
 import { NotchApprovalsView, NotchChatView, NotchCustomizeView, NotchGuideBanner, NotchRestFace, NotchTopToolbar } from './NotchViews'
 import {
+  computeRestSize,
   initialNotchFsmState,
   isNotchExpanded,
   nextNotchCloseDurationMs,
@@ -382,6 +383,9 @@ export function NotchWindow() {
       window.removeEventListener('kalki:shelf-drag', onShelfDrag)
       window.removeEventListener('keydown', onKeyDown)
       if (shelfTimer) clearTimeout(shelfTimer)
+      if (closeTimer.current) clearTimeout(closeTimer.current)
+      if (burstTimer.current) clearTimeout(burstTimer.current)
+      closeTimer.current = burstTimer.current = null
       acceptInitialLive = false; offLive(); offPreview(); offEvents()
     }
   }, [])
@@ -397,12 +401,12 @@ export function NotchWindow() {
 
   // Deterministic opening/closing phase completion timers.
   useEffect(() => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (fsm.phase === 'opening') {
-      const t = setTimeout(() => dispatch({ type: 'openDone' }), 260)
+      const t = setTimeout(() => dispatch({ type: 'openDone' }), reduced ? 1 : prefs?.lowEndMode ? 180 : 460)
       return () => clearTimeout(t)
     }
     if (fsm.phase === 'closing') {
-      const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       const delay = nextNotchCloseDurationMs(Boolean(reduced), Boolean(prefs?.lowEndMode))
       const t = setTimeout(() => dispatch({ type: 'closeDone' }), delay)
       return () => clearTimeout(t)
@@ -432,9 +436,13 @@ export function NotchWindow() {
         useStore.getState().setUnreadAlertsCount(alRes.data.alerts.filter((a) => !a.acknowledged).length)
       }
     }
-    void load()
-    const id = setInterval(load, open ? 2200 : 30_000)
-    return () => { stop = true; clearInterval(id) }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const poll = async () => {
+      await load().catch(() => undefined)
+      if (!stop) timer = setTimeout(poll, open ? 2200 : 30_000)
+    }
+    void poll()
+    return () => { stop = true; clearTimeout(timer) }
   }, [open, sidecar.phase, status?.pendingApprovals])
 
   const enter = () => {
@@ -443,7 +451,8 @@ export function NotchWindow() {
   }
   const leave = () => {
     dispatch({ type: 'pointerLeave' })
-    if (closeTimer.current) clearTimeout(closeTimer.current)
+    // The main process polls on every frame outside the panel. Do not postpone closing indefinitely.
+    if (closeTimer.current) return
     // Windows may report the old mouse location while a finger is using the panel.
     const delay = Math.max(CLOSE_GRACE_MS, lastTouchUntil.current - performance.now())
     closeTimer.current = setTimeout(() => {
@@ -464,7 +473,7 @@ export function NotchWindow() {
 
   const ready = sidecar.phase === 'ready' && !!status
   const docked = !!prefs?.petDocked
-  const hoverOnly = prefs?.notchMode === 'hover' && navigator.maxTouchPoints === 0
+  const hoverOnly = prefs?.notchMode === 'hover'
   const talkLabel = prefs?.talkKey ? `Hold ${prefs.talkKey.label}` : 'Click to talk'
 
   const badge = computeNotchBadge({
@@ -593,11 +602,11 @@ export function NotchWindow() {
   for (const row of lyricRows) { if (row.t <= position + 0.25) lyricLine = row.line; else break }
   const showRibbon = live || !!replyRibbon
   const hasTimer = !!status?.timers?.length
-    const liveActive = Boolean(liveCopilot?.active)
+  const liveActive = Boolean(liveCopilot?.active)
   const sceneBlocked = open || showRibbon || guide.active || liveActive || !!undoOffer || !!undoNote || !!burst
   sceneBlockedRef.current = sceneBlocked
   const sceneOn = !!scene && !sceneBlocked
-  const isHoverGhost = hoverOnly && !open && !showRibbon && !guide.active && !liveActive && !docked && !status?.focus?.active && !hasTimer && !sceneOn && !showMediaPill
+  const isHoverGhost = hoverOnly && !open
   const rest = computeRestSize({
     showRibbon, guideActive: Boolean(guide.active || liveActive), hasUndo: Boolean(undoOffer || undoNote),
     hasBurst: Boolean(burst), sceneOn, focusActive: Boolean(status?.focus?.active),
@@ -606,7 +615,11 @@ export function NotchWindow() {
   const openHeight = tab === 'chat' || tab === 'approvals' || customizing
     ? (guide.active ? 326 : 272)
     : guide.active ? Math.min(PANEL.height, deckHeight(visibleTiles, PANEL.height) + 52) : deckHeight(visibleTiles, PANEL.height)
-  const size = (open || closing) ? { width: PANEL.width, height: openHeight } : rest
+  // Keep the native window large enough for the exit animation, but start
+  // shrinking the visible surface immediately instead of clipping it at closeDone.
+  const expandedSize = { width: PANEL.width, height: openHeight }
+  const size = open || closing ? expandedSize : rest
+  const surface = open ? expandedSize : rest
 
   useEffect(() => {
     if (prefs?.notchMode === 'off') return
@@ -666,12 +679,13 @@ export function NotchWindow() {
         onPointerDownCapture={(event) => {
           if (event.pointerType !== 'mouse' && event.isPrimary) {
             lastTouchUntil.current = performance.now() + 3500
+            if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null }
             enter()
           } else if (event.pointerType === 'mouse') lastTouchUntil.current = 0
         }}
         onWheel={open ? undefined : onMusicWheel} onClick={() => { if (!open) enter() }}
         className={`notch-shell ${open ? 'is-open' : ''} ${closing ? 'is-closing' : ''} ${guide.active ? 'is-guiding' : ''} ${voicePhaseClass} ${focusPillClass} ${showMediaPill && !open && !focusActive ? 'is-music' : ''} ${isMusicPlaying && beat ? 'is-beat-synced' : ''} ${mediaSrcClass} ${docked && !open && !focusActive ? 'is-docked' : ''} ${isHoverGhost ? 'is-ghost' : ''}`}
-        style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', width: size.width, height: size.height, borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
+        style={{ ...(artTint ? { '--art': artTint } : {}), '--beat': beat ? beat.period.toFixed(3) : '0.5', '--beat-delay': beat ? `${beat.delay.toFixed(3)}s` : '0s', width: surface.width, height: surface.height, '--fold-time': nextNotchCloseDurationMs(false, !!prefs?.lowEndMode) + 'ms', borderBottomLeftRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10), borderBottomRightRadius: open ? 22 : (showMediaPill || focusActive ? 14 : 10) } as React.CSSProperties}>
         <div className="notch-clip">
           {(themeScene || wall) && (
             <div className={`notch-scene ${open ? 'is-open' : ''}`}

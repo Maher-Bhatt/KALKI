@@ -1,5 +1,7 @@
 import { getUnsubscribeSecret } from "@/lib/emailTokens";
 import "server-only";
+import { accountName } from "./desktopChannel";
+import { feedbackUrl } from "./feedback";
 import { randomUUID } from "node:crypto";
 import { clerkClient } from "@clerk/nextjs/server";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
@@ -97,6 +99,12 @@ export async function ensureCampaignsSchema(dbOverride?: NeonQueryFunction<false
         updated_at        BIGINT NOT NULL,
         PRIMARY KEY (campaign_id, user_id)
       )`;
+      await sql`ALTER TABLE kalki_email_campaign_recipients ADD COLUMN IF NOT EXISTS feedback_invite UUID`;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS kalki_feedback_invite_idx ON kalki_email_campaign_recipients(feedback_invite) WHERE feedback_invite IS NOT NULL`;
+      await sql`CREATE TABLE IF NOT EXISTS kalki_feedback (
+        invite UUID PRIMARY KEY, campaign_id TEXT NOT NULL, reason TEXT NOT NULL,
+        note TEXT NOT NULL CHECK (char_length(note) <= 1000), created_at BIGINT NOT NULL
+      )`;
       await sql`CREATE INDEX IF NOT EXISTS kalki_email_camp_rec_status_idx ON kalki_email_campaign_recipients (campaign_id, status, chunk_index)`;
     })().catch((err) => {
       ready = null;
@@ -159,14 +167,14 @@ export async function loadAudienceMembers(): Promise<AudienceMember[]> {
   const now = Date.now();
   return users.map((u) => {
     const primary = u.emailAddresses.find(e => e.id === u.primaryEmailAddressId);
-    const email = primary?.verification?.status === "verified" ? primary.emailAddress : "";
+    const email = !u.banned && !u.locked && primary?.verification?.status === "verified" ? primary.emailAddress : "";
     const billing = cleanBilling((u.privateMetadata as Record<string, unknown>)?.kalkiBilling);
     const classified = classifyAdminUserState(billing, now);
     const p = prefsByUser.get(u.id);
     return {
       userId: u.id,
       email: email.trim(),
-      firstName: u.firstName || u.username || "",
+      firstName: accountName((u.privateMetadata?.kalki as { name?: unknown } | undefined)?.name, u.firstName, u.username).split(" ")[0],
       plan: classified.plan,
       userState: classified.state,
       isFounder: founderUsers.has(u.id),
@@ -319,27 +327,28 @@ export async function createCampaignSnapshot(params: {
     const chunk = chunks[cIdx];
     const idemKey = chunkIdempotencyKey(id, cIdx);
     const rows = chunk.map(m => {
+      const invite = params.templateKey === "lapsed_feedback" && params.ctaUrl.trim() === feedbackUrl ? randomUUID() : null;
       const unsub = buildNonBillingUnsubscribeMeta({ userId: m.userId, email: m.email, scope });
       const rendered = renderCampaignMail({
         templateKey: params.templateKey,
         subjectTpl: params.subjectTpl,
         bodyTpl: params.bodyTpl,
         ctaLabel: params.ctaLabel,
-        ctaUrl: params.ctaUrl,
+        ctaUrl: invite ? feedbackUrl + "#" + invite : params.ctaUrl,
         member: m,
         footerHtml: unsub.footerHtml,
       });
-      return { user_id: m.userId, email: m.email, subject: rendered.subject,
+      return { invite, user_id: m.userId, email: m.email, subject: rendered.subject,
         html: rendered.html, plain: rendered.text, headers: JSON.stringify(unsub.headers) };
     });
     operations.push(sql`
       INSERT INTO kalki_email_campaign_recipients (
         campaign_id, user_id, email, chunk_index, idempotency_key,
-        rendered_subject, rendered_html, rendered_text, headers_json, status, updated_at
+        rendered_subject, rendered_html, rendered_text, headers_json, status, updated_at, feedback_invite
       )
-      SELECT ${id}, user_id, email, ${cIdx}, ${idemKey}, subject, html, plain, headers, 'queued', ${now}
+      SELECT ${id}, user_id, email, ${cIdx}, ${idemKey}, subject, html, plain, headers, 'queued', ${now}, invite
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-        AS r(user_id text, email text, subject text, html text, plain text, headers text)
+        AS r(user_id text, email text, subject text, html text, plain text, headers text, invite uuid)
     `);
   }
   // Never expose half a snapshot to a scheduled dispatch or a concurrent publish event.

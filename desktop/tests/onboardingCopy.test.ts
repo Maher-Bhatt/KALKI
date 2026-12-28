@@ -57,3 +57,17 @@ test('UI compilation preserves untrusted text, form values, commands and convers
   assert.ok(output.includes('on ? __kalkiText("Save") : __kalkiText("Back")'))
   assert.ok(output.includes('value="Save" onClick={() => send("Play music")}'))
 })
+
+test('every microphone setup status and recovery prompt has a translation', () => {
+  const file = new URL('../src/renderer/src/components/onboarding/OnboardingSetupSteps.tsx', import.meta.url)
+  const keys = new Set<string>()
+  uiStrings(readFileSync(file, 'utf8'), file.pathname, key => {
+    if (/microphone|test your mic|recording apps|No sound yet|Test again/i.test(key)) keys.add(key)
+  })
+  assert.ok(keys.has('Microphone access blocked') && keys.has('Test again'))
+  for (const { code } of LANGUAGES.slice(1)) {
+    const stem = code === 'hi-Latn' ? code : code.split('-')[0]
+    const pack = JSON.parse(readFileSync(new URL('../src/renderer/src/locales/' + stem + '.json', import.meta.url), 'utf8'))
+    for (const key of keys) assert.ok(pack[key]?.trim() && pack[key] !== key, code + ' missing ' + key)
+  }
+})

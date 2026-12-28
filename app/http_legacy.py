@@ -926,7 +926,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/antivirus/settings":
             import antivirus
             updates = body.get("updates", {})
-            res = antivirus.update_shield_settings(updates)
+            try:
+                res = antivirus.update_shield_settings(updates)
+            except ValueError as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            except OSError:
+                self._json({"ok": False, "error": "Could not save shield settings. Check disk space and folder access."}, 500)
+                return
             self._json({"ok": True, "shields": res})
             return
 

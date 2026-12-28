@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { accountName, reportedChannel } from "@/lib/desktopChannel";
 import { clerkClient } from "@clerk/nextjs/server";
 import { scheduleWelcome } from "@/lib/welcomeDelivery";
 import { desktopUser } from "@/lib/desktopAuth";
@@ -10,7 +12,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { upsertUserProfile } from "@/lib/userDirectory";
 
 const DIRECTORY_SYNC_TTL_MS = 15 * 60_000;
-const lastDirectorySync = new Map<string, { plan: string; at: number }>();
+const lastDirectorySync = new Map<string, { plan: string; at: number; channel: string; version: string }>();
 
 /** Who the desktop app is signed in as, and the KALKI profile saved with the account. */
 export async function GET(request: Request) {
@@ -23,7 +25,7 @@ export async function GET(request: Request) {
     const user = await client.users.getUser(userId);
     scheduleWelcome(user.id, user.createdAt);
     const email = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId)?.emailAddress ?? "";
-    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || email.split("@")[0];
+    const identity = [user.firstName, user.lastName].filter(Boolean).join(" ");
     const meta = user.privateMetadata as Record<string, unknown>;
     let billing = cleanBilling(meta?.kalkiBilling);
     if (!billing) {
@@ -37,18 +39,25 @@ export async function GET(request: Request) {
     const plan = effectivePlan(billing);
     const profile = { ...cleanProfile(meta?.kalki), plan };
     const marketplaceOwnership = extractOwnedSkusFromMeta(meta);
+    const name = accountName(profile.name, identity, user.username, email.split("@")[0]);
+    const channel = reportedChannel(request.headers.get("x-kalki-channel"));
+    const version = request.headers.get("x-kalki-version") || "";
+    if (channel && /^[0-9]+[.][0-9]+[.][0-9]+[-+.a-zA-Z0-9]{0,20}$/.test(version)) profile.appVersion = version;
     const prevSync = lastDirectorySync.get(userId);
     const now = Date.now();
-    if (!prevSync || prevSync.plan !== plan || now - prevSync.at > DIRECTORY_SYNC_TTL_MS) {
-      lastDirectorySync.set(userId, { plan, at: now });
+    if (!prevSync || prevSync.plan !== plan || prevSync.channel !== channel || prevSync.version !== profile.appVersion || now - prevSync.at > DIRECTORY_SYNC_TTL_MS) {
+      lastDirectorySync.set(userId, { plan, at: now, channel, version: profile.appVersion });
       if (lastDirectorySync.size > 5_000) lastDirectorySync.delete(lastDirectorySync.keys().next().value as string);
-      void upsertUserProfile({ userId, email, displayName: name }, profile).catch(() => undefined);
+      after(async () => {
+        try { await upsertUserProfile({ userId, email, displayName: name }, profile, channel); }
+        catch { lastDirectorySync.delete(userId); }
+      });
     }
     return Response.json(
       {
         id: user.id,
         name,
-        firstName: user.firstName ?? "",
+        firstName: accountName(profile.name, user.firstName, name).split(" ")[0],
         email,
         imageUrl: user.imageUrl,
         profile,

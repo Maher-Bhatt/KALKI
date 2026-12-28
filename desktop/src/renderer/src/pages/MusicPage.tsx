@@ -63,7 +63,7 @@ export function MusicPage() {
   useEffect(() => {
     if (!ready) return
     void loadLibrary()
-    const id = setInterval(loadLibrary, 30_000)
+    const id = setInterval(() => { if (!document.hidden) void loadLibrary() }, 30_000)
     return () => clearInterval(id)
   }, [ready, loadLibrary])
   const queueAction = async (action: 'play_liked' | 'play_recent' | 'jump' | 'remove', index = 0) => {
@@ -197,20 +197,24 @@ export function MusicPage() {
   useEffect(() => {
     if (!ready) return
     let stop = false
+    let loading = false
     const loadNow = async () => {
-      if (document.hidden) return
+      if (document.hidden || loading) return
+      loading = true
       const latest = mediaReads.begin()
       const r = await attempt(kalki().get<NowPlaying>('/api/media/now_json'))
+      loading = false
       if (!stop && latest() && r.ok && r.data) setMedia(r.data)
     }
     void loadNow()
+    document.addEventListener('visibilitychange', loadNow)
     const id = setInterval(loadNow, 3000)
     const onProgress = (e: Event) => {
       const d = (e as CustomEvent<{ cur?: number; dur?: number }>).detail
       if (d) setProgress({ cur: d.cur ?? 0, dur: d.dur ?? 0 })
     }
     window.addEventListener('kalki-music-progress', onProgress)
-    return () => { stop = true; clearInterval(id); window.removeEventListener('kalki-music-progress', onProgress) }
+    return () => { stop = true; clearInterval(id); document.removeEventListener('visibilitychange', loadNow); window.removeEventListener('kalki-music-progress', onProgress) }
   }, [ready, mediaReads])
 
   const searchSongs = async () => {

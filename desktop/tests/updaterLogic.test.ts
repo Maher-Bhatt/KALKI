@@ -39,3 +39,10 @@ test('direct Windows updates require the approved feed and a configured publishe
   assert.equal(trustedUpdateConfig({ ...feed, publisherName: ['Example publisher'] }), true)
   assert.equal(trustedUpdateConfig({ ...feed, url: '', publisherName: 'Example publisher' }), false)
 })
+
+test('beta update numbers sort numerically and build metadata never replays the release tour', () => {
+  assert.equal(compareVersions('2.5.1-beta.10', '2.5.1-beta.2'), 1)
+  assert.equal(compareVersions('2.5.1-beta.1+mac', '2.5.1-beta.1+linux'), 0)
+  assert.equal(compareVersions('2.5.1-beta', '2.5.1-beta.1'), -1)
+  assert.equal(compareVersions('2.5.1-beta.11', '2.5.1'), -1)
+})

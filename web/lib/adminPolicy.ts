@@ -9,6 +9,11 @@ export function classifyAdminUserState(billing: Billing | null, now: number): { 
   if (billing.provider === "trial") {
     return { plan, state: plan === "free" ? "lapsed" : "trial" };
   }
+  // A checkout may expire before a first paid period exists. Do not invite
+  // those accounts to explain why they stopped using a paid subscription.
+  if (plan === "free" && billing.provider === "razorpay" && billing.until <= 0) {
+    return { plan, state: "free" };
+  }
   if (plan === "free") return { plan, state: "lapsed" };
   if (billing.provider === "manual") return { plan, state: "gift" };
   return { plan, state: billing.status === "cancelled" ? "cancelling" : "paid" };

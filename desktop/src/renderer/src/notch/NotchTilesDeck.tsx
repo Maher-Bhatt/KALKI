@@ -433,8 +433,8 @@ export function NotchTilesDeck(p: NotchTilesDeckProps) {
   return (
     <div className="notch-deck scroll-quiet grid min-h-0 flex-1 grid-cols-12 gap-1.5 overflow-y-auto"
       style={{ gridAutoRows: `${deckRowHeight(deckRows.length)}px` }}>
-      {deckRows.flat().map(({ id, span }) => (
-        <div key={id} className="flex min-h-0 min-w-0 *:min-w-0 *:flex-1" style={{ gridColumn: `span ${span}` }}>{renderTile(id)}</div>
+      {deckRows.flat().map(({ id, span }, index) => (
+        <div key={id} className="flex min-h-0 min-w-0 *:min-w-0 *:flex-1" style={{ gridColumn: `span ${span}`, '--i': Math.min(index, 5) } as React.CSSProperties}>{renderTile(id)}</div>
       ))}
     </div>
   )

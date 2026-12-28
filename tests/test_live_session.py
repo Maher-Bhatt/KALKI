@@ -140,8 +140,9 @@ class TestLiveCopilotSession(unittest.TestCase):
         self.assertIn("outputAudioTranscription", audio_setup)
         self.assertEqual(
             audio_setup["realtimeInputConfig"]["automaticActivityDetection"]["silenceDurationMs"],
-            260,
+            420,
         )
+        self.assertEqual(audio_setup["realtimeInputConfig"]["automaticActivityDetection"]["prefixPaddingMs"], 200)
         self.assertIn("contextWindowCompression", audio_setup)
         self.assertEqual(audio_setup["sessionResumption"], {"handle": "h-123"})
 
@@ -212,6 +213,120 @@ class TestLiveCopilotSession(unittest.TestCase):
         for i in range(live_session.MAX_SEEN_CALL_IDS + 20):
             sess._record_call_id(f"overflow-{i}")
         self.assertLessEqual(len(sess._seen_set), live_session.MAX_SEEN_CALL_IDS)
+
+    def test_ordered_tools_use_original_request_and_cancel_pending_steps(self):
+        started, release, second, complete = [threading.Event() for _ in range(4)]
+        calls = []
+        def execute(name, args, cancel):
+            if name == "first":
+                started.set()
+                release.wait(2)
+            if name == "second":
+                second.set()
+            calls.append((name, sess._tool_context.request))
+            if name == "second":
+                complete.set()
+            return {"ok": True}
+
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True}, tool_executor=execute)
+        sess.start(connect_ws=False)
+        self.addCleanup(sess.stop)
+        self.addCleanup(release.set)
+        packet = {"toolCall": {"functionCalls": [{"id": n, "name": n} for n in ("first", "second")]}}
+        sess._turn_user_buf = "original"
+        sess.process_server_message(packet)
+        self.assertTrue(started.wait(1))
+        sess._turn_user_buf = "different"
+        self.assertFalse(second.wait(0.05))
+        release.set()
+        self.assertTrue(complete.wait(1))
+        self.assertEqual(calls, [("first", "original"), ("second", "original")])
+        sess.stop()
+        sess.start(connect_ws=False)
+        self.assertEqual(sess.state()["toolsRun"], 0)
+        self.assertFalse(sess.state().get("threadId"))
+        started.clear()
+        release.clear()
+        self.assertEqual(len(sess.process_server_message(packet)["toolCalls"]), 2)
+        self.assertTrue(started.wait(1))
+        sess.handle_barge_in()
+        self.assertFalse(sess._tool_queue)
+        release.set()
+
+    def test_reconnect_uses_resume_handle_but_limits_repeated_closures(self):
+        import asyncio
+        import json
+        import websockets
+        setups = []
+        creds = {"ok": True, "wsUrl": "wss://example.test", "token": "demo"}
+        sess = live_session.LiveCopilotSession(token_provider=lambda: creds)
+        sess.start(connect_ws=False)
+        self.addCleanup(sess.stop)
+        class Socket:
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                pass
+            async def send(self, payload):
+                setups.append(json.loads(payload)["setup"])
+            async def __aiter__(self):
+                yield json.dumps({"setupComplete": {}})
+                yield json.dumps({"sessionResumptionUpdate": {"newHandle": "retry", "resumable": True}})
+        with mock.patch.object(websockets, "connect", return_value=Socket()), \
+                mock.patch.object(asyncio, "sleep", new=mock.AsyncMock()):
+            asyncio.run(asyncio.wait_for(sess._ws_main(creds), timeout=3))
+        self.assertEqual(len(setups), 3)
+        self.assertEqual(setups[-1]["sessionResumption"]["handle"], "retry")
+        self.assertEqual(sess.state()["phase"], "error")
+
+    def test_complete_frame_preserves_request_and_streamed_reply(self):
+        seen = []
+        done = threading.Event()
+        def execute(name, args, cancel):
+            seen.append(sess._tool_context.request)
+            done.set()
+            return {"ok": True}
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True}, tool_executor=execute)
+        sess.start(connect_ws=False)
+        self.addCleanup(sess.stop)
+        with mock.patch("threads.append_exchange", return_value="demo") as save:
+            sess.process_server_message({"serverContent": {"inputTranscription": {"text": "open file"}}})
+            sess.process_server_message({"serverContent": {
+                "inputTranscription": {"text": "explorer", "finished": True},
+                "modelTurn": {"parts": [{"text": "Opening File"}, {"text": "Explorer now."}]},
+                "turnComplete": True,
+            }, "toolCall": {"functionCalls": [{"id": "a", "name": "open_app"}]}})
+            self.assertTrue(done.wait(1))
+            self.assertEqual(seen, ["open file explorer"])
+            self.assertEqual(save.call_args.args[:2], ("open file explorer", "Opening File Explorer now."))
+
+    def test_congestion_keeps_text_results_and_interrupts(self):
+        import asyncio
+        q = asyncio.Queue(maxsize=3)
+        put = live_session.LiveCopilotSession._queue_put_drop_oldest
+        text = {"realtimeInput": {"text": "hello"}}
+        result = {"toolResponse": {}}
+        for entry in (text, (1, {}), result, (2, {})):
+            put(q, entry)
+        self.assertEqual([q.get_nowait() for _ in range(3)], [text, result, (2, {})])
+        for _ in range(3):
+            put(q, {"type": "audio"})
+        put(q, {"type": "clear"})
+        self.assertEqual(q.get_nowait(), {"type": "clear"})
+        self.assertTrue(q.empty())
+
+    def test_failed_browser_open_and_music_actions_report_real_results(self):
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True})
+        sess.start(connect_ws=False)
+        self.addCleanup(sess.stop)
+        with mock.patch("webbrowser.open", return_value=False):
+            self.assertFalse(sess._open_target_direct("youtube")["ok"])
+            self.assertFalse(sess._open_target_direct("https://example.com")["ok"])
+        with mock.patch.object(sess, "_dispatch_tool_safely", return_value={"ok": True}) as dispatch:
+            for phrase, target in [("pause music", "pause"), ("agla gaana", "next"), ("पिछला गाना", "previous")]:
+                sess._turn_user_buf = phrase
+                sess._execute_single_tool("play_music", {"query": "phone"}, threading.Event())
+                dispatch.assert_called_with("system_control", {"action": "media_control", "target": target})
 
     def test_local_shortcut_intercepts_before_live_llm(self):
         sess = live_session.LiveCopilotSession(
@@ -288,6 +403,25 @@ class TestLiveCopilotSession(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertEqual(res["phase"], "error")
         self.assertIn("Pro or Ultra", res["lastError"])
+
+    def test_live_context_respects_host_and_prioritizes_personal_pins(self):
+        import semantic_memory
+        import threads
+        docs = [{"type": "pinned", "text": "Prefer short replies"}]
+        docs.extend({"type": "fact", "text": f"Example {n}"} for n in range(7))
+        docs.append({"type": "project", "text": "PRIVATE WORKSPACE"})
+        with (
+            mock.patch.object(sys, "platform", "darwin"),
+            mock.patch.object(semantic_memory.memory, "list_all", return_value=docs),
+            mock.patch.object(threads, "recent_context", return_value=[]),
+        ):
+            prompt = live_session.build_live_system_prompt()
+        self.assertIn("on macOS", prompt)
+        self.assertIn("Only act on the current request", prompt)
+        self.assertIn("Prefer short replies", prompt)
+        self.assertIn("Example 6", prompt)
+        self.assertNotIn("Example 2", prompt)
+        self.assertNotIn("PRIVATE WORKSPACE", prompt)
 
     def test_continuous_persona_prompt_and_setup_complete_and_cancellation(self):
         prompt = live_session.build_live_system_prompt()
@@ -375,6 +509,45 @@ class TestLiveCopilotSession(unittest.TestCase):
         finally:
             sess.stop()
             tool_policy.reset_live_session()
+
+    def test_explorer_launch_is_fixed_and_music_disambiguated(self):
+        import app_launcher
+        import tool_policy
+        sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True, "token": "t1"})
+        sess.start(screen=True, connect_ws=False)
+        try:
+            with tool_policy.live_tool_scope(), mock.patch("app_launcher.launch", return_value="File Explorer") as launch:
+                tool_policy.mark_live_screen_context()
+                result = sess._execute_single_tool("open_app", {"target": "the File Explorer"}, threading.Event())
+                self.assertTrue(result["ok"], result)
+                launch.assert_called_once_with("file explorer")
+                sess._turn_user_buf = "Play some music please"
+                with mock.patch.object(sess, "_dispatch_tool_safely", return_value={"ok": True}) as dispatch:
+                    sess._execute_single_tool("open_app", {"target": "Phone Link"}, threading.Event())
+                    dispatch.assert_called_once_with("play_music", {"query": "music", "app": ""})
+                    sess._turn_user_buf = "Play music on my phone"
+                    ambiguous = sess._execute_single_tool("open_app", {"target": "Phone Link"}, threading.Event())
+                    self.assertFalse(ambiguous["ok"])
+                    self.assertEqual(launch.call_count, 1)
+                    sess._turn_user_buf = "Could you please open the File Explorer?"
+                    sess._execute_single_tool("list_folder", {}, threading.Event())
+                    launch.assert_called_with("file explorer")
+                    self.assertEqual(launch.call_count, 2)
+            with mock.patch.object(app_launcher.sys, "platform", "win32"), mock.patch.dict(app_launcher.os.environ, SystemRoot="C:/Windows"), mock.patch.object(app_launcher.subprocess, "Popen") as spawn:
+                self.assertEqual(app_launcher.launch("File Explorer"), "File Explorer")
+                spawn.assert_called_once_with([app_launcher.os.path.join("C:/Windows", "explorer.exe")])
+        finally:
+            sess.stop()
+            tool_policy.reset_live_session()
+
+    def test_speech_chunks_preserve_actions_without_duplication(self):
+        merge = live_session._merge_speech
+        self.assertEqual(merge("open file", "explorer"), "open file explorer")
+        self.assertEqual(merge("play", "play music"), "play music")
+        self.assertEqual(merge("open the file", "file explorer"), "open the file explorer")
+        self.assertEqual(live_session._simple_live_intent("music chalao"), "music")
+        for text in ("do not play music", "play music on my phone", "how do I open files", "open files and delete them"):
+            self.assertEqual(live_session._simple_live_intent(text), "")
 
     def test_live_does_not_touch_other_approvals(self):
         import approvals
@@ -494,8 +667,15 @@ class TestLiveCopilotSession(unittest.TestCase):
             queue.assert_not_called()
 
     def test_live_turns_sync_to_threads_and_publish_exchange_on_complete_barge_in_and_stop(self):
+        import db
         import events
+        import tempfile
         import threads
+
+        store = tempfile.TemporaryDirectory()
+        self.addCleanup(store.cleanup)
+        self.addCleanup(db.configure, db.current_path())
+        db.open_store(store.name)
 
         sess = live_session.LiveCopilotSession(token_provider=lambda: {"ok": True, "wsUrl": "wss://example.test", "token": "t1"})
         sess.start(connect_ws=False)

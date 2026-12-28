@@ -124,6 +124,12 @@ test("admin user state classifies active free trials as 'trial' and expired tria
   assert.deepEqual(classifyAdminUserState(paidSub, now), { plan: "pro", state: "paid" });
   assert.deepEqual(classifyAdminUserState({ ...paidSub, status: "cancelled" }, now), { plan: "pro", state: "cancelling" });
   assert.deepEqual(classifyAdminUserState({ ...paidSub, provider: "manual", status: "cancelled" }, now), { plan: "pro", state: "gift" });
+  for (const status of ["pending", "cancelled", "halted"] as const) {
+    const checkout = { ...paidSub, status, until: 0, startedAt: now, cyclesPaid: 1 };
+    assert.deepEqual(classifyAdminUserState(checkout, now), { plan: "free", state: "free" });
+  }
+  assert.deepEqual(classifyAdminUserState({ ...paidSub, status: "cancelled", until: now - 1 }, now),
+    { plan: "free", state: "lapsed" });
   assert.deepEqual(classifyAdminUserState(null, now), { plan: "free", state: "free" });
 });
 

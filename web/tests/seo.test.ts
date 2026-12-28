@@ -128,7 +128,7 @@ test("multilingual landing pages declare bidirectional hreflang alternates and n
 import { productPageJsonLd, sectionAlternates } from "../lib/seo.ts";
 import { languagePath, sitePath, translatedSections } from "../lib/studioRoutes.ts";
 import { install } from "../lib/i18n/install.ts";
-import { isGuestPage } from "../lib/guestPages.ts";
+import { anonymousLanding, isGuestPage } from "../lib/guestPages.ts";
 
 test("guest loading keeps purchase, account and sign-in pages inside the authentication provider", () => {
   for (const locale of Object.keys(install) as (keyof typeof install)[]) {
@@ -190,6 +190,16 @@ test("SEO & copy guardrails: exact shipped version, no 'free forever', 50-star t
   }
 });
 
+test("2.5.1 release preview does not claim the unpublished installer is live", () => {
+  const changelog = readFileSync(webPath("app/changelog/page.tsx"), "utf8");
+  assert.match(changelog, /v\{RELEASE_PREVIEW\.version\} · Release preview/);
+  assert.match(changelog, /Release candidate · installers not published/);
+  assert.match(changelog, /published v2\.5\.0 installers/);
+  assert.match(changelog, /signed package and clean-install\/upgrade checks/);
+  assert.doesNotMatch(changelog, /KALKI-2\.5\.1-win-x64\.(?:exe|msi)/);
+  assert.equal(SITE.version, "2.5.0", "The download fallback must stay on the actual public build until release assets exist");
+});
+
 test("each localized page links to itself, the other six languages and the English fallback", () => {
   for (const suffix of ["", "/features", "/pricing", "/download", "/faq", "/marketplace"]) {
     const variants = Object.fromEntries(Object.entries(LANGUAGE_ALTERNATES).map(([lang, path]) =>
@@ -216,4 +226,26 @@ test("public language descriptions agree with setup and distinguish Hinglish", (
     ...["hi", "de", "es", "fr", "ja", "nl"].map(l => "lib/i18n/" + l + ".ts")]) {
     assert.doesNotMatch(readFileSync(webPath(file), "utf8"), /9\s*(languages|भाष|Sprachen|idiomas|langues|言語|talen)/i);
   }
+});
+
+test("emailed feedback opens without loading account controls for guests", () => {
+  assert.equal(isGuestPage("/feedback"), true);
+  assert.equal(isGuestPage("/admin/feedback"), false);
+});
+
+test("only the first public landing request can skip the account handshake", () => {
+  function visit(path: string, query = "", headers: Record<string, string> = {}, method = "GET") {
+    return anonymousLanding(method, path, new URLSearchParams(query), new Headers(headers));
+  }
+  assert.equal(visit("/"), true);
+  assert.equal(visit("/hi", "utm_source=post"), true);
+  for (const path of ["/account", "/api/desktop/me", "/admin", "/pricing", "/desktop/complete", "/fr/marketplace", "/admin/users"]) {
+    assert.equal(visit(path), false);
+  }
+  for (const query of ["__clerk_handshake=test", "__clerk_status=complete", "code=demo", "state=demo"]) {
+    assert.equal(visit("/", query), false);
+  }
+  assert.equal(visit("/", "", {cookie: "__session=demo"}), false);
+  assert.equal(visit("/", "", {authorization: "Bearer demo"}), false);
+  assert.equal(visit("/", "", {}, "POST"), false);
 });

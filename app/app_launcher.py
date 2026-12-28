@@ -145,6 +145,14 @@ def find(name: str, apps: Optional[Dict[str, Tuple[str, str]]] = None) -> Option
 
 def launch(name: str) -> Optional[str]:
     """Open the app cleanly. Returns display name, or None if not installed."""
+    # The Explorer shell may be missing from Get-StartApps on a fresh install.
+    # Never forward spoken text, paths or switches to this process.
+    if sys.platform == "win32" and name.strip().casefold() in {"file explorer", "windows explorer"}:
+        try:
+            subprocess.Popen([os.path.join(os.environ["SystemRoot"], "explorer.exe")])
+            return "File Explorer"
+        except (KeyError, OSError):
+            return None
     found = find(name)
     if found:
         display, target = found

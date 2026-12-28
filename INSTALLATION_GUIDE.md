@@ -1,6 +1,6 @@
 # KALKI — Installation & Developer Guide
 
-Official setup guide for **KALKI** (`v2.4.6` live release · `v2.5.0` release candidate on `main`), pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
+Official setup guide for **KALKI** (`v2.4.6` live release · `v2.5.1` release candidate on `main`), pairing an **Electron 45 + React 19** Windows workstation with a **local Python / FastAPI sidecar** on loopback (`127.0.0.1`).
 
 ---
 

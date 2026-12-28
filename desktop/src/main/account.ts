@@ -7,6 +7,8 @@
  * (PKCE-style), then keeps the returned desktop token encrypted with Windows (DPAPI via
  * Electron safeStorage). See web/lib/desktopAuth.ts for the other half.
  */
+import { isStoreBuild } from './updater'
+import { desktopChannel } from './desktopChannel'
 import { app, safeStorage, shell } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -214,7 +216,10 @@ async function refreshUser(): Promise<void> {
       if (stale()) return
       if (pr?.status === 200 && sent === pendingProfilePatch) pendingProfilePatch = null
     }
-    const r = await accountFetch<User>('/api/desktop/me')
+    const channel = desktopChannel(process.platform, isStoreBuild(), app.isPackaged)
+    const r = await accountFetch<User>('/api/desktop/me', {
+      headers: channel ? { 'X-Kalki-Channel': channel, 'X-Kalki-Version': app.getVersion() } : {},
+    })
     if (stale()) return
     if (r.status === 200 && r.data) {
       save({ ...stored!, user: r.data })

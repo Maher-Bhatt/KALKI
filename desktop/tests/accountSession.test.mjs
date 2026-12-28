@@ -5,6 +5,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
+import { desktopChannel } from '../src/main/desktopChannel.ts'
 import { accessWindow } from '../src/shared/accessWindow.ts'
 
 // Run the actual main-process state machine without an Electron profile or browser.
@@ -14,9 +15,10 @@ function session() {
   const requests = []
   let link
   const account = runInNewContext(source + ';({startSignIn, handleDeepLink, cancelSignIn, accountState, signOut, refreshAccount, saveProfile})', {
-    process: { env: {} }, app: { getPath: () => 'mock' }, safeStorage: { isEncryptionAvailable: () => false },
+    desktopChannel, isStoreBuild: () => false,
+    process: { env: {}, platform: 'win32' }, app: { isPackaged: true, getVersion: () => '2.5.1', getPath: () => 'mock' }, safeStorage: { isEncryptionAvailable: () => false },
     shell: { openExternal: async url => { link = new URL(url) } },
-    fetch: url => new Promise(resolve => requests.push({ url, respond: data => resolve({ status: 200, json: async () => data }) })),
+    fetch: (url, init) => new Promise(resolve => requests.push({ url, init, respond: data => resolve({ status: 200, json: async () => data }) })),
     createHash, randomBytes, join, existsSync: () => false, rmSync() {}, accessWindow,
     clearTimeout, setTimeout, URL, URLSearchParams, AbortSignal,
   })
@@ -71,4 +73,23 @@ test('late profile and billing responses from a signed-out account cannot change
   assert.equal(s.requests.length, 0)
   assert.equal(s.accountState().user.id, 'B')
   assert.equal(s.accountState().user.profile.name, undefined)
+})
+
+test('only packaged desktop releases report their channel and version on authenticated refresh', async () => {
+  for (const [platform, store, expected] of [
+    ['win32', true, 'store'], ['win32', false, 'windows'], ['linux', false, 'linux'], ['darwin', false, 'macos'],
+  ]) {
+    assert.equal(desktopChannel(platform, store, true), expected)
+    assert.equal(desktopChannel(platform, store, false), '')
+  }
+  const s = session()
+  const signIn = s.handleDeepLink(await s.begin())
+  s.requests.shift().respond(token)
+  await tick()
+  const me = s.requests.shift()
+  assert.ok(me.url.endsWith('/api/desktop/me'))
+  assert.equal(me.init.headers['X-Kalki-Channel'], 'windows')
+  assert.equal(me.init.headers['X-Kalki-Version'], '2.5.1')
+  me.respond(user)
+  await signIn
 })

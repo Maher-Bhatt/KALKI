@@ -135,6 +135,8 @@ class ProcessMonitor:
 
     def poll(self) -> None:
         result = antivirus.scan_processes()
+        if not isinstance(result, dict) or result.get("ok") is not True or not isinstance(result.get("suspicious"), list):
+            raise RuntimeError("Process check did not return a complete result.")
         current = set()
         for item in result.get("suspicious", []):
             key = (item.get("pid"), item.get("reason"))
@@ -267,6 +269,18 @@ _MONITORS = {
 _state: Dict[str, Dict[str, Any]] = {key: {"last_check": None, "last_error": None} for key in _MONITORS}
 _threads: Dict[str, threading.Thread] = {}
 _start_lock = threading.Lock()
+_poll_locks = {key: threading.Lock() for key in _MONITORS}
+
+
+def _poll_once(key: str, monitor: Any) -> None:
+    # Each watcher owns mutable snapshots. A manual sweep must never race its
+    # scheduled poll or mark a disabled watcher as freshly checked.
+    with _poll_locks[key]:
+        if not antivirus.get_shield_settings().get(key):
+            raise RuntimeError("Shield was disabled during the check.")
+        monitor.poll()
+        _state[key]["last_check"] = time.time()
+        _state[key]["last_error"] = None
 
 
 def _loop(key: str, monitor: Any, interval: float) -> None:
@@ -278,9 +292,7 @@ def _loop(key: str, monitor: Any, interval: float) -> None:
                     import comtypes
                     comtypes.CoInitialize()
                     com_ready = True
-                monitor.poll()
-                _state[key]["last_check"] = time.time()
-                _state[key]["last_error"] = None
+                _poll_once(key, monitor)
         except Exception as exc:
             _state[key]["last_error"] = str(exc)[:200]
         time.sleep(interval)
@@ -302,7 +314,10 @@ def status() -> Dict[str, Dict[str, Any]]:
     report = {}
     for key, (monitor, interval) in _MONITORS.items():
         enabled = bool(settings.get(key))
-        available = monitor.available()
+        try:
+            available = monitor.available()
+        except Exception:
+            available = False
         thread = _threads.get(key)
         report[key] = {
             "enabled": enabled,
@@ -325,11 +340,12 @@ def sweep() -> Dict[str, Any]:
         if not settings.get(key):
             skipped.append(key)
             continue
-        if not monitor.available():
-            skipped.append(key)
-            continue
         com_initialized = False
         try:
+            if not monitor.available():
+                skipped.append(key)
+                errors[key] = "Enabled but unavailable on this device."
+                continue
             if key == "phishing_shield" and os.name == "nt":
                 try:
                     import comtypes
@@ -337,9 +353,7 @@ def sweep() -> Dict[str, Any]:
                     com_initialized = True
                 except Exception:
                     pass
-            monitor.poll()
-            _state[key]["last_check"] = time.time()
-            _state[key]["last_error"] = None
+            _poll_once(key, monitor)
             checked.append(key)
         except Exception as exc:
             msg = str(exc)[:200]

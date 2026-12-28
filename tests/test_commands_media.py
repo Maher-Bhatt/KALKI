@@ -137,3 +137,46 @@ class Routing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlaybackReliabilityTests(unittest.TestCase):
+    def test_invalid_commands_do_not_change_volume_or_toggle_music(self):
+        import tool_dispatch
+        with mock.patch("server.set_volume") as volume, mock.patch("server.set_brightness") as brightness, \
+                mock.patch("tool_dispatch.ctypes") as keys:
+            for action, target in (("media_control", "phone"), ("volume_set", "-2"),
+                                   ("brightness_set", "20 to 75"), ("volume_set", ""), ("brightness_set", "105%")):
+                text = tool_dispatch._run_tool_call("system_control", {"action": action, "target": target})
+                self.assertTrue(tool_dispatch.tool_result_failed(text), text)
+            keys.windll.user32.keybd_event.assert_not_called()
+            volume.assert_not_called()
+            brightness.assert_not_called()
+
+    def test_pause_does_not_resume_or_double_toggle(self):
+        import tool_dispatch
+        session = mock.Mock()
+        session.get_playback_info.return_value.playback_status = 5
+        session.try_pause_async = mock.AsyncMock(return_value=False)
+        with mock.patch.object(media_mod, "_winrt_available", True), \
+                mock.patch.object(media_mod, "_get_manager", new=mock.AsyncMock(return_value=True)), \
+                mock.patch.object(media_mod, "_select_best_session", return_value=session), \
+                mock.patch.object(media_mod, "_press_key") as key:
+            self.assertEqual(media_mod.pause(), "Paused.")
+            session.try_pause_async.assert_not_called()
+            session.get_playback_info.return_value.playback_status = 4
+            text = tool_dispatch._run_tool_call("system_control", {"action": "media_control", "target": "pause"})
+            self.assertTrue(tool_dispatch.tool_result_failed(text), text)
+            session.try_pause_async.assert_awaited_once()
+            key.assert_not_called()
+
+    def test_artwork_memory_bound_and_retry_after_offline(self):
+        with mock.patch.object(media_mod, "_art_cache", {}), mock.patch.object(media_mod, "_ART_CACHE_LIMIT", 2), \
+                mock.patch.object(media_mod.urllib.request, "urlopen", side_effect=OSError("offline")) as fetch, \
+                mock.patch.object(media_mod.time, "monotonic", return_value=10) as clock:
+            for title in ("one", "two", "three", "three"):
+                media_mod._fetch_online_artwork(title)
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(len(media_mod._art_cache), 2)
+            clock.return_value = 75
+            media_mod._fetch_online_artwork("three")
+            self.assertEqual(fetch.call_count, 4)

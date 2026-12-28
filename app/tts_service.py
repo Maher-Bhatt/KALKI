@@ -113,7 +113,7 @@ def _cache_tts_put(cache_key, audio: bytes, mime: str, provider: str = "edge") -
         cache = _tts_cache()
         cache[cache_key] = (audio, mime, provider)
         cache.move_to_end(cache_key)
-        while len(cache) > 64:
+        while len(cache) > 64 or sum(len(item[0]) for item in cache.values()) > 12 * 1024 * 1024:
             cache.popitem(last=False)
 
 
@@ -1029,7 +1029,7 @@ def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str
 
     voice = _srv("_select_speech_voice", _select_speech_voice)(clean_text, _srv("_resolve_tts_voice", _resolve_tts_voice)())
     rate, pitch, volume = analyze_speech_emotion(clean_text)
-    cache_key = (provider, voice, rate, pitch, volume, clean_text) if len(clean_text) <= 160 else None
+    cache_key = (provider, voice, language, persona.current(cfg), rate, pitch, volume, clean_text) if len(clean_text) <= 160 else None
     if cache_key is not None:
         with _TTS_BYTES_LOCK:
             hit = _tts_cache().get(cache_key)
@@ -1072,7 +1072,7 @@ def _build_tts_bytes(text: str, *, local_only: bool = False) -> tuple[bytes, str
         except Exception as e_edge:
             log(f"[tts] Edge Neural failed ({voice}), trying fallback: {e_edge}")
 
-    if _srv("_groq_tts_available", _groq_tts_available)() and _text_script_tag(clean_text) == "latin":
+    if language.split("-", 1)[0].lower() == "en" and _srv("_groq_tts_available", _groq_tts_available)() and _text_script_tag(clean_text) == "latin":
         try:
             audio = _srv("_build_groq_tts_bytes", _build_groq_tts_bytes)(clean_text)
             _cache_tts_put(cache_key, audio, "audio/wav", "groq")

@@ -1,5 +1,7 @@
 import { Suspense } from "react";
-import { loadAdminMetrics } from "@/lib/adminMetrics";
+import { accountName } from "@/lib/desktopChannel";
+import { adminDesktopReports } from "@/lib/userDirectory";
+import { loadUserMetrics } from "@/lib/adminMetrics";
 import { AdminGate } from "../AdminGate";
 import { UsersTable, type UserRow } from "./UsersTable";
 import { BarChart } from "../BarChart";
@@ -10,12 +12,16 @@ export default function AdminUsersPage() {
     <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-white/[0.03]" />}>
       <AdminGate>
         {async () => {
-          const m = await loadAdminMetrics();
+          const m = await loadUserMetrics();
           if (!m.available.users) return <p role="status">The users report is unavailable. Try again later.</p>;
+          const reports = await adminDesktopReports(m.users.map(u => u.id)).catch(() => null);
           const rows: UserRow[] = m.users.map((u) => ({
             id: u.id,
             email: u.email,
-            name: u.name,
+            name: accountName(reports?.get(u.id)?.preferred, u.name, reports?.get(u.id)?.display, u.email.split("@")[0]),
+            channel: reports?.get(u.id)?.channel ?? "unreported",
+            version: reports?.get(u.id)?.version ?? "",
+            seen: reports?.get(u.id)?.seen ?? null,
             plan: u.plan,
             state: u.state,
             period: u.billing?.period ?? null,
@@ -40,7 +46,8 @@ export default function AdminUsersPage() {
                 ]} />
                 {m.available.activity && <RankBars title="Accounts by cloud messages, last 30 days" items={m.activityBuckets} />}
               </section>
-              <UsersTable rows={rows} />
+              {!reports && <p role="alert">Desktop reports are unavailable. Account and plan filters still work.</p>}
+              <UsersTable rows={rows} reportsAvailable={reports !== null} />
             </div>
           );
         }}

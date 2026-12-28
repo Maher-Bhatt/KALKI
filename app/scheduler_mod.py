@@ -417,12 +417,13 @@ def poll_app_open_triggers(
     *,
     now_ts: Optional[float] = None,
     seed_only: bool = False,
+    schedules: Optional[List[Dict[str, Any]]] = None,
 ) -> List[str]:
     """Fire `app_open` triggers strictly on absent->present transitions with cooldown."""
     now = float(now_ts if now_ts is not None else time.time())
     norm_names = {os.path.basename(n).strip().lower() for n in active_proc_names if n}
     fired: List[str] = []
-    for sch in list_schedules():
+    for sch in list_schedules() if schedules is None else schedules:
         if not sch["enabled"] or sch["triggerType"] != "app_open":
             continue
         sid = sch["id"]
@@ -454,11 +455,12 @@ def poll_app_open_triggers(
     return fired
 
 
-def poll_schedule_triggers(now_dt: Optional[datetime], run_fn: Callable[[str, str], Any]) -> List[str]:
+def poll_schedule_triggers(now_dt: Optional[datetime], run_fn: Callable[[str, str], Any], *,
+                           schedules: Optional[List[Dict[str, Any]]] = None) -> List[str]:
     """Check time-based `schedule` triggers and claim matching occurrences atomically."""
     dt = now_dt or datetime.now()
     fired: List[str] = []
-    for sch in list_schedules():
+    for sch in list_schedules() if schedules is None else schedules:
         if not sch["enabled"] or sch["triggerType"] != "schedule":
             continue
         if not _matches_schedule_now(sch["scheduleSpec"], dt, sch.get("lastRunAt"), sch.get("lastRunKey", "")):
@@ -499,11 +501,17 @@ def start_scheduler_loop(run_fn: Callable[[str, str], Any]) -> None:
         while True:
             try:
                 now_dt = datetime.now()
-                poll_schedule_triggers(now_dt, run_fn)
-                procs = _active_proc_set()
-                if procs:
-                    poll_app_open_triggers(procs, run_fn, now_ts=now_dt.timestamp(), seed_only=not seeded)
-                    seeded = True
+                schedules = list_schedules(raise_on_error=True)
+                poll_schedule_triggers(now_dt, run_fn, schedules=schedules)
+                if any(s["enabled"] and s["triggerType"] == "app_open" for s in schedules):
+                    procs = _active_proc_set()
+                    if procs:
+                        poll_app_open_triggers(procs, run_fn, now_ts=now_dt.timestamp(),
+                                               seed_only=not seeded, schedules=schedules)
+                        seeded = True
+                else:
+                    seeded = False
+                    _app_open_seen.clear()
             except Exception as exc:
                 _log.error("scheduler poll tick error: %s", exc)
             time.sleep(20)

@@ -16,7 +16,9 @@ export function OnboardingSetupSteps(p: {
   welcomeBack: boolean
   setWelcomeBack: (v: boolean) => void
   micLevel: number
-  micReady: 'idle' | 'ok' | 'denied' | 'missing'
+  micReady: 'idle' | 'ok' | 'denied' | 'missing' | 'busy' | 'quiet'
+  inputs: MediaDeviceInfo[]
+  retryMic: () => void
   prefs: Prefs
   talkKey: TalkKey | null
   copilotKey: TalkKey | null
@@ -33,7 +35,7 @@ export function OnboardingSetupSteps(p: {
 }) {
   const {
     stage, setStage, copy, persona, choosePersona, welcomeBack, setWelcomeBack,
-    micLevel, micReady, prefs, talkKey, copilotKey, capturing, capturingCopilot, captureTalkKey, captureCopilotKey, error,
+    micLevel, micReady, inputs, retryMic, prefs, talkKey, copilotKey, capturing, capturingCopilot, captureTalkKey, captureCopilotKey, error,
     setNotchMode, notchFeature, setNotchFeature, voice, finish,
   } = p
 
@@ -147,14 +149,29 @@ export function OnboardingSetupSteps(p: {
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-fil/12 px-3 py-1 text-[12px] font-medium text-fil">
                         <Mic size={13} /> Microphone on. I can hear you.
                       </span>
-                    ) : micReady === 'denied' || micReady === 'missing' ? (
+                    ) : micReady !== 'idle' ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-dng/15 px-3 py-1 text-[12px] text-dng">
-                        <MicOff size={13} /> {micReady === 'missing' ? 'No microphone detected' : 'Mic access blocked in Windows'}
+                        <MicOff size={13} /> {micReady === 'missing' ? 'No microphone detected' : micReady === 'busy' ? 'Microphone unavailable' : micReady === 'quiet' ? 'No sound yet' : 'Microphone access blocked'}
                       </span>
                     ) : (
-                      <span className="text-[12px] text-mut">Checking microphone…</span>
+                      <span className="text-[12px] text-mut">Say a few words to test your mic…</span>
                     )}
                   </div>
+                  {inputs.length > 0 && <select aria-label="Microphone input" className="mt-2 w-full rounded-lg bg-black/25 p-2 text-xs text-text"
+                    value={inputs.some(d => d.deviceId === prefs.inputDeviceId) ? prefs.inputDeviceId : ''}
+                    onChange={e => void kalki().prefs.set({ inputDeviceId: e.target.value })}>
+                    <option value="">System default microphone</option>
+                    {inputs.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || 'Microphone ' + (i + 1)}</option>)}
+                  </select>}
+                  {micReady !== 'ok' && micReady !== 'idle' && <div role="status" className="mt-2 text-xs text-text">
+                    <p>{micReady === 'denied' ? (kalki().platform === 'win32'
+                      ? 'Enable Microphone access, Let apps access your microphone and Let desktop apps access your microphone. Return here to retest.'
+                      : 'Allow KALKI to use the microphone in system privacy settings, then return here.')
+                      : micReady === 'busy' ? 'Close other recording apps and retry.' : 'Connect or unmute a microphone, then speak into it.'}</p>
+                    {(kalki().platform === 'win32' || (kalki().platform === 'darwin' && micReady === 'denied')) &&
+                      <button type="button" className="mr-4 py-2 underline" onClick={() => void kalki().openWindowsSettings?.(micReady === 'denied' ? 'privacy-microphone' : 'sound')}>Open microphone settings</button>}
+                    <button type="button" className="py-2 underline" onClick={retryMic}>Test again</button>
+                  </div>}
                 </div>
 
                 <div className="surface-soft flex items-center justify-between rounded-2xl px-5 py-4">

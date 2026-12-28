@@ -1,3 +1,4 @@
+import { micError, openMicStream } from './microphone'
 /**
  * Opt-in Live Copilot audio & screen streamer for Gemini Live.
  *
@@ -49,6 +50,7 @@ export function isLiveAudioRunning(): boolean {
 }
 
 function applyOutputPrefs(p?: Partial<Prefs> | null): void {
+  const previousOutput = currentOutputId
   if (p) {
     if (typeof p.speechMuted === 'boolean') currentMuted = p.speechMuted
     if (typeof p.speechVolume === 'number' && Number.isFinite(p.speechVolume)) {
@@ -65,7 +67,7 @@ function applyOutputPrefs(p?: Partial<Prefs> | null): void {
       outGain.gain.value = targetGain
     }
   }
-  if (outCtx && typeof outCtx.setSinkId === 'function' && currentOutputId) {
+  if (outCtx && typeof outCtx.setSinkId === 'function' && currentOutputId !== previousOutput) {
     void outCtx.setSinkId(currentOutputId).catch(() => undefined)
   }
 }
@@ -145,7 +147,7 @@ function enqueuePcm24k(b64: string): void {
       }
     }
     if (outCtx.state === 'suspended') {
-      void outCtx.resume()
+      void outCtx.resume().catch(() => undefined)
     }
     const floats = base64ToPcm16Floats(b64)
     if (!floats.length) return
@@ -221,7 +223,16 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
   }
   if (!running || session !== sessionGeneration) return
   if (typeof k.prefs?.onChange === 'function') {
-    unsubPrefs = k.prefs.onChange((p) => applyOutputPrefs(p))
+    unsubPrefs = k.prefs.onChange((p) => {
+      if (!running || session !== sessionGeneration) return
+      const previousInput = currentInputId
+      applyOutputPrefs(p)
+      if (micRequested && previousInput !== currentInputId) {
+        const screen = sharing
+        stopLiveAudioAndScreen()
+        void startLiveAudioAndScreen({ mic: true, screen })
+      }
+    })
   }
   unsubAudio = k.live?.onAudio((ev) => {
     if (ev?.data) enqueuePcm24k(ev.data)
@@ -233,24 +244,7 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
   if (opts.mic) {
     try {
       void k.voice?.stop?.().catch(() => undefined)
-      const baseConstraints: MediaTrackConstraints = {
-        channelCount: 1,
-        sampleRate: IN_TARGET_RATE,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      }
-      let stream: MediaStream
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: currentInputId ? { ...baseConstraints, deviceId: { exact: currentInputId } } : baseConstraints,
-        })
-      } catch (err) {
-        if (!running || session !== sessionGeneration) return
-        const name = err instanceof DOMException ? err.name : ''
-        if (name === 'NotAllowedError' || name === 'SecurityError' || !currentInputId) throw err
-        stream = await navigator.mediaDevices.getUserMedia({ audio: baseConstraints })
-      }
+      const stream = await openMicStream(currentInputId, IN_TARGET_RATE, () => running && session === sessionGeneration)
       if (!running || session !== sessionGeneration) {
         stream.getTracks().forEach((track) => track.stop())
         return
@@ -266,7 +260,7 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
       }
       inCtx = new AudioContext()
       if (inCtx.state === 'suspended') {
-        await inCtx.resume().catch(() => undefined)
+        await inCtx.resume()
       }
       if (!running || session !== sessionGeneration) return
       inSource = inCtx.createMediaStreamSource(micStream)
@@ -306,11 +300,11 @@ export async function startLiveAudioAndScreen(opts: { mic: boolean; screen: bool
         inProc.connect(inZero)
       }
       inZero.connect(inCtx.destination)
-    } catch {
+    } catch (error) {
       if (session === sessionGeneration) {
         stopLiveAudioAndScreen()
         void k.live?.stop()
-        if (typeof window !== 'undefined') window.dispatchEvent(new Event('kalki-live-mic-error'))
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('kalki-live-mic-error', { detail: micError(error) }))
       }
     }
   }

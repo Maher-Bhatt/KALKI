@@ -116,6 +116,14 @@ class DefenderStatus(unittest.TestCase):
         self.assertEqual(s["quick_scan_age_days"], 2)
         self.assertTrue(s["last_quick_scan"].startswith("2026-"))
 
+    def test_partial_or_malformed_status_is_never_a_clean_scan(self):
+        self.assertFalse(self.status([])["available"])
+        for value in (None, "False", "true", 1):
+            report = self.status({"AntivirusEnabled": True, "RealTimeProtectionEnabled": value})
+            self.assertIsNone(report["realtime_enabled"])
+            with mock.patch.object(antivirus, "get_windows_defender_status", return_value=report):
+                self.assertEqual(antivirus.get_antivirus_status()["protection_state"], "unavailable")
+
     def test_not_running_says_why(self):
         s = self.status(None, code=1)
         self.assertFalse(s["available"])
@@ -167,3 +175,38 @@ class LiveDefender(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShieldReliability(unittest.TestCase):
+    def test_settings_reject_bad_values_and_report_failed_writes(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(antivirus, "_get_data_dir", return_value=folder):
+            for updates in ({"process_monitor": "false"}, {"unknown": True}, [], {}):
+                with self.assertRaises(ValueError):
+                    antivirus.update_shield_settings(updates)
+            original = antivirus.update_shield_settings({"process_monitor": False})
+            with mock.patch.object(antivirus.safe_json, "write_json", side_effect=OSError("full")), \
+                    mock.patch.object(antivirus.oversight, "record_alert"):
+                with self.assertRaises(OSError):
+                    antivirus.update_shield_settings({"process_monitor": True})
+            self.assertEqual(antivirus.get_shield_settings(), original)
+
+    def test_process_monitor_rejects_incomplete_results(self):
+        import shield_monitors
+        monitor = shield_monitors.ProcessMonitor()
+        for response in (None, {}, {"ok": True}, {"ok": False, "suspicious": []}):
+            with mock.patch.object(antivirus, "scan_processes", return_value=response), self.assertRaises(RuntimeError):
+                monitor.poll()
+
+    def test_unavailable_and_failed_shields_not_counted_as_checked(self):
+        import shield_monitors as monitors
+        names = ["process_monitor", "download_watcher", "clipboard_guard"]
+        broken, unavailable, active = [mock.Mock() for _ in names]
+        broken.poll.side_effect = RuntimeError("test failure")
+        unavailable.available.return_value = False
+        with mock.patch.dict(monitors._MONITORS, dict(zip(names, [(broken, 1), (unavailable, 1), (active, 1)])), clear=True), \
+                mock.patch.object(monitors, "_state", {k: {"last_check": None, "last_error": None} for k in names}), \
+                mock.patch.object(antivirus, "get_shield_settings", return_value=dict.fromkeys(names, True)):
+            result = monitors.sweep()
+        self.assertEqual(result["checked"], ["clipboard_guard"])
+        self.assertEqual(set(result["errors"]), set(names[:2]))
+        unavailable.poll.assert_not_called()

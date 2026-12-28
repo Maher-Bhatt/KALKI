@@ -1,4 +1,5 @@
 import "server-only";
+import { reportedChannel, type DesktopChannel } from "./desktopChannel";
 import { requireNeonDb } from "@/lib/db";
 import type { DesktopProfile } from "./profile";
 
@@ -54,6 +55,9 @@ export function ensureUserDirectorySchema(): Promise<void> {
       created_at     BIGINT  NOT NULL,
       updated_at     BIGINT  NOT NULL
     )`;
+    await sql`ALTER TABLE kalki_user_profiles
+      ADD COLUMN IF NOT EXISTS desktop_channel TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS desktop_seen_at BIGINT`;
     await sql`CREATE INDEX IF NOT EXISTS kalki_user_profiles_updated_idx ON kalki_user_profiles (updated_at DESC)`;
   })().catch((err) => {
     ready = null;
@@ -65,6 +69,7 @@ export function ensureUserDirectorySchema(): Promise<void> {
 export async function upsertUserProfile(
   user: { userId: string; email: string; displayName: string },
   profile: DesktopProfile,
+  channel = "",
 ): Promise<void> {
   if (!process.env.DATABASE_URL) return;
   await ensureUserDirectorySchema();
@@ -74,16 +79,18 @@ export async function upsertUserProfile(
     INSERT INTO kalki_user_profiles (
       user_id, email, display_name, preferred_name, language, found_via, work_mode,
       persona, humor, reply_length, tts_voice, plan, onboarded, app_version, os_info,
-      created_at, updated_at
+      created_at, updated_at, desktop_channel, desktop_seen_at
     ) VALUES (
       ${user.userId}, ${user.email}, ${user.displayName}, ${profile.name},
       ${profile.language || "en-IN"}, ${profile.foundVia || ""}, ${profile.workMode || ""},
       ${profile.persona || ""}, ${profile.humor ?? 1}, ${profile.replyLength || "normal"},
       ${profile.ttsVoice || "en-US-AndrewNeural"}, ${profile.plan || "free"},
       ${Boolean(profile.onboarded)}, ${profile.appVersion || ""}, ${profile.osInfo || ""},
-      ${now}, ${now}
+      ${now}, ${now}, ${reportedChannel(channel)}, ${reportedChannel(channel) ? now : null}
     )
     ON CONFLICT (user_id) DO UPDATE SET
+      desktop_channel = COALESCE(NULLIF(EXCLUDED.desktop_channel, ''), kalki_user_profiles.desktop_channel),
+      desktop_seen_at = COALESCE(EXCLUDED.desktop_seen_at, kalki_user_profiles.desktop_seen_at),
       email          = COALESCE(NULLIF(${user.email}, ''), kalki_user_profiles.email),
       display_name   = COALESCE(NULLIF(${user.displayName}, ''), kalki_user_profiles.display_name),
       preferred_name = COALESCE(NULLIF(${profile.name}, ''), kalki_user_profiles.preferred_name),
@@ -132,5 +139,17 @@ export async function listUserProfilesForAdmin(limit = 200): Promise<UserDirecto
     osInfo: String(r.os_info ?? ""),
     createdAt: Number(r.created_at ?? 0),
     updatedAt: Number(r.updated_at ?? 0),
+  }));
+}
+
+export async function adminDesktopReports(ids: string[]) {
+  await ensureUserDirectorySchema();
+  const sql = db();
+  const rows = await sql`SELECT user_id, preferred_name, display_name, desktop_channel, desktop_seen_at, app_version, os_info
+    FROM kalki_user_profiles WHERE user_id = ANY(${ids}::text[])`;
+  return new Map(rows.map(r => {
+    const channel: DesktopChannel = reportedChannel(r.desktop_channel) || (r.os_info || r.app_version ? "legacy" : "unreported");
+    return [String(r.user_id), { preferred: r.preferred_name, display: r.display_name, channel,
+      seen: Number(r.desktop_seen_at) || null, version: String(r.app_version || "") }] as const;
   }));
 }

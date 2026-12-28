@@ -307,10 +307,13 @@ export function registerIpc(ctx: MainIpcContext): void {
     return true
   })
   const WINDOWS_SETTINGS = new Set(['bluetooth', 'display', 'sound', 'privacy-microphone', 'network-status'])
-  ipcMain.handle('kalki:openWindowsSettings', (_e, page: unknown) => {
+  ipcMain.handle('kalki:openWindowsSettings', async (_e, page: unknown) => {
     if (typeof page !== 'string' || !WINDOWS_SETTINGS.has(page)) return false
-    void shell.openExternal(`ms-settings:${page}`)
-    return true
+    if (process.platform === 'darwin' && page === 'privacy-microphone') {
+      return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone').then(() => true, () => false)
+    }
+    if (process.platform !== 'win32') return false
+    return shell.openExternal('ms-settings:' + page).then(() => true, () => false)
   })
   ipcMain.handle('kalki:showMain', (_e, route: unknown) => {
     showMain(typeof route === 'string' && /^[a-z-]{0,32}$/.test(route) ? route : undefined)

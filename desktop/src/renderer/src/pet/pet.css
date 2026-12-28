@@ -293,3 +293,11 @@
 .pet-tail { animation: pet-wag 1.8s ease-in-out infinite alternate; transform-box: view-box; }
 .pet-tail-fast { animation-duration: .45s; }
 @keyframes pet-wag { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+
+/* Coordinate secondary motion with the same pose used by the joint rig. */
+.bolt[data-species="dog"] .pet-tail { animation-duration: .55s; }
+.bolt[data-species="cat"] .pet-tail { animation-duration: 2.3s; }
+.bolt[data-pose="listen"] .pet-tail { animation-duration: 1.1s; }
+.bolt[data-pose="sleep"] .pet-tail { animation-duration: 5.8s; }
+.bolt[data-pose="dance"] .pet-tail { animation-duration: .48s; }
+.bolt[data-paused="true"] * { animation-play-state: paused !important; }
