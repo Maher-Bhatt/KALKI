@@ -14,7 +14,38 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
   const [capturing, setCapturing] = useState(false)
   const [keyError, setKeyError] = useState('')
   const [question, setQuestion] = useState('')
-  const ready = useStore((state) => state.sidecar.phase === 'ready')
+  const [savingConsent, setSavingConsent] = useState(false)
+  const [consentError, setConsentError] = useState('')
+  const [restarting, setRestarting] = useState(false)
+  const [restartError, setRestartError] = useState(false)
+  const phase = useStore((state) => state.sidecar.phase)
+  const ready = phase === 'ready'
+
+  async function shareCounts(enabled: boolean) {
+    setSavingConsent(true)
+    setConsentError('')
+    try {
+      const saved = await kalki().prefs.set({ usageTelemetry: enabled })
+      if (saved.usageTelemetry !== enabled) setConsentError('Could not change sharing. Try again in Privacy settings.')
+    } catch {
+      setConsentError('Could not change sharing. Try again in Privacy settings.')
+    } finally {
+      setSavingConsent(false)
+    }
+  }
+
+  async function restartEngine() {
+    setRestarting(true)
+    setRestartError(false)
+    try {
+      const result = await kalki().sidecarRestart?.()
+      setRestartError(!result || result.phase === 'failed' || result.phase === 'stopped')
+    } catch {
+      setRestartError(true)
+    } finally {
+      setRestarting(false)
+    }
+  }
 
   useEffect(() => {
     if (step === 'command') return kalki().voice.onState(setVoice)
@@ -37,6 +68,7 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
   function finish(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault()
     const text = event ? question.trim() : ''
+    if (event && (!ready || !text)) return
     kalki().pet.onboarded()
     // The regular chat IPC handles signed-out local turns and resumes a cloud turn after sign-in.
     if (text) void useStore.getState().send(text)
@@ -58,15 +90,36 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
                 : prefs.talkKey ? `Hold ${prefs.talkKey.label} while you speak. Release it when you’re done.`
                   : 'Choose a keyboard key or a side mouse button to hold while you speak.'}
             </p>
+            <label className="mt-5 flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-1" checked={prefs.usageTelemetry === true}
+                disabled={savingConsent || capturing} aria-describedby="setup-counts"
+                onChange={(event) => void shareCounts(event.target.checked)} />
+              Share anonymous usage counts (optional)
+            </label>
+            <p id="setup-counts" className="mt-1 pl-6 text-xs leading-relaxed text-mut">
+              Send setup, activity, command outcome and crash counts. These reports exclude text, audio and file paths.
+              Change this anytime in Privacy settings.
+            </p>
+            {consentError && <p className="mt-2 text-sm text-dng" role="alert">{consentError}</p>}
             {keyError && <p className="mt-3 text-sm text-dng" role="alert">{keyError}</p>}
             <div className="mt-6 flex flex-wrap items-center gap-4">
-              <button className={buttonClass} type="button" disabled={capturing} onClick={() => setStep('command')}>Continue</button>
-              {prefs.hotkeyAvailable !== false && <button className={linkClass} type="button" disabled={capturing} onClick={() => void capture()}>
+              <button className={buttonClass} type="button" disabled={capturing || savingConsent} onClick={() => setStep('command')}>Continue</button>
+              {prefs.hotkeyAvailable !== false && <button className={linkClass} type="button" disabled={capturing || savingConsent} onClick={() => void capture()}>
                 {capturing ? 'Press a key or side mouse button…' : 'Capture talk key'}
               </button>}
-              <button className={linkClass} type="button" disabled={capturing} onClick={openFullSetup}>Full setup</button>
+              <button className={linkClass} type="button" disabled={capturing || savingConsent} onClick={openFullSetup}>Full setup</button>
             </div>
           </>}
+          {step !== 'key' && !ready && (
+            <div className="mb-4 text-sm text-mut" role="status">
+              {restarting || phase === 'starting' ? 'Starting the local engine…' : <>
+                <p>{restartError ? 'The local engine still could not start.' : 'The local engine is unavailable.'} You can skip this step.</p>
+                {kalki().sidecarRestart && <button className={linkClass} type="button" onClick={() => void restartEngine()}>
+                  Retry local engine
+                </button>}
+              </>}
+            </div>
+          )}
           {step === 'command' && <>
             <h1 className="text-2xl font-semibold">Say “volume thirty”</h1>
             <p className="mt-2 text-sm text-mut">

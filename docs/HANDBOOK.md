@@ -159,6 +159,9 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **28 December, P2-02 and P2-03.** Quick setup offers optional anonymous usage counts before the first command. New profiles default to off. A failed preference write shows an error. The voice and question steps show engine startup status and offer a retry after failure. A pending question stays in the field until the engine is ready and the user submits it. Skip remains available.
+- After `npm --prefix desktop run build`, run `node tools/dev/onboarding_smoke.mjs` with `playwright-core` available and `CHROMIUM_PATH` set to the Chromium executable. The built renderer passed opt-in, opt-out, failed save, key capture, voice meter, offline skip, failed restart and question recovery with simulated IPC. Desktop typecheck, Ruff, 84 desktop tests, 94 web tests and 30 focused Python tests passed.
+
 - **27 December, P1-09 usage accounting.** Chat retains valid usage across malformed counters and estimates a completed response when no valid total arrives. Vision records reported usage on an empty answer before fallback. Local PostgreSQL with mocked providers and the real vision route recorded 150 tokens and 274 micro-USD after a successful fallback. A second request with two empty results returned 502, refunded the message and retained cumulative spend of 492 micro-USD for 350 tokens. Web tests passed (94), along with desktop tests (84), both typechecks, Ruff and 30 focused Python tests.
 
 - **27 December, P1-02.** The offline provider check validates the optional manifest URL with the runtime parser without making a request or printing its value. Invalid path segments in model IDs trigger the existing fallback. Mocked tests covered malformed chat and transcription routes.
@@ -802,6 +805,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **28 December gates.** Both [routing](https://github.com/Maher-Bhatt/KALKI/actions/runs/52062297394) and [metering](https://github.com/Maher-Bhatt/KALKI/actions/runs/52062514454) passed hosted CI. The public download check still failed Store ordering and SmartScreen copy, while the fresh local web build passed both. Groq and Gemini primary keys remain unavailable. The package index still lists Pillow 13.0.0. Verify physical signed-out speech, real engine restart, time to first command and completion rate on Windows. Browser fixtures cannot establish those outcomes.
 
 - **27 December metering gate.** Compare billed empty responses with provider invoices and the deployed Neon ledger. Local rate calculations do not establish the live Free cost per daily user.
 
