@@ -14,26 +14,26 @@ export const BETA_CHECKSUMS = base + "SHA256SUMS.txt";
 export const betaPackages = {
   macos: [
     {
-      label: "Apple Silicon", detail: "M-series Macs", format: "DMG", mb: 407,
+      label: "Apple Silicon", detail: "M-series Macs", format: "DMG", mb: 408,
       file: "KALKI-2.5.1-preview-mac-arm64.dmg",
-      sha256: "6239044e513f8c6cd572f86bfa0aaf6bc684924a1314661e6b3c1b4ce0945e32",
+      sha256: "55d8f82b49969d96c447f2b6e23e35dc531798afa13de25d095aa0ace7c5d639",
     },
     {
       label: "Intel Mac", detail: "Intel processors", format: "DMG", mb: 414,
       file: "KALKI-2.5.1-preview-mac-x64.dmg",
-      sha256: "db0311dedb5bbdff184bf8dc53ef788080dac38cda68b5cee36a2102ec14da61",
+      sha256: "6298f019edd0f775e266e754b3e46b82452419c35a5401533a9388aa337e72e1",
     },
   ],
   linux: [
     {
       label: "Ubuntu & Debian", detail: "Install with apt", format: "DEB", mb: 360,
       file: "KALKI-2.5.1-preview-linux-amd64.deb",
-      sha256: "3e102e58f2825ea5122b969279817162bd9912ab14f4eed0b209602d3b266f74",
+      sha256: "d86635fb6829aa62b0c33c8dfbc31f14018b441698569cce40343d13cf9c41de",
     },
     {
       label: "Portable Linux", detail: "Run without installing", format: "AppImage", mb: 340,
       file: "KALKI-2.5.1-preview-linux-x86_64.AppImage",
-      sha256: "d5a82376a6408af85cbeb7a489b788191bfc595249ac7bbc0bdd84f6251fd184",
+      sha256: "7990321061f81627e67fec58dc0f4ed75521bcc16e0ab91d714c09f2f3e7920a",
     },
   ],
 } as const;

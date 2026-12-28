@@ -19,7 +19,7 @@ const RELEASES: { version: string; date: string; items: string[] }[] = [
       "Bolt and the other companions get more expressive idle, listening and music motion. Notch open, close and activity transitions are clearer, with reduced-motion and low-end settings respected.",
       "Study Mode keeps its offline focus queue. The music library now includes artist-published recordings with bundled source and license credits, and music search gives the words you asked for priority over broad mood matches.",
       "Shield reports checks that actually completed. Unavailable or failed scans stay visible as failures, and saved settings are confirmed before the interface reports success.",
-      "Restored direct Windows auto-updates through getkalki.xyz/updates alongside updated Windows publisher metadata and 2.5.1 installers.",
+      "Restored direct Windows auto-updates through getkalki.xyz/updates alongside updated Windows publisher metadata, repaired Notch/companion overlay startup stability, and refreshed 2.5.1 installers.",
     ],
   },
   {
