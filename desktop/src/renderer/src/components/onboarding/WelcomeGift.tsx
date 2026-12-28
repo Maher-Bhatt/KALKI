@@ -62,7 +62,7 @@ export function WelcomeGift({ accountId, enroll = false, paused = false }: {
         <div className="ob-halo" aria-hidden="true"><i/><i/><i/><i/>
           <Bolt species="kuro" pose={done ? 'happy' : 'wave'} size={158} paused={paused}/>
         </div>
-        <p className="font-mono text-xs uppercase tracking-[.16em] text-fil">KALKI · 2.5.0</p>
+        <p className="font-mono text-xs uppercase tracking-[.16em] text-fil">KALKI · 2.5.1</p>
         <h2 className="my-3 text-3xl font-semibold tracking-tight" id="gift-title">{uiText(done ? 'Gift unlocked' : 'Congratulations!')}</h2>
         <p className="text-[15px] text-t2">{uiText(done ? 'Find your rewards in Themes and Pets.' : 'You’re one of the first 50 new members.')}</p>
         <div className="my-5 grid grid-cols-2 gap-3 text-left text-sm">

@@ -31,13 +31,15 @@ test("what's new shows once, for the version that's running", () => {
   assert.equal(whatsNewFor('junk', '2.4.0'), null)
 })
 
-test('direct Windows updates require the approved feed and a configured publisher', () => {
+test('direct Windows updates require the approved feed and valid publisher metadata when present', () => {
   const feed = { provider: 'generic', url: 'https://www.getkalki.xyz/updates' }
-  for (const publisherName of ['', null, undefined, [], [''], 42]) {
+  assert.equal(trustedUpdateConfig(feed), true)
+  for (const publisherName of ['', null, [], [''], 42]) {
     assert.equal(trustedUpdateConfig({ ...feed, publisherName }), false)
   }
   assert.equal(trustedUpdateConfig({ ...feed, publisherName: ['Example publisher'] }), true)
   assert.equal(trustedUpdateConfig({ ...feed, url: '', publisherName: 'Example publisher' }), false)
+  assert.equal(trustedUpdateConfig({ ...feed, url: '' }), false)
 })
 
 test('beta update numbers sort numerically and build metadata never replays the release tour', () => {

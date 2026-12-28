@@ -119,7 +119,7 @@ export function initUpdater(onChange?: (next: UpdateState) => void, beforeQuit?:
   started = true
   try {
     const config = load(readFileSync(join(process.resourcesPath, 'app-update.yml'), 'utf8'))
-    if (!trustedUpdateConfig(config)) throw new Error('Missing trusted Windows update publisher')
+    if (!trustedUpdateConfig(config)) throw new Error('Untrusted Windows update configuration')
     autoUpdater.allowDowngrade = false
     publisherConfigured = true
     autoUpdater.autoDownload = true

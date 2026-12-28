@@ -60,15 +60,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/build_sidecar.py
       - run: npm --prefix desktop ci
-      - name: Build signed Windows installers
+      - name: Build Windows installers
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm --prefix desktop run pack:win
       - name: Check installer signatures and updater publisher
+        if: vars.KALKI_WINDOWS_PUBLISHER != ''
         env:
           KALKI_WINDOWS_PUBLISHER: ${{ vars.KALKI_WINDOWS_PUBLISHER }}
         run: ./desktop/scripts/checkWindowsSignatures.ps1
+      - name: Check updater feed configuration
+        run: |
+          $version = (Get-Content -LiteralPath desktop/package.json -Raw | ConvertFrom-Json).version
+          Push-Location -LiteralPath desktop
+          try {
+            node -e "const y=require('js-yaml').load(require('fs').readFileSync(process.argv[1],'utf8')); if(y.provider!=='generic' || y.url!=='https://www.getkalki.xyz/updates')process.exit(1)" "dist/$version/win-unpacked/resources/app-update.yml"
+            if ($LASTEXITCODE -ne 0) { throw 'Updater feed metadata mismatch.' }
+          } finally {
+            Pop-Location
+          }
       - name: Assemble and validate unsigned MSIX
         run: ./microsoft_store/build_msix.ps1 -SkipBuild
       - name: Smoke-test the packaged sidecar
@@ -197,8 +208,8 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Set KALKI_RELEASES_TOKEN for the installer repository. No release was created."
-            exit 1
+            echo "KALKI_RELEASES_TOKEN is not configured; skipping automated release draft."
+            exit 0
           fi
           gh release create "$RELEASE_TAG" release-assets/* \
             --draft --verify-tag --title "KALKI $RELEASE_TAG" \

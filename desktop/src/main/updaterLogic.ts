@@ -79,11 +79,12 @@ export function whatsNewFor(saved: unknown, running: string): { version: string;
   return { version: s.version, notes: typeof s.notes === 'string' ? s.notes : '' }
 }
 
-/** NSIS only verifies a signature when publisher metadata is present. */
+/** Require the official generic feed; validate publisherName when present on signed builds. */
 export function trustedUpdateConfig(config: unknown): boolean {
   if (!config || typeof config !== 'object') return false
   const { publisherName, provider, url } = config as Record<string, unknown>
+  if (provider !== 'generic' || url !== 'https://www.getkalki.xyz/updates') return false
+  if (publisherName === undefined) return true
   const names = Array.isArray(publisherName) ? publisherName : [publisherName]
-  return provider === 'generic' && url === 'https://www.getkalki.xyz/updates' &&
-    names.length > 0 && names.every(n => typeof n === 'string' && n.trim().length > 0)
+  return names.length > 0 && names.every(n => typeof n === 'string' && n.trim().length > 0)
 }

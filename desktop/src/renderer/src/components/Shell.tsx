@@ -358,7 +358,7 @@ export function Shell({
             {!collapsed && (
               <span className="flex items-baseline gap-1.5">
                 <span className="font-mono text-[13px] font-bold tracking-[0.2em] text-text">KALKI</span>
-                <span className="surface-pill rounded px-1.5 py-0.5 font-mono text-[9.5px] text-mut">v2.5.0</span>
+                <span className="surface-pill rounded px-1.5 py-0.5 font-mono text-[9.5px] text-mut">{version ? `v${version}` : 'v2.5.1'}</span>
               </span>
             )}
           </button>
