@@ -24,7 +24,7 @@ try {
     const listeners = new Set()
     const noop = () => () => {}
     const failedApi = async () => ({ ok: false, data: {} })
-    window.ob = { retries: 0, writes: [], done: false, query: null, reply: null, prefs: defaults }
+    window.ob = { settings: [], retries: 0, writes: [], done: false, query: null, reply: null, prefs: defaults }
     const stub = new Proxy({}, { get: () => noop })
     const bridge = {
       prefs: { get: async () => defaults, onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
@@ -37,6 +37,10 @@ try {
           return defaults
         } },
       sidecar: async () => ({ phase: location.search ? 'failed' : 'ready', port: 1234 }),
+      openWindowsSettings: async page => {
+        window.ob.settings.push(page)
+        return page === 'sound'
+      },
       onSidecar: fn => { window.ob.updateEngine = fn; return noop },
       sidecarRestart: async () => {
         if (++window.ob.retries === 1) throw new Error('fixture')
@@ -69,6 +73,11 @@ try {
   await page.getByRole('heading', {name:'Say “volume thirty”'}).waitFor()
   await page.getByText('Troubleshoot the microphone').click()
   await page.getByText('In Windows Settings', {exact:false}).waitFor()
+  await page.getByRole('button', {name:'Microphone permissions'}).click()
+  await page.getByText(/Could not open Settings/).waitFor()
+  await page.getByRole('button', {name:'Sound settings'}).click()
+  await page.getByText(/Could not open Settings/).waitFor({ state: 'hidden' })
+  assert.deepEqual(await page.evaluate(() => window.ob.settings), ['privacy-microphone', 'sound'])
   await page.evaluate(() => window.ob.reply({phase:'speaking', level:0.4, reply:'Volume set to 30 percent.', error:'', heard:'volume thirty'}))
   await page.getByText('Volume set to 30 percent.').waitFor()
   assert.equal(await page.getByRole('meter').getAttribute('value'), '0.4')

@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **28 December, P2-01 and P2-03.** The real guest router previously rejected “volume thirty” even though the mocked command test passed. It now accepts spoken English levels and digits from 0 through 100, rejects ambiguous or negative input and distinguishes a failed volume change from an invalid number. All 202 signed-out turns reached the simulated volume control without calling cloud chat. Added a regression test through the real router. The built setup screen passed simulated microphone permissions and sound settings actions, including the failure notice. The Windows bridge now waits for the OS result. Local checks passed for 54 focused Python tests, 29 volume regressions, 85 desktop tests, 94 web tests, Ruff, desktop typecheck and build.
+
 - **28 December, P1-07 and P1-10.** Stable version checks now compare the website version with the desktop release. The current 2.4.2 candidate passed and an isolated mismatch failed. The public checker recognizes first-party Windows downloads and GitHub releases and checks the Store product ID. The built pages passed. Local verification included 35 focused Python tests, Ruff, desktop typecheck, 85 desktop tests and 94 web tests.
 
 - **28 December, P2-02 consent persistence.** A failed preferences write leaves the previous in-memory settings intact. Saving an opt-out cancels pending anonymous reports. Late responses cannot set reporting marks or clear a newer request after consent is enabled again. A temporary profile test forced a disk write failure and simulated delayed responses for launch and crash events. All 85 desktop tests passed.
@@ -809,6 +811,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **28 December speech verification.** The isolated sidecar passed startup, authentication, WebSocket and guest routing checks. The speech check returned no installed en_IN Piper voice in the Linux profile. Physical Windows recognition, playback, system volume change and opening Windows Settings remain unverified.
 
 - **28 December release drift.** The [public page](https://www.getkalki.xyz/download) displayed 2.5.0 and linked EXE and MSI before the Store via /download/windows. The SmartScreen note was missing. Reconcile the newer public site with this 2.4.2 audit branch before deployment. Rerun `python tools/dev/check_public_web.py` after deployment.
 

@@ -1,4 +1,4 @@
-"""Offline and local-first Desktop/Voice command router for KALKI."""
+"""Offline desktop and voice command router for KALKI."""
 from __future__ import annotations
 
 import ctypes
@@ -82,6 +82,19 @@ def handle_local(text):
             if alt_result[0]:
                 return alt_result
     return result
+
+
+# Windows speech recognition can return words instead of digits for the setup command.
+_SMALL_LEVELS = (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen"
+).split()
+_VOLUME_LEVELS = {word: value for value, word in enumerate(_SMALL_LEVELS)}
+_VOLUME_LEVELS["one hundred"] = 100
+for _tens, _word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2):
+    _VOLUME_LEVELS[_word] = 10 * _tens
+    for _unit, _suffix in enumerate(_SMALL_LEVELS[1:10], 1):
+        _VOLUME_LEVELS[f"{_word} {_suffix}"] = 10 * _tens + _unit
 
 
 _BRIGHTNESS_SET = _re_local.compile(
@@ -840,24 +853,19 @@ def _handle_local_core(text):
         return True, "I couldn't change the volume."
     _vol_m = _re_local.match(
         r"^(?:(?:set|put|make|change|turn|adjust|keep)\s+)?(?:the\s+)?(?:system\s+|audio\s+)?(?:volume|sound)"
-        r"(?:\s+level)?\s*(?:to|at|=)?\s*(\d{1,3})\s*(?:%|percent)?$",
+        r"(?:\s+level)?(?:\s*(?:to|at|=)\s*|\s+|(?=\d))(\d{1,3}|[a-z]+(?:[ -][a-z]+)??)\s*(?:%|percent)?$",
         t,
     )
     if _vol_m:
-        lvl = int(_vol_m.group(1))
-        before = _srv("_volume_snapshot")()
-        if 0 <= lvl <= 100 and _srv("set_volume")(lvl):
+        value = _vol_m.group(1).replace("-", " ")
+        lvl = int(value) if value.isdecimal() else _VOLUME_LEVELS.get(value)
+        if lvl is not None and 0 <= lvl <= 100:
+            before = _srv("_volume_snapshot")()
+            if not _srv("set_volume")(lvl):
+                return True, "I couldn't change the volume on this PC."
             _srv("_offer_volume_undo")(before, f"Set the volume to {lvl}%", "voice")
             return True, f"Volume set to {lvl} percent{_srv("_owner_addr")()}."
-        return True, "Please specify a volume between zero and one hundred."
-    if t.startswith("volume") or "set volume" in t:
-        digits = "".join(c for c in t if c.isdigit())
-        if digits:
-            lvl = int(digits)
-            before = _srv("_volume_snapshot")()
-            if 0 <= lvl <= 100 and _srv("set_volume")(lvl):
-                _srv("_offer_volume_undo")(before, f"Set the volume to {lvl}%", "voice")
-                return True, f"Volume set to {lvl} percent{_srv("_owner_addr")()}."
+    if (_vol_m and _vol_m.group(1).isdecimal()) or t.startswith("volume") or "set volume" in t:
         return True, "Please specify a volume between zero and one hundred."
 
     _unmute_rx = _re_local.match(

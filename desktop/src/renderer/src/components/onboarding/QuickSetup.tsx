@@ -14,12 +14,21 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
   const [capturing, setCapturing] = useState(false)
   const [keyError, setKeyError] = useState('')
   const [question, setQuestion] = useState('')
+  const [settingsError, setSettingsError] = useState(false)
   const [savingConsent, setSavingConsent] = useState(false)
   const [consentError, setConsentError] = useState('')
   const [restarting, setRestarting] = useState(false)
   const [restartError, setRestartError] = useState(false)
   const phase = useStore((state) => state.sidecar.phase)
   const ready = phase === 'ready'
+
+  async function openSettings(page: 'privacy-microphone' | 'sound') {
+    try {
+      setSettingsError(!(await kalki().openWindowsSettings?.(page)))
+    } catch {
+      setSettingsError(true)
+    }
+  }
 
   async function shareCounts(enabled: boolean) {
     setSavingConsent(true)
@@ -133,6 +142,11 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
             {!voice.level && <details className="text-sm text-mut">
               <summary className="cursor-pointer">Troubleshoot the microphone</summary>
               <p className="mt-2">In Windows Settings, open Privacy &amp; security → Microphone and allow desktop apps to access it. Check your input device under System → Sound.</p>
+              {kalki().openWindowsSettings && <div className="mt-2 flex flex-wrap gap-4">
+                <button type="button" className={linkClass} onClick={() => void openSettings('privacy-microphone')}>Microphone permissions</button>
+                <button type="button" className={linkClass} onClick={() => void openSettings('sound')}>Sound settings</button>
+              </div>}
+              {settingsError && <p role="alert">Could not open Settings. Follow the steps above.</p>}
             </details>}
             <div className="mt-6 flex items-center gap-4">
               <button className={buttonClass} type="button" onClick={() => setStep('question')}>{voice.reply ? 'Continue' : 'Skip voice test'}</button>

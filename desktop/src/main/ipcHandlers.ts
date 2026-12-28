@@ -276,8 +276,7 @@ export function registerIpc(ctx: MainIpcContext): void {
   const WINDOWS_SETTINGS = new Set(['bluetooth', 'display', 'sound', 'privacy-microphone', 'network-status'])
   ipcMain.handle('kalki:openWindowsSettings', (_e, page: unknown) => {
     if (typeof page !== 'string' || !WINDOWS_SETTINGS.has(page)) return false
-    void shell.openExternal(`ms-settings:${page}`)
-    return true
+    return shell.openExternal(`ms-settings:${page}`).then(() => true, () => false)
   })
   ipcMain.handle('kalki:showMain', (_e, route: unknown) => {
     showMain(typeof route === 'string' && /^[a-z-]{0,32}$/.test(route) ? route : undefined)

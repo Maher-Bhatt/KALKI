@@ -106,6 +106,33 @@ class Speak(unittest.TestCase):
 
 
 class ChatInVoiceMode(unittest.TestCase):
+    def test_setup_volume_uses_real_signed_out_router(self):
+        def request(text):
+            return server.run_chat_turn({
+                "localOnly": True, "clientSpeech": True, "messages": [{"role": "user", "content": text}],
+            })
+
+        with mock.patch.object(server, "set_volume", return_value=True) as volume, \
+                mock.patch.object(server, "_volume_snapshot", return_value=None), \
+                mock.patch.object(server, "_offer_volume_undo"), \
+                mock.patch.object(server, "append_history"), \
+                mock.patch.object(server, "ask_ai_stream") as cloud:
+            for text, expected in [("volume thirty", 30), ("Volume thirty.", 30), ("volume 30", 30),
+                                   ("set the volume to thirty-five percent", 35), ("volume one hundred", 100),
+                                   ("volume zero", 0), ("volume thirty percent", 30)]:
+                volume.reset_mock()
+                result, status = request(text)
+                self.assertEqual((status, result["source"]), (200, "local"))
+                volume.assert_called_once_with(expected)
+                self.assertIn(f"{expected} percent", result["reply"])
+            volume.reset_mock()
+            for text in ("volume -30", "volume 3 5", "volume 101"):
+                request(text)
+            volume.assert_not_called()
+            volume.return_value = False
+            self.assertIn("couldn't change", request("volume thirty")[0]["reply"])
+            cloud.assert_not_called()
+
     def test_guest_command_runs_and_cloud_request_defers_without_network(self):
         def request(text):
             return server.run_chat_turn({
