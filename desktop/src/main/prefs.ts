@@ -295,9 +295,11 @@ export function prefs(): Prefs {
 
 /** Merge a validated patch and save it atomically. Returns the new prefs. */
 export function updatePrefs(patch: unknown): Prefs {
-  cached = { ...prefs(), ...valid(patch) }
+  const next = { ...prefs(), ...valid(patch) }
   const tmp = file() + '.tmp'
-  writeFileSync(tmp, JSON.stringify(cached, null, 2))
+  writeFileSync(tmp, JSON.stringify(next, null, 2))
   renameSync(tmp, file())
+  // A failed write must never activate a consent change in memory.
+  cached = next
   return cached
 }

@@ -11,6 +11,13 @@ type Event =
   | { event: 'command_failed'; category: 'chat' | 'voice'; errorCode: 'stt_failed' | 'turn_failed' }
 
 const inFlight = new Set<string>()
+let consent = new AbortController()
+
+export function cancelUsageReports(): void {
+  consent.abort()
+  consent = new AbortController()
+  inFlight.clear()
+}
 
 export async function reportUsage(event: Event): Promise<void> {
   const options = prefs()
@@ -26,6 +33,7 @@ export async function reportUsage(event: Event): Promise<void> {
   if (!repeatable && (inFlight.has(event.event) || alreadyReported)) return
   const body = 'errorCode' in event ? { event: event.event, category: event.category, errorCode: event.errorCode }
     : 'category' in event ? { event: event.event, category: event.category } : { event: event.event }
+  const session = consent.signal
   if (!repeatable) inFlight.add(event.event)
   try {
     const response = await fetch(`${ACCOUNT_URL}/api/telemetry`, {
@@ -33,16 +41,16 @@ export async function reportUsage(event: Event): Promise<void> {
       headers: { 'Content-Type': 'application/json' },
       credentials: 'omit',
       redirect: 'error',
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.any([session, AbortSignal.timeout(4000)]),
       body: JSON.stringify(body),
     })
-    if (response.ok && !repeatable && prefs().usageTelemetry === true) {
+    if (!session.aborted && response.ok && !repeatable && prefs().usageTelemetry === true) {
       updatePrefs({ usageTelemetryMarks: { ...prefs().usageTelemetryMarks, [event.event]: mark } })
     }
   } catch {
     // Analytics can never interrupt a command or app launch.
   } finally {
-    if (!repeatable) inFlight.delete(event.event)
+    if (!session.aborted && !repeatable) inFlight.delete(event.event)
   }
 }
 

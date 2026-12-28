@@ -26,7 +26,7 @@ import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, type Sidecar } from './sid
 import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
 import { checkForUpdatesNow, dismissWhatsNew, installDownloadedUpdate, updateState } from './updater'
 import { fetchMarketplaceCatalog, importThemeFile, importWallpaperImage, installMarketplacePackFromSite, installThemeFromSite, isThemeEntitled, listInstalledThemes, reconcileMarketplaceEntitlements, removeInstalledTheme } from './themes'
-import { reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
+import { cancelUsageReports, reportDesktopActive, reportTurn, reportUsage } from './usageTelemetry'
 import { currentOwnedMarketplaceIds, currentPlan } from './accountUtils'
 import { applyPetsPatch, rosterOf } from '../shared/pets'
 import { hasPlan } from '../shared/entitlement'
@@ -315,6 +315,7 @@ export function registerIpc(ctx: MainIpcContext): void {
       rawPatch.pets = applyPetsPatch(roster, roster, undefined, cur.activePet, currentPlan(), currentOwnedMarketplaceIds()).pets
     }
     const next = updatePrefs(rawPatch)
+    if (rawPatch.usageTelemetry === false) cancelUsageReports()
     if (rawPatch.usageTelemetry === true) {
       reportDesktopActive()
       if (next.talkKey && next.onboarded) void reportUsage({ event: 'talk_key_set' })
