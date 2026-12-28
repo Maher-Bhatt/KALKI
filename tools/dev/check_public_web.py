@@ -62,16 +62,24 @@ def check_download_copy(download, faq):
     problems = []
     if download is not None:
         content = MainContent(download)
-        destinations = [
-            "store" if url.hostname == "apps.microsoft.com" else "github"
-            for url in content.links
-            if url.scheme == "https" and (
-                url.hostname == "apps.microsoft.com"
-                or (url.hostname == "github.com" and url.path.lower().startswith("/maher-bhatt/kalki/releases/"))
-            )
-        ]
-        if not destinations or destinations[0] != "store" or "github" not in destinations:
-            problems.append("/download: expected a Microsoft Store action before the GitHub installer option")
+        destinations = []
+        for url in content.links:
+            path = url.path.rstrip("/").lower()
+            if url.scheme == "https" and url.hostname == "apps.microsoft.com" and path.endswith("/9p6hjpqzbgfq"):
+                destinations.append("store")
+            elif url.scheme == "https" and url.hostname == "github.com" and path.startswith("/maher-bhatt/kalki/releases/"):
+                destinations.append("installer")
+            elif path == "/download/windows" and (
+                (not url.netloc and not url.scheme)
+                or (url.scheme == "https" and url.hostname in {"www.getkalki.xyz", "getkalki.xyz"})
+            ):
+                destinations.append("installer")
+        if "store" not in destinations:
+            problems.append("/download: missing the KALKI Microsoft Store listing")
+        if "installer" not in destinations:
+            problems.append("/download: missing a direct Windows installer option")
+        elif destinations[0] != "store" and "store" in destinations:
+            problems.append("/download: expected the Microsoft Store action before direct Windows installers")
         if "smartscreen" not in "".join(content.parts).lower():
             problems.append("/download: expected a SmartScreen note")
     if faq is not None:

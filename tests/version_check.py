@@ -26,6 +26,12 @@ checks = {
         re.search(rf"'FileVersion', '{re.escape(display_ver)}'", (R / "app/build_tools/file_version_info.txt").read_text(encoding="utf-8"))
     ),
 }
+# Prerelease builds can leave the public website on the stable download.
+if not pre:
+    site = (R / "web/lib/site.ts").read_text(encoding="utf-8")
+    site_version = re.search(r'^\s*version:\s*"([^"]+)"', site, re.MULTILINE)
+    checks["web/lib/site.ts"] = site_version is not None and site_version.group(1) == display_ver
+
 iss_path = R / "app/build_tools/installer.iss"
 if iss_path.exists():
     checks["installer.iss"] = bool(
