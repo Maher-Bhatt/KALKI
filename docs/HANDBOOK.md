@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **29 December, P2-01 and P2-02.** Cancelling a voice turn prevents an HTTP retry after socket failure and aborts an in-flight fallback. Delayed socket frames are ignored. Failed volume changes and rejected volume levels carry a failure flag through chat, streaming and voice. Opted-in clients count a failed turn without recording first-command success or sending the reply. A local API run with simulated audio controls verified failure then success. Desktop transport and telemetry fixtures, built onboarding smoke, 86 desktop tests, 94 web tests, 61 focused Python tests, Ruff, desktop typecheck and build passed.
+
 - **29 December, P1-08 local speech.** A damaged or empty Piper pack now falls through to other installed voices in the same language and then the existing OS fallback. Replacing the model or JSON invalidates cached audio and the loaded voice. Piper 1.4.1 and ONNX Runtime reproduced invalid metadata and corrupt model errors. Fixture voices verified the retry order and both cache invalidations. The isolated source sidecar passed authentication, guest routing and a WAV check using a Linux Flite fixture. Ruff, 61 focused Python tests, desktop typecheck, 85 desktop tests and 94 web tests passed.
 
 - **28 December, P2-01 and P2-03.** The real guest router previously rejected “volume thirty” even though the mocked command test passed. It now accepts spoken English levels and digits from 0 through 100, rejects ambiguous or negative input and distinguishes a failed volume change from an invalid number. All 202 signed-out turns reached the simulated volume control without calling cloud chat. Added a regression test through the real router. The built setup screen passed simulated microphone permissions and sound settings actions, including the failure notice. The Windows bridge now waits for the OS result. Local checks passed for 54 focused Python tests, 29 volume regressions, 85 desktop tests, 94 web tests, Ruff, desktop typecheck and build.
@@ -813,6 +815,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **29 December activation gate.** Validate the signed-out volume test with a real Windows audio endpoint, then check aggregate events on a consenting test profile. Cancellation stops client delivery and cannot undo an action already executed by the service.
 
 - **29 December gates.** No licensed Piper voice was available to listen-test. Windows playback and distribution clearance remain open. Groq and Gemini primary keys and the staging manifest URL were absent. The public checker still reports installer ordering and missing SmartScreen copy. The available index lists Pillow 13.0.0 as latest.
 

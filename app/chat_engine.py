@@ -10,6 +10,7 @@ import time
 import traceback
 import urllib.error
 
+from local_commands import CommandFailure
 from model_defaults import GROQ_REASONING, current_groq_model
 
 
@@ -879,18 +880,23 @@ def run_chat_turn(body: dict, emit=None, cancel_event=None):
         wants_research = _srv("research").is_research_request(user_text) and not body.get("voiceMode")
         handled, local_reply = (False, None) if wants_research else _srv("handle_local")(user_text)
         if handled:
-            local_reply = _srv("maybe_add_joke_offer")(user_text, local_reply)
+            failed = isinstance(local_reply, CommandFailure)
+            if not failed:
+                local_reply = _srv("maybe_add_joke_offer")(user_text, local_reply)
             if not client_speech:
                 _srv("speak")(local_reply)
             _srv("append_history")(user_text, local_reply)
             _record_exchange(local_reply)
             if not local_only:
                 _srv("_remember_from_turn")(user_text, local_reply)
+            result = {"reply": local_reply, "source": "local"}
+            if failed:
+                result["commandFailed"] = True
             if stream_req:
                 emit({"token": local_reply})
-                emit({"done": True, "reply": local_reply, "source": "local"})
+                emit({"done": True, **result})
                 return None
-            return {"reply": local_reply, "source": "local"}, 200
+            return result, 200
 
         if local_only:
             return {"ok": False, "code": "CLOUD_SIGN_IN_REQUIRED", "error": "Sign in to ask KALKI Cloud."}, 403

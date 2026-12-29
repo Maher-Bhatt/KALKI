@@ -22,7 +22,7 @@ test('only committed consent enables reporting and opt-out cancels pending event
   })
   t.after(() => hooks.deregister())
   const { prefs, updatePrefs } = await import('../src/main/prefs.ts')
-  const { cancelUsageReports, reportUsage } = await import('../src/main/usageTelemetry.ts')
+  const { cancelUsageReports, reportTurn, reportUsage } = await import('../src/main/usageTelemetry.ts')
   const requests: { signal: AbortSignal; finish: (response: Response) => void }[] = []
   t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) =>
     new Promise<Response>(finish => requests.push({ signal: init.signal!, finish })))
@@ -59,4 +59,19 @@ test('only committed consent enables reporting and opt-out cancels pending event
   await current
   const saved = JSON.parse(readFileSync(join(profile, 'desktop.json'), 'utf8'))
   assert.equal(saved.usageTelemetryMarks.first_launch, 'recorded')
+
+  const events: { event: string }[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    events.push(JSON.parse(String(init.body)))
+    return new Response()
+  })
+  reportTurn('voice', 'local', true)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(!prefs().usageTelemetryMarks.first_command_success)
+  assert.deepEqual(events.filter(item => item.event === 'command_failed'), [
+    { event: 'command_failed', category: 'voice', errorCode: 'turn_failed' },
+  ])
+  reportTurn('voice', 'local')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(prefs().usageTelemetryMarks.first_command_success, 'recorded')
 })

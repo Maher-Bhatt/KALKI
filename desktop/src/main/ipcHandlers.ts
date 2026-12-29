@@ -121,8 +121,8 @@ export function registerIpc(ctx: MainIpcContext): void {
     const payload = localTurn ? { ...turnBody, localOnly: turnBody.localOnly === true || accountState().phase !== 'signedIn' } : body
     const res = await sidecar.request(method, requestPath, payload)
     if (localTurn) {
-      const turn = res.data as { ok?: boolean; source?: string } | null
-      if (pathOnly === '/api/chat' && res.ok) reportTurn(turnBody.voiceMode ? 'voice' : 'chat', turn?.source)
+      const turn = res.data as { ok?: boolean; source?: string; commandFailed?: boolean } | null
+      if (pathOnly === '/api/chat' && res.ok) reportTurn(turnBody.voiceMode ? 'voice' : 'chat', turn?.source, turn?.commandFailed)
       if (pathOnly === '/api/voice/transcribe' && (!res.ok || !turn?.ok)) {
         void reportUsage({ event: 'command_failed', category: 'voice', errorCode: 'stt_failed' })
       }
@@ -179,7 +179,7 @@ export function registerIpc(ctx: MainIpcContext): void {
     chats.set(id, controller)
     const sender = event.sender
     const frame = (payload: Record<string, unknown>): void => {
-      if (payload.done === true) reportTurn('chat', payload.source)
+      if (payload.done === true) reportTurn('chat', payload.source, payload.commandFailed === true)
       if (!sender.isDestroyed()) sender.send('kalki:chat:frame', { id, payload })
     }
     const request = async (): Promise<void> => {
@@ -231,7 +231,7 @@ export function registerIpc(ctx: MainIpcContext): void {
       if (localOnly && result.code === CLOUD_SIGN_IN_REQUIRED && !controller.signal.aborted && await waitForCloudSignIn(controller.signal)) {
         result = await sidecar.voiceTurn({ ...payload, localOnly: false }, onToken, controller.signal)
       }
-      if (result.ok && result.reply) reportTurn('voice', result.source)
+      if (result.ok && result.reply) reportTurn('voice', result.source, result.commandFailed)
       else if (!controller.signal.aborted && result.code !== CLOUD_SIGN_IN_REQUIRED) {
         void reportUsage({ event: 'command_failed', category: 'voice', errorCode: 'turn_failed' })
       }

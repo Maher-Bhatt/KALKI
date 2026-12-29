@@ -68,8 +68,9 @@ export function reportDesktopActive(): void {
   if (event) void reportUsage({ event })
 }
 
-export function reportTurn(category: 'chat' | 'voice', source: unknown): void {
+export function reportTurn(category: 'chat' | 'voice', source: unknown, commandFailed = false): void {
   reportDesktopActive()
-  if (source === 'local') void reportUsage({ event: 'first_command_success', category })
+  if (commandFailed) void reportUsage({ event: 'command_failed', category, errorCode: 'turn_failed' })
+  else if (source === 'local') void reportUsage({ event: 'first_command_success', category })
   else if (source === 'ai') void reportUsage({ event: 'first_cloud_answer' })
 }

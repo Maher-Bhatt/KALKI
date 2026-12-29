@@ -13,6 +13,10 @@ import time
 import urllib.parse
 
 
+class CommandFailure(str):
+    """A handled command that could not complete. Keep the existing text reply contract."""
+
+
 def _srv(name: str):
     """Resolve attributes dynamically from server so test monkeypatches apply transparently."""
     mod = sys.modules.get("server")
@@ -842,7 +846,7 @@ def _handle_local_core(text):
     if step:
         current = _srv("get_volume")()
         if current is None:
-            return True, "I couldn't read the volume on this PC."
+            return True, CommandFailure("I couldn't read the volume on this PC.")
         lvl = max(0, min(100, current + step))
         before = _srv("_volume_snapshot")()
         if _srv("get_mute")() and step > 0:
@@ -850,7 +854,7 @@ def _handle_local_core(text):
         if _srv("set_volume")(lvl):
             _srv("_offer_volume_undo")(before, f"Turned the volume {'up' if step > 0 else 'down'} to {lvl}%", "voice")
             return True, f"Volume {'up' if step > 0 else 'down'} to {lvl} percent{_srv("_owner_addr")()}."
-        return True, "I couldn't change the volume."
+        return True, CommandFailure("I couldn't change the volume.")
     _vol_m = _re_local.match(
         r"^(?:(?:set|put|make|change|turn|adjust|keep)\s+)?(?:the\s+)?(?:system\s+|audio\s+)?(?:volume|sound)"
         r"(?:\s+level)?(?:\s*(?:to|at|=)\s*|\s+|(?=\d))(\d{1,3}|[a-z]+(?:[ -][a-z]+)??)\s*(?:%|percent)?$",
@@ -862,11 +866,11 @@ def _handle_local_core(text):
         if lvl is not None and 0 <= lvl <= 100:
             before = _srv("_volume_snapshot")()
             if not _srv("set_volume")(lvl):
-                return True, "I couldn't change the volume on this PC."
+                return True, CommandFailure("I couldn't change the volume on this PC.")
             _srv("_offer_volume_undo")(before, f"Set the volume to {lvl}%", "voice")
             return True, f"Volume set to {lvl} percent{_srv("_owner_addr")()}."
     if (_vol_m and _vol_m.group(1).isdecimal()) or t.startswith("volume") or "set volume" in t:
-        return True, "Please specify a volume between zero and one hundred."
+        return True, CommandFailure("Please specify a volume between zero and one hundred.")
 
     _unmute_rx = _re_local.match(
         r"^(?:unmute(?:\s+(?:the\s+|my\s+)?(?:pc|computer|laptop|system|audio|sound|volume|speakers?))?|"

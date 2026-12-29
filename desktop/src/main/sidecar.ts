@@ -32,7 +32,7 @@ export const CLOUD_SIGN_IN_REQUIRED = 'CLOUD_SIGN_IN_REQUIRED'
 
 export class CloudSignInRequired extends Error {}
 
-type VoiceResult = { ok: boolean; reply: string; error?: string; code?: string; source?: string }
+type VoiceResult = { ok: boolean; reply: string; error?: string; code?: string; source?: string; commandFailed?: boolean }
 
 const TOKEN_HEADER = 'X-KALKI-Token'
 /** How long to keep waiting for an engine process that is still running but not answering yet. */
@@ -334,14 +334,15 @@ export class Sidecar {
     return { 'Content-Type': 'application/json', [TOKEN_HEADER]: this.token }
   }
 
-  async request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: unknown }> {
+  async request(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<{ ok: boolean; status: number; data: unknown }> {
     if (this.state.phase !== 'ready') return { ok: false, status: 0, data: { error: "KALKI's service isn't running." } }
     try {
+      const timeout = AbortSignal.timeout(method === 'GET' ? 15_000 : 120_000)
       const res = await fetch(this.baseUrl + path, {
         method,
         headers: this.headers(),
         body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
-        signal: AbortSignal.timeout(method === 'GET' ? 15_000 : 120_000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       })
       if (res.status === 401) this.token = this.readToken() // The token was rotated; pick up the new one.
       const text = await res.text()
@@ -491,6 +492,7 @@ export class Sidecar {
 
         sock.addEventListener('open', () => { opened = true })
         sock.addEventListener('message', (msg) => {
+          if (settled || signal?.aborted) return
           let parsed: { type?: string; data?: Record<string, unknown> }
           try { parsed = JSON.parse(String(msg.data)) } catch { return }
           if (parsed.type === 'ready' && !sentTurn) {
@@ -512,7 +514,7 @@ export class Sidecar {
             else this.emitEvent(ev)
           } else if (parsed.type === 'done') {
             const replyText = fullReply || (typeof parsed.data?.reply === 'string' ? parsed.data.reply : '')
-            finish({ ok: true, reply: replyText, source: typeof parsed.data?.source === 'string' ? parsed.data.source : undefined })
+            finish({ ok: true, reply: replyText, commandFailed: parsed.data?.commandFailed === true, source: typeof parsed.data?.source === 'string' ? parsed.data.source : undefined })
           } else if (parsed.type === 'error') {
             const err = typeof parsed.data?.error === 'string' ? parsed.data.error : "KALKI couldn't answer that."
             finish({ ok: false, reply: '', error: err, code: typeof parsed.data?.code === 'string' ? parsed.data.code : undefined })
@@ -542,11 +544,13 @@ export class Sidecar {
         })
       })
     } catch {
-      const res = await this.request('POST', '/api/chat', { ...body, stream: false })
+      if (signal?.aborted) return { ok: false, reply: '', error: 'cancelled' }
+      const res = await this.request('POST', '/api/chat', { ...body, stream: false }, signal)
+      if (signal?.aborted) return { ok: false, reply: '', error: 'cancelled' }
       const data = (res.data && typeof res.data === 'object' ? res.data : {}) as Partial<VoiceResult>
       const reply = typeof data.reply === 'string' ? data.reply : ''
       if (!res.ok || !reply) return { ok: false, reply: '', error: data.error || `HTTP ${res.status}`, code: data.code }
-      return { ok: true, reply, source: data.source }
+      return { ok: true, reply, source: data.source, commandFailed: data.commandFailed === true }
     }
   }
 }

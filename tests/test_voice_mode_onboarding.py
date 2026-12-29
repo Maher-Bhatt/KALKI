@@ -123,14 +123,23 @@ class ChatInVoiceMode(unittest.TestCase):
                 volume.reset_mock()
                 result, status = request(text)
                 self.assertEqual((status, result["source"]), (200, "local"))
+                self.assertNotIn("commandFailed", result)
                 volume.assert_called_once_with(expected)
                 self.assertIn(f"{expected} percent", result["reply"])
             volume.reset_mock()
             for text in ("volume -30", "volume 3 5", "volume 101"):
-                request(text)
+                self.assertTrue(request(text)[0]["commandFailed"])
             volume.assert_not_called()
             volume.return_value = False
-            self.assertIn("couldn't change", request("volume thirty")[0]["reply"])
+            failure, status = request("volume thirty")
+            self.assertIn("couldn't change", failure["reply"])
+            self.assertTrue(failure["commandFailed"])
+            frames = []
+            server.run_chat_turn({
+                "localOnly": True, "clientSpeech": True, "stream": True,
+                "messages": [{"role": "user", "content": "volume thirty"}],
+            }, emit=frames.append)
+            self.assertEqual(frames[-1], {"done": True, **failure})
             cloud.assert_not_called()
 
     def test_guest_command_runs_and_cloud_request_defers_without_network(self):
