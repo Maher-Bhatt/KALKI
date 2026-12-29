@@ -45,12 +45,25 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
     return sidecar.state.phase === 'ready'
   }
 
-  /** Share the signed-in account URL + token in memory with the sidecar for KALKI Cloud AI. */
-  async function pushCloudSession(): Promise<boolean> {
-    if (sidecar.state.phase !== 'ready') return false
-    const creds = cloudCredentials()
-    const result = await sidecar.request('POST', '/api/cloud/session', creds ?? { url: '', token: '' })
-    return result.ok && Boolean(creds)
+  function signedInId(): string | undefined {
+    const state = accountState()
+    return state.phase === 'signedIn' ? state.user.id : undefined
+  }
+
+  // Sign-out must not be overtaken by an older session update. Read credentials
+  // only when the request can run, so queued work does not retain old tokens.
+  let sessionTail = Promise.resolve(false)
+  function pushCloudSession(): Promise<boolean> {
+    const owner = signedInId()
+    sessionTail = sessionTail.then(async () => {
+      if (sidecar.state.phase !== 'ready' || (owner && owner !== signedInId())) return false
+      const creds = owner ? cloudCredentials() : null
+      const result = await sidecar.request('POST', '/api/cloud/session', creds ?? { url: '', token: '' })
+      const status = result.data as { ok?: boolean; configured?: boolean } | null
+      return Boolean(owner && owner === signedInId() && creds && creds.token === cloudCredentials()?.token &&
+        result.ok && status?.ok === true && status.configured === true)
+    }).catch(() => false)
+    return sessionTail
   }
 
   function showSignIn(): BrowserWindow {
@@ -63,15 +76,16 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
 
   async function waitForCloudSignIn(signal: AbortSignal): Promise<boolean> {
     if (signal.aborted) return false
-    if (accountState().phase !== 'signedIn') {
+    let owner = signedInId()
+    if (!owner) {
       const win = showSignIn()
-      const signedIn = await new Promise<boolean>((resolve) => {
+      owner = await new Promise<string | undefined>((resolve) => {
         const finish = (): void => {
           clearTimeout(timer)
           signal.removeEventListener('abort', finish)
           win.removeListener('closed', finish)
           unsubscribe()
-          resolve(!signal.aborted && accountState().phase === 'signedIn')
+          resolve(signal.aborted ? undefined : signedInId())
         }
         const unsubscribe = onAccountChange((state) => {
           if (state.phase === 'signedIn' || (state.phase === 'signedOut' && !state.error)) finish()
@@ -80,10 +94,9 @@ export function createAccountLifecycle(deps: AccountLifecycleDeps) {
         signal.addEventListener('abort', finish, { once: true })
         win.once('closed', finish)
       })
-      if (!signedIn) return false
     }
-    if (signal.aborted || !(await pushCloudSession())) return false
-    return !signal.aborted && accountState().phase === 'signedIn'
+    if (!owner || signal.aborted || owner !== signedInId() || !(await pushCloudSession())) return false
+    return !signal.aborted && owner === signedInId()
   }
 
   function clipChanged(): void {
