@@ -263,3 +263,58 @@ def test_piper_short_phrase_wav_cache_avoids_resynthesis(tmp_path):
     assert (m1, p1) == (m2, p2) == ("audio/wav", "piper")
     assert synth_calls == 1
     piper_speech.clear_wav_cache()
+
+
+def _fixture_voice(sample):
+    def synthesize(text, output):
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(22050)
+        output.writeframes(sample * 16)
+    return mock.Mock(synthesize_wav=synthesize)
+
+
+def _fixture_pack(directory, name):
+    model = directory / f"{name}.onnx"
+    model.write_bytes(b"model")
+    model.with_suffix(".onnx.json").write_text("{}", encoding="utf-8")
+    return model
+
+
+def test_piper_tries_remaining_local_voices_and_reports_all_failed(tmp_path):
+    first = _fixture_pack(tmp_path, "en_IN-a-medium")
+    second = _fixture_pack(tmp_path, "en_IN-b-medium")
+    third = _fixture_pack(tmp_path, "en_US-c-medium")
+    _fixture_pack(tmp_path, "hi_IN-other-medium")
+    module = mock.Mock()
+    module.PiperVoice.load.side_effect = [
+        KeyError("num_symbols"), _fixture_voice(b""), _fixture_voice(b"\x01\x00"),
+    ]
+    with mock.patch.dict(sys.modules, {"piper": module}):
+        audio, mime, provider = piper_speech.synthesize("Hello", "en-in", str(tmp_path))
+        assert audio.startswith(b"RIFF") and (mime, provider) == ("audio/wav", "piper")
+        assert module.PiperVoice.load.call_args_list == [
+            mock.call(str(path), use_cuda=False) for path in (first, second, third)
+        ]
+        module.PiperVoice.load.side_effect = KeyError("num_symbols")
+        with pytest.raises(RuntimeError, match="No working Piper voice") as failure:
+            piper_speech.synthesize("Hello", "en-IN", str(tmp_path))
+        assert isinstance(failure.value.__cause__, KeyError)
+
+
+def test_piper_reloads_after_model_and_config_replacement(tmp_path):
+    model = _fixture_pack(tmp_path, "en_IN-local-medium")
+    module = mock.Mock()
+    module.PiperVoice.load.side_effect = [_fixture_voice(bytes([n, 0])) for n in (1, 2, 3)]
+    with mock.patch.dict(sys.modules, {"piper": module}):
+        def render():
+            return piper_speech.synthesize("Muted.", "hi-Latn", str(tmp_path))[0]
+
+        first = render()
+        assert render() == first
+        model.write_bytes(b"updated model")
+        second = render()
+        model.with_suffix(".onnx.json").write_text('{"revision":2}', encoding="utf-8")
+        third = render()
+        assert len({first, second, third}) == 3
+        assert module.PiperVoice.load.call_count == 3
