@@ -20,7 +20,7 @@ try {
   page.on("pageerror", error => console.error(error))
   page.on("console", msg => { if (msg.type() === "error") console.error(msg.text()) })
   await page.addInitScript(() => {
-    const defaults = { onboarded: false, usageTelemetry: false, labsEnabled: false, hotkeyAvailable: true, talkKey: { kind: 'key', code: 1, label: 'Right Alt' } }
+    const defaults = { onboarded: false, usageTelemetry: false, labsEnabled: false, hotkeyAvailable: location.search !== '?unsupported', hotkeyCaptureAvailable: location.search !== '?poll', talkKey: { kind: 'key', code: 3640, label: 'Right Alt' } }
     const listeners = new Set()
     const noop = () => () => {}
     const failedApi = async () => ({ ok: false, data: {} })
@@ -28,7 +28,10 @@ try {
     const stub = new Proxy({}, { get: () => noop })
     const bridge = {
       prefs: { get: async () => defaults, onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
-        captureKey: async () => ({ kind: 'mouse', code: 5, label: 'Mouse 5' }),
+        captureKey: async () => location.search === '?cancel'
+          ? new Promise(resolve => { window.ob.cancel = () => resolve(null) })
+          : { kind: 'mouse', code: 5, label: 'Mouse 5' },
+        cancelCapture: async () => window.ob.cancel(),
         set: async (value) => {
           window.ob.writes.push(value)
           if (window.ob.failSave) throw new Error('fixture')
@@ -91,6 +94,22 @@ try {
   await page.getByRole('button', {name:'Skip voice test'}).click()
   await page.getByRole('button', {name:'Skip to app'}).click()
   assert.deepEqual(await page.evaluate(() => [window.ob.done, window.ob.query]), [true, null])
+  await page.goto(url + '?cancel')
+  await page.getByRole('button', {name:'Capture talk key'}).click()
+  await page.getByRole('button', {name:'Cancel capture'}).click()
+  await page.getByText(/No key captured/).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.ob.writes), [])
+  await page.goto(url + '?poll')
+  await page.getByRole('button', {name:'Mouse 5'}).click()
+  await page.getByText(/Hold Mouse 5/).waitFor()
+  assert.equal(await page.getByRole('button', {name:'Capture talk key'}).count(), 0)
+  await page.getByRole('button', {name:'Right Alt'}).click()
+  await page.getByText(/Hold Right Alt/).waitFor()
+  assert.equal(await page.evaluate(() => window.ob.prefs.talkKey.code), 3640)
+  await page.goto(url + '?unsupported')
+  await consent.check()
+  await page.getByText(/global talk key is unavailable/).waitFor()
+  assert.equal(await page.getByRole('button', {name:'Capture talk key'}).count(), 0)
   await page.goto(url + '?failed')
   await page.evaluate(() => { window.ob.failSave = true })
   await consent.click()

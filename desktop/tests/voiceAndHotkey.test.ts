@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { MOUSE_TO_VK, getHookDiagnostics, talkKeyToVk } from '../src/main/hotkey.ts'
+import { captureNextKey, talkKeyCapabilities, MOUSE_TO_VK, getHookDiagnostics, talkKeyToVk } from '../src/main/hotkey.ts'
 import { peakChunkRms, recordingRms, resampleToTarget, wavBytesFromSamples } from '../src/renderer/src/audio/pcmUtils.ts'
 
 test('talkKeyToVk maps Mouse 5, Mouse 4, Middle mouse and F-keys accurately', () => {
@@ -54,4 +54,10 @@ test('peakChunkRms detects brief spoken speech inside mostly silent long holds',
   assert.ok(recordingRms([silence, quietWord, silence]) < 0.003)
   assert.ok(peakChunkRms([silence, quietWord, silence]) > 0.008)
   assert.ok(peakChunkRms([silence]) < 0.001)
+})
+
+test('an inactive hook cannot leave setup waiting for a key and the default maps to Win32', async () => {
+  assert.equal(talkKeyCapabilities().hotkeyCaptureAvailable, false)
+  assert.equal(await captureNextKey(), null)
+  assert.equal(talkKeyToVk({ kind: 'key', code: 3640, label: 'Right Alt' }), 0xa5)
 })

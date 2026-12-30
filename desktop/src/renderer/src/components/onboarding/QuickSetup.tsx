@@ -1,9 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BrandMark } from '@/components/BrandMark'
-import { IDLE_VOICE, kalki, type Prefs } from '@/lib/bridge'
+import { IDLE_VOICE, kalki, type TalkKey, type Prefs } from '@/lib/bridge'
+import { UiohookKey } from '../../../../main/uiohookKeys'
 import { useStore } from '@/state/store'
 
 type Step = 'key' | 'command' | 'question'
+const PRESETS: TalkKey[] = [
+  { kind: 'key', code: UiohookKey.AltRight, label: 'Right Alt' },
+  { kind: 'mouse', code: 5, label: 'Mouse 5' },
+]
 const STEPS: Step[] = ['key', 'command', 'question']
 const buttonClass = 'rounded-lg bg-fil px-4 py-2 text-sm font-medium text-on-fil disabled:opacity-50'
 const linkClass = 'text-sm text-mut underline-offset-4 hover:text-text hover:underline'
@@ -60,11 +65,11 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
     if (step === 'command') return kalki().voice.onState(setVoice)
   }, [step])
 
-  async function capture() {
+  async function capture(preset?: TalkKey) {
     setCapturing(true)
     setKeyError('')
     try {
-      const key = await kalki().prefs.captureKey()
+      const key = preset ?? await kalki().prefs.captureKey()
       if (key) await kalki().prefs.set({ talkKey: key })
       else setKeyError('No key captured. Try again or keep your current key.')
     } catch {
@@ -99,6 +104,14 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
                 : prefs.talkKey ? `Hold ${prefs.talkKey.label} while you speak. Release it when you’re done.`
                   : 'Choose a keyboard key or a side mouse button to hold while you speak.'}
             </p>
+            {prefs.hotkeyAvailable !== false && prefs.hotkeyCaptureAvailable === false && <>
+              <p className="mt-3 text-sm text-mut">Automatic key capture is unavailable. Choose a supported talk button.</p>
+              <div className="mt-2 flex gap-2">
+                {PRESETS.map(key => <button key={key.label} type="button" className={buttonClass}
+                  aria-pressed={prefs.talkKey?.kind === key.kind && prefs.talkKey.code === key.code}
+                  disabled={capturing || savingConsent} onClick={() => void capture(key)}>{key.label}</button>)}
+              </div>
+            </>}
             <label className="mt-5 flex items-start gap-3 text-sm">
               <input type="checkbox" className="mt-1" checked={prefs.usageTelemetry === true}
                 disabled={savingConsent || capturing} aria-describedby="setup-counts"
@@ -113,9 +126,11 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
             {keyError && <p className="mt-3 text-sm text-dng" role="alert">{keyError}</p>}
             <div className="mt-6 flex flex-wrap items-center gap-4">
               <button className={buttonClass} type="button" disabled={capturing || savingConsent} onClick={() => setStep('command')}>Continue</button>
-              {prefs.hotkeyAvailable !== false && <button className={linkClass} type="button" disabled={capturing || savingConsent} onClick={() => void capture()}>
+              {prefs.hotkeyAvailable !== false && prefs.hotkeyCaptureAvailable !== false && <button className={linkClass} type="button" disabled={capturing || savingConsent} onClick={() => void capture()}>
                 {capturing ? 'Press a key or side mouse button…' : 'Capture talk key'}
               </button>}
+              {capturing && prefs.hotkeyCaptureAvailable !== false && <button type="button" className={linkClass}
+                onClick={() => void kalki().prefs.cancelCapture()}>Cancel capture</button>}
               <button className={linkClass} type="button" disabled={capturing || savingConsent} onClick={openFullSetup}>Full setup</button>
             </div>
           </>}

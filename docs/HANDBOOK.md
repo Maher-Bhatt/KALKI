@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **30 December, P2-01 and P2-03 input recovery.** Setup distinguishes native key capture from Win32 polling. With polling alone, users can choose Right Alt or Mouse 5 directly. With neither available the typed-command path stays visible across preference updates. Starting a new capture or stopping the hook cancels the old timer. Chromium verified preset changes, no-hook messaging, cancellation without a settings write and signed-out skip with simulated IPC. Desktop typecheck, build, 88 desktop tests, 96 web tests, Ruff and 61 focused Python tests passed.
+
 - **30 December, P2-02 activation.** Only packaged, opted-in desktops send usage counts. The admin overview compares combined Store and installer clicks, launches and first successful local commands over 30 days. Ratios are anonymous event comparisons. A zero denominator or inverted totals produce a dash. Server rendering with sample counts verified all three rates and that a funnel outage hides both activation and retention. Web build, 96 web tests, desktop typecheck, 87 desktop tests, Ruff and 61 focused Python tests passed.
 
 - **29 December, P2-01 session handoff.** The desktop serializes sidecar session updates, including sign-out while a previous update is pending. A waiting turn checks the account that completed sign-in and requires the sidecar to confirm configuration. Simulated rapid account changes and a delayed response did not resume a turn for a different account. The local API returned the expected configured state across two set/clear cycles. Desktop build, typecheck, quick setup smoke, 87 desktop tests, 94 web tests, Ruff and 61 focused Python tests passed.
@@ -819,6 +821,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **30 December, input gates.** Verify the native Windows hook and Win32 polling separately on a physical PC. Renderer fixtures do not establish microphone behavior or the 60% onboarding completion target.
 
 - **30 December, live gates.** Check packaged opt-in reports in the authenticated dashboard. Groq and Gemini primary keys and the staging manifest URL are unavailable. The public checker still reports Store ordering and SmartScreen copy failures. The package index lists Pillow 13.0.0 as latest.
 

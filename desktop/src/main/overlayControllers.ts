@@ -8,7 +8,7 @@ import { enableFocusDnd, isFocusActive, restoreFocusDnd } from './dndRegistry'
 import { foregroundApp, foregroundGeometry } from './foreground'
 import { isRealFullscreen, otherAppFullscreen } from './fullscreen'
 import { computeGuidePlacement, normalizeBox, resolveTargetDisplay } from './guideOverlay'
-import { hotkeyAvailable, isPrimaryButtonDown, onceLeftMouseUp, setTalkKey, watchScreenGuideTarget } from './hotkey'
+import { hotkeyAvailable, talkKeyCapabilities, isPrimaryButtonDown, onceLeftMouseUp, setTalkKey, watchScreenGuideTarget } from './hotkey'
 import type { OverlayHitState, WinKind } from './ipcHandlers'
 import type { LockController } from './lockController'
 import { computeHitPollMs, shouldCreateNotchWindow, shouldKeepPetWindow, shouldPollFullscreen } from './overlayLifecycle'
@@ -141,7 +141,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     if (!pet || pet.isDestroyed()) return
     if (visible && !prefs().petDocked) pet.showInactive()
     else pet.hide()
-    winMgr.broadcast('kalki:prefs', prefs())
+    winMgr.broadcast('kalki:prefs', { ...prefs(), ...talkKeyCapabilities() })
   }
 
   function dockPet(): void {
@@ -357,7 +357,7 @@ export function createOverlayControllers(deps: OverlayControllerDeps) {
     deps.refreshTray()
     if (p.focusDndEnabled === false) restoreFocusDnd()
     else if (isFocusActive()) enableFocusDnd()
-    winMgr.broadcast('kalki:prefs', p)
+    winMgr.broadcast('kalki:prefs', { ...p, ...talkKeyCapabilities() })
   }
 
   function runTour(): void {

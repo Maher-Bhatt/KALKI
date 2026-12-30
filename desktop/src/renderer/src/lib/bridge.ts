@@ -107,6 +107,7 @@ export interface Prefs {
   cinemaQuietEnabled?: boolean
   focusDndEnabled?: boolean
   hotkeyAvailable?: boolean
+  hotkeyCaptureAvailable?: boolean
   shortcutWarning?: string
 }
 

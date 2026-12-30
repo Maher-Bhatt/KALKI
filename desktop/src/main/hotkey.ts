@@ -361,6 +361,9 @@ export function setTalkKey(next: TalkKey | null): void {
 
 /** Resolve with the next key or side button pressed, or null after `ms`. */
 export function captureNextKey(ms = 15_000): Promise<TalkKey | null> {
+  // A previous window's timeout must not discard a newer capture.
+  cancelCapture()
+  if (!started) return Promise.resolve(null)
   return new Promise((resolve) => {
     const timer = setTimeout(() => { capture = null; resolve(null) }, ms)
     capture = (k) => { clearTimeout(timer); resolve(k) }
@@ -376,6 +379,7 @@ export function cancelCapture(): void {
 }
 
 export function stopHotkey(): void {
+  cancelCapture()
   clearStuckTimer()
   if (pollTimer) {
     clearInterval(pollTimer)
@@ -391,6 +395,11 @@ export function stopHotkey(): void {
 
 export function hotkeyAvailable(): boolean {
   return started || Boolean(getWinApi())
+}
+
+/** Win32 polling can hold a known key but cannot capture a new arbitrary key. */
+export function talkKeyCapabilities() {
+  return { hotkeyAvailable: hotkeyAvailable(), hotkeyCaptureAvailable: started }
 }
 
 export interface HookDiagnostics {

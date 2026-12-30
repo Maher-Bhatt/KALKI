@@ -19,7 +19,7 @@ import { addToShelf, clearShelf, dragFromShelf, removeFromShelf, revealShelfItem
 import { foregroundApp } from './foreground'
 import { sceneFor } from './appScene'
 import { resolveTargetDisplay } from './guideOverlay'
-import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable } from './hotkey'
+import { cancelCapture, captureNextKey, getHookDiagnostics, hotkeyAvailable, talkKeyCapabilities } from './hotkey'
 import type { LockController } from './lockController'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, type Sidecar } from './sidecar'
@@ -285,7 +285,7 @@ export function registerIpc(ctx: MainIpcContext): void {
 
   ipcMain.handle('kalki:prefs', () => {
     const sw = ctx.getShortcutWarning()
-    return { ...prefs(), hotkeyAvailable: hotkeyAvailable(), ...(sw ? { shortcutWarning: sw } : {}) }
+    return { ...prefs(), ...talkKeyCapabilities(), ...(sw ? { shortcutWarning: sw } : {}) }
   })
   ipcMain.handle('kalki:prefs:set', async (_e, patch: unknown) => {
     const rawPatch = patch && typeof patch === 'object' ? { ...(patch as Record<string, unknown>) } : {}
@@ -349,7 +349,7 @@ export function registerIpc(ctx: MainIpcContext): void {
       })
     }
     const sw = ctx.getShortcutWarning()
-    return { ...next, hotkeyAvailable: hotkeyAvailable(), ...(sw ? { shortcutWarning: sw } : {}) }
+    return { ...next, ...talkKeyCapabilities(), ...(sw ? { shortcutWarning: sw } : {}) }
   })
   ipcMain.handle('kalki:clipboard:read', () => clipboard.readText())
   ipcMain.handle('kalki:clipHistory:list', () => (prefs().clipboardHistory === false ? [] : clipHistory()))
