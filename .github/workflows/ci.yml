@@ -34,7 +34,7 @@ jobs:
       - run: npm exec -- tsc -p tsconfig.json --noEmit
       - run: npm run lint
       - run: npm test
-      - run: npm audit --audit-level=high
+      - run: npm audit --include=dev --audit-level=moderate
 
   python:
     name: Python checks (Windows)
@@ -83,3 +83,4 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm audit --include=dev --audit-level=moderate
