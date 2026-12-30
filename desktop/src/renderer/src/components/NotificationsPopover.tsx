@@ -35,7 +35,7 @@ function formatAlertTime(ts?: number | string): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-export function NotificationsPopover() {
+export function NotificationsPopover({ labsEnabled }: { labsEnabled: boolean }) {
   const pendingCount = useStore((s) => s.status?.pendingApprovals ?? 0)
   const unreadAlertsCount = useStore((s) => s.unreadAlertsCount)
   const setUnreadAlertsCount = useStore((s) => s.setUnreadAlertsCount)
@@ -177,13 +177,13 @@ export function NotificationsPopover() {
                   Clear
                 </button>
               )}
-              <button
+              {labsEnabled && <button
                 type="button"
                 onClick={openAllAlerts}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-fil hover:underline"
               >
                 All alerts <ArrowRight size={11} />
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -231,11 +231,16 @@ export function NotificationsPopover() {
               return (
                 <div
                   key={al.id ?? `al-${i}`}
-                  onClick={() => void openAlertRow(al)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openAlertRow(al) } }}
-                  className={`flex cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-white/[0.04] ${
+                  onClick={labsEnabled ? () => void openAlertRow(al) : undefined}
+                  role={labsEnabled ? 'button' : undefined}
+                  tabIndex={labsEnabled ? 0 : undefined}
+                  onKeyDown={(e) => {
+                    if (labsEnabled && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      void openAlertRow(al)
+                    }
+                  }}
+                  className={`flex items-start gap-2.5 px-4 py-3 text-left ${labsEnabled ? 'cursor-pointer transition-colors hover:bg-white/[0.04]' : ''} ${
                     al.acknowledged ? 'opacity-65' : ''
                   }`}
                 >
@@ -247,12 +252,12 @@ export function NotificationsPopover() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       {!al.acknowledged && <span className="size-1.5 shrink-0 rounded-full bg-fil" aria-hidden="true" />}
-                      <span className="truncate text-[12.5px] font-medium text-text">{al.title || al.kind || 'System alert'}</span>
+                      <span className={`min-w-0 text-[12.5px] font-medium text-text ${labsEnabled ? 'truncate' : 'break-words'}`}>{al.title || al.kind || 'System alert'}</span>
                       {al.kind && (
                         <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-faint">{al.kind}</span>
                       )}
                     </div>
-                    <div className="mt-0.5 line-clamp-2 text-[12px] leading-4 text-mut">
+                    <div className={`mt-0.5 text-[12px] leading-4 text-mut ${labsEnabled ? 'line-clamp-2' : 'whitespace-pre-wrap break-words'}`}>
                       {al.message || al.detail || 'Background notice'}
                     </div>
                     {formatAlertTime(al.ts) && (

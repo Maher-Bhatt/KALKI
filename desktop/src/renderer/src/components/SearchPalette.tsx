@@ -13,7 +13,12 @@ import { kalki } from '@/lib/bridge'
 import { useStore } from '@/state/store'
 import { play } from '@/audio/sfx'
 import { say } from '@/audio/voiceEngine'
-import type { Page } from './Shell'
+import { LAB_PAGES, type Page } from './Shell'
+
+const LAB_COMMANDS = new Set([
+  ...LAB_PAGES.map(page => `cmd-${page}`),
+  'act-security-scan', 'act-email-inbox',
+])
 
 interface ChatHit { id: string; title: string; snippet: string; updatedAt: string }
 interface NoteHit { id: number | string; text: string; tags: string[]; date: string }
@@ -456,9 +461,7 @@ export function SearchPalette({
       { key: 'cmd-help', kind: 'command', title: 'Help Centre', subtitle: 'Shortcuts, guides & diagnostics export', icon: HelpCircle, action: () => onNavigate('help') },
       { key: 'cmd-settings', kind: 'command', title: 'Open Settings', subtitle: 'Audio, personality, companion & notch', icon: Settings, action: () => onNavigate('settings') },
     ]
-    const visible = labsEnabled ? all : all.filter((item) => ![
-      'cmd-designs', 'cmd-activities', 'cmd-analytics', 'cmd-routines', 'cmd-system', 'act-security-scan', 'act-email-inbox',
-    ].includes(item.key))
+    const visible = labsEnabled ? all : all.filter(item => !LAB_COMMANDS.has(item.key))
     const q = query.trim().toLowerCase()
     if (!q) return visible
     return visible.filter((c) =>

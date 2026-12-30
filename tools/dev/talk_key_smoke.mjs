@@ -1,14 +1,8 @@
 // Uses desktop dependencies and the same Chromium setup as onboarding_smoke.mjs.
 // Mount the real talk step and VoiceTab without a microphone or a global keyboard hook.
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { launchFixture } from './renderer_fixture.mjs'
 
-const { chromium } = createRequire(import.meta.url)('playwright-core')
-const root = fileURLToPath(new URL('../../desktop/', import.meta.url)).replaceAll('\\', '/')
-const desktop = createRequire(new URL('../../desktop/package.json', import.meta.url))
-const { build } = await import(pathToFileURL(desktop.resolve('vite')))
-const entry = root + 'talk-fixture.jsx'
 const fixture = `
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
@@ -48,22 +42,14 @@ function Fixture({ screen, mode }) {
 const app = createRoot(document.body.appendChild(document.createElement('div')))
 window.mount = (screen, mode) => app.render(<Fixture key={screen+mode} screen={screen} mode={mode} />)
 `
-const result = await build({
-  configFile: false, root, logLevel: 'error',
-  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-  resolve: { alias: { '@': root + 'src/renderer/src' } },
-  plugins: [{ name: 'talk-fixture', load(id) { if (id.replaceAll('\\', '/') === entry.replaceAll('\\', '/')) return fixture },
-    resolveId(id) { if (id === entry) return entry } }],
-  build: { write: false, lib: { entry, name: 'Fixture', formats: ['iife'] } }
-})
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const { browser, code } = await launchFixture(fixture)
 try {
   for (const screen of ['setup', 'settings']) {
     const page = await browser.newPage()
     page.setDefaultTimeout(4000)
     page.on('pageerror', error => console.error(error))
     await page.route('**/*', route => route.abort())
-    await page.addScriptTag({ content: result[0].output[0].code })
+    await page.addScriptTag({ content: code })
     const button = name => page.getByRole('button', { name, exact: true })
     const mount = mode => page.evaluate(([s, m]) => window.mount(s, m), [screen, mode])
     await mount('poll')
