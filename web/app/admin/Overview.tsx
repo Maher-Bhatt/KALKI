@@ -1,3 +1,4 @@
+import { activationRatios } from "@/lib/funnelCore";
 import { maskContact } from "@/lib/adminPolicy";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -14,6 +15,8 @@ import { IndexNowButton } from "./IndexNowButton";
 export function Overview({ m }: { m: AdminMetrics }) {
   const t = m.totals;
   const show = m.available;
+  const activation = activationRatios(m.funnel);
+  const percent = (value: number | null) => value === null ? "—" : `${(value * 100).toFixed(1)}%`;
   const vals = (p: { value: number }[]) => p.map((x) => x.value);
   return (
     <div className="space-y-6">
@@ -76,14 +79,26 @@ export function Overview({ m }: { m: AdminMetrics }) {
         <Mini label="Store clicks (30d)" value={m.funnel.totals.store_click} note="Microsoft Store CTA clicks" />
         <Mini label="Checkout starts (30d)" value={m.funnel.totals.upgrade_start} note={`${m.funnel.totals.pricing_view.toLocaleString("en-IN")} pricing page views`} />
       </section>}
-      {show.funnel && <section aria-label="Opt-in desktop activation" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Mini label="Desktop installs (30d)" value={m.funnel.desktopTotals.app_installed ?? 0} note="Packaged app observed after opt-in" />
-        <Mini label="First launches (30d)" value={m.funnel.desktopTotals.first_launch ?? 0} note="Opt-in desktop launches" />
-        <Mini label="First commands (30d)" value={m.funnel.desktopTotals.first_command_success ?? 0} note="Opt-in successful local commands" />
-        <Mini label="Active desktop days (30d)" value={m.funnel.desktopTotals.daily_active ?? 0} note="Sum of anonymous daily counts" />
+      {show.funnel && <section aria-label="Opt-in desktop activation" className="kl-panel rounded-2xl p-5">
+        <h2 className="text-base font-medium text-white">Desktop activation · 30 days</h2>
+        <p className="mt-1 text-sm text-neutral-400">
+          Clicks include direct downloads and Store links. Desktop counts require consent.
+          Ratios compare anonymous totals across the same period. They cannot identify individual journeys.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Mini label="Download and Store clicks" value={activation.clicks} note="Includes repeat clicks" />
+          <Mini label="First launches" value={activation.launches} note={`Launches / clicks · ${percent(activation.launchPerClick)}`} />
+          <Mini label="First successful commands" value={activation.commands} note={`Commands / launches · ${percent(activation.commandPerLaunch)}`} />
+          <Mini label="First commands / clicks" value={percent(activation.commandPerClick)} note="Opt-in local command successes" />
+          <Mini label="Desktop installs" value={m.funnel.desktopTotals.app_installed ?? 0} note="Packaged app observed after opt-in" />
+          <Mini label="Talk keys set" value={m.funnel.desktopTotals.talk_key_set ?? 0} note="First recorded key setup" />
+          <Mini label="First cloud answers" value={m.funnel.desktopTotals.first_cloud_answer ?? 0} note="Opt-in desktop reports" />
+          <Mini label="Active desktop days" value={m.funnel.desktopTotals.daily_active ?? 0} note="Sum of anonymous daily counts" />
+        </div>
+        <p className="mt-3 text-xs text-neutral-400">A dash means the denominator is zero or later events outnumber earlier events.</p>
       </section>}
 
-      <section aria-label="Opt-in desktop retention" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {show.funnel && <section aria-label="Opt-in desktop retention" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {([1, 7, 30] as const).map((day) => {
           const { started, returned } = m.funnel.retention[day];
           const rate = started && returned <= started ? `${((returned / started) * 100).toFixed(1)}%` : "—";
@@ -91,7 +106,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
             note={`${returned.toLocaleString("en-IN")} returns / ${started.toLocaleString("en-IN")} eligible opt-ins`} />;
         })}
         <Mini label="Weekly active desktops" value={m.funnel.lastCompleteWeekActive ?? "—"} note="Opt-in installs · last complete UTC week" />
-      </section>
+      </section>}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {show.users && <Panel title="Newest users" href="/admin/users" link="All users">

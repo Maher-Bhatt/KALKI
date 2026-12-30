@@ -54,6 +54,23 @@ export interface FunnelSummary {
   lastCompleteWeekActive: number | null;
 }
 
+/** Same-window event ratios only. Website clicks and opt-in launches are unlinked. */
+export function activationRatios({ totals, desktopTotals }: FunnelSummary) {
+  const clicks = totals.download_click + totals.store_click;
+  const launches = desktopTotals.first_launch ?? 0;
+  const commands = desktopTotals.first_command_success ?? 0;
+  // A launch can follow a click from a previous window. Never clamp an impossible percentage.
+  const ratio = (n: number, base: number) => base > 0 && n <= base ? n / base : null;
+  return {
+    clicks,
+    launches,
+    commands,
+    launchPerClick: ratio(launches, clicks),
+    commandPerLaunch: ratio(commands, launches),
+    commandPerClick: ratio(commands, clicks),
+  };
+}
+
 export function emptyFunnelSummary(days30: readonly string[]): FunnelSummary {
   return {
     totals: {

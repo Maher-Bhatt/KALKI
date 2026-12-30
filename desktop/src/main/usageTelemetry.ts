@@ -21,8 +21,8 @@ export function cancelUsageReports(): void {
 
 export async function reportUsage(event: Event): Promise<void> {
   const options = prefs()
-  const packagedOnly = event.event === 'app_installed' || event.event === 'active_weekly' || event.event.startsWith('retention_')
-  if (options.usageTelemetry !== true || (packagedOnly && !app.isPackaged)) return
+  // Keep development runs out of the same funnel as packaged installs.
+  if (options.usageTelemetry !== true || !app.isPackaged) return
   const repeatable = event.event === 'command_failed' || event.event === 'crash'
   const now = new Date()
   const mark = event.event === 'daily_active' || event.event === 'retention_start'

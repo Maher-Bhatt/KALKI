@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyticsRateKey } from "../lib/analyticsRateKey.ts";
-import { aggregateFunnelRows, desktopTelemetryKey, FUNNEL_EVENTS, isFunnelEvent } from "../lib/funnelCore.ts";
+import { activationRatios, aggregateFunnelRows, desktopTelemetryKey, FUNNEL_EVENTS, isFunnelEvent } from "../lib/funnelCore.ts";
 import { indexNowKey, indexNowPayload, submitIndexNow } from "../lib/indexnow.ts";
 
 test("anonymous analytics rate keys rotate and keep client addresses out of the database key", () => {
@@ -121,4 +121,31 @@ test("indexNow helpers validate key format and submit canonical URLs", async () 
   assert.equal(ok.configured, true);
   assert.ok(ok.submitted > 10);
   assert.ok(postedBody.includes("www.getkalki.xyz"));
+});
+
+test("activation combines both download channels and first commands in the reporting window", () => {
+  const day = "2026-12-30";
+  const result = aggregateFunnelRows([
+    { day, event: "download_click", count: 6 },
+    { day, event: "store_click", count: 4 },
+    { day, event: "first_launch", count: 5 },
+    { day, event: "first_command_success:chat", count: 1 },
+    { day, event: "first_command_success:voice", count: 2 },
+    { day, event: "command_failed:voice:turn_failed", count: 7 },
+    { day: "2026-12-01", event: "first_launch", count: 50 },
+  ], [day]);
+  assert.deepEqual(activationRatios(result), {
+    clicks: 10, launches: 5, commands: 3, launchPerClick: 0.5, commandPerLaunch: 0.6, commandPerClick: 0.3,
+  });
+});
+
+test("activation distinguishes a measured zero from missing or incompatible totals", () => {
+  const day = "2026-12-30";
+  const result = aggregateFunnelRows([{ day, event: "store_click", count: 2 }], [day]);
+  assert.equal(activationRatios(result).launchPerClick, 0);
+  assert.equal(activationRatios(result).commandPerLaunch, null);
+  result.desktopTotals = { first_launch: 3, first_command_success: 4 };
+  assert.equal(activationRatios(result).launchPerClick, null);
+  assert.equal(activationRatios(result).commandPerLaunch, null);
+  assert.equal(activationRatios(result).commandPerClick, null);
 });

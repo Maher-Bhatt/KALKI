@@ -37,6 +37,15 @@ test('only committed consent enables reporting and opt-out cancels pending event
   assert.equal(requests.length, 0)
   rmSync(temp, { recursive: true })
   updatePrefs({ usageTelemetry: true })
+  const { app } = await import('electron')
+  app.isPackaged = false
+  await launch()
+  await reportUsage({ event: 'command_failed', category: 'voice', errorCode: 'stt_failed' })
+  await reportUsage({ event: 'first_command_success', category: 'chat' })
+  await reportUsage({ event: 'crash' })
+  assert.equal(requests.length, 0)
+  assert.deepEqual(prefs().usageTelemetryMarks, {})
+  app.isPackaged = true
   const old = launch()
   const crash = reportUsage({ event: 'crash' })
   assert.equal(requests.length, 2)

@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **30 December, P2-02 activation.** Only packaged, opted-in desktops send usage counts. The admin overview compares combined Store and installer clicks, launches and first successful local commands over 30 days. Ratios are anonymous event comparisons. A zero denominator or inverted totals produce a dash. Server rendering with sample counts verified all three rates and that a funnel outage hides both activation and retention. Web build, 96 web tests, desktop typecheck, 87 desktop tests, Ruff and 61 focused Python tests passed.
+
 - **29 December, P2-01 session handoff.** The desktop serializes sidecar session updates, including sign-out while a previous update is pending. A waiting turn checks the account that completed sign-in and requires the sidecar to confirm configuration. Simulated rapid account changes and a delayed response did not resume a turn for a different account. The local API returned the expected configured state across two set/clear cycles. Desktop build, typecheck, quick setup smoke, 87 desktop tests, 94 web tests, Ruff and 61 focused Python tests passed.
 
 - **29 December, P2-01 and P2-02.** Cancelling a voice turn prevents an HTTP retry after socket failure and aborts an in-flight fallback. Delayed socket frames are ignored. Failed volume changes and rejected volume levels carry a failure flag through chat, streaming and voice. Opted-in clients count a failed turn without recording first-command success or sending the reply. A local API run with simulated audio controls verified failure then success. Desktop transport and telemetry fixtures, built onboarding smoke, 86 desktop tests, 94 web tests, 61 focused Python tests, Ruff, desktop typecheck and build passed.
@@ -817,6 +819,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **30 December, live gates.** Check packaged opt-in reports in the authenticated dashboard. Groq and Gemini primary keys and the staging manifest URL are unavailable. The public checker still reports Store ordering and SmartScreen copy failures. The package index lists Pillow 13.0.0 as latest.
 
 - **29 December sign-in gate.** Exercise a pending cloud question through a live Clerk callback and a real account change. The local tests use fixture identities and no paid inference.
 
