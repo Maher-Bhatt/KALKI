@@ -2,6 +2,7 @@
  * Onboarding Phase 2 (personality, talk button, notch) & Phase 3 (live voice try-out).
  */
 import { ArrowUp, Check, Keyboard, LayoutGrid, MessageSquare, Mic, MicOff, Mouse, Sparkles } from 'lucide-react'
+import { TalkKeyPresets } from '../TalkKeyPresets'
 import { play } from '@/audio/sfx'
 import { kalki, type Prefs, type TalkKey, type VoiceState } from '@/lib/bridge'
 import { DotMatrix, MEET_STAGES, type ObCopy, PERSONAS, saveSettings, type Stage } from './onboardingData'
@@ -19,7 +20,7 @@ export function OnboardingSetupSteps(p: {
   prefs: Prefs
   talkKey: TalkKey | null
   capturing: boolean
-  captureTalkKey: () => Promise<void>
+  captureTalkKey: (preset?: TalkKey) => Promise<void>
   error: string
   setNotchMode: (mode: 'always' | 'hover' | 'off') => Promise<void>
   notchFeature: 'glance' | 'controls' | 'chat' | 'pull'
@@ -152,7 +153,7 @@ export function OnboardingSetupSteps(p: {
                   </div>
                 </div>
 
-                <div className="surface-soft flex items-center justify-between rounded-2xl px-5 py-4">
+                <div className="surface-soft flex flex-wrap items-center justify-between gap-2 rounded-2xl px-5 py-4">
                   <div className="flex items-center gap-3.5">
                     <span className="surface-soft grid size-11 place-items-center rounded-xl text-fil">
                       {talkKey?.kind === 'mouse' ? <Mouse size={20} /> : <Keyboard size={20} />}
@@ -164,18 +165,18 @@ export function OnboardingSetupSteps(p: {
                           : talkKey ? `Talk button: ${talkKey.label}` : 'Pick a hold-to-talk key or side mouse button'}
                       </div>
                       <div className="text-[12px] text-mut">
-                        {capturing
-                          ? 'Press any key or Mouse 4 / Mouse 5 now…'
-                          : error || 'Recommended: Mouse 5 or F9. You can also click the pet anytime.'}
+                        {error || (prefs.hotkeyAvailable === false ? 'Continue and use the on-screen microphone.'
+                          : prefs.hotkeyCaptureAvailable === false ? 'Choose a supported talk button.'
+                          : capturing ? 'Press any key or Mouse 4 / Mouse 5 now…' : 'Recommended: Mouse 5 or F9.')}
                       </div>
                     </div>
                   </div>
-                  {prefs.hotkeyAvailable !== false && (
-                    <button type="button" disabled={capturing} onClick={() => void captureTalkKey()}
-                      className="surface-pill rounded-lg px-3.5 py-2 text-[12.5px] font-medium text-text disabled:opacity-50">
-                      {capturing ? 'Listening…' : talkKey ? 'Change button' : 'Capture button'}
-                    </button>
-                  )}
+                  {prefs.hotkeyAvailable !== false && (prefs.hotkeyCaptureAvailable === false
+                    ? <TalkKeyPresets selected={talkKey} disabled={capturing} onSelect={captureTalkKey} />
+                    : <button type="button" onClick={() => capturing ? void kalki().prefs.cancelCapture() : void captureTalkKey()}
+                        className="surface-pill rounded-lg px-3.5 py-2 text-[12.5px] font-medium text-text">
+                        {capturing ? 'Cancel capture' : talkKey ? 'Change button' : 'Capture button'}
+                      </button>)}
                 </div>
               </div>
 
@@ -292,6 +293,7 @@ export function OnboardingSetupSteps(p: {
             {voice.phase === 'listening' ? 'Listening… release when done'
               : voice.phase === 'thinking' || voice.phase === 'transcribing' ? 'Thinking…'
                 : voice.phase === 'speaking' ? 'Answering…'
+                  : prefs.hotkeyAvailable === false || !talkKey ? 'Hold here and say it'
                   : <>Hold here or <kbd className="surface-soft rounded px-1.5 py-0.5 font-mono text-[11px]">{talkKey?.label ?? 'click'}</kbd> and say it</>}
           </button>
 

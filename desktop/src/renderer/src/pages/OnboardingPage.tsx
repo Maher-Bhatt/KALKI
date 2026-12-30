@@ -233,17 +233,19 @@ function FullSetup({ prefs }: { prefs: Prefs }) {
     }
   }
 
-  const captureTalkKey = async () => {
+  const captureTalkKey = async (preset?: TalkKey) => {
     setCapturing(true)
     setError('')
-    const captured = await kalki().prefs.captureKey()
-    setCapturing(false)
-    if (captured) {
-      play('pop')
-      setTalkKey(captured)
+    try {
+      const captured = preset ?? await kalki().prefs.captureKey()
+      if (!captured) return
       await kalki().prefs.set({ talkKey: captured })
-    } else {
-      setError('No key or side mouse button pressed.')
+      setTalkKey(captured)
+      play('pop')
+    } catch {
+      setError('Could not set the talk button. Try again.')
+    } finally {
+      setCapturing(false)
     }
   }
 

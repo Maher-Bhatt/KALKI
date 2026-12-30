@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { RefreshCw, Volume2, VolumeX } from 'lucide-react'
-import { kalki, type Prefs } from '@/lib/bridge'
+import { TalkKeyPresets } from '../TalkKeyPresets'
+import { kalki, type Prefs, type TalkKey } from '@/lib/bridge'
 import { play } from '@/audio/sfx'
 import { speak } from '@/audio/speech'
 import { probeMicrophone } from '@/audio/voiceEngine'
@@ -57,13 +58,17 @@ export function VoiceTab({
     await kalki().post(on ? '/api/listener/resume' : '/api/listener/pause', {})
   }
 
-  const captureKey = async () => {
+  const captureKey = async (preset?: TalkKey) => {
     setCapturing(true)
-    const key = await kalki().prefs.captureKey()
-    setCapturing(false)
-    if (key) {
+    try {
+      const key = preset ?? await kalki().prefs.captureKey()
+      if (!key) return
       await setPref({ talkKey: key }, `Talk button is ${key.label}`)
       void kalki().account.sync()
+    } catch {
+      flash('Could not set the talk button. Try again.')
+    } finally {
+      setCapturing(false)
     }
   }
 
@@ -89,14 +94,18 @@ export function VoiceTab({
               className="rounded-lg bg-raised p-2 text-mut hover:bg-overlay hover:text-text"><RefreshCw size={13} /></button>
           </div>
         </Row>
-        <Row title="Talk button" hint={prefs.hotkeyAvailable === false ? "This PC doesn't allow a global talk button. Click the companion to talk instead." : 'Hold it from any app, say what you need, let go.'}>
-          <div className="flex items-center gap-2">
-            <span className="rounded-md border border-line px-2.5 py-1 font-mono text-[12px] text-t2">
-              {capturing ? 'Press a key…' : prefs.talkKey?.label ?? 'Not set'}
-            </span>
-            <button type="button" disabled={capturing || prefs.hotkeyAvailable === false} onClick={() => void captureKey()}
-              className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay disabled:opacity-40">Change</button>
-          </div>
+        <Row title="Talk button" hint={prefs.hotkeyAvailable === false ? "This PC doesn't allow a global talk button. You can type commands instead." : 'Hold it from any app, say what you need, let go.'}>
+          {prefs.hotkeyAvailable !== false && (prefs.hotkeyCaptureAvailable === false
+            ? <TalkKeyPresets selected={prefs.talkKey} disabled={capturing} onSelect={captureKey} />
+            : <div className="flex items-center gap-2">
+                <span className="rounded-md border border-line px-2.5 py-1 font-mono text-[12px] text-t2">
+                  {capturing ? 'Press a key…' : prefs.talkKey?.label ?? 'Not set'}
+                </span>
+                <button type="button" onClick={() => capturing ? void kalki().prefs.cancelCapture() : void captureKey()}
+                  className="rounded-lg bg-raised px-3 py-1.5 text-[12.5px] text-t2 hover:bg-overlay">
+                  {capturing ? 'Cancel capture' : 'Change'}
+                </button>
+              </div>)}
         </Row>
         <Row title="Listen mode" hint="Push-to-talk keeps the mic idle until pressed; Wake word listens continuously.">
           <Segmented

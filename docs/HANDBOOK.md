@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **30 December, P2-03 full setup and voice settings.** Both screens now offer Right Alt and Mouse 5 when Windows can poll keys but cannot capture them. Both allow cancellation when capture works. Full setup keeps the previous selection on save failure and only recommends the on-screen control when global shortcuts are unavailable.
+
 - **30 December, Desktop packaging dependencies.** Windows audit failed on tar 8.0.5 and also flagged minimatch 11.0.11. Updated the desktop lock to 8.2.3 and 11.0.31 respectively. The release file patterns included compiled files and excluded source maps. Async and explicit synchronous archive APIs round-tripped the built main script, renderer HTML and manifest byte for byte.
 
 - **30 December, P2-01 and P2-03 input recovery.** Setup distinguishes native key capture from Win32 polling. With polling alone, users can choose Right Alt or Mouse 5 directly. With neither available the typed-command path stays visible across preference updates. Starting a new capture or stopping the hook cancels the old timer. Chromium verified preset changes, no-hook messaging, cancellation without a settings write and signed-out skip with simulated IPC. Desktop typecheck, build, 88 desktop tests, 96 web tests, Ruff and 61 focused Python tests passed.
@@ -823,6 +825,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **30 December, Talk button verification.** Run `node tools/dev/talk_key_smoke.mjs` with the same Chromium environment as the quick setup smoke. The real setup step and VoiceTab passed both presets, cancellation without a write and disabled input in Chromium with simulated callbacks. Windows CI passed the desktop audit on 54a17f4. Physical hook and microphone checks remain open.
 
 - **30 December, Release checks.** Local npm audit found zero advisories after the lock update. Desktop build, typecheck, 88 desktop tests, web tests, focused Python checks and simulated setup passed. Verify the hosted Windows audit on the updated lock.
 

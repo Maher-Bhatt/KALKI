@@ -1,14 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BrandMark } from '@/components/BrandMark'
 import { IDLE_VOICE, kalki, type TalkKey, type Prefs } from '@/lib/bridge'
-import { UiohookKey } from '../../../../main/uiohookKeys'
+import { TalkKeyPresets } from '../TalkKeyPresets'
 import { useStore } from '@/state/store'
 
 type Step = 'key' | 'command' | 'question'
-const PRESETS: TalkKey[] = [
-  { kind: 'key', code: UiohookKey.AltRight, label: 'Right Alt' },
-  { kind: 'mouse', code: 5, label: 'Mouse 5' },
-]
 const STEPS: Step[] = ['key', 'command', 'question']
 const buttonClass = 'rounded-lg bg-fil px-4 py-2 text-sm font-medium text-on-fil disabled:opacity-50'
 const linkClass = 'text-sm text-mut underline-offset-4 hover:text-text hover:underline'
@@ -107,9 +103,7 @@ export function QuickSetup({ prefs, openFullSetup }: { prefs: Prefs; openFullSet
             {prefs.hotkeyAvailable !== false && prefs.hotkeyCaptureAvailable === false && <>
               <p className="mt-3 text-sm text-mut">Automatic key capture is unavailable. Choose a supported talk button.</p>
               <div className="mt-2 flex gap-2">
-                {PRESETS.map(key => <button key={key.label} type="button" className={buttonClass}
-                  aria-pressed={prefs.talkKey?.kind === key.kind && prefs.talkKey.code === key.code}
-                  disabled={capturing || savingConsent} onClick={() => void capture(key)}>{key.label}</button>)}
+                <TalkKeyPresets selected={prefs.talkKey} disabled={capturing || savingConsent} onSelect={capture} />
               </div>
             </>}
             <label className="mt-5 flex items-start gap-3 text-sm">
