@@ -1,6 +1,6 @@
 # KALKI security changes after 2.5.0
 
-These changes address the eight reported issues. Publishing the site only updates server behavior. Desktop users receive local protections after installing a new signed build. No version change is required to deploy the site.
+These changes address the eight reported issues. Publishing the site only updates server behavior. Desktop users receive local protections when they install the updated desktop build. Direct Windows 2.5.1 installers are unsigned. The Store distributes its own signed package. No version change is required to deploy the site.
 
 ## Server rollout
 

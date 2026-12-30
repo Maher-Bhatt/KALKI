@@ -36,6 +36,10 @@
 
 ## Core Capabilities
 
+- Direct Windows EXE and MSI packages are unsigned. The Store handles signing and updates separately. File verification and troubleshooting: https://github.com/Maher-Bhatt/kalki-releases/blob/main/INSTALL.md
+- Live Copilot on Pro and Ultra supports ongoing voice help and optional screen sharing. Stop sharing hides the screen. Stop Live ends the session.
+- Study Mode shuffles six offline tracks from a library of 17 recordings. Windows Shield distinguishes completed checks from failed or unavailable checks.
+
 - **Hold-to-Talk Voice Control:** Bind any keyboard key or mouse button. Simple PC controls (volume, brightness, apps, media playback, timers, focus mode, cancellable power, undo) run offline on your PC. Deeper questions and hosted English Neural voice work across Free, Pro, and Ultra (with Edge Neural HD and local fallbacks across English, Hindi, Hinglish, Spanish, French, German, Japanese, and Dutch).
 - **Music by App:** Say "play lo-fi on Spotify", "on YouTube", or "on Apple Music" to route playback to the requested player with synced lyrics and controls in the notch.
 - **Interactive Windows Notch:** Compact top-screen panel expanding into music controls, timers, volume/brightness/focus toggles, 10-item clipboard history, and a drag-and-drop file shelf with fullscreen auto-hide.
@@ -44,6 +48,6 @@
 ## Pricing (Global USD & India INR)
 
 - **Free ($0 / ₹0):** Windows notch, Bolt companion, 15 free palettes, offline PC commands, **hosted English voice**, and daily cloud AI/voice usage (`30 messages / 15 voice turns per day`), plus a one-time **3-day Ultra trial** on account creation — no API keys required.
-- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** Higher daily cloud AI/voice quotas (`250 messages / 100 voice turns per day`), Screen understanding (Vision), and 3 desktop companions + 5 scenes.
-- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas (`800 messages / 350 voice turns per day`), Screen Vision, and all 6 companions + 12 scenes.
+- **Pro ($6.99/mo or $69.99/yr | ₹299/mo or ₹2,999/yr):** Higher daily cloud AI/voice quotas (`250 messages / 100 voice turns per day`), Screen Vision, Live Copilot, and 3 desktop companions + 5 scenes.
+- **Ultra ($24.99/mo or $249.99/yr | ₹799/mo or ₹7,999/yr):** Highest daily cloud AI/voice quotas (`800 messages / 350 voice turns per day`), Screen Vision, Live Copilot, and all 6 companions + 12 scenes.
 - **Founders Circle:** The first 100 verified paid subscribers receive a sequential founder slot and a 1-on-1 online onboarding call with founder Maher Bhatt.

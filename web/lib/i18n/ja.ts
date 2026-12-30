@@ -45,7 +45,7 @@ export const JA_CONTENT: LocalizedPageContent = {
     { n: 12, label: "ノッチタイル", note: "音楽、集中タイマー、次の予定、クリップボード、PC状態など。" },
   ],
 
-  newEyebrow: "2.4.1 の新機能",
+  newEyebrow: "主な機能",
   newTitleStart: "より賢く、",
   newTitleAccent: "安全",
   newTitleEnd: "で、親しみやすく。",
@@ -58,7 +58,7 @@ export const JA_CONTENT: LocalizedPageContent = {
     { title: "分かりやすいアップデート", text: "変更点の表示、ダウンロード進捗、準備完了時の通知がシンプルで迷いません。" },
   ],
   newLinkChangelog: "すべての変更履歴",
-  newLinkProofs: "2.4.1 Shield と音楽プレビューを試す",
+  newLinkProofs: "Shield と音楽プレビューを試す",
 
   voiceEyebrow: "音声コントロール",
   voiceTitleStart: "押して。 ",
@@ -189,7 +189,7 @@ export const JA_CONTENT: LocalizedPageContent = {
     },
     {
       q: "対応している Windows のバージョンは？",
-      a: "Windows 10 および Windows 11（64-bit）に対応しており、Microsoft Store（v2.4.1）または直接インストーラーから入手できます。",
+      a: "Windows 10 および Windows 11（64-bit）に対応しており、Microsoft Storeまたは直接インストーラーから入手できます。",
     },
     {
       q: "自分で AI の API キーを用意する必要がありますか？",

@@ -1,5 +1,7 @@
 # KALKI desktop and admin update
 
+The [2.5.1 record](2.5.1-STABILITY.md) covers publication. The steps below also apply to future deployments.
+
 ## Rollout
 
 Deploy the web changes first. Check that the application database role can create the new feedback table and indexes and add the nullable invitation and desktop reporting fields. The existing schema initialization code applies these changes on first use. No historical orders, memberships or consent flags are modified.
@@ -25,7 +27,7 @@ The [stability report](2.5.1-STABILITY.md) records the latest results and remain
 | Web | 169 tests, lint, production build and SEO checks on 62 public pages passed. |
 | Feedback | In-memory PostgreSQL with synthetic accounts, mocked delivery and simulated subscription state verified channel changes, consent, renewal exclusion, sent-only invitations, expiry and concurrent duplicate submissions. Mobile Chrome at 390 pixels verified preview, layout and a simulated successful submission. |
 
-## Before distribution
+## Hardware and delivery checks
 
 - On clean Windows EXE and Store installs, try the Talk step with privacy access both enabled and disabled. Check the settings shortcut and return to KALKI. Select another microphone, mute and unmute it, and test the shortcut and Live Copilot. Windows requires user action when desktop microphone access is disabled. See [Microsoft guidance](https://support.microsoft.com/en-gb/windows/privacy/turn-on-app-permissions-for-your-microphone-in-windows).
 - Check hover mode on a mouse and a touchscreen laptop with a docked pet, active music and a timer. Verify pointer departure hides the notch, typing keeps it open and Always and Off still work after restarting.

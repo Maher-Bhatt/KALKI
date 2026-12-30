@@ -1,9 +1,9 @@
 # KALKI Terms and Conditions
 
-**Version:** 2.4.6 / 2.5.0  
-**Last updated:** December 24, 2026
+**Desktop distribution:** Windows stable and macOS/Linux public betas
+**Last updated:** December 30, 2026
 
-These Terms and Conditions govern the installation and use of **KALKI**, a proprietary voice-first AI assistant for Windows built on Electron and Python/FastAPI, together with its web account, cloud AI, Marketplace, email receipts, and billing portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
+These Terms and Conditions govern the installation and use of **KALKI**, a proprietary voice-first AI assistant for Windows with public Mac and Linux betas, built on Electron and Python/FastAPI, together with its web account, cloud AI, Marketplace, email receipts, and billing portal at [getkalki.xyz](https://www.getkalki.xyz). By installing, copying, or using KALKI, you agree to these terms and the project [LICENSE](LICENSE). If you do not agree, do not install or use the software.
 
 ## Trial and theme access
 
@@ -46,7 +46,7 @@ Generative AI outputs, translations, summaries, code snippets, routine plans, Vi
 
 ## 7. Distribution & Updates
 
-KALKI **`v2.4.6`** (live) and **`v2.5.0`** (release candidate on `main`) are distributed via the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) (recommended, Store-signed), [getkalki.xyz/download](https://www.getkalki.xyz/download), and [kalki-releases](https://github.com/Maher-Bhatt/kalki-releases/releases) (Windows `.exe`/`.msi` with automatic updates via `getkalki.xyz/updates`, plus reference Partner Center `.msix`). Direct builds are currently unsigned artifacts and require user confirmation on SmartScreen prompts.
+KALKI is distributed through the [Microsoft Store](https://apps.microsoft.com/detail/9P6HJPQZBGFQ) and [official downloads](https://www.getkalki.xyz/download). Direct Windows EXE/MSI packages are unsigned. The Store manages its own signed distribution. Mac and Linux packages are public betas with manual updates. [Release files and checksums](https://github.com/Maher-Bhatt/kalki-releases/releases) are public.
 
 ## 8. License, No Warranty & Limitation of Liability
 

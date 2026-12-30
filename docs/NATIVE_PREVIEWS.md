@@ -1,19 +1,16 @@
 # KALKI desktop previews
 
-These Linux and macOS packages are test builds of the 2.5.0 desktop code. The published Windows installers are separate. Keep testing accounts and test data separate from your live profile.
+Download the [2.5.1 public beta](https://github.com/Maher-Bhatt/kalki-releases/releases/tag/v2.5.1-preview) for your processor. Updates are manual. Windows installers and the Store package use separate channels.
 
 ## Choose one package
 
-| Computer | Folder under dist/KALKI-2.5.0 | What to open |
-| --- | --- | --- |
-| Mac with an Apple chip | macOS/Apple-Silicon-arm64 | DMG |
-| Mac with an Intel processor | macOS/Intel-x64 | DMG |
-| Ubuntu or Debian on Intel or AMD 64-bit | Linux/x64 | DEB for a normal install |
-| Other x86-64 Linux desktops | Linux/x64 | AppImage for a portable test |
-| Windows 64-bit | Windows/Published-x64 | Existing released EXE or MSI |
-| Windows Store package | Windows/Store | Separate local MSIX |
+| Computer | Download |
+| --- | --- |
+| Mac with Apple Silicon or Intel | [Choose the matching DMG](https://www.getkalki.xyz/download/macos) |
+| Ubuntu or Debian on Intel or AMD 64-bit | [DEB](https://www.getkalki.xyz/download/linux) |
+| Other x86-64 Linux desktops | [Portable AppImage](https://www.getkalki.xyz/download/linux) |
 
-Each preview folder includes BUILD.txt with its source commit and test run. Verify the files first. Open Terminal in the folder and run **shasum -a 256 -c SHA256SUMS.txt** on macOS or **sha256sum -c SHA256SUMS.txt** on Linux. Stop if any file fails.
+Follow the [checksum guide](https://github.com/Maher-Bhatt/kalki-releases/blob/main/INSTALL.md) for your file. Compare against the preview tag’s SHA256SUMS.txt. Use a separate test account and profile.
 
 ### Mac
 
@@ -23,13 +20,13 @@ Use About This Mac to check the chip. Open the matching disk image and drag KALK
 
 Use one format at a time. On a Debian-based desktop with apt, open the downloaded folder and run:
 
-    sudo apt install ./KALKI-2.5.0-preview-linux-amd64.deb
+    sudo apt install ./KALKI-2.5.1-preview-linux-amd64.deb
     kalki
 
 Remove the installed package with **sudo apt remove kalki-desktop**. For a portable run, give the AppImage execute permission after copying it from Windows:
 
-    chmod +x KALKI-2.5.0-preview-linux-x86_64.AppImage
-    ./KALKI-2.5.0-preview-linux-x86_64.AppImage
+    chmod +x KALKI-2.5.1-preview-linux-x86_64.AppImage
+    ./KALKI-2.5.1-preview-linux-x86_64.AppImage
 
 If FUSE is unavailable, try the AppImage runtime's **--appimage-extract-and-run** option. Use a regular desktop user. Keep Chromium's sandbox enabled. Ubuntu 22.04 x64 is the build baseline. Other distributions and Wayland require separate checks.
 
@@ -56,7 +53,7 @@ The workflow encrypts the output for the public certificate in KALKI_PREVIEW_REC
 
 The collector checks the job result, exact package names and SHA-256 checksums. It refuses to overwrite existing preview folders. Keep the original package folder if you need a rollback. Never commit keys, personal settings or generated installers.
 
-## Before public release
+## Before a stable release
 
 Provide a Developer ID signature and notarization for macOS, establish a signed Linux release channel and test the installed builds on actual devices. Confirm login links, data storage and platform permissions, including denial cases. Keep the Windows download and update channel separate.
 

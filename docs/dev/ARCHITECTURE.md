@@ -1,6 +1,6 @@
 # KALKI Technical Architecture
 
-**Updated:** 18 Dec 2026 (`v2.4.6` Live Release · `v2.5.0` Release Candidate on `main`)
+Windows 2.5.1 is stable. [Mac and Linux](../NATIVE_PREVIEWS.md) are public betas. The diagram describes Windows.
 
 KALKI pairs a sandboxed **Electron 45 + React 19** Windows workstation (`desktop/`) with an embedded local **Python 3.13 + FastAPI** loopback service (`app/`) and a **Next.js 16** cloud, billing, sync, and telemetry portal at [`getkalki.xyz`](https://www.getkalki.xyz) (`web/`).
 
@@ -26,7 +26,7 @@ flowchart LR
   end
 
   M -- "Bearer desktop token" --> A
-  M -- "electron-updater / Store" --> GH["Microsoft Store (2.4.6.0) / GitHub Releases"]
+  M -- "electron-updater / Store" --> GH["Microsoft Store / kalki-releases"]
 ```
 
 ## 2. Layer Responsibilities & Security Invariants
@@ -48,9 +48,9 @@ flowchart LR
    - Hosted AI routes (`/api/desktop/ai/chat`, `transcribe`, `tts`, `vision`, `live-token`) meter daily quotas and micro-USD budgets (`Free: 30/15/$0.05`, `Pro: 250/100/$0.15`, `Ultra: 800/350/$0.45`). Hosted English TTS (`web/lib/hostedSpeech.ts`) is enabled for all signed-in plans (`Free`, `Pro`, `Ultra`).
    - Resend email engine (`web/lib/email*`) delivers transactional PDF receipts, billing lifecycle notices, 1-click RFC 8058 unsubscribe preferences, and admin/release campaigns.
 
-## 3. `app/server.py` Final Extraction Plan (`v2.5.1+`)
+## 3. Remaining service work
 
-`app/server.py` has been reduced from `9,871` lines down to **`1,777` lines** via Wave 1 (`chat_engine.py`, `local_commands.py`, `lifecycle.py`, `memory_hooks.py`, `tts_service.py`, `pc_hardware.py`, `web_search_mod.py`, `media_apple.py`, `tool_dispatch.py`, `llm_providers.py`, `http_legacy.py`). To finish retiring `legacy_bridge` in `v2.5.1+`:
+The local service retains a compatibility bridge in `app/server.py`. Track the remaining routes through regression coverage.
 
 1. Keep `server.py` frozen — place all new routes in `app/routes_*.py` FastAPI routers.
 2. Extract remaining media/SMTC and status/diagnostics HTTP handlers into `app/routes_media.py` and `app/routes_status.py`.

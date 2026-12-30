@@ -1,33 +1,14 @@
-# KALKI Handbook — read this first
+# KALKI engineering handbook
 
-The single source of truth for anyone (human or AI agent) working on KALKI v2. Keep it
-current: **every agent that finishes a piece of work updates "Status" and "Next" below in the
-same commit.** If something here contradicts the code, the code wins — fix this file.
+[Documentation](README.md) · [Architecture](dev/ARCHITECTURE.md) · [Release evidence](upgrade/2.5.1-STABILITY.md) · [Next work](MASTER_ROADMAP.md)
 
-Last updated: 2026-12-18 (`v2.4.6` released on GitHub & Microsoft Partner Center · `v2.5.0` release candidate on `main` @ `b6c8fe3`) · branch `main`
+## 1. Product and release channels
 
-> **Active Execution Authority:** Architecture and UI rules live here. For the full task-by-task plan & next-version (`v2.5.0` GA & `v2.5.1+`) checklist, follow [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) alongside [`ROADMAP.md`](ROADMAP.md) and [`CHANGES.md`](../CHANGES.md).
+KALKI combines a desktop voice assistant, a top-edge notch, companions, planning tools and optional hosted AI. Windows is stable. macOS and Linux use separate public beta packages. Sign-in, plan quotas, purchases and optional sync use the web service.
 
----
+Use the [public installer repository](https://github.com/Maher-Bhatt/kalki-releases) for end-user downloads and update metadata. Public support links and screenshots must work without access to this source repository. Keep personal configuration, credentials and private logs out of every distribution package.
 
-## 1. What we're building
-
-KALKI is turning from a Python desktop assistant (v1.5) into a **sellable, Dexter-class
-desktop companion** (v2): a calm main window, a **notch** at the top of the screen, a
-**desktop pet** that lives on screen, **hold-to-talk** from anywhere, and later accounts,
-billing and a hosted AI service so users never need their own API keys.
-
-Owner: Maher Bhatt. Product decisions are his; ask before changing direction.
-
-### The reference app, and the rule about it
-Dexter (Dexter Forge Inc., installed at `C:\Users\maher\AppData\Local\Programs\Dexter`) is the
-quality bar. We **study its behaviour** (window flags, interaction patterns, timings, settings
-shape) and **write everything ourselves**. Never copy its code, images, sprites, sounds,
-fonts, names (Dex, Toxic/Cutie/NPC…) or copy text, and don't make KALKI look like a clone. This
-protects a product we intend to sell. Before launch a lawyer reviews Dexter's EULA against
-how the study was done.
-
----
+Owner: Maher Bhatt. Use original implementations and properly licensed artwork and audio. The [music inventory](../app/assets/music/MUSIC-LICENSES.md) tracks bundled credits.
 
 ## 2. Architecture
 
@@ -118,22 +99,7 @@ No API keys asked. Replay from Settings → "Meet the pet again".
 
 ## 5. How to run and test
 
-```powershell
-# Python side (once)
-python -m venv .venv; .venv\Scripts\pip install -r app/requirements.txt -c app/requirements.lock.txt -r requirements-dev.txt
-.venv\Scripts\python -m pytest            # must stay green (~600 tests)
-
-# Desktop
-cd desktop; npm install; npm run build; npx electron .
-npm run typecheck                         # both tsconfigs
-```
-
-**Never test against the owner's real profile.** Run an isolated service on another port
-with `KALKI_SANDBOX_DATA_DIR` set (server.py supports it), then start Electron with
-`KALKI_PORT=<port>` and the same `KALKI_SANDBOX_DATA_DIR`. A reusable runner lived in the
-session scratchpad (`run_ui_review.py`); recreate it from this description if missing:
-set APPDATA/HOME to a temp dir, `KALKI_TEST=1`, `KALKI_SANDBOX_DATA_DIR`, import `server`,
-stub `server.speak`, serve `server.Handler` on the port without calling `main()`.
+Use [development setup](../INSTALLATION_GUIDE.md#development-on-windows), [the desktop commands](../desktop/README.md) and [web checks](../web/README.md). Keep test data separate from personal profiles. The [sidecar smoke test](../tools/dev/README.md) starts an isolated service and checks launch proof, HTTP and WebSocket authentication and signed-out routing.
 
 Debugging pages: launch Electron with `--remote-debugging-port=9333` (test runs only) and
 evaluate in a page through CDP (`http://127.0.0.1:9333/json`).
@@ -157,7 +123,19 @@ Gotchas learned the hard way:
 
 ---
 
-## 6. Status (keep this current)
+## 6. Status
+
+Windows 2.5.1 and the 2.5.1 native betas are published. The Store package passed local validation. Confirm the version delivered by the Store independently. See [release operations](SUPPORT_AND_OPERATIONS.md) and [install-channel reporting](upgrade/VOICE-NOTCH-AND-FEEDBACK.md).
+
+The December 30 dependency patch updated tar and minimatch in development tools. Both npm audits and all three CI jobs passed. The published application version stays at 2.5.1.
+
+## 7. Next
+
+Use the [acceptance matrix](../tests/WINDOWS_ACCEPTANCE.md) for physical devices and the [roadmap](ROADMAP.md) for outstanding work. Keep this summary synchronized with the [release record](../CHANGES.md).
+
+<details>
+<summary>Historical sprint log and earlier architecture decisions · archived, not current setup instructions</summary>
+
 
 - GitHub marked pypdf #24 fixed. The screen-guide tests now use module-scoped timing overrides so background workers keep their own delays.
 
@@ -302,7 +280,7 @@ Gotchas learned the hard way:
 
 - **19 December, public website and indexing (W3-01/W3-05):** `python tools/dev/check_public_web.py` verified 12 public pages, three index files and two signed-out admin notices on the live site. Both admin pages sent private, no-store, noindex and nofollow headers. The sitemap includes all documented landing URLs and reciprocal hreflang links for the seven locales. Fixtures rejected missing auth notices, missing privacy headers and an admin entry in the sitemap. Authenticated Clerk and Vercel logs, Search Console and IndexNow submission results remain open.
 
-- **19 December, Store listing preparation (P1-10/W6-04):** The draft matches the Free quota defaults and distinguishes offline PC controls from streaming. The 238-character short description and 20-item feature list passed the draft limits check. The five screenshots and 30-second trailer still need real Windows captures and Partner Center verification. [Store listing draft](../marketing/store/LISTING.md)
+- **19 December, Store listing preparation (P1-10/W6-04):** The draft matches the Free quota defaults and distinguishes offline PC controls from streaming. The 238-character short description and 20-item feature list passed the draft limits check. The five screenshots and 30-second trailer still need real Windows captures and Partner Center verification. [Store listing draft](../microsoft_store/docs/Submission.md)
 
 - **19 December, promo audio (P1-08/P2-09):** The promo generator takes seven local narration WAVs, and the reel generator uses an optional local vocal input. The actual FFmpeg mixer and vocal filter passed with temporary fixtures. Windows recording, browser rendering and media review remain open.
 
@@ -344,22 +322,22 @@ Gotchas learned the hard way:
 
 
 - **`v2.4.2` Deep Upgrade — Voice Restoration, Savage Uncapped Speech, Hardware Reliability, Analytics Auto-Tracking, Home/Chat Split, Defensive Cyber UI & 15 Tiered Themes (2026-12-14, `audit/optimize-and-harden`):**
-  - **Voice, Emotions & Savage Mode (zero word cap):** Restored `edge-tts` Neural HD (`TTS_PROVIDER="edge"`, default) + `hybrid` + `piper` + `sapi` + `groq` + `elevenlabs` + `openai`, added `TTS_EMOTIONS` toggle and full SAPI SSML/rate/pitch/anger prosody in [app/tts_service.py](app/tts_service.py), unlocked all `7` voices & `langVoices` across all plans/languages in [desktop/src/renderer/src/components/settings/VoiceTab.tsx](desktop/src/renderer/src/components/settings/VoiceTab.tsx) & [settingsData.ts](desktop/src/renderer/src/components/settings/settingsData.ts), removed spoken word/sentence straitjackets in [app/voice_turn.py](app/voice_turn.py) / [app/server.py](app/server.py) / [app/chat_engine.py](app/chat_engine.py), raised `maxOutputTokens` (`4096`) in [app/llm_providers.py](app/llm_providers.py) / [app/cloud_ai.py](app/cloud_ai.py) / [web/app/api/desktop/ai/chat/route.ts](web/app/api/desktop/ai/chat/route.ts), and replaced `1500`-char / `30s` TTS cutoffs with chunked WAV/MP3 concatenation and dynamic playback watchdogs.
-  - **Hardware Access Reliability:** Added deterministic COM `CoInitialize`/`CoUninitialize` lifecycle guards & writable frozen `comtypes.client.gen_dir` in [app/pc_hardware.py](app/pc_hardware.py), [app/browser_url.py](app/browser_url.py), and [app/tts_service.py](app/tts_service.py); fixed `_run_coro` WinRT executor timeout leak in [app/media_mod.py](app/media_mod.py); hardened `/api/system/telemetry`, [app/power.py](app/power.py), and [app/tool_dispatch.py](app/tool_dispatch.py) (`process_kill` elevated `AccessDenied` diagnostics); exposed `/api/system/capabilities` diagnostics; added explicit `pywin32` hidden imports in [tools/build_sidecar.py](tools/build_sidecar.py).
-  - **Home / Chat Split & Defensive Cyber UI:** Separated `Home` and `Chat` in [Shell.tsx](desktop/src/renderer/src/components/Shell.tsx), [Home.tsx](desktop/src/renderer/src/pages/Home.tsx), and [Conversation.tsx](desktop/src/renderer/src/components/Conversation.tsx); expanded [CyberToolkitPanel.tsx](desktop/src/renderer/src/components/system/CyberToolkitPanel.tsx) & [PrivacyLabsTabs.tsx](desktop/src/renderer/src/components/settings/PrivacyLabsTabs.tsx) with Domain Audit & Ports (`/api/cyber/surface`, `/api/cyber/portscan`, `/api/cyber/subdomains`), CVE lookup (`/api/cyber/cve`), and inline `SECURITY_LABS_ENABLED` / `VERIFIED_SCAN_DOMAINS` while keeping `/api/cyber/revshell` disabled (`403`).
-  - **Analytics Auto-Tracking & Upgrade:** Enabled `SCREEN_TIME_ENABLED = True` by default across [config*.py](app/config.example.py), [settings_schema.py](app/settings_schema.py), [routes_settings.py](app/routes_settings.py), and [core/productivity.py](app/core/productivity.py); fixed empty-title/elevated window capture, added `hourly`, `idle_seconds`, and `context_switches` tracking, wired `period` filters through `/api/screentime` and [analytics_mod.py](app/analytics_mod.py), and upgraded [AnalyticsPage.tsx](desktop/src/renderer/src/pages/AnalyticsPage.tsx) with 10-category SVG stacked daily trends, 24h peak heatmap, focus share, exclude/clear, and CSV/JSON export.
-  - **15 Tiered Themes (Free/Pro/Ultra) + Web Sync + Future Marketplace Plan:** Replaced flat palettes with 15 curated dark & light multi-token themes (`5` Free / `5` Pro / `5` Ultra) across [desktop/src/shared/theme.ts](desktop/src/shared/theme.ts), [web/lib/themes.ts](web/lib/themes.ts), [GeneralTab.tsx](desktop/src/renderer/src/components/settings/GeneralTab.tsx), `/themes`, `/api/themes`, `/api/themes/[id]/download`, and `kalki://install-theme` ([desktop/src/main/themes.ts](desktop/src/main/themes.ts)); documented the future Themes & Pets Marketplace blueprint in [docs/MARKETPLACE_THEMES_PETS_PLAN.md](docs/MARKETPLACE_THEMES_PETS_PLAN.md).
+  - **Voice, Emotions & Savage Mode (zero word cap):** Restored `edge-tts` Neural HD (`TTS_PROVIDER="edge"`, default) + `hybrid` + `piper` + `sapi` + `groq` + `elevenlabs` + `openai`, added `TTS_EMOTIONS` toggle and full SAPI SSML/rate/pitch/anger prosody in [app/tts_service.py](../app/tts_service.py), unlocked all `7` voices & `langVoices` across all plans/languages in [desktop/src/renderer/src/components/settings/VoiceTab.tsx](../desktop/src/renderer/src/components/settings/VoiceTab.tsx) & [settingsData.ts](../desktop/src/renderer/src/components/settings/settingsData.ts), removed spoken word/sentence straitjackets in [app/voice_turn.py](../app/voice_turn.py) / [app/server.py](../app/server.py) / [app/chat_engine.py](../app/chat_engine.py), raised `maxOutputTokens` (`4096`) in [app/llm_providers.py](../app/llm_providers.py) / [app/cloud_ai.py](../app/cloud_ai.py) / [web/app/api/desktop/ai/chat/route.ts](../web/app/api/desktop/ai/chat/route.ts), and replaced `1500`-char / `30s` TTS cutoffs with chunked WAV/MP3 concatenation and dynamic playback watchdogs.
+  - **Hardware Access Reliability:** Added deterministic COM `CoInitialize`/`CoUninitialize` lifecycle guards & writable frozen `comtypes.client.gen_dir` in [app/pc_hardware.py](../app/pc_hardware.py), [app/browser_url.py](../app/browser_url.py), and [app/tts_service.py](../app/tts_service.py); fixed `_run_coro` WinRT executor timeout leak in [app/media_mod.py](../app/media_mod.py); hardened `/api/system/telemetry`, [app/power.py](../app/power.py), and [app/tool_dispatch.py](../app/tool_dispatch.py) (`process_kill` elevated `AccessDenied` diagnostics); exposed `/api/system/capabilities` diagnostics; added explicit `pywin32` hidden imports in [tools/build_sidecar.py](../tools/build_sidecar.py).
+  - **Home / Chat Split & Defensive Cyber UI:** Separated `Home` and `Chat` in [Shell.tsx](../desktop/src/renderer/src/components/Shell.tsx), [Home.tsx](../desktop/src/renderer/src/pages/Home.tsx), and [Conversation.tsx](../desktop/src/renderer/src/components/Conversation.tsx); expanded [CyberToolkitPanel.tsx](../desktop/src/renderer/src/components/system/CyberToolkitPanel.tsx) & [PrivacyLabsTabs.tsx](../desktop/src/renderer/src/components/settings/PrivacyLabsTabs.tsx) with Domain Audit & Ports (`/api/cyber/surface`, `/api/cyber/portscan`, `/api/cyber/subdomains`), CVE lookup (`/api/cyber/cve`), and inline `SECURITY_LABS_ENABLED` / `VERIFIED_SCAN_DOMAINS` while keeping `/api/cyber/revshell` disabled (`403`).
+  - **Analytics Auto-Tracking & Upgrade:** Enabled `SCREEN_TIME_ENABLED = True` by default across [config*.py](../app/config.example.py), [settings_schema.py](../app/settings_schema.py), [routes_settings.py](../app/routes_settings.py), and [core/productivity.py](../app/core/productivity.py); fixed empty-title/elevated window capture, added `hourly`, `idle_seconds`, and `context_switches` tracking, wired `period` filters through `/api/screentime` and [analytics_mod.py](../app/analytics_mod.py), and upgraded [AnalyticsPage.tsx](../desktop/src/renderer/src/pages/AnalyticsPage.tsx) with 10-category SVG stacked daily trends, 24h peak heatmap, focus share, exclude/clear, and CSV/JSON export.
+  - **15 Tiered Themes (Free/Pro/Ultra) + Web Sync + Future Marketplace Plan:** Replaced flat palettes with 15 curated dark & light multi-token themes (`5` Free / `5` Pro / `5` Ultra) across [desktop/src/shared/theme.ts](../desktop/src/shared/theme.ts), [web/lib/themes.ts](../web/lib/themes.ts), [GeneralTab.tsx](../desktop/src/renderer/src/components/settings/GeneralTab.tsx), `/themes`, `/api/themes`, `/api/themes/[id]/download`, and `kalki://install-theme` ([desktop/src/main/themes.ts](../desktop/src/main/themes.ts)); documented the future Themes & Pets Marketplace blueprint in [docs/MARKETPLACE_THEMES_PETS_PLAN.md](../docs/MARKETPLACE_THEMES_PETS_PLAN.md).
   - **Rebuilt Same Version `v2.4.2` & Verified:** Passed `ruff`, `tests/version_check.py` (`2.4.2` / `2.4.2.0`), full `pytest -q`, Desktop `typecheck` + `78/78` tests, Web `tsc` + `lint` + `71/71` tests + `next build` (`74/74` routes), rebuilt `KALKI-2.4.2-win-x64.exe` (`SHA256: 3B3778BA...1EFE408`) & `KALKI-2.4.2-win-x64.msi` (`SHA256: 3BC15315...F525C47370A46`), and passed frozen `KALKI_Server.exe` sandbox smoke tests.
 
 - **`v2.4.2` release bump & Windows installer build verified locally (2026-12-13, `audit/optimize-and-harden`):**
-  - Bumped release version across [app/version.py](app/version.py), [app/api_app.py](app/api_app.py) (`version=kalki_version.DISPLAY_VERSION`), [app/config.example.py](app/config.example.py), [app/build_tools/file_version_info.txt](app/build_tools/file_version_info.txt), [microsoft_store/AppxManifest.xml](microsoft_store/AppxManifest.xml), [desktop/package.json](desktop/package.json), [desktop/package-lock.json](desktop/package-lock.json), and [desktop/src/renderer/src/components/Shell.tsx](desktop/src/renderer/src/components/Shell.tsx) (`tests/version_check.py`: `2.4.2` / MSIX `2.4.2.0`).
-  - Added `"version"` and `"events"` to `HIDDEN_IMPORTS` in [tools/build_sidecar.py](tools/build_sidecar.py), built the PyInstaller sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`), and packaged `desktop/dist/2.4.2/KALKI-2.4.2-win-x64.exe` & `KALKI-2.4.2-win-x64.msi` via `electron-builder` 26.18.0 (`afterPack` Electron fuses + ASAR integrity locked).
+  - Bumped release version across [app/version.py](../app/version.py), [app/api_app.py](../app/api_app.py) (`version=kalki_version.DISPLAY_VERSION`), [app/config.example.py](../app/config.example.py), [app/build_tools/file_version_info.txt](../app/build_tools/file_version_info.txt), [microsoft_store/AppxManifest.xml](../microsoft_store/AppxManifest.xml), [desktop/package.json](../desktop/package.json), [desktop/package-lock.json](../desktop/package-lock.json), and [desktop/src/renderer/src/components/Shell.tsx](../desktop/src/renderer/src/components/Shell.tsx) (`tests/version_check.py`: `2.4.2` / MSIX `2.4.2.0`).
+  - Added `"version"` and `"events"` to `HIDDEN_IMPORTS` in [tools/build_sidecar.py](../tools/build_sidecar.py), built the PyInstaller sidecar (`KALKI_Server.exe` + `KALKI_Listener.exe`), and packaged `desktop/dist/2.4.2/KALKI-2.4.2-win-x64.exe` & `KALKI-2.4.2-win-x64.msi` via `electron-builder` 26.18.0 (`afterPack` Electron fuses + ASAR integrity locked).
   - Verified frozen `KALKI_Server.exe` sandbox startup (`/api/health` `200`, `KSEC-01` `401` unauthenticated / `200` on `/api/system/capabilities` with `X-KALKI-Token`), full `pytest -q` (`0` failures, `1` opt-in skip), `ruff`, and Desktop `typecheck` + `78/78` tests.
 
 - **Supply chain (`W4-02`), CycloneDX SBOM, PyInstaller sidecar & Hinglish NLU polish (2026-12-13, `audit/optimize-and-harden`):**
-  - Resolved Dependabot `dependabot/19` (`GHSA-c6wh-w8c3-cv3g`, `glob@7.2.3`) in [desktop/package.json](desktop/package.json) & `desktop/package-lock.json` via `app-builder-lib` overrides (`@electron/asar@^4.3.4` → `glob@14.0.9`, `rimraf@^6.1.4` → `rimraf@6.1.5`): `desktop` and `web` `npm audit` both report `0` vulnerabilities, `@electron/asar` packed `41` entries cleanly, and `npm --prefix desktop sbom --sbom-format=cyclonedx --package-lock-only` now exits `0` (fixed transitive `ESBOMPROBLEMS` before `.github/workflows/release.yml` runs).
-  - Updated [tools/build_sidecar.py](tools/build_sidecar.py) `HIDDEN_IMPORTS` with `safe_json`, `secure_store`, `link_intel`, `deepscan`, `shodan_mod`, and all `12` `core.*` modules so PyInstaller cold packaging resolves every dynamic import.
-  - Expanded [app/command_normalize.py](app/command_normalize.py) & [tests/test_voice_commands_regression.py](tests/test_voice_commands_regression.py) (`W6-02` ASR tolerance: `badao`, `avaz`, `volum`, `roshani`, `kohl`, spoken Hindi level numbers `das..sau`, Devanagari/Hinglish shortcuts).
+  - Resolved Dependabot `dependabot/19` (`GHSA-c6wh-w8c3-cv3g`, `glob@7.2.3`) in [desktop/package.json](../desktop/package.json) & `desktop/package-lock.json` via `app-builder-lib` overrides (`@electron/asar@^4.3.4` → `glob@14.0.9`, `rimraf@^6.1.4` → `rimraf@6.1.5`): `desktop` and `web` `npm audit` both report `0` vulnerabilities, `@electron/asar` packed `41` entries cleanly, and `npm --prefix desktop sbom --sbom-format=cyclonedx --package-lock-only` now exits `0` (fixed transitive `ESBOMPROBLEMS` before `.github/workflows/release.yml` runs).
+  - Updated [tools/build_sidecar.py](../tools/build_sidecar.py) `HIDDEN_IMPORTS` with `safe_json`, `secure_store`, `link_intel`, `deepscan`, `shodan_mod`, and all `12` `core.*` modules so PyInstaller cold packaging resolves every dynamic import.
+  - Expanded [app/command_normalize.py](../app/command_normalize.py) & [tests/test_voice_commands_regression.py](../tests/test_voice_commands_regression.py) (`W6-02` ASR tolerance: `badao`, `avaz`, `volum`, `roshani`, `kohl`, spoken Hindi level numbers `das..sau`, Devanagari/Hinglish shortcuts).
   - Swept `12` built `web/` routes × `3` viewports (`1440x900`, `1920x906`, `390x844`) + `prefers-reduced-motion: reduce` via headless Edge Playwright (`200` status, zero horizontal overflow, zero page errors, security headers & `/sitemap.xml`/`/llms.txt`/`/robots.txt` verified).
   - Final post-edit checks passed: `ruff check app tests tools/build_sidecar.py`, `tests/version_check.py` (`2.4.1`/`2.4.1.0`), full `pytest -q` (`0` failures, `1` opt-in skip), Desktop `npm audit` (`0`) + `npm sbom` + `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `eslint` + `npm audit` (`0`) + `57 + 12` tests.
 
@@ -810,7 +788,7 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
 
 - **Round 24 — Repository Cleanup & v2.0 Documentation Alignment (`2026-12-03`):**
   - **Removed Obsolete Root & Legacy Clutter (`42` files):** Removed legacy v1.4/v1.5/v2.1 root markdown dumps (`DESIGN_RESEARCH.md`, `KALKI_COMPLETE_SYSTEM_DOCUMENTATION.md`, `KALKI_DESIGN_SYSTEM.md`, `KALKI_FRONTEND_ARCHITECTURE.md`, `KALKI_FRONTEND_CAPABILITY_MAP.md`), checked-in site zip archives (`KALKI_Website_Vercel.zip`, `marketing/KALKI_Website_Vercel.zip`), stale release artifacts (`releases.json`, `release_notes.md`, `showcase.html`), unused mockup/image assets (`design/kalki-v2.html`, `app/assets/kalki-eye-background.png`, `app/assets/pets/*.png`, `marketing/assets/mascot3d.js`), dead v1.4 `linux/` & `mac/` wrappers, and one-off Aug–Oct patch/probe/legacy build scripts under `tools/` & `app/build_tools/{package.json,DEMO_AND_POST.md}`.
-  - **Updated Active Docs, Legal Notices, SVGs & Version Sync:** Updated [README.md](README.md), [INSTALLATION_GUIDE.md](INSTALLATION_GUIDE.md), [TERMS.md](TERMS.md), [PRIVACY.md](PRIVACY.md), [CHANGES.md](CHANGES.md), `marketing/` (`kalki_pet_live.svg` & `kalki_hero_live.svg` Desktop Cat visuals, `index.html`, `CAPTIONS.md`, `LISTING.md`), `app/{version.py,config.example.py,core/updater.py,server.py,cybertools.py,SANDBOX.md,build_tools/{build_installer.py,build_msix.py,installer.iss}}`, `microsoft_store/{AppxManifest.xml,docs/*}`, `tests/{version_check.py,WINDOWS_ACCEPTANCE.md}`, and `.gitignore` (`.serena/`, `*.blend1`) to match `v2.0.0-beta.10`.
+  - **Updated Active Docs, Legal Notices, SVGs & Version Sync:** Updated [README.md](README.md), [INSTALLATION_GUIDE.md](../INSTALLATION_GUIDE.md), [TERMS.md](../TERMS.md), [PRIVACY.md](../PRIVACY.md), [CHANGES.md](../CHANGES.md), `marketing/` (`kalki_pet_live.svg` & `kalki_hero_live.svg` Desktop Cat visuals, `index.html`, `CAPTIONS.md`, `LISTING.md`), `app/{version.py,config.example.py,core/updater.py,server.py,cybertools.py,SANDBOX.md,build_tools/{build_installer.py,build_msix.py,installer.iss}}`, `microsoft_store/{AppxManifest.xml,docs/*}`, `tests/{version_check.py,WINDOWS_ACCEPTANCE.md}`, and `.gitignore` (`.serena/`, `*.blend1`) to match `v2.0.0-beta.10`.
 
 - **Round 25 (`v2.0.0-beta.11` — Microphone Capture Fix & Animated Music Notch, `2026-12-03`):**
   - **Unblocked Mouse 5 Microphone Input (`desktop/src/renderer/src/audio/{voiceEngine.ts,pcmUtils.ts}`, `desktop/src/main/index.ts`, `desktop/tests/voiceAndHotkey.test.ts`):** Fixed `startListening()` setting `state.phase = 'listening'` before `startMicCapture()` checked `if (state.phase === 'listening')`, which had prevented the microphone from ever opening on Mouse 5 holds; guarded strictly on hardware capture flags (`capturing || captureOpening`), added `ScriptProcessorNode` automatic fallback if `AudioWorklet` fails, added `peakChunkRms()` (`AVG_RMS_MIN = 0.0025`, `PEAK_RMS_MIN = 0.004`) so brief utterances in long holds or quiet laptop mics transcribe cleanly, strengthened `setPermissionCheckHandler` for worklet/background contexts, and fixed cold-cancel reset behavior.
@@ -866,7 +844,7 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **`W2-01`:** Extracted `desktop/src/renderer/src/components/system/CyberToolkitPanel.tsx` (`377` lines) from `SystemPage.tsx` (`2,354 -> 1,997` lines).
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
-## 7. Next (Post-Sprint Owner & Live Console Gates)
+## Historical owner and console checks
 
 - Publish the EXE, matching blockmap, MSI, latest.yml and SHA256SUMS.txt together in the public installer repository. Preserve manifest bytes. After publication compare the updater hash and download redirects with that release before changing the public website version.
 
@@ -1039,6 +1017,12 @@ Clerk app: "Kalki" (`app_3Mp5DmRR3CymO0K1ppuHGo47N4S`), development instance onl
 **KALKI Cloud (later, low cost):** Neon for data, Groq free tier for a hosted AI proxy, GitHub
 Releases for installers and updates, Razorpay (India) + Lemon Squeezy (international), Azure
 Trusted Signing once selling.
+
+</details>
+
+## 8. Account and sync behavior
+
+The desktop sign-in gate restores the active account before enabling the main windows. Keep profile, entitlement and thread ownership tied to that identity. Sync requires authentication and a connection. See the [privacy notice](../PRIVACY.md) for storage and sharing.
 
 ## 9. Working rules for agents
 

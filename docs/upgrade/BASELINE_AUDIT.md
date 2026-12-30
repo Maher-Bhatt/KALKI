@@ -4,7 +4,7 @@
 
 **Phase 0 · 2026-12-03 · Review required.** Inspected `main` at `351b3bfd5a23072fb9558312166337ab572513aa` (beta.9). GitHub CLI returned zero open pull requests. The checkout already had unstaged desktop package and lockfile changes adding `koffi`, the previous audit documentation, and an untracked `.serena/` directory. This phase changes documentation only. Keep existing features and use the supplied Dexter screenshots as references for movement, docking and expression.
 
-Read the repository instructions, Handbook, Roadmap, v2 plan and supplied whole-application plan. The [feature matrix](FEATURE_MATRIX.md) maps the current checkout to the brief. The [December audit](../AUDIT_2026-12-03.md) records the earlier defect reproductions.
+Read the repository instructions, Handbook, Roadmap, v2 plan and supplied whole-application plan. The [feature matrix](FEATURE_MATRIX.md) maps the current checkout to the brief. The [December audit](PROJECT_REPORT_AND_PLAN_2026-12-03.md) records the earlier defect reproductions.
 
 | Plan area | Status | Baseline evidence |
 | --- | --- | --- |

@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KALKI website and desktop services
 
-## Getting Started
+[Production](https://www.getkalki.xyz) · [User guide](https://www.getkalki.xyz/docs) · [Release operations](../docs/SUPPORT_AND_OPERATIONS.md) · [Feedback and install channels](../docs/upgrade/VOICE-NOTCH-AND-FEEDBACK.md)
 
-First, run the development server:
+This Next.js 16 project serves seven website languages, the account portal, downloads, Marketplace, billing, support and admin tools. The desktop client also uses its authenticated APIs for sign-in, metered AI and sync.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Local development
+
+Use Node.js 24 and run these commands from `web/`. Use separate test credentials and a development database.
+
+```powershell
+npm ci
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Fill in [the example settings](.env.example) before starting. Configure Clerk for sign-in, Neon for storage, and separate desktop and data secrets. Set provider, payment and email credentials only for the integrations you exercise. Keep server secrets out of `NEXT_PUBLIC_*`. Leave live billing off in development.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```powershell
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open [localhost](http://localhost:3000). Use a test account for authenticated pages. Never post sign-in callback URLs, tokens or database connection strings in reports.
 
-## Learn More
+## Verify a change
 
-To learn more about Next.js, take a look at the following resources:
+```powershell
+npm run typecheck
+npm run lint
+npm test
+npm audit --include=dev --audit-level=moderate
+npm run build
+npm run check:seo
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Run the SEO check after the build. It reads generated HTML and the sitemap. Some tests read the sibling desktop source, so run them inside the full checkout.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Where to edit
 
-## Deploy on Vercel
+| Area | Files |
+| --- | --- |
+| Homepage and translations | [Landing page](app/LocalizedLanding.tsx), [homepage text](lib/i18n/horizon.ts), [locales](lib/i18n/) |
+| Help and release history | [Docs](app/docs/page.tsx), [changelog](app/changelog/page.tsx), [machine-readable overview](public/llms.txt) |
+| Downloads | [Windows fallback](lib/site.ts), [release verification](lib/releases.ts), [beta filenames and hashes](lib/beta.ts) |
+| Account, plans and delivery | [Billing](lib/billing/core.ts), [desktop endpoints](app/api/desktop/), [admin](app/admin/) |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Keep public links on the website or [kalki-releases](https://github.com/Maher-Bhatt/kalki-releases). Windows uses the stable release metadata. Mac and Linux are pinned independently. Verify both channels after deployment.

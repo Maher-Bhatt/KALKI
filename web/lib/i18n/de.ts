@@ -45,7 +45,7 @@ export const DE_CONTENT: LocalizedPageContent = {
     { n: 12, label: "Notch-Kacheln", note: "Musik, Fokus, nächster Termin, Zwischenablage, PC-Werte & mehr." },
   ],
 
-  newEyebrow: "Neu in 2.4.1",
+  newEyebrow: "Funktionen",
   newTitleStart: "Klüger, ",
   newTitleAccent: "sicherer",
   newTitleEnd: ", freundlicher.",
@@ -58,7 +58,7 @@ export const DE_CONTENT: LocalizedPageContent = {
     { title: "Transparente Updates", text: "Sieh dir Neuerungen an, verfolge den Download-Balken und erhalte eine Benachrichtigung, sobald alles bereit ist." },
   ],
   newLinkChangelog: "Vollständiges Changelog",
-  newLinkProofs: "2.4.1 Shield- & Musik-Vorschau testen",
+  newLinkProofs: "Shield- & Musik-Vorschau testen",
 
   voiceEyebrow: "Sprache",
   voiceTitleStart: "Taste halten. ",
@@ -189,7 +189,7 @@ export const DE_CONTENT: LocalizedPageContent = {
     },
     {
       q: "Auf welchen Windows-Versionen läuft es?",
-      a: "Windows 10 und Windows 11 (64-Bit) – verfügbar im Microsoft Store (v2.4.1) und als direkter Installer.",
+      a: "Windows 10 und Windows 11 (64-Bit) – verfügbar im Microsoft Store und als direkter Installer.",
     },
     {
       q: "Brauche ich einen eigenen KI-API-Key?",

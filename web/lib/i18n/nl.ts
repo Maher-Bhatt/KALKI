@@ -45,7 +45,7 @@ export const NL_CONTENT: LocalizedPageContent = {
     { n: 12, label: "Notch-tegels", note: "Muziek, focus, volgende afspraak, klembord, pc-statistieken en meer." },
   ],
 
-  newEyebrow: "Nieuw in 2.4.1",
+  newEyebrow: "Functies",
   newTitleStart: "Slimmer, ",
   newTitleAccent: "veiliger",
   newTitleEnd: ", vriendelijker.",
@@ -58,7 +58,7 @@ export const NL_CONTENT: LocalizedPageContent = {
     { title: "Duidelijke updates", text: "Bekijk wat nieuw is, volg de downloadbalk en ontvang één melding zodra de update klaarstaat." },
   ],
   newLinkChangelog: "Volledig changelog",
-  newLinkProofs: "Probeer 2.4.1 Shield & muziekvoorbeelden",
+  newLinkProofs: "Probeer Shield & muziekvoorbeelden",
 
   voiceEyebrow: "Spraak",
   voiceTitleStart: "Houd een toets in. ",
@@ -189,7 +189,7 @@ export const NL_CONTENT: LocalizedPageContent = {
     },
     {
       q: "Op welke Windows-versies werkt het?",
-      a: "Windows 10 en Windows 11 (64-bit) — beschikbaar in de Microsoft Store (v2.4.1) en als direct installatiebestand.",
+      a: "Windows 10 en Windows 11 (64-bit) — beschikbaar in de Microsoft Store en als direct installatiebestand.",
     },
     {
       q: "Heb ik een eigen AI-API-sleutel nodig?",

@@ -1,37 +1,34 @@
-# KALKI Support, Release & Operations Runbook
+# Support and release operations
 
-**Updated:** 13 Dec 2026 (`v2.4.1`)
+[Current release record](upgrade/2.5.1-STABILITY.md) · [Public packages](https://github.com/Maher-Bhatt/kalki-releases/releases) · [Hardware checks](../tests/WINDOWS_ACCEPTANCE.md)
 
-## 1. Pre-Release Checklist (Every Public Build)
+## Prepare a release
 
-Do not publish any GitHub Release or Microsoft Store submission unless every check passes:
+1. Compare the proposed version with the latest stable tag in **Maher-Bhatt/kalki-releases**. Check the source revision and preserve the previous release for rollback.
+2. Follow the [Windows build guide](../INSTALLATION_GUIDE.md#build-windows-packages). Run `tests/version_check.py` for desktop, service and Store version alignment. Check web metadata separately after publication.
+3. Review [CI](../.github/workflows/ci.yml). Both npm audits include development packages and fail on moderate or higher severity. Review Python dependency findings and any explicit exceptions. Verify the updater URL, signed-out behavior, local authentication and renderer isolation.
+4. Use disposable Windows environments for clean install and upgrade. [The install script](../tools/test_windows_install.ps1) uses 2.4.6 for upgrade coverage. Also exercise the most recent production build with saved data. Check the microphone, Live Copilot, overlay interaction and restarts.
+5. Test [native betas](NATIVE_PREVIEWS.md) on their own platforms. Keep their tag separate from the stable Windows updater.
 
-- [ ] **CI Green:** GitHub Actions (`windows-latest` + `ubuntu-latest`) passed `pytest`, `ruff`, desktop/web `node --test`, `tsc`, `npm audit`, and `pip-audit`.
-- [ ] **Version Alignment:** `.\.venv\Scripts\python.exe tests\version_check.py` passes (`desktop/package.json`, `app/version.py`, `AppxManifest.xml`, `web/lib/site.ts`).
-- [ ] **Security Gates:** Confirm `KSEC-01` (`GET /` returns no token cookie), `tool_policy.py` prompt-injection suite, and `source_maps == 0` in `app.asar`.
-- [ ] **Windows Sandbox Smoke Test:** Clean install (or `N-1 → N` upgrade) inside Windows Sandbox completes first hold-to-talk command in `< 60s` with zero console/sidecar errors.
-- [ ] **Microsoft Defender Submission:** Submit the built `.exe` / `.msi` / `KALKI_Server.exe` to Microsoft Security Intelligence (false-positive portal) before lifting staged rollout beyond `20%`.
-- [ ] **Staged Rollout:** Publish direct GitHub release with `stagingPercentage: 20`; monitor crash reports for 48 hours before promoting to `100%`.
+## Package and distribute
 
-Version tags trigger a Windows package only after the reusable CI jobs pass. The release workflow prepares a GitHub draft with the NSIS installer, MSI, update metadata, CycloneDX SBOMs, and `SHA256SUMS.txt`. Set the repository variable `KALKI_RELEASE_STAGING_PERCENTAGE` when staged updates are ready in Phase 3. Leave it unset until then. Complete the Windows Sandbox smoke check before publishing any draft.
+The [Windows workflow](../.github/workflows/release.yml) requires signing credentials and publisher verification. It can prepare a draft on a matching tag. Its signing checks do not describe the unsigned standalone 2.5.1 release. A local build without a certificate produces unsigned installers. Keep the signing status explicit in release notes and on the download page.
 
----
+- Stage the EXE, MSI, EXE blockmap, `latest.yml`, Python and desktop CycloneDX inventories and `SHA256SUMS.txt`. Recompute checksums after any change to the files. Verify metadata with [the updater checker](../tools/verify_updater_metadata.py) and review the [bundle checker](../tools/verify_release_bundle.py) against the chosen distribution channel.
+- Submit the unsigned MSIX separately through [Partner Center](../microsoft_store/docs/Submission.md). A successful local validation establishes package readiness only. Confirm Store availability independently.
+- Use a draft in the public distribution repository. Keep the app source, local profiles, signing material and private logs out of it. Download the uploaded artifacts and compare hashes before promotion. A beta must stay a prerelease.
+- For a staged rollout, verify the actual staging percentage in the published manifest. The signed workflow defaults to 20%. Review crashes and failed updates before expanding the rollout.
 
-## 2. SmartScreen & Windows Defender Playbook
+## Synchronize the website and both READMEs
 
-- **Primary User Recommendation:** Always route standard users to the **Microsoft Store** (`9P6HJPQZBGFQ`), which provides free Store signing and eliminates SmartScreen warnings.
-- **Direct Installer Handling:** Until an OV code-signing certificate (`~$219/yr`) is purchased in Phase 3/4, keep `SHA256SUMS.txt` on every GitHub Release and display the Store CTA above the direct `.exe` on `/download`.
-- **False Positives:** Because KALKI bundles PyInstaller Python executables + `uiohook` global hotkeys, heuristic scanners may flag new builds. Submit every tagged release binary proactively via Microsoft WDSI before announcing publicly.
+After publication, check the stable and preview tags independently. Update [site metadata](../web/lib/site.ts), [beta inventory](../web/lib/beta.ts), [release notes](../web/app/changelog/page.tsx), [public overview](../web/public/llms.txt), localized copy and version assertions. Update [the source README](../README.md) and [the public README](https://github.com/Maher-Bhatt/kalki-releases). The public page needs its own media and installation instructions.
 
----
+Run [web checks](../web/README.md). Verify production anonymously. Check both Windows redirects, the checksum file, [latest.yml](https://www.getkalki.xyz/updates/latest.yml), the four beta files, the Store listing and [setup help](https://www.getkalki.xyz/docs). Confirm file names, sizes and digests against the published assets.
 
-## 3. Cloud AI & Billing Operations
+## Handle a problem
 
-- **Provider Spend Caps:** Maintain hard monthly spend caps (`$20–50/mo`) in Groq and Google AI Studio consoles. Never deploy un-capped keys or multi-account free-tier pools.
-- **Emergency AI Kill-Switch:** If an upstream provider outages or spikes in cost:
-  1. Update the remote model config JSON (`P1-02`) to fall back to the lowest-cost healthy model or disable cloud vision/TTS temporarily.
-  2. Offline Windows PC commands remain 100% functional during any cloud outage.
-- **Refunds & Billing Support (`getkalki.xyz`):**
-  - First-time subscription payments are eligible for refund within the policy window stated on `/refunds`; renewals are non-refundable except for erroneous/duplicate charges.
-  - All plan upgrades/cancellations flow strictly through verified Razorpay webhooks (`web/lib/billing/`), never client overrides.
-- **Account & Privacy Requests (DPDP Act 2023):** Handle data export/deletion requests via `/admin/users` (deleting Neon `kalki_threads`, `kalki_memories`, usage rows, and Clerk account metadata) within 72 hours.
+- **Bad release** — Pause promotion, preserve the failing version and reproduction steps, and restore a known-good download target. Check the actual updater feed as well as the page. Existing installs may need a higher-version fix.
+- **Windows warning** — Record exact version, SHA-256 and warning. Offer the Store route. For a suspected false positive, use [Microsoft file submission](https://www.microsoft.com/en-us/wdsi/filesubmission).
+- **Provider incident** — Review availability, quotas, spending caps and fallback behavior. Verify local actions separately from hosted transcription or speech.
+- **Billing or feedback** — Verify payment state against provider records and the [refund policy](https://www.getkalki.xyz/refunds). Follow [campaign consent and suppression rules](upgrade/VOICE-NOTCH-AND-FEEDBACK.md). Keep account identifiers and invitation links private.
+- **Privacy or security** — Use [private reporting](../SECURITY.md). Handle export or deletion through the verified account process in the [privacy notice](../PRIVACY.md).

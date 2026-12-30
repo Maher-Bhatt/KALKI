@@ -19,7 +19,6 @@ export default function PrivacyPage() {
         <List items={[
           "Screen time (which app was in front and for how long, never window titles), clipboard history, the file shelf, timers, notes and settings.",
           "Voice commands KALKI understands offline. They are handled on your PC.",
-          "Screenshots taken when you ask KALKI to look at your screen. They are used for that one answer and not kept. Every capture is listed in the app's Activity page.",
           "Everything else in the app (routines, alerts, music history) unless it is listed below.",
         ]} />
       </Section>
@@ -43,6 +42,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="AI requests">
+        <p>Screen Vision uses one screenshot for a question. Starting Live Copilot can stream your microphone audio and images of your primary screen to Google Gemini Live. This can include other windows and notifications. Stop sharing turns off the screen feed while the conversation continues. Stop Live ends the session. Hide private content before starting.</p>
         <p>
           When you ask KALKI something it can&apos;t answer on your PC, the message (and, if you asked about your
           screen, that screenshot) is sent through KALKI&apos;s servers to an AI provider to get the answer: Groq,

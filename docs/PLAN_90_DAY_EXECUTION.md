@@ -10,6 +10,11 @@
 
 ## Current stabilization pass
 
+- [x] December 30 · Updated desktop packaging and website lint dependencies. Alerts 25, 27, 28 and 29 are fixed. Both npm audits now run in CI with development dependencies included.
+- [x] Aligned the public download guide and source documentation with the [published 2.5.1 builds](upgrade/2.5.1-STABILITY.md). Keep the [release checklist](SUPPORT_AND_OPERATIONS.md) and public files in sync for the next version.
+
+### Earlier checkpoints
+
 - [x] Confirm GitHub marks #24 fixed. Isolate the guide test timers from unrelated services. Keep monitoring Pillow #23.
 
 - [x] Prevent the stable updater from returning a stale manifest for a different release. Test changed metadata, missing installers and an inconsistent file URL.

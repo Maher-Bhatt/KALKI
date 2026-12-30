@@ -25,7 +25,7 @@ const ITEMS = [
   {
     icon: <Icon name="mic" />,
     title: "Hold-to-talk, never always listening",
-    text: "Bind any key or mouse button. KALKI listens only while you hold it down — zero background microphone recording.",
+    text: "Bind any key or mouse button. Hold it to speak, then release to finish your request.",
   },
   {
     icon: <Icon name="bolt" />,
@@ -65,7 +65,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Does KALKI listen to my microphone all the time?",
-    a: "No. By default KALKI uses hold-to-talk so audio is only captured while you hold your chosen talk key.",
+    a: "Hold-to-talk listens while you hold the key. Wake word detection is optional. In Live Copilot, use Stop Live to end the microphone session.",
   },
 ] as const;
 

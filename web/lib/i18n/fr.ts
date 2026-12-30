@@ -45,7 +45,7 @@ export const FR_CONTENT: LocalizedPageContent = {
     { n: 12, label: "Tuiles d’encoche", note: "Musique, concentration, prochain événement, presse-papiers et stats PC." },
   ],
 
-  newEyebrow: "Nouveau en 2.4.1",
+  newEyebrow: "Fonctionnalités",
   newTitleStart: "Plus malin, ",
   newTitleAccent: "sûr",
   newTitleEnd: " et chaleureux.",
@@ -58,7 +58,7 @@ export const FR_CONTENT: LocalizedPageContent = {
     { title: "Mises à jour claires", text: "Découvrez les nouveautés, suivez le téléchargement et recevez une alerte une fois prêt." },
   ],
   newLinkChangelog: "Notes de version complètes",
-  newLinkProofs: "Essayer Shield 2.4.1 et musique",
+  newLinkProofs: "Essayer Shield et musique",
 
   voiceEyebrow: "Voix",
   voiceTitleStart: "Maintenez. ",
@@ -189,7 +189,7 @@ export const FR_CONTENT: LocalizedPageContent = {
     },
     {
       q: "Sur quelles versions de Windows fonctionne-t-il ?",
-      a: "Windows 10 et Windows 11 (64 bits) — disponible sur le Microsoft Store (v2.4.1) et en installateur direct.",
+      a: "Windows 10 et Windows 11 (64 bits) — disponible sur le Microsoft Store et en installateur direct.",
     },
     {
       q: "Dois-je fournir ma propre clé API ?",

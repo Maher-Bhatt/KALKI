@@ -45,7 +45,7 @@ export const HI_CONTENT: LocalizedPageContent = {
     { n: 12, label: "नॉच टाइल्स", note: "म्यूज़िक, फ़ोकस, अगला इवेंट, क्लिपबोर्ड, PC स्टेट्स और बहुत कुछ।" },
   ],
 
-  newEyebrow: "2.4.1 में नया",
+  newEyebrow: "खास सुविधाएँ",
   newTitleStart: "पहले से ",
   newTitleAccent: "तेज़, सुरक्षित",
   newTitleEnd: " और आसान।",
@@ -58,7 +58,7 @@ export const HI_CONTENT: LocalizedPageContent = {
     { title: "स्पष्ट और भरोसेमंद अपडेट", text: "क्या नया है देखें, डाउनलोड बार ट्रैक करें और अपडेट तैयार होने पर एक साफ़ सूचना पाएँ।" },
   ],
   newLinkChangelog: "पूरा चेंजलॉग देखें",
-  newLinkProofs: "2.4.1 Shield और म्यूज़िक प्रीव्यू आज़माएँ",
+  newLinkProofs: "Shield और म्यूज़िक प्रीव्यू आज़माएँ",
 
   voiceEyebrow: "आवाज़ से कंट्रोल",
   voiceTitleStart: "बटन दबाएँ। ",
@@ -189,7 +189,7 @@ export const HI_CONTENT: LocalizedPageContent = {
     },
     {
       q: "यह किन Windows वर्ज़न पर चलता है?",
-      a: "Windows 10 और Windows 11 (64-bit) — Microsoft Store (v2.4.1) और सीधे इंस्टॉलर दोनों पर उपलब्ध।",
+      a: "Windows 10 और Windows 11 (64-bit) — Microsoft Store और सीधे इंस्टॉलर दोनों पर उपलब्ध।",
     },
     {
       q: "क्या मुझे अपनी OpenAI या Gemini API Key चाहिए?",

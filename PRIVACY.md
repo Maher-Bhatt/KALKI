@@ -1,10 +1,10 @@
 # KALKI Privacy Notice
 
-**Version:** 2.4.6 / 2.5.1
+**Desktop version:** 2.5.1 · Windows and native betas
 
-**Last updated:** December 28, 2026
+**Last updated:** December 30, 2026
 
-KALKI is a voice-first AI assistant for Windows with offline PC controls and optional cloud AI/sync. This Privacy Notice explains what data stays on your device, what can leave your device when you use optional cloud or AI features, and how you control it.
+KALKI is a voice-first AI assistant for Windows, with public macOS and Linux betas. It includes offline PC controls and optional cloud AI/sync. This Privacy Notice explains what data stays on your device, what can leave your device when you use optional cloud or AI features, and how you control it.
 
 ## Local example review
 

@@ -1,5 +1,7 @@
 # KALKI · 15 December 2026 release review
 
+> Historical review. For the current release, use [the release record](upgrade/2.5.1-STABILITY.md) and [operations checklist](SUPPORT_AND_OPERATIONS.md).
+
 **Decision on 14 December — internal candidate only.** The desktop project reports 2.4.2. The most recent tag available locally is v2.4.1. The live release and remote branch could not be checked. Reserve a version only after checking the release list and comparing the upstream branch to 17813da.
 
 ## What changed

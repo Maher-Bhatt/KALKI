@@ -1,6 +1,8 @@
 # KALKI Feature & Risk Matrix
 
-### 2.5.0 candidate stabilization (audit hardening merged)
+See [2.5.1 results](2.5.1-STABILITY.md) for the published build and outstanding checks.
+
+## Historical 2.5.0 stabilization checks
 **Updated:** 27 Dec 2026
 **Active Execution Plan:** [`MASTER_ROADMAP.md`](../MASTER_ROADMAP.md) · [`PLAN_90_DAY_EXECUTION.md`](../PLAN_90_DAY_EXECUTION.md)
 

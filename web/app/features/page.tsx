@@ -21,7 +21,7 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
     id: "voice",
     icon: "mic",
     title: "Voice and chat",
-    intro: "Hold your talk key, speak, let go. Simple commands run on your PC; questions go to KALKI Cloud.",
+    intro: "Hold your talk key, speak, let go. Many commands run locally. Cloud chat answers questions and Live Copilot can work with you across several steps.",
     visual: "voice",
     items: [
       { title: "Hold-to-talk", text: "Any keyboard key or mouse button can be your talk key. Release it and KALKI acts." },
@@ -30,7 +30,8 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
       { title: "Offline commands", text: "Volume, brightness, media, apps, timers, notes, focus mode and power commands work without the internet." },
       { title: "Seven languages plus Hinglish", text: "Speaks naturally with regional neural voices across US/UK/Indian English, Spanish (Spain & Mexico), French, German, Japanese, Dutch/Flemish, Hindi, and Hinglish (“awaaz 40 kar do”)." },
       { title: "Chat", text: "Type or talk with KALKI in the Chat page. Pick a personality (buddy, savage or calm) and how long replies should be." },
-      { title: "Vision · Pro and Ultra", text: "Ask “what's on my screen?” and KALKI looks once to answer. Every capture is listed in Activities, and none is kept." },
+      { title: "Live Copilot · Pro and Ultra", text: "Ask about a spreadsheet, follow up as you change filters or ask KALKI to click a control. Live can act without another prompt. Stop sharing hides your screen. Stop Live ends the conversation." },
+      { title: "Vision · Pro and Ultra", text: "Ask “what's on my screen?” and KALKI looks once to answer. Hide sensitive details before sending the screenshot for cloud analysis." },
     ],
   },
   {
@@ -84,7 +85,7 @@ const GROUPS: { id: string; icon: IconName; title: string; intro: string; items:
       { title: "Undo", text: "Changed the volume or closed an app by mistake? Say “undo”." },
       { title: "A tour with your pet", text: "New to KALKI? Your pet walks you through every page out loud. Replay it any time from Settings." },
       { title: "Updates that explain themselves", text: "See what's new, watch the download bar and get one notification when the update is ready." },
-      { title: "Activities", text: "A log of what KALKI did and every screen capture it took, so nothing happens out of sight." },
+      { title: "Activities", text: "Review recent actions, check failures and undo supported changes." },
     ],
   },
   {

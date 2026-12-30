@@ -2,15 +2,20 @@
 
 Electron 45 + React 19 + TypeScript + Tailwind CSS v4 + Zustand shell for Windows 10 and 11 (x64), paired with KALKI's local Python / FastAPI sidecar (`app/api_app.py`).
 
+The same shell powers the [macOS and Linux previews](../docs/NATIVE_PREVIEWS.md). Platform-specific integrations differ. Start with [Windows development setup](../INSTALLATION_GUIDE.md#development-on-windows) to install the service dependencies. Run the following from the repository root. Stop the development server before packaging.
+
 ## Run in Development
 
 ```powershell
-cd desktop
-npm install
+Set-Location desktop
+npm ci
 npm run dev        # Electron + hot reload (launches local FastAPI sidecar)
 npm run typecheck  # tsc --noEmit on both tsconfig.node.json and tsconfig.web.json
 npm test           # Node desktop unit & regression suite
 npm run build      # Builds main, CJS preload, and renderer to out/
+npm audit --include=dev --audit-level=moderate
+# Build the matching service before packaging
+..\.venv\Scripts\python.exe ..\tools\build_sidecar.py
 npm run pack:win   # Builds NSIS .exe + .msi installers into desktop/dist/<version>/
 ```
 
@@ -23,4 +28,4 @@ On launch, `src/main/index.ts` awaits account state resolution (`initAccount()`)
 - `src/main/hotkey.ts`, `overlayHitTest.ts`, `overlayLifecycle.ts`, `guideOverlay.ts`: Global push-to-talk (`uiohook-napi` + `koffi` `GetAsyncKeyState` fallback), 25 Hz DPI-aware click-through polling, and `PointerOverlay` / `ControlGuard` guide coordination.
 - `src/preload/index.ts`: Narrow typed `window.kalki` bridge built as CommonJS for sandboxed renderers.
 - `src/renderer/src/`: Code-split pages (`Home`, `Chat`, `Music`, `Planner`, `Memory`, `Integrations`, `Routines`, `Designs`, `Activities`, `Alerts`, `System & Security`, `Analytics`, `Settings`, `Plan`), 12-tile Dynamic Notch (`notch/`), Procedural Companions (`pet/Bolt.tsx` + 26 companions), and audio capture/playback (`audio/voiceEngine.ts`).
-- `desktop/scripts/afterPack.mjs`: Strips non-Windows native prebuilds and flips `@electron/fuses` (`ASAR` integrity validation, `RunAsNode` disabled).
+- `desktop/scripts/afterPack.mjs`: Verifies native Windows modules and sets `@electron/fuses` (`ASAR` integrity validation, `RunAsNode` disabled).

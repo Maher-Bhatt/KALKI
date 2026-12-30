@@ -1,16 +1,15 @@
 # Contributing to KALKI
 
-Thank you for your interest in **KALKI — Voice Assistant for Windows**.
+KALKI is proprietary under the [license](LICENSE). You can report an issue without access to this source repository.
 
-## Licensing & Project Model
+## Report a problem
 
-KALKI is **source-available**. Its source code is publicly readable on GitHub for transparency, security inspection, and learning, and is governed by the proprietary EULA in [`LICENSE`](LICENSE).
+Use **Help Centre → Report a bug** or [contact support](https://www.getkalki.xyz/support). Include the app version, platform, installer type, steps, expected result and actual result. For voice recognition, include the language, microphone type and a non-sensitive example of what you said and what appeared. Remove account identifiers, secrets and private content.
 
-Because of this license (and our current **90-day reliability & focus freeze**), we are not accepting unsolicited feature PRs.
+For vulnerabilities, use [private security reporting](SECURITY.md).
 
-## High-Impact Ways to Contribute
+## Work with the source
 
-1. **Bug Reports & Repros:** Use the in-app **Report Bug** modal or open a GitHub issue with your Windows version, microphone setup, and reproduction steps (redacted logs never include your secrets).
-2. **Hinglish & Hindi Command Phrasings:** Help expand our 1,000-phrasing command test harness by sharing natural ways you ask your PC to adjust volume, launch apps, control Spotify/YouTube, or set timers/reminders in Hinglish, Hindi, or English.
-3. **Security Disclosures:** Follow [`SECURITY.md`](SECURITY.md) for any vulnerability reports—never open public issues for live exploits.
-4. **Targeted Fixes:** Small bug fixes or test additions aligned with [`docs/PLAN_90_DAY_EXECUTION.md`](docs/PLAN_90_DAY_EXECUTION.md) are welcome—please open an issue to coordinate before sending a PR.
+Coordinate a focused fix with the maintainer before opening a pull request. We are prioritizing reliability of existing features. Follow [setup](INSTALLATION_GUIDE.md#development-on-windows), use a test profile and run the relevant [desktop](desktop/README.md) or [web](web/README.md) checks. Explain how to reproduce the issue, how you verified the fix and any platform limitations.
+
+Keep release binaries and private configuration out of source commits. Update user instructions when behavior changes. Public help and downloads must work without repository access.

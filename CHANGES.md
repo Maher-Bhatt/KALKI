@@ -1,5 +1,11 @@
 # KALKI Change History
 
+## Maintenance after 2.5.1 (2026-12-30)
+
+- Updated desktop packaging and website lint dependencies to tar 8.2.3 and minimatch 11.0.31 where affected. CI includes development dependencies in both npm audits.
+- Updated installation, verification and support guides for Windows and the Mac and Linux betas. The [public distribution repository](https://github.com/Maher-Bhatt/kalki-releases) hosts its own documentation and artwork.
+- The published installers and their checksums remain unchanged.
+
 ## 2.5.1 (2026-12-28)
 
 - Replaced the 11 short synthetic music demos with licensed offline recordings, added source and license metadata and shipped complete attribution with the application. The two CC BY-ND Bollywood originals are bundled unchanged; cinematic orchestral instrumentals are original independent recordings, not movie soundtrack excerpts.

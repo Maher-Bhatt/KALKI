@@ -45,7 +45,7 @@ export const ES_CONTENT: LocalizedPageContent = {
     { n: 12, label: "Mosaicos del notch", note: "Música, enfoque, próximo evento, portapapeles, estado del PC y más." },
   ],
 
-  newEyebrow: "Novedades 2.4.1",
+  newEyebrow: "Funciones",
   newTitleStart: "Más listo, ",
   newTitleAccent: "seguro",
   newTitleEnd: " y cercano.",
@@ -58,7 +58,7 @@ export const ES_CONTENT: LocalizedPageContent = {
     { title: "Actualizaciones transparentes", text: "Consulta qué ha cambiado, sigue la barra de descarga y recibe un aviso cuando esté lista." },
   ],
   newLinkChangelog: "Registro completo",
-  newLinkProofs: "Probar Shield 2.4.1 y música",
+  newLinkProofs: "Probar Shield y música",
 
   voiceEyebrow: "Voz",
   voiceTitleStart: "Mantén una tecla. ",
@@ -189,7 +189,7 @@ export const ES_CONTENT: LocalizedPageContent = {
     },
     {
       q: "¿En qué versiones de Windows funciona?",
-      a: "Windows 10 y Windows 11 de 64 bits — disponible en Microsoft Store (v2.4.1) y mediante instalador directo.",
+      a: "Windows 10 y Windows 11 de 64 bits — disponible en Microsoft Store y mediante instalador directo.",
     },
     {
       q: "¿Necesito mi propia clave API de IA?",

@@ -1,8 +1,17 @@
 # KALKI Master Roadmap & Task-by-Task Execution Plan
 
-Current local work is tracked in the [2.5.1 stability report](upgrade/2.5.1-STABILITY.md). The release milestones below are historical.
+[2.5.1 release record](upgrade/2.5.1-STABILITY.md) · [Current priorities](ROADMAP.md) · [Operations](SUPPORT_AND_OPERATIONS.md)
 
-**Last Updated:** 2026-12-18 (`v2.4.6` Released · `v2.5.0` Staged on `main` @ `b6c8fe3`)  
+## Current work after 2.5.1
+
+| Work | Status | Evidence or next check |
+| --- | --- | --- |
+| Windows and native downloads | Published | [Stable and preview packages](https://github.com/Maher-Bhatt/kalki-releases/releases) |
+| Store package | Validated locally | Verify the submission and the Store-delivered version in Partner Center |
+| Microphone, Copilot and overlays | Hardware checks outstanding | [Acceptance matrix](../tests/WINDOWS_ACCEPTANCE.md) |
+| Feedback and mail | Staging checks outstanding | [Consent and reporting](upgrade/VOICE-NOTCH-AND-FEEDBACK.md) |
+| Development dependencies | Patched on main | CI checks both npm projects, including development dependencies |
+
 **Companion Authorities:** [`HANDBOOK.md`](HANDBOOK.md) · [`ROADMAP.md`](ROADMAP.md) · [`CHANGES.md`](../CHANGES.md) · [`PLAN_90_DAY_EXECUTION.md`](PLAN_90_DAY_EXECUTION.md) · [`upgrade/FEATURE_MATRIX.md`](upgrade/FEATURE_MATRIX.md)  
 **Product Guardrail:** Execute cleanly in order; never add fabricated proof, hardcoded API secrets, or unverified claims; run Python, Desktop, and Web suites after edits and keep docs synchronized.
 
@@ -28,19 +37,14 @@ Current local work is tracked in the [2.5.1 stability report](upgrade/2.5.1-STAB
 
 ---
 
-## Remaining Ops, Quality & Next Version (`v2.5.0` GA & `v2.5.1+` Roadmap)
-
-### Next Version (`v2.5.0` GA Release & Live Verification)
+## Remaining operations
 
 | ID | Task | Status | Target Files / Channels | Done When |
-|---|---|---|---|---|
-| **V25-01** | Rebuild `v2.5.0` Windows installers (`KALKI-2.5.0-win-x64.exe`, `.msi`, `KALKI.msix` `2.5.0.0`) from `main` (`>= b6c8fe3`) so `5950c39` + `b6c8fe3` fixes are inside the `2.5.0` binaries | `Pending` | `tools/build_sidecar.py`, `desktop/`, `microsoft_store/` | Clean `version_check.py` (`2.5.0` / `2.5.0.0`), `validate.ps1` `16/16` pass, green `pytest`/`typecheck`/`desktop test` |
-| **V25-02** | Physical clean Windows 11 hardware soak on installed `v2.5.0`: Sign-In Launch Gate, Free-account Hosted English Voice + Edge Neural HD, Live Copilot, Vision Grounding (`Apple Music` playlist, `Discord` server, `Calculator`), and multi-DPI Notch/Pet | `Pending` *(Hardware)* | Windows 10/11 PC (`KALKI_SANDBOX_DATA_DIR`) | Zero crashes; physical mic, vision click+type, Live Copilot, and audio handoff verified |
-| **V25-03** | Publish GitHub Release `v2.5.0` (promote out of Draft with SBOMs, `SHA256SUMS.txt`, and `latest.yml`) and submit `2.5.0.0` MSIX update to Microsoft Partner Center | `Pending` | GitHub Releases, Partner Center | `v2.5.0` marked `Latest` on GitHub & submitted to Store |
+| --- | --- | --- | --- | --- |
 | **V25-04** | Verify Resend live inbox delivery, 1-click RFC 8058 unsubscribe, PDF receipt attachments, and staging `RELEASE_MAIL_ENABLED` announcement trigger | `Pending` *(Live Ops)* | Vercel env (`RELEASE_MAIL_SECRET`), GitHub vars, `/admin/email` | Opt-in/opt-out & PDF receipt verified on real mailbox |
 | **V25-05** | Populate real proof slots on `getkalki.xyz`: Microsoft Store rating (`STORE_RATING`, `STORE_RATING_COUNT`), verified testimonials (max 3), official social URLs (`X`, `Instagram`, `YouTube`, `Discord`), and verify Google Search Console sitemap + IndexNow | `Pending` *(Owner)* | `web/lib/trustData.ts`, `web/lib/site.ts`, Search Console | Live proof data + sitemap indexed cleanly |
 
-### `v2.5.1+` & Growth Backlog (Post-`v2.5.0` GA)
+### Longer-term backlog
 
 | ID | Task | Status | Target Files / Channels | Done When |
 |---|---|---|---|---|
