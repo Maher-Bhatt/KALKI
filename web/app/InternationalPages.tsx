@@ -1,4 +1,5 @@
 import { PlatformMark } from "./PlatformMark";
+import { BookDownload } from "./ProductBook";
 import { TrackedLink } from "./FunnelBeacon";
 import { PixelVista } from "./PixelVista";
 import { downloads } from "@/lib/i18n/downloads";
@@ -140,6 +141,7 @@ export function Download({ locale }: { locale: ChromeLocale }) {
         <Link className="dk-try" href={sitePath(locale,"/pricing")}>{nav.pricing} →</Link>
         <Link className="dk-try" href={sitePath(locale,"/features")}>{nav.features} →</Link>
         <Link className="dk-try" href="/docs">{nav.docs} →</Link>
+        <BookDownload locale={locale} />
         <Link className="dk-try" href={sitePath(locale,"/marketplace")}>{nav.marketplace} →</Link>
       </div>
     </Band>

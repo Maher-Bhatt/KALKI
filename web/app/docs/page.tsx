@@ -3,11 +3,12 @@ import Link from "next/link";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { JsonLd } from "../JsonLd";
 import { Hero, Prose } from "../SiteUI";
+import { BookDownload, GuidedTour } from "../ProductBook";
 
 export const metadata: Metadata = pageMetadata({
   path: "/docs",
   title: "Getting started",
-  description: "How to install KALKI on Windows, sign in, set your talk key, use voice commands, screen vision, the notch, themes, Shield, and manage your plan.",
+  description: "Try the KALKI product tour or download the illustrated PDF. Set up Windows voice controls, the desktop notch, focus timers and Live Copilot.",
 });
 
 const TOC = [
@@ -30,7 +31,11 @@ export default function DocsPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Docs", path: "/docs" }])} />
-      <Hero eyebrow="Docs" title="Getting started with KALKI" intro="Everything you need for the first day. For anything not covered here, see the FAQ or write to us from the support page." />
+      <Hero eyebrow="Docs" title="Getting started with KALKI" intro="Follow the tour here or keep the illustrated Product Book. The 48-page English PDF includes a printable A4 setup worksheet.">
+        <BookDownload primary />
+        <a className="dk-try" href="#tour">Start the product tour ↓</a>
+      </Hero>
+      <GuidedTour />
       <div className="dk-width guide">
       <nav aria-label="On this page">
         {TOC.map(([id, label]) => (
@@ -38,7 +43,6 @@ export default function DocsPage() {
         ))}
       </nav>
       <Prose>
-        <p>Prefer a printed guide? <a href="https://github.com/Maher-Bhatt/kalki-releases/raw/refs/heads/main/KALKI-Product-Book.pdf">Download the KALKI Product Book (PDF)</a> for illustrated walkthroughs, shortcuts and a troubleshooting guide.</p>
         <h2 id="install">Install and sign in</h2>
         <p>For beta instructions, choose <Link href="/download/macos">KALKI for macOS</Link> or <Link href="/download/linux">KALKI for Linux</Link>. The steps below cover the stable Windows version.</p>
         <p>Choose the Microsoft Store on the <Link href="/download">download page</Link> for a signed installation and Store updates. For a direct Windows install, pick EXE for a personal PC or MSI for a managed installation. Both files are unsigned. <a href="https://github.com/Maher-Bhatt/kalki-releases/blob/main/INSTALL.md">Check the SHA-256 value</a> for your file before opening it.</p>

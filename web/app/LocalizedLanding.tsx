@@ -1,4 +1,5 @@
 import { PlatformMark } from "./PlatformMark";
+import { BookSpotlight } from "./ProductBook";
 import { downloads } from "@/lib/i18n/downloads";
 import Image from "next/image";
 import Link from "next/link";
@@ -85,6 +86,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <div className="release-row">
             <Link href="/changelog" prefetch={false}>v{SITE.version} ↗</Link>
             <a href="#live-copilot">Live Copilot ↓</a>
+            {locale === "en" && <Link href="/docs#tour" prefetch={false}>Product tour →</Link>}
           </div>
           <Suspense fallback={<ProofStripMarkup locale={locale} stars={null} />}>
             <ProofStrip locale={locale} />
@@ -152,6 +154,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
         </div>
       </section>
       <VoiceAndSystemBand locale={locale} />
+      {locale === "en" && <BookSpotlight />}
       <ComparisonSection locale={locale} />
       <MakerStorySection locale={locale} />
       <TestimonialsSection locale={locale} />

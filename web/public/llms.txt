@@ -4,6 +4,9 @@
 
 ## Key Links
 
+- Interactive product tour for Windows (English) — https://www.getkalki.xyz/docs#tour
+- Illustrated Product Book and printable setup worksheet (English, PDF) — https://www.getkalki.xyz/KALKI-Product-Book.pdf
+
 - Website: https://www.getkalki.xyz
 - Microsoft Store (recommended, Store-signed): https://apps.microsoft.com/detail/9P6HJPQZBGFQ
 - Download & Installers (Store / Direct v2.5.1 .exe / .msi): https://www.getkalki.xyz/download

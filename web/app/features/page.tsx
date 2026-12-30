@@ -1,4 +1,5 @@
 import { Reel } from "../fx/Reel";
+import { BookSpotlight } from "../ProductBook";
 import type { Metadata } from "next";
 import { sectionAlternates, breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { PLAN_LOOKS, SCENES } from "@/lib/site";
@@ -152,6 +153,7 @@ export default function FeaturesPage() {
           )}
         </div>
       ))}
+      <BookSpotlight />
       <CtaBand title="See it on your own desktop." intro="Free for Windows 10 and 11. Your talk key, your pet, your scene." scene="rain">
         <PrimaryLink href="/download">Download for Windows</PrimaryLink>
         <SecondaryLink href="/pricing">Compare plans</SecondaryLink>
