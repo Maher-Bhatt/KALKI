@@ -15,7 +15,7 @@ export default function AdminPreviewPage() {
       <p role="note" className="rounded-xl border border-dusk/30 bg-dusk/10 px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.16em] text-dusk">
         Sample data · development preview only · not real numbers
       </p>
-      <Overview m={sample()} />
+      <Overview m={sample()} compute={{used: 16.2, started: Date.UTC(2026,11,1), asOf: NOW, ends: Date.UTC(2027,0,1), activeHours: 61, transferGB: 0.27}} />
     </div>
   );
 }

@@ -25,18 +25,19 @@ export function BookSpotlight() {
   return (
     <section aria-labelledby="book-title" className="dk-width my-12 grid items-center gap-8 rounded-3xl border border-white/15 bg-[#111c32] p-7 sm:grid-cols-[minmax(0,1fr)_200px] sm:p-12">
       <div>
-        <p className="dk-tag">KALKI Product Book · 48 pages · English</p>
-        <h2 id="book-title" className="kl-display mt-3 text-balance text-[36px] sm:text-[52px]">Take a tour with Bolt</h2>
+        <p className="dk-tag">KALKI Product Book · 80 pages · English · 9.5 MB</p>
+        <h2 id="book-title" className="kl-display mt-3 text-balance text-[36px] sm:text-[52px]">Inside KALKI 2.5.1</h2>
         <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-neutral-200">
-          Test your microphone, plan a 25-minute focus session and try Live Copilot with a sample spreadsheet. Keep the illustrated A4 guide and print the setup worksheet on page 21.
+          Follow a voice command from your microphone to the desktop. Explore the notch, meet the companions and see what Live Copilot can do on your screen.
         </p>
         <div className="dk-actions">
           <BookDownload primary />
-          <Link className="dk-try" href="/docs#tour">Try the online tour →</Link>
+          <a className="dk-try" href={file + "#page=32"}>Read about Live Copilot →</a>
+          <Link className="dk-try" href="/docs#tour">Try the exercises →</Link>
         </div>
       </div>
       <a href={file} aria-label="Read the Product Book in your browser" className="mx-auto block max-w-[164px] rotate-3 rounded-lg shadow-2xl outline-offset-8 sm:max-w-full">
-        <Image unoptimized loading="lazy" src="/product-book.jpg" alt="Bolt on the illustrated KALKI cover" width={439} height={620} className="h-auto w-full rounded-lg" />
+        <Image unoptimized loading="lazy" src="/product-book.jpg" alt="KALKI 2.5.1 public edition with a mountain sunset and desktop companions" width={594} height={840} className="h-auto w-full rounded-lg" />
       </a>
     </section>
   );
@@ -52,7 +53,7 @@ const exercises = [
     ],
   },
   {
-    title: "Plan a focus session", page: 10,
+    title: "Plan a focus session", page: 18,
     steps: [
       "In Planner, create a practice task called “Print labels for paid orders”. Say “Start focus for 25 minutes.”",
       "Find the countdown in the notch. Use five minutes for setup, fifteen for reviewing the orders and five for a final check. These are suggested times within one timer.",
@@ -60,7 +61,7 @@ const exercises = [
     ],
   },
   {
-    title: "Filter orders with Live Copilot", page: 13,
+    title: "Filter orders with Live Copilot", page: 32,
     steps: [
       "On Pro or Ultra, enter the sample rows below in a blank spreadsheet on your primary display. Hide private windows and notifications first.",
       "On Home, start Live Copilot. It can share microphone audio and images of your display with the cloud. Check for Seeing screen and ask “Where is the filter? Explain only.”",
@@ -68,7 +69,7 @@ const exercises = [
     ],
   },
   {
-    title: "Check what works offline", page: 19,
+    title: "Check what works offline", page: 30,
     steps: [
       "After signing in, try typing “Set a timer for five minutes” when offline. Check the visible countdown and cancel it.",
       "Repeat by voice. If the typed command worked but speech did not, check whether recognition requires internet access.",
@@ -82,14 +83,15 @@ export function GuidedTour() {
     <section id="tour" className="dk-width my-12 scroll-mt-32" aria-labelledby="tour-title">
       <p className="dk-tag">Product tour · Windows</p>
       <h2 id="tour-title" className="kl-display my-4 text-[36px] sm:text-[48px]">Try one task at a time</h2>
-      <p className="mb-7 max-w-2xl text-neutral-300">Keep KALKI open beside this guide. Choose an exercise or jump to the matching page in the illustrated book.</p>
+      <p className="mb-7 max-w-2xl text-neutral-300">Keep KALKI open beside this guide. Choose an exercise or jump to its chapter in the book.</p>
+      <a href="/KALKI-Setup-Worksheet.pdf" className="dk-try mb-5" download>Print the setup worksheet (A4 PDF) ↓</a>
       {exercises.map(({ title, steps, page }, index) => (
         <details key={page} open={index === 0} className="border-t border-white/15 py-4">
           <summary className="cursor-pointer py-2 text-xl font-semibold text-white">{title}</summary>
           <ol className="my-4 max-w-3xl list-decimal space-y-3 pl-6 leading-relaxed text-neutral-200 marker:text-sun">
             {steps.map(step => <li key={step} className="pl-2">{step}</li>)}
           </ol>
-          {page === 13 && (
+          {page === 32 && (
             <table className="my-6 w-full max-w-md text-left text-base text-neutral-100">
               <caption className="mb-2 text-left text-neutral-300">Fictional orders for the exercise</caption>
               <thead><tr><th scope="col">Order</th><th scope="col">Status</th><th scope="col">Labels</th></tr></thead>

@@ -10,10 +10,13 @@ import { SERIES } from "./series";
 import { CountUp, Ring, Sparkline } from "./fx";
 import { Activity } from "./Activity";
 import "./overview.css";
+import "./capacity.css";
+import { Capacity } from "./Capacity";
+import type { ComputeSource } from "@/lib/computeBudget";
 import { IndexNowButton } from "./IndexNowButton";
 
 /** The admin overview: four hero numbers, the conversion ring, then the charts and latest rows. */
-export function Overview({ m }: { m: AdminMetrics }) {
+export function Overview({ m, compute }: { m: AdminMetrics; compute: ComputeSource }) {
   const t = m.totals;
   const show = m.available;
   const complete = show.payments && show.captures && show.ledger && show.ownership;
@@ -65,6 +68,7 @@ export function Overview({ m }: { m: AdminMetrics }) {
         )}
       </section>
 
+      <Capacity source={compute} now={m.generatedAt} />
       <Activity cloud={show.activity ? m.usage : null} events={show.funnel ? m.funnel.daily : null} signups={show.users ? m.signupsByDay : null} />
       <div className="ko-sectionTitle">
         <h2>Plans and revenue</h2>

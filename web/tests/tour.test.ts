@@ -39,4 +39,6 @@ test("the Blender loops, static alternatives, original reel and product book shi
   }
   assert.ok(size("reel/kalki-reel.mp4") > 0);
   assert.ok(size("KALKI-Product-Book.pdf") > 0);
+  assert.ok(size("KALKI-Setup-Worksheet.pdf") > 0);
+  assert.ok(size("product-book.jpg") > 0);
 });

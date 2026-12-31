@@ -10,10 +10,8 @@ import { rateLimit } from "@/lib/rateLimit";
 export async function GET(request: Request) {
   const userId = desktopUser(request.headers.get("authorization"));
   if (!userId) return Response.json({ error: "Not signed in." }, { status: 401 });
-  const existing = await billingOf(userId);
-  const billing = existing ?? (await ensureUserTrial(userId, "desktop", null));
-  const plan = effectivePlan(billing);
-
+  // Retain the shared limit for old desktop clients. A configuration check must
+  // never look up subscriptions, grant trials or consume a cloud turn.
   const limited = await rateLimit(request, "ai_usage", 60, 60_000, userId);
   if (limited) return limited;
 
@@ -26,6 +24,9 @@ export async function GET(request: Request) {
   }
 
   try {
+    const existing = await billingOf(userId);
+    const billing = existing ?? (await ensureUserTrial(userId, "desktop", null));
+    const plan = effectivePlan(billing);
     const [quota, billingSummary] = await Promise.all([
       getQuota(userId, plan),
       fetchSubscriptionSummary(billing),

@@ -44,7 +44,10 @@ function Frame({ title, aside, children, table }: { title: string; aside: string
 }
 
 /** A single series over time as a 2px line over a soft area, with a crosshair and tooltip. */
-export function LineChart({ title, points, height = 160, color = SERIES.gold }: { title: string; points: Pt[]; height?: number; color?: string }) {
+export function LineChart({ title, points, height = 160, color = SERIES.gold, format }: { title: string; points: Pt[]; height?: number; color?: string; format?: "microUSD" }) {
+  const fmt = (n: number) => format === "microUSD"
+    ? (n / 1_000_000).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 })
+    : n.toLocaleString("en-IN");
   const id = useId().replace(/:/g, "");
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);

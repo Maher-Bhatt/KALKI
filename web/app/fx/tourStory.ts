@@ -48,5 +48,5 @@ export const english: Captions = {
   shield: ["Check before you open.", "Use Shield to inspect a link, review clipboard warnings or run a Microsoft Defender scan. An unavailable check gives no verdict."],
   stack: ["Choose what follows you.", "Review, edit or delete memories. Account sync can carry your chats and preferences between PCs. Cloud requests still send relevant content when sync is off."],
   activity: ["See what changed.", "Review actions and failures in Activities. Undo supported changes. Screen Time groups local app use by category so you can review your day."],
-  finish: ["Your turn.", "Start free on Windows or explore the Mac and Linux betas. Try the practice sheet on page 13 of the Product Book."],
+  finish: ["Your turn.", "Start free on Windows or explore the Mac and Linux betas. Explore Live Copilot on page 32 of the Product Book."],
 };

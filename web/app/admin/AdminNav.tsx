@@ -19,7 +19,7 @@ export function AdminNav() {
       {LINKS.map(({href, label}) => {
         const current = path === href || (href !== "/admin" && path.startsWith(href + "/"));
         return (
-          <Link key={href} href={href} aria-current={current ? "page" : undefined}
+          <Link key={href} href={href} prefetch={false} aria-current={current ? "page" : undefined}
             className={"rounded-lg px-3 py-2 text-sm " + (current ? "bg-amber-100 font-medium text-black" : "text-neutral-300 hover:bg-white/10")}>
             {label}
           </Link>

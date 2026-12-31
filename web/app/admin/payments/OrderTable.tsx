@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CHECKOUT_TIMEOUT_MS } from "@/lib/orderExpiry";
 import { filterOrders, type StoreOrderState } from "@/lib/adminPolicy";
@@ -17,20 +17,33 @@ export function OrderTable({ rows }: { rows: Row[] }) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(20);
   const router = useRouter();
+  const [refreshing, refresh] = useTransition();
+  const nextDeadline = rows.reduce((earliest, row) =>
+    row.state === "pending" && row.createdAt > 0 ? Math.min(earliest, row.createdAt + CHECKOUT_TIMEOUT_MS) : earliest,
+    Infinity);
   useEffect(() => {
-    const deadlines = rows.filter(r => r.state === "pending" && r.createdAt > 0)
-      .map(row => row.createdAt + CHECKOUT_TIMEOUT_MS);
-    if (!deadlines.length) return;
-    const check = () => { if (!document.hidden) router.refresh(); };
-    // Retry unconfirmed payments at a bounded rate, even if a refresh fails.
-    const delay = Math.max(60_000, Math.min(...deadlines) - Date.now());
-    let retry: number | undefined;
-    const timer = window.setTimeout(() => {
-      check();
-      retry = window.setInterval(check, 5 * 60_000);
-    }, delay);
-    return () => { window.clearTimeout(timer); window.clearInterval(retry); };
-  }, [rows, router]);
+    if (!Number.isFinite(nextDeadline)) return;
+    // Unchanged order lists must not restart a one-minute refresh loop.
+    let due = Math.max(nextDeadline, Date.now() + 60_000);
+    let retryMinutes = 5;
+    let timer: number | undefined;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      if (Date.now() >= due) {
+        due = Date.now() + retryMinutes * 60_000;
+        retryMinutes = Math.min(30, retryMinutes * 2);
+        router.refresh();
+      }
+      timer = window.setTimeout(schedule, Math.max(0, due - Date.now()));
+    }
+    document.addEventListener("visibilitychange", schedule);
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [nextDeadline, router]);
   const results = filterOrders(rows, status, search);
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -45,7 +58,13 @@ export function OrderTable({ rows }: { rows: Row[] }) {
         className="w-64 max-w-full rounded-lg border border-white/20 bg-black/30 px-3 py-2 text-sm text-white"
         value={search} onChange={e => {setSearch(e.target.value);setLimit(20);}}/>
     </div>
-    <p role="status" className="text-sm text-neutral-400">{results.length} matching orders</p>
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p role="status" className="text-neutral-300">{results.length} matching orders</p>
+      <button type="button" className="min-h-11 cursor-pointer text-amber-100 underline disabled:opacity-60"
+        disabled={refreshing} onClick={() => refresh(() => router.refresh())}>
+        {refreshing ? "Checking payments…" : "Check payments now"}
+      </button>
+    </div>
     <div className="overflow-auto rounded-xl border border-white/10">
       <table className="w-full min-w-[780px] text-left text-sm text-neutral-200">
         <thead className="bg-white/5 text-neutral-300"><tr>

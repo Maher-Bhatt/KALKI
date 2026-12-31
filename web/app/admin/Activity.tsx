@@ -24,6 +24,7 @@ export function Activity({ cloud, events, signups }: Props) {
     ...(cloud ? ([
       ["Messages", "messages", "#ffc080"], ["Voice turns", "voice", "#78dfda"],
       ["Daily active", "active", "#baaaff"], ["Tokens", "tokens", "#a3dba0"],
+      ["AI cost", "cost", "#ff97ac"],
     ] as const).map(([label, key, color]) => ({
       label, color, points: cloud.daily.map(row => ({ day: row.day, value: row[key] })),
     })) : []),
@@ -37,6 +38,8 @@ export function Activity({ cloud, events, signups }: Props) {
   const points = selected.points.slice(-days);
   const total = points.reduce((sum, p) => sum + p.value, 0);
   const dailyActive = selected.label === "Daily active";
+  const cost = selected.label === "AI cost";
+  const format = cost ? usd : fmt;
   const title = selected.label === "Downloads" ? "Direct installer clicks" : selected.label;
   const usage = cloud?.daily.slice(-days);
   const sum = (field: "voice" | "messages" | "tokens" | "cost" | "active") =>
@@ -64,13 +67,13 @@ export function Activity({ cloud, events, signups }: Props) {
             aria-pressed={selected.label === r.label}>{r.label}</button>)}
         </div>
         <div className="ko-readout" aria-live="polite">
-          <strong>{fmt(dailyActive ? total / (points.length || 1) : total)}</strong>
-          <span>{dailyActive ? "average daily cloud accounts" : title.toLowerCase() + " in " + days + " days"}</span>
+          <strong>{format(dailyActive ? total / (points.length || 1) : total)}</strong>
+          <span>{dailyActive ? "average daily cloud accounts" : (cost ? "estimated AI cost" : title.toLowerCase()) + " in " + days + " days"}</span>
         </div>
-        <LineChart key={selected.label + days} title={dailyActive ? "Daily active cloud accounts" : title + " per day"} color={selected.color} points={points} height={177} />
+        <LineChart key={selected.label + days} title={dailyActive ? "Daily active cloud accounts" : (cost ? "Estimated AI cost (USD)" : title) + " per day"} color={selected.color} points={points} height={177} format={cost ? "microUSD" : undefined} />
         {change && <p className="ko-compare">
           <b>{change.percent === null ? "No prior baseline" : (change.percent > 0 ? "+" : "") + change.percent + "%"}</b>
-          Last 7 complete days vs prior 7 · {fmt(change.recent)} vs {fmt(change.previous)}{dailyActive ? " account-days" : ""}
+          Last 7 complete days vs prior 7 · {format(change.recent)} vs {format(change.previous)}{dailyActive ? " account-days" : ""}
         </p>}
       </div>
       <aside className="ko-card">

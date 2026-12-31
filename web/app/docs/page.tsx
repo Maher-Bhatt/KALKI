@@ -32,7 +32,7 @@ export default function DocsPage() {
   return (
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Docs", path: "/docs" }])} />
-      <Hero eyebrow="Docs" title="Getting started with KALKI" intro="Follow the tour here or keep the illustrated Product Book. The 48-page English PDF includes a printable A4 setup worksheet.">
+      <Hero eyebrow="Docs" title="Getting started with KALKI" intro="Follow the tour here or keep the illustrated Product Book. Explore 14 chapters in the 80-page English edition, then try the exercises and print the separate setup worksheet.">
         <TourButton />
         <BookDownload primary />
         <a className="dk-try" href="#tour">Start the product tour ↓</a>

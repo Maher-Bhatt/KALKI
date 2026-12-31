@@ -1,0 +1,40 @@
+.ko-budget {
+  --signal:#80e4d2;
+  background:radial-gradient(ellipse at 100% 0%, #17506955, transparent 68%),#0d182b;
+  border:1px solid #314661;
+  padding:clamp(18px,2.1vw,30px);
+  border-radius:18px;
+  display:grid;
+  gap:14px;
+  min-width:0;
+}
+.ko-budget[data-high] {--signal:#ffc082}
+.ko-budget-head,.ko-budget-label,.ko-budget-tools,.ko-budget-scale {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.ko-budget .ko-kicker {font:600 11px/1.6 var(--font-geist-mono);letter-spacing:.13em;text-transform:uppercase;color:var(--signal);margin-bottom:6px}
+.ko-budget p,.ko-budget label,.ko-budget summary,.ko-budget-scale,.ko-budget dt {font-size:14px;line-height:1.5;color:#b8c9de}
+.ko-budget a,.ko-budget button {color:#a7f1e8;font-weight:550;font-size:14px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.ko-budget-tools a {display:inline-flex;align-items:center;min-height:44px;border-radius:10px;padding:0 16px;border:1px solid #558094;text-decoration:none}
+.ko-budget-tools a:hover {background:#1e3847}
+.ko-budget-inputs,.ko-costs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ko-budget input,.ko-budget select {display:block;margin-top:6px;min-height:46px;border-radius:9px;border:1px solid #435574;background:#091124;color:#fff;font-size:16px;padding:8px 12px;width:100%;color-scheme:dark}
+.ko-budget input::placeholder {color:#94a6c1}
+.ko-budget-label strong {font-size:32px;font-weight:550;letter-spacing:-.04em}
+.ko-budget-label small {font-size:16px;letter-spacing:0;color:#b8c9de}
+.ko-budget-label b {color:var(--signal);font-size:14px}
+.ko-gauge {position:relative;background:#2b405b;height:10px;border-radius:8px;margin:12px 0}
+.ko-gauge div {height:100%;border-radius:inherit;background:var(--signal)}
+.ko-gauge i {position:absolute;top:-4px;height:18px;width:2px;background:#fff}
+.ko-budget-scale {font:500 12px/1.5 var(--font-geist-mono);position:relative}
+@media(min-width:720px){.ko-budget-scale span:nth-child(2) {position:absolute;left:70%;transform:translateX(-50%)}}
+.ko-costs {grid-template-columns:repeat(4,minmax(0,1fr));margin:20px 0;padding:18px 0;border-block:1px solid #314661}
+.ko-costs dd {font-size:clamp(21px,2vw,30px);font-weight:550;overflow-wrap:anywhere}
+.ko-budget .ko-advice {color:var(--signal);margin-top:6px}
+.ko-budget details p {max-width:85ch;margin-top:9px}
+.ko-budget :is(input,select):focus-visible {outline:2px solid var(--signal);outline-offset:2px}
+@media(max-width:720px){
+  .ko-budget-inputs,.ko-costs {grid-template-columns:1fr 1fr}
+  .ko-budget-inputs label {min-width:0}
+  .ko-budget-inputs label:last-child {grid-column:1/-1}
+  .ko-budget-scale {font-size:11px;gap:5px}
+}
+@media(max-width:440px){.ko-budget-inputs {grid-template-columns:1fr}}

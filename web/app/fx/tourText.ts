@@ -37,7 +37,7 @@ export const captions: Record<SiteLocale, Captions> = {
     shield:["खोलने से पहले जाँचें।","Shield में लिंक और क्लिपबोर्ड चेतावनी देखें या Microsoft Defender स्कैन चलाएँ। जाँच न हो पाए तो नतीजा अज्ञात है।"],
     stack:["क्या सिंक करना है?","यादें देखें, बदलें या हटाएँ। सिंक से चैट और सेटिंग दूसरे पीसी पर मिलती हैं। सिंक बंद होने पर भी क्लाउड को सवाल से जुड़ी जानकारी जाती है।"],
     activity:["बदलाव देखें।","Activities में काम और त्रुटियाँ देखें। जिन बदलावों को वापस लिया जा सकता है उन्हें पलटें। Screen Time में ऐप पर बिताया समय श्रेणी के अनुसार देखें।"],
-    finish:["अब आपकी बारी।","Windows पर मुफ़्त शुरुआत करें या Mac और Linux बीटा देखें। अभ्यास के लिए अंग्रेज़ी गाइड का पेज 13 खोलें।"],
+    finish:["अब आपकी बारी।","Windows पर मुफ़्त शुरुआत करें या Mac और Linux बीटा देखें। Live Copilot के लिए अंग्रेज़ी गाइड का पेज 32 खोलें।"],
   },
   es: {
     bolt:["Conoce a Bolt.","Pide algo a KALKI por voz o por escrito. Acompaña a Bolt durante una tarde de trabajo."],
@@ -57,7 +57,7 @@ export const captions: Record<SiteLocale, Captions> = {
     shield:["Comprueba los enlaces.","Shield revisa enlaces, muestra alertas del portapapeles y permite analizar con Microsoft Defender. Una comprobación no disponible no da un resultado."],
     stack:["Decide qué sincronizar.","Revisa, modifica o borra recuerdos. Sincroniza chats y ajustes entre equipos. Las consultas en la nube envían información relevante incluso sin sincronización."],
     activity:["Revisa los cambios.","En Activities puedes ver errores y deshacer acciones compatibles. Screen Time agrupa el uso local de aplicaciones por categoría."],
-    finish:["Te toca.","Empieza gratis en Windows o prueba las betas para Mac y Linux. Busca el ejercicio en la página 13 de la guía en inglés."],
+    finish:["Te toca.","Empieza gratis en Windows o prueba las betas para Mac y Linux. Descubre Live Copilot en la página 32 de la guía en inglés."],
   },
   de: {
     bolt:["Das ist Bolt.","Sprich mit KALKI oder tippe eine Aufgabe ein. Bolt begleitet dich durch einen Nachmittag am PC."],
@@ -77,7 +77,7 @@ export const captions: Record<SiteLocale, Captions> = {
     shield:["Erst prüfen.","Prüfe Links, sieh Warnungen zur Zwischenablage an oder starte einen Microsoft Defender-Scan. Ist eine Prüfung nicht verfügbar, bleibt das Ergebnis offen."],
     stack:["Was soll mitkommen?","Bearbeite oder lösche Erinnerungen. Synchronisiere Chats und Einstellungen zwischen PCs. Cloud-Anfragen übertragen auch ohne Sync relevante Inhalte."],
     activity:["Änderungen prüfen.","Sieh Fehler in Activities an und mache unterstützte Aktionen rückgängig. Screen Time gruppiert die lokale App-Nutzung nach Kategorien."],
-    finish:["Du bist dran.","Starte kostenlos unter Windows oder teste die Mac- und Linux-Betas. Die Übung steht auf Seite 13 des englischen Handbuchs."],
+    finish:["Du bist dran.","Starte kostenlos unter Windows oder teste die Mac- und Linux-Betas. Mehr zu Live Copilot auf Seite 32 des englischen Handbuchs."],
   },
   fr: {
     bolt:["Voici Bolt.","Parlez à KALKI ou écrivez votre demande. Suivez Bolt le temps d’un après-midi sur votre PC."],
@@ -97,7 +97,7 @@ export const captions: Record<SiteLocale, Captions> = {
     shield:["Vérifiez avant d’ouvrir.","Shield vérifie les liens, signale les risques du presse-papiers et lance des analyses Microsoft Defender. Un contrôle indisponible ne donne aucun verdict."],
     stack:["À vous de choisir.","Modifiez ou effacez les souvenirs. Synchronisez discussions et préférences entre PC. Même sans synchronisation, les requêtes cloud transmettent le contenu utile."],
     activity:["Suivez les actions.","Consultez les erreurs dans Activities et annulez les actions compatibles. Screen Time regroupe l’utilisation locale des applications par catégorie."],
-    finish:["À vous de jouer.","Commencez gratuitement sur Windows ou essayez les bêtas Mac et Linux. Retrouvez le tableau à la page 13 du guide en anglais."],
+    finish:["À vous de jouer.","Commencez gratuitement sur Windows ou essayez les bêtas Mac et Linux. Découvrez Live Copilot à la page 32 du guide en anglais."],
   },
   ja: {
     bolt:["ボルトと一緒に。","声や文字で KALKI に作業を頼んでみましょう。ボルトがデスクトップでの使い方を案内します。"],
@@ -117,7 +117,7 @@ export const captions: Record<SiteLocale, Captions> = {
     shield:["開く前に確認。","Shield でリンクやクリップボードの警告を確認し、Microsoft Defender のスキャンを実行できます。検査できなかった場合は判定できません。"],
     stack:["同期する情報を選ぶ。","記憶は確認、編集、削除できます。会話や設定は別の PC に同期できます。同期を切ってもクラウドへの質問には関連情報が送信されます。"],
     activity:["操作を振り返る。","Activities で操作やエラーを確認し、対応する変更を元に戻せます。Screen Time では PC 上のアプリ使用時間を分類します。"],
-    finish:["試してみましょう。","Windows で無料で始めるか、Mac と Linux のベータ版を試せます。練習用の表は英語ガイドの 13 ページにあります。"],
+    finish:["試してみましょう。","Windows で無料で始めるか、Mac と Linux のベータ版を試せます。Live Copilot の解説は英語ガイドの 32 ページからです。"],
   },
   nl: {
     bolt:["Maak kennis met Bolt.","Geef KALKI een opdracht met je stem of via tekst. Kijk een middag mee met Bolt op je bureaublad."],
@@ -137,6 +137,6 @@ export const captions: Record<SiteLocale, Captions> = {
     shield:["Controleer eerst.","Inspecteer links, bekijk klembordwaarschuwingen en start een Microsoft Defender-scan met Shield. Een niet-uitgevoerde controle geeft geen uitsluitsel."],
     stack:["Wat gaat er mee?","Bekijk, wijzig of verwijder herinneringen. Synchroniseer chats en voorkeuren tussen pc’s. Cloudvragen sturen ook zonder synchronisatie relevante inhoud mee."],
     activity:["Bekijk wat er veranderde.","Bekijk acties en fouten in Activities. Draai ondersteunde wijzigingen terug. Screen Time groepeert lokaal appgebruik per categorie."],
-    finish:["Nu jij.","Begin gratis op Windows of probeer de bèta’s voor Mac en Linux. Het oefenblad staat op pagina 13 van de Engelse gids."],
+    finish:["Nu jij.","Begin gratis op Windows of probeer de bèta’s voor Mac en Linux. Lees meer over Live Copilot op pagina 32 van de Engelse gids."],
   },
 };
