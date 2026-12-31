@@ -4,7 +4,6 @@ import argparse
 import base64
 import hashlib
 import hmac
-import io
 import json
 import os
 from pathlib import Path
@@ -23,6 +22,8 @@ from websockets.exceptions import InvalidStatus, WebSocketException
 from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "app"))
+from pcm_audio import validate_wav  # noqa: E402
 
 
 def request(port, path, *, token=None, cookie=None, body=None, timeout=10):
@@ -152,13 +153,10 @@ def verify_local_speech(port, token):
         raise RuntimeError(f"Expected local WAV audio, received provider {provider!r}.")
     try:
         audio = base64.b64decode(payload.get("audio", ""), validate=True)
-        with wave.open(io.BytesIO(audio), "rb") as stream:
-            frames = stream.readframes(stream.getnframes())
-            if not frames or len(frames) != stream.getnframes() * stream.getnchannels() * stream.getsampwidth():
-                raise ValueError("empty or truncated sample data")
+        validate_wav(audio)
     except (EOFError, ValueError, wave.Error) as exc:
-        raise RuntimeError(f"Local speech returned an invalid WAV: {exc}.") from exc
-    print(f"Local speech returned a valid, nonempty WAV from {provider}.")
+        raise RuntimeError(f"Local speech returned an invalid WAV: {exc}") from exc
+    print(f"Local speech returned a valid, non-silent WAV from {provider}.")
 
 
 def main():

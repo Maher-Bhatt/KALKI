@@ -222,7 +222,7 @@ def test_sapi_worker_reselects_voice_after_a_preference_change():
     voice = mock.Mock()
     stream = mock.Mock()
     stream.Format.GetWaveFormatEx.return_value = mock.Mock(Channels=1, BitsPerSample=16, SamplesPerSec=22050)
-    stream.GetData.return_value = b"\x00\x00"
+    stream.GetData.return_value = b"\x01\x00"
     client = mock.Mock()
     client.CreateObject.side_effect = {"SAPI.SpVoice": voice, "SAPI.SpMemoryStream": stream}.__getitem__
     com = mock.Mock(client=client)
@@ -318,3 +318,56 @@ def test_piper_reloads_after_model_and_config_replacement(tmp_path):
         third = render()
         assert len({first, second, third}) == 3
         assert module.PiperVoice.load.call_count == 3
+
+
+def test_piper_silent_frames_fall_through_before_caching(tmp_path):
+    _fixture_pack(tmp_path, "en_IN-a")
+    second = _fixture_pack(tmp_path, "en_IN-b")
+    module = mock.Mock()
+    module.PiperVoice.load.side_effect = [_fixture_voice(bytes(2)), _fixture_voice(bytes([1, 0]))]
+    with mock.patch.dict(sys.modules, {"piper": module}):
+        audio, _, _ = piper_speech.synthesize("Test", "en-IN", str(tmp_path))
+    assert audio.endswith(bytes([1, 0]) * 16)
+    module.PiperVoice.load.assert_called_with(str(second), use_cuda=False)
+
+
+def test_sapi_worker_rejects_silence_and_partial_frames_then_recovers():
+    stream = mock.Mock()
+    stream.Format.GetWaveFormatEx.return_value = mock.Mock(Channels=2, BitsPerSample=16, SamplesPerSec=22050)
+    stream.GetData.side_effect = [bytes(32), bytes([1, 0]), bytes([0, 0, 1, 0])]
+    client = mock.Mock()
+    client.CreateObject.side_effect = {"SAPI.SpVoice": mock.Mock(), "SAPI.SpMemoryStream": stream}.__getitem__
+    requests, reply = Queue(), Queue()
+    for _ in range(3):
+        requests.put(("Test", "zira", "en-US", 0, reply))
+    requests.put(None)
+    with mock.patch.dict(sys.modules, {"comtypes": mock.Mock(client=client), "comtypes.client": client}), \
+         mock.patch.object(server, "_sapi_voice_token"):
+        tts_service._sapi_worker_loop(requests)
+    for message in ("only silence", "incomplete"):
+        ok, error = reply.get_nowait()
+        assert not ok and message in str(error)
+    ok, audio = reply.get_nowait()
+    assert ok and audio.startswith(b"RIFF")
+
+
+def test_pcm_unsigned_silence_and_truncated_wav():
+    import io
+    import wave
+    from pcm_audio import validate_wav
+
+    def make_wav(samples):
+        output = io.BytesIO()
+        with wave.open(output, "wb") as writer:
+            writer.setnchannels(1)
+            writer.setsampwidth(1)
+            writer.setframerate(8000)
+            writer.writeframes(samples)
+        return output.getvalue()
+
+    with pytest.raises(ValueError, match="silence"):
+        validate_wav(make_wav(bytes([128]) * 10))
+    valid = make_wav(bytes([128, 129, 127, 128]))
+    validate_wav(valid)
+    with pytest.raises(ValueError, match="Truncated"):
+        validate_wav(valid[:-1])

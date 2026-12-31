@@ -23,6 +23,7 @@ from typing import Optional
 
 import config
 from model_defaults import GROQ_FAST, current_groq_model
+from pcm_audio import validate_pcm
 import locale_voices
 import persona
 
@@ -638,10 +639,13 @@ def _sapi_worker_loop(req_q, startup: Future | None = None) -> None:
                 if not spoke_xml:
                     voice.Speak(text, 16)
                 pcm = bytes(stream.GetData() or b"")
+                channels = int(getattr(wf, "Channels", 1) or 1)
+                width = int(getattr(wf, "BitsPerSample", 16) or 16) // 8
+                validate_pcm(pcm, channels, width)
                 buf = io.BytesIO()
                 with wave.open(buf, "wb") as wav_out:
-                    wav_out.setnchannels(int(getattr(wf, "Channels", 1) or 1))
-                    wav_out.setsampwidth(max(1, int(getattr(wf, "BitsPerSample", 16) or 16) // 8))
+                    wav_out.setnchannels(channels)
+                    wav_out.setsampwidth(width)
                     wav_out.setframerate(int(getattr(wf, "SamplesPerSec", 22050) or 22050))
                     wav_out.writeframes(pcm)
                 reply_q.put((True, buf.getvalue()))

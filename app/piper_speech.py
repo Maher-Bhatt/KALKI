@@ -5,6 +5,8 @@ import threading
 import wave
 from pathlib import Path
 
+from pcm_audio import validate_wav
+
 _lock = threading.Lock()
 _cached_revision = None
 _cached_voice = None
@@ -44,9 +46,8 @@ def _render(voice_type, model: Path, text: str):
     output = io.BytesIO()
     with wave.open(output, "wb") as wav:
         _cached_voice.synthesize_wav(text, wav)
-        if not wav.getnframes():
-            raise ValueError("Piper returned no audio frames.")
     wav_bytes = output.getvalue()
+    validate_wav(wav_bytes)
     if can_cache:
         _WAV_CACHE[cache_key] = wav_bytes
         if len(_WAV_CACHE) > _WAV_CACHE_MAX_ENTRIES:

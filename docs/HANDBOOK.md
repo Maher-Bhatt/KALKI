@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **31 December, P1-08 local speech.** Piper checks PCM before caching and tries the next matching voice after silent audio. Windows SAPI rejects silent or incomplete frames and retries with a fresh voice on the next request. The release speech check now also rejects digital silence.
+
 - **31 December, P1-07 downloaded Windows artifacts.** The verifier checks each NSIS v2 blockmap chunk against the EXE and rejects gaps or leftover bytes. After download the workflow also rechecks release and optional latest metadata against installer hashes, sizes and the configured rollout. Duplicate YAML fields fail verification.
 
 - **30 December, P2-04 search and notifications.** Command search now filters all six Labs routes using the shell list, including Alerts. With Labs off the bell shows full recent messages, approvals and inline read and dismiss actions without redirecting to Settings. With Labs on it retains the full feed link.
@@ -829,6 +831,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **31 December, P1-08 speech checks.** The source sidecar passed with Flite via a temporary local adapter and failed as expected on one second of silence. Worker fixtures covered invalid stereo frames and recovery, unsigned 8-bit silence and truncated WAV data. Physical listening and packaged SAPI remain pending. Both hosted npm audits flagged js-yaml 4.3.2 on d8aced1.
 
 - **31 December, P1-07 verification.** Electron builder generated a 14-chunk map from the built desktop main script in a temporary bundle. Both generated SBOMs, updater metadata with pinned PyYAML and the 20% NSIS rollout passed. Tests rejected stale, incomplete and malformed maps even with refreshed manifest hashes. Run the artifact job on Windows to confirm actual installer bytes and a clean Sandbox update. Pillow 13.0.0 remains the newest available on the checked index.
 
