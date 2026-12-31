@@ -1,3 +1,4 @@
+import { TourButton } from "../fx/Reel";
 import Image from "next/image";
 import Link from "next/link";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata, productPageJsonLd } from "@/lib/seo";
@@ -55,6 +56,7 @@ export default function LiveCopilotPage() {
             alt="Open the full-size KALKI Live Copilot preview with screen sharing controls" className="rounded-2xl" priority />
         </a>}
       >
+        <TourButton live />
         <PrimaryLink href="/pricing">Compare Pro and Ultra</PrimaryLink>
         <SecondaryLink href="/download">Download KALKI</SecondaryLink>
       </Hero>

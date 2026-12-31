@@ -20,7 +20,8 @@ import { JsonLd } from "./JsonLd";
 import { Icon } from "./SiteArt";
 import { PixelVista, PixelSigil } from "./PixelVista";
 import { Arrow, Faq } from "./SiteUI";
-import { PixelSky, FilmButton } from "./PixelSky";
+import { PixelSky } from "./PixelSky";
+import { TourButton } from "./fx/Reel";
 import { PixelType } from "./PixelType";
 import { ComparisonSection, MakerStorySection, ProofStrip, ProofStripMarkup, TestimonialsSection, VoiceAndSystemBand } from "./TrustSections";
 import { betaName } from "@/lib/beta";
@@ -76,7 +77,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
             <TrackedLink href={sitePath(locale,"/download")} event="download_click" className="dk-primary">
               <Icon name="download"/>{t.get}
             </TrackedLink>
-            <FilmButton label={hero.watch} title={hero.watch} back={hero.close}/>
+            <TourButton locale={locale} />
           </div>
           <nav className="px-byline platform-row" aria-label={downloads[locale].available}>
             <Link prefetch={false} href={sitePath(locale,"/download") + "#windows"}><PlatformMark id="windows"/>Windows</Link>
@@ -99,6 +100,7 @@ export function LocalizedLanding({ locale }: { locale: ChromeLocale }) {
           <h2 id="live-title">{hero.liveTitle}</h2>
           <p>{hero.liveText}</p>
           <div className="dk-actions">
+            <TourButton locale={locale} live />
             {locale === "en" && <Link className="dk-try" href="/live-copilot">How Live Copilot works →</Link>}
             <Link className="dk-try" href={sitePath(locale, "/pricing")}>{nav.pricing} →</Link>
           </div>

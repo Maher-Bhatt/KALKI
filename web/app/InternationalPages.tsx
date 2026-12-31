@@ -182,7 +182,7 @@ export function InternationalPage({locale, section}: {locale: LocaleCode; sectio
       <Band id="voice" eyebrow={c.voiceEyebrow} title={c.voiceTitleStart+c.voiceTitleAccent+c.voiceTitleEnd} intro={c.voiceIntro}>
         <div className="demo-pair">
           <VoiceDemo holdToTalkLabel={c.voiceHoldToTalk} lines={c.voiceDemoLines}/>
-          <Reel copy={c.reelCopy}/>
+          <Reel locale={locale}/>
         </div>
         <ul className="steps">{c.voiceBullets.map(item=><li key={item}>{item}</li>)}</ul>
       </Band>

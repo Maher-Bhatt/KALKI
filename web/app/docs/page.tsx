@@ -3,6 +3,7 @@ import Link from "next/link";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { JsonLd } from "../JsonLd";
 import { Hero, Prose } from "../SiteUI";
+import { TourButton } from "../fx/Reel";
 import { BookDownload, GuidedTour } from "../ProductBook";
 
 export const metadata: Metadata = pageMetadata({
@@ -32,6 +33,7 @@ export default function DocsPage() {
     <main>
       <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Docs", path: "/docs" }])} />
       <Hero eyebrow="Docs" title="Getting started with KALKI" intro="Follow the tour here or keep the illustrated Product Book. The 48-page English PDF includes a printable A4 setup worksheet.">
+        <TourButton />
         <BookDownload primary />
         <a className="dk-try" href="#tour">Start the product tour ↓</a>
       </Hero>

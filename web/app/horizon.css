@@ -69,21 +69,26 @@ html[data-scrolled] .dk-header {background:#090e1df5;border-color:var(--line)}
 .px-hero .dk-primary:hover {background:#ffba73;box-shadow:inset 0 -4px #c96432,0 10px 34px #ff853433}
 .px-watch {background:#10172a90;color:#faf8f4;border:1px solid #c6d3ff54;transition:background .2s,border-color .2s}
 .px-watch:hover {background:#232e4b;border-color:#fff9}
+.tour-dialog {padding:0;margin:auto;width:min(94vw,1190px);max-width:96vw;max-height:94dvh;border:1px solid #cbdcff35;border-radius:22px;box-shadow:0 28px 140px #000c;background:#0a1020;color:#fff;overscroll-behavior:contain;white-space:normal}
+.tour-dialog::backdrop {background:#020510dc;backdrop-filter:blur(12px)}
+body:has(.tour-dialog[open]) {overflow:hidden}
+.tour-shell {position:relative;min-height:100px}
+.tour-shell:has(>.tour-close:only-child) {height:50dvh;background:center/contain no-repeat url("/reel/tour/bolt.webp")}
+.tour-dialog .tour-close {position:absolute;z-index:2;right:12px;top:11px;background:#ffffff0e;border:1px solid #fff2;color:white;border-radius:50%;width:42px;height:42px;line-height:1;font-size:25px;cursor:pointer}
+.tour-dialog .tour-close:hover {background:#ffffff22}
+.tour-poster {width:100%;display:flex;align-items:flex-end;justify-content:center;gap:12px;border-radius:22px;color:white;font-size:18px;font-weight:600;padding:4%;aspect-ratio:1.72;background:no-repeat center 5% / auto 85% url("/reel/tour/bolt.webp"),radial-gradient(ellipse at 50% 15%,#4b3544,#0a1122 75%);box-shadow:0 32px 52px -20px #040514ab;cursor:pointer}
+.tour-poster svg {color:var(--warm);height:24px}
+.tour-poster:hover {color:var(--warm)}
+@media(max-width:760px) {
+  .tour-dialog .tour-close {right:6px;top:7px}
+  .tour-poster {aspect-ratio:1.38;font-size:16px}
+}
 .px-byline {display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:18px;align-items:center;color:#b6bfd6;font:500 clamp(14px,1.05vw,19px)/1.35 var(--font-geist-mono)}
 .px-byline a {white-space:nowrap}
 .px-byline a:hover {color:var(--warm)}
 .px-byline a+a {padding-left:14px;border-left:1px solid #fff3}
 .px-pause {position:absolute;bottom:7%;right:5.5%;background:#070c1cc7;display:grid;width:44px;height:44px;place-items:center;border:1px solid #ffffff50;border-radius:50%;color:white}
 .px-pause:hover {border-color:var(--warm);color:var(--warm)}
-.px-film {width:min(92vw,142vh,1350px);margin:auto;background:#0d1222;color:white;border:1px solid #fff3;border-radius:16px;box-shadow:0 28px 120px #000b}
-.px-film::backdrop {background:#020510dc;backdrop-filter:blur(10px)}
-body:has(.px-film[open]) {overflow:hidden}
-.px-film>div {display:flex;align-items:center;justify-content:space-between;padding:8px 16px 8px 23px;font-size:17px}
-.px-film button {width:44px;height:44px;font-size:30px;line-height:1}
-.px-film video {display:block;width:100%;max-height:calc(94dvh - 76px);object-fit:contain;background:#000}
-.px-film.px-portrait {width:min(94vw, max(310px, calc((94dvh - 76px) * .5625)))}
-.px-film.px-portrait>div {padding:4px 10px 4px 16px;font-size:14px}
-.px-film.px-portrait button {flex-shrink:0}
 .px-lab {padding:clamp(64px,6.2vw,115px) 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:7%}
 .px-lab h2 {margin:18px 0 24px}
 .px-lab dl {margin-bottom:16px}

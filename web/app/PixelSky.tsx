@@ -44,30 +44,3 @@ export function PixelSky({ play, pause }: { play: string; pause: string }) {
     </button>
   </>;
 }
-
-export function FilmButton({ label, title, back }: { label:string; title:string; back:string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const film = useRef<HTMLVideoElement>(null);
-  const [portrait, setPortrait] = useState(false);
-  function closeFilm() {
-    film.current?.pause();
-    dialog.current?.close();
-  }
-  return <>
-    <button type="button" className="px-watch" aria-haspopup="dialog" onClick={()=>{
-      dialog.current?.showModal();
-      const el = film.current;
-      if (!el) return;
-      if (!el.hasAttribute("poster")) el.poster = "/reel/kalki-reel-poster.jpg";
-      if (el.ended) el.currentTime = 0;
-      void el.play().catch(() => el.focus());
-    }}><svg viewBox="0 0 20 20" fill="currentColor" width="20" aria-hidden><path d="M4 2l14 8-14 8z"/></svg>{label}</button>
-    <dialog className={portrait ? "px-film px-portrait" : "px-film"} aria-label={title} ref={dialog} onCancel={()=>film.current?.pause()} onClose={()=>film.current?.pause()}
-      onClick={e=>{ if(e.target===dialog.current)closeFilm(); }}>
-      <div><span>{title}</span><button type="button" aria-label={back} onClick={closeFilm}>×</button></div>
-      <video ref={film} controls playsInline preload="none" aria-label={title}
-        onLoadedMetadata={({currentTarget: el}) => setPortrait(el.videoHeight > el.videoWidth)}
-        src="/reel/kalki-reel.mp4" />
-    </dialog>
-  </>;
-}
