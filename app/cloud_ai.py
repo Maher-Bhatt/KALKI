@@ -58,8 +58,8 @@ def set_session(url: str, token: str) -> bool:
         changed = _account_url != clean_url or _token != clean_tok
         _account_url = clean_url
         _token = clean_tok
-        if changed or _health.get("ready") is False:
-            _health.update(ready=None, detail="", checked=0.0)
+        if changed:
+            _health.update(ready=None, detail="", checked=0.0, checking=False)
     return True
 
 
@@ -68,7 +68,7 @@ def clear_session() -> None:
     with _lock:
         _account_url = ""
         _token = ""
-        _health.update(ready=None, detail="", checked=0.0)
+        _health.update(ready=None, detail="", checked=0.0, checking=False)
 
 
 def configured() -> bool:
@@ -77,8 +77,8 @@ def configured() -> bool:
 
 
 # Whether the hosted AI can actually answer right now, not just whether we're signed in.
-# None = not checked yet. Refreshed in the background from /api/desktop/ai/usage (which
-# reports `configured`) at most every HEALTH_TTL seconds, and updated by real call outcomes.
+# Periodic UI snapshots read local state. Only the first check and an explicit
+# foreground refresh can probe the network. Normal cloud calls also update it.
 HEALTH_TTL = 120.0
 UNHEALTHY_HEALTH_TTL = 15.0
 _health: Dict[str, Any] = {"ready": None, "detail": "", "checked": 0.0, "checking": False}
@@ -91,9 +91,10 @@ def note_outcome(ok: bool, detail: str = "") -> None:
         _health.update(ready=bool(ok), detail="" if ok else str(detail)[:160], checked=_time.time())
 
 
-def _check_health() -> None:
+def _check_health(session: tuple[str, str] | None = None) -> None:
     import time as _time
-    url, token = _session()
+    url, token = session or _session()
+    started = _time.time()
     ready: Any = None
     detail = ""
     for attempt in range(2):
@@ -113,23 +114,27 @@ def _check_health() -> None:
         if attempt == 0:
             _time.sleep(0.35)
     with _lock:
-        _health.update(ready=ready, detail=detail, checked=_time.time(), checking=False)
+        if (url, token) == (_account_url, _token):
+            _health["checking"] = False
+            if _health["checked"] <= started:
+                _health.update(ready=ready, detail=detail, checked=_time.time())
 
 
-def health() -> Dict[str, Any]:
-    """{'ready': True|False|None, 'detail': str}. Never blocks: refreshes in the background."""
+def health(*, foreground: bool = False) -> Dict[str, Any]:
+    """Return the last observed outcome without turning status broadcasts into polling."""
     import time as _time
-    if not configured():
-        return {"ready": None, "detail": ""}
     with _lock:
+        session = (_account_url, _token)
+        if not all(session):
+            return {"ready": None, "detail": ""}
         ttl = UNHEALTHY_HEALTH_TTL if _health["ready"] is False else HEALTH_TTL
         stale = _time.time() - _health["checked"] > ttl
-        start = stale and not _health["checking"]
+        start = (not _health["checked"] or (foreground and stale)) and not _health["checking"]
         if start:
             _health["checking"] = True
         snapshot = {"ready": _health["ready"], "detail": _health["detail"]}
     if start:
-        threading.Thread(target=_check_health, name="cloud-health", daemon=True).start()
+        threading.Thread(target=_check_health, args=(session,), name="cloud-health", daemon=True).start()
     return snapshot
 
 

@@ -10,6 +10,7 @@
  *   in batches of up to 50. Never runs two passes at once.
  */
 import { app } from 'electron'
+import { activeInterval, syncDelay } from './cloudSchedule'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { accountFetch, accountState } from './account'
@@ -102,13 +103,16 @@ interface MemoryPullResponse {
   error?: string
 }
 
-const SYNC_EVERY_MS = 5 * 60_000
 const BATCH_SIZE = 50
 
 let sidecarRef: Sidecar | null = null
 let broadcastFn: ((s: SyncState) => void) | null = null
 let state: SyncState = { phase: 'idle', lastSyncedAt: null }
-let intervalId: ReturnType<typeof setInterval> | null = null
+let timer: ReturnType<typeof setTimeout> | null = null
+let editTimer: ReturnType<typeof setTimeout> | null = null
+let quietPasses = 0
+let enabled = false
+let activeWindow = () => false
 let running: Promise<SyncState> | null = null
 let rerun = false
 let activeSession = 0
@@ -219,9 +223,10 @@ async function listLocalByIds(sidecar: Sidecar, ids: string[]): Promise<LocalThr
   return out
 }
 
-export function initSync(sidecar: Sidecar, onChange: (s: SyncState) => void): void {
+export function initSync(sidecar: Sidecar, onChange: (s: SyncState) => void, isActive = () => false): void {
   sidecarRef = sidecar
   broadcastFn = onChange
+  activeWindow = isActive
 }
 
 export function syncState(): SyncState {
@@ -271,7 +276,7 @@ export function startSync(): void {
   if (prefs().cloudSync === false) return
   const saved = loadSyncFile(acc.user.id)
   setState({ phase: 'idle', lastSyncedAt: saved.lastSyncedAt })
-  intervalId = setInterval(() => { void syncNow() }, SYNC_EVERY_MS)
+  enabled = true
   void syncNow()
 }
 
@@ -279,18 +284,46 @@ export function stopSync(): void {
   activeSession++
   rerun = false
   oversized.clear()
-  if (intervalId) clearInterval(intervalId)
-  intervalId = null
+  enabled = false
+  quietPasses = 0
+  cancelTimers()
   setState({ phase: 'idle', lastSyncedAt: null })
 }
 
-export function syncNow(): Promise<SyncState> {
-  if (prefs().cloudSync === false) return Promise.resolve(state)
+function cancelTimers() {
+  if (timer) clearTimeout(timer)
+  if (editTimer) clearTimeout(editTimer)
+  timer = editTimer = null
+}
+
+// Changes made close together share a pass. Existing explicit sync requests
+// supersede this timeout, including the one at the end of a voice turn.
+export function syncAfterEdit() {
+  if (!enabled || editTimer || prefs().cloudSync === false) return
+  editTimer = setTimeout(() => { void syncNow() }, 5_000)
+}
+
+export function syncOnReturn() {
+  if (enabled && !running && Date.now() - (state.lastSyncedAt ?? 0) >= activeInterval) void syncNow()
+}
+
+function scheduleNext() {
+  running = null
+  if (!enabled || prefs().cloudSync === false || accountState().phase !== 'signedIn') return
+  if (state.phase !== 'synced') quietPasses = Math.min(quietPasses + 1, 3)
+  const delay = state.phase === 'synced' && activeWindow() ? activeInterval : syncDelay(quietPasses)
+  timer = setTimeout(() => { void syncNow(true) }, delay)
+}
+
+export function syncNow(scheduled = false): Promise<SyncState> {
+  if (!enabled || prefs().cloudSync === false) return Promise.resolve(state)
+  cancelTimers()
+  if (!scheduled) quietPasses = 0
   if (running) {
     rerun = true
     return running
   }
-  running = runLoop().finally(() => { running = null })
+  running = runLoop().finally(scheduleNext)
   return running
 }
 
@@ -308,7 +341,7 @@ async function syncMemoriesPass(
   sidecar: Sidecar,
   syncData: AccountSyncFile,
   session: number,
-): Promise<{ ok: boolean; error?: string; offline?: boolean }> {
+): Promise<{ ok: boolean; error?: string; offline?: boolean; pushed?: boolean }> {
   syncData.memCursor ??= 0
   syncData.memKnown ??= {}
   const memOwners = loadOwnersFrom(memOwnersFile())
@@ -426,7 +459,7 @@ async function syncMemoriesPass(
     writeAtomic(syncFile(userId), syncData)
     flushMemOwners()
   }
-  return { ok: true }
+  return { ok: true, pushed: toPush.length > 0 }
 }
 
 async function runPass(): Promise<SyncState> {
@@ -438,6 +471,8 @@ async function runPass(): Promise<SyncState> {
   const session = activeSession
   const isFirstSync = !existsSync(syncFile(userId))
   const syncData = loadSyncFile(userId)
+  const initialCursor = syncData.cursor
+  const initialMemoryCursor = syncData.memCursor ?? 0
   const owners = loadOwners()
   const deletedThreadOwners = new Set<string>()
   const dirtyThreadOwners: Record<string, string> = {}
@@ -640,6 +675,9 @@ async function runPass(): Promise<SyncState> {
     )
   }
   const now = Date.now()
+  const changed = initialCursor !== syncData.cursor || initialMemoryCursor !== (syncData.memCursor ?? 0) ||
+    toPush.length > 0 || memResult.pushed
+  quietPasses = changed ? 0 : Math.min(3, quietPasses + 1)
   syncData.lastSyncedAt = now
   writeAtomic(syncFile(userId), syncData)
   const notice = claimedLegacy > 0

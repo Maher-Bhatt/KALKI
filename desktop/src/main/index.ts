@@ -21,7 +21,7 @@ import { planReminderOnAccount } from './planReminder'
 import { prefs } from './prefs'
 import type { GuardReason, RageState } from './rageLockLogic'
 import { Sidecar, type SidecarState } from './sidecar'
-import { initSync, stopSync } from './sync'
+import { initSync, stopSync, syncOnReturn } from './sync'
 import { initUpdater } from './updater'
 import { reportDesktopActive } from './usageTelemetry'
 import { allowMicrophone, createWindowManager, iconPath, installIpcOriginGuard, PET, PET_FIGURE } from './windowFactory'
@@ -377,7 +377,11 @@ async function boot(): Promise<void> {
     }
   })
   createTray()
-  initSync(sidecar, (s) => winMgr.broadcast('kalki:sync', s))
+  initSync(sidecar, (s) => winMgr.broadcast('kalki:sync', s), () =>
+    !!windows.main && !windows.main.isDestroyed() && windows.main.isFocused() && powerMonitor.getSystemIdleTime() < 300)
+  app.on('browser-window-focus', (_event, window) => {
+    if (window === windows.main) syncOnReturn()
+  })
   onAccountChange(acct.onAccount)
   onAccountChange(planReminderOnAccount)
   onAccountChange((s) => {
@@ -425,7 +429,7 @@ async function boot(): Promise<void> {
   screen.on('display-added', clampOverlaysToDisplays)
   screen.on('display-metrics-changed', clampOverlaysToDisplays)
   screen.on('display-removed', clampOverlaysToDisplays)
-  powerMonitor.on('resume', () => { void refreshAccount(0) })
+  powerMonitor.on('resume', () => { void refreshAccount(0); syncOnReturn() })
   powerMonitor.on('lock-screen', () => {
     lockController.notifyOsLocked()
     stopLive()

@@ -1,4 +1,5 @@
 import { permitsRoute } from './ipcPolicy'
+import { coalescePlanReads } from './cloudSchedule'
 /**
  * Main-process IPC handler registration for sidecar requests, streaming chat/voice,
  * preferences, file shelf/clipboard, overlay hit regions, pet gestures, account & guides.
@@ -27,7 +28,7 @@ import type { LockController } from './lockController'
 import { PET_LOCK_LEASE_MS, visibleDockBounds } from './petDragLogic'
 import { prefs, updatePrefs, type Prefs } from './prefs'
 import { CLOUD_SIGN_IN_REQUIRED, CloudSignInRequired, type Sidecar } from './sidecar'
-import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncNow, syncState } from './sync'
+import { filterOwnedThreads, isForeignThread, noteLocalThreadOwner, startSync, stopSync, syncAfterEdit, syncNow, syncOnReturn, syncState } from './sync'
 import { checkForUpdatesNow, dismissWhatsNew, installDownloadedUpdate, updateState } from './updater'
 import { fetchMarketplaceCatalog, importThemeFile, importWallpaperImage, installMarketplacePackFromSite, installThemeFromSite, isThemeEntitled, listInstalledThemes, reconcileMarketplaceEntitlements, removeInstalledTheme } from './themes'
 import { buildLocalMarketplaceThemeManifest } from '../shared/marketplaceCatalog'
@@ -104,6 +105,7 @@ export function registerIpc(ctx: MainIpcContext): void {
     updateOverlayHit, updateNotchAndPetHits,
   } = ctx
 
+  const readPlan = coalescePlanReads(() => sidecar.request('GET', '/api/plan/status'))
   ipcMain.handle('kalki:sidecar', () => ctx.serviceState())
   ipcMain.handle('kalki:sidecar:restart', () => sidecar.restart())
   ipcMain.handle('kalki:request', async (_e, method: unknown, path: unknown, body: unknown) => {
@@ -115,6 +117,13 @@ export function registerIpc(ctx: MainIpcContext): void {
       return { ok: false, status: 403, data: { error: 'Unavailable in this window.' } }
     }
     if (method === 'POST' && pathOnly === '/api/settings/save') return ctx.saveSettings(body)
+    if (method === 'GET' && clean === '/api/plan/status') {
+      if (windowOf(_e.sender) === 'main' && !ctx.isMainHidden()) syncOnReturn()
+      const account = accountState()
+      const result = await readPlan(account)
+      if (accountState() !== account || _e.sender.isDestroyed()) return { ok: false, status: 0, data: null }
+      return result
+    }
     let requestPath = clean
     if (method === 'GET' && pathOnly === '/api/status' && !clean.includes('hidden=')) {
       const sep = clean.includes('?') ? '&' : '?'
@@ -156,6 +165,8 @@ export function registerIpc(ctx: MainIpcContext): void {
       }
     }
     if (method === 'POST' && res.ok) {
+      if (['/api/threads/save', '/api/threads/delete', '/api/threads/truncate'].includes(pathOnly) &&
+          (res.data as { ok?: boolean } | null)?.ok !== false) syncAfterEdit()
       if (
         pathOnly === '/api/alerts/ack' ||
         pathOnly === '/api/alerts/ack_all' ||

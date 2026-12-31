@@ -195,7 +195,10 @@ export function PlanPage() {
             </div>
           )}
 
-          {user && (
+          {user && data?.planSource !== 'cloud' && <p className="text-sm text-muted" role="status">
+            {data || error ? "Usage is unavailable. Reconnect or refresh to check today's limits." : "Checking today's usage…"}
+          </p>}
+          {user && data?.planSource === 'cloud' && (
             <div className="flex flex-wrap gap-5 pt-1">
               <Meter label="AI messages today" used={data?.usage?.messagesToday ?? 0} limit={data?.limits?.dailyMessages ?? 30} />
               <Meter label="Voice turns today" used={data?.usage?.voiceToday ?? 0} limit={data?.limits?.dailyVoiceTurns ?? 15} />

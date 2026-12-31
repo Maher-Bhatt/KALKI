@@ -85,8 +85,8 @@ export async function refreshPlanStatus(force = false): Promise<void> {
   else usePlanStore.setState({ error: r?.data?.error || "Couldn't load your plan." })
 }
 
-/** Start listening once for the whole window (called by the app shell). */
-export function usePlanSync(sidecarReady: boolean): void {
+/** All windows observe account changes. Only the active main window drives refreshes. */
+export function usePlanSync(sidecarReady: boolean, primary = false): void {
   useEffect(() => {
     if (started) return
     started = true
@@ -99,6 +99,7 @@ export function usePlanSync(sidecarReady: boolean): void {
       void refreshPlanStatus(true)
     })
     const onFocus = () => {
+      if (!primary || document.hidden) return
       const now = Date.now()
       if (now - lastAccountRefresh < 120_000) return
       lastAccountRefresh = now
@@ -107,14 +108,30 @@ export function usePlanSync(sidecarReady: boolean): void {
     }
     window.addEventListener('focus', onFocus)
     return () => { initial = false; started = false; off?.(); window.removeEventListener('focus', onFocus) }
-  }, [])
+  }, [primary])
 
   useEffect(() => {
     if (!sidecarReady) return
     void refreshPlanStatus(true)
-    const t = setInterval(() => void refreshPlanStatus(), 5 * 60_000)
-    return () => clearInterval(t)
-  }, [sidecarReady])
+    if (!primary) return
+    const onActivity = () => {
+      if (!document.hidden && Date.now() - lastStatusFetch >= 5 * 60_000) void refreshPlanStatus()
+    }
+    const onReconnect = () => {
+      if (usePlanStore.getState().account.phase !== 'signedIn') return
+      void kalki().account.refresh?.()
+      void kalki().sync.now()
+      void refreshPlanStatus()
+    }
+    window.addEventListener('pointerdown', onActivity)
+    window.addEventListener('keydown', onActivity)
+    window.addEventListener('online', onReconnect)
+    return () => {
+      window.removeEventListener('pointerdown', onActivity)
+      window.removeEventListener('keydown', onActivity)
+      window.removeEventListener('online', onReconnect)
+    }
+  }, [sidecarReady, primary])
 }
 
 export interface PlanView {

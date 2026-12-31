@@ -161,6 +161,28 @@ class CloudAiCase(unittest.TestCase):
             m_whisp.assert_called_once()
             m_cloud.assert_not_called()
 
+    def test_idle_snapshots_do_not_wake_cloud_or_retry_an_outage(self):
+        cloud_ai.set_session(f"http://127.0.0.1:{self.port}", "idle_session")
+        with mock.patch.object(cloud_ai.threading, "Thread") as worker:
+            for ready in (True, False):
+                cloud_ai.note_outcome(ready)
+                with mock.patch("time.time", return_value=cloud_ai._health["checked"] + 7200):
+                    for _ in range(60):
+                        self.assertEqual(cloud_ai.health()["ready"], ready)
+            worker.assert_not_called()
+            with mock.patch("time.time", return_value=cloud_ai._health["checked"] + 7200):
+                cloud_ai.health(foreground=True)
+                cloud_ai.health(foreground=True)
+                worker.assert_called_once()
+        cloud_ai.clear_session()
+
+    def test_old_health_result_does_not_cross_accounts(self):
+        url = f"http://127.0.0.1:{self.port}"
+        cloud_ai.set_session(url, "new_login")
+        cloud_ai.note_outcome(False, "new session")
+        cloud_ai._check_health((url, "previous_login"))
+        self.assertEqual(cloud_ai.health(), {"ready": False, "detail": "new session"})
+
     def test_health_uses_lightweight_probe_and_fast_unhealthy_recovery(self):
         cloud_ai.set_session(f"http://127.0.0.1:{self.port}", "tok_abc123")
         _StubHandler.mode = "ok"

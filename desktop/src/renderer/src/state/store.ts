@@ -379,7 +379,7 @@ export async function saveThread(): Promise<void> {
     useStore.setState({ saveErrorFor: threadId })
   } else {
     void useStore.getState().refreshThreads()
-    void kalki().sync.now()
+    // Main schedules one sync for the whole burst of successful saves.
   }
 }
 

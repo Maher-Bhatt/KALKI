@@ -255,7 +255,7 @@ export function Shell({
 
   const user = account.phase === 'signedIn' ? account.user : null
   const name = (status?.owner && status.owner !== 'YourName' ? status.owner : '') || user?.name || ''
-  usePlanSync(sidecar.phase === 'ready')
+  usePlanSync(sidecar.phase === 'ready', true)
   const entitlement = usePlan()
   const scene = effectiveScene(prefs?.scene, entitlement.plan)
   const [activeLive, setActiveLive] = useState<LiveThemeSpec | null>(null)

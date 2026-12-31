@@ -1792,7 +1792,7 @@ def build_status_payload(hidden=None, is_listener: bool = False, consume_wake: b
         "clipboardPromptPending": "clipboard_prompt_pending" in STATE,
         "groqConfigured": bool(config.GROQ_API_KEY and config.GROQ_API_KEY != "PASTE_YOUR_GROQ_KEY_HERE"),
         "cloudConfigured": cloud_ai.configured(),
-        "cloudHealth": cloud_ai.health(),
+        "cloudHealth": cloud_ai.health(foreground=hidden is False and not is_listener),
         "aiConfigured": _has_own_cloud_key() or cloud_ai.configured() or ollama_ok,
         "ollamaOnline": ollama_ok,
         "speaking": STATE["speaking"],

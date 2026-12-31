@@ -14,7 +14,7 @@
 | Review admin feedback | [Channel reporting, consent and follow-up](upgrade/VOICE-NOTCH-AND-FEEDBACK.md) |
 | Check security or data handling | [Reporting](../SECURITY.md) · [Privacy](../PRIVACY.md) · [Security changes](upgrade/POST_250_SECURITY.md) |
 | Check distribution rights | [License](../LICENSE) · [Terms](../TERMS.md) · [Music credits](../app/assets/music/MUSIC-LICENSES.md) |
-| Plan work | [Priorities](ROADMAP.md) · [Detailed roadmap](MASTER_ROADMAP.md) |
+| Plan work | [Database and performance plan](upgrade/NEON_OPTIMIZATION_PLAN.md) · [Priorities](ROADMAP.md) · [Detailed roadmap](MASTER_ROADMAP.md) |
 
 ## Research and history
 
