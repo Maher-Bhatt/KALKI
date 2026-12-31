@@ -49,3 +49,32 @@ def test_stable_version_check_rejects_website_drift(tmp_path):
     (tmp_path / "web/lib/site.ts").write_text('  version: "0.0.0",', encoding="utf-8")
     mismatch = subprocess.run(command, capture_output=True, text=True)
     assert mismatch.returncode == 1 and "MISMATCH: web/lib/site.ts" in mismatch.stdout
+
+
+@pytest.mark.parametrize(("old", "new", "failure"), [
+    ("version 2.4.2", "version 2.4.20", "version heading"),
+    ("KALKI 2.4.2", "KALKI 2.3.9", "release card"),
+    ("KALKI-2.4.2", "KALKI-2.4.1", "installer filename"),
+    ("SmartScreen", "<script>SmartScreen</script>", "SmartScreen"),
+    ("proprietary EULA", "other terms", "proprietary EULA"),
+    (STORE, "", "Microsoft Store"),
+])
+def test_built_release_pages(tmp_path, capsys, old, new, failure):
+    check_build = runpy.run_path(str(ROOT / "tools/dev/check_public_web.py"))["check_build"]
+    pages = tmp_path / ".next/server/app"
+    pages.mkdir(parents=True)
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib/site.ts").write_text('  version: "2.4.2",', encoding="utf-8")
+    download = (
+        f'<main><h1>Download · version 2.4.2</h1>{STORE}<a href="/download/windows">EXE</a>'
+        '<p>SmartScreen</p><p>Latest release</p><p>KALKI 2.4.2</p><p>KALKI-2.4.2-win-x64.exe</p></main>'
+    )
+    faq = "<main>Source-available under a proprietary EULA</main>"
+    for name, text in (("download", download), ("faq", faq)):
+        (pages / f"{name}.html").write_text(text, encoding="utf-8")
+    assert check_build(tmp_path) == 0
+    capsys.readouterr()
+    for name, text in (("download", download), ("faq", faq)):
+        (pages / f"{name}.html").write_text(text.replace(old, new), encoding="utf-8")
+    assert check_build(tmp_path) == 1
+    assert failure in capsys.readouterr().out

@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **31 December, P1-10 built website checks.** CI now builds the site and runs both the release version check and `python tools/dev/check_public_web.py --build web`. The offline check reads the generated download and FAQ pages for Store priority, the SmartScreen warning and licensing. The heading, latest release card and installer filename must all match the public site version.
+
 - **31 December, P1-06 dependency audit.** Updated js-yaml to 4.3.3 for both web and desktop, refreshed web minimatch and moved the desktop builder glob override to 15.0.20. Both local npm audits reported zero findings. Web lint and production build, desktop typecheck and build, 96 web tests, 88 desktop tests and 77 focused Python tests passed.
 
 - **31 December, P1-08 local speech.** Piper checks PCM before caching and tries the next matching voice after silent audio. Windows SAPI rejects silent or incomplete frames and retries with a fresh voice on the next request. The release speech check now also rejects digital silence.
@@ -833,6 +835,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **31 December, P1-10 live comparison.** Built 2.4.2 HTML passed. The local Next server lacked a Clerk publishable key and timed out with placeholder settings. Live 2.5.1 returned HTTP 200 but listed direct downloads first, lacked the SmartScreen note and described proprietary distribution without the planned source-available EULA wording. Confirm current distribution terms before reconciling the newer site. No deployment or release was made.
 
 - **31 December, P1-06 packaging checks.** All 38 built files survived an Electron ASAR round trip byte for byte. The refreshed SBOM passed against 439 desktop components including 433 SHA-512 values. The 20% updater fixture passed. Recheck Windows CI against the new locks. Provider checks still lack primary Groq and Gemini keys and KALKI_MODEL_CONFIG_URL.
 

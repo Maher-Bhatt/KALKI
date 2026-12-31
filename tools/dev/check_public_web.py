@@ -3,6 +3,8 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from pathlib import Path
+import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -139,11 +141,47 @@ def check(base, canonical):
     return int(bool(problems))
 
 
+def check_build(web: Path) -> int:
+    """Check the actual prerendered pages before a deployment, without Clerk or live traffic."""
+    pages = web / ".next" / "server" / "app"
+    download = (pages / "download.html").read_text(encoding="utf-8")
+    faq = (pages / "faq.html").read_text(encoding="utf-8")
+    problems = check_download_copy(download, faq)
+
+    # Public copy stays on the site's stable version during desktop prereleases.
+    site = (web / "lib" / "site.ts").read_text(encoding="utf-8")
+    match = re.search(r'^\s*version:\s*"([^"]+)"', site, re.MULTILINE)
+    if not match:
+        raise ValueError("Missing web/lib/site.ts version")
+    expected = match.group(1)
+    text = " ".join(MainContent(download).parts)
+    for label, pattern in [
+        ("version heading", r"Download\s*·\s*version\s+([^\s]+)"),
+        ("release card", r"Latest release\s+KALKI\s+([^\s]+)"),
+        ("installer filename", r"KALKI-\s*([^\s]+?)\s*-win-x64\.exe"),
+    ]:
+        versions = re.findall(pattern, text)
+        if not versions or any(version != expected for version in versions):
+            problems.append(f"/download: expected {expected} in the {label}, found {versions}")
+    for problem in problems:
+        print(problem)
+    if not problems:
+        print(f"Built download and FAQ passed Store order, SmartScreen, licensing and version {expected}.")
+    return int(bool(problems))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default="https://www.getkalki.xyz", help="Public site or staging origin.")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--build", type=Path, metavar="WEB_DIR", help="Check a Next.js production build offline.")
+    source.add_argument("--base-url", default="https://www.getkalki.xyz", help="Public site or staging origin.")
     parser.add_argument("--canonical-url", default="https://www.getkalki.xyz", help="Canonical origin in the sitemap.")
     args = parser.parse_args()
+    if args.build is not None:
+        try:
+            return check_build(args.build)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Built website verification failed: {exc}\n")
     return check(args.base_url.rstrip("/"), args.canonical_url.rstrip("/"))
 
 
