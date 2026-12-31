@@ -1,11 +1,13 @@
 """Verify the file inventory, checksums and SBOMs of a downloaded Windows bundle."""
 
 import argparse
-from base64 import b64decode
-from hashlib import file_digest
+from base64 import b64decode, b64encode
+import gzip
+from hashlib import blake2b, file_digest
 import json
 from pathlib import Path
 import re
+import zlib
 
 CHECKSUM_LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)")
 MANIFEST = "SHA256SUMS.txt"
@@ -81,6 +83,37 @@ def verify_desktop_inventory(document: dict, lock: Path, version: str) -> None:
         raise ValueError(f"Missing desktop components: {sorted(missing)}.")
 
 
+def verify_blockmap(installer: Path) -> None:
+    """Match the external NSIS v2 map to the EXE, including the last partial chunk."""
+    with gzip.open(installer.with_suffix(".exe.blockmap"), "rb") as stream:
+        # Bound decompression even when inspecting an invalid artifact.
+        limit = 32 * 1024 * 1024
+        data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("Oversized NSIS blockmap.")
+    document = json.loads(data)
+    files = document.get("files") if isinstance(document, dict) else None
+    if not isinstance(files, list) or len(files) != 1 or document.get("version") != "2":
+        raise ValueError("Expected a single-file v2 NSIS blockmap.")
+    entry = files[0]
+    if (not isinstance(entry, dict) or entry.get("name") != "file"
+            or type(entry.get("offset")) is not int or entry["offset"] != 0):
+        raise ValueError("Invalid NSIS blockmap file or offset.")
+    sizes, checksums = entry.get("sizes"), entry.get("checksums")
+    if not isinstance(sizes, list) or not sizes or not isinstance(checksums, list) or len(sizes) != len(checksums):
+        raise ValueError("Invalid NSIS blockmap inventory.")
+    with installer.open("rb") as source:
+        for index, (size, expected) in enumerate(zip(sizes, checksums, strict=True)):
+            if type(size) is not int or not 0 < size <= 1024 * 1024:
+                raise ValueError(f"Invalid NSIS blockmap size at chunk {index}.")
+            chunk = source.read(size)
+            # electron-builder stores BLAKE2b with an 18-byte digest per chunk.
+            if len(chunk) != size or b64encode(blake2b(chunk, digest_size=18).digest()).decode("ascii") != expected:
+                raise ValueError(f"NSIS blockmap mismatch at chunk {index}.")
+        if source.read(1):
+            raise ValueError("NSIS blockmap does not cover the whole installer.")
+
+
 def verify(directory: Path, version: str, channel: str) -> None:
     base = f"KALKI-{version}-win-x64"
     required = {f"{base}.{suffix}" for suffix in ("exe", "msi", "exe.blockmap")}
@@ -118,6 +151,8 @@ def verify(directory: Path, version: str, channel: str) -> None:
             if file_digest(source, "sha256").hexdigest() != expected:
                 raise ValueError(f"SHA-256 mismatch for {filename}.")
 
+    verify_blockmap(directory / f"{base}.exe")
+
     for filename in SBOMS:
         document = json.loads((directory / filename).read_text(encoding="utf-8-sig"))
         if (
@@ -144,7 +179,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         verify(args.directory, args.version, args.channel)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, EOFError, zlib.error) as exc:
         parser.exit(1, f"Release bundle verification failed: {exc}\n")
 
 

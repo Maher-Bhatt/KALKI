@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolation  # noqa: E402,F401
 
 from base64 import b64encode
+import gzip
 import hashlib
 import json
 
@@ -31,6 +32,17 @@ def seal(directory):
     (directory / bundle.MANIFEST).write_text("".join(lines), encoding="ascii")
 
 
+def write_map(directory, chunks, **changes):
+    entry = {
+        "name": "file", "offset": 0,
+        "checksums": [b64encode(hashlib.blake2b(chunk, digest_size=18).digest()).decode() for chunk in chunks],
+        "sizes": [len(chunk) for chunk in chunks],
+        **changes,
+    }
+    path = directory / "KALKI-1.0.0-beta.1-win-x64.exe.blockmap"
+    path.write_bytes(gzip.compress(json.dumps({"version": "2", "files": [entry]}).encode()))
+
+
 @pytest.fixture
 def assets(tmp_path, monkeypatch):
     monkeypatch.setattr(bundle, "ROOT", tmp_path)
@@ -48,8 +60,9 @@ def assets(tmp_path, monkeypatch):
     }}))
     directory = tmp_path / "assets"
     directory.mkdir()
-    for ext in (".exe", ".exe.blockmap", ".msi", "-unsigned.msix"):
+    for ext in (".exe", ".msi", "-unsigned.msix"):
         (directory / f"KALKI-1.0.0-beta.1-win-x64{ext}").write_bytes(b"fixture")
+    write_map(directory, [b"fix", b"ture"])
     for name in ("beta.yml", "latest.yml"):
         (directory / name).write_bytes(b"version: 1.0.0-beta.1")
     for name in bundle.SBOMS:
@@ -109,3 +122,58 @@ def test_resealed_desktop_inventory(assets, change, error):
     seal(assets)
     with pytest.raises(ValueError, match=error):
         bundle.verify(assets, "1.0.0-beta.1", "beta")
+
+
+@pytest.mark.parametrize(("chunks", "changes", "message"), [
+    ([b"fix", b"turd"], {}, "mismatch at chunk 1"),
+    ([b"fix"], {}, "whole installer"),
+    ([b"fixture!"], {}, "mismatch at chunk 0"),
+    ([b"fixture"], {"offset": 1}, "offset"),
+    ([b"fixture"], {"checksums": []}, "inventory"),
+    ([b"fixture"], {"sizes": [True]}, "size"),
+])
+def test_resealed_blockmap(assets, chunks, changes, message):
+    write_map(assets, chunks, **changes)
+    seal(assets)
+    with pytest.raises(ValueError, match=message):
+        bundle.verify(assets, "1.0.0-beta.1", "beta")
+
+
+@pytest.mark.parametrize(("change", "error"), [
+    ("stagingPercentage: 100", "Duplicate"),
+    ("path: wrong.exe", "Duplicate"),
+    ("version: 1.0.0-beta.2", "Duplicate"),
+    ("", None),
+])
+def test_downloaded_channel_metadata(assets, change, error):
+    spec = importlib.util.spec_from_file_location(
+        "verify_updater_metadata", Path(__file__).resolve().parents[1] / "tools" / "verify_updater_metadata.py"
+    )
+    updater = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(updater)
+    version = "1.0.0-beta.1"
+    filename = f"KALKI-{version}-win-x64.exe"
+    digest = b64encode(hashlib.sha512((assets / filename).read_bytes()).digest()).decode()
+    metadata = (
+        f"version: {version}\nstagingPercentage: 20\npath: {filename}\nsha512: {digest}\n"
+        f"files:\n  - url: {filename}\n    size: 7\n    sha512: {digest}\n"
+    )
+    (assets / "beta.yml").write_text(metadata)
+    latest = assets / "latest.yml"
+    latest.write_text(metadata + change)
+    seal(assets)
+    bundle.verify(assets, version, "beta")
+    if error:
+        with pytest.raises(ValueError, match=error):
+            updater.verify(assets, version, "beta", 20)
+        return
+    updater.verify(assets, version, "beta", 20)
+    for old, new, reason in [
+        ("size: 7", "size: 7.0", "hash or size"),
+        ("size: 7", "size: 7\n    size: 7", "Duplicate"),
+        ("Percentage: 20", "Percentage: 100", "staging percentage"),
+        (digest, "stale", "hash or size"),
+    ]:
+        latest.write_text(metadata.replace(old, new))
+        with pytest.raises(ValueError, match=reason):
+            updater.verify(assets, version, "beta", 20)

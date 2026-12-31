@@ -171,12 +171,16 @@ jobs:
         with:
           name: windows-release-assets
           path: release-assets/
-      - name: Verify bundle inventory, checksums and SBOMs
+      - name: Verify downloaded inventory, checksums, blockmap and updater metadata
+        env:
+          RELEASE_STAGING_PERCENTAGE: ${{ vars.KALKI_RELEASE_STAGING_PERCENTAGE || '20' }}
         run: |
           version=$(python -c 'import json; print(json.load(open("desktop/package.json"))["version"])')
           channel=latest
           if [[ "$version" =~ -([a-zA-Z]+) ]]; then channel="${BASH_REMATCH[1]}"; fi
           python tools/verify_release_bundle.py release-assets --version "$version" --channel "$channel"
+          python -m pip install -c app/requirements.lock.txt PyYAML
+          python tools/verify_updater_metadata.py release-assets --version "$version" --channel "$channel" --staging-percentage "$RELEASE_STAGING_PERCENTAGE"
 
   draft:
     name: Create GitHub release draft

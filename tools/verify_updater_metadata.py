@@ -8,6 +8,16 @@ from pathlib import Path
 import yaml
 
 
+class MetadataLoader(yaml.SafeLoader):
+    """Reject duplicate fields instead of letting different YAML readers disagree."""
+
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        if len(result) != len(node.value):
+            raise ValueError("Duplicate updater metadata field")
+        return result
+
+
 def verify(directory: Path, version: str, channel: str, staging_percentage: int) -> None:
     installer_name = f"KALKI-{version}-win-x64.exe"
     allowed_files = {installer_name, f"KALKI-{version}-win-x64.msi"}
@@ -16,7 +26,7 @@ def verify(directory: Path, version: str, channel: str, staging_percentage: int)
         metadata_file = directory / name
         if name == "latest.yml" and channel != "latest" and not metadata_file.exists():
             continue
-        metadata = yaml.safe_load(metadata_file.read_text(encoding="utf-8"))
+        metadata = yaml.load(metadata_file.read_text(encoding="utf-8"), Loader=MetadataLoader)
         if not isinstance(metadata, dict) or metadata.get("version") != version:
             raise ValueError(f"{name} has an unexpected version")
         if type(metadata.get("stagingPercentage")) is not int or metadata["stagingPercentage"] != staging_percentage:
@@ -35,7 +45,8 @@ def verify(directory: Path, version: str, channel: str, staging_percentage: int)
             if filename not in hashes:
                 with installer.open("rb") as source:
                     hashes[filename] = b64encode(file_digest(source, "sha512").digest()).decode("ascii")
-            if item.get("sha512") != hashes[filename] or item.get("size") != installer.stat().st_size:
+            if (item.get("sha512") != hashes[filename] or type(item.get("size")) is not int
+                    or item["size"] != installer.stat().st_size):
                 raise ValueError(f"{name} hash or size does not match {filename}")
 
         if (

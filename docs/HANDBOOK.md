@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **31 December, P1-07 downloaded Windows artifacts.** The verifier checks each NSIS v2 blockmap chunk against the EXE and rejects gaps or leftover bytes. After download the workflow also rechecks release and optional latest metadata against installer hashes, sizes and the configured rollout. Duplicate YAML fields fail verification.
+
 - **30 December, P2-04 search and notifications.** Command search now filters all six Labs routes using the shell list, including Alerts. With Labs off the bell shows full recent messages, approvals and inline read and dismiss actions without redirecting to Settings. With Labs on it retains the full feed link.
 
 - **30 December, P2-03 full setup and voice settings.** Both screens now offer Right Alt and Mouse 5 when Windows can poll keys but cannot capture them. Both allow cancellation when capture works. Full setup keeps the previous selection on save failure and only recommends the on-screen control when global shortcuts are unavailable.
@@ -827,6 +829,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **31 December, P1-07 verification.** Electron builder generated a 14-chunk map from the built desktop main script in a temporary bundle. Both generated SBOMs, updater metadata with pinned PyYAML and the 20% NSIS rollout passed. Tests rejected stale, incomplete and malformed maps even with refreshed manifest hashes. Run the artifact job on Windows to confirm actual installer bytes and a clean Sandbox update. Pillow 13.0.0 remains the newest available on the checked index.
 
 - **30 December, Labs verification.** Run `node tools/dev/labs_smoke.mjs` with the onboarding Chromium environment. Both preference states passed with simulated alerts and approvals, including keyboard acknowledgement, dismissal and routing. The talk key smoke also passed using the shared renderer fixture.
 

@@ -2,3 +2,4 @@
 pytest==9.2.0
 ruff==0.17.4
 bandit==1.9.4
+PyYAML  # Release metadata checks, constrained by app/requirements.lock.txt
