@@ -41,6 +41,7 @@
     "zustand": "^5.1.0"
   },
   "overrides": {
+    "js-yaml": "^4.3.3",
     "plist": "^5.0.1",
     "electron-updater": {
       "semver": "^7.8.6"
@@ -53,7 +54,7 @@
         "node-gyp": "13.2.0"
       },
       "@electron/asar": "^4.3.4",
-      "glob": "^14.0.9",
+      "glob": "^15.0.20",
       "rimraf": "^6.1.4"
     }
   }

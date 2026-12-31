@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **31 December, P1-06 dependency audit.** Updated js-yaml to 4.3.3 for both web and desktop, refreshed web minimatch and moved the desktop builder glob override to 15.0.20. Both local npm audits reported zero findings. Web lint and production build, desktop typecheck and build, 96 web tests, 88 desktop tests and 77 focused Python tests passed.
+
 - **31 December, P1-08 local speech.** Piper checks PCM before caching and tries the next matching voice after silent audio. Windows SAPI rejects silent or incomplete frames and retries with a fresh voice on the next request. The release speech check now also rejects digital silence.
 
 - **31 December, P1-07 downloaded Windows artifacts.** The verifier checks each NSIS v2 blockmap chunk against the EXE and rejects gaps or leftover bytes. After download the workflow also rechecks release and optional latest metadata against installer hashes, sizes and the configured rollout. Duplicate YAML fields fail verification.
@@ -831,6 +833,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **31 December, P1-06 packaging checks.** All 38 built files survived an Electron ASAR round trip byte for byte. The refreshed SBOM passed against 439 desktop components including 433 SHA-512 values. The 20% updater fixture passed. Recheck Windows CI against the new locks. Provider checks still lack primary Groq and Gemini keys and KALKI_MODEL_CONFIG_URL.
 
 - **31 December, P1-08 speech checks.** The source sidecar passed with Flite via a temporary local adapter and failed as expected on one second of silence. Worker fixtures covered invalid stereo frames and recovery, unsigned 8-bit silence and truncated WAV data. Physical listening and packaged SAPI remain pending. Both hosted npm audits flagged js-yaml 4.3.2 on d8aced1.
 
