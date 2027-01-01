@@ -527,3 +527,51 @@ test("vision keeps billed empty responses separate from the successful fallback 
   assert.equal(await inspect(), null);
   assert.deepEqual(charge.mock.calls.map(call => call.arguments), [[100, 74], [100, 74], [100, 144]]);
 });
+
+test("disabling or invalidating the manifest discards pending and cached routes", async (t) => {
+  const source = "https://config.example/restored";
+  const pending = Promise.withResolvers<Response>();
+  const fetch = t.mock.method(globalThis, "fetch", async () => pending.promise);
+  process.env.KALKI_MODEL_CONFIG_URL = source;
+  const oldRequest = getModelConfig();
+  delete process.env.KALKI_MODEL_CONFIG_URL;
+  assert.equal((await getModelConfig()).fast[0].model, "openai/gpt-oss-20b");
+  pending.resolve(Response.json(manifest("old-model")));
+  await oldRequest;
+  fetch.mock.mockImplementation(async () => Response.json(manifest("replacement")));
+  process.env.KALKI_MODEL_CONFIG_URL = source;
+  assert.equal((await getModelConfig()).fast[0].model, "replacement");
+  process.env.KALKI_MODEL_CONFIG_URL = "http://config.example/invalid";
+  assert.equal((await getModelConfig()).fast[0].model, "openai/gpt-oss-20b");
+  process.env.KALKI_MODEL_CONFIG_URL = source;
+  fetch.mock.mockImplementation(async () => Response.json(manifest("restored")));
+  assert.equal((await getModelConfig()).fast[0].model, "restored");
+  assert.equal(fetch.mock.calls.length, 3);
+});
+
+test("an auth failure skips remaining models for that credential but not a replacement with the same suffix", async (t) => {
+  process.env.KALKI_MODEL_CONFIG_URL = "https://config.example/multiple";
+  process.env.GROQ_API_KEY = "old-sharedsuffix";
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url === process.env.KALKI_MODEL_CONFIG_URL) {
+      const config = manifest();
+      config.fast.push({ provider: "groq", model: "second-model" });
+      config.vision = config.fast;
+      return Response.json(config);
+    }
+    const auth = new Headers(init.headers).get("authorization")!;
+    calls.push(auth);
+    return auth.includes("new-") ? textStream() : new Response(null, { status: 401 });
+  });
+  assert.equal(await startCloudChatStream([...shortTurn], {}), null);
+  assert.deepEqual(calls, ["Bearer old-sharedsuffix"]);
+  process.env.GROQ_API_KEY = "failed-vision";
+  await cloudVision("dGVzdA==", "Color?");
+  assert.deepEqual(calls, ["Bearer old-sharedsuffix", "Bearer failed-vision"]);
+  process.env.GROQ_API_KEY = "new-sharedsuffix";
+  const result = await startCloudChatStream([...shortTurn], {});
+  assert.ok(result);
+  await new Response(result.stream).text();
+  assert.equal(calls.at(-1), "Bearer new-sharedsuffix");
+});

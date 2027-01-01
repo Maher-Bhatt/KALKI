@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **1 January 2027, P1-02 and P1-03 routing.** Clearing or invalidating the manifest URL discards cached and in-flight entries so restoring the same URL reloads it. Chat and vision reevaluate provider cooldowns between models. A credential fingerprint replaces the shared eight-character suffix to keep rotated keys independent.
+
 - **31 December, P1-10 built website checks.** CI now builds the site and runs both the release version check and `python tools/dev/check_public_web.py --build web`. The offline check reads the generated download and FAQ pages for Store priority, the SmartScreen warning and licensing. The heading, latest release card and installer filename must all match the public site version.
 
 - **31 December, P1-06 dependency audit.** Updated js-yaml to 4.3.3 for both web and desktop, refreshed web minimatch and moved the desktop builder glob override to 15.0.20. Both local npm audits reported zero findings. Web lint and production build, desktop typecheck and build, 96 web tests, 88 desktop tests and 77 focused Python tests passed.
@@ -835,6 +837,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **1 January 2027, Provider verification.** Mocked fetch reproduced stale configuration and repeated authentication failures before the fixes. Restoring the URL and rotating to a key with the same suffix now work. Live Groq and Gemini primary credentials and KALKI_MODEL_CONFIG_URL remain absent. Pillow 13.0.0 remains the latest version returned by the index. The public download order, SmartScreen note and FAQ wording checks still fail.
 
 - **31 December, P1-10 live comparison.** Built 2.4.2 HTML passed. The local Next server lacked a Clerk publishable key and timed out with placeholder settings. Live 2.5.1 returned HTTP 200 but listed direct downloads first, lacked the SmartScreen note and described proprietary distribution without the planned source-available EULA wording. Confirm current distribution terms before reconciling the newer site. No deployment or release was made.
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { pcmWavInfo, speechCostMicroUsd, tokenCostMicroUsd, type TokenUsage } from "./cloudCost.ts";
 import { getModelConfig, isModelId, manifestUrl, type ModelRoute, type TrackModelRefresh } from "./modelConfig.ts";
 
@@ -38,11 +39,11 @@ const LONG_CONTEXT_CHARS = 12_000;
 const badUntil = new Map<string, number>();
 
 function keyId(provider: string, key: string): string {
-  return `${provider}:key:${key.slice(-8)}`;
+  return `${provider}:key:${createHash("sha256").update(key).digest("hex")}`;
 }
 
 function slotId(provider: string, model: string, key: string): string {
-  return `${provider}:${model}:${key.slice(-8)}`;
+  return `${keyId(provider, key)}:${model}`;
 }
 
 function isCooling(provider: string, model: string, key: string): boolean {
@@ -136,14 +137,15 @@ export function cloudAiConfigured(): boolean {
   );
 }
 
-function availableCandidates(routes: Route[]): Candidate[] {
-  return routes.flatMap((route) => {
+// A rejected key can become unavailable while trying an earlier model in this list.
+function* availableCandidates(routes: Route[]): Generator<Candidate> {
+  for (const route of routes) {
     const key = providerKey(route.provider);
-    return key && !isCooling(route.provider, route.model, key) ? [{ ...route, key }] : [];
-  });
+    if (key && !isCooling(route.provider, route.model, key)) yield { ...route, key };
+  }
 }
 
-function chatCandidates(routes: ModelRoute[], usesTools: boolean, messages: ChatMessage[], supportsGeminiSignatures?: boolean): Candidate[] {
+function chatCandidates(routes: ModelRoute[], usesTools: boolean, messages: ChatMessage[], supportsGeminiSignatures?: boolean): Generator<Candidate> {
   // Gemini tool traffic remains opt-in for staging until the provider round trip is verified.
   const pendingSteps = messages.slice(messages.findLastIndex((message) => message.role === "user") + 1)
     .filter((message) => message.role === "assistant" && message.tool_calls?.length);
@@ -451,7 +453,6 @@ export async function startCloudChatStream(
   const fast = !usesTools && promptChars < LONG_CONTEXT_CHARS;
   const config = await getModelConfig(opts.trackModelRefresh);
   const list = chatCandidates(fast ? config.fast : config.reasoning, usesTools, messages, opts.supportsGeminiSignatures);
-  if (list.length === 0) return null;
 
   const temp = typeof opts.temperature === "number" && Number.isFinite(opts.temperature)
     ? Math.min(1.0, Math.max(0.2, opts.temperature))

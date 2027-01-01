@@ -135,11 +135,15 @@ export async function readRemoteModelConfig(source: string): Promise<ModelConfig
 
 export async function getModelConfig(trackRefresh?: TrackModelRefresh): Promise<ModelConfig> {
   const rawUrl = process.env.KALKI_MODEL_CONFIG_URL?.trim();
-  if (!rawUrl) return defaults;
+  if (!rawUrl) {
+    cache = undefined;
+    return defaults;
+  }
   let url: URL;
   try {
     url = manifestUrl(rawUrl);
   } catch {
+    cache = undefined;
     return defaults;
   }
   if (cache?.url !== url.href) cache = { url: url.href, refreshAt: 0 };
