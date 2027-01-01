@@ -721,18 +721,11 @@ function splitCloudSpeechChunks(text: string): string[] {
   return segments;
 }
 
-function concatWavBuffers(parts: ArrayBuffer[]): ArrayBuffer | null {
-  const parsed = parts.map((part) => pcmWavInfo(new Uint8Array(part)));
-  const first = parsed[0];
-  if (!first) return null;
-  const chunks: Uint8Array[] = [];
-  for (const part of parsed) {
-    if (!part || part.channels !== first.channels || part.sampleRate !== first.sampleRate ||
-        part.bitsPerSample !== first.bitsPerSample) return null;
-    chunks.push(...part.chunks);
-  }
-  if (parts.length === 1) return parts[0];
+type SpeechPart = NonNullable<ReturnType<typeof pcmWavInfo>>;
 
+function concatWavBuffers(parts: SpeechPart[]): ArrayBuffer {
+  const first = parts[0];
+  const chunks = parts.flatMap((part) => part.chunks);
   const dataSize = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
   const out = new ArrayBuffer(44 + dataSize + (dataSize % 2));
   const view = new DataView(out);
@@ -772,11 +765,11 @@ export async function cloudSpeak(
   const model = "canopylabs/orpheus-v1-english";
   const segments = splitCloudSpeechChunks(text);
   if (segments.length === 0) return { wav: null, costMicroUsd };
-  const audioParts: ArrayBuffer[] = [];
+  const audioParts: SpeechPart[] = [];
   const signal = AbortSignal.timeout(22_000);
 
   for (const segment of segments) {
-    let part: ArrayBuffer | null = null;
+    let part: SpeechPart | null = null;
     for (const cand of availableCandidates([{ provider: "groq", model }])) {
       try {
         const { response: res } = await requestProvider(cand, (key) => fetch("https://api.groq.com/openai/v1/audio/speech", {
@@ -797,7 +790,17 @@ export async function cloudSpeak(
         // A successful upstream response can be billed even if its body is unusable.
         costMicroUsd += speechCostMicroUsd(segment);
         const wav = await res.arrayBuffer();
-        if (pcmWavInfo(new Uint8Array(wav)) !== null) part = wav;
+        part = pcmWavInfo(new Uint8Array(wav));
+        if (!part) return { wav: null, costMicroUsd };
+        // Stop before requesting another billable segment if this reply cannot be played.
+        const first = audioParts[0];
+        if (first && (part.channels !== first.channels || part.sampleRate !== first.sampleRate ||
+            part.bitsPerSample !== first.bitsPerSample)) return { wav: null, costMicroUsd };
+        const silence = part.bitsPerSample === 8 ? 128 : 0;
+        if (!part.chunks.some((chunk) => chunk.some((byte) => byte !== silence))) {
+          return { wav: null, costMicroUsd };
+        }
+        if (segments.length === 1) return { wav, costMicroUsd };
         break;
       } catch {
         // Try next key.

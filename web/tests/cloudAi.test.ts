@@ -306,6 +306,7 @@ function oneSecondWav() {
   pcm.writeUInt16LE(16, 34);
   pcm.write("data", 36);
   pcm.writeUInt32LE(32_000, 40);
+  pcm.writeInt16LE(1, 44);
   return pcm;
 }
 
@@ -350,10 +351,10 @@ test("Orpheus refuses to join incompatible PCM segments while recording their co
   const second = oneSecondWav();
   second.writeUInt32LE(8_000, 24);
   second.writeUInt32LE(16_000, 28);
-  const chunks = [first, second];
+  const chunks = [first, second, oneSecondWav()];
   t.mock.method(globalThis, "fetch", async () => new Response(new Uint8Array(chunks.shift()!)));
-  assert.deepEqual(await cloudSpeak("x".repeat(230)), { wav: null, costMicroUsd: 5_060 });
-  assert.equal(chunks.length, 0);
+  assert.deepEqual(await cloudSpeak("x".repeat(451)), { wav: null, costMicroUsd: 8_800 });
+  assert.equal(chunks.length, 1);
 });
 
 test("manifest refresh is shared and serves the last valid manifest while the host is slow or invalid", async (t) => {
@@ -574,4 +575,24 @@ test("an auth failure skips remaining models for that credential but not a repla
   assert.ok(result);
   await new Response(result.stream).text();
   assert.equal(calls.at(-1), "Bearer new-sharedsuffix");
+});
+
+test("silent speech ends synthesis without billing later segments for signed and unsigned PCM", async (t) => {
+  process.env.GROQ_API_KEY = "test-orpheus-silence";
+  const signed = oneSecondWav();
+  signed.fill(0, 44);
+  const unsigned = oneSecondWav();
+  unsigned.writeUInt16LE(8, 34);
+  unsigned.writeUInt16LE(1, 32);
+  unsigned.writeUInt32LE(16_000, 28);
+  unsigned.fill(128, 44);
+  let next = signed;
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(new Uint8Array(next)));
+  for (const wav of [signed, unsigned]) {
+    next = wav;
+    assert.deepEqual(await cloudSpeak("x".repeat(451)), { wav: null, costMicroUsd: 4_400 });
+  }
+  assert.equal(fetch.mock.calls.length, 2);
+  unsigned[unsigned.length - 1] = 127;
+  assert.ok((await cloudSpeak("Hello")).wav);
 });
