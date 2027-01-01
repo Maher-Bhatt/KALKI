@@ -64,15 +64,56 @@ test('only committed consent enables reporting and opt-out cancels pending event
   assert.equal(prefs().usageTelemetryMarks.first_launch, undefined)
   await launch()
   assert.equal(requests.length, 3)
-  requests[2].finish(new Response())
+  requests[2].finish(Response.json({ recorded: true }))
   await current
   const saved = JSON.parse(readFileSync(join(profile, 'desktop.json'), 'utf8'))
   assert.equal(saved.usageTelemetryMarks.first_launch, 'recorded')
 
+  // A portal, empty response or rejected write must not suppress a later retry.
+  const install = () => reportUsage({ event: 'app_installed' })
+  for (const response of [new Response('<html>Sign in</html>'), new Response(null, { status: 204 }),
+    Response.json({ recorded: false }), Response.json({ recorded: 'true' })]) {
+    const request = install()
+    requests.at(-1)!.finish(response)
+    await request
+    assert.equal(prefs().usageTelemetryMarks.app_installed, undefined)
+  }
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const limited = install()
+  requests.at(-1)!.finish(Response.json({}, { status: 429, headers: { 'Retry-After': '9' } }))
+  await limited
+  const count = requests.length
+  now += 8999
+  const blocked = reportUsage({ event: 'crash' })
+  assert.equal(requests.length, count)
+  await blocked
+  now += 1
+  const retry = install()
+  assert.equal(requests.length, count + 1)
+  requests.at(-1)!.finish(Response.json({ recorded: true }))
+  await retry
+  assert.equal(prefs().usageTelemetryMarks.app_installed, 'recorded')
+
+  // Revocation can happen after the headers arrive but before JSON decoding finishes.
+  const body = Promise.withResolvers<{ recorded: boolean }>()
+  const reading = Promise.withResolvers<void>()
+  const delayed = Response.json({})
+  delayed.json = () => { reading.resolve(); return body.promise }
+  const pending = reportUsage({ event: 'talk_key_set' })
+  requests.at(-1)!.finish(delayed)
+  await reading.promise
+  updatePrefs({ usageTelemetry: false })
+  cancelUsageReports()
+  updatePrefs({ usageTelemetry: true })
+  body.resolve({ recorded: true })
+  await pending
+  assert.equal(prefs().usageTelemetryMarks.talk_key_set, undefined)
+
   const events: { event: string }[] = []
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     events.push(JSON.parse(String(init.body)))
-    return new Response()
+    return Response.json({ recorded: true })
   })
   reportTurn('voice', 'local', true)
   await new Promise(resolve => setImmediate(resolve))

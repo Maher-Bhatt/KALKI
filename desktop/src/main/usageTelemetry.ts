@@ -12,17 +12,19 @@ type Event =
 
 const inFlight = new Set<string>()
 let consent = new AbortController()
+let retryAt = 0
 
 export function cancelUsageReports(): void {
   consent.abort()
   consent = new AbortController()
   inFlight.clear()
+  retryAt = 0
 }
 
 export async function reportUsage(event: Event): Promise<void> {
   const options = prefs()
   // Keep development runs out of the same funnel as packaged installs.
-  if (options.usageTelemetry !== true || !app.isPackaged) return
+  if (options.usageTelemetry !== true || !app.isPackaged || Date.now() < retryAt) return
   const repeatable = event.event === 'command_failed' || event.event === 'crash'
   const now = new Date()
   const mark = event.event === 'daily_active' || event.event === 'retention_start'
@@ -44,7 +46,18 @@ export async function reportUsage(event: Event): Promise<void> {
       signal: AbortSignal.any([session, AbortSignal.timeout(4000)]),
       body: JSON.stringify(body),
     })
-    if (!session.aborted && response.ok && !repeatable && prefs().usageTelemetry === true) {
+    if (!session.aborted && response.status === 429) {
+      // All event types share one server bucket. Resume only on a new user action.
+      const seconds = Number(response.headers.get('Retry-After'))
+      const delay = Number.isSafeInteger(seconds) && seconds > 0 ? Math.min(seconds, 60) : 60
+      retryAt = Math.max(retryAt, Date.now() + delay * 1000)
+    }
+    if (session.aborted || !response.ok || repeatable) {
+      await response.body?.cancel()
+      return
+    }
+    const result = await response.json()
+    if (result && typeof result === 'object' && 'recorded' in result && result.recorded === true && !session.aborted && prefs().usageTelemetry === true) {
       updatePrefs({ usageTelemetryMarks: { ...prefs().usageTelemetryMarks, [event.event]: mark } })
     }
   } catch {

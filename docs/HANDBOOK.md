@@ -159,6 +159,8 @@ Gotchas learned the hard way:
 
 ## 6. Status (keep this current)
 
+- **1 January 2027, P2-02 acknowledgements and rate limits.** Only an explicit recorded=true response can mark a desktop milestone complete. Consent is rechecked after decoding. A 429 pauses desktop reports across the shared minute bucket without queuing or replaying user actions.
+
 - **1 January 2027, P1-08 and P1-09 hosted speech.** Reject silent signed or unsigned PCM before playback. Check the sample rate, bit depth and channel count after every segment so no more requests are made once joining fails. Retain the estimated cost of successful provider responses, including unusable audio.
 
 - **1 January 2027, P1-02 and P1-03 routing.** Clearing or invalidating the manifest URL discards cached and in-flight entries so restoring the same URL reloads it. Chat and vision reevaluate provider cooldowns between models. A credential fingerprint replaces the shared eight-character suffix to keep rotated keys independent.
@@ -839,6 +841,8 @@ Whisper STT, and Neon daily quota enforcement (30 messages / 20 voice turns retu
   - **Verification:** `ruff` clean, `pytest -q` (`1,190` passed, `1` skipped, `0` failed), `tests/version_check.py` match (`2.4.1` / `2.4.1.0`), Desktop `typecheck` + `78/78` + `electron-vite build`, Web `tsc` + `0`-warning `lint` + `57 + 12` tests + `72/72`-route `next build`.
 
 ## 7. Next (Post-Sprint Owner & Live Console Gates)
+
+- **1 January 2027, P2-02 verification.** A temporary profile and loopback HTTP server confirmed rejection, one-second Retry-After handling, successful acknowledgement and deduplication. Automated fixtures also cover opt-out during response decoding. Production recording and cohort measurements remain pending.
 
 - **1 January 2027, Speech verification.** A local Flite recording supplied through simulated provider responses joined to 80,880 frames with byte-for-byte PCM equality. A changed sample rate on segment two stopped the third request. A silent first response stopped immediately. Paid provider playback and reconciliation against provider invoices remain unverified.
 
